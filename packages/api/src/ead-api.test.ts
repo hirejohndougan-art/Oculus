@@ -3,7 +3,7 @@
 // reader, with public values only; `GET /api/records/:id/ead` gives staff the
 // whole tree they may view, staff-only values marked audience="internal".
 // Every record is invented.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -936,16 +936,6 @@ describe("GET /records/:id/finding-aid.pdf (T-152b)", () => {
     // Asked again, the same bytes (kept until the collection changes).
     const again = await get("127.0.0.1", `/records/${id("fonds")}/finding-aid.pdf`);
     expect(again.rawPayload.equals(reply.rawPayload)).toBe(true);
-  });
-
-  it("keeps the PDF in a cache folder under the files folder, named by its key (S-353)", () => {
-    const folder = join(filesDir, "cache", "finding-aid-pdf");
-    const kept = readdirSync(folder);
-    expect(kept.length).toBeGreaterThanOrEqual(1);
-    for (const name of kept) {
-      expect(name).toMatch(/^[0-9a-f]{64}\.pdf$/);
-      expect(readFileSync(join(folder, name)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
-    }
   });
 
   it("answers a draft, an unknown record, a query or the admin host as the unknown path's 404", async () => {

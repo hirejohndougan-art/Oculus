@@ -228,9 +228,6 @@ const COVERED = [
   // table is 0478's, after the seed's schema, so the seed holds no rows of it,
   // and every row the narrower check let in passes the wider one.
   "0548_policy_loans.sql",
-  // 0551 (S-298, N9) adds oai_datestamps.record_type_key, empty for every
-  // stored row (the next pass fills it): a test of its own below.
-  "0551_oai_set_of_each_record_type.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -895,47 +892,11 @@ describe("upgrading a database that holds data", () => {
     expect(result.applied).toContain("0364_oai_set_of_each_record.sql");
     expect(await rows()).toEqual(
       before.map((r) => ({
-        row: {
-          ...r.row,
-          collection_id: null,
-          former_collection_id: null,
-          // 0551 (S-298) adds the type, empty until the next pass.
-          record_type_key: null,
-        },
+        row: { ...r.row, collection_id: null, former_collection_id: null },
       })),
     );
     await expect(
       db.execute(sql`UPDATE public.oai_datestamps SET collection_id = '00000000-0000-0000-0000-000000000000'::uuid
-                     WHERE organization_id = ${org}::uuid`),
-    ).rejects.toThrow();
-  });
-
-  it("keeps stored OAI datestamps through 0551, with no record type until the next pass", async () => {
-    const { db, url } = await migratedTo("0435");
-    const org = randomUUID();
-    const site = randomUUID();
-    const record = randomUUID();
-    await db.transaction(async (q) => {
-      await q.execute(
-        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
-      );
-      await q.execute(sql`
-        INSERT INTO public.sites (organization_id, id, name)
-        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
-      await q.execute(sql`
-        INSERT INTO public.oai_datestamps (organization_id, site_id, record_id, stamp, fingerprint, deleted)
-        VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid, '2026-12-01T10:00:00.123Z',
-                ${"b".repeat(64)}, false)`);
-    });
-    const rows = () =>
-      db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
-    const before = await rows();
-    const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0551_oai_set_of_each_record_type.sql");
-    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, record_type_key: null } })));
-    await expect(
-      db.execute(sql`UPDATE public.oai_datestamps SET record_type_key = 'Not A Key'
                      WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
   });

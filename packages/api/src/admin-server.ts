@@ -1551,8 +1551,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slowReads,
           // Server-built pages for requests that ask for one (T-080b, D-147).
           ...(pages === undefined ? {} : { pages: pages.hooks }),
-          // Public finding aid PDFs kept in a cache folder under the files folder (S-353, D-480).
-          pdfCacheDir: join(env[FILES_DIR_ENV] ?? "", "cache", "finding-aid-pdf"),
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,
