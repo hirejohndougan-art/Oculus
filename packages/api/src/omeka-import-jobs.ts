@@ -56,16 +56,13 @@ import {
   type OmekaSite,
   type OmekaSnapshotManifest,
 } from "@oculus/core/omeka";
+import type { FileStore, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import {
   runOmekaImport,
   serviceOmekaImportPort,
-  type FileStore,
   type OmekaImportResult,
   type OmekaPortService,
-  type RecordService,
-  type ServiceContext,
-  type ServiceResult,
-} from "@oculus/service";
+} from "@oculus/service/omeka-import";
 import {
   readOmekaSnapshot,
   type OmekaReadOptions,

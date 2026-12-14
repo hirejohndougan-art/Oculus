@@ -24,18 +24,16 @@
  * - redirects: `listSiteRedirects` and `saveSiteRedirect` (`create`), a path
  *   that already has a redirect left as it is.
  *
- * `findOmekaRecords` is the one service operation this module adds: which
- * records hold an Omeka resource ID as a current `omeka_id` identifier, for
- * system managers only (the import is theirs, T-099). It answers IDs only;
- * the port then reads each with `readRecord`, which checks it as always.
+ * `findOmekaRecords` (in omeka-details.ts, so one-request mode loads no more
+ * modules) is the one service operation the import adds: which records
+ * hold an Omeka resource ID as a current `omeka_id` identifier, for system
+ * managers only (the import is theirs, T-099). It answers IDs only; the
+ * port then reads each with `readRecord`, which checks it as always.
  */
 import { createReadStream } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
-import { isRecordId, issue, type FieldTemplate, type RecordId } from "@oculus/core";
+import { isRecordId, type FieldTemplate, type RecordId } from "@oculus/core";
 import { OMEKA_ID_TYPE, type OmekaAssetPlan, type OmekaImportPlan } from "@oculus/core/omeka";
-import { sql } from "@oculus/db";
-import { notPermitted, readAccess } from "./access.js";
-import type { Runner } from "./admin.js";
 import type { FileStore } from "./file-store.js";
 import type {
   OmekaFoundRecord,
@@ -43,7 +41,7 @@ import type {
   OmekaRecordDraft,
   PortResult,
 } from "./omeka-import.js";
-import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
+import type { RecordService, ServiceContext } from "./service.js";
 
 /** The `omeka_id` identifier type the import adds when it is missing. */
 export const OMEKA_ID_TYPE_DEFINITION = Object.freeze({
@@ -54,46 +52,6 @@ export const OMEKA_ID_TYPE_DEFINITION = Object.freeze({
 
 /** The note each of the import's saves leaves in the change log. */
 export const OMEKA_IMPORT_REASON = "Imported from Omeka S (T-093)";
-
-/** The most records one Omeka ID may name before the lookup stops (it should name one). */
-const MAX_FOUND = 5;
-
-export interface OmekaImportOperations {
-  /**
-   * The records of the organization holding `omekaId` as a current
-   * `omeka_id` identifier, at most a few (the type is unique, so one).
-   * System managers only.
-   */
-  findOmekaRecords(
-    context: ServiceContext,
-    omekaId: unknown,
-  ): Promise<ServiceResult<readonly RecordId[]>>;
-}
-
-export function omekaImportOperations(run: Runner): OmekaImportOperations {
-  return {
-    findOmekaRecords(context, omekaId) {
-      return run("findOmekaRecords", context, async (tx, who) => {
-        const access = await readAccess(tx, who.organizationId, who.actor);
-        if (!access.ok) return access;
-        if (!access.value.systemManager) return notPermitted();
-        if (typeof omekaId !== "number" || !Number.isSafeInteger(omekaId) || omekaId < 1) {
-          return {
-            ok: false,
-            issues: [issue(["omekaId"], "invalid_omeka_id", "An Omeka ID is a positive number.")],
-          };
-        }
-        const rows = await tx.rows<{ id: string }>(sql`
-          SELECT record_id::text AS id FROM public.record_identifiers
-          WHERE organization_id = ${who.organizationId}::uuid
-            AND type_key = ${OMEKA_ID_TYPE}::text AND value = ${String(omekaId)}::text
-          ORDER BY record_id LIMIT ${MAX_FOUND}::integer`);
-        const ids = rows.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
-        return { ok: true, value: Object.freeze(ids) };
-      });
-    },
-  };
-}
 
 /** The service operations the port is made of (the whole service fits). */
 export type OmekaPortService = Pick<

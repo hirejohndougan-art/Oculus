@@ -240,11 +240,12 @@ import { submissionOperations, type SubmissionOperations } from "./site-submissi
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import {
   omekaDetailOperations,
+  omekaImportOperations,
   starterLinkOperations,
   type OmekaDetailOperations,
+  type OmekaImportOperations,
   type StarterLinkOperations,
 } from "./omeka-details.js";
-import { omekaImportOperations, type OmekaImportOperations } from "./omeka-import-port.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
