@@ -12,7 +12,9 @@ import {
   WIDTHS,
   checkLayout,
   layoutIds,
+  type LayoutNode,
   type PageLayout,
+  type SectionNode,
 } from "@oculus/core/builder";
 import { EN } from "@oculus/core/i18n";
 import { describe, expect, it } from "vitest";
@@ -23,8 +25,12 @@ import {
   MAX_UNDO,
   SHORTCUTS,
   STYLE_GROUPS,
+  buildShorthand,
   duplicateNode,
+  looksLikeShorthand,
+  matches,
   pasteNode,
+  shorthandNodes,
   resizeColumnOn,
   widerDevice,
   withDeviceValue,
@@ -565,5 +571,69 @@ describe("devices (T-131j)", () => {
     expect(withHidden({ hide: ["phone"] }, "desktop", true)).toEqual({
       hide: ["desktop", "phone"],
     });
+  });
+});
+
+describe("structure shorthand (T-131k)", () => {
+  const kinds = (nodes: readonly LayoutNode[]): unknown =>
+    nodes.map((n) =>
+      n.kind === "widget"
+        ? n.widget
+        : { [n.kind === "box" ? `box:${n.flow.desktop}` : n.kind]: kinds(n.children) },
+    );
+
+  it("reads levels, side by side parts and copies", () => {
+    const made = shorthandNodes("section > heading + text*2", new Set());
+    expect(made.ok && kinds(made.nodes)).toEqual([
+      { section: [{ column: ["heading", "text", "text"] }] },
+    ]);
+    const columns = shorthandNodes("section > column*2 > text", new Set());
+    expect(columns.ok && kinds(columns.nodes)).toEqual([
+      { section: [{ column: ["text"] }, { column: ["text"] }] },
+    ]);
+    const spans = columns.ok ? (columns.nodes[0] as SectionNode).children.map((c) => c.span) : [];
+    expect(spans).toEqual([{ desktop: 6 }, { desktop: 6 }]);
+    const grid = shorthandNodes("grid:3 > image*6", new Set());
+    expect(grid.ok && grid.nodes[0]).toMatchObject({
+      kind: "box",
+      flow: { desktop: "grid" },
+      gridColumns: { desktop: 3 },
+    });
+    expect(shorthandNodes("heading + row > search + links", new Set()).ok).toBe(true);
+  });
+
+  it("says what it can't read", () => {
+    const why = (text: string) => {
+      const made = shorthandNodes(text, new Set());
+      return made.ok ? "" : made.message;
+    };
+    expect(why("section > button*2")).toBe("“button” isn't something the builder has.");
+    expect(why("section >")).toMatch(/can't be read/);
+    expect(why("text*13")).toBe("A part can be made at most 12 times.");
+    expect(why("box > section")).toBe("A section goes only at the page's top level.");
+    expect(why("box > column")).toBe("A column goes only inside a section.");
+    expect(why("text > heading")).toBe("Nothing goes inside a text.");
+    expect(why("section > column*5")).toBe("A section has at most 4 columns.");
+    expect(why("section*12 > box*12 > text")).toMatch(/at most 100 elements/);
+    expect(why("<script>")).toMatch(/can't be read/);
+  });
+
+  it("builds on the page after the chosen element, with IDs core accepts", () => {
+    const built = ok(buildShorthand(LAYOUT, "section > heading + text", "widgeta001"));
+    expect(built.sections).toHaveLength(2);
+    expect(built.sections[1]?.children[0]?.children.map((c) => c.kind)).toEqual([
+      "widget",
+      "widget",
+    ]);
+    const issues: never[] = [];
+    expect(checkLayout(built, [], issues, anyBlock)).toBeDefined();
+    const widgets = ok(buildShorthand(LAYOUT, "text + map", "widgeta001"));
+    expect(widgets.sections[0]?.children[0]?.children.map((c) => c.id)[0]).toBe("widgeta001");
+    expect(widgets.sections[0]?.children[0]?.children).toHaveLength(3);
+    expect(buildShorthand(LAYOUT, "nonsense", undefined).ok).toBe(false);
+    expect(looksLikeShorthand("section > text")).toBe(true);
+    expect(looksLikeShorthand("undo")).toBe(false);
+    expect(matches("Add Film strip", "film add")).toBe(true);
+    expect(matches("Add Film strip", "map")).toBe(false);
   });
 });

@@ -383,6 +383,47 @@ describe("the page builder (T-131g)", () => {
     expect(column.children[0]?.style).toEqual({ phone: { size: "sm" }, hide: ["tablet"] });
   });
 
+  it("finds commands, widgets, elements and pages with Ctrl+K, and builds a shorthand (T-131k)", async () => {
+    server();
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Find a command" });
+    const search = within(dialog).getByRole("searchbox", {
+      name: "Command, widget, element or page",
+    });
+    await userEvent.type(search, "add map");
+    expect(
+      within(dialog)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Add MapWidget"]);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(within(structure).getByRole("row", { name: "Map" })).toBeTruthy();
+    // Other pages are offered, and a shorthand builds at once.
+    await userEvent.click(screen.getByRole("button", { name: "Find a command" }));
+    const again = await screen.findByRole("dialog", { name: "Find a command" });
+    const box = within(again).getByRole("searchbox");
+    await userEvent.type(box, "hours");
+    expect(within(again).getByRole("menuitem", { name: /Open Hours \(\/hours\)/ })).toBeTruthy();
+    await userEvent.clear(box);
+    await userEvent.type(box, "section > heading + text*2");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(within(structure).getAllByRole("row", { name: /^Section/ })).toHaveLength(2);
+    // A shorthand that can't be built says why.
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const third = await screen.findByRole("dialog", { name: "Find a command" });
+    await userEvent.type(within(third).getByRole("searchbox"), "section > button*2");
+    expect(within(third).getByText("“button” isn't something the builder has.")).toBeTruthy();
+  });
+
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
     const posts: Sent[] = [];
     server({

@@ -394,3 +394,52 @@
   align-items: flex-start;
   gap: 2px;
 }
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 5rem 1rem 1rem;
+  background: rgb(38 41 44 / 55%);
+}
+.palette {
+  display: flex;
+  width: min(600px, 100%);
+  max-height: calc(100vh - 6rem);
+}
+.paletteDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+  outline: none;
+}
+.paletteSearch {
+  display: flex;
+}
+.paletteInput {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+.paletteInput[data-focused] {
+  outline: 2px solid var(--link);
+}
+.paletteProblem {
+  margin: 0;
+  color: var(--pill-red-text);
+}
+.paletteEmpty {
+  margin: 0;
+  padding: 8px;
+  color: var(--text-muted);
+}

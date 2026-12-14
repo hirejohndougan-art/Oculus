@@ -28,7 +28,14 @@ declare const styles: {
   readonly menuItem: string;
   readonly menuPopover: string;
   readonly node: string;
+  readonly overlay: string;
   readonly pageName: string;
+  readonly palette: string;
+  readonly paletteDialog: string;
+  readonly paletteEmpty: string;
+  readonly paletteInput: string;
+  readonly paletteProblem: string;
+  readonly paletteSearch: string;
   readonly panelTitle: string;
   readonly panes: string;
   readonly placeholder: string;

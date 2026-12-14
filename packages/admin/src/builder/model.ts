@@ -857,6 +857,7 @@ export const SHORTCUTS: readonly { readonly keys: string; readonly action: strin
   { keys: "alt+arrowup", action: "move_up" },
   { keys: "alt+arrowdown", action: "move_down" },
   { keys: "mod+s", action: "save" },
+  { keys: "mod+k", action: "palette" },
   { keys: "shift+?", action: "help" },
 ];
 
@@ -971,3 +972,230 @@ export const PREVIEW_WIDTH: Readonly<Record<Device, string | undefined>> = {
   tablet: "768px",
   phone: "375px",
 };
+
+// ---------------------------------------------------------------- shorthand (T-131k)
+
+/** At most this many copies of one term (`text*12`) and elements from one shorthand. */
+export const MAX_SHORTHAND_COPIES = 12;
+export const MAX_SHORTHAND_ELEMENTS = 100;
+
+interface ShorthandTerm {
+  readonly name: string;
+  readonly arg: number | undefined;
+  readonly count: number;
+  children: ShorthandTerm[];
+}
+
+const TERM = /^([a-z]+)(?::(\d))?(?:\*(\d{1,2}))?$/;
+const BOXES: Readonly<Record<string, BoxNode["flow"]["desktop"]>> = {
+  box: "row",
+  row: "row",
+  stack: "column",
+  grid: "grid",
+};
+
+type Parsed =
+  | { readonly ok: true; readonly terms: readonly ShorthandTerm[] }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Reads a structure shorthand: levels split by `>`, each a `+` list of
+ * terms, a term a name with an optional `*n` (copies) and, for a grid,
+ * `:n` (its columns). Each level goes inside every copy of the level
+ * before's last term: `section > heading + text*2`, `section > column*2 > text`,
+ * `grid:3 > image*6`. Names: section, column, box or row, stack, grid, and
+ * the widgets.
+ */
+export function parseShorthand(text: string): Parsed {
+  const levels = text
+    .toLowerCase()
+    .split(">")
+    .map((level) => level.split("+").map((term) => term.trim()));
+  let top: ShorthandTerm[] = [];
+  let parents: ShorthandTerm[] | undefined;
+  for (const level of levels) {
+    const terms: ShorthandTerm[] = [];
+    for (const raw of level) {
+      const m = TERM.exec(raw);
+      if (raw === "" || m === null) {
+        return { ok: false, message: t("builder.shorthand.unreadable", { part: raw || "…" }) };
+      }
+      const [, name = "", arg, count] = m;
+      const known =
+        name === "section" ||
+        name === "column" ||
+        Object.hasOwn(BOXES, name) ||
+        (ADDABLE_WIDGETS as readonly string[]).includes(name);
+      if (!known) return { ok: false, message: t("builder.shorthand.unknown", { name }) };
+      const copies = count === undefined ? 1 : Number(count);
+      if (copies < 1 || copies > MAX_SHORTHAND_COPIES) {
+        return {
+          ok: false,
+          message: t("builder.shorthand.copies", { max: MAX_SHORTHAND_COPIES }),
+        };
+      }
+      terms.push({
+        name,
+        arg: arg === undefined ? undefined : Number(arg),
+        count: copies,
+        children: [],
+      });
+    }
+    if (parents === undefined) top = terms;
+    else for (const p of parents) p.children.push(...terms);
+    const last = terms.at(-1);
+    parents = last === undefined ? [] : [last];
+  }
+  return { ok: true, terms: top };
+}
+
+/** The elements a shorthand makes (new IDs, none of `taken`), or why it can't. */
+export function shorthandNodes(
+  text: string,
+  taken: ReadonlySet<string>,
+): { ok: true; nodes: readonly LayoutNode[] } | { ok: false; message: string } {
+  const parsed = parseShorthand(text);
+  if (!parsed.ok) return parsed;
+  const ids = new Set(taken);
+  let made = 0;
+  const id = () => {
+    made += 1;
+    const next = freshId(ids);
+    ids.add(next);
+    return next;
+  };
+  const fail = (message: string) => {
+    throw new ShorthandError(message);
+  };
+  const build = (term: ShorthandTerm, parent: NodeKind | "page"): LayoutNode[] =>
+    Array.from({ length: term.count }, () => {
+      if (made > MAX_SHORTHAND_ELEMENTS) {
+        fail(t("builder.shorthand.too_many", { max: MAX_SHORTHAND_ELEMENTS }));
+      }
+      if (term.name === "section") {
+        if (parent !== "page") fail(t("builder.shorthand.section_inside"));
+        const sectionId = id();
+        const allColumns =
+          term.children.length > 0 && term.children.every((c) => c.name === "column");
+        const columns: ColumnNode[] = allColumns
+          ? (term.children.flatMap((c) => build(c, "section")) as ColumnNode[])
+          : [
+              {
+                id: id(),
+                kind: "column",
+                span: { desktop: SPAN_TOTAL },
+                children: term.children.flatMap((c) => build(c, "column")) as (
+                  BoxNode | WidgetNode
+                )[],
+              },
+            ];
+        if (columns.length > MAX_COLUMNS_SHORTHAND) {
+          fail(t("builder.shorthand.columns", { max: MAX_COLUMNS_SHORTHAND }));
+        }
+        const spans = evenSpans(columns.length);
+        return {
+          id: sectionId,
+          kind: "section",
+          children: columns.map((c, i) => ({ ...c, span: { desktop: spans[i] ?? SPAN_TOTAL } })),
+        };
+      }
+      if (term.name === "column") {
+        if (parent !== "section") fail(t("builder.shorthand.column_outside"));
+        return {
+          id: id(),
+          kind: "column",
+          span: { desktop: SPAN_TOTAL },
+          children: term.children.flatMap((c) => build(c, "column")) as (BoxNode | WidgetNode)[],
+        };
+      }
+      const flow = BOXES[term.name];
+      if (flow !== undefined) {
+        const columns = Math.min(Math.max(term.arg ?? 2, 1), 6);
+        return {
+          id: id(),
+          kind: "box",
+          flow: { desktop: flow },
+          ...(flow === "grid" ? { gridColumns: { desktop: columns } } : {}),
+          gap: "3",
+          children: term.children.flatMap((c) => build(c, "box")) as (BoxNode | WidgetNode)[],
+        };
+      }
+      if (term.children.length > 0) fail(t("builder.shorthand.widget_inside", { name: term.name }));
+      return {
+        id: id(),
+        kind: "widget",
+        widget: term.name as AddableWidget,
+        settings: newWidgetSettings(term.name as AddableWidget),
+      };
+    });
+  try {
+    const nodes = parsed.terms.flatMap((term) => build(term, "page"));
+    if (made > MAX_SHORTHAND_ELEMENTS) {
+      return {
+        ok: false,
+        message: t("builder.shorthand.too_many", { max: MAX_SHORTHAND_ELEMENTS }),
+      };
+    }
+    return { ok: true, nodes };
+  } catch (error) {
+    if (error instanceof ShorthandError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+const MAX_COLUMNS_SHORTHAND = 4;
+
+class ShorthandError extends Error {}
+
+/**
+ * Builds a shorthand on the page: sections after the chosen element's
+ * section (or at the end), anything else after the chosen element as Add
+ * would put it. The last element made is chosen.
+ */
+export function buildShorthand(
+  layout: PageLayout,
+  text: string,
+  selected: string | undefined,
+): Placed {
+  const made = shorthandNodes(text, layoutIds(layout));
+  if (!made.ok) return { ok: false, code: "shorthand", message: made.message };
+  let working = layout;
+  let at = selected;
+  let last: string | undefined;
+  for (const node of made.nodes) {
+    let placed: Placed;
+    if (node.kind === "section") {
+      const index =
+        at === undefined
+          ? working.sections.length
+          : working.sections.findIndex((s) => s.id === sectionOf(working, at ?? "")) + 1 ||
+            working.sections.length;
+      const done = insertNode(working, null, index, node);
+      placed = done.ok ? { ok: true, layout: done.layout, selected: node.id } : done;
+    } else {
+      placed = placeChild(working, at, () => node as WidgetNode | BoxNode);
+    }
+    if (!placed.ok) return placed;
+    working = placed.layout;
+    at = placed.selected;
+    last = placed.selected;
+  }
+  return last === undefined
+    ? { ok: false, code: "shorthand", message: t("builder.shorthand.empty") }
+    : { ok: true, layout: working, selected: last };
+}
+
+/** Whether typed words look like a shorthand rather than a search. */
+export function looksLikeShorthand(text: string): boolean {
+  return /[>+*]/.test(text);
+}
+
+/** A command palette entry's words matched against what was typed: every word found, in any order. */
+export function matches(text: string, query: string): boolean {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  const hay = text.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}

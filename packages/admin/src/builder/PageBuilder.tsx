@@ -24,14 +24,20 @@
  * server checks the whole pages document on every save.
  */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  Autocomplete,
   Button as AriaButton,
+  Dialog,
+  Input,
   Menu,
   MenuItem,
   MenuTrigger,
+  Modal,
+  ModalOverlay,
   Popover,
+  SearchField,
   Tab,
   TabList,
   TabPanel,
@@ -62,6 +68,7 @@ import {
   layoutFromBlocks,
   moveBy,
   onDevice,
+  layoutIds,
   removeNode,
   resolvedStyle,
   updateNode,
@@ -114,6 +121,10 @@ import styles from "./Builder.module.css";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  buildShorthand,
+  looksLikeShorthand,
+  matches,
+  shorthandNodes,
   PREVIEW_WIDTH,
   resizeColumnOn,
   widerDevice,
@@ -248,6 +259,7 @@ function BuilderScreen(props: {
   /** Bumped by Undo and Redo, so the element panel's fields read the layout again. */
   const [revision, setRevision] = useState(0);
   const [showKeys, setShowKeys] = useState(false);
+  const [palette, setPalette] = useState(false);
   /** The device the canvas shows and the element panel's values are for (T-131j). */
   const [device, setDevice] = useState<Device>("desktop");
   const [menuFor, setMenuFor] = useState<string>();
@@ -366,6 +378,9 @@ function BuilderScreen(props: {
       case "help":
         setShowKeys((old) => !old);
         return;
+      case "palette":
+        setPalette(true);
+        return;
       case "paste":
         if (clipboard.node === undefined) refuse(t("builder.problem.nothing_copied"));
         else apply(pasteNode(layout, clipboard.node, selected));
@@ -413,7 +428,7 @@ function BuilderScreen(props: {
     if (action === undefined) return;
     const target = event.target as HTMLElement;
     const typing = target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-    if (typing && action !== "save") return;
+    if (typing && action !== "save" && action !== "palette") return;
     event.preventDefault();
     act(action);
   }
@@ -502,6 +517,14 @@ function BuilderScreen(props: {
           </Button>
           <Button
             variant="secondary"
+            onPress={() => {
+              setPalette(true);
+            }}
+          >
+            {t("builder.palette.button")}
+          </Button>
+          <Button
+            variant="secondary"
             expanded={showKeys}
             onPress={() => {
               setShowKeys((old) => !old);
@@ -573,6 +596,23 @@ function BuilderScreen(props: {
       )}
       <Problems error={error} />
       {showKeys ? <ShortcutHelp /> : null}
+      {palette ? (
+        <CommandPalette
+          layout={layout}
+          siteId={siteId}
+          pageId={page.id}
+          pages={base.doc.pages}
+          changed={changed}
+          selected={selected}
+          onClose={() => {
+            setPalette(false);
+          }}
+          onAct={act}
+          onEdit={apply}
+          onSelect={setSelected}
+          onDevice={setDevice}
+        />
+      ) : null}
       <p className={records.meta}>{t("builder.publish_help")}</p>
       <div className={styles.panes}>
         <LeftPanel
@@ -1240,6 +1280,174 @@ function ShortcutHelp() {
         ))}
       </dl>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- command palette (T-131k)
+
+interface Command {
+  readonly id: string;
+  readonly text: string;
+  readonly group: string;
+  readonly run: () => void;
+}
+
+/**
+ * Ctrl or ⌘+K: one search box over the builder's commands, the widgets to
+ * add, the elements on the page and the site's other pages; typing a
+ * structure shorthand (`section > heading + text*2`) offers "Build this".
+ */
+function CommandPalette(props: {
+  readonly layout: PageLayout;
+  readonly siteId: string;
+  readonly pageId: string;
+  readonly pages: readonly SitePage[];
+  readonly changed: boolean;
+  readonly onClose: () => void;
+  readonly onAct: (action: string) => void;
+  readonly onEdit: (edit: Placed) => void;
+  readonly onSelect: (id: string) => void;
+  readonly onDevice: (device: Device) => void;
+  readonly selected: string | undefined;
+}) {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+  const { layout, selected } = props;
+  const all: Command[] = [];
+  const shorthand = looksLikeShorthand(query)
+    ? shorthandNodes(query, layoutIds(layout))
+    : undefined;
+  for (const action of [...MENU_ACTIONS, "undo", "redo", "save", "help"]) {
+    all.push({
+      id: `action:${action}`,
+      text: t(`builder.action.${action}`),
+      group: t("builder.palette.command"),
+      run: () => {
+        props.onAct(action);
+      },
+    });
+  }
+  for (let n = 1; n <= MAX_COLUMNS; n += 1) {
+    all.push({
+      id: `section:${String(n)}`,
+      text: t("builder.palette.add", { name: t("builder.add.section", { count: n }) }),
+      group: t("builder.palette.command"),
+      run: () => {
+        props.onEdit(placeSection(layout, selected, n));
+      },
+    });
+  }
+  for (const d of DEVICES) {
+    all.push({
+      id: `device:${d}`,
+      text: t("builder.palette.device", { device: t(`builder.device.${d}`) }),
+      group: t("builder.palette.command"),
+      run: () => {
+        props.onDevice(d);
+      },
+    });
+  }
+  for (const widget of ADDABLE_WIDGETS) {
+    all.push({
+      id: `widget:${widget}`,
+      text: t("builder.palette.add", { name: widgetName(widget) }),
+      group: t("builder.palette.widget"),
+      run: () => {
+        props.onEdit(placeChild(layout, selected, (taken) => newWidget(widget, taken)));
+      },
+    });
+  }
+  walkLayout(layout, (node) => {
+    all.push({
+      id: `node:${node.id}`,
+      text: nodeLabel(node),
+      group: t("builder.palette.element"),
+      run: () => {
+        props.onSelect(node.id);
+      },
+    });
+  });
+  for (const page of props.pages) {
+    if (page.id === props.pageId) continue;
+    const title = page.title.trim() === "" ? t("builder.untitled") : page.title;
+    all.push({
+      id: `page:${page.id}`,
+      text: t("builder.palette.page", { title, address: page.address }),
+      group: props.changed ? t("builder.palette.page_unsaved") : t("builder.palette.other_page"),
+      run: () => {
+        void navigate(`/sites/${props.siteId}/design/pages/${page.id}/builder`);
+      },
+    });
+  }
+  const shown = (shorthand === undefined ? all.filter((c) => matches(c.text, query)) : []).slice(
+    0,
+    40,
+  );
+  const items: Command[] =
+    shorthand?.ok === true
+      ? [
+          {
+            id: "build",
+            text: t("builder.palette.build", { text: query.trim() }),
+            group: t("builder.palette.shorthand"),
+            run: () => {
+              props.onEdit(buildShorthand(layout, query, selected));
+            },
+          },
+        ]
+      : shown;
+  return (
+    <ModalOverlay
+      isOpen
+      isDismissable
+      className={styles.overlay}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+    >
+      <Modal className={styles.palette}>
+        <Dialog className={styles.paletteDialog} aria-label={t("builder.palette.title")}>
+          <Autocomplete inputValue={query} onInputChange={setQuery}>
+            <SearchField
+              aria-label={t("builder.palette.search")}
+              className={styles.paletteSearch}
+              autoFocus
+            >
+              <Input
+                className={styles.paletteInput}
+                placeholder={t("builder.palette.placeholder")}
+              />
+            </SearchField>
+            {shorthand?.ok === false ? (
+              <p className={styles.paletteProblem} role="status">
+                {shorthand.message}
+              </p>
+            ) : null}
+            <Menu
+              aria-label={t("builder.palette.results")}
+              className={styles.menu}
+              items={items}
+              renderEmptyState={() => (
+                <p className={styles.paletteEmpty}>{t("builder.palette.nothing")}</p>
+              )}
+              onAction={(key) => {
+                const command = items.find((c) => c.id === String(key));
+                props.onClose();
+                command?.run();
+              }}
+            >
+              {(item) => (
+                <MenuItem id={item.id} textValue={item.text} className={styles.menuItem}>
+                  <span>{item.text}</span>
+                  <span className={styles.keys}>{item.group}</span>
+                </MenuItem>
+              )}
+            </Menu>
+          </Autocomplete>
+          <p className={records.meta}>{t("builder.palette.help")}</p>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
