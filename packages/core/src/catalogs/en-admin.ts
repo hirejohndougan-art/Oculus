@@ -791,7 +791,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.deeds.deed_templates.new_block": "New block",
   "admin.deeds.deed_templates.wording": "Wording",
   "admin.deeds.deed_templates.plain_text_merge_fields_like":
-    "Plain text. Merge fields like '{''{'donor.name'}''}' are filled in for each donor.",
+    "Plain text. Merge fields like '{{'donor.name'}}' are filled in for each donor.",
   "admin.deeds.deed_templates.merge_field": "Merge field",
   "admin.deeds.deed_templates.insert": "Insert",
   "admin.deeds.deed_templates.label": "Label",

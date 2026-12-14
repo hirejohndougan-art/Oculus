@@ -59,6 +59,24 @@ describe("formatMessage (T-139a)", () => {
     expect(formatMessage(m, "es", values)).toBe("1234 on 14 de diciembre de 2026: 1234 items");
   });
 
+  it("reads the admin's merge-field help as written (M3 review, S-397)", () => {
+    expect(formatMessage("Fields like '{{'donor.name'}}' are filled in.", "en")).toBe(
+      "Fields like {{donor.name}} are filled in.",
+    );
+    expect(
+      formatMessage(EN["admin.deeds.deed_templates.plain_text_merge_fields_like"] ?? "", "en"),
+    ).toBe("Plain text. Merge fields like {{donor.name}} are filled in for each donor.");
+  });
+
+  it("keeps working past the formatter cache's limit of 200 entries (S-397)", () => {
+    const m = "{n, number}";
+    for (let i = 0; i < 260; i++) {
+      expect(formatMessage(m, `en-x-t${String(i)}`, { n: 1234 })).toBe("1,234");
+    }
+    expect(formatMessage(m, "en", { n: 1234 })).toBe("1,234");
+    expect(formatMessage(m, "es", { n: 12345 })).toBe("12.345");
+  });
+
   it("never throws: an unreadable message gives its fallback, values stay text", () => {
     for (const bad of ["{", "{a, plural, one {x}}", "{a, nonsense}", "x}", "{a, date, weird}"]) {
       expect(isReadableMessage(bad)).toBe(false);

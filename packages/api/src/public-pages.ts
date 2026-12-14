@@ -1836,12 +1836,12 @@ function exhibitHtml(
   if (at === -1) return none;
   const before = at === 0 ? cover : pages[at - 1];
   const after = pages[at + 1];
+  // Built here so Prettier can't wrap the template and add spaces to the line.
+  const partOf = pt(language, "public.exhibit.part_of");
+  const pageOf = pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length });
+  const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
-    top: html`<p class="exhibit-of">
-      ${pt(language, "public.exhibit.part_of")}
-      <a href="${cover.address}">${exhibit.title}</a
-      >${pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length })}
-    </p>`,
+    top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
     bottom: html`<nav class="exhibit-pager" aria-label="${label}">
       ${
         before === undefined

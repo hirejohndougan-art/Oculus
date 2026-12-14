@@ -263,7 +263,7 @@ describe("the gate", () => {
     await setAccess("password");
     const wrong = await unlock("copper meadow ferry 1887");
     expect(wrong.statusCode).toBe(403);
-    expect(wrong.body).toContain("That password isn't right");
+    expect(wrong.body).toContain("That password isn&#39;t right");
     expect(visitorCookie(wrong)).toBeUndefined();
     const right = await unlock(SITE_PASSWORD, `/records/${published}`);
     expect(right.statusCode).toBe(303);
