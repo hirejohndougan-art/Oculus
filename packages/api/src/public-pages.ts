@@ -6018,6 +6018,18 @@ export function publicPages(options: PublicPageOptions): {
           } else {
             records = options.shownRecords?.(site.origin) ?? [];
           }
+          // S-440b: the web server may keep it with the cards (taken away
+          // with them by any change, and by the cron run within the hour),
+          // only for a site open to everyone, as a card (S-258).
+          if (
+            options.cardCopies === true &&
+            (options.accessDb === undefined ||
+              (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                .then((a) => a?.effective === "open")
+                .catch(() => false)))
+          ) {
+            reply.header("x-oculus-card-copy", "1");
+          }
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },

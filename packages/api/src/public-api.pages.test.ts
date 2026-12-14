@@ -358,6 +358,47 @@ describe("the site's stylesheet and logo", () => {
     expect(await ask(1)).toBe("unavailable");
   });
 
+  it("lets the web server keep the sitemap with the cards only for a site open to everyone (S-440b)", async () => {
+    const sitemapOf = async (accessDb?: Database) => {
+      const route = publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        cardCopies: true,
+        ...(accessDb === undefined ? {} : { accessDb }),
+      }).routes.find((r) => r.path === "/sitemap.txt");
+      const headers: Record<string, string> = {};
+      const reply = {
+        header(name: string, value: string) {
+          headers[name] = value;
+          return reply;
+        },
+        type() {
+          return reply;
+        },
+        status() {
+          return reply;
+        },
+      };
+      const body = await route?.handler(
+        { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9", params: {}, query: {} } as never,
+        reply as never,
+      );
+      return { body, copy: headers["x-oculus-card-copy"] };
+    };
+    expect(await sitemapOf()).toEqual({ body: `${PUBLIC}/\n`, copy: "1" });
+    expect((await sitemapOf(w.db)).copy).toBe("1");
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const now = ok(await w.service.readSitePublicAccess(as, w.a1)).version;
+    const locked = ok(
+      await w.service.setSitePublicAccess(as, w.a1, "restricted", { expectedVersion: now }),
+    ).version;
+    try {
+      expect((await sitemapOf(w.db)).copy).toBeUndefined();
+    } finally {
+      ok(await w.service.setSitePublicAccess(as, w.a1, "open", { expectedVersion: locked }));
+    }
+  });
+
   it("caps the site's own image streams one client address may have open (S-412)", async () => {
     const routesWith = (perClient: number) =>
       publicPages({
