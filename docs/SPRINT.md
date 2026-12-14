@@ -19,9 +19,10 @@ John: "schedule as many as can run without blocking each other from pushing to g
 - **Commit and push only finished tasks** (built, tests added and passing, typecheck clean). Each finished task's roadmap line becomes `[~] {id} BUILT, NOT MERGED ({builder}, {time}): …what was built, what's left…`. No half-finished work on the branch, so the train can merge the branch tip at any time.
 - **Each run starts by merging main into its branch** (keep both sides), so conflicts stay small. If its branch got a push in the last 50 minutes, another run of the same builder is still working: stop at once.
 - **Finished tasks moved (John, 2026-12-14 02:35 CT):** `[x]` tasks are now in docs/ROADMAP-DONE.md, and PROGRESS entries before 2026-12-07 in docs/archive/. A dep that isn't in ROADMAP.md but is in ROADMAP-DONE.md is done. Grep both.
-- **Numbers:** use only the ranges in the table. Next free after round 3: D-510, S-513, migration 0510, T-199, U-014.
+- **Numbers:** use only the ranges in the table. Next free after round 3: D-542, S-537, migration 0534, T-199, U-014.
 - **One merge train (M3)** is the only writer to main. Every 3 hours it takes the builders' branches with new BUILT tasks, reviews Sonnet branches' diffs (fix small things, send big ones back as a note on the task's line), renumbers a migration that would land below main's highest, runs `npm ci` and the full `npm run gate` on the combined batch, then takes the lock, marks the tasks `[x] MERGED, NOT REVIEWED (M3, …)`, adds REVIEW-LATER and PROGRESS lines and fast-forwards main. A branch that breaks the gate is left out of that batch with a note on its tasks' lines.
-- **Not in round 3:** the page builder T-131 and everything waiting on it (S-189b, S-237, T-141e, T-152d, S-274, T-155b3b, T-198f, T-123b to T-123d), T-144b (waits for John's approval of T-144a), the Omeka move (T-090 to T-101, T-121, Q-29), DEFERRED items, S-127, S-139, S-140, S-176, S-380, S-426, T-051, S-034f.
+- **Added (John, 2026-12-14 03:54 CT: "schedule all this to get done except for the future features"):** the page builder (T-131) and everything waiting on it, the Omeka S importer (Phase 6, archive only as John scoped it on 2026-12-07; the importer is code, John's own migration run comes after), the setup wizards (T-189: S-419 was settled at 570 KB on 2026-12-08, so its held branch `autopilot/T-189` is the starting point; T-190), S-380 once John answers it, and S-127. Builders N13 to N16 below. N14 builds on top of `autopilot/N13` until the page builder parts it needs are on main.
+- **Still not in round 3:** future features (the DEFERRED loan and EAD items), T-144b (waits for John's answers to T-144a's report), Q-29 (John), S-139 (a date), S-140 (needs John to raise the Node floor), S-426 (data work), T-051, S-034f.
 
 | Builder | Model | Area | Branch | Tasks, in order | Numbers it may use |
 |---|---|---|---|---|---|
@@ -37,6 +38,10 @@ John: "schedule as many as can run without blocking each other from pushing to g
 | N10 | Opus | Multi-site and sync | `autopilot/N10` | S-230, S-231, S-232, T-162c3, T-162c4, T-162d, T-161, T-167 | D-486 to D-493; S-495 to S-500; migrations 0492 to 0497 |
 | N11 | Sonnet | Hosting and operations | `autopilot/N11` | S-268, S-220, S-425, S-396, T-116, T-166, S-161, T-151, T-148 | D-494 to D-501; S-501 to S-506; migrations 0498 to 0503 |
 | N12 | Opus | Communities and public contributions | `autopilot/N12` | T-172, T-173, T-174, T-171, T-175, T-140, T-165 | D-502 to D-509; S-507 to S-512; migrations 0504 to 0509 |
+| N13 | Opus | Page builder | `autopilot/N13` | T-131a, T-131b, T-131c, T-131d, T-131e, T-131f, T-131o, T-131g, T-131h, T-131i, T-131j, T-131k, T-131l, T-131m, T-131n, T-131p, T-131q, T-131r, T-131v, T-131s, T-131t, T-131u | D-510 to D-517; S-513 to S-518; migrations 0510 to 0515 |
+| N14 | Opus | What waits on the page builder | `autopilot/N14` | T-123b, T-123c, T-123d, S-189b, S-237, T-141e, T-152d, S-274, T-155b3b, T-198f | D-518 to D-525; S-519 to S-524; migrations 0516 to 0521 |
+| N15 | Opus | Omeka S importer (Phase 6) | `autopilot/N15` | T-090, T-091, T-092, T-093, T-094, T-095, T-098, T-099, T-121, T-101, T-100 | D-526 to D-533; S-525 to S-530; migrations 0522 to 0527 |
+| N16 | Opus | Setup wizards and leftovers | `autopilot/N16` | T-189, T-190, S-380, S-127 | D-534 to D-541; S-531 to S-536; migrations 0528 to 0533 |
 
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
