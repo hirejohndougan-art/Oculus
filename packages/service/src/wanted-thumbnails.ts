@@ -35,8 +35,7 @@
  */
 import { closeSync } from "node:fs";
 import type { OrganizationId } from "@oculus/core";
-import { renderAdjustedThumbnail, thumbnailAdjustKey } from "./adjusted-thumbnails.js";
-import type { FileStore } from "./file-store.js";
+import { thumbnailAdjustKeyOf, type FileStore } from "./file-store.js";
 import { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
 import { THUMBNAIL_BOXES, THUMBNAIL_TYPES } from "./thumbnail-worker.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
@@ -98,7 +97,7 @@ export async function makeWantedThumbnails(
           .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust)
           .catch(() => undefined);
       // Named with the note's recipe (S-437b3).
-      const adjustKey = thumbnailAdjustKey(want.adjust);
+      const adjustKey = await thumbnailAdjustKeyOf(want.adjust);
       const box = Object.hasOwn(THUMBNAIL_BOXES, want.size)
         ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
         : undefined;
@@ -130,6 +129,8 @@ export async function makeWantedThumbnails(
         await drop();
         continue;
       }
+      // Loaded only when a thumbnail is made (never at start-up).
+      const { renderAdjustedThumbnail } = await import("./adjusted-thumbnails.js");
       let result: Awaited<ReturnType<typeof renderAdjustedThumbnail>>;
       try {
         result = await renderAdjustedThumbnail({

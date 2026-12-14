@@ -19,12 +19,11 @@ import {
   isRecordId,
   isSiteId,
   issue,
-  parseImageRights,
   permits,
-  type ImageRights,
   type OrganizationId,
   type SiteId,
 } from "@oculus/core";
+import { parseImageRights, type ImageRights } from "@oculus/core/image-rights";
 import {
   effectiveImageRights,
   lockRecord,

@@ -129,7 +129,6 @@ import {
   type ThemeColorRole,
   type RecordId,
   type ThemeFont,
-  type ImageAdjustment,
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
@@ -137,6 +136,7 @@ import {
   type OrganizationId,
   ARTIFACT_ICONS,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
   countSearch,
   wordsOfSite,
@@ -201,7 +201,7 @@ import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
   THUMBNAIL_BOXES,
-  thumbnailAdjustKey,
+  thumbnailAdjustKeyOf,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -2332,7 +2332,7 @@ async function cardPicture(
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
   const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, size, thumbnailAdjustKey(file.adjust))
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =

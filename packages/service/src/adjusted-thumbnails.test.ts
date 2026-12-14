@@ -7,12 +7,8 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  newOrganizationId,
-  parseImageAdjustment,
-  type ImageAdjustment,
-  type OrganizationId,
-} from "@oculus/core";
+import { newOrganizationId, type OrganizationId } from "@oculus/core";
+import { parseImageAdjustment, type ImageAdjustment } from "@oculus/core/image-adjustments";
 import { renderAdjustedThumbnail, thumbnailAdjustKey } from "./adjusted-thumbnails.js";
 import { openFileStore, type FileStore } from "./file-store.js";
 import { decodeJpeg, makeJpeg } from "./images.fixtures.js";

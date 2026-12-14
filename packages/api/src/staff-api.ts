@@ -214,7 +214,6 @@ import {
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
-  parseImageAdjustment,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -4310,6 +4309,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (size !== "small" && size !== "medium") throw new Refusal(400, "bad_query");
         const text = queryText(request, "recipe");
         if (text === undefined || text.length > 2000) throw new Refusal(400, "bad_query");
+        // Core's recipe reader, loaded with this route only (never at start-up).
+        const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
         let parsed: ReturnType<typeof parseImageAdjustment>;
         try {
           parsed = parseImageAdjustment(JSON.parse(text) as unknown);

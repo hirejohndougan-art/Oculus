@@ -32,7 +32,7 @@ import { TargetAssessments } from "../assessments/Assessments";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
@@ -47,8 +47,6 @@ import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
-import { ImageAdjustmentsPanel } from "./ImageAdjustmentsPanel";
-import { ImageRightsPanel } from "./ImageRightsPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
@@ -93,6 +91,15 @@ import {
   useTemplates,
 } from "./queries";
 import styles from "./Records.module.css";
+
+/** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
+const ImageAdjustmentsPanel = lazy(() =>
+  import("./ImageAdjustmentsPanel").then((m) => ({ default: m.ImageAdjustmentsPanel })),
+);
+/** Picture size and watermark (T-158b2): its own chunk, loaded where it is shown. */
+const ImageRightsPanel = lazy(() =>
+  import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
+);
 
 interface Status {
   readonly tone: "green" | "amber" | "blue";
@@ -1319,22 +1326,26 @@ function Editor(props: EditorProps) {
 
         {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
         {reply?.record.kind === "digital_asset" && can.edit ? (
-          <ImageAdjustmentsPanel
-            key={`${reply.record.id}-adjust`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
+          <Suspense fallback={null}>
+            <ImageAdjustmentsPanel
+              key={`${reply.record.id}-adjust`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          </Suspense>
         ) : null}
 
         {/* Picture size and watermark (T-158b2, D-436): the server says who may change them. */}
         {reply !== undefined &&
         ["digital_asset", "object", "archival_unit"].includes(reply.record.kind) &&
         (can.edit || can.publish) ? (
-          <ImageRightsPanel
-            key={`${reply.record.id}-image-rights`}
-            siteId={siteId}
-            target={{ recordId: reply.record.id }}
-          />
+          <Suspense fallback={null}>
+            <ImageRightsPanel
+              key={`${reply.record.id}-image-rights`}
+              siteId={siteId}
+              target={{ recordId: reply.record.id }}
+            />
+          </Suspense>
         ) : null}
 
         {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}

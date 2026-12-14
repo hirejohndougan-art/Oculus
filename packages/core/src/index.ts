@@ -1048,45 +1048,6 @@ export type {
   ContrastReport,
 } from "./themes.js";
 export {
-  adjustedImageSize,
-  applyImageSteps,
-  cappedImageSize,
-  hasImageTone,
-  imageAdjustmentKey,
-  imagePostSteps,
-  imageSourceRegion,
-  imageToneTable,
-  isLargestPublicSide,
-  isNoImageAdjustment,
-  IMAGE_ORIENTATION_STEPS,
-  MAX_PUBLIC_SIDE,
-  MIN_PUBLIC_SIDE,
-  NO_IMAGE_ADJUSTMENT,
-  parseImageAdjustment,
-  uncappedRegion,
-} from "./image-adjustments.js";
-export {
-  isNoImageRights,
-  parseImageRights,
-  parseImageWatermark,
-  WATERMARK_KINDS,
-  WATERMARK_POSITIONS,
-} from "./image-rights.js";
-export type {
-  ImageRights,
-  ImageWatermark,
-  WatermarkKind,
-  WatermarkPosition,
-} from "./image-rights.js";
-export type {
-  ImageAdjustment,
-  ImageLevels,
-  ImageOrientationStep,
-  ImagePostSteps,
-  ImageSourceRegion,
-  PixelRect,
-} from "./image-adjustments.js";
-export {
   iiifImageRequest,
   iiifImageInformation,
   iiifListed,

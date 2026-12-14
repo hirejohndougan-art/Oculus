@@ -16,9 +16,13 @@ export default defineConfig({
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
-      // The adjustment screen's recipe (S-437c): loaded only with its panel.
+      // Image adjustments (S-437): loaded only with their panel, or where a file has a recipe.
       "@oculus/core/image-adjustments": fileURLToPath(
         new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
+      ),
+      // Image rights (T-158b): loaded only where a file or record has some.
+      "@oculus/core/image-rights": fileURLToPath(
+        new URL("./packages/core/src/image-rights.ts", import.meta.url),
       ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),

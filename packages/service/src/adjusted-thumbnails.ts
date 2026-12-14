@@ -19,14 +19,14 @@
  *   remembered for it (markers stay per content).
  */
 import { createHash } from "node:crypto";
+import { type OrganizationId } from "@oculus/core";
 import {
   adjustedImageSize,
   imageAdjustmentKey,
   imagePostSteps,
   imageSourceRegion,
   type ImageAdjustment,
-  type OrganizationId,
-} from "@oculus/core";
+} from "@oculus/core/image-adjustments";
 import type { FileStore } from "./file-store.js";
 import {
   fitInBox,
@@ -36,9 +36,6 @@ import {
   withinLimits,
 } from "./thumbnail-worker.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
-
-/** A thumbnail key's form: `""` (no recipe) or `k` and 24 hex digits. */
-export const THUMBNAIL_ADJUST_KEY = /^(?:|k[0-9a-f]{24})$/;
 
 /**
  * The name part a thumbnail of this recipe is cached under: `""` for none

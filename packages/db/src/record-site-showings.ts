@@ -9,20 +9,17 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  imageAdjustmentKey,
   isOrganizationId,
   isRecordId,
   isSiteId,
-  parseImageAdjustment,
-  parseImageRights,
-  type ImageAdjustment,
-  type ImageRights,
   type OrganizationId,
   type RecordId,
   isUserId,
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type { ImageRights } from "@oculus/core/image-rights";
 import type { Queryable } from "./client.js";
 import { sql, type Sql } from "./sql.js";
 
@@ -623,6 +620,9 @@ export async function readImageAdjustments(
     FROM public.image_adjustments
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
   const out = new Map<string, StoredImageAdjustment>();
+  if (rows.length === 0) return out;
+  // Core's recipe reader, loaded only when a file has a recipe (never at start-up).
+  const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
   for (const row of rows) {
     const parsed = parseImageAdjustment(row.recipe);
     if (!parsed.ok) continue;
@@ -666,6 +666,7 @@ export async function writeImageAdjustment(
   ids(organizationId, recordId);
   if (!FILE_UUID.test(fileId) || !isUserId(actor)) throw new TypeError("not an ID");
   const now = (await readImageAdjustments(tx, organizationId, recordId)).get(fileId);
+  const { imageAdjustmentKey } = await import("@oculus/core/image-adjustments");
   const wanted = adjust === undefined ? "" : imageAdjustmentKey(adjust);
   const had = now === undefined ? "" : imageAdjustmentKey(now.adjust);
   if (wanted === had) return false;
@@ -727,7 +728,9 @@ function targetChecked(organizationId: OrganizationId, target: ImageRightsTarget
 }
 
 /** Reads a stored row's settings, checked again; one that no longer reads sets nothing. */
-function rightsOf(largestSide: number | null, watermark: unknown): ImageRights {
+async function rightsOf(largestSide: number | null, watermark: unknown): Promise<ImageRights> {
+  // Core's reader, loaded only where rights are read (never at start-up).
+  const { parseImageRights } = await import("@oculus/core/image-rights");
   const parsed = parseImageRights({ largestSide, watermark });
   return parsed.ok ? parsed.value : {};
 }
@@ -749,7 +752,10 @@ export async function readImageRights(
   );
   const row = rows[0];
   if (row === undefined) return undefined;
-  return Object.freeze({ rights: rightsOf(row.largest_side, row.watermark), setAt: row.set_at });
+  return Object.freeze({
+    rights: await rightsOf(row.largest_side, row.watermark),
+    setAt: row.set_at,
+  });
 }
 
 /**
@@ -769,6 +775,7 @@ export async function effectiveImageRights(
   const rows = await db.rows<{ rights: unknown }>(sql`
     SELECT public.image_rights_for(${organizationId}::uuid, ${siteId}::uuid,
       ${recordId}::uuid) AS rights`);
+  const { parseImageRights } = await import("@oculus/core/image-rights");
   const parsed = parseImageRights(rows[0]?.rights ?? {});
   return parsed.ok ? parsed.value : {};
 }

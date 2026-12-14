@@ -56,13 +56,13 @@ import {
   isSha256Hex,
   issue,
   sniffMediaType,
-  type ImageAdjustment,
   type OrganizationId,
   type Permission,
   type RecordId,
   isUserId,
   type UserId,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
   approvalRequired,
   decideFileHold,
@@ -148,6 +148,7 @@ import { accessionConnected, donorSites, holdsDonorPermission } from "./accessio
 import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
   LeaseLockBusy,
+  thumbnailAdjustKeyOf,
   type ContentOpener,
   type FileStore,
   type ReceivedFile,
@@ -176,7 +177,6 @@ import {
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
-import { renderAdjustedThumbnail, thumbnailAdjustKey } from "./adjusted-thumbnails.js";
 import type { ServiceContext, ServiceRefusal, ServiceResult } from "./service.js";
 
 export interface AttachCheck {
@@ -2140,7 +2140,7 @@ export function fileOperations(
       const { file, organizationId } = found.value;
       const adjust = options.preview ?? found.value.adjust;
       // Named with the file's recipe (S-437b3): a changed recipe never meets an old thumbnail.
-      const adjustKey = thumbnailAdjustKey(adjust);
+      const adjustKey = await thumbnailAdjustKeyOf(adjust);
       // Turned off (D-097): every file, after the same checks as any read
       // (so a hidden file is still the same 404), has no thumbnail, and
       // nothing is read, cached or decoded.
@@ -2228,6 +2228,8 @@ export function fileOperations(
         const fd = await store.openContentDescriptor(organizationId, file.sha256, file.size);
         if (fd === undefined) return missingCopy();
         renderer ??= createThumbnailRenderer();
+        // Loaded only when a thumbnail is made (never at start-up).
+        const { renderAdjustedThumbnail } = await import("./adjusted-thumbnails.js");
         let result: Awaited<ReturnType<typeof renderAdjustedThumbnail>>;
         try {
           result = await renderAdjustedThumbnail({

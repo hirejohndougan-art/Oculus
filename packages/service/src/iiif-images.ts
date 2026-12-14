@@ -45,23 +45,17 @@
 import { closeSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
-  adjustedImageSize,
-  cappedImageSize,
-  imageAdjustmentKey,
-  isLargestPublicSide,
-  uncappedRegion,
-  imagePostSteps,
-  imageSourceRegion,
   iiifImageInformation,
   iiifImageRequest,
   iiifListed,
   IIIF_OUTPUT_LIMITS,
   type IiifImageInformation,
   type IiifImageRequest,
-  type ImageAdjustment,
   type ImageSize,
   type OrganizationId,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type * as ImageAdjustmentMath from "@oculus/core/image-adjustments";
 import type { FileStore } from "./file-store.js";
 import {
   imageDimensions,
@@ -187,6 +181,11 @@ interface ShownSizes {
   readonly original: ImageSize;
   readonly adjusted: ImageSize;
   readonly shown: ImageSize;
+  /**
+   * Core's recipe and cap arithmetic, loaded only for a file with a recipe
+   * or a largest side (never at one-request start-up); none for neither.
+   */
+  readonly math: typeof ImageAdjustmentMath | undefined;
 }
 
 /**
@@ -198,12 +197,18 @@ interface ShownSizes {
 async function shownSizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ShownSizes>> {
   const size = await sizeOf(store, source);
   if (!size.ok) return size;
+  const math =
+    source.adjust === undefined && source.largestSide === undefined
+      ? undefined
+      : await import("@oculus/core/image-adjustments");
   const adjusted =
-    source.adjust === undefined ? size.value : adjustedImageSize(source.adjust, size.value);
+    source.adjust === undefined || math === undefined
+      ? size.value
+      : math.adjustedImageSize(source.adjust, size.value);
   if (adjusted === undefined) {
     return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
   }
-  if (source.largestSide !== undefined && !isLargestPublicSide(source.largestSide)) {
+  if (source.largestSide !== undefined && math?.isLargestPublicSide(source.largestSide) !== true) {
     return { ok: false, problem: "unrenderable", renderCode: "bad_cap" };
   }
   return {
@@ -211,7 +216,8 @@ async function shownSizeOf(store: FileStore, source: IiifSource): Promise<IiifRe
     value: {
       original: size.value,
       adjusted,
-      shown: cappedImageSize(adjusted, source.largestSide),
+      shown: math === undefined ? adjusted : math.cappedImageSize(adjusted, source.largestSide),
+      math,
     },
   };
 }
@@ -280,23 +286,28 @@ export async function iiifImage(
   const rendering = answer.value;
   const listed = iiifListed(rendering, size.value, IIIF_OUTPUT_LIMITS);
   const adjust = source.adjust;
+  const math = sizes.value.math;
   const variant = [
-    adjust === undefined ? "" : imageAdjustmentKey(adjust),
+    adjust === undefined || math === undefined ? "" : math.imageAdjustmentKey(adjust),
     source.largestSide === undefined ? "" : `cap${String(source.largestSide)}`,
   ]
     .filter((part) => part !== "")
     .join("-");
   const key = iiifCacheKey(rendering.canonical, variant);
   // The region of the adjusted image the capped copy's region shows (T-158a).
-  const region = uncappedRegion(sizes.value.adjusted, source.largestSide, {
+  const shownRegion = {
     x: rendering.region.x,
     y: rendering.region.y,
     width: rendering.region.w,
     height: rendering.region.h,
-  });
+  };
+  const region =
+    math === undefined
+      ? shownRegion
+      : math.uncappedRegion(sizes.value.adjusted, source.largestSide, shownRegion);
   // The region of the original that makes it.
   const job =
-    adjust === undefined
+    adjust === undefined || math === undefined
       ? {
           x: region.x,
           y: region.y,
@@ -306,7 +317,7 @@ export async function iiifImage(
           height: rendering.size.height,
         }
       : (() => {
-          const mapped = imageSourceRegion(
+          const mapped = math.imageSourceRegion(
             adjust,
             sizes.value.original,
             region,
@@ -326,7 +337,7 @@ export async function iiifImage(
         })();
   if (job === undefined)
     return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
-  const post = adjust === undefined ? undefined : imagePostSteps(adjust);
+  const post = adjust === undefined || math === undefined ? undefined : math.imagePostSteps(adjust);
   if (listed) {
     const cached = await store
       .readIiifImage(source.organizationId, source.sha256, key)

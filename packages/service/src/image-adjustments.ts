@@ -26,18 +26,15 @@
  *   crop needs the image's size, so the screen sends the whole recipe;
  * - `reset: true`: back to the original.
  */
+import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
 import {
   applyImageSteps,
   IMAGE_ORIENTATION_STEPS,
-  isRecordId,
-  issue,
   NO_IMAGE_ADJUSTMENT,
   parseImageAdjustment,
   type ImageAdjustment,
   type ImageOrientationStep,
-  type OrganizationId,
-  type RecordId,
-} from "@oculus/core";
+} from "@oculus/core/image-adjustments";
 import {
   IMAGE_ADJUSTMENT_NOT_IMAGE,
   listStoredFiles,

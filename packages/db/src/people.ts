@@ -19,14 +19,14 @@ import {
   isSiteId,
   isUserId,
   issue,
-  parseImageAdjustment,
   type DeedStatus,
-  type ImageAdjustment,
   type OrganizationId,
   type SiteId,
   type UserId,
   type Validated,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type * as ImageAdjustments from "@oculus/core/image-adjustments";
 import type { Queryable } from "./client.js";
 import { readActingSession, tokenHash } from "./sessions.js";
 import { sql, type Sql } from "./sql.js";
@@ -1163,7 +1163,11 @@ interface AuditRow {
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** The S-064 kinds of line (D-117); `undefined` for the older three. */
-function auditEntryOf(r: AuditRow): AuditEntry | undefined {
+function auditEntryOf(
+  r: AuditRow,
+  /** Core's recipe reader, loaded only for a page with an adjustment (never at start-up). */
+  adjustments: typeof ImageAdjustments | undefined,
+): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
@@ -1331,9 +1335,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
       // The recipe as stored, checked again: one that no longer reads (a
       // newer Oculus's) is shown as a change without its details.
       const parsed =
-        detail.recipe === null || detail.recipe === undefined
+        detail.recipe === null || detail.recipe === undefined || adjustments === undefined
           ? undefined
-          : parseImageAdjustment(detail.recipe);
+          : adjustments.parseImageAdjustment(detail.recipe);
       return Object.freeze({
         type: "image_adjustment" as const,
         ...base,
@@ -2044,8 +2048,11 @@ export async function readAuditTrail(
     ORDER BY x.at DESC, x.key DESC
     LIMIT ${limit + 1}`);
   const page = rows.slice(0, limit);
+  const adjustments = page.some((r) => r.type === "image_adjustment")
+    ? await import("@oculus/core/image-adjustments")
+    : undefined;
   const entries: AuditEntry[] = page.map((r) => {
-    const special = auditEntryOf(r);
+    const special = auditEntryOf(r, adjustments);
     if (special !== undefined) return special;
     return r.type === "system"
       ? Object.freeze({

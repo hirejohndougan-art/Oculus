@@ -8,14 +8,13 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newOrganizationId, type OrganizationId } from "@oculus/core";
 import {
   imageAdjustmentKey,
   imagePostSteps,
-  newOrganizationId,
   parseImageAdjustment,
   type ImageAdjustment,
-  type OrganizationId,
-} from "@oculus/core";
+} from "@oculus/core/image-adjustments";
 import { openFileStore, type FileStore } from "./file-store.js";
 import {
   forgetIiifMemory,

@@ -10,20 +10,18 @@
  * name, who added it or when: those are staff data.
  */
 import {
-  isNoImageAdjustment,
   isOrganizationId,
-  parseImageAdjustment,
-  parseImageRights,
-  MIN_PUBLIC_SIDE,
   isRecordId,
   isSha256Hex,
   isSiteId,
-  type ImageAdjustment,
-  type ImageWatermark,
   type OrganizationId,
   type RecordId,
   type SiteId,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type * as ImageAdjustments from "@oculus/core/image-adjustments";
+import type { ImageWatermark } from "@oculus/core/image-rights";
+import type * as ImageRightsReader from "@oculus/core/image-rights";
 import type { Database } from "./client.js";
 import { SCAN_FAILURES, SCAN_STATES, type StoredScan } from "./file-scans.js";
 import { sql } from "./sql.js";
@@ -61,7 +59,31 @@ export interface PublicFile {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 
-function fileOf(value: unknown): PublicFile {
+/**
+ * Core's readers of a file's recipe (S-437) and image rights (T-158),
+ * loaded only when a file read has either: never at one-request start-up.
+ */
+interface ImageReaders {
+  readonly adjustments: typeof ImageAdjustments;
+  readonly rights: typeof ImageRightsReader;
+}
+
+/** The readers `fileOf` needs for these files, or none when no file has a recipe or rights. */
+async function imageReadersFor(files: readonly unknown[]): Promise<ImageReaders | undefined> {
+  const needed = files.some((f) => {
+    if (typeof f !== "object" || f === null) return false;
+    const v = f as Record<string, unknown>;
+    return (v.adjust ?? null) !== null || (v.rights ?? null) !== null;
+  });
+  if (!needed) return undefined;
+  const [adjustments, rights] = await Promise.all([
+    import("@oculus/core/image-adjustments"),
+    import("@oculus/core/image-rights"),
+  ]);
+  return { adjustments, rights };
+}
+
+function fileOf(value: unknown, readers: ImageReaders | undefined): PublicFile {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const { id, sha256, size, mediaType, scanState, scanFailure, scanQueued, rescanRequested } = v;
   const { released } = v;
@@ -98,17 +120,28 @@ function fileOf(value: unknown): PublicFile {
           // isn't sent.
           released: released !== false,
         });
+  const hasAdjust = v.adjust !== null && v.adjust !== undefined;
+  const hasRights = v.rights !== null && v.rights !== undefined;
+  if ((hasAdjust || hasRights) && readers === undefined) {
+    throw new Error("A public file's recipe or rights read without their readers.");
+  }
   const parsed =
-    v.adjust === null || v.adjust === undefined ? undefined : parseImageAdjustment(v.adjust);
+    hasAdjust && readers !== undefined
+      ? readers.adjustments.parseImageAdjustment(v.adjust)
+      : undefined;
   const adjust =
-    parsed?.ok === true && !isNoImageAdjustment(parsed.value) ? parsed.value : undefined;
+    parsed?.ok === true && readers?.adjustments.isNoImageAdjustment(parsed.value) === false
+      ? parsed.value
+      : undefined;
   // Rights that don't read (a newer Oculus's, say) are the strictest cap,
   // never full size by mistake.
   const rights =
-    v.rights === undefined || v.rights === null
-      ? { ok: true as const, value: {} }
-      : parseImageRights(v.rights);
-  const largestSide = rights.ok ? rights.value.largestSide : MIN_PUBLIC_SIDE;
+    hasRights && readers !== undefined
+      ? readers.rights.parseImageRights(v.rights)
+      : { ok: true as const, value: {} };
+  const largestSide = rights.ok
+    ? rights.value.largestSide
+    : (readers?.adjustments.MIN_PUBLIC_SIDE ?? 200); // readers are there whenever rights are
   const watermark = rights.ok ? rights.value.watermark : undefined;
   return Object.freeze({
     id,
@@ -156,7 +189,8 @@ export async function readPublicRecordFiles(
         ${recordId}::uuid) AS files`);
     const files = rows[0]?.files;
     if (!Array.isArray(files)) throw new Error("Public files don't read as a list.");
-    return Object.freeze(files.map(fileOf));
+    const readers = await imageReadersFor(files);
+    return Object.freeze(files.map((f) => fileOf(f, readers)));
   });
 }
 
@@ -199,9 +233,12 @@ export async function readPublicRecordsFiles(
         public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, w.id) AS files
       FROM unnest(${wanted}::uuid[]) AS w(id)`);
     const out = new Map<RecordId, readonly PublicFile[]>();
+    const readers = await imageReadersFor(
+      rows.flatMap((row) => (Array.isArray(row.files) ? (row.files as unknown[]) : [])),
+    );
     for (const row of rows) {
       if (!isRecordId(row.id) || !Array.isArray(row.files) || row.files.length === 0) continue;
-      out.set(row.id, Object.freeze(row.files.map(fileOf)));
+      out.set(row.id, Object.freeze(row.files.map((f) => fileOf(f, readers))));
     }
     return out;
   });
@@ -266,9 +303,10 @@ export async function readSharedScanFiles(
         ${scanId}::uuid) AS files`);
     const files = rows[0]?.files;
     if (!Array.isArray(files)) throw new Error("Public files don't read as a list.");
+    const readers = await imageReadersFor(files);
     return Object.freeze({
       home: Object.freeze({ organizationId: homeOrg, siteId: homeSite, itemId }),
-      files: Object.freeze(files.map(fileOf)),
+      files: Object.freeze(files.map((f) => fileOf(f, readers))),
     });
   });
 }
