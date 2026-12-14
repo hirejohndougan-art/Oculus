@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkBudgets, startupGraph } from "./check-budgets.mjs";
+import { adminFirstLoad, checkBudgets, startupGraph } from "./check-budgets.mjs";
 
 let root;
 function file(path, text) {
@@ -77,7 +77,7 @@ describe("the shared-hosting budgets (S-188b)", () => {
   it("fails an admin bundle over its budget, and too many modules at start-up", () => {
     build({ js: Array.from({ length: 4000 }, (_, i) => `v${String(i * 7919)}`).join(";") });
     const { problems } = checkBudgets(root, { ...budgets, startupModules: 2 });
-    expect(problems.join("\n")).toContain("The admin's JavaScript is");
+    expect(problems.join("\n")).toContain("The admin's first load is");
     expect(problems.join("\n")).toContain("over its budget of 2");
   });
 
@@ -85,7 +85,7 @@ describe("the shared-hosting budgets (S-188b)", () => {
     build({ icons: bulky });
     const { problems, facts } = checkBudgets(root, budgets);
     expect(problems.join("\n")).toContain("The artifact icons' drawings are");
-    expect(problems.join("\n")).not.toContain("The admin's JavaScript is");
+    expect(problems.join("\n")).not.toContain("The admin's first load is");
     expect(facts.join("\n")).toContain("artifact icon drawings:");
     rmSync(root, { recursive: true, force: true });
     build({ js: bulky });
@@ -96,5 +96,25 @@ describe("the shared-hosting budgets (S-188b)", () => {
     build();
     rmSync(join(root, "packages/api/dist"), { recursive: true });
     expect(checkBudgets(root, budgets).problems.join("\n")).toContain("isn't built");
+  });
+
+  it("counts only the admin's first load once index.html is built: a screen loaded with import() is left out (S-546)", () => {
+    build();
+    file(
+      "packages/admin/dist/index.html",
+      '<script type="module" src="/assets/index.js"></script><link rel="modulepreload" href="/assets/vendor.js">',
+    );
+    file(
+      "packages/admin/dist/assets/index.js",
+      'import{a}from"./shared.js";const s=()=>import("./screen.js");',
+    );
+    file("packages/admin/dist/assets/vendor.js", "v");
+    file("packages/admin/dist/assets/shared.js", "s");
+    file("packages/admin/dist/assets/screen.js", bulky);
+    const first = adminFirstLoad(root);
+    expect(first.files).toBe(3);
+    expect(checkBudgets(root, budgets).problems).toEqual([]);
+    file("packages/admin/dist/assets/shared.js", bulky);
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain("The admin's first load is");
   });
 });
