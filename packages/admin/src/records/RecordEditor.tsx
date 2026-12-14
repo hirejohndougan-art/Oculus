@@ -48,6 +48,7 @@ import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { ImageAdjustmentsPanel } from "./ImageAdjustmentsPanel";
+import { ImageRightsPanel } from "./ImageRightsPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
@@ -1322,6 +1323,17 @@ function Editor(props: EditorProps) {
             key={`${reply.record.id}-adjust`}
             siteId={siteId}
             recordId={reply.record.id}
+          />
+        ) : null}
+
+        {/* Picture size and watermark (T-158b2, D-436): the server says who may change them. */}
+        {reply !== undefined &&
+        ["digital_asset", "object", "archival_unit"].includes(reply.record.kind) &&
+        (can.edit || can.publish) ? (
+          <ImageRightsPanel
+            key={`${reply.record.id}-image-rights`}
+            siteId={siteId}
+            target={{ recordId: reply.record.id }}
           />
         ) : null}
 

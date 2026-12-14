@@ -102,3 +102,28 @@ describe("adjust_image (S-437c)", () => {
     expect(both).toMatchObject({ ok: false });
   });
 });
+
+describe("set_image_rights (T-158b2)", () => {
+  const rights = ASSISTANT_TOOLS.find((t) => t.name === "set_image_rights");
+
+  it("is a read to look, and risky to change", () => {
+    if (rights === undefined) throw new Error("no set_image_rights");
+    expect(callKind(rights, { siteId: w.a1 })).toBe("read");
+    expect(callKind(rights, { siteId: w.a1, largestSide: 1000 })).toBe("risky");
+    expect(callKind(rights, { recordId: asset, watermark: null })).toBe("risky");
+  });
+
+  it("reads and sets a record's, and refuses two targets", async () => {
+    if (rights === undefined) throw new Error("no set_image_rights");
+    const context = {
+      ...claudeContext({ organizationId: w.a, actor: actorOf(w.root) }),
+      assistantVia: "connector" as const,
+    };
+    const set = await rights.run(w.service, context, { recordId: asset, largestSide: 1000 });
+    expect(set).toMatchObject({ ok: true, value: { largestSide: 1000, watermark: null } });
+    const read = await rights.run(w.service, context, { recordId: asset });
+    expect(read).toMatchObject({ ok: true, value: { applies: { largestSide: 1000 } } });
+    const both = await rights.run(w.service, context, { recordId: asset, siteId: w.a1 });
+    expect(both).toMatchObject({ ok: false });
+  });
+});

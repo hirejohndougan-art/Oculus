@@ -1183,6 +1183,48 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     },
   },
   {
+    name: "set_image_rights",
+    description:
+      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give both to change them (each null for not set here); without either it only reads what is set and what applies.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        recordId: RECORD_ID,
+        largestSide: { type: ["integer", "null"], description: "200 to 30,000, or null." },
+        watermark: { type: ["object", "null"], description: "The watermark, or null." },
+      },
+      [],
+    ),
+    // Reading is a read; a change is asked first: the public sees it at once.
+    kind: "read",
+    kindOf: (input) =>
+      input.largestSide !== undefined || input.watermark !== undefined ? "risky" : "read",
+    riskyInputs: ["largestSide", "watermark"],
+    summary: (input) => ({
+      ...(typeof input.siteId === "string" ? { siteId: input.siteId } : {}),
+      ...(typeof input.recordId === "string" ? { recordId: input.recordId } : {}),
+      ...(input.largestSide !== undefined ? { largestSide: true } : {}),
+      ...(input.watermark !== undefined ? { watermark: true } : {}),
+    }),
+    run: async (service, context, input) => {
+      const target =
+        input.siteId !== undefined && input.recordId === undefined
+          ? { siteId: input.siteId }
+          : input.recordId !== undefined && input.siteId === undefined
+            ? { recordId: input.recordId }
+            : { both: true };
+      if (input.largestSide === undefined && input.watermark === undefined) {
+        return outcome(await service.imageRights(context, target));
+      }
+      return outcome(
+        await service.setImageRights(context, target, {
+          largestSide: input.largestSide ?? null,
+          watermark: input.watermark ?? null,
+        }),
+      );
+    },
+  },
+  {
     name: "publish_record",
     description: "Publishes a record on the public sites, after Oculus's publish check.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [

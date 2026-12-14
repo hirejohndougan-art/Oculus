@@ -23,8 +23,10 @@ import {
   permits,
   type ImageRights,
   type OrganizationId,
+  type SiteId,
 } from "@oculus/core";
 import {
+  effectiveImageRights,
   lockRecord,
   readImageRights,
   readRecordPlace,
@@ -46,6 +48,12 @@ export interface ImageRightsView {
   readonly watermark: ImageRights["watermark"] | null;
   /** When they were last set (UTC), or null for never. */
   readonly setAt: string | null;
+  /**
+   * What applies to the pictures here (D-436): these, else the nearest
+   * above (a record's collections, then its site's); `{}` for full size and
+   * no watermark.
+   */
+  readonly applies: ImageRights;
   /** Whether the person may change them. */
   readonly canChange: boolean;
 }
@@ -88,6 +96,8 @@ export function imageRightsOperations(run: Runner): ImageRightsOperations {
         target: ImageRightsTarget;
         canChange: boolean;
         userId: Parameters<typeof writeImageRights>[3];
+        /** The record's site, for what applies (records only). */
+        siteId?: SiteId;
       }
     | ServiceRefusal
   > {
@@ -141,7 +151,7 @@ export function imageRightsOperations(run: Runner): ImageRightsOperations {
       id: recordId,
       parentId: place.parentId,
       represents: place.represents,
-      siteId: place.siteId,
+      ...(place.siteId === null ? {} : { siteId: place.siteId }),
     };
     const seen = await checker.onRecord(position, []);
     if (seen) return seen;
@@ -158,21 +168,29 @@ export function imageRightsOperations(run: Runner): ImageRightsOperations {
       target: { kind: "record", id: recordId },
       canChange,
       userId: access.userId,
+      ...(place.siteId === null ? {} : { siteId: place.siteId }),
     };
   }
 
   async function view(
     tx: Queryable,
     organizationId: OrganizationId,
-    found: { target: ImageRightsTarget; canChange: boolean },
+    found: { target: ImageRightsTarget; canChange: boolean; siteId?: SiteId },
   ): Promise<ImageRightsView> {
     const stored = await readImageRights(tx, organizationId, found.target);
+    const applies =
+      found.target.kind === "site"
+        ? (stored?.rights ?? {})
+        : found.siteId === undefined
+          ? (stored?.rights ?? {})
+          : await effectiveImageRights(tx, organizationId, found.siteId, found.target.id);
     return Object.freeze({
       target: found.target.kind,
       id: found.target.id,
       largestSide: stored?.rights.largestSide ?? null,
       watermark: stored?.rights.watermark ?? null,
       setAt: stored?.setAt ?? null,
+      applies,
       canChange: found.canChange,
     });
   }

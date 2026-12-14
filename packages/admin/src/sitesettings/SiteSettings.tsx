@@ -33,6 +33,7 @@ import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
+import { ImageRightsPanel } from "../records/ImageRightsPanel";
 import styles from "../settings/Settings.module.css";
 
 type Access = "open" | "password" | "restricted";
@@ -118,6 +119,8 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
+      {/* Picture size and watermark (T-158b2, D-436). */}
+      {state.data === undefined ? null : <ImageRightsPanel siteId={siteId} target={{ siteId }} />}
     </>
   );
 }
