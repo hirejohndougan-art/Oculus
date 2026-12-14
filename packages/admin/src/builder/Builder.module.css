@@ -443,3 +443,25 @@
   padding: 8px;
   color: var(--text-muted);
 }
+.libraryHeading {
+  margin: 8px 0 0;
+  font-family: var(--font-heading);
+  font-size: 15px;
+}
+.libraryList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.libraryItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}

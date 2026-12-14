@@ -424,6 +424,88 @@ describe("the page builder (T-131g)", () => {
     expect(within(third).getByText("“button” isn't something the builder has.")).toBeTruthy();
   });
 
+  it("inserts starter sections, saves to and inserts from the site's library, and imports a file (T-131l)", async () => {
+    const posts: Sent[] = [];
+    const saved = {
+      id: "5d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      name: "Hours <b>block</b>",
+      kind: "section",
+      layout: { sections: [LAYOUT.sections[0]] },
+      savedAt: "2026-12-14T09:00:00.000Z",
+    };
+    let deleted = false;
+    server({
+      [`GET /api/sites/${SITE_1}/builder-templates`]: () => [
+        200,
+        { templates: deleted ? [] : [saved] },
+      ],
+      [`POST /api/sites/${SITE_1}/builder-templates`]: (sent) => {
+        posts.push(sent);
+        return [201, { id: "6d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }];
+      },
+      [`DELETE /api/sites/${SITE_1}/builder-templates/${saved.id}`]: () => {
+        deleted = true;
+        return [200, { deleted: true }];
+      },
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    await userEvent.click(screen.getByRole("button", { name: "Library" }));
+    let dialog = await screen.findByRole("dialog", { name: "Library" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Insert Contact" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(structure).getByRole("row", { name: "Heading: Contact us" })).toBeTruthy();
+    // Save the chosen section under a name.
+    await userEvent.click(screen.getByRole("button", { name: "Library" }));
+    dialog = await screen.findByRole("dialog", { name: "Library" });
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Name in the library" }),
+      "Contact",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save the chosen section" }));
+    expect(await within(dialog).findByText(/^Saved in the library/)).toBeTruthy();
+    const body = posts[0]?.body as { name: string; kind: string; layout: { sections: unknown[] } };
+    expect([body.name, body.kind, body.layout.sections.length]).toEqual(["Contact", "section", 1]);
+    // The saved one, its name as text, inserted with new IDs.
+    expect(within(dialog).getByText("Hours <b>block</b>")).toBeTruthy();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Insert Hours <b>block</b>" }),
+    );
+    expect(
+      within(structure).getAllByRole("row", { name: "Text: Open <b>daily</b>." }),
+    ).toHaveLength(2);
+    // Delete it, after asking.
+    await userEvent.click(screen.getByRole("button", { name: "Library" }));
+    dialog = await screen.findByRole("dialog", { name: "Library" });
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Delete Hours <b>block</b>" }),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete it" }));
+    expect(await within(dialog).findByText("Nothing saved yet.")).toBeTruthy();
+    // A file that isn't a layout is refused; an exported one is inserted.
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("No file input.");
+    await userEvent.upload(input, new File(["<html>"], "x.json", { type: "application/json" }));
+    expect(
+      await within(dialog).findByText(
+        "That file isn't a layout exported from the Oculus page builder.",
+      ),
+    ).toBeTruthy();
+    const file = JSON.stringify({
+      oculus: "builder-layout",
+      version: 1,
+      kind: "section",
+      name: "Imported",
+      layout: { sections: [LAYOUT.sections[0]] },
+    });
+    await userEvent.upload(input, new File([file], "y.json", { type: "application/json" }));
+    await waitFor(() => {
+      expect(
+        within(structure).getAllByRole("row", { name: "Text: Open <b>daily</b>." }),
+      ).toHaveLength(3);
+    });
+  });
+
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
     const posts: Sent[] = [];
     server({

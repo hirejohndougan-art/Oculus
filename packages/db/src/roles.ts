@@ -36,6 +36,7 @@ import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
 import { SITE_FOOTER_CREDIT_TABLE_PRIVILEGES } from "./site-footer-credit.js";
 import { SITE_ADVANCED_DESIGN_TABLE_PRIVILEGES } from "./site-advanced-design.js";
 import { SITE_PAGE_REVISION_TABLE_PRIVILEGES } from "./site-page-revisions.js";
+import { SITE_BUILDER_TEMPLATE_TABLE_PRIVILEGES } from "./site-builder-templates.js";
 import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import {
   HIDDEN_ASSET_TABLE_PRIVILEGES,
@@ -317,6 +318,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_ADVANCED_DESIGN_TABLE_PRIVILEGES,
   // Builder pages' revisions (T-131c2, D-247): written at publish, the oldest deleted; restores logged.
   ...SITE_PAGE_REVISION_TABLE_PRIVILEGES,
+  // The page builder's library (T-131l, D-511): saved and deleted, never changed.
+  ...SITE_BUILDER_TEMPLATE_TABLE_PRIVILEGES,
   // The rights a site offers in the record editor (T-112, D-223): made and changed; its log insert only.
   ...SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
   // A site's news posts and events (T-088j1, D-176): written and deleted.

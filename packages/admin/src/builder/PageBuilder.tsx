@@ -118,6 +118,7 @@ import type {
   SitePages,
 } from "../sitedesign/types";
 import styles from "./Builder.module.css";
+import { Library } from "./Library";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
@@ -260,6 +261,7 @@ function BuilderScreen(props: {
   const [revision, setRevision] = useState(0);
   const [showKeys, setShowKeys] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [library, setLibrary] = useState(false);
   /** The device the canvas shows and the element panel's values are for (T-131j). */
   const [device, setDevice] = useState<Device>("desktop");
   const [menuFor, setMenuFor] = useState<string>();
@@ -380,6 +382,9 @@ function BuilderScreen(props: {
         return;
       case "palette":
         setPalette(true);
+        return;
+      case "library":
+        setLibrary(true);
         return;
       case "paste":
         if (clipboard.node === undefined) refuse(t("builder.problem.nothing_copied"));
@@ -596,6 +601,18 @@ function BuilderScreen(props: {
       )}
       <Problems error={error} />
       {showKeys ? <ShortcutHelp /> : null}
+      {library ? (
+        <Library
+          siteId={siteId}
+          layout={layout}
+          pageTitle={title}
+          selected={selected}
+          onInsert={apply}
+          onClose={() => {
+            setLibrary(false);
+          }}
+        />
+      ) : null}
       {palette ? (
         <CommandPalette
           layout={layout}
@@ -616,6 +633,9 @@ function BuilderScreen(props: {
       <p className={records.meta}>{t("builder.publish_help")}</p>
       <div className={styles.panes}>
         <LeftPanel
+          onLibrary={() => {
+            setLibrary(true);
+          }}
           layout={layout}
           selected={selected}
           problemsAt={at}
@@ -687,6 +707,7 @@ function BuilderScreen(props: {
 // ---------------------------------------------------------------- left panel
 
 function LeftPanel(props: {
+  readonly onLibrary: () => void;
   readonly layout: PageLayout;
   readonly selected: string | undefined;
   readonly problemsAt: (path: readonly (string | number)[]) => string[];
@@ -698,6 +719,9 @@ function LeftPanel(props: {
     <nav className={styles.leftPanel} aria-label={t("builder.left.label")}>
       <h2 className={styles.panelTitle}>{t("builder.add.title")}</h2>
       <p className={records.meta}>{t("builder.add.help")}</p>
+      <Button variant="secondary" onPress={props.onLibrary}>
+        {t("builder.library.button")}
+      </Button>
       <ul className={styles.addGroup} aria-label={t("builder.add.sections")}>
         {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((n) => (
           <AddItem
@@ -1317,7 +1341,7 @@ function CommandPalette(props: {
   const shorthand = looksLikeShorthand(query)
     ? shorthandNodes(query, layoutIds(layout))
     : undefined;
-  for (const action of [...MENU_ACTIONS, "undo", "redo", "save", "help"]) {
+  for (const action of [...MENU_ACTIONS, "undo", "redo", "save", "help", "library"]) {
     all.push({
       id: `action:${action}`,
       text: t(`builder.action.${action}`),

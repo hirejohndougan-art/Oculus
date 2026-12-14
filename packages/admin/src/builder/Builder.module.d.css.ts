@@ -23,6 +23,9 @@ declare const styles: {
   readonly hidden: string;
   readonly keys: string;
   readonly leftPanel: string;
+  readonly libraryHeading: string;
+  readonly libraryItem: string;
+  readonly libraryList: string;
   readonly links: string;
   readonly menu: string;
   readonly menuItem: string;

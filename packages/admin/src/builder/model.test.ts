@@ -11,6 +11,7 @@ import {
   WIDGET_TYPES,
   WIDTHS,
   checkLayout,
+  customValuePaths,
   layoutIds,
   type LayoutNode,
   type PageLayout,
@@ -25,8 +26,15 @@ import {
   MAX_UNDO,
   SHORTCUTS,
   STYLE_GROUPS,
+  MAX_IMPORT_BYTES,
+  STARTERS,
   buildShorthand,
   duplicateNode,
+  exportText,
+  insertSections,
+  readExport,
+  sectionSummary,
+  starterSection,
   looksLikeShorthand,
   matches,
   pasteNode,
@@ -635,5 +643,51 @@ describe("structure shorthand (T-131k)", () => {
     expect(looksLikeShorthand("undo")).toBe(false);
     expect(matches("Add Film strip", "film add")).toBe(true);
     expect(matches("Add Film strip", "map")).toBe(false);
+  });
+});
+
+describe("the library (T-131l)", () => {
+  it("makes every starter section in the theme's values, with words and IDs core accepts", () => {
+    for (const starter of STARTERS) {
+      const section = starterSection(starter, new Set());
+      const issues: never[] = [];
+      const layout = checkLayout({ sections: [section] }, [], issues, anyBlock);
+      expect(layout, starter).toBeDefined();
+      expect(customValuePaths({ sections: [section] }), starter).toEqual([]);
+      expect(Object.hasOwn(EN, `builder.starter.${starter}.name`), starter).toBe(true);
+      expect(sectionSummary(section), starter).not.toBe("");
+    }
+    const contact = starterSection("contact", new Set());
+    const widgets = contact.children[0]?.children.map((c) => (c.kind === "widget" ? c.widget : ""));
+    expect(widgets).toEqual(["heading", "text", "form"]);
+  });
+
+  it("inserts sections after the chosen element's section, with new IDs every time", () => {
+    const section = starterSection("about", new Set());
+    const once = ok(insertSections(LAYOUT, [section], "widgeta001"));
+    const twice = ok(insertSections(once, [section], undefined));
+    expect(twice.sections).toHaveLength(3);
+    expect(layoutIds(twice).size).toBe(
+      layoutIds(LAYOUT).size + 2 * layoutIds({ sections: [section] }).size,
+    );
+    expect(insertSections(LAYOUT, [], undefined).ok).toBe(false);
+  });
+
+  it("exports a layout and reads it back, refusing anything else", () => {
+    const text = exportText("page", "Visit", LAYOUT);
+    const read = readExport(text);
+    expect(read.ok && read.sections).toEqual(LAYOUT.sections);
+    expect(read.ok && read.name).toBe("Visit");
+    const wrong = (value: unknown) => readExport(JSON.stringify(value)).ok;
+    expect(wrong({ oculus: "builder-layout", version: 2, layout: LAYOUT })).toBe(false);
+    expect(wrong({ layout: LAYOUT })).toBe(false);
+    expect(wrong({ oculus: "builder-layout", version: 1, layout: { sections: [] } })).toBe(false);
+    const styled = JSON.parse(text) as { layout: { sections: Record<string, unknown>[] } };
+    if (styled.layout.sections[0] !== undefined) {
+      styled.layout.sections[0].style = { desktop: { css: "url(x)" } };
+    }
+    expect(readExport(JSON.stringify(styled)).ok).toBe(false);
+    expect(readExport("{not json").ok).toBe(false);
+    expect(readExport(" ".repeat(MAX_IMPORT_BYTES + 1)).ok).toBe(false);
   });
 });

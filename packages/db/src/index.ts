@@ -1139,6 +1139,15 @@ export {
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
 export {
+  SITE_BUILDER_TEMPLATE_TABLE_PRIVILEGES,
+  countBuilderTemplates,
+  deleteBuilderTemplate,
+  insertBuilderTemplate,
+  listBuilderTemplates,
+  type BuilderTemplateKind,
+  type StoredBuilderTemplate,
+} from "./site-builder-templates.js";
+export {
   SITE_PAGE_REVISION_TABLE_PRIVILEGES,
   insertPageRevisionRestore,
   insertPageRevisions,

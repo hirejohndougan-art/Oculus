@@ -27,6 +27,7 @@ import {
   WIDTHS,
   DEVICES,
   canContain,
+  checkLayout,
   columnSpan,
   customLengthPx,
   evenSpans,
@@ -55,6 +56,7 @@ import {
   type WidgetNode,
   type WidgetType,
 } from "@oculus/core/builder";
+import type { Issue } from "@oculus/core/builder";
 import { t } from "../i18n";
 import { COLOR_ROLES, type SitePage, type SitePages } from "../sitedesign/types";
 
@@ -1198,4 +1200,179 @@ export function matches(text: string, query: string): boolean {
     .filter((w) => w !== "");
   const hay = text.toLowerCase();
   return words.every((w) => hay.includes(w));
+}
+
+// ---------------------------------------------------------------- library (T-131l)
+
+/** The starter sections the library offers, in its order. */
+export const STARTERS = Object.freeze([
+  "hero",
+  "about",
+  "highlight",
+  "visit",
+  "contact",
+  "donate",
+] as const);
+export type Starter = (typeof STARTERS)[number];
+
+/**
+ * A starter section with new IDs: theme values only (so it passes the
+ * accessibility check as the theme does) and words to replace. A record
+ * still to choose (an image) is left empty: the save says so on it.
+ */
+export function starterSection(starter: Starter, taken: ReadonlySet<string>): SectionNode {
+  const ids = new Set(taken);
+  const id = () => {
+    const next = freshId(ids);
+    ids.add(next);
+    return next;
+  };
+  const words = (key: string) => t(`builder.starter.${starter}.${key}`);
+  const widget = (w: WidgetType, settings: Record<string, unknown>): WidgetNode => ({
+    id: id(),
+    kind: "widget",
+    widget: w,
+    settings,
+  });
+  const heading = (level: 2 | 3, key = "heading") => widget("heading", { level, text: words(key) });
+  const text = (key = "text") => widget("text", { paragraphs: [words(key)] });
+  const column = (span: number, children: (WidgetNode | BoxNode)[]): ColumnNode => ({
+    id: id(),
+    kind: "column",
+    span: { desktop: span },
+    children,
+  });
+  const section = (columns: ColumnNode[], style?: NodeStyle): SectionNode => ({
+    id: id(),
+    kind: "section",
+    children: columns,
+    ...(style === undefined ? {} : { style }),
+  });
+  const roomy: NodeStyle = { desktop: { paddingTop: "6", paddingBottom: "6" } };
+  switch (starter) {
+    case "hero":
+      return section([column(12, [heading(2), text(), widget("search", {})])], {
+        desktop: {
+          background: "surface",
+          align: "center",
+          paddingTop: "7",
+          paddingBottom: "7",
+        },
+      });
+    case "about":
+      return section(
+        [
+          column(6, [heading(2), text()]),
+          column(6, [widget("image", { recordId: "", description: "" })]),
+        ],
+        roomy,
+      );
+    case "highlight":
+      return section([column(12, [heading(2), text(), widget("recent", { count: 6 })])], roomy);
+    case "visit":
+      return section(
+        [column(6, [heading(2), text()]), column(6, [heading(3, "hours_heading"), text("hours")])],
+        roomy,
+      );
+    case "contact":
+      return section([column(12, [heading(2), text(), widget("form", { kind: "contact" })])], {
+        desktop: { width: "text", paddingTop: "6", paddingBottom: "6" },
+      });
+    case "donate":
+      return section(
+        [column(12, [heading(2), text(), widget("form", { kind: "donation_offer" })])],
+        { desktop: { width: "text", paddingTop: "6", paddingBottom: "6" } },
+      );
+  }
+}
+
+/** Puts sections (a template's or an import's, with new IDs) after the chosen element's section, or at the end. */
+export function insertSections(
+  layout: PageLayout,
+  sections: readonly SectionNode[],
+  selected: string | undefined,
+): Placed {
+  let working = layout;
+  let after = selected === undefined ? undefined : sectionOf(layout, selected);
+  let last: string | undefined;
+  for (const section of sections) {
+    const copy = withNewIds(section, new Set(layoutIds(working)));
+    const index =
+      after === undefined
+        ? working.sections.length
+        : working.sections.findIndex((s) => s.id === after) + 1;
+    const done = insertNode(working, null, index, copy);
+    if (!done.ok) return done;
+    working = done.layout;
+    after = copy.id;
+    last = copy.id;
+  }
+  return last === undefined
+    ? { ok: false, code: "empty", message: t("builder.library.empty_template") }
+    : { ok: true, layout: working, selected: last };
+}
+
+/** What an exported file holds. */
+export interface ExportedLayout {
+  readonly oculus: "builder-layout";
+  readonly version: 1;
+  readonly kind: "section" | "page";
+  readonly name: string;
+  readonly layout: PageLayout;
+}
+
+/** A section or the page as an export file's text. */
+export function exportText(kind: "section" | "page", name: string, layout: PageLayout): string {
+  const file: ExportedLayout = { oculus: "builder-layout", version: 1, kind, name, layout };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** At most this many bytes of JSON are read from an imported file. */
+export const MAX_IMPORT_BYTES = 1024 * 1024;
+
+/**
+ * An export file read back: its sections, checked as a layout is (its
+ * kinds, tree, limits and style values; a widget's own settings are checked
+ * by the server when the page is saved), or why it can't be used.
+ */
+export function readExport(
+  text: string,
+): { ok: true; sections: readonly SectionNode[]; name: string } | { ok: false; message: string } {
+  const unusable = { ok: false as const, message: t("builder.library.import_unreadable") };
+  if (text.length > MAX_IMPORT_BYTES) {
+    return { ok: false, message: t("builder.library.import_too_big") };
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return unusable;
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return unusable;
+  const file = data as Record<string, unknown>;
+  if (file.oculus !== "builder-layout" || file.version !== 1) return unusable;
+  const issues: Issue[] = [];
+  const layout = checkLayout(file.layout, ["layout"], issues, (value, path, found) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      found.push({ path, code: "not_an_object", message: "" });
+      return undefined;
+    }
+    return value as never;
+  });
+  if (layout === undefined || issues.length > 0 || layout.sections.length === 0) {
+    return { ok: false, message: t("builder.library.import_invalid") };
+  }
+  const name = typeof file.name === "string" ? file.name.slice(0, 80) : "";
+  return { ok: true, sections: layout.sections, name };
+}
+
+/** A few words saying what a section holds, for the library's lists. */
+export function sectionSummary(section: SectionNode): string {
+  return section.children
+    .map((column) =>
+      column.children
+        .map((child) => (child.kind === "widget" ? widgetName(child.widget) : nodeLabel(child)))
+        .join(", "),
+    )
+    .join(" | ");
 }

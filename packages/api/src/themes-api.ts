@@ -621,6 +621,44 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // The page builder's library (T-131l, D-511): a site's saved sections and
+    // pages, listed, saved and deleted by its managers; staff only.
+    {
+      method: "GET",
+      path: "/api/sites/:id/builder-templates",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listBuilderTemplates(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return { templates: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/builder-templates",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.saveBuilderTemplate(
+          context,
+          request.params.id ?? "",
+          objectBody(request),
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/builder-templates/:templateId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.deleteBuilderTemplate(
+          context,
+          request.params.id ?? "",
+          request.params.templateId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
     // A site's Advanced design for the page builder (T-131f, D-247): read by
     // the site's managers, changed by system managers only; live when saved, logged.
     {

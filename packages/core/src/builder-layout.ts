@@ -25,6 +25,9 @@
  * widgets and style keys are refused; nothing here is ever markup.
  */
 import { isPlainObject, issue, type Issue } from "./issues.js";
+
+/** A problem found by a check, for callers in the browser (`@oculus/core/builder`). */
+export type { Issue } from "./issues.js";
 import { isRecordId } from "./record-id-pattern.js";
 import type { PageBlock, SitePageBlock } from "./site-pages.js";
 import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";

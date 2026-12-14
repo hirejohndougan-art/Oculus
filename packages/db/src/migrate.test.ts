@@ -158,6 +158,7 @@ const ALL_TABLES = [
   "sign_in_throttles",
   "site_advanced_design_events",
   "site_advanced_designs",
+  "site_builder_templates",
   "site_design_drafts",
   "site_design_publications",
   "site_events",
@@ -194,7 +195,6 @@ const ALL_TABLES = [
   "storage_levels",
   "storage_locations",
   "storage_moves",
-  // Views (0133): both kinds of file, by content.
   "stored_content_events",
   "stored_contents",
   "stored_file_events",
