@@ -208,6 +208,13 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
   sync_keys: ["INSERT", "UPDATE"],
+  // Syncs with other installs (T-162c3, D-488, 0494): links made, changed and
+  // removed by system managers and their runs; what both installs agreed
+  // on, the copies that keep failing and the conflicts found, per link.
+  sync_links: ["INSERT", "UPDATE", "DELETE"],
+  sync_agreed: ["INSERT", "UPDATE", "DELETE"],
+  sync_failures: ["INSERT", "UPDATE", "DELETE"],
+  sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
   // Renewal reminders sent (S-303): only ever added.
   membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never

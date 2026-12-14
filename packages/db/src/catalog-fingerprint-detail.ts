@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0493_showings_kept_across_holds.sql";
+export const CATALOG_DETAIL_MIGRATION = "0494_sync_links.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -183,7 +183,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "c17ecbf4408569fc",
     stored_file_holds: "589e8f5b778645d2",
     stored_files: "678dd7def5b49b46",
+    sync_agreed: "8a7f1b3c1c5a2e94",
+    sync_conflicts: "f3c5c9f1a66b1bff",
+    sync_failures: "b5b393bdc1ab20c8",
     sync_keys: "f311b8eb5e28cfc5",
+    sync_links: "77501d851323ccbd",
     system_events: "8090012e0c2ae2aa",
     system_manager_grant_requests: "cd66ff7bfc311091",
     system_manager_grants: "6512d6dea311430e",
@@ -373,7 +377,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "83b5cdb738ea74b2",
     stored_file_holds: "d71336c20cc7a2ca",
     stored_files: "8dd8696f64d7e177",
+    sync_agreed: "06e006e6cf305058",
+    sync_conflicts: "d5b74636e057d46e",
+    sync_failures: "8d016f5602c5abcb",
     sync_keys: "157f72853f6de1e3",
+    sync_links: "ae10b9cfc99ebd4e",
     system_events: "3364faa858e1e0d1",
     system_manager_grant_requests: "9a5828c78295df7a",
     system_manager_grants: "8b3ec6c1eace6c7d",
@@ -561,7 +569,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "669beb4c625ab11a",
     stored_file_holds: "610a8fcdaabd6b3c",
     stored_files: "dfeca92d7d126997",
+    sync_agreed: "e22bfb3a552caa0a",
+    sync_conflicts: "40b30cce7f82232a",
+    sync_failures: "12de9a0cb65de8f0",
     sync_keys: "4637d5a946f46c85",
+    sync_links: "dddd5d16e14ed062",
     system_events: "f89e0b488d4805f1",
     system_manager_grant_requests: "92b72fd11638e78d",
     system_manager_grants: "67d74ccd6204b91f",
@@ -749,7 +761,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "b423dd27df5f95e0",
     stored_file_holds: "d559b862063ed412",
     stored_files: "9d6d915d2cf4a85a",
+    sync_agreed: "7daab95cf1fb2bf5",
+    sync_conflicts: "eee3292d8f01d0bc",
+    sync_failures: "1b490dd098344229",
     sync_keys: "2986d158b5f5a783",
+    sync_links: "146d47eac88dfde2",
     system_events: "0632b60aba2bcb8b",
     system_manager_grant_requests: "2e0f30ac458ac1f9",
     system_manager_grants: "688e0b180bbc7171",

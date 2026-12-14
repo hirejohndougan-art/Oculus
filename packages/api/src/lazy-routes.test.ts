@@ -12,6 +12,7 @@ import { givingApiRoutes } from "./memberships-api.js";
 import { recordSetApiRoutes } from "./record-sets-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
+import { syncLinkApiRoutes } from "./sync-links-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import {
@@ -24,6 +25,7 @@ import {
   GIVING_ROUTES,
   RECORD_SET_ROUTES,
   SAVED_REPORT_ROUTES,
+  SYNC_LINK_ROUTES,
   SYNC_ROUTES,
   WIZARD_DRAFT_ROUTES,
   lazyRoutes,
@@ -55,6 +57,7 @@ describe("lazy routes", () => {
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
+      [SYNC_LINK_ROUTES, syncLinkApiRoutes(shared)],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {
