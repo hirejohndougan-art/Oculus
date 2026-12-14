@@ -215,10 +215,22 @@ fwrite($pipes[0], $request);
 fclose($pipes[0]);
 $out = stream_get_contents($pipes[1]);
 fclose($pipes[1]);
-proc_close($proc);
+$exit = proc_close($proc);
 
 $answer = json_decode($out, true);
-if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
+if (!is_array($answer) || !isset($answer['status'])) {
+    // Why there was no answer, for whoever reads the host's log (S-438):
+    // Node's exit status and how much it wrote, never the request or a path.
+    // A status of -1 or above 128 usually means the host stopped it (memory
+    // or time).
+    @file_put_contents(
+        $home . '/oculus-cgi.log',
+        gmdate('c') . ' index.php: Oculus gave no answer (exit status ' . (int) $exit
+            . ', ' . strlen((string) $out) . ' bytes written, ' . $method . ').' . "\n",
+        FILE_APPEND
+    );
+    fail(502, 'Oculus gave no answer.');
+}
 oculusSend($answer, $env);
 
 /**
