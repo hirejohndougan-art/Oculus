@@ -154,7 +154,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
-import { DiskPdfCache } from "./pdf-cache.js";
+import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
@@ -1767,8 +1767,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const made = new FindingAidPdfCache();
     // Kept on disk too, so one-request mode (no memory between requests) and
     // a restart don't draw a large collection again (S-353, D-480).
-    const onDisk =
-      options.pdfCacheDir === undefined ? undefined : new DiskPdfCache(options.pdfCacheDir);
+    // Loaded on the first download, not at start-up (the one-request start-up
+    // budget): pdf-cache.ts is a dynamic import.
+    let diskCache: DiskPdfCache | undefined;
+    const openDisk = async (): Promise<DiskPdfCache | undefined> => {
+      if (options.pdfCacheDir === undefined) return undefined;
+      if (diskCache === undefined) {
+        const { DiskPdfCache: Disk } = await import("./pdf-cache.js");
+        diskCache = new Disk(options.pdfCacheDir);
+      }
+      return diskCache;
+    };
     eadRoutes.push({
       method: "GET",
       path: "/records/:id/finding-aid.pdf",
@@ -1812,6 +1821,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               .update(JSON.stringify(read.value.findingAid))
               .digest("hex");
             pdf = made.get(key);
+            const onDisk = pdf === undefined ? await openDisk() : undefined;
             if (pdf === undefined && onDisk !== undefined) {
               pdf = await onDisk.get(key);
               if (pdf !== undefined) made.set(key, pdf);
@@ -1829,7 +1839,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
               else {
                 made.set(key, pdf);
-                await onDisk?.set(key, pdf);
+                await (await openDisk())?.set(key, pdf);
               }
             }
           }
