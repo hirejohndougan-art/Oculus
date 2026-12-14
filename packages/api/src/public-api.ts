@@ -1113,6 +1113,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   ): Promise<PublicImageService | undefined> => {
     if (files?.iiif === undefined || !THUMBNAIL_TYPES.has(file.mediaType)) return undefined;
     const service = `/records/${id}/files/${file.id}/iiif`;
+    const where = await files.iiif.where?.().catch(() => undefined);
+    // Made in process (a shared host): the page shows the original file
+    // itself, so its size is the original's, never the adjusted one's (a
+    // turned picture would be drawn stretched); drawing it adjusted there
+    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
+    const adjust = where === "in-process" ? undefined : file.adjust;
     const info = await iiifInformation(
       files.store,
       {
@@ -1120,15 +1126,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         sha256: file.sha256,
         size: file.size,
         mediaType: file.mediaType,
-        // Shown adjusted (S-437b2, D-430).
-        ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+        ...(adjust === undefined ? {} : { adjust }),
       },
       `${site.origin}${service}`,
     );
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
-    const where = await files.iiif.where?.().catch(() => undefined);
     return {
       service,
       width: info.value.width,
