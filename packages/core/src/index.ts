@@ -1651,6 +1651,26 @@ export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
+export {
+  BUILDER_BLOCK_TYPES,
+  BUTTON_LOOKS,
+  MAX_GALLERY_ITEMS,
+  MAX_ICON_ITEMS,
+  MAX_PANEL_ITEMS,
+  MAX_TABS,
+  MIN_TABS,
+  SPACER_SIZES,
+  VIDEO_FRAME_ORIGINS,
+  VIDEO_PROVIDERS,
+  builderBlockLinks,
+  builderBlockMediaIds,
+  builderBlockPictures,
+  builderBlockRecordIds,
+  checkBuilderBlock,
+  isBuilderBlockType,
+  videoEmbedUrl,
+} from "./builder-blocks.js";
+export type { BuilderBlock, BuilderBlockType, Panel, Picture } from "./builder-blocks.js";
 export type { LayoutForAccessibility } from "./builder-accessibility.js";
 export {
   MAX_LIST_ITEMS,

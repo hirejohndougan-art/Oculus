@@ -27,7 +27,10 @@ import {
   SHORTCUTS,
   STYLE_GROUPS,
   MAX_IMPORT_BYTES,
+  OWN_WIDGETS,
   STARTERS,
+  ownWidgetSettings,
+  videoOf,
   buildShorthand,
   duplicateNode,
   exportText,
@@ -47,6 +50,7 @@ import {
   redone,
   shortcutKeys,
   shortcutOf,
+  snakeCase,
   undone,
   withStyle,
   applyDrop,
@@ -250,16 +254,16 @@ describe("style", () => {
   it("has words for every widget, colour and step it names", () => {
     const keys = [
       ...WIDGET_TYPES.map((w) => `builder.widget.${w}`),
-      ...COLOR_ROLES.map((c) => `builder.colour.${c}`),
+      ...COLOR_ROLES.map((c) => `builder.colour.${snakeCase(c)}`),
       ...STYLE_GROUPS.flatMap((g) => [
         `builder.style.group_${g.id}`,
-        ...g.keys.map((k) => `builder.style.key_${k}`),
+        ...g.keys.map((k) => `builder.style.key_${snakeCase(k)}`),
         ...g.keys
           .filter((k) => k !== "color" && k !== "background")
           .flatMap((k) =>
             tokenChoices(k).map(
               (v) =>
-                `builder.token.${k.startsWith("padding") || k.startsWith("margin") ? "space" : k}.${v}`,
+                `builder.token.${k.startsWith("padding") || k.startsWith("margin") ? "space" : snakeCase(k)}.${v}`,
             ),
           ),
       ]),
@@ -615,7 +619,7 @@ describe("structure shorthand (T-131k)", () => {
       const made = shorthandNodes(text, new Set());
       return made.ok ? "" : made.message;
     };
-    expect(why("section > button*2")).toBe("“button” isn't something the builder has.");
+    expect(why("section > carousel*2")).toBe("“carousel” isn't something the builder has.");
     expect(why("section >")).toMatch(/can't be read/);
     expect(why("text*13")).toBe("A part can be made at most 12 times.");
     expect(why("box > section")).toBe("A section goes only at the page's top level.");
@@ -689,5 +693,32 @@ describe("the library (T-131l)", () => {
     expect(readExport(JSON.stringify(styled)).ok).toBe(false);
     expect(readExport("{not json").ok).toBe(false);
     expect(readExport(" ".repeat(MAX_IMPORT_BYTES + 1)).ok).toBe(false);
+  });
+});
+
+describe("the builder's own widgets (T-131n)", () => {
+  it("reads a pasted video address as its provider and ID", () => {
+    expect(videoOf("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10", "vimeo")).toEqual({
+      provider: "youtube",
+      videoId: "dQw4w9WgXcQ",
+    });
+    expect(videoOf("https://youtu.be/dQw4w9WgXcQ", "vimeo")).toEqual({
+      provider: "youtube",
+      videoId: "dQw4w9WgXcQ",
+    });
+    expect(videoOf("https://vimeo.com/76979871", "youtube")).toEqual({
+      provider: "vimeo",
+      videoId: "76979871",
+    });
+    expect(videoOf(" 76979871 ", "vimeo")).toEqual({ provider: "vimeo", videoId: "76979871" });
+  });
+
+  it("starts each own widget with settings of its shape, and names it", () => {
+    for (const widget of OWN_WIDGETS) {
+      expect(ADDABLE_WIDGETS as readonly string[]).toContain(widget);
+      expect(typeof ownWidgetSettings(widget)).toBe("object");
+    }
+    expect(ownWidgetSettings("tabs").items).toHaveLength(2);
+    expect(newWidget("spacer", new Set()).settings).toEqual({ size: "4" });
   });
 });

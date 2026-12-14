@@ -98,6 +98,15 @@ export const ADDABLE_WIDGETS = Object.freeze([
   "map",
   "richtext",
   "global",
+  "button",
+  "spacer",
+  "divider",
+  "gallery",
+  "video",
+  "accordion",
+  "tabs",
+  "icons",
+  "hero",
 ] as const satisfies readonly WidgetType[]);
 export type AddableWidget = (typeof ADDABLE_WIDGETS)[number];
 
@@ -147,6 +156,8 @@ export function newWidgetSettings(widget: AddableWidget): Readonly<Record<string
       };
     case "global":
       return { globalId: "" };
+    default:
+      return ownWidgetSettings(widget);
   }
 }
 
@@ -353,12 +364,12 @@ export function tokenChoices(key: StyleKey): readonly string[] {
 
 /** A style value's name for people: a colour by its role's name, a step by its name. */
 export function tokenLabel(key: StyleKey, value: string): string {
-  if (key === "color" || key === "background") return t(`builder.colour.${value}`);
+  if (key === "color" || key === "background") return t(`builder.colour.${snakeCase(value)}`);
   if (isCustomColor(value) || customLengthPx(value) !== undefined) {
     return t("builder.style.custom_value", { value });
   }
   const kind = tokenKind(key);
-  return t(`builder.token.${kind}.${value}`);
+  return t(`builder.token.${snakeCase(kind)}.${value}`);
 }
 
 function tokenKind(key: StyleKey): string {
@@ -1382,4 +1393,74 @@ export function sectionSummary(section: SectionNode): string {
         .join(", "),
     )
     .join(" | ");
+}
+
+/** A camelCase name as a catalog key's part (`paddingTop` → `padding_top`). */
+export function snakeCase(name: string): string {
+  return name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+/** A style key's name for people. */
+export function styleKeyName(key: StyleKey): string {
+  return t(`builder.style.key_${snakeCase(key)}`);
+}
+
+// ---------------------------------------------------------------- own widgets (T-131n)
+
+/** The widgets this file edits. */
+export const OWN_WIDGETS: ReadonlySet<string> = new Set([
+  "button",
+  "spacer",
+  "divider",
+  "gallery",
+  "video",
+  "accordion",
+  "tabs",
+  "icons",
+  "hero",
+]);
+
+/** A new own widget's settings: what it needs to be filled in. */
+export function ownWidgetSettings(widget: string): Readonly<Record<string, unknown>> {
+  switch (widget) {
+    case "button":
+      return { label: t("builder.own.button_default"), link: { type: "home" } };
+    case "spacer":
+      return { size: "4" };
+    case "gallery":
+      return { items: [{ recordId: "", description: "" }] };
+    case "video":
+      return { provider: "youtube", videoId: "", title: "" };
+    case "accordion":
+      return { items: [{ title: "", paragraphs: [""] }] };
+    case "tabs":
+      return {
+        items: [
+          { title: "", paragraphs: [""] },
+          { title: "", paragraphs: [""] },
+        ],
+      };
+    case "icons":
+      return { items: [{ icon: "catalog-card", text: "" }] };
+    case "hero":
+      return { heading: "", picture: { recordId: "", description: "" } };
+    default:
+      return {};
+  }
+}
+
+/** A YouTube or Vimeo address (or a bare ID) as the provider and ID the widget keeps. */
+export function videoOf(
+  typed: string,
+  provider: "youtube" | "vimeo",
+): { provider: "youtube" | "vimeo"; videoId: string } {
+  const value = typed.trim();
+  const youtube =
+    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(
+      value,
+    );
+  if (youtube?.[1] !== undefined) return { provider: "youtube", videoId: youtube[1] };
+  const vimeo = /vimeo\.com\/(?:video\/)?(\d{1,12})/.exec(value);
+  if (vimeo?.[1] !== undefined) return { provider: "vimeo", videoId: vimeo[1] };
+  return { provider, videoId: value };
 }

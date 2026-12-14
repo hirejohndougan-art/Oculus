@@ -112,6 +112,14 @@ import { IssueList, readPlainData } from "./plain-data.js";
 import { checkLayout, layoutBlocks, widgetPaths, type PageLayout } from "./builder-layout.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
+import {
+  builderBlockLinks,
+  builderBlockMediaIds,
+  builderBlockRecordIds,
+  checkBuilderBlock,
+  isBuilderBlockType,
+  type BuilderBlock,
+} from "./builder-blocks.js";
 import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
 
@@ -245,7 +253,9 @@ export type PageBlock =
       readonly type: "map";
       readonly places: readonly { readonly recordId: string }[];
       readonly heading?: string;
-    };
+    }
+  // The page builder's own widgets (T-131n, D-513): builder pages only.
+  | BuilderBlock;
 
 /** The collection blocks' kinds (T-085): drawn from public output, never in a header or footer. */
 export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
@@ -946,6 +956,7 @@ export function checkBlock(
       return Object.freeze({ type: "form", kind, ...(intro === undefined ? {} : { intro }) });
     }
     default:
+      if (isBuilderBlockType(value.type)) return checkBuilderBlock(value, path, issues);
       issues.push(
         issue(
           [...path, "type"],
@@ -955,6 +966,15 @@ export function checkBlock(
       );
       return undefined;
   }
+}
+
+/** The builder's own widgets (T-131n) go only in a builder page's layout. */
+function builderOnly(path: (string | number)[]): Issue {
+  return issue(
+    path,
+    "builder_only",
+    "Buttons, spacers, dividers, galleries, videos, accordions, tabs, icon lists and banners go on pages built in the page builder.",
+  );
 }
 
 /** A page block placing a global block: `{ type: "global", globalId }`. */
@@ -1012,6 +1032,10 @@ function checkGlobal(
       issues.push(
         issue([...at, "type"], "nested_global", "A global block can't hold another global block."),
       );
+      return;
+    }
+    if (isPlainObject(b) && isBuilderBlockType(b.type)) {
+      issues.push(builderOnly([...at, "type"]));
       return;
     }
     const block = checkBlock(b, at, issues);
@@ -1080,6 +1104,10 @@ function checkPage(
   const blocks: SitePageBlock[] = [];
   list.forEach((b: unknown, i) => {
     const at = [...path, "blocks", i];
+    if (isPlainObject(b) && isBuilderBlockType(b.type)) {
+      issues.push(builderOnly([...at, "type"]));
+      return;
+    }
     const block =
       isPlainObject(b) && b.type === "global"
         ? checkPlacement(b, at, issues)
@@ -1256,6 +1284,25 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           });
           return;
         }
+        if (isBuilderBlockType(block.type)) {
+          const fieldOf: Readonly<Record<string, readonly (string | number)[]>> = {
+            button: ["link"],
+            hero: ["button", "link"],
+            video: ["transcript"],
+          };
+          for (const item of builderBlockLinks(block as BuilderBlock)) {
+            if (item.link.type === "page" && !ids.has(item.link.pageId)) {
+              issues.push(
+                issue(
+                  [...at, ...(fieldOf[block.type] ?? []), "pageId"],
+                  "unknown_page",
+                  "This site has no such page.",
+                ),
+              );
+            }
+          }
+          return;
+        }
         if (block.type !== "links") return;
         block.items.forEach((item, i) => {
           if (item.link.type === "page" && !ids.has(item.link.pageId)) {
@@ -1415,6 +1462,9 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
         if (l.link.type === "record") ids.add(l.link.recordId);
       }
     }
+    if (isBuilderBlockType(block.type)) {
+      for (const id of builderBlockRecordIds(block as BuilderBlock)) ids.add(id);
+    }
   }
 }
 
@@ -1433,7 +1483,12 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
 export function pageMediaIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
   for (const page of pages.pages) {
-    for (const block of pageBlocks(page)) if (block.type === "media") ids.add(block.mediaId);
+    for (const block of pageBlocks(page)) {
+      if (block.type === "media") ids.add(block.mediaId);
+      if (isBuilderBlockType(block.type)) {
+        for (const id of builderBlockMediaIds(block as BuilderBlock)) ids.add(id);
+      }
+    }
   }
   return [...ids];
 }
@@ -1490,6 +1545,11 @@ export function pageLinkIds(pages: SitePages): readonly string[] {
       if (block.type === "richtext") {
         for (const l of richTextLinks(block.content)) {
           if (l.link.type === "page") ids.add(l.link.pageId);
+        }
+      }
+      if (isBuilderBlockType(block.type)) {
+        for (const item of builderBlockLinks(block as BuilderBlock)) {
+          if (item.link.type === "page") ids.add(item.link.pageId);
         }
       }
       if (block.type !== "links") continue;

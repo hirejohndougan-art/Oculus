@@ -69,6 +69,16 @@ export const WIDGET_TYPES = Object.freeze([
   "map",
   "collections",
   "richtext",
+  // The builder's own widgets (T-131n, D-513): builder-blocks.ts.
+  "button",
+  "spacer",
+  "divider",
+  "gallery",
+  "video",
+  "accordion",
+  "tabs",
+  "icons",
+  "hero",
   "global",
 ] as const);
 export type WidgetType = (typeof WIDGET_TYPES)[number];

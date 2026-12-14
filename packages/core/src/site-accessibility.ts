@@ -34,6 +34,7 @@ import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js"
 import { layoutWidgets, widgetPaths } from "./builder-layout.js";
 import { checkLayoutAccessibility } from "./builder-accessibility.js";
 import { richTextLinks } from "./rich-text.js";
+import { builderBlockLinks, builderBlockPictures } from "./builder-blocks.js";
 import type { ThemeColorRole } from "./themes.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
@@ -384,6 +385,41 @@ function checkBlocks(
           atKey,
           name,
         );
+        return;
+      case "button":
+        checkLinks(out, builderBlockLinks(block), at, atKey, name);
+        return;
+      case "hero":
+      case "gallery": {
+        // A picture's description, as an image block's (T-131n).
+        const pictures = builderBlockPictures(block);
+        pictures.forEach((picture, p) => {
+          const why = unhelpfulDescription(picture.description);
+          if (why === undefined) return;
+          const where = block.type === "hero" ? ["picture"] : ["items", p];
+          out.add(
+            "serious",
+            "image_description_unhelpful",
+            [...at, ...where, "description"],
+            `${atKey}/${String(p)}`,
+            `${name}: a picture's text description ${why}. Say what the picture shows for people who can't see it.`,
+          );
+        });
+        if (block.type === "hero" && block.button !== undefined) {
+          checkLinks(out, [block.button], [...at, "button"], `${atKey}/button`, name);
+        }
+        return;
+      }
+      case "video":
+        if (block.transcript === undefined) {
+          out.add(
+            "minor",
+            "video_no_transcript",
+            [...at, "transcript"],
+            atKey,
+            `${name}: the video has no link to its captions or a transcript. People who can't hear it, or can't play it, need one.`,
+          );
+        }
         return;
     }
   });

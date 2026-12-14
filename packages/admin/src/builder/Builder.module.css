@@ -499,3 +499,70 @@
   background: #ffffff;
   color: var(--text-muted);
 }
+.fakeButton,
+.fakeButtonSecondary {
+  display: inline-block;
+  padding: 6px 16px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.fakeButtonSecondary {
+  background: transparent;
+  color: var(--link);
+  border-color: var(--link);
+}
+.spacer {
+  height: 1.5rem;
+  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--fill-soft) 6px 12px);
+}
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+.fakeTabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 2px solid var(--border-strong);
+}
+.fakeAccordion {
+  display: flex;
+  flex-direction: column;
+}
+.fakePanel {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.iconLines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iconLines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fakeHero {
+  display: grid;
+}
+.fakeHero > * {
+  grid-area: 1 / 1;
+}
+.heroWords {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  max-width: 24rem;
+  margin: 12px;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  color: var(--text);
+}

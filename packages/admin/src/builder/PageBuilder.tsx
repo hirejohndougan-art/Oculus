@@ -119,10 +119,15 @@ import type {
 } from "../sitedesign/types";
 import styles from "./Builder.module.css";
 import { Library } from "./Library";
+import { OwnWidgetFields } from "./OwnWidgets";
+import { ArtifactIcon } from "../icons/ArtifactIcon";
+import { isArtifactIconId } from "../icons/artifact-icons";
 import { richToText, textToRich, type RichBlock, type RichRun } from "./richtext";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  OWN_WIDGETS,
+  styleKeyName,
   buildShorthand,
   looksLikeShorthand,
   matches,
@@ -1313,6 +1318,78 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
           </span>
         </>,
       );
+    case "button":
+      return (
+        <p>
+          <span className={s.look === "secondary" ? styles.fakeButtonSecondary : styles.fakeButton}>
+            {textOf(s.label) || t("builder.canvas.no_words")}
+          </span>
+        </p>
+      );
+    case "spacer":
+      return <div className={styles.spacer} aria-hidden="true" />;
+    case "divider":
+      return <hr className={styles.divider} />;
+    case "gallery": {
+      const items = Array.isArray(s.items) ? (s.items as Record<string, unknown>[]) : [];
+      return titled(
+        <div className={styles.tiles}>
+          {items.map((item, i) => (
+            <span key={i} className={styles.picture}>
+              {textOf(item.description) || t("builder.canvas.no_picture")}
+            </span>
+          ))}
+        </div>,
+      );
+    }
+    case "video":
+      return titled(
+        <span className={styles.picture}>
+          {t("builder.canvas.video", { title: textOf(s.title) || t("builder.canvas.no_words") })}
+        </span>,
+      );
+    case "accordion":
+    case "tabs": {
+      const items = Array.isArray(s.items) ? (s.items as Record<string, unknown>[]) : [];
+      return (
+        <div className={node.widget === "tabs" ? styles.fakeTabs : styles.fakeAccordion}>
+          {items.map((item, i) => (
+            <span key={i} className={styles.fakePanel}>
+              {textOf(item.title) || t("builder.canvas.no_words")}
+            </span>
+          ))}
+        </div>
+      );
+    }
+    case "icons": {
+      const items = Array.isArray(s.items) ? (s.items as Record<string, unknown>[]) : [];
+      return (
+        <ul className={styles.iconLines}>
+          {items.map((item, i) => (
+            <li key={i}>
+              {isArtifactIconId(textOf(item.icon)) ? (
+                <ArtifactIcon id={textOf(item.icon)} size={32} />
+              ) : null}
+              <span>{textOf(item.text) || t("builder.canvas.no_words")}</span>
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    case "hero": {
+      const picture = (s.picture ?? {}) as Record<string, unknown>;
+      return (
+        <div className={styles.fakeHero}>
+          <span className={styles.picture}>
+            {textOf(picture.description) || t("builder.canvas.no_picture")}
+          </span>
+          <span className={styles.heroWords}>
+            <strong>{textOf(s.heading) || t("builder.canvas.no_words")}</strong>
+            {textOf(s.text) === "" ? null : <span>{textOf(s.text)}</span>}
+          </span>
+        </div>
+      );
+    }
     default:
       return titled(null);
   }
@@ -1666,7 +1743,9 @@ function ElementPanel(props: {
 }
 
 /** The widgets whose Content tab is the Pages tab's own block fields. */
-const BLOCK_WIDGETS = new Set<string>(ADDABLE_WIDGETS.filter((w) => w !== "richtext"));
+const BLOCK_WIDGETS = new Set<string>(
+  ADDABLE_WIDGETS.filter((w) => w !== "richtext" && !OWN_WIDGETS.has(w)),
+);
 
 function ContentTab(props: {
   readonly siteId: string;
@@ -1696,6 +1775,17 @@ function ContentTab(props: {
     case "widget":
       if (node.widget === "richtext") {
         return <RichTextFields widget={node} pages={props.pages} onChange={props.onChange} />;
+      }
+      if (OWN_WIDGETS.has(node.widget)) {
+        return (
+          <OwnWidgetFields
+            widget={node}
+            pages={props.pages}
+            onChange={(settings) => {
+              props.onChange((old) => ({ ...(old as WidgetNode), settings }), `content:${node.id}`);
+            }}
+          />
+        );
       }
       if (!BLOCK_WIDGETS.has(node.widget)) {
         return <p className={records.meta}>{t("builder.content.later")}</p>;
@@ -1984,7 +2074,7 @@ function StyleTab(props: {
             return (
               <div key={key} className={styles.styleRow}>
                 <Choice
-                  label={t(`builder.style.key_${key}`)}
+                  label={styleKeyName(key)}
                   value={current}
                   options={options}
                   {...(differs.has(key)
@@ -1999,7 +2089,7 @@ function StyleTab(props: {
                   <Button
                     variant="link"
                     aria-label={t("builder.device.same_as_label", {
-                      key: t(`builder.style.key_${key}`),
+                      key: styleKeyName(key),
                       wider: deviceName(wider),
                     })}
                     onPress={() => {

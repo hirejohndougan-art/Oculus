@@ -141,6 +141,14 @@ import {
   type PageLayout,
   type RichBlock,
   type RichRun,
+  SPACER_SIZES,
+  builderBlockMediaIds,
+  builderBlockPictures,
+  isBuilderBlockType,
+  videoEmbedUrl,
+  type BuilderBlock,
+  type Panel,
+  type Picture,
   type StyleTheme,
   type WidgetNode,
 } from "@oculus/core";
@@ -761,6 +769,18 @@ export const PUBLIC_LOOK_CACHE_MS = 2_000;
 export const MAX_LOOK_CACHE_MS = 10_000;
 
 /** The site's stylesheet, from checked values only (never text a person typed). */
+/** A spacer's height for each theme spacing step, in rem before the theme's spacing scales it. */
+const SPACER_REM: Readonly<Record<string, number>> = Object.freeze({
+  "1": 0.25,
+  "2": 0.5,
+  "3": 0.75,
+  "4": 1,
+  "5": 1.5,
+  "6": 2,
+  "7": 3,
+  "8": 4,
+});
+
 export function siteCss(look: Look): string {
   const c = look.colors;
   const space = SPACING.get(look.shape.spacing) ?? 1;
@@ -857,6 +877,21 @@ export function siteCss(look: Look): string {
     `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
     "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
     `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // The page builder's own widgets (T-131n, D-513): theme values only.
+    `.page-button{margin:${unit(1)} 0}.page-button a.button,.page-hero a.button{display:inline-block;padding:${unit(0.5)} ${unit(1.25)};background:${color(c.accent)};color:${color(c.onAccent)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};text-decoration:none;font-weight:700}`,
+    `.page-button a.button.secondary{background:transparent;color:${color(c.link)};border-color:${color(c.link)}}`,
+    ...SPACER_SIZES.map((n) => `.spacer-${n}{height:${unit(SPACER_REM[n] ?? 1)}}`),
+    `.page-divider{border:0;border-top:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};margin:${unit(1.5)} 0}`,
+    `.page-gallery{margin:${unit(1.25)} 0}.gallery{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:${unit(1)}}.gallery figure{margin:0}.gallery img{display:block;width:100%;height:auto}.gallery figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-video{margin:${unit(1.25)} 0}.page-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:${unit(0.5)}}`,
+    `.page-video summary,.page-accordion summary,.page-tabs summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
+    `.page-accordion details,.page-tabs details{border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)}}`,
+    `.page-accordion,.page-tabs{margin:${unit(1.25)} 0}`,
+    `.page-icons{list-style:none;padding:0;margin:${unit(1)} 0;display:grid;gap:${unit(0.75)}}.page-icons li{display:flex;align-items:center;gap:${unit(0.75)}}.page-icons svg{flex:0 0 2.5rem;width:2.5rem;height:2.5rem}`,
+    `.page-hero{position:relative;margin:${unit(1.25)} 0;display:grid}.page-hero>img{grid-area:1/1;width:100%;height:100%;min-height:16rem;object-fit:cover}`,
+    // The words sit on the theme's surface colour, never straight on the picture, so they read as the theme does.
+    `.page-hero .hero-words{grid-area:1/1;align-self:end;margin:${unit(1)};max-width:36rem;background:${color(c.surface)};color:${color(c.text)};padding:${unit(1)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.page-hero .hero-words h2{margin-top:0}`,
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
@@ -1524,6 +1559,149 @@ export function richTextHtml(
   </div>`;
 }
 
+/** A site image's width and height attributes. */
+function sized(size: PageMedia): SafeHtml {
+  return html`width="${size.width}" height="${size.height}"`;
+}
+
+/**
+ * The page builder's own widgets (T-131n, D-513), each from markup the
+ * server writes itself, every word escaped, and no script: a button is a
+ * link (drawn only where its link may be shown); a gallery and a hero show
+ * only pictures the public file rules serve; accordions and tabs are
+ * `details` (tabs as a row of them, each opening its panel); a video is
+ * loaded only when its `details` is opened (a lazy iframe in a closed
+ * `details` isn't fetched), from the provider's privacy-enhanced address,
+ * with a link to its transcript where it has one; icons are the artifact
+ * icons' fixed drawings beside their words.
+ */
+export function builderBlockHtml(
+  block: BuilderBlock,
+  language: string | undefined,
+  records: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+  images: ReadonlyMap<string, PageImage>,
+  media: ReadonlyMap<string, PageMedia>,
+): SafeHtml | "" {
+  // One <img> for both kinds of picture; its address is worked out first.
+  const img = (src: string, alt: string, size?: PageMedia): SafeHtml =>
+    html`<img src="${src}" alt="${alt}" ${size === undefined ? "" : sized(size)} />`;
+  const picture = (p: Picture): SafeHtml | "" => {
+    if ("recordId" in p) {
+      const image = records.has(p.recordId) ? images.get(p.recordId) : undefined;
+      return image === undefined
+        ? ""
+        : img(`/site/images/${image.recordId}/${image.fileId}`, p.description);
+    }
+    const shown = media.get(p.mediaId);
+    return shown === undefined
+      ? ""
+      : img(`/site/media/${shown.mediaId}?v=${String(shown.version)}`, p.description, shown);
+  };
+  const link = (label: string, to: MenuItem["link"], className: string): SafeHtml | "" => {
+    const href = hrefOf(to, records, pageAddresses);
+    return href === undefined ? "" : html`<a href="${href}" class="${className}">${label}</a>`;
+  };
+  const panel = (item: Panel): SafeHtml => html`${item.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+  switch (block.type) {
+    case "button":
+      return html`<p class="page-button">
+        ${link(block.label, block.link, block.look === "secondary" ? "button secondary" : "button")}
+      </p>`;
+    case "spacer":
+      return html`<div aria-hidden="true" class="page-spacer spacer-${block.size}"></div>`;
+    case "divider":
+      return html`<hr class="page-divider" />`;
+    case "gallery": {
+      const shown = block.items.flatMap((item) => {
+        const img = picture(item);
+        return img === ""
+          ? []
+          : [
+              html`<li>
+                <figure>
+                  ${img}${
+                    item.caption === undefined ? "" : html`<figcaption>${item.caption}</figcaption>`
+                  }
+                </figure>
+              </li>`,
+            ];
+      });
+      if (shown.length === 0) return "";
+      return html`<section class="page-gallery">
+        ${block.heading === undefined ? "" : html`<h2>${block.heading}</h2>`}
+        <ul class="gallery">
+          ${shown}
+        </ul>
+      </section>`;
+    }
+    case "video":
+      return html`<section class="page-video">
+        <details>
+          <summary>${pt(language, "public.builder.play_video", { title: block.title })}</summary>
+          <iframe
+            loading="lazy"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="fullscreen; picture-in-picture"
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+            src="${videoEmbedUrl(block)}"
+            title="${block.title}"
+          ></iframe>
+        </details>
+        ${
+          block.transcript === undefined
+            ? ""
+            : html`<p>${link("Captions and transcript", block.transcript, "transcript")}</p>`
+        }
+      </section>`;
+    case "accordion":
+      return html`<div class="page-accordion">
+        ${block.items.map(
+          (item) =>
+            html`<details>
+              <summary>${item.title}</summary>
+              ${panel(item)}
+            </details>`,
+        )}
+      </div>`;
+    case "tabs":
+      return html`<div class="page-tabs">
+        ${block.items.map(
+          // The first tab is open, the others closed: each opens its own panel.
+          (item, i) =>
+            i === 0
+              ? html`<details open>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`
+              : html`<details>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`,
+        )}
+      </div>`;
+    case "icons":
+      return html`<ul class="page-icons">
+        ${block.items.map((item) => html`<li>${artifactIconHtml(item.icon, 40)}<span>${item.text}</span></li>`)}
+      </ul>`;
+    case "hero": {
+      const img = picture(block.picture);
+      return html`<section class="page-hero${img === "" ? " no-picture" : ""}">
+        ${img}
+        <div class="hero-words">
+          <h2>${block.heading}</h2>
+          ${block.text === undefined ? "" : html`<p>${block.text}</p>`}
+          ${
+            block.button === undefined
+              ? ""
+              : html`<p>${link(block.button.label, block.button.link, "button")}</p>`
+          }
+        </div>
+      </section>`;
+    }
+  }
+}
+
 /** The theme values a builder page's stylesheet is written with (T-131d, D-247). */
 export function styleThemeOf(look: Look): StyleTheme {
   return {
@@ -1803,6 +1981,16 @@ export function sitePage(
       case "form":
         // Drawn only where forms are taken (T-088h2, D-173), with its seal.
         return form === undefined ? "" : formHtml(block, page.id, form);
+      case "button":
+      case "spacer":
+      case "divider":
+      case "gallery":
+      case "video":
+      case "accordion":
+      case "tabs":
+      case "icons":
+      case "hero":
+        return builderBlockHtml(block, look.language, records, found.pageAddresses, images, media);
     }
   };
   // Each block drawn gets the next number (search boxes' IDs), in reading order.
@@ -1866,6 +2054,8 @@ export function sitePage(
     {
       editPageId: page.id,
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
+      // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
+      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
       ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
         ? { script: true }
@@ -5184,7 +5374,11 @@ export function publicPages(options: PublicPageOptions): {
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
           records.has(b.recordId)
             ? [b.recordId]
-            : [],
+            : isBuilderBlockType(b.type)
+              ? builderBlockPictures(b as BuilderBlock).flatMap((p) =>
+                  "recordId" in p && records.has(p.recordId) ? [p.recordId] : [],
+                )
+              : [],
         ),
       ),
     ].slice(0, MAX_PAGE_IMAGES);
@@ -5222,7 +5416,15 @@ export function publicPages(options: PublicPageOptions): {
     // The blocks as drawn, global blocks' and the popup's too (S-177).
     const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
-      ...new Set(drawn.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+      ...new Set(
+        drawn.flatMap((b) =>
+          b.type === "media"
+            ? [b.mediaId]
+            : isBuilderBlockType(b.type)
+              ? builderBlockMediaIds(b as BuilderBlock)
+              : [],
+        ),
+      ),
     ].slice(0, MAX_PAGE_IMAGES);
     if (wanted.length === 0) return out;
     if (!slots.take()) return "unavailable";

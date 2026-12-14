@@ -59,6 +59,8 @@ export const ES: MessageCatalog = Object.freeze({
     "{shown, plural, one {Se muestra la primera parte} other {Se muestran las primeras # partes}}",
   "public.part.cut": "No se muestran aquí todas las partes.",
   "public.close": "Cerrar",
+  "public.builder.play_video": "Ver el vídeo: {title}",
+  "public.builder.transcript": "Subtítulos y transcripción",
   "public.image.previous": "Imagen anterior",
   "public.image.next": "Imagen siguiente",
   "public.image.zoom": "Ampliar",

@@ -18,7 +18,12 @@
  *   same origin, no `<base>`), whatever the handler set. A page reply made
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
-import { artifactIconSvg, isArtifactIconId, redirectTarget } from "@oculus/core";
+import {
+  VIDEO_FRAME_ORIGINS,
+  artifactIconSvg,
+  isArtifactIconId,
+  redirectTarget,
+} from "@oculus/core";
 
 /** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
 let make: (text: string) => SafeHtml;
@@ -128,6 +133,8 @@ export interface PageReply {
   readonly imageOrigin?: string;
   /** The page loads a script of this server's own (`PAGE_SCRIPT_SECURITY_HEADERS`); left out for none. */
   readonly script?: true;
+  /** The page has a video (T-131n): frames from YouTube's and Vimeo's player addresses only. */
+  readonly videos?: true;
 }
 
 /** Sent with a script of this server's own (T-067c2a). */
@@ -197,7 +204,15 @@ const HTTPS_ORIGIN =
  */
 export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
   // A page with this server's own script (T-067c2a) starts from its headers.
-  const base = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
+  const scripted = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
+  // A page with a video (T-131n, D-513) may frame the two players' fixed origins, nothing else.
+  const base: Readonly<Record<string, string>> =
+    page?.videos === true
+      ? Object.freeze({
+          ...scripted,
+          "content-security-policy": `${scripted["content-security-policy"] ?? ""}; frame-src ${VIDEO_FRAME_ORIGINS.join(" ")}`,
+        })
+      : scripted;
   const origin = page?.imageOrigin;
   if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return base;
   return Object.freeze({
@@ -230,6 +245,7 @@ export function pageReply(
     readonly editPageId?: string;
     readonly imageOrigin?: string;
     readonly script?: boolean;
+    readonly videos?: boolean;
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
@@ -248,6 +264,7 @@ export function pageReply(
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
+    ...(options.videos === true ? { videos: true as const } : {}),
   });
   made.add(reply);
   return reply;

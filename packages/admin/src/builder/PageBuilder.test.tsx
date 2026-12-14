@@ -420,8 +420,8 @@ describe("the page builder (T-131g)", () => {
     // A shorthand that can't be built says why.
     await userEvent.keyboard("{Control>}k{/Control}");
     const third = await screen.findByRole("dialog", { name: "Find a command" });
-    await userEvent.type(within(third).getByRole("searchbox"), "section > button*2");
-    expect(within(third).getByText("“button” isn't something the builder has.")).toBeTruthy();
+    await userEvent.type(within(third).getByRole("searchbox"), "section > carousel*2");
+    expect(within(third).getByText("“carousel” isn't something the builder has.")).toBeTruthy();
   });
 
   it("inserts starter sections, saves to and inserts from the site's library, and imports a file (T-131l)", async () => {
@@ -559,6 +559,49 @@ describe("the page builder (T-131g)", () => {
         ],
       },
     });
+  });
+
+  it("adds the builder's own widgets and edits their content (T-131n)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const canvas = await screen.findByRole("region", { name: /^The page/ });
+    await userEvent.click(screen.getByRole("button", { name: "Add Video" }));
+    await userEvent.click(screen.getByRole("textbox", { name: /The video's address/ }));
+    await userEvent.paste("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    await userEvent.type(screen.getByRole("textbox", { name: /Its title/ }), "A walk <round>");
+    expect(within(canvas).getByText("Video: A walk <round>")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Add Tabs" }));
+    const second = screen.getByRole("group", { name: "Tab 2" });
+    await userEvent.type(within(second).getByRole("textbox", { name: "Title" }), "Prices");
+    await userEvent.click(screen.getByRole("button", { name: "Add Button" }));
+    const label = screen.getByRole<HTMLInputElement>("textbox", { name: /The button's words/ });
+    await userEvent.clear(label);
+    await userEvent.type(label, "Plan a visit");
+    expect(within(canvas).getByText("Plan a visit")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    const widgets = (page?.layout.sections[0]?.children[0]?.children ?? []) as unknown as {
+      widget: string;
+      settings: Record<string, unknown>;
+    }[];
+    expect(widgets.map((w) => w.widget)).toEqual(["text", "video", "tabs", "button"]);
+    expect(widgets[1]?.settings).toEqual({
+      provider: "youtube",
+      videoId: "dQw4w9WgXcQ",
+      title: "A walk <round>",
+    });
+    expect((widgets[2]?.settings.items as { title: string }[]).map((i) => i.title)).toEqual([
+      "",
+      "Prices",
+    ]);
+    expect(widgets[3]?.settings).toEqual({ label: "Plan a visit", link: { type: "home" } });
   });
 
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
