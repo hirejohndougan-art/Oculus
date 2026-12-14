@@ -65,6 +65,7 @@ async function sharedIntoA1(
   site: SiteId,
   title: string,
   accept = true,
+  shownWhileLocked?: boolean,
 ): Promise<{ id: string; shareId: string }> {
   const made = await makeObject(w, org, site, title);
   await publishAs(w, org, made.id);
@@ -73,6 +74,7 @@ async function sharedIntoA1(
       recordId: made.id,
       targetOrganizationId: w.a,
       targetSiteId: w.a1,
+      ...(shownWhileLocked === undefined ? {} : { shownWhileLocked }),
     }),
   );
   if (accept) ok(await w.service.acceptShare(as(w.a, w.a1), share.id));
@@ -211,6 +213,51 @@ describe("items shared into a public site", () => {
     expect(Object.keys(own).sort()).toEqual(["dublinCore", "id", "jsonLd"]);
     // The same output, apart from where it says it comes from.
     expect({ ...body, sharedFrom: undefined }).toEqual({ ...own, sharedFrom: undefined });
+  });
+
+  it("a locked or restricted home site's items show only where the offer acknowledged it (S-271, D-424)", async () => {
+    const plain = await sharedIntoA1(w.b, w.b1, "An invented lantern from a locked site");
+    const acknowledged = await sharedIntoA1(
+      w.b,
+      w.b1,
+      "An invented lantern shown while locked",
+      true,
+      true,
+    );
+    const status = async (id: string) => (await get("127.0.0.1", `/records/${id}`)).statusCode;
+    expect([await status(plain.id), await status(acknowledged.id)]).toEqual([200, 200]);
+    const unknown = await unknownBody();
+    let version = ok(await w.service.readSitePublicAccess(as(w.b), w.b1)).version;
+    try {
+      for (const access of ["password", "restricted"]) {
+        version = ok(
+          await w.service.setSitePublicAccess(as(w.b), w.b1, access, {
+            expectedVersion: version,
+          }),
+        ).version;
+        const hidden = await get("127.0.0.1", `/records/${plain.id}`);
+        expect([access, hidden.statusCode, hidden.body]).toEqual([access, 404, unknown]);
+        expect([access, await status(acknowledged.id)]).toEqual([access, 200]);
+      }
+    } finally {
+      ok(await w.service.setSitePublicAccess(as(w.b), w.b1, "open", { expectedVersion: version }));
+    }
+    // Open again: shown again, at once.
+    expect([await status(plain.id), await status(acknowledged.id)]).toEqual([200, 200]);
+    // The acknowledgement is a plain yes or no, given with the offer, and never changed.
+    const made = await makeObject(w, w.b, w.b1, "An invented lantern, oddly acknowledged");
+    await publishAs(w, w.b, made.id);
+    const odd = await w.service.offerRecord(as(w.b, w.b1), {
+      recordId: made.id,
+      targetOrganizationId: w.a,
+      targetSiteId: w.a1,
+      shownWhileLocked: "yes",
+    });
+    expect(odd.ok ? [] : odd.issues.map((i) => i.code)).toEqual(["invalid_option"]);
+    await expect(
+      w.db.execute(sql`UPDATE public.record_shares SET shown_while_locked = true
+                       WHERE id = ${plain.shareId}::uuid`),
+    ).rejects.toThrow(/acknowledgement/);
   });
 
   it("offers not yet accepted, and declined ones, show nothing", async () => {

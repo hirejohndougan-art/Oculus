@@ -10,7 +10,11 @@
  *   (S-036b, checked by the database): at most `MAX_OPEN_OFFERS` open offers
  *   from one organization into one site (`too_many_offers`), and none of a
  *   record to a site that declined it in the last `DECLINE_COOLDOWN_DAYS`
- *   (`declined_recently`).
+ *   (`declined_recently`). With `shownWhileLocked: true` the offerer
+ *   acknowledges that the item and its scans will be shown publicly on the
+ *   second site even while its home site is locked (`password`) or
+ *   restricted (S-271, D-424); without it they show there only while the
+ *   home site is open (the database's `shared_record_home`, 0444).
  * - **Endings the database makes** (S-036b): deleting the record at home
  *   ends its live shares as `deleted`, and moving it onto the second site
  *   as `moved`; both keep the decision, and the shares outlive the record,
@@ -358,11 +362,27 @@ export function shareOperations(db: Database, run: Runner, outside: Outside): Sh
   return {
     async offerRecord(context, request) {
       return run("offerRecord", context, async (tx, who) => {
-        if (!hasOnly(request, ["recordId", "targetOrganizationId", "targetSiteId"])) {
+        if (
+          !hasOnly(request, [
+            "recordId",
+            "targetOrganizationId",
+            "targetSiteId",
+            "shownWhileLocked",
+          ])
+        ) {
           return refusal(
             ["request"],
             "invalid_request",
-            "An offer is recordId, targetOrganizationId and targetSiteId.",
+            "An offer is recordId, targetOrganizationId and targetSiteId, and maybe shownWhileLocked.",
+          );
+        }
+        // The offerer's acknowledgement (S-271, D-424): only a plain yes or no.
+        const shownWhileLocked = own(request, "shownWhileLocked");
+        if (shownWhileLocked !== undefined && typeof shownWhileLocked !== "boolean") {
+          return refusal(
+            ["shownWhileLocked"],
+            "invalid_option",
+            "shownWhileLocked is true or false.",
           );
         }
         const recordId = own(request, "recordId");
@@ -425,6 +445,7 @@ export function shareOperations(db: Database, run: Runner, outside: Outside): Sh
             targetOrganizationId,
             targetSiteId,
             offeredBy: access.userId,
+            shownWhileLocked: shownWhileLocked === true,
           });
         } catch (error) {
           // The database's limits (0043, S-036b); the transaction is rolled

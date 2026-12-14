@@ -4,6 +4,7 @@
 // cataloger, another site's manager, another organization: 404); another
 // site's submission answers as a missing one. Every name, address and
 // message is invented.
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newRecordId } from "@oculus/core";
 import { PUBLIC_FORM_ACTOR } from "@oculus/service";
@@ -13,6 +14,9 @@ import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
 import { submissionCursor } from "./submissions-api.js";
 import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+
+/** A new form seal's nonce (S-413: the public form always sends one, D-400). */
+const fresh = (): string => randomBytes(16).toString("hex");
 
 const ORIGIN = "http://localhost";
 
@@ -94,20 +98,32 @@ beforeAll(async () => {
   const visitor = { organizationId: w.a, actor: PUBLIC_FORM_ACTOR };
   for (const n of [1, 2, 3]) {
     const r = ok(
-      await w.service.receivePublicSubmission(visitor, w.a1, page, {
-        name: `Invented Visitor ${String(n)}`,
-        email: `visitor${String(n)}@example.org`,
-        message: `Do you hold the invented <mill> ledgers, part ${String(n)}?`,
-      }),
+      await w.service.receivePublicSubmission(
+        visitor,
+        w.a1,
+        page,
+        {
+          name: `Invented Visitor ${String(n)}`,
+          email: `visitor${String(n)}@example.org`,
+          message: `Do you hold the invented <mill> ledgers, part ${String(n)}?`,
+        },
+        fresh(),
+      ),
     );
     ids.push(r.id);
   }
   otherSiteSubmission = ok(
-    await w.service.receivePublicSubmission(visitor, w.a2, other, {
-      name: "Invented Other",
-      email: "other@example.org",
-      message: "Another site's question.",
-    }),
+    await w.service.receivePublicSubmission(
+      visitor,
+      w.a2,
+      other,
+      {
+        name: "Invented Other",
+        email: "other@example.org",
+        message: "Another site's question.",
+      },
+      fresh(),
+    ),
   ).id;
 }, 120_000);
 

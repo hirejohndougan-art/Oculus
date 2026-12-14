@@ -1368,9 +1368,15 @@ function valueOf(
     // T-192a (D-335): the value must pass the same check as when it was
     // saved (a field edited since may hold an older shape), and is written
     // as the words a person reads.
-    // Money, email and phone fields are staff only (D-335, S-296); should
-    // one reach here (a template from before that rule), it puts out nothing.
-    if (def.kind === "money" || def.kind === "email" || def.kind === "phone") return undefined;
+    // Money, email and phone fields are staff only unless the field opts in
+    // (D-335; S-296, D-463); one that doesn't (a template from before that
+    // rule) puts out nothing.
+    if (
+      (def.kind === "money" || def.kind === "email" || def.kind === "phone") &&
+      def.publicOptIn !== true
+    ) {
+      return undefined;
+    }
     // A copy of the data first (no getters, proxies or inherited keys, as
     // `props` holds the other kinds to), so the value checked is the value written.
     const copy = dataOnly(value, 0);

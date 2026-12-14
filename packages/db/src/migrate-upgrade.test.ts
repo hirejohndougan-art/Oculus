@@ -212,6 +212,21 @@ const COVERED = [
   // 0486 (S-298, N9) adds oai_datestamps.record_type_key, empty for every
   // stored row (the next pass fills it): a test of its own below.
   "0486_oai_set_of_each_record_type.sql",
+  // 0444 (S-271, N2) adds record_shares.shown_while_locked, false for every
+  // stored share (as before: shown only while the home site is open), and a
+  // trigger that acts on an update of it only (the upgrade makes none).
+  "0444_shares_while_locked.sql",
+  // 0457 (S-415, N4) adds file_text_wanted.claimed_until, NULL (unclaimed)
+  // for every stored note, with no check, and a partial index: notes keep.
+  "0457_file_text_claims.sql",
+  // 0493 (S-232, N10) adds record_site_showings.home_site_id, filled from each
+  // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
+  // the seed (0039) has no showings, as the table came with 0298.
+  "0493_showings_kept_across_holds.sql",
+  // 0528 (T-189b, N16) adds the organization's contact details and setup
+  // marks to organizations, NULL for every stored row, with checks that
+  // pass NULL: the seed's organizations keep.
+  "0528_organization_setup.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -830,6 +845,25 @@ describe("upgrading a database that holds data", () => {
         JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
         WHERE n.nspname = 'public' AND NOT c.convalidated`),
     ).toEqual([]);
+  });
+
+  it("gives the site manager the Finances permissions at 0474, custom roles untouched", async () => {
+    const { db, url } = await migratedTo("0437");
+    const org = randomUUID();
+    const held = async () => {
+      const [row] = await db.rows<{ p: string[] }>(
+        sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
+      );
+      return row?.p ?? [];
+    };
+    expect(await held()).not.toContain("finances.view");
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0474_site_manager_finances.sql");
+    expect(await held()).toEqual(expect.arrayContaining(["finances.view", "finances.edit"]));
+    const [donors] = await db.rows<{ p: string[] }>(
+      sql`SELECT public.role_permissions(${org}::uuid, 'donor_relations') AS p`,
+    );
+    expect(donors?.p).toEqual(["donors.view", "donors.edit"]);
   });
 
   it("keeps stored OAI datestamps through 0364, in no set until the next pass", async () => {
