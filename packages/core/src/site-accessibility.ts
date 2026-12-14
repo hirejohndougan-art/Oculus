@@ -33,6 +33,7 @@ import { legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
 import { layoutWidgets, widgetPaths } from "./builder-layout.js";
 import { checkLayoutAccessibility } from "./builder-accessibility.js";
+import { richTextLinks } from "./rich-text.js";
 import type { ThemeColorRole } from "./themes.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
@@ -373,6 +374,16 @@ function checkBlocks(
       }
       case "links":
         checkLinks(out, block.items, [...at, "items"], atKey, name);
+        return;
+      case "richtext":
+        // Formatted text's links (T-131o): checked as a links block's, by their words.
+        checkLinks(
+          out,
+          richTextLinks(block.content).map((l) => ({ label: l.text.trim(), link: l.link })),
+          [...at, "content"],
+          atKey,
+          name,
+        );
         return;
     }
   });

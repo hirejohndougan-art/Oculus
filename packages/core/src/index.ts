@@ -1651,3 +1651,15 @@ export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js"
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
 export type { LayoutForAccessibility } from "./builder-accessibility.js";
+export {
+  MAX_LIST_ITEMS,
+  MAX_RICH_BLOCKS,
+  MAX_RICH_TEXT_TOTAL,
+  MAX_RUNS,
+  MAX_RUN_TEXT,
+  checkRichText,
+  richTextLinks,
+  richTextPlain,
+  richTextRuns,
+} from "./rich-text.js";
+export type { RichBlock, RichRun } from "./rich-text.js";

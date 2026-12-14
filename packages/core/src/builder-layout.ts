@@ -42,7 +42,7 @@ export const DEVICES = Object.freeze(["desktop", "tablet", "phone"] as const);
 export type Device = (typeof DEVICES)[number];
 
 /**
- * The widgets the builder knows. The first eighteen are the simple editor's
+ * The widgets the builder knows. All but the last are the simple editor's
  * blocks (site-pages.ts `PAGE_BLOCK_TYPES`; a test keeps the two lists in
  * step); `global` places one of the site's global blocks.
  */
@@ -65,6 +65,7 @@ export const WIDGET_TYPES = Object.freeze([
   "postcard",
   "map",
   "collections",
+  "richtext",
   "global",
 ] as const);
 export type WidgetType = (typeof WIDGET_TYPES)[number];

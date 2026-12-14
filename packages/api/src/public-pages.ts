@@ -139,6 +139,8 @@ import {
   pageBlocks,
   type LayoutNode,
   type PageLayout,
+  type RichBlock,
+  type RichRun,
   type StyleTheme,
   type WidgetNode,
 } from "@oculus/core";
@@ -1489,6 +1491,39 @@ export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): Pa
   );
 }
 
+/**
+ * Formatted text (T-131o, D-247): paragraphs and lists the server writes
+ * itself, each piece of text escaped, bold as `strong`, italic as `em`, and
+ * a link only where the menus' rules would show it (a record public on the
+ * site, a live page); a link that may not be shown is drawn as its words.
+ */
+export function richTextHtml(
+  content: readonly RichBlock[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): SafeHtml {
+  const run = (r: RichRun): SafeHtml => {
+    let out: SafeHtml = html`${r.text}`;
+    if (r.italic === true) out = html`<em>${out}</em>`;
+    if (r.bold === true) out = html`<strong>${out}</strong>`;
+    const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
+    return href === undefined ? out : html`<a href="${href}">${out}</a>`;
+  };
+  return html`<div class="rich-text">
+    ${content.map((b) =>
+      b.type === "paragraph"
+        ? html`<p>${b.runs.map(run)}</p>`
+        : b.ordered
+          ? html`<ol>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ol>`
+          : html`<ul>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ul>`,
+    )}
+  </div>`;
+}
+
 /** The theme values a builder page's stylesheet is written with (T-131d, D-247). */
 export function styleThemeOf(look: Look): StyleTheme {
   return {
@@ -1591,6 +1626,8 @@ export function sitePage(
       case "text":
       case "links":
         return blockHtml(drawnBlock(block, records, found.pageAddresses));
+      case "richtext":
+        return richTextHtml(block.content, records, found.pageAddresses);
       case "image": {
         const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";

@@ -111,6 +111,7 @@ import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { checkLayout, layoutBlocks, widgetPaths, type PageLayout } from "./builder-layout.js";
 import { isRecordId } from "./record-id.js";
+import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
 
@@ -192,12 +193,15 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "postcard",
   "map",
   "collections",
+  // Formatted text without HTML (T-131o, D-247): rich-text.ts.
+  "richtext",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
 export type PageBlock =
   | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
   | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | { readonly type: "richtext"; readonly content: readonly RichBlock[] }
   | {
       readonly type: "image";
       readonly recordId: string;
@@ -625,6 +629,12 @@ export function checkBlock(
       const text = checkPlainText(value.text, MAX_HEADING, [...path, "text"], issues, "A heading");
       if (text === undefined || (level !== 2 && level !== 3)) return undefined;
       return Object.freeze({ type: "heading", level, text });
+    }
+    case "richtext": {
+      onlyKeys(value, ["type", "content"], path, issues);
+      const content = checkRichText(value.content, [...path, "content"], issues);
+      if (content === undefined) return undefined;
+      return Object.freeze({ type: "richtext", content });
     }
     case "text": {
       onlyKeys(value, ["type", "paragraphs"], path, issues);
@@ -1219,6 +1229,33 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           }
           return;
         }
+        if (block.type === "richtext") {
+          block.content.forEach((part, c) => {
+            const lines = part.type === "paragraph" ? [part.runs] : part.items;
+            lines.forEach((runs, l) => {
+              runs.forEach((run, r) => {
+                if (run.link?.type === "page" && !ids.has(run.link.pageId)) {
+                  issues.push(
+                    issue(
+                      [
+                        ...at,
+                        "content",
+                        c,
+                        ...(part.type === "paragraph" ? ["runs"] : ["items", l]),
+                        r,
+                        "link",
+                        "pageId",
+                      ],
+                      "unknown_page",
+                      "This site has no such page.",
+                    ),
+                  );
+                }
+              });
+            });
+          });
+          return;
+        }
         if (block.type !== "links") return;
         block.items.forEach((item, i) => {
           if (item.link.type === "page" && !ids.has(item.link.pageId)) {
@@ -1355,6 +1392,11 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
     if (block.type === "links") {
       for (const item of block.items) if (item.link.type === "record") ids.add(item.link.recordId);
     }
+    if (block.type === "richtext") {
+      for (const l of richTextLinks(block.content)) {
+        if (l.link.type === "record") ids.add(l.link.recordId);
+      }
+    }
   }
 }
 
@@ -1427,6 +1469,11 @@ export function pageLinkIds(pages: SitePages): readonly string[] {
   ];
   for (const blocks of blockLists) {
     for (const block of blocks) {
+      if (block.type === "richtext") {
+        for (const l of richTextLinks(block.content)) {
+          if (l.link.type === "page") ids.add(l.link.pageId);
+        }
+      }
       if (block.type !== "links") continue;
       for (const item of block.items) if (item.link.type === "page") ids.add(item.link.pageId);
     }
