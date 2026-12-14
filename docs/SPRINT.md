@@ -618,3 +618,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | S-433 | J1 chat (2026-12-09) | Search within one collection (search index learns each item's collection) |
 | S-434 | J1 chat (2026-12-09) | Bulk downloads for the connector; Omeka web copies for oversized masters |
 | S-436 | J1 chat (2026-12-10) | Item page shows up to 100 pictures (was 12) |
+
+### Admin size check counts the first load only (John, 2026-12-14 15:45 CT, S-546)
+
+`npm run budgets` now holds the admin to 570 KB gzipped for what downloads at sign-in: index.html's scripts and everything they import statically. A screen loaded with `import()` is fetched when it opens and no longer counts; the total of every chunk is still printed. On main: first load 547 KB, every chunk 567 KB. Builders held for the admin size (N1, N5, N6 and others) should load new screens with `import()` and push again; N1's and N6's saved fixes (project docs `claude/n1-held-fix-2026-12-14.md`, `claude/n6-held-fix.patch.md`) can now be pushed. Never raise the budget.
