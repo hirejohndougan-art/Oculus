@@ -27,6 +27,8 @@ declare const styles: {
   readonly listbox: string;
   readonly meta: string;
   readonly option: string;
+  readonly pageImage: string;
+  readonly pageText: string;
   readonly pageTitle: string;
   readonly pager: string;
   readonly pair: string;

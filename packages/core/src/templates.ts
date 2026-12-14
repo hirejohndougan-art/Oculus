@@ -219,6 +219,14 @@ export interface FieldDefinition {
    */
   readonly sortable?: boolean;
   /**
+   * `money`, `email` and `phone` fields only (S-296, D-463): the
+   * organization chose to let this field be public (an organization's own
+   * contact line, a price in a sales catalogue). Without it such a field is
+   * staff only, whatever else the template says; with it the field may be
+   * made `public`, which a template save confirms as `made_public`.
+   */
+  readonly publicOptIn?: boolean;
+  /**
    * `group` fields only, and required there (T-155d1, D-318): the fields
    * that make up one value, e.g. a measurement's dimension, value and unit.
    */
@@ -340,6 +348,7 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "max",
   "recordKinds",
   "sortable",
+  "publicOptIn",
   "subfields",
 ]);
 /**
@@ -367,6 +376,8 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["subfields", ["group"]],
   // S-214, T-192c: the kinds whose values sort.
   ["sortable", SORTABLE_FIELD_KINDS],
+  // S-296: only the kinds that are staff only unless opted in.
+  ["publicOptIn", ["money", "email", "phone"]],
 ]);
 
 export function isFieldKind(value: unknown): value is FieldKind {
@@ -921,14 +932,17 @@ function checkField(
     }
   }
   if (kind === "number") checkNumberLimits(f, path, issues);
-  if (STAFF_ONLY_KINDS.has(kind) && f.visibility === "public") {
-    // T-192a (D-335, S-296): money is a finances value (T-142), and an
-    // email address or phone number is often a person's own; neither is
-    // published until John decides on a public opt-in.
+  if (f.publicOptIn !== undefined && typeof f.publicOptIn !== "boolean") {
+    issues.add([...path, "publicOptIn"], "required", "publicOptIn must be true or false.");
+  }
+  if (STAFF_ONLY_KINDS.has(kind) && f.visibility === "public" && f.publicOptIn !== true) {
+    // T-192a (D-335): money is a finances value (T-142), and an email
+    // address or phone number is often a person's own; neither is published
+    // unless the field opts in (S-296, D-463).
     issues.add(
       [...path, "visibility"],
       "kind_staff_only",
-      `A ${kind} field is staff only for now, so its visibility must be "staff".`,
+      `A ${kind} field is staff only unless it opts in to being public (publicOptIn: true).`,
     );
   }
   return key;
@@ -1019,7 +1033,7 @@ export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): 
   });
 }
 
-/** Kinds whose fields can't be public (D-335, S-296). */
+/** Kinds whose fields are staff only unless they opt in (D-335; S-296, D-463). */
 const STAFF_ONLY_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["money", "email", "phone"]);
 
 /** A number field's `min` and `max`: finite numbers within the kind's range, min not above max. */

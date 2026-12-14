@@ -5,7 +5,7 @@
 // file the PDF again and download it; a cataloger is refused; another
 // organization's form answers the unknown path's 404 byte for byte. Every
 // name here is invented.
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,9 @@ import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } fr
 import { fullSession, makeObject, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
+
+/** A new opening's form key (S-413: the public form always sends one, D-400). */
+const sealKey = (): string => createHash("sha256").update(randomBytes(16)).digest("hex");
 
 let w: World;
 let app: FastifyInstance;
@@ -115,6 +118,7 @@ async function signed(): Promise<string> {
   const taken = await w.service.submitDeedForm(
     { organizationId: w.a, actor: DEED_FORM_ACTOR },
     {
+      formKey: sealKey(),
       siteId: w.a1,
       templateId,
       answers: {

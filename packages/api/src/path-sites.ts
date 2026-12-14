@@ -30,6 +30,62 @@ import {
   isSiteId,
 } from "@oculus/core";
 import { listStoredPathSites, type Queryable } from "@oculus/db";
+import { OCULUS_COOKIES } from "./cookies.js";
+
+/**
+ * A public site's own cookies (S-413, D-423): a visitor's unlock, the edit
+ * bar, closed popups, the search view. On its own host each is the site's
+ * alone; path sites share the admin's host, and a `__Host-` cookie must be
+ * `Path=/`, so in the browser each is named by its site
+ * (`__Host-oculus_visitor-archives`): unlocking or opening the bar on one
+ * path site never reaches another. The server still reads and writes the
+ * plain names; the routing renames them both ways.
+ */
+export const PATH_SITE_COOKIES: readonly string[] = Object.freeze([
+  OCULUS_COOKIES.visitor,
+  OCULUS_COOKIES.editor,
+  OCULUS_COOKIES.popups,
+  OCULUS_COOKIES.searchView,
+]);
+
+/** A site cookie's name in the browser for a path site (S-413). */
+export function pathSiteCookieName(name: string, site: Pick<PathSite, "name">): string {
+  return `${name}-${site.name}`;
+}
+
+/**
+ * The Cookie header a path site's request goes on with (S-413): its own
+ * site cookies under their plain names; any plain one (from before, or
+ * planted) and other sites' left out. Everything else unchanged.
+ */
+export function pathSiteCookieHeader(header: string, site: Pick<PathSite, "name">): string {
+  const kept: string[] = [];
+  for (const pair of header.split(";")) {
+    const eq = pair.indexOf("=");
+    const name = (eq < 0 ? pair : pair.slice(0, eq)).replace(/^[ \t]+|[ \t]+$/g, "");
+    const value = eq < 0 ? "" : pair.slice(eq + 1).replace(/^[ \t]+|[ \t]+$/g, "");
+    if (PATH_SITE_COOKIES.includes(name)) continue;
+    const own = PATH_SITE_COOKIES.find((plain) => name === pathSiteCookieName(plain, site));
+    if (own !== undefined) {
+      kept.push(`${own}=${value}`);
+      continue;
+    }
+    // Another site's (a site cookie's name, a dash, a name): not this site's.
+    if (PATH_SITE_COOKIES.some((plain) => name.startsWith(`${plain}-`))) continue;
+    if (name !== "") kept.push(eq < 0 ? name : `${name}=${value}`);
+  }
+  return kept.join("; ");
+}
+
+/** A Set-Cookie line from a path site's answer, its site cookie named by the site (S-413). */
+function pathSiteSetCookie(line: string, site: Pick<PathSite, "name">): string {
+  const eq = line.indexOf("=");
+  if (eq < 0) return line;
+  const name = line.slice(0, eq);
+  return PATH_SITE_COOKIES.includes(name)
+    ? `${pathSiteCookieName(name, site)}${line.slice(eq)}`
+    : line;
+}
 
 export const PATH_SITES_ENV = "OCULUS_PATH_SITES";
 const ADMIN_ORIGIN_ENV = "OCULUS_ADMIN_ORIGIN";
@@ -311,6 +367,10 @@ export function routePathSite(
         out[lower] = site.standIn;
       } else if (lower === "referer" && value.startsWith(`${site.base}/`)) {
         out[lower] = site.standIn + value.slice(site.base.length);
+      } else if (lower === "cookie") {
+        // This site's own cookies only, by their plain names (S-413).
+        const cookies = pathSiteCookieHeader(value, site);
+        if (cookies !== "") out[lower] = cookies;
       } else {
         out[lower] = value;
       }
@@ -424,6 +484,12 @@ export function rewriteAnswer(
     const lower = name.toLowerCase();
     if (lower === "content-type") contentType = String(value);
     if (lower === "content-encoding" && String(value).toLowerCase() !== "identity") encoded = true;
+    if (lower === "set-cookie" && site !== undefined) {
+      headers[name] = Array.isArray(value)
+        ? value.map((v) => pathSiteSetCookie(v, site))
+        : pathSiteSetCookie(value, site);
+      continue;
+    }
     if (lower === "location") {
       const one = (v: string): string => {
         const moved = replaceStandIns(paths, v);

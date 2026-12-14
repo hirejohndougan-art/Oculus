@@ -1439,27 +1439,36 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   })),
   {
     name: "discard_site_design_draft",
-    description: "Throws away a site's unpublished design draft (what is live stays).",
-    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    description:
+      "Throws away a site's unpublished design draft (what is live stays). Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not thrown away unseen.",
+    input_schema: schema({ siteId: SITE_ID, draftTag: { type: "string" } }, ["siteId"]),
     kind: "change",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(await service.discardSiteDesignDraft(context, str(input, "siteId"))),
+      outcome(
+        await service.discardSiteDesignDraft(
+          context,
+          str(input, "siteId"),
+          input.draftTag === undefined ? {} : { expectedDraft: input.draftTag },
+        ),
+      ),
   },
   {
     name: "publish_site_design",
     description:
-      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Pass confirm only to accept the warnings Oculus reported on the last try.",
-    input_schema: schema({ siteId: SITE_ID, confirm: { type: "object" } }, ["siteId"]),
+      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Pass confirm only to accept the warnings Oculus reported on the last try. Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not published unseen.",
+    input_schema: schema(
+      { siteId: SITE_ID, confirm: { type: "object" }, draftTag: { type: "string" } },
+      ["siteId"],
+    ),
     kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
       outcome(
-        await service.publishSiteDesign(
-          context,
-          str(input, "siteId"),
-          input.confirm === undefined ? {} : { confirm: input.confirm },
-        ),
+        await service.publishSiteDesign(context, str(input, "siteId"), {
+          ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
+          ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
+        }),
       ),
   },
   {

@@ -213,6 +213,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
   sync_keys: ["INSERT", "UPDATE"],
+  // Syncs with other installs (T-162c3, D-488, 0494): links made, changed and
+  // removed by system managers and their runs; what both installs agreed
+  // on, the copies that keep failing and the conflicts found, per link.
+  sync_links: ["INSERT", "UPDATE", "DELETE"],
+  sync_agreed: ["INSERT", "UPDATE", "DELETE"],
+  sync_failures: ["INSERT", "UPDATE", "DELETE"],
+  sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
+  // Sites an organization puts in the install's portal (T-161, D-489, 0495):
+  // joined by INSERT, left by DELETE.
+  portal_sites: ["INSERT", "DELETE"],
   // Renewal reminders sent (S-303): only ever added.
   membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
@@ -228,6 +238,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_events: ["INSERT"],
   // Collection assessments (T-134, D-405): only ever added.
   collection_assessments: ["INSERT"],
+  // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
+  conservation_treatments: ["INSERT"],
+  // Object valuations (T-170b, D-467): only ever added.
+  object_valuations: ["INSERT"],
+  // Insurance policies (T-170c1, D-468): each save a new version, only ever added.
+  insurance_policies: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
@@ -237,6 +253,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Files whose text wants reading (T-117b, D-401): noted by the trigger on
   // stored_files and by "Read the text", dropped or marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // Format identification (T-144b1, D-543): a result per content, added and
+  // read again (its guard refuses removal and a key change).
+  file_formats: ["INSERT", "UPDATE"],
+  // Contents whose copy the format pass couldn't read, and when to try again:
+  // dropped when the content is identified.
+  file_format_waits: ["INSERT", "UPDATE", "DELETE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
@@ -955,6 +977,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_page_texts(uuid, uuid, uuid, integer)",
   // T-132c (D-404): the hidden digital asset that stands for a public record.
   "public.public_hidden_asset_for(uuid, uuid, uuid)",
+  // A page of cards at once (S-416, 0445).
+  "public.public_hidden_assets_for(uuid, uuid, uuid[])",
   // T-080a (D-147): a site's name, theme and logo for its public pages.
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.
