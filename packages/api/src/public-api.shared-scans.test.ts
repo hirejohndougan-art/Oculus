@@ -27,6 +27,9 @@ import {
   queueScan,
   readPublicRecord,
   readSharedScanFiles,
+  readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   recordScanResult,
   sql,
   type Database,
@@ -698,5 +701,32 @@ describe("an item's own scans on its own site (S-177's review of S-182)", () => 
     const view = await pageView(other.id);
     expect(view?.inPerson).toBeUndefined();
     expect(JSON.stringify(view)).not.toContain(held);
+
+    // A page of cards in one read (S-416, 0445): the same rule as one at a
+    // time, for each ID; none for a record no hidden asset stands for.
+    ok(await w.service.setAssetHidden(root, scan, { hidden: true }));
+    const nothing = newRecordId();
+    const asked = [made.id, scan, other.id, nothing, made.id, "not-an-id"];
+    const together = await readPublicHiddenAssets(reader, w.a, w.a1, asked);
+    expect(Object.fromEntries(together)).toEqual({
+      [made.id]: scan,
+      [scan]: scan,
+      [other.id]: held,
+    });
+    for (const id of [made.id, scan, other.id, nothing]) {
+      expect(await readPublicHiddenAsset(reader, w.a, w.a1, id as never)).toBe(
+        together.get(id as never),
+      );
+    }
+    // Another site's cards: nothing of this site's.
+    expect((await readPublicHiddenAssets(reader, w.a, w.a2, asked)).size).toBe(0);
+    await expect(
+      readPublicHiddenAssets(
+        reader,
+        w.a,
+        w.a1,
+        Array.from({ length: MAX_HIDDEN_ASSET_IDS + 1 }, () => newRecordId()),
+      ),
+    ).rejects.toThrow(RangeError);
   });
 });

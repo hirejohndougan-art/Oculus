@@ -881,6 +881,8 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export {
   readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   readPublicPageTexts,
   MAX_FILES_BATCH,
   readPublicRecordFiles,

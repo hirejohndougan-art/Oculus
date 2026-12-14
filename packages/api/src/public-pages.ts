@@ -156,6 +156,8 @@ import {
   sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
   MAX_FILES_BATCH,
@@ -4653,9 +4655,11 @@ export function publicPages(options: PublicPageOptions): {
         for (const candidate of shown) {
           if (recent.length >= recentCount) break;
           const entry = await entryOf(site, candidate.id);
-          // A card with the record's main photo, as on Browse (S-193).
-          if (entry !== undefined) recent.push(await cardOf(site, entry));
+          // A card with the record's main photo, as on Browse (S-193); the
+          // placeholders for all of them in one read below (S-416).
+          if (entry !== undefined) recent.push(await cardOf(site, entry, false));
         }
+        recent.splice(0, recent.length, ...(await withPlaceholders(site, recent)));
       }
       if (wantsFacets && listDb !== undefined) {
         facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
@@ -5047,6 +5051,51 @@ export function publicPages(options: PublicPageOptions): {
     return output.ok;
   };
 
+  /**
+   * A page of cards' "Available to view in person" placeholders (T-132c,
+   * D-404) in one read (S-416): the picture-less cards' records asked
+   * together (`readPublicHiddenAssets`), then, for each one an asset other
+   * than itself stands for, that asset's own public output, as
+   * `inPersonFor` does. A failure leaves the cards as they are.
+   */
+  const withPlaceholders = async (
+    site: PublicSite,
+    cards: readonly HomeCard[],
+  ): Promise<HomeCard[]> => {
+    const bare = cards
+      .filter((c) => c.fileId === undefined && c.inPerson !== true && isRecordId(c.id))
+      .map((c) => c.id)
+      .slice(0, MAX_HIDDEN_ASSET_IDS);
+    if (options.files === undefined || bare.length === 0) return [...cards];
+    try {
+      const found = await readPublicHiddenAssets(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        bare,
+        timeLimit,
+      );
+      const shown = new Set<string>();
+      for (const [recordId, assetId] of found) {
+        if (assetId === recordId) {
+          shown.add(recordId);
+          continue;
+        }
+        const output = await readPublicRecord(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          assetId,
+          { baseUrl: `${site.origin}/records/`, ...timeLimit },
+        );
+        if (output.ok) shown.add(recordId);
+      }
+      return cards.map((c) => (shown.has(c.id) ? { ...c, inPerson: true } : c));
+    } catch {
+      return [...cards];
+    }
+  };
+
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
@@ -5080,8 +5129,9 @@ export function publicPages(options: PublicPageOptions): {
           });
           for (const id of ids) {
             const entry = await entryOf(site, id);
-            if (entry !== undefined) random.push(await cardOf(site, entry));
+            if (entry !== undefined) random.push(await cardOf(site, entry, false));
           }
+          random.splice(0, random.length, ...(await withPlaceholders(site, random)));
         } catch {
           random.length = 0;
         }
@@ -6070,8 +6120,10 @@ export function publicPages(options: PublicPageOptions): {
             if (page <= pages) {
               for (const candidate of shown) {
                 const entry = await entryOf(site, candidate.id);
-                if (entry !== undefined) cards.push(await cardOf(site, entry));
+                if (entry !== undefined) cards.push(await cardOf(site, entry, false));
               }
+              // The page's placeholders in one read (S-416).
+              cards.splice(0, cards.length, ...(await withPlaceholders(site, cards)));
             }
           } catch (error) {
             throw failed("browse", error);
@@ -6260,8 +6312,12 @@ export function publicPages(options: PublicPageOptions): {
             for (const id of ids.slice(0, RESULTS_PAGE_SIZE)) {
               const entry = await entryOf(site, id);
               if (entry !== undefined) {
-                entries.push(format === "csv" ? entry : await cardOf(site, entry));
+                entries.push(format === "csv" ? entry : await cardOf(site, entry, false));
               }
+            }
+            // The page's placeholders in one read (S-416).
+            if (format !== "csv") {
+              entries.splice(0, entries.length, ...(await withPlaceholders(site, entries)));
             }
           } catch (error) {
             slots.give();
