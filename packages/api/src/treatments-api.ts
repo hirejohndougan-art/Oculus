@@ -18,6 +18,11 @@
  * - `GET /api/records/:id/valuations` (T-170b, D-467): `{ valuations }`,
  *   the current first, for people with Finances there (else `403`).
  * - `POST /api/records/:id/valuations` `{ valuation }`: adds one. `201`.
+ * - `GET /api/insurance-policies` (T-170c1, D-468), optionally
+ *   `?recordId=` (those naming it) or `?dueWithin=` (days, ending soon):
+ *   `{ policies }`, each one the person holds Finances for.
+ * - `POST /api/insurance-policies` `{ policy }`; `PUT
+ *   /api/insurance-policies/:id` `{ policy, expectedVersion }`.
  *
  * A missing, unseen or other organization's record or treatment is `404`.
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
@@ -42,7 +47,14 @@ interface Shared {
 
 /** A missing, unseen or other organization's record or treatment answers 404. */
 function missing(result: { readonly ok: false; readonly issues: readonly { code: string }[] }) {
-  if (result.issues.some((i) => i.code === "unknown_record" || i.code === "unknown_treatment")) {
+  if (
+    result.issues.some(
+      (i) =>
+        i.code === "unknown_record" ||
+        i.code === "unknown_treatment" ||
+        i.code === "unknown_policy",
+    )
+  ) {
     throw new Refusal(404, "not_found");
   }
 }
@@ -182,6 +194,65 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/insurance-policies",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const q = request.query;
+        const recordId = q.recordId;
+        const due = q.dueWithin;
+        if (recordId !== undefined && typeof recordId !== "string") {
+          throw new Refusal(400, "invalid_query");
+        }
+        if (due !== undefined && (typeof due !== "string" || !/^[0-9]{1,3}$/.test(due))) {
+          throw new Refusal(400, "invalid_query");
+        }
+        const result =
+          due === undefined
+            ? await service.listPolicies(context, recordId === undefined ? undefined : { recordId })
+            : await service.policiesDue(context, Number(due));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { policies: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/insurance-policies",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["policy"], reply);
+        if (extra) return extra;
+        const result = await service.savePolicy(context, null, body.policy, {
+          expectedVersion: 0,
+        });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/insurance-policies/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["policy", "expectedVersion"], reply);
+        if (extra) return extra;
+        const result = await service.savePolicy(context, request.params.id ?? "", body.policy, {
+          expectedVersion: body.expectedVersion,
+        });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
         return result.value;
       }),
     },

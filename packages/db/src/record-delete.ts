@@ -409,6 +409,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Insurance policies (T-170c1, D-468): a record any version names is kept.
+    const [insured] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.insurance_policies
+                     WHERE organization_id = ${org}::uuid
+                       AND definition -> 'recordIds' ? ${recordId}::text) AS found`);
+    if (insured?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_policies",
+          "An insurance policy names this record. Policies are kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Intakes (T-168a, D-351): a record an intake names (an object, an
     // owner or a depositor) is kept; the foreign key would refuse anyway.
     const [inIntake] = await db.rows<{ named: boolean }>(sql`

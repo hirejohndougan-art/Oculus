@@ -94,6 +94,7 @@ const ALL_TABLES = [
   "identifier_counters",
   "identifier_holdings",
   "identifier_types",
+  "insurance_policies",
   "intake_records",
   "intake_versions",
   "intakes",

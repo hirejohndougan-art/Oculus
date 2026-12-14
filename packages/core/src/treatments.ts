@@ -510,3 +510,138 @@ export function validateObjectValuation(input: unknown, today: string): Validate
     return { ok: true, value: Object.freeze(view.copy) as unknown as ObjectValuation };
   }, "The valuation could not be read as plain data.");
 }
+
+/** The most objects and units one insurance policy names (T-170c1). */
+export const MAX_POLICY_RECORDS = 500;
+
+export const POLICY_KINDS = ["insurance", "indemnity"] as const;
+export type PolicyKind = (typeof POLICY_KINDS)[number];
+
+/**
+ * An insurance policy or a government indemnity (T-170c1, D-468): who
+ * insures, its number, the days it runs, what it covers in all, and the
+ * objects and units it names. Changed by saving a new version; never
+ * deleted. Behind `finances.view` and `finances.edit` (D-338).
+ */
+export interface InsurancePolicy {
+  readonly id: string;
+  readonly organizationId: OrganizationId;
+  readonly kind: PolicyKind;
+  /** The insurer, or the body giving the indemnity: one line. */
+  readonly insurer: string;
+  /** The policy or agreement number: one line. */
+  readonly policyNumber: string;
+  readonly beginsOn: string;
+  readonly endsOn: string;
+  /** The most it pays out in all. */
+  readonly cover?: TreatmentCost;
+  /** The objects and units it names: 1 to `MAX_POLICY_RECORDS`, each once. */
+  readonly recordIds: readonly RecordId[];
+  readonly note?: string;
+}
+
+const POLICY_KEYS = [
+  "id",
+  "organizationId",
+  "kind",
+  "insurer",
+  "policyNumber",
+  "beginsOn",
+  "endsOn",
+  "cover",
+  "recordIds",
+  "note",
+] as const;
+
+const POLICY_LIMITS = {
+  maxDepth: 2,
+  maxValues: MAX_POLICY_RECORDS + 30,
+  maxStringLength: MAX_STORAGE_NOTE_LENGTH,
+  maxKeyLength: 64,
+  maxTotalChars: MAX_STORAGE_NOTE_LENGTH + MAX_POLICY_RECORDS * 40 + 2_000,
+} as const;
+
+export function newPolicyId(): string {
+  return randomUUID();
+}
+
+/** Checks one policy whole (D-468): its days in order (a policy may run into the future). */
+export function validateInsurancePolicy(input: unknown): Validated<InsurancePolicy> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A policy must be a plain object.", POLICY_LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, POLICY_KEYS, "a policy", issues);
+    if (!isRecordId(d.id)) {
+      issues.add(["id"], "invalid_id", "The policy ID must be a lowercase version 4 UUID.");
+    }
+    if (!isOrganizationId(d.organizationId)) {
+      issues.add(
+        ["organizationId"],
+        "invalid_organization",
+        "organizationId is an organization ID.",
+      );
+    }
+    if (!(POLICY_KINDS as readonly unknown[]).includes(d.kind)) {
+      issues.add(["kind"], "invalid_choice", `kind is one of: ${POLICY_KINDS.join(", ")}.`);
+    }
+    if (d.insurer === undefined) issues.add(["insurer"], "required", "Say who insures it.");
+    checkLine(d.insurer, ["insurer"], "insurer", issues);
+    if (d.policyNumber === undefined) {
+      issues.add(["policyNumber"], "required", "Give the policy's number.");
+    }
+    checkLine(d.policyNumber, ["policyNumber"], "policy number", issues);
+    for (const key of ["beginsOn", "endsOn"] as const) {
+      if (!isIsoDay(d[key])) issues.add([key], "invalid_date", `${key} is written YYYY-MM-DD.`);
+    }
+    if (isIsoDay(d.beginsOn) && isIsoDay(d.endsOn) && d.endsOn < d.beginsOn) {
+      issues.add(["endsOn"], "before_start", "A policy ends after it begins.");
+    }
+    if (d.cover !== undefined) {
+      const c = d.cover;
+      if (typeof c !== "object" || c === null || Array.isArray(c)) {
+        issues.add(["cover"], "invalid_cost", "The cover is { amount, currency }.");
+      } else {
+        const cover = c as Readonly<Record<string, JsonValue | undefined>>;
+        for (const key of Object.keys(cover)) {
+          if (key !== "amount" && key !== "currency") {
+            issues.add(["cover", key], "unknown_property", `${key} is not part of the cover.`);
+          }
+        }
+        if (typeof cover.amount !== "string" || !AMOUNT.test(cover.amount)) {
+          issues.add(
+            ["cover", "amount"],
+            "invalid_amount",
+            "The amount is written as digits, with at most two after a point.",
+          );
+        }
+        if (typeof cover.currency !== "string" || !CURRENCY.test(cover.currency)) {
+          issues.add(
+            ["cover", "currency"],
+            "invalid_currency",
+            "The currency is a three-letter code.",
+          );
+        }
+      }
+    }
+    const ids = d.recordIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_POLICY_RECORDS) {
+      issues.add(
+        ["recordIds"],
+        "invalid_records",
+        `A policy names 1 to ${String(MAX_POLICY_RECORDS)} objects or units.`,
+      );
+    } else {
+      const seen = new Set<string>();
+      ids.forEach((id, i) => {
+        if (!isRecordId(id)) issues.add(["recordIds", i], "invalid_id", "Each is a record's ID.");
+        else if (seen.has(id)) issues.add(["recordIds", i], "duplicate", "Each is named once.");
+        else seen.add(id);
+      });
+    }
+    checkNote(d.note, ["note"], "note", issues);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: Object.freeze(view.copy) as unknown as InsurancePolicy };
+  }, "The policy could not be read as plain data.");
+}

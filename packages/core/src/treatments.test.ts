@@ -5,8 +5,10 @@ import { newRecordId } from "./record-id.js";
 import {
   MAX_TREATMENT_PHOTOS,
   newTreatmentId,
+  newPolicyId,
   newValuationId,
   treatmentChange,
+  validateInsurancePolicy,
   validateObjectValuation,
   validateTreatment,
   withoutCost,
@@ -162,5 +164,37 @@ describe("validateObjectValuation (T-170b)", () => {
     expect(valuationCodes({ ...valuation, valuedOn: "2027-01-01" })).toEqual(["future_date"]);
     expect(valuationCodes(without(valuation, "valuer"))).toEqual(["required"]);
     expect(valuationCodes({ ...valuation, insurer: "x" })).toEqual(["unknown_property"]);
+  });
+});
+
+describe("validateInsurancePolicy (T-170c1)", () => {
+  const policy = {
+    id: newPolicyId(),
+    organizationId: base.organizationId,
+    kind: "insurance",
+    insurer: "Invented Mutual",
+    policyNumber: "FA-0001",
+    beginsOn: "2026-01-01",
+    endsOn: "2027-12-31",
+    cover: { amount: "250000", currency: "USD" },
+    recordIds: [base.recordId],
+  };
+  const policyCodes = (input: unknown) => {
+    const v = validateInsurancePolicy(input);
+    return v.ok ? [] : v.issues.map((i) => i.code);
+  };
+
+  it("accepts a policy running into the future, and refuses bad days, records and cover", () => {
+    expect(policyCodes(policy)).toEqual([]);
+    expect(policyCodes({ ...policy, endsOn: "2025-12-31" })).toEqual(["before_start"]);
+    expect(policyCodes({ ...policy, recordIds: [] })).toEqual(["invalid_records"]);
+    expect(policyCodes({ ...policy, recordIds: [base.recordId, base.recordId] })).toEqual([
+      "duplicate",
+    ]);
+    expect(policyCodes({ ...policy, cover: { amount: "1e5", currency: "USD" } })).toEqual([
+      "invalid_amount",
+    ]);
+    expect(policyCodes({ ...policy, kind: "warranty" })).toEqual(["invalid_choice"]);
+    expect(policyCodes(without(policy, "insurer"))).toEqual(["required"]);
   });
 });

@@ -26,23 +26,44 @@
  * `records.view` and `finances.view` where the record is, added with
  * `records.edit` and `finances.edit` there; never changed or deleted.
  *
+ * **Insurance policies (T-170c1, D-468).** A policy names objects and
+ * units; it is read only by people holding `finances.view` for the whole
+ * catalog of every named record's site, and saved only with
+ * `finances.edit` there, before and after the save. Every save a version.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
-import { isRecordId, issue, permits, type OrganizationId, type RecordId } from "@oculus/core";
 import {
+  holdsForWholeCatalog,
+  isRecordId,
+  issue,
+  permits,
+  type Access,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+} from "@oculus/core";
+import {
+  newPolicyId,
   newTreatmentId,
   newValuationId,
   treatmentChange,
+  validateInsurancePolicy,
   validateObjectValuation,
   validateTreatment,
   withoutCost,
+  type InsurancePolicy,
   type ObjectValuation,
   type Treatment,
 } from "@oculus/core/treatments";
 import { readRecordPlace, sql, type Queryable } from "@oculus/db";
 import {
+  insertPolicyVersion,
   insertTreatmentVersion,
   insertValuation,
+  readPolicies,
+  readPolicy,
+  readRecordSites,
   readRecordTreatments,
   readRecordValuations,
   readTreatment,
@@ -73,7 +94,34 @@ export interface ValuationView {
   readonly recordedAt: string;
 }
 
+/** One insurance policy as people with Finances see it (T-170c1, D-468). */
+export interface PolicyView {
+  readonly policy: InsurancePolicy;
+  /** Pass it as `expectedVersion` with the next save. */
+  readonly version: number;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
 export interface TreatmentOperations {
+  /**
+   * Insurance policies (T-170c1): the organization's, or with `recordId`
+   * those naming it, each only when the person holds `finances.view` for
+   * the whole catalog of every named record's home site; ending soonest first.
+   */
+  listPolicies(context: unknown, options?: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
+  /** Policies the person may read that end within `withinDays` (0 to 366) of today: due for renewal. */
+  policiesDue(context: unknown, withinDays: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
+  /**
+   * Makes a policy (`policyId` null, `expectedVersion` 0) or saves its next
+   * version: `finances.edit` for every record it names, before and after.
+   */
+  savePolicy(
+    context: unknown,
+    policyId: unknown,
+    input: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<PolicyView>>;
   /**
    * A record's valuations, the current one first (T-170b): for people who
    * may view the record and hold `finances.view` there.
@@ -130,6 +178,8 @@ const UNKNOWN_RECORD = (): ServiceRefusal =>
   refusal(["recordId"], "unknown_record", "There is no such object or unit here.");
 const UNKNOWN_TREATMENT = (): ServiceRefusal =>
   refusal(["treatmentId"], "unknown_treatment", "There is no such treatment here.");
+const UNKNOWN_POLICY = (): ServiceRefusal =>
+  refusal(["policyId"], "unknown_policy", "There is no such policy here.");
 const CONFLICT = (): ServiceRefusal =>
   refusal(
     ["expectedVersion"],
@@ -251,7 +301,170 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     });
   }
 
+  /**
+   * Whether `access` holds `permission` for the whole catalog of every
+   * named record's home site (each an object or unit of the organization).
+   */
+  async function coversAll(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    recordIds: readonly string[],
+    permission: "finances.view" | "finances.edit",
+  ): Promise<boolean> {
+    const sites = await readRecordSites(tx, org, recordIds);
+    if (sites.size !== new Set(recordIds).size) return false;
+    for (const { kind, siteId } of sites.values()) {
+      if (kind !== "object" && kind !== "archival_unit") return false;
+      if (access.systemManager) continue;
+      if (siteId === null) return false;
+      if (!holdsForWholeCatalog(access, permission, siteId as SiteId)) return false;
+    }
+    return true;
+  }
+
+  function policyView(stored: StoredTreatment): PolicyView | undefined {
+    const valid = validateInsurancePolicy(stored.definition);
+    if (!valid.ok) return undefined;
+    return Object.freeze({
+      policy: valid.value,
+      version: stored.version,
+      savedBy: stored.savedBy,
+      savedAt: stored.savedAt,
+    });
+  }
+
+  async function readablePolicies(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    recordId: string | undefined,
+  ): Promise<PolicyView[]> {
+    const out: PolicyView[] = [];
+    for (const stored of await readPolicies(tx, org, recordId)) {
+      const view = policyView(stored);
+      if (view === undefined) continue;
+      if (await coversAll(tx, org, access, view.policy.recordIds, "finances.view")) out.push(view);
+    }
+    return out;
+  }
+
   return {
+    listPolicies(context, options) {
+      return run("listPolicies", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (options !== undefined && !hasOnly(options, ["recordId"])) {
+          return refusal(["options"], "invalid_request", "Policies are listed by { recordId }.");
+        }
+        const recordId = own(options, "recordId");
+        if (recordId !== undefined && !isRecordId(recordId)) return UNKNOWN_RECORD();
+        return {
+          ok: true,
+          value: Object.freeze(await readablePolicies(tx, org, access.value, recordId)),
+        };
+      });
+    },
+
+    policiesDue(context, withinDays) {
+      return run("policiesDue", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (
+          typeof withinDays !== "number" ||
+          !Number.isInteger(withinDays) ||
+          withinDays < 0 ||
+          withinDays > 366
+        ) {
+          return refusal(["withinDays"], "invalid_days", "Give a number of days, 0 to 366.");
+        }
+        const day = await today(tx, org);
+        const until = new Date(`${day}T00:00:00Z`);
+        until.setUTCDate(until.getUTCDate() + withinDays);
+        const last = until.toISOString().slice(0, 10);
+        const due = (await readablePolicies(tx, org, access.value, undefined)).filter(
+          (v) => v.policy.endsOn >= day && v.policy.endsOn <= last,
+        );
+        return { ok: true, value: Object.freeze(due) };
+      });
+    },
+
+    savePolicy(context, policyId, input, options) {
+      return run("savePolicy", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        const keys = [
+          "kind",
+          "insurer",
+          "policyNumber",
+          "beginsOn",
+          "endsOn",
+          "cover",
+          "recordIds",
+          "note",
+        ];
+        if (!hasOnly(input, keys)) {
+          return refusal(["policy"], "invalid_request", `A policy is given as ${keys.join(", ")}.`);
+        }
+        const expected = own(options, "expectedVersion");
+        if (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0) {
+          return refusal(
+            ["expectedVersion"],
+            "invalid_version",
+            "Give the version you read (0 for a new policy).",
+          );
+        }
+        let before: PolicyView | undefined;
+        if (policyId !== null) {
+          if (!isRecordId(policyId)) return UNKNOWN_POLICY();
+          const stored = await readPolicy(tx, org, policyId);
+          before = stored === undefined ? undefined : policyView(stored);
+          if (
+            before === undefined ||
+            !(await coversAll(tx, org, access.value, before.policy.recordIds, "finances.view"))
+          ) {
+            return UNKNOWN_POLICY();
+          }
+          if (!(await coversAll(tx, org, access.value, before.policy.recordIds, "finances.edit"))) {
+            return NOT_PERMITTED();
+          }
+          if (before.version !== expected) return CONFLICT();
+        } else if (expected !== 0) {
+          return CONFLICT();
+        }
+        const fields: Record<string, unknown> = {
+          id: before?.policy.id ?? newPolicyId(),
+          organizationId: org,
+        };
+        for (const key of keys) {
+          const value = own(input, key);
+          if (value !== undefined) fields[key] = value;
+        }
+        const checked = validateInsurancePolicy(fields);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        if (!(await coversAll(tx, org, access.value, checked.value.recordIds, "finances.edit"))) {
+          return refusal(
+            ["recordIds"],
+            "not_permitted",
+            "A policy names only objects and units on sites where you hold the Finances permission.",
+          );
+        }
+        const saved = await insertPolicyVersion(
+          tx,
+          checked.value,
+          (before?.version ?? 0) + 1,
+          access.userId,
+        );
+        if (!saved.ok) return CONFLICT();
+        const view = policyView(saved.value);
+        if (view === undefined) throw new Error("A saved policy doesn't read back.");
+        return { ok: true, value: view };
+      });
+    },
+
     valuations(context, recordId) {
       return run("valuations", context, async (tx, who) => {
         const org = who.organizationId;

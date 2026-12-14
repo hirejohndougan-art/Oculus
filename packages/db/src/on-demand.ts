@@ -246,11 +246,16 @@ export {
 } from "./assessments.js";
 // Conservation treatments (T-170a, D-466).
 export {
+  MAX_POLICIES,
   MAX_RECORD_TREATMENTS,
   MAX_RECORD_VALUATIONS,
   MAX_TREATMENT_VERSIONS,
+  insertPolicyVersion,
   insertTreatmentVersion,
   insertValuation,
+  readPolicies,
+  readPolicy,
+  readRecordSites,
   readRecordTreatments,
   readRecordValuations,
   readTreatment,

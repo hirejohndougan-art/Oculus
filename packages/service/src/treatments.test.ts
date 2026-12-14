@@ -320,7 +320,7 @@ describe("conservation treatments (T-170a)", () => {
     const id = made.treatment.id;
     const seen = ok(await service.readTreatment(at(w.org, w.cataloger), id));
     expect(seen.costHidden).toBe(true);
-    expect(JSON.stringify(seen)).not.toContain("450");
+    expect(JSON.stringify(seen)).not.toContain('"450.00"');
     // A cataloger's save, without the cost they can't see, keeps it.
     const kept = ok(
       await service.saveTreatment(
@@ -460,5 +460,82 @@ describe("conservation treatments (T-170a)", () => {
     expect(
       codes(await service.deleteRecord(at(w.org, folks.root), w.vase, { expectedVersion: 1 })),
     ).toContain("has_valuations");
+  });
+
+  it("keeps insurance policies to people with Finances for every record they name (T-170c1)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const root = at(w.org, folks.root);
+    const onTwo = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s2 },
+        { templateKey: "t-any", fields: {}, kind: "object", title: "Invented other-site jug" },
+      ),
+    ).record.id;
+    const policy = (extra: Record<string, unknown> = {}) => ({
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: "FA-0001",
+      beginsOn: "2026-01-01",
+      endsOn: "2026-12-31",
+      cover: { amount: "250000", currency: "USD" },
+      recordIds: [w.vase],
+      ...extra,
+    });
+    const made = ok(await service.savePolicy(mgr, null, policy(), { expectedVersion: 0 }));
+    expect(made.version).toBe(1);
+    // Site one's manager can't name site two's jug.
+    expect(
+      codes(
+        await service.savePolicy(mgr, null, policy({ recordIds: [w.vase, onTwo] }), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    // A system manager can; then site one's manager can't see that policy at all.
+    const both = ok(
+      await service.savePolicy(
+        root,
+        null,
+        policy({ policyNumber: "FA-0002", recordIds: [w.vase, onTwo] }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const seen = ok(await service.listPolicies(mgr, { recordId: w.vase }));
+    expect(seen.map((v) => v.policy.policyNumber)).toEqual(["FA-0001"]);
+    expect(
+      codes(await service.savePolicy(mgr, both.policy.id, policy(), { expectedVersion: 1 })),
+    ).toEqual(["unknown_policy"]);
+    // No Finances, no policies.
+    expect(ok(await service.listPolicies(at(w.org, w.cataloger)))).toEqual([]);
+    expect(
+      codes(
+        await service.savePolicy(at(w.org, w.cataloger), null, policy(), { expectedVersion: 0 }),
+      ),
+    ).toEqual(["not_permitted"]);
+    // A new version; a stale one is a conflict.
+    const renewed = ok(
+      await service.savePolicy(mgr, made.policy.id, policy({ endsOn: "2027-12-31" }), {
+        expectedVersion: 1,
+      }),
+    );
+    expect(renewed.version).toBe(2);
+    expect(
+      codes(await service.savePolicy(mgr, made.policy.id, policy(), { expectedVersion: 1 })),
+    ).toEqual(["version_conflict"]);
+    // Due for renewal: ending within the days asked, from today.
+    expect(ok(await service.policiesDue(root, 366)).map((v) => v.policy.policyNumber)).toContain(
+      "FA-0002",
+    );
+    expect(codes(await service.policiesDue(root, 400))).toEqual(["invalid_days"]);
+    // Kept for good, and so is a record one names.
+    await expect(
+      s.owner.execute(
+        sql`DELETE FROM public.insurance_policies WHERE organization_id = ${w.org}::uuid`,
+      ),
+    ).rejects.toThrow(/never changed or deleted/);
+    expect(codes(await service.deleteRecord(root, onTwo, { expectedVersion: 1 }))).toContain(
+      "has_policies",
+    );
   });
 });

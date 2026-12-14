@@ -347,6 +347,9 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/treatments/:id/history" },
   { method: "GET", path: "/api/records/:id/valuations" },
   { method: "POST", path: "/api/records/:id/valuations" },
+  { method: "GET", path: "/api/insurance-policies" },
+  { method: "POST", path: "/api/insurance-policies" },
+  { method: "PUT", path: "/api/insurance-policies/:id" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */

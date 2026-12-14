@@ -6585,6 +6585,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "saveTreatment",
         "valuations",
         "addValuation",
+        "listPolicies",
+        "policiesDue",
+        "savePolicy",
       ],
     ),
     // Unfinished wizards (T-179, D-385).

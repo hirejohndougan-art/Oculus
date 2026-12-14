@@ -183,4 +183,41 @@ describe("conservation treatments over HTTP (T-170a)", () => {
       ).status,
     ).toBe(422);
   });
+
+  it("lists and saves insurance policies with the Finances permission (T-170c1)", async () => {
+    const policy = {
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: "FA-0009",
+      beginsOn: "2026-01-01",
+      endsOn: "2026-12-31",
+      recordIds: [vase],
+    };
+    const made = await call("POST", "/api/insurance-policies", "root", { policy });
+    expect(made.status).toBe(201);
+    const id = (made.json.policy as { id: string }).id;
+    const list = await call("GET", `/api/insurance-policies?recordId=${vase}`, "root");
+    expect((list.json.policies as unknown[]).length).toBe(1);
+    expect(
+      ((await call("GET", "/api/insurance-policies", "cataloger")).json.policies as unknown[])
+        .length,
+    ).toBe(0);
+    expect((await call("POST", "/api/insurance-policies", "cataloger", { policy })).status).toBe(
+      403,
+    );
+    const saved = await call("PUT", `/api/insurance-policies/${id}`, "root", {
+      policy: { ...policy, endsOn: "2027-06-30" },
+      expectedVersion: 1,
+    });
+    expect(saved.status).toBe(200);
+    expect(
+      (
+        await call("PUT", `/api/insurance-policies/${id}`, "cataloger", {
+          policy,
+          expectedVersion: 2,
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call("GET", "/api/insurance-policies?dueWithin=999", "root")).status).toBe(422);
+  });
 });
