@@ -22,19 +22,24 @@ import {
   SIZE_STEPS,
   SPACE_SCALE,
   SPACE_STEPS,
+  SPAN_TOTAL,
   WEIGHTS,
   WIDTHS,
+  canContain,
   customLengthPx,
   evenSpans,
   findNode,
   insertNode,
   isCustomColor,
   layoutIds,
+  moveNode,
   newNodeId,
   resolvedStyle,
   type BoxNode,
+  type ColumnNode,
   type Device,
   type LayoutNode,
+  type NodeKind,
   type PageLayout,
   type SectionNode,
   type SizeStep,
@@ -514,4 +519,199 @@ export function withColumnCount(layout: PageLayout, sectionId: string, count: nu
 /** The twelfths a section's columns take on the desktop (12 when they fill the row). */
 export function spanTotal(section: SectionNode): number {
   return section.children.reduce((sum, c) => sum + c.span.desktop, 0);
+}
+
+// ---------------------------------------------------------------- drag and drop (T-131h)
+
+/** What is being dragged: an element on the page, or a new one from the Add panel. */
+export type Dragged =
+  | { readonly kind: "node"; readonly id: string }
+  | { readonly kind: "widget"; readonly widget: AddableWidget }
+  | { readonly kind: "section"; readonly columns: number }
+  | { readonly kind: "box" };
+
+/** The drag type the builder's drags carry (their text is `dragText`). */
+export const DRAG_TYPE = "application/x-oculus-builder";
+
+export function dragText(dragged: Dragged): string {
+  switch (dragged.kind) {
+    case "node":
+      return `node:${dragged.id}`;
+    case "widget":
+      return `widget:${dragged.widget}`;
+    case "section":
+      return `section:${String(dragged.columns)}`;
+    case "box":
+      return "box";
+  }
+}
+
+/** A drag's text read back; anything this builder didn't write is undefined. */
+export function readDrag(text: string): Dragged | undefined {
+  if (text === "box") return { kind: "box" };
+  const [kind, value = ""] = text.split(":", 2);
+  if (kind === "node" && /^[a-z0-9]{6,16}$/.test(value)) return { kind: "node", id: value };
+  if (kind === "widget" && (ADDABLE_WIDGETS as readonly string[]).includes(value)) {
+    return { kind: "widget", widget: value as AddableWidget };
+  }
+  if (kind === "section" && /^[1-4]$/.test(value))
+    return { kind: "section", columns: Number(value) };
+  return undefined;
+}
+
+export type DropPosition = "before" | "after" | "on";
+
+function draggedKind(layout: PageLayout, dragged: Dragged): NodeKind | undefined {
+  if (dragged.kind === "node") return findNode(layout, dragged.id)?.node.kind;
+  return dragged.kind === "section" ? "section" : dragged.kind === "box" ? "box" : "widget";
+}
+
+/**
+ * Where a drop puts an element of kind `kind`: before or after the target
+ * among its siblings, or `on` it (at the end of a column or box; a
+ * section's first column; after a widget). A section dropped by anything
+ * inside another section goes before or after that section. Undefined when
+ * the kinds don't fit (a widget beside a section, a column on the page).
+ */
+export function dropPlace(
+  layout: PageLayout,
+  kind: NodeKind,
+  targetId: string | null,
+  position: DropPosition,
+): { readonly parentId: string | null; readonly index: number } | undefined {
+  if (targetId === null) {
+    return kind === "section" ? { parentId: null, index: layout.sections.length } : undefined;
+  }
+  const target = findNode(layout, targetId);
+  if (target === undefined) return undefined;
+  const { node } = target;
+  if (position === "on") {
+    if (node.kind !== "widget" && canContain(node.kind, kind)) {
+      return { parentId: node.id, index: node.children.length };
+    }
+    if (node.kind === "section" && (kind === "widget" || kind === "box")) {
+      const column = node.children[0];
+      return column === undefined
+        ? undefined
+        : { parentId: column.id, index: column.children.length };
+    }
+    if (node.kind === "widget") return dropPlace(layout, kind, targetId, "after");
+    if (kind === "section") return dropPlace(layout, kind, targetId, "after");
+    return undefined;
+  }
+  const parentKind: NodeKind | "page" = target.parent?.kind ?? "page";
+  if (canContain(parentKind, kind)) {
+    return {
+      parentId: target.parent?.id ?? null,
+      index: target.index + (position === "after" ? 1 : 0),
+    };
+  }
+  if (kind === "section") {
+    const sectionId = sectionOf(layout, targetId);
+    const at = layout.sections.findIndex((s) => s.id === sectionId);
+    if (at < 0) return undefined;
+    return { parentId: null, index: at + (position === "after" ? 1 : 0) };
+  }
+  return undefined;
+}
+
+/** A section's columns sharing its row evenly again (after a column came or went). */
+function evened(layout: PageLayout, sectionIds: readonly string[]): PageLayout {
+  return {
+    sections: layout.sections.map((s) => {
+      if (!sectionIds.includes(s.id)) return s;
+      const spans = evenSpans(s.children.length);
+      return {
+        ...s,
+        children: s.children.map((c, i) => ({ ...c, span: { desktop: spans[i] ?? SPAN_TOTAL } })),
+      };
+    }),
+  };
+}
+
+/** Applies a drop: an element moved, or a new one put there. */
+export function applyDrop(
+  layout: PageLayout,
+  dragged: Dragged,
+  targetId: string | null,
+  position: DropPosition,
+): Placed {
+  const kind = draggedKind(layout, dragged);
+  if (kind === undefined) {
+    return { ok: false, code: "unknown_node", message: t("builder.problem.gone") };
+  }
+  // A new widget or box dropped on an empty page: placeChild makes its section.
+  if (targetId === null && dragged.kind !== "node" && kind !== "section") {
+    return placeChild(layout, undefined, (taken) =>
+      dragged.kind === "widget" ? newWidget(dragged.widget, taken) : newBox(taken),
+    );
+  }
+  const place = dropPlace(layout, kind, targetId, position);
+  if (place === undefined) {
+    return { ok: false, code: "misplaced", message: t("builder.problem.cant_go_there") };
+  }
+  if (dragged.kind === "node") {
+    const from = kind === "column" ? sectionOf(layout, dragged.id) : undefined;
+    const moved = moveNode(layout, dragged.id, place.parentId, place.index);
+    if (!moved.ok) return moved;
+    const to = kind === "column" ? sectionOf(moved.layout, dragged.id) : undefined;
+    const next =
+      kind === "column" && from !== to
+        ? evened(
+            moved.layout,
+            [from, to].filter((x): x is string => x !== undefined),
+          )
+        : moved.layout;
+    return { ok: true, layout: next, selected: dragged.id };
+  }
+  const taken = layoutIds(layout);
+  const node =
+    dragged.kind === "widget"
+      ? newWidget(dragged.widget, taken)
+      : dragged.kind === "box"
+        ? newBox(taken)
+        : newSection(dragged.columns, taken);
+  const done = insertNode(layout, place.parentId, place.index, node);
+  return done.ok ? { ok: true, layout: done.layout, selected: node.id } : done;
+}
+
+/**
+ * A column made a twelfth wider (`by` 1) or narrower (-1), taken from or
+ * given to its neighbour (the next column, or the one before the last), so
+ * the row stays at twelve. A column keeps at least one twelfth.
+ */
+export function resizeColumn(layout: PageLayout, columnId: string, by: number): TreeEdit {
+  const found = findNode(layout, columnId);
+  if (found?.node.kind !== "column" || found.parent === undefined) {
+    return { ok: false, code: "unknown_node", message: t("builder.problem.gone") };
+  }
+  const columns = found.parent.children as readonly ColumnNode[];
+  const neighbour = columns[found.index + 1] ?? columns[found.index - 1];
+  if (neighbour === undefined) {
+    return { ok: false, code: "one_column", message: t("builder.problem.one_column") };
+  }
+  const own = found.node.span.desktop + by;
+  const other = neighbour.span.desktop - by;
+  if (own < 1 || other < 1) {
+    return { ok: false, code: "too_narrow", message: t("builder.problem.too_narrow") };
+  }
+  return {
+    ok: true,
+    layout: {
+      sections: layout.sections.map((s) =>
+        s.id !== found.parent?.id
+          ? s
+          : {
+              ...s,
+              children: s.children.map((c) =>
+                c.id === columnId
+                  ? { ...c, span: { ...c.span, desktop: own } }
+                  : c.id === neighbour.id
+                    ? { ...c, span: { ...c.span, desktop: other } }
+                    : c,
+              ),
+            },
+      ),
+    },
+  };
 }

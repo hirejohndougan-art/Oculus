@@ -105,9 +105,47 @@
   text-align: start;
   cursor: pointer;
 }
-.treeButton {
-  border-color: transparent;
+.treeItem {
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: pointer;
+  outline: none;
+}
+.treeItem[data-focus-visible] {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.treeItem[data-selected] {
+  background: var(--accent-wash);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.treeItem[data-drop-target] {
+  outline: 2px dashed var(--accent);
+}
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  padding-inline-start: calc((var(--tree-item-level, 1) - 1) * 14px + 4px);
+}
+.dragHandle,
+.chevron {
+  display: inline-flex;
+  justify-content: center;
+  width: 1.4rem;
+  padding: 0;
+  border: 0;
   background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: grab;
+}
+.chevron {
+  cursor: pointer;
+}
+.treeLabel {
+  flex: 1;
 }
 .widgetButton[data-focus-visible],
 .treeButton[data-focus-visible] {
@@ -174,6 +212,28 @@
   font-family: var(--font-body);
   font-size: 12px;
   white-space: nowrap;
+}
+.dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+.dragging {
+  opacity: 0.5;
+}
+.resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -8px;
+  width: 6px;
+  border-radius: var(--radius-control);
+  background: var(--border-input);
+  opacity: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.column:hover > .resize,
+.current > .resize {
+  opacity: 1;
 }
 .hidden {
   opacity: 0.45;

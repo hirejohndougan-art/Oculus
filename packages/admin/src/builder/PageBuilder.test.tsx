@@ -130,8 +130,8 @@ describe("the page builder (T-131g)", () => {
     const canvas = screen.getByRole("region", { name: "The page" });
     expect(within(canvas).getByText("Who we are")).toBeTruthy();
     // The heading is chosen in the structure; a text widget goes after it.
-    const structure = screen.getByRole("list", { name: "Structure" });
-    await userEvent.click(within(structure).getByRole("button", { name: "Heading: Who we are" }));
+    const structure = screen.getByRole("treegrid", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("row", { name: "Heading: Who we are" }));
     await userEvent.click(screen.getByRole("button", { name: "Add Text" }));
     const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
     await userEvent.type(area, "An invented <archive>.");
@@ -182,12 +182,12 @@ describe("the page builder (T-131g)", () => {
     const canvas = await screen.findByRole("region", { name: "The page" });
     expect(within(canvas).getByText("Open <b>daily</b>.")).toBeTruthy();
     expect(canvas.querySelector("b")).toBeNull();
-    const structure = screen.getByRole("list", { name: "Structure" });
-    await userEvent.click(within(structure).getByRole("button", { name: "Section (1 column)" }));
+    const structure = screen.getByRole("treegrid", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("row", { name: "Section (1 column)" }));
     // Two columns: the text stays in the first.
     await userEvent.click(screen.getByRole("button", { name: /Columns/ }));
     await userEvent.click(await screen.findByRole("option", { name: "2 columns" }));
-    expect(within(structure).getByRole("button", { name: "Section (2 columns)" })).toBeTruthy();
+    expect(within(structure).getByRole("row", { name: "Section (2 columns)" })).toBeTruthy();
     // The section's background, from the theme's colours.
     await userEvent.click(screen.getByRole("tab", { name: "Style" }));
     await userEvent.click(screen.getByRole("button", { name: /Background/ }));
@@ -226,14 +226,16 @@ describe("the page builder (T-131g)", () => {
       ],
     });
     renderAt(at(BUILT.id));
-    const structure = await screen.findByRole("list", { name: "Structure" });
-    await userEvent.click(within(structure).getByRole("button", { name: /^Text:/ }));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add Heading" }));
     // The new heading is chosen; up it goes, then back down.
     await userEvent.click(screen.getByRole("button", { name: "Move up" }));
-    let names = within(structure)
-      .getAllByRole("button")
-      .map((b) => b.textContent);
+    const rows = () =>
+      within(structure)
+        .getAllByRole("row")
+        .map((r) => r.getAttribute("aria-label") ?? r.textContent);
+    let names = rows();
     expect(names.slice(2)).toEqual(["Heading", "Text: Open <b>daily</b>."]);
     await userEvent.click(screen.getByRole("button", { name: "Move down" }));
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
@@ -241,10 +243,36 @@ describe("the page builder (T-131g)", () => {
     // The heading is marked, and the column and section it is in.
     expect(within(structure).getAllByText("(needs fixing)")).toHaveLength(3);
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
-    names = within(structure)
-      .getAllByRole("button")
-      .map((b) => b.textContent);
+    names = rows();
     expect(names).toEqual(["Section (1 column)", "Column (12 of 12)", "Text: Open <b>daily</b>."]);
+  });
+
+  it("resizes columns by keyboard, and every element in the structure has a handle to move it (T-131h)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    for (const name of ["Section (1 column)", "Column (12 of 12)", "Text: Open <b>daily</b>."]) {
+      expect(within(structure).getByRole("button", { name: `Move ${name}` })).toBeTruthy();
+    }
+    await userEvent.click(within(structure).getByRole("row", { name: "Section (1 column)" }));
+    await userEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "3 columns" }));
+    const [first] = within(structure).getAllByRole("row", { name: "Column (4 of 12)" });
+    if (first === undefined) throw new Error("No column.");
+    await userEvent.click(first);
+    await userEvent.click(screen.getByRole("button", { name: "Wider" }));
+    await userEvent.click(screen.getByRole("button", { name: "Wider" }));
+    expect(screen.getByText("This column is 6 twelfths of the row wide.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    expect(page?.layout.sections[0]?.children.map((c) => c.span.desktop)).toEqual([6, 2, 4]);
   });
 
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {

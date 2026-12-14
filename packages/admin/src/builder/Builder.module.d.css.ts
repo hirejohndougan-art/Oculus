@@ -6,8 +6,12 @@ declare const styles: {
   readonly builder: string;
   readonly canvas: string;
   readonly canvasEmpty: string;
+  readonly chevron: string;
   readonly column: string;
   readonly current: string;
+  readonly dragHandle: string;
+  readonly dragging: string;
+  readonly dropping: string;
   readonly elementActions: string;
   readonly elementPanel: string;
   readonly fields: string;
@@ -21,6 +25,7 @@ declare const styles: {
   readonly panelTitle: string;
   readonly panes: string;
   readonly placeholder: string;
+  readonly resize: string;
   readonly section: string;
   readonly status: string;
   readonly styleGroup: string;
@@ -34,7 +39,10 @@ declare const styles: {
   readonly tree: string;
   readonly treeButton: string;
   readonly treeCurrent: string;
+  readonly treeItem: string;
+  readonly treeLabel: string;
   readonly treeProblem: string;
+  readonly treeRow: string;
   readonly warnings: string;
   readonly widget: string;
   readonly widgetBox: string;

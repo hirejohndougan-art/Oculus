@@ -20,6 +20,11 @@ import { COLOR_ROLES } from "../sitedesign/types";
 import {
   ADDABLE_WIDGETS,
   STYLE_GROUPS,
+  applyDrop,
+  dragText,
+  dropPlace,
+  readDrag,
+  resizeColumn,
   canvasStyle,
   freshId,
   newSection,
@@ -273,3 +278,153 @@ describe("style", () => {
     );
   });
 });
+
+describe("drag and drop (T-131h)", () => {
+  const TWO: PageLayout = {
+    sections: [
+      ...LAYOUT.sections,
+      {
+        id: "sectionb01",
+        kind: "section",
+        children: [
+          {
+            id: "columnc001",
+            kind: "column",
+            span: { desktop: 12 },
+            children: [
+              {
+                id: "boxa000001",
+                kind: "box",
+                flow: { desktop: "row" },
+                children: [
+                  {
+                    id: "widgetb001",
+                    kind: "widget",
+                    widget: "text",
+                    settings: { paragraphs: ["Hours"] },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("writes and reads back only its own drags", () => {
+    for (const dragged of [
+      { kind: "node", id: "widgeta001" },
+      { kind: "widget", widget: "map" },
+      { kind: "section", columns: 3 },
+      { kind: "box" },
+    ] as const) {
+      expect(readDrag(dragText(dragged))).toEqual(dragged);
+    }
+    for (const text of ["", "node:../x", "widget:script", "section:9", "global:x", "boxes"]) {
+      expect(readDrag(text), text).toBeUndefined();
+    }
+  });
+
+  it("places by kind: beside siblings of its kind, into containers, a section beside a section", () => {
+    expect(dropPlace(TWO, "widget", "widgeta001", "before")).toEqual({
+      parentId: "columna001",
+      index: 0,
+    });
+    expect(dropPlace(TWO, "widget", "boxa000001", "on")).toEqual({
+      parentId: "boxa000001",
+      index: 1,
+    });
+    expect(dropPlace(TWO, "widget", "sectionb01", "on")).toEqual({
+      parentId: "columnc001",
+      index: 1,
+    });
+    expect(dropPlace(TWO, "widget", "widgetb001", "on")).toEqual({
+      parentId: "boxa000001",
+      index: 1,
+    });
+    expect(dropPlace(TWO, "section", "widgetb001", "before")).toEqual({ parentId: null, index: 1 });
+    expect(dropPlace(TWO, "section", "sectiona01", "after")).toEqual({ parentId: null, index: 1 });
+    expect(dropPlace(TWO, "column", "sectionb01", "on")).toEqual({
+      parentId: "sectionb01",
+      index: 1,
+    });
+    // A widget can't sit beside a section, nor a column beside a widget.
+    expect(dropPlace(TWO, "widget", "sectiona01", "before")).toBeUndefined();
+    expect(dropPlace(TWO, "column", "widgeta001", "after")).toBeUndefined();
+    expect(dropPlace(TWO, "widget", null, "on")).toBeUndefined();
+    expect(dropPlace(TWO, "section", null, "on")).toEqual({ parentId: null, index: 2 });
+    expect(dropPlace(TWO, "widget", "notonpage", "on")).toBeUndefined();
+  });
+
+  it("moves an element into a box in another section", () => {
+    const moved = ok(applyDrop(TWO, { kind: "node", id: "widgeta001" }, "boxa000001", "on"));
+    expect(nodePath(moved, "widgeta001")).toEqual([
+      "sections",
+      1,
+      "children",
+      0,
+      "children",
+      0,
+      "children",
+      1,
+    ]);
+    expect(layoutIds(moved).size).toBe(layoutIds(TWO).size);
+  });
+
+  it("shares both rows evenly when a column moves to another section", () => {
+    const moved = ok(applyDrop(TWO, { kind: "node", id: "columnb001" }, "columnc001", "after"));
+    expect(moved.sections[0]?.children.map((c) => c.span.desktop)).toEqual([12]);
+    expect(moved.sections[1]?.children.map((c) => [c.id, c.span.desktop])).toEqual([
+      ["columnc001", 6],
+      ["columnb001", 6],
+    ]);
+    const issues: never[] = [];
+    expect(checkLayout(moved, [], issues, anyBlock)).toBeDefined();
+  });
+
+  it("puts a new widget, box or section where it is dropped", () => {
+    const widget = applyDrop(TWO, { kind: "widget", widget: "map" }, "widgeta001", "before");
+    const layout = ok(widget);
+    expect(layout.sections[0]?.children[0]?.children[0]?.kind).toBe("widget");
+    expect(widget.ok && findNodeKind(layout, widget.selected)).toBe("widget");
+    const section = ok(applyDrop(TWO, { kind: "section", columns: 2 }, "widgetb001", "after"));
+    expect(section.sections).toHaveLength(3);
+    expect(section.sections[2]?.children).toHaveLength(2);
+    const onEmpty = ok(applyDrop({ sections: [] }, { kind: "box" }, null, "on"));
+    expect(onEmpty.sections[0]?.children[0]?.children[0]?.kind).toBe("box");
+  });
+
+  it("refuses a drop that doesn't fit, or into itself", () => {
+    expect(applyDrop(TWO, { kind: "widget", widget: "map" }, "sectiona01", "before").ok).toBe(
+      false,
+    );
+    expect(applyDrop(TWO, { kind: "node", id: "boxa000001" }, "boxa000001", "on").ok).toBe(false);
+    expect(applyDrop(TWO, { kind: "node", id: "gone000000" }, "boxa000001", "on").ok).toBe(false);
+    // A section's last column can't leave it.
+    expect(applyDrop(TWO, { kind: "node", id: "columnc001" }, "columna001", "after").ok).toBe(
+      false,
+    );
+  });
+
+  it("resizes a column a twelfth at a time against its neighbour", () => {
+    const wider = ok(resizeColumn(LAYOUT, "columna001", 1));
+    expect(wider.sections[0]?.children.map((c) => c.span.desktop)).toEqual([7, 5]);
+    const last = ok(resizeColumn(LAYOUT, "columnb001", 2));
+    expect(last.sections[0]?.children.map((c) => c.span.desktop)).toEqual([4, 8]);
+    expect(resizeColumn(LAYOUT, "columna001", 6).ok).toBe(false);
+    expect(resizeColumn(LAYOUT, "columna001", -6).ok).toBe(false);
+    expect(resizeColumn(TWO, "columnc001", 1).ok).toBe(false);
+    expect(resizeColumn(LAYOUT, "widgeta001", 1).ok).toBe(false);
+  });
+});
+
+function findNodeKind(layout: PageLayout, id: string): string | undefined {
+  let kind: string | undefined;
+  const visit = (node: { id: string; kind: string; children?: readonly unknown[] }) => {
+    if (node.id === id) kind = node.kind;
+    for (const c of node.children ?? []) visit(c as never);
+  };
+  for (const s of layout.sections) visit(s);
+  return kind;
+}

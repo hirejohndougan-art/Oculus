@@ -656,6 +656,15 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.section.columns_help":
     "The columns share the row evenly. With fewer columns, what was in the ones taken away moves into the last one.",
   "builder.column.width": "This column is {span} twelfths of the row wide.",
+  "builder.add.box_label": "Add a box",
+  "builder.structure.help":
+    "Drag an element by its handle, or press Enter on the handle and use the arrow keys, to move it before, after or into another.",
+  "builder.structure.drag": "Move {name}",
+  "builder.problem.cant_go_there": "That can't go there.",
+  "builder.problem.one_column": "A section with one column is always the full row.",
+  "builder.problem.too_narrow": "A column is at least one twelfth of the row.",
+  "builder.column.narrower": "Narrower",
+  "builder.column.wider": "Wider",
   "builder.column.help": "The section's columns fill the row.",
   "builder.column.not_twelve":
     "The section's columns take {total} twelfths of the row: they must take 12. Set the section's columns again to share the row evenly.",

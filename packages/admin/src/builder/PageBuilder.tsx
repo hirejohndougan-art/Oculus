@@ -23,10 +23,23 @@
  * stored until Save draft. Every value is shown as text by React; the
  * server checks the whole pages document on every save.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button as AriaButton, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Tree,
+  TreeItem,
+  TreeItemContent,
+  useDrag,
+  useDragAndDrop,
+  useDrop,
+  type DropItem,
+} from "react-aria-components";
 import {
   BOX_FLOWS,
   MAX_COLUMNS,
@@ -40,6 +53,7 @@ import {
   onDevice,
   removeNode,
   updateNode,
+  walkLayout,
   withStyleValue,
   type BoxFlow,
   type BoxNode,
@@ -86,6 +100,13 @@ import type {
 import styles from "./Builder.module.css";
 import {
   ADDABLE_WIDGETS,
+  DRAG_TYPE,
+  applyDrop,
+  dragText,
+  dropPlace,
+  readDrag,
+  resizeColumn,
+  type Dragged,
   STYLE_GROUPS,
   freshId,
   hiddenOn,
@@ -383,7 +404,13 @@ function BuilderScreen(props: {
           onSelect={setSelected}
           onAdd={apply}
         />
-        <Canvas layout={layout} theme={props.theme} selected={selected} onSelect={setSelected} />
+        <Canvas
+          layout={layout}
+          theme={props.theme}
+          selected={selected}
+          onSelect={setSelected}
+          onEdit={apply}
+        />
         <aside className={styles.elementPanel} aria-labelledby="builder-element">
           {chosen === undefined ? (
             <>
@@ -427,119 +454,287 @@ function LeftPanel(props: {
     <nav className={styles.leftPanel} aria-label={t("builder.left.label")}>
       <h2 className={styles.panelTitle}>{t("builder.add.title")}</h2>
       <p className={records.meta}>{t("builder.add.help")}</p>
-      <div className={styles.addGroup} role="group" aria-label={t("builder.add.sections")}>
+      <ul className={styles.addGroup} aria-label={t("builder.add.sections")}>
         {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((n) => (
-          <Button
+          <AddItem
             key={n}
-            variant="secondary"
+            dragged={{ kind: "section", columns: n }}
+            name={t("builder.add.section", { count: n })}
+            label={t("builder.add.section", { count: n })}
             onPress={() => {
               props.onAdd(placeSection(layout, selected, n));
             }}
-          >
-            {t("builder.add.section", { count: n })}
-          </Button>
+          />
         ))}
-        <Button
-          variant="secondary"
+        <AddItem
+          dragged={{ kind: "box" }}
+          name={t("builder.add.box")}
+          label={t("builder.add.box_label")}
           onPress={() => {
             props.onAdd(placeChild(layout, selected, (taken) => newBox(taken)));
           }}
-        >
-          {t("builder.add.box")}
-        </Button>
-      </div>
+        />
+      </ul>
       <ul className={styles.widgetList} aria-label={t("builder.add.widgets")}>
         {ADDABLE_WIDGETS.map((widget) => (
-          <li key={widget}>
-            <AriaButton
-              className={styles.widgetButton}
-              aria-label={t("builder.add.widget_label", { name: widgetName(widget) })}
-              onPress={() => {
-                props.onAdd(placeChild(layout, selected, (taken) => newWidget(widget, taken)));
-              }}
-            >
-              {widgetName(widget)}
-            </AriaButton>
-          </li>
+          <AddItem
+            key={widget}
+            dragged={{ kind: "widget", widget }}
+            name={widgetName(widget)}
+            label={t("builder.add.widget_label", { name: widgetName(widget) })}
+            onPress={() => {
+              props.onAdd(placeChild(layout, selected, (taken) => newWidget(widget, taken)));
+            }}
+          />
         ))}
       </ul>
-      <h2 className={styles.panelTitle}>{t("builder.structure.title")}</h2>
+      <h2 className={styles.panelTitle} id="builder-structure">
+        {t("builder.structure.title")}
+      </h2>
+      <p className={records.meta}>{t("builder.structure.help")}</p>
       {layout.sections.length === 0 ? (
         <p className={records.meta}>{t("builder.structure.empty")}</p>
       ) : (
-        <ul className={styles.tree} aria-label={t("builder.structure.title")}>
-          {layout.sections.map((s, i) => (
-            <TreeItem
-              key={s.id}
-              node={s}
-              path={["sections", i]}
-              selected={selected}
-              problemsAt={props.problemsAt}
-              onSelect={props.onSelect}
-            />
-          ))}
-        </ul>
+        <Structure {...props} />
       )}
     </nav>
   );
 }
 
-function TreeItem(props: {
-  readonly node: LayoutNode;
-  readonly path: readonly (string | number)[];
+/**
+ * One thing the Add panel offers: pressed (or Enter), it is added after the
+ * chosen element; dragged with the pointer, it goes where it is dropped.
+ * The keyboard's way to put it elsewhere is to add it, then move it.
+ */
+function AddItem(props: {
+  readonly dragged: Dragged;
+  readonly name: string;
+  readonly label: string;
+  readonly onPress: () => void;
+}) {
+  const { dragProps } = useDrag({
+    getItems: () => [{ [DRAG_TYPE]: dragText(props.dragged), "text/plain": props.name }],
+    getAllowedDropOperations: () => ["copy"],
+    hasDragButton: true,
+  });
+  return (
+    <li {...dragProps}>
+      <AriaButton className={styles.widgetButton} aria-label={props.label} onPress={props.onPress}>
+        {props.name}
+      </AriaButton>
+    </li>
+  );
+}
+
+/** Calls `then` with a drop's builder drag once it is read (a drop that carries none is ignored). */
+function whenDropped(items: readonly DropItem[], then: (dragged: Dragged) => void): void {
+  void droppedDrag(items).then((dragged) => {
+    if (dragged !== undefined) then(dragged);
+  });
+}
+
+/** Reads a drop's builder drag, if it carries one. */
+async function droppedDrag(items: readonly DropItem[]): Promise<Dragged | undefined> {
+  for (const item of items) {
+    if (item.kind === "text" && item.types.has(DRAG_TYPE)) {
+      return readDrag(await item.getText(DRAG_TYPE));
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The structure navigator (T-131h): the page's elements as a tree. Choosing
+ * one opens it in the element panel; its drag handle moves it before, after
+ * or into another element, by pointer or by keyboard (Enter on the handle,
+ * arrow keys to the place, Enter to drop: React Aria's drag and drop), and
+ * Add panel items can be dropped onto it.
+ */
+function Structure(props: {
+  readonly layout: PageLayout;
   readonly selected: string | undefined;
   readonly problemsAt: (path: readonly (string | number)[]) => string[];
   readonly onSelect: (id: string) => void;
+  readonly onAdd: (edit: Placed) => void;
+}) {
+  const { layout } = props;
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const dragging = useRef<string | undefined>(undefined);
+  const containers: string[] = [];
+  walkLayout(layout, (node) => {
+    if (node.kind !== "widget" && node.children.length > 0 && !collapsed.has(node.id)) {
+      containers.push(node.id);
+    }
+  });
+  const { dragAndDropHooks } = useDragAndDrop({
+    getItems: (keys) =>
+      [...keys].map((key) => ({
+        [DRAG_TYPE]: dragText({ kind: "node", id: String(key) }),
+        "text/plain": labelOf(layout, String(key)),
+      })),
+    acceptedDragTypes: [DRAG_TYPE],
+    onDragStart: (event) => {
+      dragging.current = [...event.keys].map(String)[0];
+    },
+    onDragEnd: () => {
+      dragging.current = undefined;
+    },
+    getDropOperation: (target) => {
+      const id = dragging.current;
+      if (id === undefined) return "copy";
+      const kind = findNode(layout, id)?.node.kind;
+      if (kind === undefined || target.type === "root") return "cancel";
+      return dropPlace(layout, kind, String(target.key), target.dropPosition) === undefined
+        ? "cancel"
+        : "move";
+    },
+    onMove: (event) => {
+      const [id] = [...event.keys].map(String);
+      if (id === undefined) return;
+      props.onAdd(
+        applyDrop(
+          layout,
+          { kind: "node", id },
+          String(event.target.key),
+          event.target.dropPosition,
+        ),
+      );
+    },
+    onInsert: (event) => {
+      whenDropped(event.items, (dragged) => {
+        props.onAdd(
+          applyDrop(layout, dragged, String(event.target.key), event.target.dropPosition),
+        );
+      });
+    },
+    onItemDrop: (event) => {
+      whenDropped(event.items, (dragged) => {
+        props.onAdd(applyDrop(layout, dragged, String(event.target.key), "on"));
+      });
+    },
+    onRootDrop: (event) => {
+      whenDropped(event.items, (dragged) => {
+        props.onAdd(applyDrop(layout, dragged, null, "on"));
+      });
+    },
+  });
+  return (
+    <Tree
+      aria-labelledby="builder-structure"
+      className={styles.tree}
+      selectionMode="single"
+      disallowEmptySelection={false}
+      selectedKeys={props.selected === undefined ? [] : [props.selected]}
+      onSelectionChange={(keys) => {
+        const [first] = keys === "all" ? [] : [...keys];
+        if (first !== undefined) props.onSelect(String(first));
+      }}
+      expandedKeys={containers}
+      onExpandedChange={(keys) => {
+        const open = new Set([...keys].map(String));
+        const shut = new Set<string>();
+        walkLayout(layout, (node) => {
+          if (node.kind !== "widget" && !open.has(node.id)) shut.add(node.id);
+        });
+        setCollapsed(shut);
+      }}
+      dragAndDropHooks={dragAndDropHooks}
+    >
+      {layout.sections.map((s, i) => (
+        <StructureItem key={s.id} node={s} path={["sections", i]} problemsAt={props.problemsAt} />
+      ))}
+    </Tree>
+  );
+}
+
+function labelOf(layout: PageLayout, id: string): string {
+  const node = findNode(layout, id)?.node;
+  return node === undefined ? id : nodeLabel(node);
+}
+
+function StructureItem(props: {
+  readonly node: LayoutNode;
+  readonly path: readonly (string | number)[];
+  readonly problemsAt: (path: readonly (string | number)[]) => string[];
 }) {
   const { node } = props;
+  const label = nodeLabel(node);
   const problems = props.problemsAt(props.path).length;
-  const current = props.selected === node.id;
   return (
-    <li>
-      <AriaButton
-        className={`${styles.treeButton} ${current ? styles.treeCurrent : ""}`}
-        {...(current ? { "aria-current": "true" as const } : {})}
-        onPress={() => {
-          props.onSelect(node.id);
-        }}
-      >
-        {nodeLabel(node)}
-        {problems === 0 ? null : (
-          <span className={styles.treeProblem}>{t("builder.structure.problems")}</span>
+    <TreeItem id={node.id} textValue={label} className={styles.treeItem}>
+      <TreeItemContent>
+        {({ hasChildItems, isExpanded }) => (
+          <div className={styles.treeRow}>
+            <AriaButton
+              slot="drag"
+              className={styles.dragHandle}
+              aria-label={t("builder.structure.drag", { name: label })}
+            >
+              ≡
+            </AriaButton>
+            {hasChildItems ? (
+              <AriaButton slot="chevron" className={styles.chevron}>
+                {isExpanded ? "▾" : "▸"}
+              </AriaButton>
+            ) : (
+              <span className={styles.chevron} />
+            )}
+            <span className={styles.treeLabel}>{label}</span>
+            {problems === 0 ? null : (
+              <span className={styles.treeProblem}>{t("builder.structure.problems")}</span>
+            )}
+          </div>
         )}
-      </AriaButton>
-      {node.kind === "widget" || node.children.length === 0 ? null : (
-        <ul>
-          {node.children.map((child, i) => (
-            <TreeItem
+      </TreeItemContent>
+      {node.kind === "widget"
+        ? null
+        : node.children.map((child, i) => (
+            <StructureItem
               key={child.id}
               node={child}
               path={[...props.path, "children", i]}
-              selected={props.selected}
               problemsAt={props.problemsAt}
-              onSelect={props.onSelect}
             />
           ))}
-        </ul>
-      )}
-    </li>
+    </TreeItem>
   );
 }
 
 // ---------------------------------------------------------------- canvas
 
-function Canvas(props: {
+interface CanvasProps {
   readonly layout: PageLayout;
   readonly theme: CanvasTheme;
   readonly selected: string | undefined;
   readonly onSelect: (id: string) => void;
-}) {
+  readonly onEdit: (edit: TreeEdit | Placed) => void;
+}
+
+function Canvas(props: CanvasProps) {
   const { theme } = props;
   const page = theme.colors.page;
   const text = theme.colors.text;
+  const ref = useRef<HTMLElement>(null);
+  // Dropped on the page itself (not on an element): a section at the end, or a widget in the last one.
+  const { dropProps, isDropTarget } = useDrop({
+    ref,
+    getDropOperation: (types) => (types.has(DRAG_TYPE) ? "move" : "cancel"),
+    onDrop: (event) => {
+      whenDropped(event.items, (dragged) => {
+        const last = props.layout.sections.at(-1);
+        props.onEdit(
+          dragged.kind === "section" || isSection(props.layout, dragged)
+            ? applyDrop(props.layout, dragged, null, "on")
+            : applyDrop(props.layout, dragged, last?.id ?? null, "on"),
+        );
+      });
+    },
+  });
   return (
     <section
-      className={styles.canvas}
+      {...dropProps}
+      ref={ref}
+      className={`${styles.canvas} ${isDropTarget ? styles.dropping : ""}`}
       aria-label={t("builder.canvas.label")}
       style={{
         ...(page === undefined ? {} : { backgroundColor: page }),
@@ -549,25 +744,62 @@ function Canvas(props: {
       {props.layout.sections.length === 0 ? (
         <p className={styles.canvasEmpty}>{t("builder.canvas.empty_page")}</p>
       ) : (
-        props.layout.sections.map((s) => <CanvasNode key={s.id} node={s} {...props} />)
+        props.layout.sections.map((s) => <CanvasNode key={s.id} {...props} node={s} />)
       )}
     </section>
   );
 }
 
-function CanvasNode(props: {
-  readonly node: LayoutNode;
-  readonly theme: CanvasTheme;
-  readonly selected: string | undefined;
-  readonly onSelect: (id: string) => void;
-}) {
-  const { node, theme } = props;
+/** Two sets of element props, handlers of the same name both called (drag and drop on one element). */
+function mergeHandlers<A extends object, B extends object>(a: A, b: B): A & B {
+  const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(b)) {
+    const before = out[key];
+    out[key] =
+      typeof before === "function" && typeof value === "function"
+        ? (...args: unknown[]) => {
+            (before as (...x: unknown[]) => void)(...args);
+            (value as (...x: unknown[]) => void)(...args);
+          }
+        : value;
+  }
+  return out as A & B;
+}
+
+function isSection(layout: PageLayout, dragged: Dragged): boolean {
+  return dragged.kind === "node" && layout.sections.some((s) => s.id === dragged.id);
+}
+
+function CanvasNode(props: CanvasProps & { readonly node: LayoutNode }) {
+  const { node, theme, layout } = props;
+  const ref = useRef<HTMLDivElement>(null);
   const current = props.selected === node.id;
+  // Pointer drags only on the canvas: the structure's drag handles are the keyboard's way (T-131h).
+  const { dragProps, isDragging } = useDrag({
+    getItems: () => [
+      { [DRAG_TYPE]: dragText({ kind: "node", id: node.id }), "text/plain": nodeLabel(node) },
+    ],
+    getAllowedDropOperations: () => ["move"],
+    hasDragButton: true,
+    isDisabled: node.kind === "column",
+  });
+  const { dropProps, isDropTarget } = useDrop({
+    ref,
+    getDropOperation: (types) => (types.has(DRAG_TYPE) ? "move" : "cancel"),
+    onDrop: (event) => {
+      whenDropped(event.items, (dragged) => {
+        if (dragged.kind === "node" && dragged.id === node.id) return;
+        props.onEdit(applyDrop(layout, dragged, node.id, node.kind === "widget" ? "after" : "on"));
+      });
+    },
+  });
   const className = [
     styles.node,
     styles[node.kind],
     current ? styles.current : "",
     hiddenOn(node, DEVICE) ? styles.hidden : "",
+    isDropTarget ? styles.dropping : "",
+    isDragging ? styles.dragging : "",
   ].join(" ");
   const layoutStyle =
     node.kind === "column"
@@ -580,8 +812,10 @@ function CanvasNode(props: {
     props.onSelect(node.id);
   };
   return (
-    // The structure navigator is the keyboard's way to choose an element; a click here is a shortcut.
+    // The structure navigator is the keyboard's way to choose and move an element; here the pointer's.
     <div
+      {...mergeHandlers(dragProps, dropProps)}
+      ref={ref}
       className={className}
       data-label={nodeLabel(node)}
       style={{ ...nodeCanvasStyle(node, DEVICE, theme), ...layoutStyle }}
@@ -596,7 +830,56 @@ function CanvasNode(props: {
       ) : (
         node.children.map((child) => <CanvasNode key={child.id} {...props} node={child} />)
       )}
+      {node.kind === "column" ? <ResizeHandle column={node} {...props} /> : null}
     </div>
+  );
+}
+
+/**
+ * The edge a column is made wider or narrower by, a twelfth at a time, with
+ * the pointer; the column's Content tab has Wider and Narrower buttons for
+ * the keyboard.
+ */
+function ResizeHandle(props: CanvasProps & { readonly column: ColumnNode }) {
+  const start = useRef<{ x: number; twelfth: number; steps: number } | undefined>(undefined);
+  const { layout, column } = props;
+  return (
+    <span
+      className={styles.resize}
+      aria-hidden="true"
+      onMouseDown={(event) => {
+        // No text selection and no drag of the section from here.
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const row = event.currentTarget.parentElement?.parentElement;
+        const width = row?.getBoundingClientRect().width ?? 0;
+        if (width <= 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        start.current = { x: event.clientX, twelfth: width / SPAN_TOTAL, steps: 0 };
+      }}
+      onPointerMove={(event) => {
+        const s = start.current;
+        if (s === undefined) return;
+        const steps = Math.round((event.clientX - s.x) / s.twelfth);
+        if (steps === s.steps) return;
+        const by = steps > s.steps ? 1 : -1;
+        const edit = resizeColumn(layout, column.id, by);
+        if (edit.ok) {
+          start.current = { ...s, steps: s.steps + by };
+          props.onEdit(edit);
+        }
+      }}
+      onPointerUp={() => {
+        start.current = undefined;
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    />
   );
 }
 
@@ -783,7 +1066,7 @@ function ContentTab(props: {
     case "section":
       return <SectionFields section={node} {...props} />;
     case "column":
-      return <ColumnFields column={node} layout={props.layout} />;
+      return <ColumnFields column={node} layout={props.layout} onEdit={props.onEdit} />;
     case "box":
       return <BoxFields box={node} onChange={props.onChange} />;
     case "widget":
@@ -848,12 +1131,37 @@ function SectionFields(props: {
   );
 }
 
-function ColumnFields(props: { readonly column: ColumnNode; readonly layout: PageLayout }) {
+function ColumnFields(props: {
+  readonly column: ColumnNode;
+  readonly layout: PageLayout;
+  readonly onEdit: (edit: TreeEdit, select?: string) => void;
+}) {
   const section = findNode(props.layout, props.column.id)?.parent;
   const total = section?.kind === "section" ? spanTotal(section) : SPAN_TOTAL;
+  const alone = section?.kind === "section" && section.children.length === 1;
   return (
     <>
       <p>{t("builder.column.width", { span: props.column.span.desktop })}</p>
+      {alone ? null : (
+        <div className={styles.elementActions}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              props.onEdit(resizeColumn(props.layout, props.column.id, -1));
+            }}
+          >
+            {t("builder.column.narrower")}
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              props.onEdit(resizeColumn(props.layout, props.column.id, 1));
+            }}
+          >
+            {t("builder.column.wider")}
+          </Button>
+        </div>
+      )}
       <p className={records.meta}>
         {total === SPAN_TOTAL
           ? t("builder.column.help")
