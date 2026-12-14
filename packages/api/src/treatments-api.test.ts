@@ -157,4 +157,30 @@ describe("conservation treatments over HTTP (T-170a)", () => {
       expect((await call("GET", url, as, undefined, site)).status, `${as} ${url}`).toBe(404);
     }
   });
+
+  it("adds and lists valuations only with the Finances permission (T-170b)", async () => {
+    const valuation = {
+      valuedOn: "2026-03-01",
+      valuer: "Invented Appraisals",
+      amount: "1200",
+      currency: "USD",
+      purpose: "insurance",
+    };
+    // The system manager holds every permission.
+    const made = await call("POST", `/api/records/${vase}/valuations`, "root", { valuation });
+    expect(made.status).toBe(201);
+    const list = await call("GET", `/api/records/${vase}/valuations`, "root");
+    expect((list.json.valuations as unknown[]).length).toBe(1);
+    expect((await call("GET", `/api/records/${vase}/valuations`, "cataloger")).status).toBe(403);
+    expect(
+      (await call("POST", `/api/records/${vase}/valuations`, "cataloger", { valuation })).status,
+    ).toBe(403);
+    expect(
+      (
+        await call("POST", `/api/records/${vase}/valuations`, "root", {
+          valuation: { ...valuation, recordId: vase },
+        })
+      ).status,
+    ).toBe(422);
+  });
 });

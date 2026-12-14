@@ -396,6 +396,19 @@ export async function deleteRecord(
         ),
       );
     }
+    // Object valuations (T-170b, D-467): kept for good, so the record is too.
+    const [valued] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.object_valuations
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (valued?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_valuations",
+          "Valuations are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Intakes (T-168a, D-351): a record an intake names (an object, an
     // owner or a depositor) is kept; the foreign key would refuse anyway.
     const [inIntake] = await db.rows<{ named: boolean }>(sql`

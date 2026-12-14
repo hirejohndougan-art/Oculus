@@ -225,6 +225,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_assessments: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
+  // Object valuations (T-170b, D-467): only ever added.
+  object_valuations: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0476_conservation_treatments.sql";
+export const CATALOG_DETAIL_MIGRATION = "0477_object_valuations.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -92,6 +92,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
     oai_datestamps: "e6cc4aa3b70196a8",
+    object_valuations: "c54fc3ed6dcd3ccc",
     oculus_migrations: "d563bbe8fb3aa02d",
     organization_members: "2a1168324508de6f",
     organizations: "3881a5e5c099b190",
@@ -284,6 +285,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
     oai_datestamps: "bd62c7b38b633bc8",
+    object_valuations: "26111c4b5326eeb2",
     oculus_migrations: "bffa7cb922c44de4",
     organization_members: "6ecbbc28f3011b29",
     organizations: "7e63b8e467d927c5",
@@ -474,6 +476,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
     oai_datestamps: "361d8d3bd1eca2ef",
+    object_valuations: "044568d5269487c0",
     oculus_migrations: "9effc43660157764",
     organization_members: "59cca6617814c879",
     organizations: "3a3671de563b6bcb",
@@ -662,6 +665,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
     oai_datestamps: "b575771f1d7903c4",
+    object_valuations: "25765a38ebcd7f32",
     oculus_migrations: "610ebcfb11ecfc43",
     organization_members: "895e04eabdb75fcd",
     organizations: "92caa7a3b4c67063",
@@ -845,6 +849,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders_stamp: "0ef6494940af01a9",
     memberships_after: "9067177ab1c6c7ac",
     memberships_guard: "dd759c7d68ff66d7",
+    object_valuations_guard: "0c57246297582c1a",
     organization_local_day: "54cf30cfd1eb4ede",
     organization_members_check_invitation: "63bc781c03f1e1fa",
     organization_members_end_resets: "1582e5336637cff1",
@@ -1105,6 +1110,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",
+    object_valuations: "0d48c9e8c71aaa8e",
     organization_members: "25d3ef167535650a",
     organizations: "3946618ad3bd5738",
     password_resets: "9d60373fc6bf40c0",

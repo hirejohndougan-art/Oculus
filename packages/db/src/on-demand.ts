@@ -247,10 +247,13 @@ export {
 // Conservation treatments (T-170a, D-466).
 export {
   MAX_RECORD_TREATMENTS,
+  MAX_RECORD_VALUATIONS,
   MAX_TREATMENT_VERSIONS,
   insertTreatmentVersion,
+  insertValuation,
   readRecordTreatments,
+  readRecordValuations,
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
-export type { StoredTreatment } from "./treatments.js";
+export type { StoredTreatment, StoredValuation } from "./treatments.js";

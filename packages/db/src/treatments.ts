@@ -123,3 +123,73 @@ export async function readTreatmentHistory(
     ORDER BY version`);
   return Object.freeze(rows.map(stored));
 }
+
+/** The most valuations one record's history reads (the newest). */
+export const MAX_RECORD_VALUATIONS = 500;
+
+export interface StoredValuation {
+  readonly definition: unknown;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+
+interface ValuationRow {
+  definition: unknown;
+  recorded_by: string;
+  recorded_at: string;
+}
+
+const VALUATION_COLUMNS = sql`definition, recorded_by::text AS recorded_by,
+  to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`;
+
+function storedValuation(row: ValuationRow): StoredValuation {
+  return Object.freeze({
+    definition: row.definition,
+    recordedBy: row.recorded_by,
+    recordedAt: row.recorded_at,
+  });
+}
+
+/** Writes one valuation (T-170b, D-467); a record deleted meanwhile is `missing_record`. */
+export async function insertValuation(
+  db: Queryable,
+  valuation: { readonly id: string; readonly organizationId: string },
+  userId: string,
+): Promise<
+  | { readonly ok: true; readonly value: StoredValuation }
+  | { readonly ok: false; readonly code: "missing_record" }
+> {
+  try {
+    const [row] = await db.rows<ValuationRow>(sql`
+      INSERT INTO public.object_valuations (organization_id, id, definition, recorded_by)
+      VALUES (${valuation.organizationId}::uuid, ${valuation.id}::uuid,
+              ${JSON.stringify(valuation)}::jsonb, ${userId}::uuid)
+      RETURNING ${VALUATION_COLUMNS}`);
+    if (row === undefined) throw new Error("the valuation was not saved");
+    return { ok: true, value: storedValuation(row) };
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      (error as { code?: unknown }).code === "23503"
+    ) {
+      return { ok: false, code: "missing_record" };
+    }
+    throw error;
+  }
+}
+
+/** A record's valuations, the current (newest by its day) first. */
+export async function readRecordValuations(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+): Promise<readonly StoredValuation[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return Object.freeze([]);
+  const rows = await db.rows<ValuationRow>(sql`
+    SELECT ${VALUATION_COLUMNS} FROM public.object_valuations
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY definition ->> 'valuedOn' DESC, recorded_at DESC, id
+    LIMIT ${MAX_RECORD_VALUATIONS}::integer`);
+  return Object.freeze(rows.map(storedValuation));
+}

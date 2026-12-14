@@ -1,5 +1,6 @@
 /**
- * Conservation treatments (roadmap T-170a, decision D-466): what was done
+ * Conservation treatments (roadmap T-170a, decision D-466), and below them
+ * object valuations (T-170b, D-467): what was done
  * to an object or archival unit to conserve it, as Spectrum 5.1's
  * "Conservation and collections care" procedure and CollectionSpace's
  * Conservation record keep it: the proposal (its condition and what is
@@ -397,4 +398,115 @@ export function withoutCost(treatment: Treatment): Treatment {
   const rest: Record<string, unknown> = { ...treatment };
   delete rest.cost;
   return Object.freeze(rest) as unknown as Treatment;
+}
+
+/** Why an object was valued (T-170b, D-467). */
+export const VALUATION_PURPOSES = [
+  "insurance",
+  "loan",
+  "acquisition",
+  "donation",
+  "sale",
+  "deaccession",
+  "other",
+] as const;
+export type ValuationPurpose = (typeof VALUATION_PURPOSES)[number];
+
+/**
+ * One valuation of an object or unit (T-170b, D-467): the day, who valued
+ * it, the amount and currency, and why. Never changed or deleted: a newer
+ * one (by its day) is the object's current valuation, and the older ones
+ * its history. Behind `finances.view` and `finances.edit` (D-338, Q-16).
+ */
+export interface ObjectValuation {
+  readonly id: string;
+  readonly organizationId: OrganizationId;
+  readonly recordId: RecordId;
+  /** The day it was valued, `YYYY-MM-DD`. */
+  readonly valuedOn: string;
+  /** Who valued it: an appraiser's name, one line. */
+  readonly valuer: string;
+  /** Decimal text, `"1250"` or `"1250.50"`. */
+  readonly amount: string;
+  /** ISO 4217, `"USD"`. */
+  readonly currency: string;
+  readonly purpose: ValuationPurpose;
+  readonly note?: string;
+}
+
+const VALUATION_KEYS = [
+  "id",
+  "organizationId",
+  "recordId",
+  "valuedOn",
+  "valuer",
+  "amount",
+  "currency",
+  "purpose",
+  "note",
+] as const;
+
+const VALUATION_LIMITS = {
+  maxDepth: 1,
+  maxValues: 20,
+  maxStringLength: MAX_STORAGE_NOTE_LENGTH,
+  maxKeyLength: 64,
+  maxTotalChars: MAX_STORAGE_NOTE_LENGTH + 1_000,
+} as const;
+
+export function newValuationId(): string {
+  return randomUUID();
+}
+
+/** Checks one valuation whole (D-467). `today` is the organization's day, `YYYY-MM-DD`. */
+export function validateObjectValuation(input: unknown, today: string): Validated<ObjectValuation> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A valuation must be a plain object.", VALUATION_LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, VALUATION_KEYS, "a valuation", issues);
+    if (!isRecordId(d.id)) {
+      issues.add(["id"], "invalid_id", "The valuation ID must be a lowercase version 4 UUID.");
+    }
+    if (!isOrganizationId(d.organizationId)) {
+      issues.add(
+        ["organizationId"],
+        "invalid_organization",
+        "organizationId is an organization ID.",
+      );
+    }
+    if (!isRecordId(d.recordId)) {
+      issues.add(["recordId"], "invalid_id", "recordId is the object or unit valued.");
+    }
+    if (d.valuedOn === undefined)
+      issues.add(["valuedOn"], "required", "Give the day it was valued.");
+    checkDay(d.valuedOn, ["valuedOn"], "day it was valued", today, issues);
+    if (d.valuer === undefined) issues.add(["valuer"], "required", "Say who valued it.");
+    checkLine(d.valuer, ["valuer"], "valuer's name", issues);
+    if (typeof d.amount !== "string" || !AMOUNT.test(d.amount)) {
+      issues.add(
+        ["amount"],
+        "invalid_amount",
+        "The amount is written as digits, with at most two after a point: 1250 or 1250.50.",
+      );
+    }
+    if (typeof d.currency !== "string" || !CURRENCY.test(d.currency)) {
+      issues.add(
+        ["currency"],
+        "invalid_currency",
+        "The currency is a three-letter code, such as USD.",
+      );
+    }
+    if (!(VALUATION_PURPOSES as readonly unknown[]).includes(d.purpose)) {
+      issues.add(
+        ["purpose"],
+        "invalid_choice",
+        `purpose is one of: ${VALUATION_PURPOSES.join(", ")}.`,
+      );
+    }
+    checkNote(d.note, ["note"], "note", issues);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: Object.freeze(view.copy) as unknown as ObjectValuation };
+  }, "The valuation could not be read as plain data.");
 }

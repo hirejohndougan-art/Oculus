@@ -425,4 +425,40 @@ describe("conservation treatments (T-170a)", () => {
       codes(await service.deleteRecord(at(w.org, folks.root), w.vase, { expectedVersion: 1 })),
     ).toContain("has_treatments");
   });
+
+  it("keeps valuations behind the Finances permission; the newest by its day is the current one (T-170b)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const valuation = (valuedOn: string, amount: string) => ({
+      recordId: w.vase,
+      valuedOn,
+      valuer: "Invented Appraisals",
+      amount,
+      currency: "USD",
+      purpose: "insurance",
+    });
+    ok(await service.addValuation(mgr, valuation("2025-03-01", "9000")));
+    ok(await service.addValuation(mgr, valuation("2026-03-01", "12500.50")));
+    ok(await service.addValuation(mgr, valuation("2024-03-01", "7000")));
+    const list = ok(await service.valuations(mgr, w.vase));
+    expect(list.map((v) => v.valuation.amount)).toEqual(["12500.50", "9000", "7000"]);
+    // Without Finances: not even the list, and no adding.
+    for (const who of [w.cataloger, w.reviewer, w.reader]) {
+      expect(codes(await service.valuations(at(w.org, who), w.vase))).toEqual(["not_permitted"]);
+      expect(
+        codes(await service.addValuation(at(w.org, who), valuation("2026-04-01", "1"))),
+      ).toEqual(["not_permitted"]);
+    }
+    // Another site's manager can't see the record at all.
+    expect(codes(await service.valuations(at(w.org, w.other), w.vase))).toEqual(["unknown_record"]);
+    // Never changed or deleted, even by the owner; the record is kept.
+    await expect(
+      s.owner.execute(
+        sql`DELETE FROM public.object_valuations WHERE organization_id = ${w.org}::uuid`,
+      ),
+    ).rejects.toThrow(/never changed or deleted/);
+    expect(
+      codes(await service.deleteRecord(at(w.org, folks.root), w.vase, { expectedVersion: 1 })),
+    ).toContain("has_valuations");
+  });
 });

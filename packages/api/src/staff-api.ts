@@ -338,13 +338,15 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
-/** Conservation treatments' routes (T-170a, D-466), their module loaded on first use. */
+/** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
 export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/treatments" },
   { method: "POST", path: "/api/records/:id/treatments" },
   { method: "GET", path: "/api/treatments/:id" },
   { method: "PUT", path: "/api/treatments/:id" },
   { method: "GET", path: "/api/treatments/:id/history" },
+  { method: "GET", path: "/api/records/:id/valuations" },
+  { method: "POST", path: "/api/records/:id/valuations" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */

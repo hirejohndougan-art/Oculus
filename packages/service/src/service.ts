@@ -6578,7 +6578,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Conservation treatments (T-170a, D-466).
     ...onDemand<TreatmentOperations>(
       async () => (await import("./treatments.js")).treatmentOperations(run),
-      ["treatments", "readTreatment", "treatmentHistory", "saveTreatment"],
+      [
+        "treatments",
+        "readTreatment",
+        "treatmentHistory",
+        "saveTreatment",
+        "valuations",
+        "addValuation",
+      ],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(

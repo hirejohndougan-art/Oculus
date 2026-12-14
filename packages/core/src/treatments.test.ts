@@ -5,7 +5,9 @@ import { newRecordId } from "./record-id.js";
 import {
   MAX_TREATMENT_PHOTOS,
   newTreatmentId,
+  newValuationId,
   treatmentChange,
+  validateObjectValuation,
   validateTreatment,
   withoutCost,
   type Treatment,
@@ -133,5 +135,32 @@ describe("treatmentChange (T-170a)", () => {
     expect(step(approved, { ...approved, approval: { by: proposer, on: "2026-11-05" } })).toEqual([
       "fixed",
     ]);
+  });
+});
+
+describe("validateObjectValuation (T-170b)", () => {
+  const valuation = {
+    id: newValuationId(),
+    organizationId: base.organizationId,
+    recordId: base.recordId,
+    valuedOn: "2026-10-01",
+    valuer: "Invented Appraisals",
+    amount: "12500.00",
+    currency: "USD",
+    purpose: "insurance",
+  };
+  const valuationCodes = (input: unknown) => {
+    const v = validateObjectValuation(input, TODAY);
+    return v.ok ? [] : v.issues.map((i) => i.code);
+  };
+
+  it("accepts a valuation and refuses a float, a bad currency or purpose, a future day", () => {
+    expect(valuationCodes(valuation)).toEqual([]);
+    expect(valuationCodes({ ...valuation, amount: 12500 })).toEqual(["invalid_amount"]);
+    expect(valuationCodes({ ...valuation, currency: "usd" })).toEqual(["invalid_currency"]);
+    expect(valuationCodes({ ...valuation, purpose: "whim" })).toEqual(["invalid_choice"]);
+    expect(valuationCodes({ ...valuation, valuedOn: "2027-01-01" })).toEqual(["future_date"]);
+    expect(valuationCodes(without(valuation, "valuer"))).toEqual(["required"]);
+    expect(valuationCodes({ ...valuation, insurer: "x" })).toEqual(["unknown_property"]);
   });
 });

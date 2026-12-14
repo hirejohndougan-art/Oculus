@@ -15,6 +15,9 @@
  * - `PUT /api/treatments/:id` `{ treatment, expectedVersion }`: saves the
  *   next version (approve, record the work, complete, cancel).
  * - `GET /api/treatments/:id/history`: `{ versions }`, oldest first.
+ * - `GET /api/records/:id/valuations` (T-170b, D-467): `{ valuations }`,
+ *   the current first, for people with Finances there (else `403`).
+ * - `POST /api/records/:id/valuations` `{ valuation }`: adds one. `201`.
  *
  * A missing, unseen or other organization's record or treatment is `404`.
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
@@ -131,6 +134,54 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
           missing(result);
           return refused(result, reply, log);
         }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/valuations",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.valuations(context, request.params.id ?? "");
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { valuations: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/valuations",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["valuation"], reply);
+        if (extra) return extra;
+        const valuation = body.valuation;
+        if (typeof valuation !== "object" || valuation === null || Array.isArray(valuation)) {
+          throw new Refusal(400, "bad_body");
+        }
+        if (Object.hasOwn(valuation, "recordId")) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["valuation", "recordId"],
+                "unknown_property",
+                "What is valued is the record in the address; leave it out of the valuation.",
+              ),
+            ],
+          };
+        }
+        const result = await service.addValuation(context, {
+          ...(valuation as Record<string, unknown>),
+          recordId: request.params.id ?? "",
+        });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
         return result.value;
       }),
     },

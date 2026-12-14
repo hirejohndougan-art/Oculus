@@ -21,23 +21,34 @@
  * **Versions.** Every save is a new version (`expectedVersion` is the one
  * read; 0 for a new treatment); the versions are the change log.
  *
+ * **Valuations (T-170b, D-467).** What an object is worth, each with its
+ * day, valuer, amount and purpose, the newest the current one; read with
+ * `records.view` and `finances.view` where the record is, added with
+ * `records.edit` and `finances.edit` there; never changed or deleted.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import { isRecordId, issue, permits, type OrganizationId, type RecordId } from "@oculus/core";
 import {
   newTreatmentId,
+  newValuationId,
   treatmentChange,
+  validateObjectValuation,
   validateTreatment,
   withoutCost,
+  type ObjectValuation,
   type Treatment,
 } from "@oculus/core/treatments";
 import { readRecordPlace, sql, type Queryable } from "@oculus/db";
 import {
   insertTreatmentVersion,
+  insertValuation,
   readRecordTreatments,
+  readRecordValuations,
   readTreatment,
   readTreatmentHistory,
   type StoredTreatment,
+  type StoredValuation,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
@@ -55,7 +66,21 @@ export interface TreatmentView {
   readonly savedAt: string;
 }
 
+/** One valuation as people with Finances see it (T-170b, D-467). */
+export interface ValuationView {
+  readonly valuation: ObjectValuation;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+
 export interface TreatmentOperations {
+  /**
+   * A record's valuations, the current one first (T-170b): for people who
+   * may view the record and hold `finances.view` there.
+   */
+  valuations(context: unknown, recordId: unknown): Promise<ServiceResult<readonly ValuationView[]>>;
+  /** Adds a valuation of its `recordId`: `records.edit` and `finances.edit` there. */
+  addValuation(context: unknown, input: unknown): Promise<ServiceResult<ValuationView>>;
   /** A record's treatments, each as it now stands, the latest proposed first. */
   treatments(context: unknown, recordId: unknown): Promise<ServiceResult<readonly TreatmentView[]>>;
   /** One treatment as it now stands. */
@@ -216,7 +241,71 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     return { ok: true, stored, treatment: valid.value, held };
   }
 
+  function valuationView(stored: StoredValuation): ValuationView | undefined {
+    const valid = validateObjectValuation(stored.definition, "9999-12-31");
+    if (!valid.ok) return undefined;
+    return Object.freeze({
+      valuation: valid.value,
+      recordedBy: stored.recordedBy,
+      recordedAt: stored.recordedAt,
+    });
+  }
+
   return {
+    valuations(context, recordId) {
+      return run("valuations", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD();
+        const checker = new RecordAccess(tx, org, access.value, "read");
+        const held = await holds(tx, org, checker, recordId);
+        if (held === undefined) return UNKNOWN_RECORD();
+        // What an object is worth is money (D-338, Q-16).
+        if (!held.has("finances.view")) return NOT_PERMITTED();
+        const out: ValuationView[] = [];
+        for (const stored of await readRecordValuations(tx, org, recordId)) {
+          const view = valuationView(stored);
+          if (view !== undefined) out.push(view);
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+
+    addValuation(context, input) {
+      return run("addValuation", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        const keys = ["recordId", "valuedOn", "valuer", "amount", "currency", "purpose", "note"];
+        if (!hasOnly(input, keys)) {
+          return refusal(
+            ["valuation"],
+            "invalid_request",
+            `A valuation is given as ${keys.join(", ")}.`,
+          );
+        }
+        const recordId = own(input, "recordId");
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD();
+        const checker = new RecordAccess(tx, org, access.value, "write");
+        const held = await holds(tx, org, checker, recordId);
+        if (held === undefined) return UNKNOWN_RECORD();
+        if (!held.has("records.edit") || !held.has("finances.edit")) return NOT_PERMITTED();
+        const fields: Record<string, unknown> = { id: newValuationId(), organizationId: org };
+        for (const key of keys) {
+          const value = own(input, key);
+          if (value !== undefined) fields[key] = value;
+        }
+        const checked = validateObjectValuation(fields, await today(tx, org));
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const saved = await insertValuation(tx, checked.value, access.userId);
+        if (!saved.ok) return UNKNOWN_RECORD();
+        const view = valuationView(saved.value);
+        if (view === undefined) throw new Error("A saved valuation doesn't read back.");
+        return { ok: true, value: view };
+      });
+    },
+
     treatments(context, recordId) {
       return run("treatments", context, async (tx, who) => {
         const org = who.organizationId;

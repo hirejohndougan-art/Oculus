@@ -107,6 +107,7 @@ const ALL_TABLES = [
   "membership_versions",
   "memberships",
   "oai_datestamps",
+  "object_valuations",
   "oculus_migrations",
   "organization_members",
   "organizations",
