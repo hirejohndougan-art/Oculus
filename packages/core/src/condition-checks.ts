@@ -33,8 +33,8 @@ import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { isOrganizationId, mixedOrganizationsIssue, type OrganizationId } from "./organizations.js";
 import { IssueList, readPlainData, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
-import { CONDITIONS, type Condition } from "./conditions.js";
 import {
+  CONDITIONS,
   MAX_STORAGE_NOTE_LENGTH,
   checkNote,
   dayAfter,
@@ -45,6 +45,7 @@ import {
   readTop,
   refused,
   unknownKeys,
+  type Condition,
 } from "./storage.js";
 
 declare const checkIdBrand: unique symbol;
@@ -54,7 +55,7 @@ export type ConditionCheckId = string & { readonly [checkIdBrand]: true };
 
 /**
  * The condition found (mockup record "Condition"): the scale lives in
- * conditions.ts, so assessments can use it without importing this module.
+ * storage.ts, so assessments can use it without importing this module.
  */
 export { CONDITIONS, type Condition };
 
