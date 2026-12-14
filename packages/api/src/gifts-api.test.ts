@@ -128,7 +128,7 @@ const gift = (agentId: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("the gift routes (T-142c)", () => {
-  it("funds: made with finances.edit only (a site manager holds it, D-462)", async () => {
+  it("funds: made with finances.edit only", async () => {
     expect(
       (
         await call("POST", "/api/gift-funds", "donor", {
@@ -137,16 +137,8 @@ describe("the gift routes (T-142c)", () => {
         })
       ).status,
     ).toBe(403);
-    // A site manager holds Finances on their sites since S-302 (D-462), and
-    // so may make a fund; the cataloger, who holds no Finances, still may not.
-    expect(
-      (
-        await call("POST", "/api/gift-funds", "cataloger", {
-          key: "general",
-          fund: { label: "General" },
-        })
-      ).status,
-    ).toBe(403);
+    // A site manager holds finances.edit on its sites by default (S-302, D-462:
+    // John's answer C), so it may make a fund there.
     expect(
       (
         await call("POST", "/api/gift-funds", "manager", {

@@ -25,12 +25,7 @@ export async function readPdfPages(
   path: string,
   outDir: string,
   limits: PdfLimits,
-  options: {
-    readonly timeoutMs?: number;
-    readonly rss?: () => number;
-    /** How often memory is looked at (250 ms; tests ask sooner). */
-    readonly watchMs?: number;
-  } = {},
+  options: { readonly timeoutMs?: number; readonly rss?: () => number } = {},
 ): Promise<PdfPagesResult> {
   let memoryMb: number;
   try {
@@ -70,9 +65,12 @@ export async function readPdfPages(
     }, options.timeoutMs ?? PDF_TIMEOUT_MS);
     const watch = setInterval(() => {
       if (rss() - start > memoryMb * 1024 * 1024) finish({ ok: false, code: "too_large" });
-    }, options.watchMs ?? 250);
+    }, 250);
     worker.once("message", (value: PdfAnswer) => {
-      finish(value);
+      // A read that finished between two watches is checked once more, so
+      // one over the memory cap is refused however fast it was (M3).
+      if (rss() - start > memoryMb * 1024 * 1024) finish({ ok: false, code: "too_large" });
+      else finish(value);
     });
     worker.once("error", (error: unknown) => {
       // The heap cap reached: the file asked for too much.
