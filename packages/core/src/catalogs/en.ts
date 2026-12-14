@@ -317,6 +317,17 @@ export const EN: MessageCatalog = Object.freeze({
     "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later. Add the scan or photograph from the record once it is saved.",
   "wizard.add_item.what_kind": "What kind of item?",
   "wizard.add_item.title_label": "Title",
+  "wizard.send_for_approval": "Save and send for approval",
+  "wizard.date_words.empty": "Type the date in words first.",
+  "wizard.date_words.unreadable":
+    "That isn't a date this can read. Try a year, a decade such as 1950s, or about 1920.",
+  "wizard.date_words.label": "Not sure of the exact date? Say it in words",
+  "wizard.date_words.help": "For example: about 1920, the 1950s, June 5 1920, before 1900.",
+  "wizard.date_words.show": "Show the date",
+  "wizard.date_words.use": "Use this date",
+  "wizard.date_words.makes": "That makes the date",
+  "wizard.add_item.send_for_approval": "Save and send for approval",
+  "wizard.add_item.sent_for_approval": "a record sent for approval",
   "wizard.add_loan.title": "Lend an item",
   "wizard.add_loan.no_rights": "Your role on this site doesn't include lending items.",
   "wizard.add_loan.lead":
