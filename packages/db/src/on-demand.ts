@@ -136,10 +136,12 @@ export {
 export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
+  MAX_PAGE_RECORDINGS,
   deleteFileTrack,
   insertFileTrack,
   readFileTrack,
   readFileTracks,
+  readTracksOfFiles,
   recordingsWithoutCaptions,
   replaceFileTrack,
 } from "./recording-tracks.js";

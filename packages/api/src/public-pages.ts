@@ -223,6 +223,7 @@ import {
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
+  PLAY_TYPES,
   shownScanState,
   PUBLIC_FORM_ACTOR,
   type FileStore,
@@ -3163,6 +3164,96 @@ export interface ExhibitionShown {
 /** The most exhibitions an item page lists (S-274). */
 export const MAX_ITEM_EXHIBITIONS = 20;
 
+/** The most characters of a recording's transcript an item page shows (T-141e1 review). */
+export const MAX_TRANSCRIPT_CHARACTERS = 50_000;
+
+const SHOWN_TRACK_KINDS: ReadonlySet<string> = new Set([
+  "captions",
+  "subtitles",
+  "descriptions",
+  "chapters",
+]);
+
+/** Whether a stored track's kind is one a `<track>` takes (all of D-363's). */
+function isShownTrackKind(kind: string): boolean {
+  return SHOWN_TRACK_KINDS.has(kind);
+}
+
+/** One `<track>` of a recording on a public item page (T-141e1). */
+export interface RecordingTrackShown {
+  readonly id: string;
+  readonly kind: "captions" | "subtitles" | "descriptions" | "chapters";
+  /** `""` for chapters in no particular language. */
+  readonly language: string;
+  readonly label: string;
+}
+
+/** One of the collection's own recordings on its public item page (T-141e1, D-523). */
+export interface RecordingShown {
+  readonly fileId: string;
+  /** The sniffed type, one of the service's `PLAY_TYPES`. */
+  readonly mediaType: string;
+  readonly tracks: readonly RecordingTrackShown[];
+  /** The first captions track's words, cue by cue, as plain text (D-363: the transcript). */
+  readonly transcript: readonly string[];
+}
+
+/**
+ * The recordings a public item page plays (T-141e1, D-523): the browser's
+ * own player with its controls (no script), the file from this host's
+ * `/play` address with byte ranges, each track from `/tracks/<id>`, the
+ * first captions track on by default, and the transcript as plain text in
+ * a `details` under it.
+ */
+export function recordingsHtml(
+  look: Look,
+  recordId: string,
+  recordings: readonly RecordingShown[],
+): SafeHtml | "" {
+  if (recordings.length === 0) return "";
+  const lang = look.language;
+  const base = (fileId: string): string => `/records/${recordId}/files/${fileId}`;
+  return html`<section class="item-recordings" aria-labelledby="item-recordings">
+    <h2 id="item-recordings">${pt(lang, "public.item.recordings")}</h2>
+    ${recordings.map((r, n) => {
+      const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
+      const tracks = r.tracks.map(
+        (t) =>
+          html`<track
+            kind="${t.kind}"
+            src="${base(r.fileId)}/tracks/${t.id}"
+            label="${t.label}"
+            ${t.language === "" ? "" : html`srclang="${t.language}"`}
+            ${t.id === firstCaptions ? "default" : ""}
+          />`,
+      );
+      const name = pt(lang, "public.item.recording_n", { n: n + 1 });
+      const fallback = html`<a href="${base(r.fileId)}" download
+        >${pt(lang, "public.item.recording_download")}</a
+      >`;
+      const player = r.mediaType.startsWith("video/")
+        ? html`<video controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </video>`
+        : html`<audio controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </audio>`;
+      return html`<figure class="item-recording">
+        ${player}
+        <figcaption>${name}</figcaption>
+        ${
+          r.transcript.length === 0
+            ? ""
+            : html`<details class="item-transcript">
+                <summary>${pt(lang, "public.item.transcript")}</summary>
+                ${r.transcript.map((line) => html`<p>${line}</p>`)}
+              </details>`
+        }
+      </figure>`;
+    })}
+  </section>`;
+}
+
 /** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
 export function exhibitionHistoryHtml(
   look: Look,
@@ -3199,6 +3290,8 @@ export function itemPage(
   origin?: string,
   /** The exhibitions it was in (S-274): titles and dates only, oldest first. */
   exhibitions: readonly ExhibitionShown[] = [],
+  /** Its recordings the page plays (T-141e1), the site's own items only. */
+  recordings: readonly RecordingShown[] = [],
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3294,6 +3387,7 @@ export function itemPage(
           // 2026-12-09, S-432), its "Label: value" lines as tiles.
           story === "" ? "" : html`<div class="item-story">${story}</div>`
         }
+        ${recordingsHtml(look, view.recordId, recordings)}
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
@@ -3331,7 +3425,7 @@ export function itemPage(
         <script src="/site/search.js?v=${SEARCH_VERSION}"></script>
       </article>`,
     }),
-    { script: hasScript },
+    { script: hasScript, recordings: recordings.length > 0 },
   );
 }
 
@@ -5151,6 +5245,101 @@ export function publicPages(options: PublicPageOptions): {
    * reader showed the record; only installed and closed ones, and only
    * their titles and opening and closing days. A failure shows none.
    */
+  // A published record's recordings (T-141e1, D-523): only files the public
+  // reader already served on this page (`view.files`), of a type a browser
+  // plays; their tracks read with the staff connection after that, as the
+  // exhibitions are. A failure shows the players without tracks, never an error.
+  const recordingsOf = async (
+    site: PublicSite,
+    view: PublicItemView,
+    language: string,
+  ): Promise<readonly RecordingShown[]> => {
+    const played = view.files.filter((f) => PLAY_TYPES.has(f.mediaType));
+    if (played.length === 0 || !isRecordId(view.recordId)) return [];
+    const { MAX_PAGE_RECORDINGS, readFileTrack, readTracksOfFiles } =
+      await import("@oculus/db/on-demand");
+    const shown = played.slice(0, MAX_PAGE_RECORDINGS);
+    const plain = shown.map((f) =>
+      Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: [], transcript: [] }),
+    );
+    const listDb = options.listDb;
+    if (listDb === undefined) return plain;
+    try {
+      const { cueText, readWebVtt } = await import("@oculus/core/webvtt");
+      return await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        const org = site.organizationId;
+        const recordId = view.recordId as RecordId;
+        const tracks = await readTracksOfFiles(
+          tx,
+          org,
+          recordId,
+          shown.map((f) => f.id),
+        );
+        const out: RecordingShown[] = [];
+        for (const f of shown) {
+          const own = tracks
+            .filter((t) => t.fileId === f.id && isShownTrackKind(t.kind))
+            .map((t) =>
+              Object.freeze({
+                id: t.id,
+                kind: t.kind as RecordingTrackShown["kind"],
+                language: t.language,
+                label: t.label,
+              }),
+            );
+          // The page's own language first (then the first in order): the
+          // default captions and the transcript.
+          const primary = language.toLowerCase().split("-")[0] ?? "";
+          const captions =
+            own.find(
+              (t) => t.kind === "captions" && t.language.toLowerCase().split("-")[0] === primary,
+            ) ?? own.find((t) => t.kind === "captions");
+          if (captions !== undefined) {
+            own.splice(own.indexOf(captions), 1);
+            own.unshift(captions);
+          }
+          let transcript: readonly string[] = [];
+          if (captions !== undefined) {
+            const stored = await readFileTrack(tx, org, recordId, f.id, captions.id);
+            const read = stored === undefined ? undefined : readWebVtt(stored.vtt);
+            if (read?.ok === true) {
+              // At most MAX_TRANSCRIPT_CHARACTERS on the page (review): the
+              // whole text stays in the captions track itself.
+              let left = MAX_TRANSCRIPT_CHARACTERS;
+              const lines: string[] = [];
+              for (const cue of read.cues) {
+                const line = cueText(cue.text);
+                if (line === "") continue;
+                if (line.length > left) break;
+                lines.push(line);
+                left -= line.length;
+              }
+              transcript = lines;
+            }
+          }
+          out.push(
+            Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: own, transcript }),
+          );
+        }
+        return out;
+      });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemRecordings",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return plain;
+    }
+  };
+
   const exhibitionHistory = async (
     site: PublicSite,
     recordId: string,
@@ -7735,7 +7924,12 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && look.search?.exhibitionHistory === true
             ? await exhibitionHistory(site, view.recordId)
             : [];
-        return itemPage(look, view, contents, naming, site.origin, exhibitions);
+        // Its recordings (T-141e1), tracks read once the public reader showed it.
+        const recordings =
+          view.sharedFrom === undefined
+            ? await recordingsOf(site, view, look.language ?? "en")
+            : [];
+        return itemPage(look, view, contents, naming, site.origin, exhibitions, recordings);
       },
       async notFound(site) {
         const stored = await read(site);

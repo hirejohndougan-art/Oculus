@@ -137,6 +137,8 @@ export interface PageReply {
   readonly script?: true;
   /** The page has a video (T-131n): frames from YouTube's and Vimeo's player addresses only. */
   readonly videos?: true;
+  /** The page plays the collection's own recordings (T-141e1): media from this host only. */
+  readonly recordings?: true;
 }
 
 /** Sent with a script of this server's own (T-067c2a). */
@@ -215,12 +217,20 @@ export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Recor
           "content-security-policy": `${scripted["content-security-policy"] ?? ""}; frame-src ${VIDEO_FRAME_ORIGINS.join(" ")}`,
         })
       : scripted;
+  // A page with a recording (T-141e1, D-523) plays this host's own files, nothing else.
+  const played: Readonly<Record<string, string>> =
+    page?.recordings === true
+      ? Object.freeze({
+          ...base,
+          "content-security-policy": `${base["content-security-policy"] ?? ""}; media-src 'self'`,
+        })
+      : base;
   const origin = page?.imageOrigin;
-  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return base;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return played;
   return Object.freeze({
-    ...base,
+    ...played,
     "referrer-policy": "strict-origin",
-    "content-security-policy": (base["content-security-policy"] ?? "").replace(
+    "content-security-policy": (played["content-security-policy"] ?? "").replace(
       "img-src 'self'",
       `img-src 'self' ${origin}`,
     ),
@@ -249,6 +259,7 @@ export function pageReply(
     readonly imageOrigin?: string;
     readonly script?: boolean;
     readonly videos?: boolean;
+    readonly recordings?: boolean;
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
@@ -269,6 +280,7 @@ export function pageReply(
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
+    ...(options.recordings === true ? { recordings: true as const } : {}),
   });
   made.add(reply);
   return reply;

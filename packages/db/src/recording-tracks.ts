@@ -205,3 +205,34 @@ export async function recordingsWithoutCaptions(
     LIMIT ${MAX_FILE_TRACKS}`);
   return Object.freeze(rows.map((r) => Object.freeze({ fileId: r.id, name: r.original_name })));
 }
+
+/**
+ * The most recordings one public item page plays (T-141e1): below the
+ * public downloads per address (8), so every player on a page can start.
+ */
+export const MAX_PAGE_RECORDINGS = 4;
+
+/**
+ * The tracks of some files of one record (T-141e1), by file, then kind,
+ * language and label: for the public item page's `<track>`s, read with the
+ * staff connection only after the public reader showed the record and
+ * these files (the public reader has no privilege on this table, D-363).
+ * At most `MAX_PAGE_RECORDINGS` files, `MAX_FILE_TRACKS` tracks in all.
+ */
+export async function readTracksOfFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  fileIds: readonly string[],
+): Promise<readonly StoredTrackSummary[]> {
+  const ids = fileIds.filter((id) => isRecordId(id)).slice(0, MAX_PAGE_RECORDINGS);
+  if (!isRecordId(recordId) || ids.length === 0) return [];
+  const rows = await db.rows<Row>(sql`
+    SELECT ${SUMMARY} FROM public.recording_tracks t
+    JOIN public.stored_files f ON f.organization_id = t.organization_id AND f.id = t.file_id
+    WHERE t.organization_id = ${organizationId}::uuid AND t.file_id = ANY(${ids}::uuid[])
+      AND f.record_id = ${recordId}::uuid
+    ORDER BY t.file_id, t.kind, t.language, t.label, t.id
+    LIMIT ${MAX_FILE_TRACKS}`);
+  return Object.freeze(rows.map(summary));
+}

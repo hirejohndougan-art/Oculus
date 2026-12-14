@@ -723,6 +723,12 @@ export const EN: MessageCatalog = Object.freeze({
   "public.item.exhibitions": "Exhibition history",
   "public.item.exhibition_dates": "{from} to {to}",
   "public.item.exhibition_from": "from {from}",
+  // The collection's own recordings played on a public item page (T-141e1, D-523).
+  "public.item.recordings": "Listen and watch",
+  "public.item.recording_n": "Recording {n}",
+  "public.item.recording_download":
+    "This browser can't play the recording here. Download it instead.",
+  "public.item.transcript": "Transcript",
   // A unit's finding aid as a PDF (T-152d).
   "public.item.print_finding_aid": "Print this finding aid (PDF)",
   "public.password.throttled":

@@ -102,6 +102,11 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.exhibitions": "Historial de exposiciones",
   "public.item.exhibition_dates": "del {from} al {to}",
   "public.item.exhibition_from": "desde el {from}",
+  "public.item.recordings": "Escuchar y ver",
+  "public.item.recording_n": "Grabación {n}",
+  "public.item.recording_download":
+    "Este navegador no puede reproducir la grabación aquí. Descárguela.",
+  "public.item.transcript": "Transcripción",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
   "common.save": "Guardar",
