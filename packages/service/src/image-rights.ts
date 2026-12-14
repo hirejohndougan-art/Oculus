@@ -1,5 +1,5 @@
 /**
- * Image rights (T-158b, D-432; storage: migration 0451): a largest public
+ * Image rights (T-158b, D-432; storage: migration 0547): a largest public
  * side and a watermark for a site, or for a record (an item, a collection
  * or a digital asset). The nearest applies to a digital asset's pictures:
  * the asset's own, else the record it represents, else its collections up
@@ -79,7 +79,7 @@ const NOT_PERMITTED = (): ServiceRefusal =>
 const BAD_TARGET = (): ServiceRefusal =>
   refusal(["target"], "invalid_request", "Give a siteId or a recordId.");
 
-/** Kinds of record image rights are set on (0451's check). */
+/** Kinds of record image rights are set on (0547's check). */
 const RIGHTS_KINDS = new Set(["digital_asset", "object", "archival_unit"]);
 
 export function imageRightsOperations(run: Runner): ImageRightsOperations {

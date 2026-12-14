@@ -727,7 +727,7 @@ export type AuditEntry =
     }
   | {
       /**
-       * A picture's adjustments set or reset (S-437b5, D-430; 0450's log),
+       * A picture's adjustments set or reset (S-437b5, D-430; 0546's log),
        * scoped like file events.
        */
       readonly type: "image_adjustment";

@@ -90,7 +90,7 @@ export function manifestRights(values: readonly string[]): string | undefined {
 /**
  * A person tagged in one of the images (T-195b, D-471), as a W3C Web
  * Annotation on that image's canvas: only the public tags the public pages
- * show (0481's `public_photo_tags`), in fractions of the image.
+ * show (0550's `public_photo_tags`), in fractions of the image.
  */
 export interface ManifestTag {
   readonly id: string;

@@ -7,7 +7,7 @@
 -- the asset's own, else the record it represents, else that record's
 -- parents up the arrangement (its collection and the collections above),
 -- else the site's, else none (`image_rights_for`). public_record_files
--- carries it with each file, as it carries the recipe (0450), so the public
+-- carries it with each file, as it carries the recipe (0546), so the public
 -- reader decides nothing new.
 --
 -- The watermark's shape is core's `parseImageWatermark`'s to check; the
@@ -166,7 +166,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.image_rights_for(uuid, uuid, uuid) FROM PUBLIC;
 
--- 0450's public_record_files, and the image rights that apply ('rights',
+-- 0546's public_record_files, and the image rights that apply ('rights',
 -- '{}' for none): the image service caps the public's pictures, and the
 -- original is not served publicly under a cap.
 CREATE OR REPLACE FUNCTION public.public_record_files(p_org uuid, p_site uuid, p_record uuid)

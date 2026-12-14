@@ -1,5 +1,5 @@
 -- A sync copy left part-way while its files arrive (T-162c4a, D-490).
--- Numbered 0496 (N10's range, SPRINT.md round 3).
+-- Numbered 0552 (N10's range, SPRINT.md round 3).
 --
 -- A digital asset's files travel in its content (by content hash), each
 -- file's bytes in a request of its own, so a copy can be applied with some

@@ -9,7 +9,7 @@
  * **Changing** a tag needs `records.edit` on the asset holding the file, and
  * a tagged agent the person can see. A file holds at most 200 tags; a tag
  * keeps its file. Every add, change and removal is in the change log
- * (0481's events) in the same transaction. What the public sees is 0481's
+ * (0550's events) in the same transaction. What the public sees is 0550's
  * functions' (staff-only tags and agents not public on the site left out).
  *
  * STAFF ONLY.

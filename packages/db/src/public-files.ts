@@ -40,13 +40,13 @@ export interface PublicFile {
    */
   readonly scan: StoredScan | undefined;
   /**
-   * The file's adjustments (S-437b, D-430; migration 0450): the public
+   * The file's adjustments (S-437b, D-430; migration 0546): the public
    * image service and thumbnails show it adjusted. Absent for none, or for
    * a stored recipe that doesn't read as one (the original is shown).
    */
   readonly adjust?: ImageAdjustment;
   /**
-   * The image rights that apply (T-158b, D-432; migration 0451): a largest
+   * The image rights that apply (T-158b, D-432; migration 0547): a largest
    * public side (the original is then never served publicly) and a
    * watermark. Absent: none (full size, no watermark), or settings that no
    * longer read, which are read as the strictest there is (a cap of the

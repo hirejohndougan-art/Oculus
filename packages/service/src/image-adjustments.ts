@@ -1,5 +1,5 @@
 /**
- * Image adjustments (S-437b, D-430; storage: migration 0450): rotate, flip,
+ * Image adjustments (S-437b, D-430; storage: migration 0546): rotate, flip,
  * crop and tone fixes for a digital asset's image files, kept as a recipe
  * per file and never written into the file. Thumbnails, IIIF sizes and
  * tiles and `info.json` show the file adjusted (S-437a, S-437b2); the

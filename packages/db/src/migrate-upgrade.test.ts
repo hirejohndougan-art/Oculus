@@ -209,9 +209,6 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
-  // 0486 (S-298, N9) adds oai_datestamps.record_type_key, empty for every
-  // stored row (the next pass fills it): a test of its own below.
-  "0486_oai_set_of_each_record_type.sql",
   // 0444 (S-271, N2) adds record_shares.shown_while_locked, false for every
   // stored share (as before: shown only while the home site is open), and a
   // trigger that acts on an update of it only (the upgrade makes none).
@@ -227,10 +224,13 @@ const COVERED = [
   // marks to organizations, NULL for every stored row, with checks that
   // pass NULL: the seed's organizations keep.
   "0528_organization_setup.sql",
-  // 0479 (T-170c2a, N7) widens insurance_policies' check to allow loans: the
+  // 0548 (T-170c2a, N7) widens insurance_policies' check to allow loans: the
   // table is 0478's, after the seed's schema, so the seed holds no rows of it,
   // and every row the narrower check let in passes the wider one.
-  "0479_policy_loans.sql",
+  "0548_policy_loans.sql",
+  // 0551 (S-298, N9) adds oai_datestamps.record_type_key, empty for every
+  // stored row (the next pass fills it): a test of its own below.
+  "0551_oai_set_of_each_record_type.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -899,7 +899,7 @@ describe("upgrading a database that holds data", () => {
           ...r.row,
           collection_id: null,
           former_collection_id: null,
-          // 0486 (S-298) adds the type, empty until the next pass.
+          // 0551 (S-298) adds the type, empty until the next pass.
           record_type_key: null,
         },
       })),
@@ -910,7 +910,7 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
-  it("keeps stored OAI datestamps through 0486, with no record type until the next pass", async () => {
+  it("keeps stored OAI datestamps through 0551, with no record type until the next pass", async () => {
     const { db, url } = await migratedTo("0435");
     const org = randomUUID();
     const site = randomUUID();
@@ -932,7 +932,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
     const before = await rows();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0486_oai_set_of_each_record_type.sql");
+    expect(result.applied).toContain("0551_oai_set_of_each_record_type.sql");
     expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, record_type_key: null } })));
     await expect(
       db.execute(sql`UPDATE public.oai_datestamps SET record_type_key = 'Not A Key'

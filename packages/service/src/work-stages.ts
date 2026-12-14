@@ -19,7 +19,7 @@
  * runs the checks of every stage passed (core `planStageMove`), refused
  * with each missing field or image named, values never quoted. The caller
  * names the stage it saw (`from`), so two people moving one record at once
- * can't both win. Every move is in the change log (0480's events).
+ * can't both win. Every move is in the change log (0549's events).
  *
  * **Queues** list a set's records waiting in chosen stages, on the sites the
  * person sees whole; `mine` keeps the stages the person may move on from.

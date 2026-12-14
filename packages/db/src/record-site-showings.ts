@@ -573,7 +573,7 @@ async function signInPictureEvent(
 }
 
 // ---------------------------------------------------------------------------
-// Image adjustments (S-437b, D-430; migration 0450), kept here beside the
+// Image adjustments (S-437b, D-430; migration 0546), kept here beside the
 // other per-record public-visibility tables so the one-request start-up
 // loads no extra module: a recipe per image file of a digital asset
 // (rotate, flip, crop, tone), kept beside the file and never written into
@@ -581,16 +581,16 @@ async function signInPictureEvent(
 // set (null for a reset). Nothing here decides who may adjust: the service
 // does, and checks the recipe with core's `parseImageAdjustment` first.
 
-/** The writer's grants on 0450's tables (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0546's tables (D-067 allow-list, roles.ts). */
 export const IMAGE_ADJUSTMENT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Set by INSERT … ON CONFLICT DO UPDATE, reset by DELETE.
     image_adjustments: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    // The change log: insert only (0450's guard).
+    // The change log: insert only (0546's guard).
     image_adjustment_events: Object.freeze(["INSERT"]),
   });
 
-/** The constraint 0450 raises for a file that isn't an image of a digital asset. */
+/** The constraint 0546 raises for a file that isn't an image of a digital asset. */
 export const IMAGE_ADJUSTMENT_NOT_IMAGE = "image_adjustments_image_file";
 
 /** One file's stored recipe. */
@@ -694,18 +694,18 @@ export async function writeImageAdjustment(
 }
 
 // ---------------------------------------------------------------------------
-// Image rights (T-158b, D-432; migration 0451): a largest public side and a
+// Image rights (T-158b, D-432; migration 0547): a largest public side and a
 // watermark for a site or a record (an item, a collection or a digital
 // asset). Each change is logged in `image_rights_events`. Nothing here
 // decides who may set them: the service does, and checks the settings with
 // core's `parseImageRights` first.
 
-/** The writer's grants on 0451's tables (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0547's tables (D-067 allow-list, roles.ts). */
 export const IMAGE_RIGHTS_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Set by INSERT … ON CONFLICT DO UPDATE, cleared by DELETE.
     image_rights: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    // The change log: insert only (0451's guard).
+    // The change log: insert only (0547's guard).
     image_rights_events: Object.freeze(["INSERT"]),
   });
 
@@ -759,7 +759,7 @@ export async function readImageRights(
 }
 
 /**
- * The image rights that apply to a record's pictures on a site (0451's
+ * The image rights that apply to a record's pictures on a site (0547's
  * `image_rights_for`: the record's own, else the record it represents, else
  * its collections up the arrangement, else the site's); `{}` for none.
  */

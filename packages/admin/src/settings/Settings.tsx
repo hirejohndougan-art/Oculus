@@ -39,7 +39,6 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
 import { useReauthenticated } from "../people/Reauth";
-import { t } from "../i18n";
 import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";

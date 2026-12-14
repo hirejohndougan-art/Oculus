@@ -7,7 +7,7 @@
  * `GET /api/photo-tags/unidentified` and `GET /api/photo-tags/people-without-photos`
  * (`?after=&limit=`: `{ records, next? }`). A record or tag the person may not
  * see answers 404. Loaded on first use (staff-api.ts `PHOTO_TAG_ROUTES`).
- * The public sites read tags through 0481's functions, never these routes.
+ * The public sites read tags through 0550's functions, never these routes.
  *
  * STAFF ONLY. Every value in a reply is data.
  */

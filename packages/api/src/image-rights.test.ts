@@ -1,4 +1,4 @@
-// T-158b (D-432; migration 0451): image rights (a largest public side and
+// T-158b (D-432; migration 0547): image rights (a largest public side and
 // a watermark) set for a site or a record, the nearest applying to a
 // digital asset's pictures (the asset, the item it represents, the item's
 // collection, the site), carried to the public reader with each file; who
