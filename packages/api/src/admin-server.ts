@@ -1103,6 +1103,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 service,
                 keyring: keys,
                 env,
+                // A digital asset's files travel too (T-162c4a, D-490).
+                files,
                 signal: stop.signal,
               });
             })()

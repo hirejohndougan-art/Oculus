@@ -209,6 +209,7 @@ const ALL_TABLES = [
   "sync_failures",
   "sync_keys",
   "sync_links",
+  "sync_partial_copies",
   "system_events",
   "system_manager_grant_requests",
   "system_manager_grants",
