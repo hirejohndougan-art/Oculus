@@ -212,9 +212,12 @@ function checkLinks(
   path: readonly (string | number)[],
   key: string,
   where: string,
+  /** Each item's own index in its list, when `items` leaves some of the list out (a menu's headings). */
+  indexes?: readonly number[],
 ): void {
   const seen = new Map<string, string>();
-  items.forEach((item, i) => {
+  items.forEach((item, n) => {
+    const i = indexes?.[n] ?? n;
     const at = [...path, i];
     const atKey = `${key}/${String(i)}`;
     const name = `${where}, link ${String(i + 1)} ("${item.label}")`;
@@ -491,7 +494,38 @@ export function checkDesignAccessibility(
   }
   const menuNames = { main: "Main menu", footer: "Footer menu" } as const;
   for (const name of ["main", "footer"] as const) {
-    checkLinks(out, design.menus[name], ["menus", name], `menus/${name}`, menuNames[name]);
+    const items = design.menus[name];
+    // The menu's own links, then each drop-down's (T-131v); a heading needs words too.
+    const linked = items.flatMap((item, i) =>
+      item.link === undefined ? [] : [{ i, item: { label: item.label, link: item.link } }],
+    );
+    checkLinks(
+      out,
+      linked.map((l) => l.item),
+      ["menus", name],
+      `menus/${name}`,
+      menuNames[name],
+      linked.map((l) => l.i),
+    );
+    items.forEach((item, i) => {
+      if (item.children === undefined) return;
+      if (item.link === undefined && !READABLE.test(item.label)) {
+        out.add(
+          "serious",
+          "link_no_name",
+          ["menus", name, i, "label"],
+          `menus/${name}/${String(i)}`,
+          `${menuNames[name]}, drop-down ${String(i + 1)}: its heading has no letters or numbers, so a screen reader has nothing to say for it.`,
+        );
+      }
+      checkLinks(
+        out,
+        item.children,
+        ["menus", name, i, "children"],
+        `menus/${name}/${String(i)}/children`,
+        `${menuNames[name]}, drop-down "${item.label}"`,
+      );
+    });
   }
   const titles = new Map<string, string>();
   design.pages.pages.forEach((page, i) => {
@@ -584,6 +618,24 @@ export function checkDesignAccessibility(
         key: `headerFooter/${part}/layout/${widgets[w]?.id ?? String(w)}`,
       })),
     );
+    // Its colours and sizes, as a page's are (T-131t review), on the header's or footer's own ground.
+    if (design.theme !== undefined) {
+      for (const f of checkLayoutAccessibility({
+        layout: built,
+        colors: design.theme.colors,
+        baseSize: design.theme.baseSize,
+        advancedDesign: design.advancedDesign === true,
+        path: ["headerFooter", part, "layout"],
+        key: `headerFooter/${part}/layout`,
+        where: hfNames[part],
+        ground:
+          part === "header"
+            ? { background: "headerBackground", text: "headerText", heading: "headerTitle" }
+            : { background: "footerBackground", text: "footerText", heading: "footerText" },
+      })) {
+        out.add(f.severity, f.code, f.path, f.key, f.message);
+      }
+    }
   }
   const serious = out.list.filter((f) => f.severity === "serious");
   const minor = out.list.filter((f) => f.severity === "minor");

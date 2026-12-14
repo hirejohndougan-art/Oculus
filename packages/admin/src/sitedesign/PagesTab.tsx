@@ -32,7 +32,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import type { PageLayout } from "@oculus/core/builder";
+import { layoutFromBlocks, newNodeId, type PageLayout } from "@oculus/core/builder";
 import { api, problemText } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
@@ -421,6 +421,20 @@ function pageRowOf(page: SitePage): PageRow {
   };
 }
 
+/**
+ * A simple page's row as a builder page that draws the same (T-131u, D-247):
+ * core's `layoutFromBlocks`, one widget per block in order; its popup kept.
+ */
+function switchedRow(row: PageRow): PageRow {
+  if (row.layout !== undefined) return row;
+  const blocks = row.blocks.map(pageBlockOf) as Parameters<typeof layoutFromBlocks>[0];
+  return {
+    ...row,
+    blocks: [],
+    layout: layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken)),
+  };
+}
+
 function pageOf(row: PageRow): SitePage {
   return {
     id: row.id,
@@ -620,6 +634,7 @@ function PagesForm(props: {
     return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
   });
   const [saved, setSaved] = useState(false);
+  const [switchedAll, setSwitchedAll] = useState(false);
   // The starter wording's "include only if" features (T-102): picked from
   // what the site uses where the admin can tell, changed by the editor.
   const access = usePublicAccess(siteId);
@@ -735,6 +750,25 @@ function PagesForm(props: {
         as /about. An image shows on the public page only while its record is public on this site.
       </p>
       {pages.length === 0 ? <p className={records.meta}>This site has no pages yet.</p> : null}
+      {/* The switch-over (T-131u, D-247): every simple page as a builder page that draws the same. */}
+      {pages.some((p) => p.layout === undefined) ? (
+        <Note tone="blue">
+          {t("builder.pages.switch_all_lead", {
+            count: pages.filter((p) => p.layout === undefined).length,
+          })}{" "}
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setPages((old) => old.map(switchedRow));
+              setSwitchedAll(true);
+            }}
+          >
+            {t("builder.pages.switch_all")}
+          </Button>
+        </Note>
+      ) : switchedAll ? (
+        <Note tone="green">{t("builder.pages.switched_all")}</Note>
+      ) : null}
       <ul className={styles.menuList}>
         {pages.map((p, i) => {
           const name = p.title.trim() === "" ? "A new page" : p.title;
@@ -745,9 +779,17 @@ function PagesForm(props: {
                 <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
                   <>
-                    {" "}
-                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
-                      Edit as on the site
+                    {p.layout === undefined ? (
+                      <>
+                        {" "}
+                        <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
+                          Edit as on the site
+                        </TextLink>
+                      </>
+                    ) : null}{" "}
+                    {/* The page builder (T-131q): a simple page is offered the switch there. */}
+                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
+                      {t("builder.pages.open_in_builder")}
                     </TextLink>
                   </>
                 ) : null}

@@ -355,3 +355,27 @@ export type {
   FixityQueryOptions,
   FixitySummary,
 } from "./file-fixity.js";
+// The page builder's saved templates (T-131l) and its pages' revisions
+// (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
+export {
+  countBuilderTemplates,
+  deleteBuilderTemplate,
+  insertBuilderTemplate,
+  listBuilderTemplates,
+  type BuilderTemplateKind,
+  type StoredBuilderTemplate,
+} from "./site-builder-templates.js";
+export {
+  insertPageRevisionRestore,
+  insertPageRevisions,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+  type StoredPageRevision,
+} from "./site-page-revisions.js";
+// A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
+export {
+  readAdvancedDesign,
+  writeAdvancedDesign,
+  type StoredAdvancedDesign,
+} from "./site-advanced-design.js";

@@ -9,6 +9,7 @@ declare const styles: {
   readonly chevron: string;
   readonly column: string;
   readonly current: string;
+  readonly customRow: string;
   readonly deviceButton: string;
   readonly deviceNote: string;
   readonly devices: string;
@@ -63,6 +64,7 @@ declare const styles: {
   readonly status: string;
   readonly styleGroup: string;
   readonly styleRow: string;
+  readonly swatch: string;
   readonly tab: string;
   readonly tabList: string;
   readonly tabPanel: string;
@@ -77,6 +79,8 @@ declare const styles: {
   readonly treeLabel: string;
   readonly treeProblem: string;
   readonly treeRow: string;
+  readonly warningBox: string;
+  readonly warningText: string;
   readonly warnings: string;
   readonly widget: string;
   readonly widgetBox: string;

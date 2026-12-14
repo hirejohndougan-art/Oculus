@@ -124,6 +124,8 @@ export interface PageReply {
   readonly body: string;
   /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
   readonly editPageId?: string;
+  /** The page is built in the page builder: the edit bar's Edit page opens the builder (T-131q). */
+  readonly editInBuilder?: true;
   /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
   readonly location?: string;
   /**
@@ -243,6 +245,7 @@ export function pageReply(
   page: SafeHtml,
   options: {
     readonly editPageId?: string;
+    readonly editInBuilder?: boolean;
     readonly imageOrigin?: string;
     readonly script?: boolean;
     readonly videos?: boolean;
@@ -262,6 +265,7 @@ export function pageReply(
     status,
     body,
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
+    ...(options.editInBuilder === true ? { editInBuilder: true as const } : {}),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),

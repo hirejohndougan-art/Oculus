@@ -1243,6 +1243,58 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("drop-down menus (T-131v)", () => {
+  const LIVE = {
+    menus: {
+      main: [
+        { label: "Home", link: { type: "home" } },
+        { label: "Maps", link: { type: "search", query: "maps" } },
+        {
+          label: "About",
+          children: [{ label: "Hours", link: { type: "search", query: "hours" } }],
+        },
+      ],
+      footer: [],
+    },
+    version: 3,
+  };
+
+  it("shows a heading's drop-down, puts a link into the one above and saves its children", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, menus: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => {
+        draft = { menus: put.body, version: 1, basedOn: 3, changedAt: "2026-12-14T10:00:00.000Z" };
+        return [200, { menus: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/menus`);
+    expect(await screen.findByRole("list", { name: "The drop-down of About" })).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Put Maps into the drop-down of the item above" }),
+    );
+    expect(screen.getByRole("list", { name: "The drop-down of Home" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      main: [
+        {
+          label: "Home",
+          link: { type: "home" },
+          children: [{ label: "Maps", link: { type: "search", query: "maps" } }],
+        },
+        {
+          label: "About",
+          children: [{ label: "Hours", link: { type: "search", query: "hours" } }],
+        },
+      ],
+      footer: [],
+    });
+  });
+});
+
 describe("news and events (T-088j4)", () => {
   const POST = {
     id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
@@ -1594,6 +1646,43 @@ describe("pages (T-084d2)", () => {
       ],
     });
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
+  });
+
+  it("switches every simple page to the builder, drawn the same, and saves it (T-131u)", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, pages: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => {
+        draft = { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-12-14T10:00:00.000Z" };
+        return [200, { pages: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/pages`);
+    expect(await screen.findByText(/1 page still uses the simple editor/)).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch every page to the page builder" }),
+    );
+    expect(screen.getByText(/Every page is now in the page builder/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    const body = sent.find((x) => x.method === "PUT")?.body as {
+      pages: {
+        blocks: unknown[];
+        layout: { sections: { children: { children: unknown[] }[] }[] };
+      }[];
+    };
+    const page = body.pages[0];
+    expect(page?.blocks).toEqual([]);
+    expect(page?.layout.sections).toHaveLength(1);
+    expect(page?.layout.sections[0]?.children[0]?.children).toEqual([
+      expect.objectContaining({
+        kind: "widget",
+        widget: "text",
+        settings: { paragraphs: ["An invented archive.", "Open daily."] },
+      }),
+    ]);
   });
 
   it("keeps a placed global block and the site's global blocks as they were (T-088f)", async () => {

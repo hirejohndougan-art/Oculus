@@ -15,12 +15,14 @@ import type { CSSProperties } from "react";
 import {
   ALIGNS,
   BORDERS,
+  CUSTOM_BOUNDS,
   CORNERS,
   FONT_ROLES,
   MIN_HEIGHTS,
   SIZE_SCALE,
   SIZE_STEPS,
   SPACE_SCALE,
+  MAX_CHILDREN,
   SPACE_STEPS,
   SPAN_TOTAL,
   WEIGHTS,
@@ -58,6 +60,7 @@ import {
   type WidgetType,
 } from "@oculus/core/builder";
 import type { Issue } from "@oculus/core/builder";
+import "./words";
 import { t } from "../i18n";
 import { COLOR_ROLES, type SitePage, type SitePages } from "../sitedesign/types";
 
@@ -542,6 +545,10 @@ export function withColumnCount(layout: PageLayout, sectionId: string, count: nu
   const ids = new Set(layoutIds(layout));
   const kept = section.children.slice(0, spans.length);
   const extra = section.children.slice(spans.length).flatMap((c) => c.children);
+  const last = kept[spans.length - 1];
+  if (last !== undefined && last.children.length + extra.length > MAX_CHILDREN) {
+    return { ok: false, code: "too_many", message: t("builder.problem.no_room") };
+  }
   const columns = spans.map((span, i) => {
     const old = kept[i];
     if (old === undefined) {
@@ -550,7 +557,12 @@ export function withColumnCount(layout: PageLayout, sectionId: string, count: nu
       return { id, kind: "column" as const, span: { desktop: span }, children: [] };
     }
     const children = i === spans.length - 1 ? [...old.children, ...extra] : old.children;
-    return { ...old, span: { desktop: span }, children };
+    // The tablet's and phone's own widths stay (T-131t review); the desktop's share the row.
+    return {
+      ...old,
+      span: spans.length === 1 ? { desktop: span } : { ...old.span, desktop: span },
+      children,
+    };
   });
   return {
     ok: true,
@@ -671,7 +683,10 @@ function evened(layout: PageLayout, sectionIds: readonly string[]): PageLayout {
       const spans = evenSpans(s.children.length);
       return {
         ...s,
-        children: s.children.map((c, i) => ({ ...c, span: { desktop: spans[i] ?? SPAN_TOTAL } })),
+        children: s.children.map((c, i) => ({
+          ...c,
+          span: { ...c.span, desktop: spans[i] ?? SPAN_TOTAL },
+        })),
       };
     }),
   };
@@ -1537,4 +1552,47 @@ export function partLayoutFrom(
       },
     ],
   };
+}
+
+// ---------------------------------------------------------------- Advanced design values (T-131r)
+
+/** What kind of custom value a style key takes with Advanced design on (none for the rest). */
+export function customKind(key: StyleKey): "color" | "size" | "space" | "width" | undefined {
+  if (key === "color" || key === "background") return "color";
+  if (key === "size") return "size";
+  if (key === "width") return "width";
+  if (key.startsWith("padding") || key.startsWith("margin")) return "space";
+  return undefined;
+}
+
+/**
+ * A custom value as typed, checked as core checks it (D-247): a colour
+ * `#rrggbb` (`#RGB` and capitals accepted, stored lower case), a length in
+ * whole or decimal pixels within core's bounds; or why not.
+ */
+export function readCustomValue(
+  kind: "color" | "size" | "space" | "width",
+  typed: string,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const text = typed.trim().toLowerCase();
+  if (kind === "color") {
+    const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(text);
+    const value =
+      short === null
+        ? text
+        : `#${short
+            .slice(1)
+            .map((c) => c + c)
+            .join("")}`;
+    return isCustomColor(value)
+      ? { ok: true, value }
+      : { ok: false, message: t("builder.custom.bad_colour") };
+  }
+  const m = /^(\d{1,4}(?:\.\d{1,3})?)\s*(px)?$/.exec(text);
+  const [min, max] = CUSTOM_BOUNDS[kind];
+  const px = m === null ? Number.NaN : Number(m[1]);
+  if (Number.isNaN(px) || px < min || px > max) {
+    return { ok: false, message: t("builder.custom.bad_length", { min, max }) };
+  }
+  return { ok: true, value: `${String(px)}px` };
 }

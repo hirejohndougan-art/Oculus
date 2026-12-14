@@ -142,6 +142,7 @@ import {
   type RichBlock,
   type RichRun,
   type HeaderFooterWidget,
+  type SiteMenuItem,
   SPACER_SIZES,
   builderBlockMediaIds,
   builderBlockPictures,
@@ -152,6 +153,7 @@ import {
   type Picture,
   type StyleTheme,
   type WidgetNode,
+  MAX_PAGE_PICTURES,
 } from "@oculus/core";
 import {
   countSearch,
@@ -378,6 +380,16 @@ export interface DrawnLink {
   readonly href: string;
 }
 
+/** A main menu's drop-down as drawn (T-131v): its heading, its own link if any, its links. */
+export interface DrawnDropDown {
+  readonly label: string;
+  readonly href?: string;
+  readonly children: readonly DrawnLink[];
+}
+
+/** A menu's item as drawn: a link, or a drop-down. */
+export type DrawnMenuItem = DrawnLink | DrawnDropDown;
+
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
 export interface Look {
   readonly siteName: string;
@@ -399,7 +411,10 @@ export interface Look {
       }
     | undefined;
   /** The site's menus as drawn (T-084d3): links that may be shown only. */
-  readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  readonly menus?: {
+    readonly main: readonly DrawnMenuItem[];
+    readonly footer: readonly DrawnMenuItem[];
+  };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
   /**
@@ -591,6 +606,32 @@ export function drawnLinks(
   return Object.freeze(out);
 }
 
+/**
+ * A menu's items as drawn (T-131v): links that may be shown, and drop-downs
+ * with the links of theirs that may; a drop-down left with none becomes its
+ * own link, or nothing.
+ */
+export function drawnMenu(
+  items: readonly SiteMenuItem[],
+  records: ReadonlySet<string>,
+  addresses: Readonly<Record<string, string>>,
+): readonly DrawnMenuItem[] {
+  const out: DrawnMenuItem[] = [];
+  for (const item of items) {
+    const href = item.link === undefined ? undefined : hrefOf(item.link, records, addresses);
+    const children =
+      item.children === undefined ? [] : drawnLinks(item.children, records, addresses);
+    if (children.length > 0) {
+      out.push(
+        Object.freeze({ label: item.label, ...(href === undefined ? {} : { href }), children }),
+      );
+    } else if (href !== undefined) {
+      out.push(Object.freeze({ label: item.label, href }));
+    }
+  }
+  return Object.freeze(out);
+}
+
 /** The site's stored menus as drawn: checked by core again; none when core refuses them. */
 function menusOf(stored: PublicSiteLook): Look["menus"] {
   if (stored.menus === null || stored.menus === undefined) return undefined;
@@ -599,8 +640,8 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
   return Object.freeze({
-    main: drawnLinks(menus.value.main, records, addresses),
-    footer: drawnLinks(menus.value.footer, records, addresses),
+    main: drawnMenu(menus.value.main, records, addresses),
+    footer: drawnMenu(menus.value.footer, records, addresses),
   });
 }
 
@@ -1000,6 +1041,13 @@ export function siteCss(look: Look): string {
     `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    // Drop-downs in the main menu (T-131v, D-516): a details opened by click, tap or keys; on
+    // wide screens a panel under its heading, also opened on hover where details content can be
+    // shown by CSS; in the phone's menu a list under its heading.
+    `.site-nav .has-sub{position:relative}.site-nav summary{cursor:pointer;min-height:24px;text-decoration:underline;text-underline-offset:0.2em}.site-nav summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-nav .sub-menu{display:flex;flex-direction:column;gap:${unit(0.4)};padding:${unit(0.5)} 0 0 ${unit(1)}}`,
+    `@media (min-width:48rem){.site-nav .sub-menu{position:absolute;top:100%;left:0;z-index:20;min-width:14rem;padding:${unit(0.75)};background:${color(c.headerBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.site-footer .site-nav .sub-menu{position:static;background:none;border:0}}`,
+    "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
     `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
@@ -1070,7 +1118,7 @@ export function siteCss(look: Look): string {
     // The phone menu (S-437): below 48rem the main menu folds behind a
     // "Menu" button beside the site's name and opens as a list.
     ".menu-toggle,.menu-button{display:none}",
-    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
+    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.site-header .nav-always .site-nav{display:block}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
     // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
     ...searchAndItemCss({
       color: (v) => color(v),
@@ -1097,13 +1145,41 @@ export function siteCss(look: Look): string {
 }
 
 /** A menu as a navigation landmark; nothing when it has no links to show. */
-function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | string {
+function nav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
   if (links === undefined || links.length === 0) return "";
   return html`<nav class="site-nav" aria-label="${name}">
     <ul>
-      ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+      ${links.map((l) => ("children" in l ? dropDownHtml(l) : html`<li><a href="${l.href}">${l.label}</a></li>`))}
     </ul>
   </nav>`;
+}
+
+/**
+ * A menu with no Menu button of its own (T-131t review): kept shown on
+ * phones, where the header hides the menu its button opens.
+ */
+function shownNav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
+  const drawn = nav(name, links);
+  return drawn === "" ? "" : html`<div class="nav-always">${drawn}</div>`;
+}
+
+/**
+ * A drop-down in a menu (T-131v, D-516), with no script: a \`details\` whose
+ * summary opens it by click, tap, Enter or Space (its state announced as
+ * expanded or collapsed), on wide screens also on hover where the browser
+ * can show a details' content by CSS; inside the phone's menu it opens as
+ * a list. The heading's own link, when it has one, is its first entry.
+ */
+function dropDownHtml(item: DrawnDropDown): SafeHtml {
+  return html`<li class="has-sub">
+    <details>
+      <summary>${item.label}</summary>
+      <ul class="sub-menu">
+        ${item.href === undefined ? "" : html`<li><a href="${item.href}">${item.label}</a></li>`}
+        ${item.children.map((c) => html`<li><a href="${c.href}">${c.label}</a></li>`)}
+      </ul>
+    </details>
+  </li>`;
 }
 
 /** The project's repository, which every public site's footer links to unless turned off (T-108). */
@@ -1211,8 +1287,13 @@ export function layout(
   // A header or footer built in the page builder (T-131p, D-514): each
   // widget drawn here, from the site's own name, logo and menus.
   const built = look.headerFooter?.built;
-  let mainMenuDrawn = false;
-  const drawBuilt = (widget: WidgetNode): readonly (SafeHtml | string)[] => {
+  // The phone's Menu button (its ID is the page's one) belongs to the
+  // header's first main menu; a header not built draws its own.
+  let mainMenuDrawn = built?.header === undefined;
+  const drawBuilt = (
+    widget: WidgetNode,
+    part: "header" | "footer",
+  ): readonly (SafeHtml | string)[] => {
     const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
     const records = built?.records ?? new Set<string>();
     const addresses = built?.addresses ?? {};
@@ -1220,13 +1301,13 @@ export function layout(
       case "logo":
         return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
       case "menu": {
-        if (block.menu === "footer") return [nav("Footer", look.menus?.footer)];
+        // A menu with no Menu button of its own is always shown, phones included.
+        if (block.menu === "footer") return [shownNav("Footer", look.menus?.footer)];
         const links =
           look.menus === undefined || look.menus.main.length === 0
             ? DEFAULT_MAIN_MENU
             : look.menus.main;
-        // The phone's Menu button belongs to the first main menu only (its ID is the page's one).
-        if (mainMenuDrawn) return [nav("Main", links)];
+        if (mainMenuDrawn || part === "footer") return [shownNav("Main", links)];
         mainMenuDrawn = true;
         return [
           html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
@@ -1321,7 +1402,7 @@ export function layout(
                   ${blocksHtml(look.headerFooter?.header)}
                 </header>`
               : html`<header class="site-header site-header-built" role="banner">
-                  ${builderLayoutHtml(built.header, drawBuilt)}
+                  ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
                 </header>`
           }
           <main id="main" tabindex="-1">${page.main}</main>
@@ -1330,7 +1411,7 @@ export function layout(
               built?.footer === undefined
                 ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
                 : html`<div class="site-footer-built">
-                    ${builderLayoutHtml(built.footer, drawBuilt)}
+                    ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                   </div>`
             }
             ${nav("Legal", look.legal)}
@@ -1345,8 +1426,12 @@ export function layout(
 /** A stored file's ID (as T-058a's download route checks it). */
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The most image blocks' records read for one page (T-084d4). */
-export const MAX_PAGE_IMAGES = 20;
+/**
+ * The most image blocks' records (and site images) read for one page
+ * (T-084d4): core's cap on a builder page's pictures (T-131t review), so a
+ * gallery and a banner on one page all show.
+ */
+export const MAX_PAGE_IMAGES = MAX_PAGE_PICTURES;
 
 /** An image block's picture: the record's file to show (T-084d4). */
 export interface PageImage {
@@ -1755,7 +1840,9 @@ export function builderBlockHtml(
         ${
           block.transcript === undefined
             ? ""
-            : html`<p>${link("Captions and transcript", block.transcript, "transcript")}</p>`
+            : html`<p>
+                ${link(pt(language, "public.builder.transcript"), block.transcript, "transcript")}
+              </p>`
         }
       </section>`;
     case "accordion":
@@ -2166,6 +2253,8 @@ export function sitePage(
     }),
     {
       editPageId: page.id,
+      // A builder page's Edit page opens the builder (T-131q).
+      ...(page.layout === undefined ? {} : { editInBuilder: true }),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
       ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
@@ -3287,9 +3376,17 @@ function pageTextsHtml(view: PublicItemView): SafeHtml | "" {
 
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
 export function contactOf(look: Look): string | undefined {
-  return [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].find(
+  // Drop-downs' links too (T-131v).
+  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].flatMap(
+    (item): readonly { label: string; href?: string }[] =>
+      "children" in item ? [item, ...item.children] : [item],
+  );
+  return links.find(
     (link) =>
-      /contact/i.test(link.label) && link.href.startsWith("/") && !link.href.startsWith("//"),
+      link.href !== undefined &&
+      /contact/i.test(link.label) &&
+      link.href.startsWith("/") &&
+      !link.href.startsWith("//"),
   )?.href;
 }
 
@@ -7662,6 +7759,7 @@ export function publicPages(options: PublicPageOptions): {
           adminOrigin: editor.adminOrigin,
           siteId: site.siteId,
           ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+          ...(page.editInBuilder === true ? { builder: true } : {}),
         }),
       );
     },

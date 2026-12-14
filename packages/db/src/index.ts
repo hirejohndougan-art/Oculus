@@ -1142,30 +1142,6 @@ export {
   type StoredFooterCredit,
 } from "./site-footer-credit.js";
 export {
-  SITE_ADVANCED_DESIGN_TABLE_PRIVILEGES,
-  readAdvancedDesign,
-  writeAdvancedDesign,
-  type StoredAdvancedDesign,
-} from "./site-advanced-design.js";
-export {
-  SITE_BUILDER_TEMPLATE_TABLE_PRIVILEGES,
-  countBuilderTemplates,
-  deleteBuilderTemplate,
-  insertBuilderTemplate,
-  listBuilderTemplates,
-  type BuilderTemplateKind,
-  type StoredBuilderTemplate,
-} from "./site-builder-templates.js";
-export {
-  SITE_PAGE_REVISION_TABLE_PRIVILEGES,
-  insertPageRevisionRestore,
-  insertPageRevisions,
-  listPageRevisions,
-  readPageRevision,
-  type PageRevisionEntry,
-  type StoredPageRevision,
-} from "./site-page-revisions.js";
-export {
   MAX_SHOWINGS_LIST,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
   SHOWING_HOME_SITE,

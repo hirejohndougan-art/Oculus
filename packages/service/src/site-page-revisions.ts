@@ -13,14 +13,11 @@
  * `unknown_revision`.
  */
 import {
-  compareLayouts,
   isSiteId,
   issue,
   permits,
   validateSitePages,
   validatePageLayout,
-  withRestoredLayout,
-  type LayoutChange,
   type OrganizationId,
   type PageLayout,
   type SiteId,
@@ -28,16 +25,24 @@ import {
   type UserId,
 } from "@oculus/core";
 import {
-  insertPageRevisionRestore,
-  listPageRevisions,
   readDesignDrafts,
-  readPageRevision,
   readSitePages,
   siteOfOrganization,
   writeDesignDraft,
-  type PageRevisionEntry,
   type Queryable,
 } from "@oculus/db";
+// Loaded on demand with this module (T-131t, S-188's budget).
+import {
+  insertPageRevisionRestore,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+} from "@oculus/db/on-demand";
+import {
+  compareLayouts,
+  withRestoredLayout,
+  type LayoutChange,
+} from "@oculus/core/builder-revisions";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import { own } from "./admin.js";

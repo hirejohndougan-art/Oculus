@@ -23,7 +23,8 @@
  * stored until Save draft. Every value is shown as text by React; the
  * server checks the whole pages document on every save.
  */
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import "./words";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -120,6 +121,11 @@ import type {
 } from "../sitedesign/types";
 import styles from "./Builder.module.css";
 import { Library } from "./Library";
+import { checkLayoutAccessibility } from "@oculus/core/builder-accessibility";
+import { useAdvancedDesign } from "../sitesettings/AdvancedDesignSection";
+
+/** One of the live accessibility check's findings. */
+type AccessibilityNote = ReturnType<typeof checkLayoutAccessibility>[number];
 import { OwnWidgetFields } from "./OwnWidgets";
 import { ArtifactIcon } from "../icons/ArtifactIcon";
 import { isArtifactIconId } from "../icons/artifact-icons";
@@ -127,6 +133,8 @@ import { richToText, textToRich, type RichBlock, type RichRun } from "./richtext
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  customKind,
+  readCustomValue,
   partLayoutFrom,
   OWN_WIDGETS,
   styleKeyName,
@@ -344,6 +352,24 @@ export function BuilderScreen(props: {
   const [library, setLibrary] = useState(false);
   /** The device the canvas shows and the element panel's values are for (T-131j). */
   const [device, setDevice] = useState<Device>("desktop");
+  /** Whether the site has Advanced design on (T-131f): custom values, as warnings (T-131r). */
+  const advanced = useAdvancedDesign(siteId).data?.enabled === true;
+  // The builder's accessibility check, live (T-131e, T-131r): the server runs it again at publish.
+  const findings = useMemo(
+    () =>
+      layout === undefined
+        ? []
+        : checkLayoutAccessibility({
+            layout,
+            colors: props.theme.colors,
+            baseSize: 16,
+            advancedDesign: advanced,
+            path: [],
+            key: "",
+            where: page.title,
+          }),
+    [layout, props.theme.colors, advanced, page.title],
+  );
   const [menuFor, setMenuFor] = useState<string>();
   const menuAnchor = useRef<HTMLElement | null>(null);
 
@@ -767,6 +793,8 @@ export function BuilderScreen(props: {
               key={`${chosen.id}-${String(revision)}`}
               onAction={act}
               device={device}
+              advanced={advanced}
+              findings={findings}
               siteId={siteId}
               layout={layout}
               node={chosen}
@@ -1755,6 +1783,8 @@ function ElementPanel(props: {
   readonly onRemoved: () => void;
   readonly onAction: (action: string) => void;
   readonly device: Device;
+  readonly advanced: boolean;
+  readonly findings: readonly AccessibilityNote[];
 }) {
   const { node, layout } = props;
   const change = (next: (node: LayoutNode) => LayoutNode, key?: string) => {
@@ -1827,7 +1857,15 @@ function ElementPanel(props: {
           <ContentTab {...props} onChange={change} />
         </TabPanel>
         <TabPanel id="style" className={styles.tabPanel}>
-          <StyleTab node={node} device={props.device} onChange={change} />
+          <StyleTab
+            node={node}
+            device={props.device}
+            advanced={props.advanced}
+            findings={props.findings.filter((f) =>
+              f.key.startsWith(`/${node.id}/${props.device}/`),
+            )}
+            onChange={change}
+          />
         </TabPanel>
         <TabPanel id="advanced" className={styles.tabPanel}>
           <HideFields node={node} onChange={change} />
@@ -2167,9 +2205,15 @@ function deviceName(device: Device): string {
   return t(`builder.device.${device}`);
 }
 
+const CUSTOM = "\u0000custom";
+
 function StyleTab(props: {
   readonly node: LayoutNode;
   readonly device: Device;
+  /** The site has Advanced design on (T-131f): custom values are offered, with their warnings. */
+  readonly advanced: boolean;
+  /** The live accessibility check's findings for this element on this device. */
+  readonly findings: readonly AccessibilityNote[];
   readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
 }) {
   const { device } = props;
@@ -2177,6 +2221,8 @@ function StyleTab(props: {
   const shown = resolvedStyle(props.node.style, device);
   const own = props.node.style?.[device] ?? {};
   const differs = new Set(deviceOverrides(props.node.style, device));
+  /** The keys whose Custom… field is open. */
+  const [customOpen, setCustomOpen] = useState<ReadonlySet<StyleKey>>(new Set());
   const setValue = (key: StyleKey, value: string | undefined) => {
     props.onChange((old) => {
       const style = withStyleValue(old.style, device, key, value);
@@ -2186,14 +2232,29 @@ function StyleTab(props: {
   };
   return (
     <div className={styles.fields}>
-      <p className={records.meta}>{t("builder.style.locked_help")}</p>
+      <p className={records.meta}>
+        {props.advanced ? t("builder.custom.help") : t("builder.style.locked_help")}
+      </p>
       <DeviceNote device={device} />
+      {props.findings.length === 0 ? null : (
+        <div role="status" className={styles.warningBox}>
+          <strong>{t("builder.custom.warnings")}</strong>
+          <ul>
+            {props.findings.map((f) => (
+              <li key={f.key}>{f.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {STYLE_GROUPS.map((group) => (
         <fieldset key={group.id} className={styles.styleGroup}>
           <legend>{t(`builder.style.group_${group.id}`)}</legend>
           {group.keys.map((key) => {
             const current = shown[key] ?? "";
             const tokens = tokenChoices(key);
+            const kind = props.advanced ? customKind(key) : undefined;
+            const isCustom = current !== "" && !tokens.includes(current);
+            const open = isCustom || customOpen.has(key);
             const options = [
               {
                 id: "",
@@ -2203,26 +2264,46 @@ function StyleTab(props: {
                     : t("builder.device.same_as", { wider: deviceName(wider) }),
               },
               ...tokens.map((v) => ({ id: v, label: tokenLabel(key, v) })),
-              // A custom value set with Advanced design on stays shown (T-131r edits it).
-              ...(current === "" || tokens.includes(current)
+              // A custom value stays shown even with Advanced design off (it must be replaced to publish).
+              ...(isCustom ? [{ id: current, label: tokenLabel(key, current) }] : []),
+              ...(kind === undefined || isCustom
                 ? []
-                : [{ id: current, label: tokenLabel(key, current) }]),
+                : [{ id: CUSTOM, label: t("builder.custom.choose") }]),
             ];
             const ownHere = own[key] !== undefined;
             return (
               <div key={key} className={styles.styleRow}>
                 <Choice
                   label={styleKeyName(key)}
-                  value={current}
+                  value={open && !isCustom ? CUSTOM : current}
                   options={options}
                   {...(differs.has(key)
                     ? { help: t("builder.device.differs", { device: deviceName(device) }) }
                     : {})}
                   onChange={(value) => {
+                    if (value === CUSTOM) {
+                      setCustomOpen((old) => new Set([...old, key]));
+                      return;
+                    }
+                    setCustomOpen((old) => new Set([...old].filter((k) => k !== key)));
                     // "" is the theme's value on the desktop, the wider device's on a smaller one.
                     setValue(key, value === "" ? undefined : value);
                   }}
                 />
+                {kind !== undefined && open ? (
+                  <CustomValueField
+                    key={key}
+                    kind={kind}
+                    label={t(`builder.custom.label_${kind}`, { key: styleKeyName(key) })}
+                    value={isCustom ? current : ""}
+                    onChange={(value) => {
+                      setValue(key, value);
+                    }}
+                  />
+                ) : null}
+                {isCustom && !props.advanced ? (
+                  <p className={styles.warningText}>{t("builder.custom.replace")}</p>
+                ) : null}
                 {ownHere && wider !== undefined ? (
                   <Button
                     variant="link"
@@ -2242,6 +2323,44 @@ function StyleTab(props: {
           })}
         </fieldset>
       ))}
+    </div>
+  );
+}
+
+/** A custom colour or length, typed; set once it reads as one core accepts. */
+function CustomValueField(props: {
+  readonly kind: "color" | "size" | "space" | "width";
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const [typed, setTyped] = useState(props.value);
+  const [problem, setProblem] = useState<string>();
+  const swatch =
+    props.kind === "color" && /^#[0-9a-f]{6}$/.test(props.value) ? props.value : undefined;
+  return (
+    <div className={styles.customRow}>
+      {swatch === undefined ? null : (
+        <span className={styles.swatch} style={{ backgroundColor: swatch }} aria-hidden="true" />
+      )}
+      <TextInput
+        label={props.label}
+        value={typed}
+        help={
+          props.kind === "color" ? t("builder.custom.colour_help") : t("builder.custom.length_help")
+        }
+        errors={problem === undefined ? undefined : [problem]}
+        onChange={(next) => {
+          setTyped(next);
+          const read = readCustomValue(props.kind, next);
+          if (read.ok) {
+            setProblem(undefined);
+            props.onChange(read.value);
+          } else {
+            setProblem(read.message);
+          }
+        }}
+      />
     </div>
   );
 }

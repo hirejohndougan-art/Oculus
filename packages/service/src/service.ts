@@ -254,12 +254,9 @@ import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
-import { advancedDesignOperations, type AdvancedDesignOperations } from "./site-advanced-design.js";
-import { pageRevisionOperations, type PageRevisionOperations } from "./site-page-revisions.js";
-import {
-  builderTemplateOperations,
-  type BuilderTemplateOperations,
-} from "./site-builder-templates.js";
+import type { AdvancedDesignOperations } from "./site-advanced-design.js";
+import type { PageRevisionOperations } from "./site-page-revisions.js";
+import type { BuilderTemplateOperations } from "./site-builder-templates.js";
 import { rightsChoicesOperations, type RightsChoicesOperations } from "./site-rights-choices.js";
 import { siteShowingOperations, type SiteShowingOperations } from "./site-showings.js";
 import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
@@ -6544,10 +6541,21 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...siteSearchOperations(run),
     // "Powered by Oculus" in a site's footer (T-108, D-218).
     ...footerCreditOperations(run),
-    ...advancedDesignOperations(run),
-    ...pageRevisionOperations(run),
-    // The page builder's library (T-131l, D-511).
-    ...builderTemplateOperations(run),
+    // A site's Advanced design setting (T-131f): its own screen only, loaded when used (T-131t).
+    ...onDemand<AdvancedDesignOperations>(
+      async () => (await import("./site-advanced-design.js")).advancedDesignOperations(run),
+      ["readAdvancedDesign", "saveAdvancedDesign"],
+    ),
+    // Builder pages' revisions (T-131c2) and the page builder's library
+    // (T-131l, D-511): staff screens only, loaded when used (T-131t).
+    ...onDemand<PageRevisionOperations>(
+      async () => (await import("./site-page-revisions.js")).pageRevisionOperations(run),
+      ["listPageRevisions", "readPageRevision", "restorePageRevision"],
+    ),
+    ...onDemand<BuilderTemplateOperations>(
+      async () => (await import("./site-builder-templates.js")).builderTemplateOperations(run),
+      ["listBuilderTemplates", "saveBuilderTemplate", "deleteBuilderTemplate"],
+    ),
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
     // A digital asset's files hidden from the public (T-132a, D-391).

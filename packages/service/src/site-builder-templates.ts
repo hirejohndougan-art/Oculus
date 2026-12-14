@@ -21,15 +21,15 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { siteOfOrganization, type Queryable } from "@oculus/db";
+// Loaded on demand with this module (T-131t, S-188's budget).
 import {
   countBuilderTemplates,
   deleteBuilderTemplate,
   insertBuilderTemplate,
   listBuilderTemplates,
-  siteOfOrganization,
   type BuilderTemplateKind,
-  type Queryable,
-} from "@oculus/db";
+} from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import { own } from "./admin.js";

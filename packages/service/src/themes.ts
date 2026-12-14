@@ -26,7 +26,6 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
-  changedBuilderPages,
   customValuePaths,
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
@@ -51,6 +50,7 @@ import {
   validateSiteFieldDisplay,
   validateSiteHeaderFooter,
   validateSiteMenus,
+  menuItemLinks,
   validateSitePages,
   formsInGlobals,
   grantPermissions,
@@ -93,8 +93,6 @@ import {
   writeSiteFieldDisplay,
   writeDesignDraft,
   readTheme,
-  readAdvancedDesign,
-  insertPageRevisions,
   siteOfOrganization,
   sitesUsingTheme,
   writeSiteTheme,
@@ -589,7 +587,9 @@ async function checkLiveAccessibility(
     // What builder pages draw with (T-131e): the live theme, as the public pages read it.
     theme: await liveDrawingTheme(tx, organizationId, siteId),
     // With Advanced design on, builder findings are warnings (T-131f, D-247).
-    advancedDesign: (await readAdvancedDesign(tx, organizationId, siteId))?.enabled === true,
+    advancedDesign:
+      (await (await import("@oculus/db/on-demand")).readAdvancedDesign(tx, organizationId, siteId))
+        ?.enabled === true,
   });
   const serious = findings.filter((f) => f.severity === "serious");
   if (serious.length > 0) {
@@ -750,17 +750,18 @@ export function themeOperations(run: Runner): ThemeOperations {
     if (missing.size > 0) {
       const issues: Issue[] = [];
       for (const name of ["main", "footer"] as const) {
-        result.value[name].forEach((item, index) => {
+        // Sub-items too (T-131v): each where it is.
+        for (const { path, item } of menuItemLinks(result.value[name])) {
           if (item.link.type === "record" && missing.has(item.link.recordId)) {
             issues.push(
               issue(
-                ["menus", name, index, "link", "recordId"],
+                ["menus", name, ...path, "link", "recordId"],
                 "unknown_record",
                 "There is no such record here.",
               ),
             );
           }
-        });
+        }
       }
       return { ok: false, issues };
     }
@@ -916,17 +917,17 @@ export function themeOperations(run: Runner): ThemeOperations {
   function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
     const issues: Issue[] = [];
     for (const name of ["main", "footer"] as const) {
-      menus[name].forEach((item, index) => {
+      for (const { path, item } of menuItemLinks(menus[name])) {
         if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
           issues.push(
             issue(
-              ["menus", name, index, "link", "pageId"],
+              ["menus", name, ...path, "link", "pageId"],
               "unknown_page",
               "This site has no such page (or it is being taken off in the draft).",
             ),
           );
         }
-      });
+      }
     }
     return issues;
   }
@@ -1393,6 +1394,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             const result = await checkPages(tx, who.organizationId, site.siteId, draft.document);
             if (!result.ok) return result;
             // A value outside the theme goes live only while Advanced design is on (T-131f, D-247).
+            const { readAdvancedDesign } = await import("@oculus/db/on-demand");
             const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
             if (advanced?.enabled !== true) {
               const outside = result.pages.pages.flatMap((page, p) =>
@@ -1434,6 +1436,9 @@ export function themeOperations(run: Runner): ThemeOperations {
             }
             // A revision of each builder page this publish changes (T-131c2, D-247).
             const before = live.version > 0 ? validateSitePages(live.pages) : undefined;
+            // Loaded on demand: only a publish needs it (T-131t, S-188's budget).
+            const { insertPageRevisions } = await import("@oculus/db/on-demand");
+            const { changedBuilderPages } = await import("@oculus/core/builder-revisions");
             await insertPageRevisions(
               tx,
               who.organizationId,
@@ -1453,6 +1458,24 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (draft.part === "header_footer") {
             const result = await checkHeaderFooter(tx, who.organizationId, draft.document);
             if (!result.ok) return result;
+            // A built header or footer is held to Advanced design as pages are (T-131t review).
+            const { readAdvancedDesign } = await import("@oculus/db/on-demand");
+            const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
+            if (advanced?.enabled !== true) {
+              const outside = (["header", "footer"] as const).flatMap((part) => {
+                const built = result.headerFooter[part].layout;
+                return built === undefined
+                  ? []
+                  : customValuePaths(built).map((path) =>
+                      issue(
+                        ["headerFooter", part, "layout", ...path],
+                        "advanced_design_off",
+                        `The site's ${part} uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
+                      ),
+                    );
+              });
+              if (outside.length > 0) return { ok: false, issues: outside };
+            }
             const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId, {
               lock: true,
             });

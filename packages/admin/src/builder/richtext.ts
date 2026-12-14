@@ -12,6 +12,7 @@
  *   site's pages), `https://…`, `record:<ID>` or `search:<words>`.
  * - A backslash keeps the next mark as it is: `\*`, `\[`, `\]`, `\\`.
  */
+import "./words";
 import { t } from "../i18n";
 import type { SitePage } from "../sitedesign/types";
 

@@ -1148,6 +1148,9 @@ export type {
 export {
   EMPTY_MENUS,
   MAX_MENU_ITEMS,
+  MAX_MENU_LINKS,
+  MAX_MENU_SUBITEMS,
+  menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
@@ -1157,7 +1160,7 @@ export {
   menuRecordIds,
   validateSiteMenus,
 } from "./site-menus.js";
-export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
+export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,
@@ -1166,6 +1169,7 @@ export {
   MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
+  MAX_PAGE_PICTURES,
   MAX_PAGE_TITLE,
   MAX_PAGES,
   COLLECTION_BLOCK_TYPES,
@@ -1190,6 +1194,7 @@ export {
   pageForm,
   pageLinkIds,
   pageBlocks,
+  switchedSitePages,
   pageMediaIds,
   pageRecordIds,
   placedGlobalIds,
@@ -1652,14 +1657,8 @@ export type {
   WidgetNode,
   WidgetType,
 } from "./builder-layout.js";
-export {
-  MAX_PAGE_REVISIONS,
-  changedBuilderPages,
-  compareLayouts,
-  stableJson,
-  withRestoredLayout,
-} from "./builder-revisions.js";
-export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
+// Builder pages' revisions (T-131c2) are `@oculus/core/builder-revisions`,
+// loaded only with publishing and the revisions screen (T-131t, S-188's budget).
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";

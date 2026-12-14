@@ -109,9 +109,13 @@ describe("a builder page on the public site", () => {
       address: "/about",
       blocks: [{ type: "heading", level: 2, text: "Our story" }],
     });
-    const body = sitePage(look, simple, { ...found, page: simple }).body;
+    const reply = sitePage(look, simple, { ...found, page: simple });
+    const body = reply.body;
     expect(body).toContain("<h2>Our story</h2>");
     expect(body).not.toContain(PAGE_STYLES_PATH);
     expect(body).not.toContain("builder-page");
+    // The edit bar's Edit page opens the simple editor for it, the builder for a builder page (T-131q).
+    expect(reply.editInBuilder).toBeUndefined();
+    expect(sitePage(look, built, found).editInBuilder).toBe(true);
   });
 });

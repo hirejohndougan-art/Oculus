@@ -604,6 +604,41 @@ describe("the page builder (T-131g)", () => {
     expect(widgets[3]?.settings).toEqual({ label: "Plan a visit", link: { type: "home" } });
   });
 
+  it("offers custom values with Advanced design on, each with its live warning (T-131r)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/advanced-design`]: [
+        200,
+        { enabled: true, version: 2, mayChange: false },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    expect(await screen.findByText(/This site has Advanced design on/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Background/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Custom…" }));
+    const colour = screen.getByRole("textbox", { name: /Background: your own colour/ });
+    await userEvent.type(colour, "red");
+    expect(screen.getByText(/A colour is # and six letters or digits/)).toBeTruthy();
+    await userEvent.clear(colour);
+    await userEvent.type(colour, "#2a2a2a");
+    // Dark words on a dark background: the warning says so at once.
+    expect(await screen.findByText("Accessibility warnings for this element here:")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    const widget = page?.layout.sections[0]?.children[0]?.children[0] as unknown as {
+      style: unknown;
+    };
+    expect(widget.style).toEqual({ desktop: { background: "#2a2a2a" } });
+  });
+
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
     const posts: Sent[] = [];
     server({
@@ -657,6 +692,13 @@ describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
     expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
       at(BUILT.id),
     );
+    // Every saved page opens in the builder from its row (T-131q); a builder page only there.
+    const about = screen.getByRole("group", { name: "Page: About <i>us</i>" });
+    expect(
+      within(about).getByRole("link", { name: "Open in the page builder" }).getAttribute("href"),
+    ).toBe(at(SIMPLE.id));
+    expect(within(about).getByRole("link", { name: "Edit as on the site" })).toBeTruthy();
+    expect(within(row).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await waitFor(() => {
       expect(put).toBeDefined();

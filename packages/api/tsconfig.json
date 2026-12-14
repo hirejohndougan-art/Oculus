@@ -21,6 +21,7 @@
       "@oculus/core/omeka": ["../core/src/omeka.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
+      "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],

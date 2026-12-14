@@ -13,11 +13,21 @@ export default defineConfig({
         new URL("./packages/core/src/researchers.ts", import.meta.url),
       ),
       // Deaccessions too (T-146a, D-339): loaded only with their screens.
+      // Builder pages' revisions (T-131t): loaded only with publishing and their screen.
+      "@oculus/core/builder-revisions": fileURLToPath(
+        new URL("./packages/core/src/builder-revisions.ts", import.meta.url),
+      ),
       "@oculus/core/intakes": fileURLToPath(
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
       // The page builder's layout document (T-131g): loaded only with the builder.
+      "@oculus/core/builder-words": fileURLToPath(
+        new URL("./packages/core/src/catalogs/en-builder.ts", import.meta.url),
+      ),
+      "@oculus/core/builder-accessibility": fileURLToPath(
+        new URL("./packages/core/src/builder-accessibility.ts", import.meta.url),
+      ),
       "@oculus/core/builder": fileURLToPath(
         new URL("./packages/core/src/builder-layout.ts", import.meta.url),
       ),

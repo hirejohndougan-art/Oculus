@@ -7,6 +7,7 @@
  * server checks the widgets' settings when the page is saved). Inserted
  * sections get new IDs and go after the chosen element's section.
  */
+import "./words";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, FileTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";
@@ -23,6 +24,7 @@ import {
   exportText,
   insertSections,
   readExport,
+  MAX_IMPORT_BYTES,
   sectionOf,
   sectionSummary,
   starterSection,
@@ -300,6 +302,11 @@ export function Library(props: {
                 const file = files?.[0];
                 if (file === undefined) return;
                 setNotice(undefined);
+                // Too big is said before the file is read at all (T-131t review).
+                if (file.size > MAX_IMPORT_BYTES) {
+                  setProblem(t("builder.library.import_too_big"));
+                  return;
+                }
                 void file.text().then((text) => {
                   const read = readExport(text);
                   if (!read.ok) {

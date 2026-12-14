@@ -7,7 +7,6 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  MAX_PAGE_REVISIONS,
   isOrganizationId,
   isRecordId,
   isSiteId,
@@ -16,17 +15,9 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { MAX_PAGE_REVISIONS } from "@oculus/core/builder-revisions";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
-
-/** The writer's grants on 0512's tables (D-067 allow-list, roles.ts). */
-export const SITE_PAGE_REVISION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    // Written at publish; the oldest deleted past the limit.
-    site_page_revisions: Object.freeze(["INSERT", "DELETE"]),
-    // The change log: insert only.
-    site_page_revision_events: Object.freeze(["INSERT"]),
-  });
 
 /** One revision as listed (without its layout). */
 export interface PageRevisionEntry {

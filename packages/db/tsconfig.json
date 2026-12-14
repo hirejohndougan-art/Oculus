@@ -11,7 +11,8 @@
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/core/packs": ["../core/src/packs.ts"],
-      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"]
+      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"]
     }
   },
   "include": ["src"]

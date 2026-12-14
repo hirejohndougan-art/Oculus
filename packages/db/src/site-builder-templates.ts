@@ -17,13 +17,6 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0513's table (D-067 allow-list, roles.ts). */
-export const SITE_BUILDER_TEMPLATE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    // Saved and deleted, never changed.
-    site_builder_templates: Object.freeze(["INSERT", "DELETE"]),
-  });
-
 export type BuilderTemplateKind = "section" | "page";
 
 /** One saved template with its stored layout (unchecked). */

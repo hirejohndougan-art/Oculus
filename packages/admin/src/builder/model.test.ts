@@ -17,7 +17,8 @@ import {
   type PageLayout,
   type SectionNode,
 } from "@oculus/core/builder";
-import { EN } from "@oculus/core/i18n";
+import { EN_BUILDER } from "@oculus/core/builder-words";
+import { EN as CORE_EN } from "@oculus/core/i18n";
 import { describe, expect, it } from "vitest";
 import { COLOR_ROLES } from "../sitedesign/types";
 import {
@@ -32,7 +33,9 @@ import {
   ownWidgetSettings,
   videoOf,
   buildShorthand,
+  customKind,
   duplicateNode,
+  readCustomValue,
   exportText,
   insertSections,
   readExport,
@@ -105,6 +108,9 @@ const LAYOUT: PageLayout = {
     },
   ],
 };
+
+/** Every English word the builder can show: the shared catalog and its own (D-515). */
+const EN = { ...CORE_EN, ...EN_BUILDER };
 
 describe("new elements", () => {
   it("makes IDs core accepts, never one already on the page", () => {
@@ -184,6 +190,45 @@ describe("columns", () => {
     expect(four.sections[0]?.children.map((c) => c.span.desktop)).toEqual([3, 3, 3, 3]);
     expect(layoutIds(four).size).toBe(6);
     expect(withColumnCount(LAYOUT, "nosuchsect", 2).ok).toBe(false);
+  });
+
+  it("refuses a merge past a column's limit, and keeps the tablet's and phone's widths", () => {
+    const filled = (prefix: string) =>
+      Array.from({ length: 30 }, (_, i) => ({
+        id: `${prefix}${String(i).padStart(4, "0")}`,
+        kind: "widget" as const,
+        widget: "text" as const,
+        settings: { text: "x" },
+      }));
+    const two: PageLayout = {
+      sections: [
+        {
+          id: "sectionz01",
+          kind: "section",
+          children: [
+            {
+              id: "columnz001",
+              kind: "column",
+              span: { desktop: 6, tablet: 12 },
+              children: filled("wa"),
+            },
+            {
+              id: "columnz002",
+              kind: "column",
+              span: { desktop: 6, phone: 12 },
+              children: filled("wb"),
+            },
+          ],
+        },
+      ],
+    };
+    expect(withColumnCount(two, "sectionz01", 1).ok).toBe(false);
+    const three = ok(withColumnCount(two, "sectionz01", 3));
+    expect(three.sections[0]?.children.map((c) => c.span)).toEqual([
+      { desktop: 4, tablet: 12 },
+      { desktop: 4, phone: 12 },
+      { desktop: 4 },
+    ]);
   });
 });
 
@@ -720,5 +765,27 @@ describe("the builder's own widgets (T-131n)", () => {
     }
     expect(ownWidgetSettings("tabs").items).toHaveLength(2);
     expect(newWidget("spacer", new Set()).settings).toEqual({ size: "4" });
+  });
+});
+
+describe("Advanced design values (T-131r)", () => {
+  it("knows which keys take a custom value", () => {
+    expect(customKind("background")).toBe("color");
+    expect(customKind("size")).toBe("size");
+    expect(customKind("marginTop")).toBe("space");
+    expect(customKind("width")).toBe("width");
+    expect(customKind("align")).toBeUndefined();
+  });
+
+  it("reads typed colours and lengths as core accepts them, or says why not", () => {
+    expect(readCustomValue("color", " #1D4F73 ")).toEqual({ ok: true, value: "#1d4f73" });
+    expect(readCustomValue("color", "#abc")).toEqual({ ok: true, value: "#aabbcc" });
+    expect(readCustomValue("color", "red").ok).toBe(false);
+    expect(readCustomValue("color", "url(x)").ok).toBe(false);
+    expect(readCustomValue("size", "18")).toEqual({ ok: true, value: "18px" });
+    expect(readCustomValue("space", "12.5px")).toEqual({ ok: true, value: "12.5px" });
+    expect(readCustomValue("size", "9").ok).toBe(false);
+    expect(readCustomValue("width", "3000").ok).toBe(false);
+    expect(readCustomValue("size", "1e3").ok).toBe(false);
   });
 });

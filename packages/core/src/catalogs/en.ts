@@ -881,13 +881,7 @@ export const EN: MessageCatalog = Object.freeze({
     "Pages keep their custom values, but a page holding one can't be published until each is replaced with one of the theme's values. The builder lists them.",
   "advanced_design.saved": "Saved.",
   "advanced_design.save": "Save Advanced design",
-  // The page builder screen (T-131g, D-247, D-510).
-  "builder.title": "Page builder",
-  "builder.title_page": "Page builder: {title}",
-  "builder.untitled": "A page with no title",
-  "builder.back_to_pages": "Back to Pages",
-  "builder.not_allowed": "Only this site's managers and system managers can build its pages.",
-  "builder.page_gone": "This page isn't there any more: it may have been removed.",
+  // The page builder's words used outside it (T-131g, T-131p, T-131q); the rest are en-builder.ts.
   "builder.pages.builder_page": "This page is built in the page builder.",
   "builder.pages.open": "Open it in the builder",
   "builder.switch.title": "This page uses the simple editor",
@@ -1294,6 +1288,13 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.hf.title_footer": "The site's footer",
   "builder.hf.where": "On every page",
   "builder.hf.back": "Back to Headers and Footers",
+  "builder.pages.open_in_builder": "Open in the page builder",
+  // The switch-over (T-131u, D-247).
+  "builder.pages.switch_all_lead":
+    "{count, plural, one {# page still uses the simple editor.} other {# pages still use the simple editor.}} Switching moves each into the page builder, drawn the same; save, then publish, to keep it.",
+  "builder.pages.switch_all": "Switch every page to the page builder",
+  "builder.pages.switched_all":
+    "Every page is now in the page builder. Save pages, then publish, to keep the switch.",
   "builder.hf.built": "This is built in the page builder.",
   "builder.hf.open_header": "Build the header in the page builder",
   "builder.hf.open_footer": "Build the footer in the page builder",
@@ -1380,4 +1381,23 @@ export const EN: MessageCatalog = Object.freeze({
   "portal.settings.confirm.yes": "Put it in",
   "portal.settings.joined": "{site} is in the portal.",
   "portal.settings.left": "{site} is no longer in the portal.",
+  // The main menu's drop-downs (T-131v, D-516).
+  "menus.heading_only": "Only a heading for its drop-down (no link of its own)",
+  "menus.heading_label": "Heading",
+  "menus.indent": "Into the drop-down above",
+  "menus.indent_label": "Put {name} into the drop-down of the item above",
+  "menus.outdent": "Out of the drop-down",
+  "menus.outdent_label": "Take {name} out of the drop-down",
+  "menus.remove": "Remove",
+  "menus.remove_label": "Remove {name}",
+  "menus.move_up": "Move up",
+  "menus.move_down": "Move down",
+  "menus.item_n": "Link {n}",
+  "menus.drop_down_of": "The drop-down of {name}",
+  "menus.sub_item": "{name} › {child}",
+  "menus.add_sub": "Add a link to the drop-down of {name}",
+  "menus.order": "The main menu's order",
+  "menus.order_help":
+    "Drag an item by its handle before, after or onto another (into its drop-down), or press Enter on the handle and use the arrow keys. A drop-down holds links only, one level deep.",
+  "menus.drag": "Move {name}",
 });
