@@ -248,6 +248,57 @@ export const EN: MessageCatalog = Object.freeze({
   "sign_in_pictures.problem.not_an_asset":
     "Only a digital asset's picture is shown when signing in.",
   // The audit trail's lines for it (T-132b).
+  // A file's page text in the admin (T-117d).
+  "text_panel.open": "Text of {name}",
+  "text_panel.title": "Text of {name}",
+  "text_panel.lead":
+    "The words on each page, read by machine or typed by a person. Correct a page and save it as checked; only text someone chose to publish goes on the public site.",
+  "text_panel.close": "Close the text",
+  "text_panel.loading": "Loading the text…",
+  "text_panel.load_failed": "The text couldn't be loaded.",
+  "text_panel.page": "Page",
+  "text_panel.page_of": "Page {page}",
+  "text_panel.add_page": "Type a page's text",
+  "text_panel.none": "This file has no text yet.",
+  "text_panel.image_alt": "The page image of {name}",
+  "text_panel.image_note": "The picture shows the file's first page.",
+  "text_panel.machine": "Read by machine",
+  "text_panel.machine_help": "Read by machine; may contain mistakes until someone checks it.",
+  "text_panel.confidence": "The machine was {confidence}% sure of its words.",
+  "text_panel.person": "Checked by a person",
+  "text_panel.public": "On the public site",
+  "text_panel.staff_only": "Staff only",
+  "text_panel.field": "Text of page {page}",
+  "text_panel.save": "Save as checked",
+  "text_panel.saving": "Saving…",
+  "text_panel.saved": "Saved as checked.",
+  "text_panel.publish": "Publish this text",
+  "text_panel.unpublish": "Take this text off the public site",
+  "text_panel.published": "This page's text is on the public site where the file is.",
+  "text_panel.unpublished": "This page's text is staff only again.",
+  "text_panel.conflict":
+    "Someone else saved this page while you were working. Load it again to see their text.",
+  "text_panel.reload": "Load it again",
+  "text_panel.read": "Read the text",
+  "text_panel.read_help":
+    "Oculus reads the file's pages by machine in the background, in the site's languages. A page a person checked is never replaced.",
+  "text_panel.read_asked":
+    "Asked. The text appears here once the background job has read the file.",
+  "text_panel.waiting": "Waiting to be read by machine.",
+  "text_panel.problem.too_large": "Too large to read by machine.",
+  "text_panel.problem.unreadable": "The machine couldn't read this file.",
+  "text_panel.problem.no_language": "None of the languages asked for can be read on this server.",
+  "text_panel.problem.failed": "Reading it failed; it will be tried again later.",
+  "text_panel.problem.timeout": "Reading it took too long; it will be tried again later.",
+  "audit.page_text.read": "Read the text of page {page} of a file on {record} by machine",
+  "audit.page_text.added": "Added the text of page {page} of a file on {record}",
+  "audit.page_text.replaced": "Changed the text of page {page} of a file on {record}",
+  "audit.page_text.published": "Published the text of page {page} of a file on {record}",
+  "audit.page_text.unpublished":
+    "Took the text of page {page} of a file on {record} off the public site",
+  "audit.page_text.removed": "Removed the text of page {page} of a file on {record}",
+  "audit.page_text.removed_with_file":
+    "Removed the text of page {page}, with its file, of {record}",
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
   // Setting up two-step sign-in from the account after a reset (S-390).
