@@ -101,3 +101,14 @@ describe("categoryIcons (T-124i)", () => {
     expect(codes({ ...base, categoryIcons: many })).toEqual(["invalid_category_icons"]);
   });
 });
+
+describe("showing exhibition history (S-274)", () => {
+  it("keeps true, leaves false out, and refuses anything else", () => {
+    const base = { indexing: "allow", description: "" };
+    const on = validateSiteSearchSettings({ ...base, exhibitionHistory: true });
+    expect(on.ok ? on.value : on.issues).toEqual({ ...base, exhibitionHistory: true });
+    const off = validateSiteSearchSettings({ ...base, exhibitionHistory: false });
+    expect(off.ok ? off.value : off.issues).toEqual(base);
+    expect(validateSiteSearchSettings({ ...base, exhibitionHistory: "yes" }).ok).toBe(false);
+  });
+});

@@ -37,6 +37,11 @@ export interface SiteSearchSettings {
    * name-based guess stays the icon.
    */
   readonly categoryIcons?: Readonly<Record<string, string>>;
+  /**
+   * Whether a published object's public page lists the exhibitions it was
+   * in (S-274): their titles and dates only. Left out, it doesn't.
+   */
+  readonly exhibitionHistory?: true;
 }
 
 /** The most categories a site may give an icon. */
@@ -81,7 +86,12 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
   }
   const issues: Issue[] = [];
   for (const key of Object.keys(input)) {
-    if (key !== "indexing" && key !== "description" && key !== "categoryIcons") {
+    if (
+      key !== "indexing" &&
+      key !== "description" &&
+      key !== "categoryIcons" &&
+      key !== "exhibitionHistory"
+    ) {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
   }
@@ -146,6 +156,12 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       }
     }
   }
+  const history = input.exhibitionHistory;
+  if (history !== undefined && typeof history !== "boolean") {
+    issues.push(
+      issue(["exhibitionHistory"], "not_a_choice", "Showing exhibition history is true or false."),
+    );
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -153,6 +169,7 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       indexing: indexing as SiteIndexing,
       description,
       ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
+      ...(history === true ? { exhibitionHistory: true as const } : {}),
     }),
   };
 }

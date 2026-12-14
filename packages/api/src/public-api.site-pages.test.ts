@@ -31,6 +31,7 @@ import { buildAdminServer } from "./admin-server.js";
 import { makeJpeg, pngOf } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
+import { PUBLIC_LOOK_CACHE_MS } from "./public-pages.js";
 import {
   INC,
   actorOf,
@@ -975,6 +976,84 @@ describe("a Random items block on the public host (S-189b)", () => {
     expect(page.body).not.toContain("unpublished compass");
     // No public place: that block draws nothing, not even its heading.
     expect(page.body).not.toContain("Places at random");
+  });
+});
+
+describe("exhibition history on a public item page (S-274)", () => {
+  it("lists installed and closed exhibitions' titles and dates only, when the site chooses", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    // Its rights mapped, so an object's public page shows (as the asset's above).
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-object",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0, confirmPublished: true },
+      ),
+    );
+    const object = (await makeObject(w, w.a, w.a1, "An invented exhibited teapot")).id;
+    await publishAs(w, w.a, object);
+    const exhibit = (extra: Record<string, unknown>) =>
+      w.service.saveExhibition(
+        as,
+        null,
+        {
+          type: "temporary",
+          curatorIds: [],
+          objects: [{ recordId: object, section: "SECRET SECTION", case: "SECRET CASE" }],
+          notes: "STAFF NOTE",
+          ...extra,
+        },
+        { expectedVersion: 0 },
+      );
+    ok(
+      await exhibit({
+        number: "S274-1",
+        title: "Invented <tea> and talk",
+        status: "closed",
+        opensOn: "2025-03-01",
+        closesOn: "2025-06-30",
+      }),
+    );
+    ok(
+      await exhibit({ number: "S274-2", title: "Invented plans not yet open", status: "planned" }),
+    );
+    ok(
+      await exhibit({
+        number: "S274-3",
+        title: "Invented harbour lights",
+        status: "installed",
+        opensOn: "2026-11-01",
+      }),
+    );
+    const before = await get(`/records/${object}`, BROWSER);
+    expect(before.statusCode).toBe(200);
+    expect(before.body).not.toContain("Exhibition history");
+    const current = ok(await w.service.readSiteSearch(as, w.a1));
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { ...current.settings, exhibitionHistory: true },
+        { expectedVersion: current.version },
+      ),
+    );
+    // The site's look is kept for PUBLIC_LOOK_CACHE_MS (S-113): read it again after.
+    await new Promise((done) => setTimeout(done, PUBLIC_LOOK_CACHE_MS + 100));
+    const page = await get(`/records/${object}`, BROWSER);
+    expect(page.statusCode).toBe(200);
+    const history = page.body.slice(page.body.indexOf("Exhibition history"));
+    expect(history).toContain("<li>Invented &lt;tea&gt; and talk, 2025-03-01 to 2025-06-30</li>");
+    expect(history).toContain("<li>Invented harbour lights, from 2026-11-01</li>");
+    expect(page.body).not.toContain("not yet open");
+    for (const secret of ["STAFF NOTE", "SECRET SECTION", "SECRET CASE", "S274-1"]) {
+      expect(page.body).not.toContain(secret);
+    }
+    ok(
+      await w.service.saveSiteSearch(as, w.a1, current.settings, {
+        expectedVersion: current.version + 1,
+      }),
+    );
   });
 });
 

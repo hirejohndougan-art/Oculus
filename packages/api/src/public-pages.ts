@@ -3064,6 +3064,39 @@ function shownValues(term: string, values: unknown, address: string): unknown {
   return (values as unknown[]).filter((v) => v !== address);
 }
 
+/** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
+export interface ExhibitionShown {
+  readonly title: string;
+  readonly opensOn?: string;
+  readonly closesOn?: string;
+}
+
+/** The most exhibitions an item page lists (S-274). */
+export const MAX_ITEM_EXHIBITIONS = 20;
+
+/** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
+export function exhibitionHistoryHtml(
+  look: Look,
+  exhibitions: readonly ExhibitionShown[],
+): SafeHtml | "" {
+  if (exhibitions.length === 0) return "";
+  const when = (e: ExhibitionShown): string =>
+    e.opensOn === undefined
+      ? ""
+      : e.closesOn === undefined
+        ? pt(look.language, "public.item.exhibition_from", { from: e.opensOn })
+        : pt(look.language, "public.item.exhibition_dates", { from: e.opensOn, to: e.closesOn });
+  return html`<section class="item-exhibitions" aria-labelledby="item-exhibitions">
+    <h3 id="item-exhibitions">${pt(look.language, "public.item.exhibitions")}</h3>
+    <ul>
+      ${exhibitions.map((e) => {
+        const dates = when(e);
+        return html`<li>${e.title}${dates === "" ? "" : html`, ${dates}`}</li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 export function itemPage(
   look: Look,
   view: PublicItemView,
@@ -3075,6 +3108,8 @@ export function itemPage(
    * no `og:image`.
    */
   origin?: string,
+  /** The exhibitions it was in (S-274): titles and dates only, oldest first. */
+  exhibitions: readonly ExhibitionShown[] = [],
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3131,7 +3166,7 @@ export function itemPage(
     // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
     printLabel: pt(look.language, "public.item.print_finding_aid"),
   });
-  const about = aboutPanel(dc, noun, contact);
+  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -4945,6 +4980,59 @@ export function publicPages(options: PublicPageOptions): {
       collections: (siteFacets?.collections ?? []).slice(0, 8),
       ...(contact === undefined ? {} : { contact }),
     };
+  };
+
+  /**
+   * The exhibitions a published object was in (S-274), for a site that
+   * chose to show them: read with the staff connection (the public reader
+   * has no privilege on exhibitions) for this record only, after the public
+   * reader showed the record; only installed and closed ones, and only
+   * their titles and opening and closing days. A failure shows none.
+   */
+  const exhibitionHistory = async (
+    site: PublicSite,
+    recordId: string,
+  ): Promise<readonly ExhibitionShown[]> => {
+    const listDb = options.listDb;
+    if (listDb === undefined || !isRecordId(recordId)) return [];
+    try {
+      const { exhibitionsOfRecord } = await import("@oculus/db/on-demand");
+      const stored = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return exhibitionsOfRecord(tx, site.organizationId, recordId);
+      });
+      const day = (v: unknown): string | undefined =>
+        typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+      const out: ExhibitionShown[] = [];
+      for (const row of stored) {
+        const d = row.definition as Readonly<Record<string, unknown>> | null;
+        if (d === null || typeof d !== "object") continue;
+        if (d.status !== "installed" && d.status !== "closed") continue;
+        if (typeof d.title !== "string" || d.title.trim() === "") continue;
+        const opensOn = day(d.opensOn);
+        const closesOn = day(d.closesOn);
+        out.push({
+          title: d.title,
+          ...(opensOn === undefined ? {} : { opensOn }),
+          ...(closesOn === undefined || d.status !== "closed" ? {} : { closesOn }),
+        });
+        if (out.length >= MAX_ITEM_EXHIBITIONS) break;
+      }
+      return out.sort((a, b) => (a.opensOn ?? "").localeCompare(b.opensOn ?? ""));
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemExhibitions",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return [];
+    }
   };
 
   const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
@@ -7443,7 +7531,12 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
-        return itemPage(look, view, contents, naming, site.origin);
+        // The exhibitions a published object was in (S-274), when the site chose to show them.
+        const exhibitions =
+          view.sharedFrom === undefined && look.search?.exhibitionHistory === true
+            ? await exhibitionHistory(site, view.recordId)
+            : [];
+        return itemPage(look, view, contents, naming, site.origin, exhibitions);
       },
       async notFound(site) {
         const stored = await read(site);

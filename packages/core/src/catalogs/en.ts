@@ -554,6 +554,10 @@ export const EN: MessageCatalog = Object.freeze({
   "public.home.random": "From the collection",
   // The collection's MARC record beside its EAD finding aid (S-237).
   "public.item.marc": "MARC record (MARCXML)",
+  // The exhibitions a published object was in (S-274).
+  "public.item.exhibitions": "Exhibition history",
+  "public.item.exhibition_dates": "{from} to {to}",
+  "public.item.exhibition_from": "from {from}",
   // A unit's finding aid as a PDF (T-152d).
   "public.item.print_finding_aid": "Print this finding aid (PDF)",
   "public.password.throttled":
@@ -651,6 +655,10 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // Exhibition history on public item pages (S-274).
+  "search.exhibition_history": "Show the exhibitions an object was in on its public page",
+  "search.exhibition_history_help":
+    "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
   // A "Random items" block (S-189b).
   "pages.block.random": "Random items",
   "pages.random.heading": 'Heading (optional; "From the collection" when empty)',

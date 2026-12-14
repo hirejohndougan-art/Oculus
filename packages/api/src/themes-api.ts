@@ -639,7 +639,11 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["indexing", "description", "categoryIcons"], reply);
+        const extra = onlyKeys(
+          body,
+          ["indexing", "description", "categoryIcons", "exhibitionHistory"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.saveSiteSearch(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
