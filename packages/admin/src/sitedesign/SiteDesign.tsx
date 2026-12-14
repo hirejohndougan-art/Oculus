@@ -47,7 +47,15 @@
  * value must be `#rrggbb` (checked here again, D-132).
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
-import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+} from "react";
 import { NavLink, Navigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
@@ -62,7 +70,9 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
-import { Packs } from "./Packs";
+
+// Packs and the directory (T-123b, T-123c): system managers only, loaded when shown.
+const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
@@ -762,7 +772,11 @@ function ThemesTab(props: {
         {save.data === undefined ? null : <Warnings view={save.data.settings} />}
       </section>
       {props.systemManager ? <StarterThemes /> : null}
-      {props.systemManager ? <Packs /> : null}
+      {props.systemManager ? (
+        <Suspense fallback={null}>
+          <Packs />
+        </Suspense>
+      ) : null}
     </>
   );
 }

@@ -1663,20 +1663,7 @@ export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
-// Data-only widget and section packs (T-123b, D-283, D-518).
-export {
-  LAYOUT_FORMAT_VERSION,
-  MAX_PACK_FILE_LENGTH,
-  MAX_PACK_PRESETS,
-  PACK_ADDRESS_SLOTS,
-  PACK_FORMAT,
-  PACK_FORMAT_VERSION,
-  PLACEHOLDER_LINK,
-  PRESET_KINDS,
-  parsePack,
-  validatePack,
-} from "./packs.js";
-export type { CheckedPack, Pack, PackPreset, PresetKind } from "./packs.js";
+// Data-only packs (T-123b, D-283) are `@oculus/core/packs`: loaded only when a pack is installed (S-188).
 export {
   BUILDER_BLOCK_TYPES,
   BUTTON_LOOKS,

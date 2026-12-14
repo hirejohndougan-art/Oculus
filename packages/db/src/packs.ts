@@ -6,7 +6,8 @@
  * Nothing here decides who may install or checks a pack: the service does
  * both before it writes.
  */
-import { issue, type Pack, type UserId, type Validated } from "@oculus/core";
+import { issue, type UserId, type Validated } from "@oculus/core";
+import type { Pack } from "@oculus/core/packs";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 

@@ -167,6 +167,17 @@ export function checkSignedIndex(
   return Object.freeze({ entries: Object.freeze(entries), keyId });
 }
 
+/** What the routes use: the directory itself, or a stand-in that loads it when first asked. */
+export interface DirectoryReader {
+  /** Where it is read from, for the screen. */
+  readonly name: string;
+  list(): Promise<DirectoryIndex>;
+  fetch(
+    kind: DirectoryKind,
+    key: string,
+  ): Promise<{ readonly entry: DirectoryEntry; readonly text: string }>;
+}
+
 export interface AddOnDirectoryOptions {
   readonly source: Pick<GitHubReleases, "directoryFile" | "name">;
   /** The update keys (`updateKeysFromEnv`). */
@@ -177,7 +188,7 @@ export interface AddOnDirectoryOptions {
 }
 
 /** The directory a system manager opens and installs from. */
-export class AddOnDirectory {
+export class AddOnDirectory implements DirectoryReader {
   private readonly source: AddOnDirectoryOptions["source"];
   private readonly keys: readonly TrustedKey[];
   private readonly ref: string;

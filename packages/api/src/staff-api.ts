@@ -259,9 +259,8 @@ import {
   storageApiRoutes,
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
-import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
-import { directoryApiRoutes } from "./directory-api.js";
-import type { AddOnDirectory } from "./directory.js";
+import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import type { DirectoryReader } from "./directory.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
@@ -538,7 +537,7 @@ export interface StaffApiOptions {
    * The add-on directory of themes and packs (T-123c, D-283); left out, its
    * routes answer `503 directory_unavailable`.
    */
-  readonly directory?: AddOnDirectory;
+  readonly directory?: DirectoryReader;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */

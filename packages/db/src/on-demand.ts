@@ -264,3 +264,6 @@ export {
   readTreatmentHistory,
 } from "./treatments.js";
 export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// Installed widget and section packs (T-123b, D-283, D-518).
+export { listPacks, readPack, writePack } from "./packs.js";
+export type { StoredPack } from "./packs.js";

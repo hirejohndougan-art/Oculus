@@ -8,7 +8,8 @@
 import { createHash, createPrivateKey } from "node:crypto";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, PACK_FORMAT, type OrganizationId, type UserId } from "@oculus/core";
+import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { PACK_FORMAT } from "@oculus/core/packs";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";

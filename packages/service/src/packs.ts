@@ -10,15 +10,9 @@
  * with S-520.
  */
 import { createHash } from "node:crypto";
-import {
-  issue,
-  parsePack,
-  permits,
-  validatePack,
-  type AccessibilityFinding,
-  type Pack,
-} from "@oculus/core";
-import { listPacks, readPack, writePack } from "@oculus/db";
+import { issue, permits, type AccessibilityFinding } from "@oculus/core";
+import { parsePack, validatePack, type Pack } from "@oculus/core/packs";
+import { listPacks, readPack, writePack } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";

@@ -9,7 +9,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parsePack, parseTheme } from "@oculus/core";
+import { parseTheme } from "@oculus/core";
+import { parsePack } from "@oculus/core/packs";
 import { DIRECTORY_FORMAT, DIRECTORY_FORMAT_VERSION } from "./directory.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "directory");
