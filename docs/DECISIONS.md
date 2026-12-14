@@ -4780,3 +4780,12 @@ The live sitemaps listed only the site pages: D-169's sitemap took its records f
 - **The API key** is passed to the read job and nowhere else: not the folder, the status, the report or a log.
 - **The mapping an import used is saved** when none was, so a re-run maps the same way after the first import added its new fields to the template; a saved mapping's new fields that the template already holds with the same definition are accepted.
 - **System managers only**, checked on every step; the import's writes go through the service as the person (D-527).
+
+## D-529: Files only from Omeka S: copied as scans of the item being edited, through the normal upload, rights kept as a note unless asked (T-121a; 2026-12-14, N15)
+
+- **Status:** accepted (N15, round 3, unattended run). T-121 was put on hold on 2026-12-04 and scheduled again with the rest of the Omeka work on 2026-12-14 03:54 CT.
+- **What comes over:** only the originals of the media chosen, each as a new `digital_asset` record representing the item being edited, titled by the media's title or its uploaded name. No item, collection, link or redirect (that is the Phase 6 import, D-526).
+- **Every write is an ordinary service call as the person** (`createRecord`, `mayAttachFile`, `attachFile`), so their permissions, the quota, size limits, checksums and the scan queue apply. The SHA-256 Omeka recorded must match (`checksum_mismatch` otherwise); a media without an original (YouTube, oEmbed, HTML) is reported `no_file`.
+- **Rights are a setting (Q-29 stays John's):** the default keeps Omeka's rights words as a note (the template's `omeka_rights` field, else a line in its staff-only `staff_notes`), never a statement, so the scan can't be published until someone chooses one. `{ mode: "statement" }` takes an accepted rights address Omeka holds, or a text the request maps (`statements`), as the statement with the words as its note; anything else stays a note. Not CC0 by default.
+- **The key** is read from the body only and sent only in the Omeka API's query: never with a file download, across a redirect to another origin (refused), in an answer, a record or a log. Addresses are checked as any outside address; a private or local one only for a system manager who says so.
+- **Pacing and caps:** up to 20 media a copy, one after another with 500 ms between downloads, one copy a session and two in the process; API answers up to 8 MiB.
