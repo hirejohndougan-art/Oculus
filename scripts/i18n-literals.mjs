@@ -33,6 +33,15 @@ const READ_ATTRIBUTES = new Set([
   "heading",
 ]);
 const LETTER = /\p{L}/u;
+/** The api modules that make pages visitors read (S-397). */
+const PUBLIC_MODULE = /^public-.*\.ts$/;
+const OTHER_PUBLIC_MODULES = new Set([
+  "deed-form-page.ts",
+  "site-form-page.ts",
+  "editor-bar.ts",
+  "path-sites.ts",
+  "pages.ts",
+]);
 
 function files(dir, test) {
   const out = [];
@@ -99,7 +108,33 @@ export function adminLiterals(source, fileName = "x.tsx") {
   return n;
 }
 
-/** Literal words in the `html` templates of one public-page module. */
+const PROPERTY_WORDS = new Set([
+  "label",
+  "title",
+  "heading",
+  "lead",
+  "summary",
+  "placeholder",
+  "alt",
+  "text",
+  "description",
+  "message",
+  "ariaLabel",
+]);
+const TAG_WORDS = /(?:^|\s)(?:alt|title|aria-label|placeholder)="([^"]*)"/g;
+
+/**
+ * Literal words in one visitor-facing module (S-397):
+ * - the text between tags in `html` templates, counted across `${}` gaps
+ *   (a tag that holds a `${}` is still one tag, so its attributes don't
+ *   count as text);
+ * - the words people read in attributes (`alt`, `title`, `aria-label`,
+ *   `placeholder`) given as plain text in those templates;
+ * - words built in helpers and passed in: a string given to a property
+ *   named label, title, heading, lead, summary, placeholder, alt, text,
+ *   description, message or ariaLabel, and a fallback words string
+ *   (`x ?? "Recent additions"`).
+ */
 export function publicLiterals(source, fileName = "x.ts") {
   const file = ts.createSourceFile(
     fileName,
@@ -109,20 +144,43 @@ export function publicLiterals(source, fileName = "x.ts") {
     ts.ScriptKind.TS,
   );
   let n = 0;
+  const strip = (text) => text.replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, "").replace(/\u0001/g, "");
   const count = (text) => {
-    // Text outside tags only: attribute values and tag names don't count.
+    // Text outside tags only: attribute values and tag names don't count as text.
     for (const chunk of text.replace(/<[^>]*>?/g, "\u0000").split("\u0000")) {
-      if (LETTER.test(chunk.replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, ""))) n++;
+      if (LETTER.test(strip(chunk))) n++;
+    }
+    for (const tag of text.match(/<[^>]*>/g) ?? []) {
+      for (const m of tag.matchAll(TAG_WORDS)) if (LETTER.test(strip(m[1] ?? ""))) n++;
     }
   };
+  const isWords = (e) =>
+    (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && LETTER.test(e.text);
   const visit = (node) => {
     if (ts.isTaggedTemplateExpression(node) && node.tag.getText(file) === "html") {
       const t = node.template;
       if (ts.isNoSubstitutionTemplateLiteral(t)) count(t.text);
       else {
-        count(t.head.text);
-        for (const span of t.templateSpans) count(span.literal.text);
+        // One marker where each `${}` was, so a tag split by one stays one tag.
+        count([t.head.text, ...t.templateSpans.map((x) => `\u0001${x.literal.text}`)].join(""));
       }
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+      PROPERTY_WORDS.has(node.name.text) &&
+      isWords(node.initializer)
+    ) {
+      n++;
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        node.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+      isWords(node.right) &&
+      /\s/.test(node.right.text.trim())
+    ) {
+      n++;
     }
     ts.forEachChild(node, visit);
   };
@@ -142,7 +200,7 @@ export function countAll() {
   }
   for (const path of files(
     join(ROOT, "packages/api/src"),
-    (n) => /^public-.*\.ts$/.test(n) && notTest(n),
+    (n) => (PUBLIC_MODULE.test(n) || OTHER_PUBLIC_MODULES.has(n)) && notTest(n),
   )) {
     const n = publicLiterals(readFileSync(path, "utf8"), path);
     if (n > 0) counts[relative(ROOT, path).split(sep).join("/")] = n;
@@ -150,7 +208,11 @@ export function countAll() {
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** What the counts break: files over their allowance, or new files with any. */
+/**
+ * What the counts break: files over their allowance, new files with any,
+ * files whose count fell without the baseline being lowered (a ratchet that
+ * only goes down), and baseline entries for files that no longer have any.
+ */
 export function overAllowance(counts, baseline) {
   const problems = [];
   for (const [file, n] of Object.entries(counts)) {
@@ -158,6 +220,17 @@ export function overAllowance(counts, baseline) {
     if (n > allowed) {
       problems.push(
         `${file}: ${String(n)} literal texts, ${String(allowed)} allowed. Put new words in the English catalog (packages/core/src/catalogs/en.ts) and show them with t().`,
+      );
+    } else if (n < allowed) {
+      problems.push(
+        `${file}: ${String(n)} literal texts but ${String(allowed)} allowed. Lower i18n-literals.json with \`node scripts/i18n-literals.mjs --write\` so the gain can't be lost.`,
+      );
+    }
+  }
+  for (const file of Object.keys(baseline)) {
+    if (!(file in counts)) {
+      problems.push(
+        `${file}: no literal texts left (or the file is gone). Drop its entry with \`node scripts/i18n-literals.mjs --write\`.`,
       );
     }
   }

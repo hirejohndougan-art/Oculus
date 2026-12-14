@@ -47,6 +47,18 @@ describe("formatMessage (T-139a)", () => {
     expect(formatMessage("don't", "en")).toBe("don't");
   });
 
+  it("reads an apostrophe inside a quoted span, and formats the same twice (S-397)", () => {
+    expect(formatMessage("'{it''s}' ok", "en")).toBe("{it's} ok");
+    expect(formatMessage("a '{x''}' b '{y}'", "en")).toBe("a {x'} b {y}");
+    expect(isReadableMessage("'{unclosed")).toBe(false);
+    const m = "{n, number} on {d, date, long}: {n, plural, one {# item} other {# items}}";
+    const values = { n: 1234, d: "2026-12-14" };
+    // The formatters are kept per language and style; a second call gives the same words.
+    expect(formatMessage(m, "en", values)).toBe("1,234 on December 14, 2026: 1,234 items");
+    expect(formatMessage(m, "en", values)).toBe("1,234 on December 14, 2026: 1,234 items");
+    expect(formatMessage(m, "es", values)).toBe("1234 on 14 de diciembre de 2026: 1234 items");
+  });
+
   it("never throws: an unreadable message gives its fallback, values stay text", () => {
     for (const bad of ["{", "{a, plural, one {x}}", "{a, nonsense}", "x}", "{a, date, weird}"]) {
       expect(isReadableMessage(bad)).toBe(false);

@@ -125,7 +125,11 @@
   "packages/admin/src/wizard/AddPerson.tsx": 3,
   "packages/admin/src/wizard/UnfinishedWizards.tsx": 5,
   "packages/admin/src/wizard/Wizard.tsx": 15,
-  "packages/api/src/public-item-parts.ts": 32,
-  "packages/api/src/public-pages.ts": 78,
-  "packages/api/src/public-search-page.ts": 94
+  "packages/api/src/deed-form-page.ts": 9,
+  "packages/api/src/editor-bar.ts": 5,
+  "packages/api/src/pages.ts": 2,
+  "packages/api/src/public-item-parts.ts": 28,
+  "packages/api/src/public-pages.ts": 31,
+  "packages/api/src/public-search-page.ts": 99,
+  "packages/api/src/site-form-page.ts": 10
 }

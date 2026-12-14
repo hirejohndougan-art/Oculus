@@ -4598,3 +4598,9 @@ John (2026-12-10 02:10 CT): "Go through our Library of Congress subjects and ens
 - **Status:** accepted (built, not reviewed). Builds on D-387 and D-397.
 - **Decision:** helpers in `public-pages.ts` that had no `look` (map, exhibit, naming, page numbers, facet and advanced-search panels, collection cards, page texts) gain a last optional `language` argument and call `pt(language, key)`. Texts with a link inside are split around the link (a label, then the link) because `pt` returns plain text that `html` escapes. English output is unchanged except that an apostrophe from the catalog is now escaped (`&#39;`), which one test now expects.
 - **Left:** `public-search-page.ts` and `public-item-parts.ts` (S-466).
+
+## D-448 — The untranslated-words count also counts attribute words and helper words, and fails when it falls unrecorded (S-397; 2026-12-14, N5)
+
+- **Status:** accepted (built, not reviewed). Builds on D-387.
+- **Decision:** `scripts/i18n-literals.mjs` counts text between tags across `${}` gaps (a tag split by one is still one tag, which removes false counts), plain `alt`, `title`, `aria-label` and `placeholder` words in `html` templates, strings given to properties named label, title, heading, lead, summary, placeholder, alt, text, description, message or ariaLabel, and fallback words (`x ?? "Recent additions"`), in every `public-*.ts` plus `deed-form-page.ts`, `site-form-page.ts`, `editor-bar.ts`, `path-sites.ts` and `pages.ts`. It fails when a file's count is below its baseline (run `node scripts/i18n-literals.mjs --write`) and for baseline entries of files with nothing left. `messages.ts` reads `'{it''s}'`, and keeps its `Intl` formatters by language and style (bounded at 200 each).
+- **Effect on other branches:** a branch that removes literal words from a counted file must run `--write` too; the merge train does it when it merges.
