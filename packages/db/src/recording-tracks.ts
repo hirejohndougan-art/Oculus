@@ -174,3 +174,34 @@ export async function deleteFileTrack(
       AND id = ${trackId}::uuid`);
   return deleted > 0;
 }
+
+/** A recording of a record that has no captions track (T-141e2): its ID and its name as given. */
+export interface RecordingWithoutCaptions {
+  readonly fileId: string;
+  readonly name: string;
+}
+
+/**
+ * The record's files of one of `mediaTypes` (the sniffed types a browser
+ * plays, the service's `PLAY_TYPES`) that have no `captions` track in any
+ * language, oldest first (T-141e2, D-027's warning at publish). At most
+ * `MAX_FILE_TRACKS`; staff data (file names), for the person publishing.
+ */
+export async function recordingsWithoutCaptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  mediaTypes: readonly string[],
+): Promise<readonly RecordingWithoutCaptions[]> {
+  if (!isRecordId(recordId) || mediaTypes.length === 0) return [];
+  const rows = await db.rows<{ id: string; original_name: string }>(sql`
+    SELECT f.id::text AS id, f.original_name FROM public.stored_files f
+    WHERE f.organization_id = ${organizationId}::uuid AND f.record_id = ${recordId}::uuid
+      AND f.media_type = ANY(${[...mediaTypes]}::text[])
+      AND NOT EXISTS (
+        SELECT 1 FROM public.recording_tracks t
+        WHERE t.organization_id = f.organization_id AND t.file_id = f.id AND t.kind = 'captions')
+    ORDER BY f.created_at, f.id
+    LIMIT ${MAX_FILE_TRACKS}`);
+  return Object.freeze(rows.map((r) => Object.freeze({ fileId: r.id, name: r.original_name })));
+}

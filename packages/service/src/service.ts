@@ -170,6 +170,7 @@ import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
 import {
+  PLAY_TYPES,
   fileOperations,
   scanRefusalFor,
   scanStalled,
@@ -568,6 +569,13 @@ export interface WorkflowOptions {
    * confirmation is stored with who and when, once, with the publish.
    */
   readonly confirmStaffOnlyRead?: boolean;
+  /**
+   * Publish only (T-141e2, D-522): `true` says the person has been warned
+   * that a recording on this record has no captions (D-027: a warning, never
+   * a block) and publishes anyway. Without it such a publish is refused
+   * (`confirmation_required`, one issue per recording naming its file).
+   */
+  readonly confirm?: boolean;
 }
 
 /** A change of a record's workflow state, as stored. */
@@ -2571,7 +2579,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const opts = readOptions(
           workflowOptions,
           action === "publish"
-            ? ["expectedVersion", "reason", "confirmStaffOnlyRead"]
+            ? ["expectedVersion", "reason", "confirmStaffOnlyRead", "confirm"]
             : ["expectedVersion", "reason"],
         );
         if (!opts.ok) return opts;
@@ -2582,6 +2590,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "invalid_option",
             "confirmStaffOnlyRead is true or false.",
           );
+        }
+        const warnedOk = own(opts.value, "confirm");
+        if (warnedOk !== undefined && typeof warnedOk !== "boolean") {
+          return refusal(["options", "confirm"], "invalid_option", "confirm is true or false.");
         }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
@@ -2664,6 +2676,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (publisher !== undefined) {
             const hidden = await hiddenSourcesRefusal(tx, publisher, org, recordId);
             if (hidden) return hidden;
+          }
+          // A recording without captions (T-141e2, D-027, D-522): a warning
+          // the person confirms, never a block. Asked last, once the publish
+          // would otherwise go through; the refusal rolls the change back.
+          if (warnedOk !== true) {
+            const { recordingsWithoutCaptions } = await import("@oculus/db/on-demand");
+            const uncaptioned = await recordingsWithoutCaptions(tx, org, recordId, [...PLAY_TYPES]);
+            if (uncaptioned.length > 0) {
+              return {
+                ok: false,
+                issues: uncaptioned.map((file) =>
+                  issue(
+                    ["files", file.fileId],
+                    "confirmation_required",
+                    `The recording "${file.name}" has no captions, so people who can't hear it can't follow it. Add captions, or confirm to publish it anyway.`,
+                  ),
+                ),
+              };
+            }
           }
         }
         const version = changed.value;

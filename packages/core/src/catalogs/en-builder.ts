@@ -133,6 +133,7 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.widget.collections": "Collections",
   "builder.widget.richtext": "Formatted text",
   "builder.widget.global": "Global block",
+  "builder.widget.random": "Random items",
   "builder.widget.logo": "Logo and site name",
   "builder.widget.menu": "Menu",
   "builder.widget.sitesearch": "Search the site",

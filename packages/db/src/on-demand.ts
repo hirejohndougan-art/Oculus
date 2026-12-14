@@ -140,9 +140,15 @@ export {
   insertFileTrack,
   readFileTrack,
   readFileTracks,
+  recordingsWithoutCaptions,
   replaceFileTrack,
 } from "./recording-tracks.js";
-export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-tracks.js";
+export type {
+  RecordingWithoutCaptions,
+  StoredTrack,
+  StoredTrackSummary,
+  TrackToSave,
+} from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
