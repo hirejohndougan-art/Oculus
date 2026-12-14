@@ -215,8 +215,15 @@ export interface ThemeOperations {
     /**
      * `only: ["theme"]` publishes just those parts' drafts and leaves the
      * others as drafts: the Themes tab's Apply button (John, 2026-12-07).
+     * `expectedDraft`: the tag (`designDraftTag`) of the drafts being
+     * published, as the editor saw them (S-413, D-423); changed since, it
+     * is `version_conflict` and nothing goes live.
      */
-    options?: { readonly confirm?: unknown; readonly only?: unknown },
+    options?: {
+      readonly confirm?: unknown;
+      readonly only?: unknown;
+      readonly expectedDraft?: unknown;
+    },
   ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
   /**
    * The site's live menus (T-084c, D-159): `{ main: [], footer: [] }` and
@@ -295,10 +302,15 @@ export interface ThemeOperations {
     document: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<FieldDisplayDraftView>>;
-  /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
+  /**
+   * Throws the site's design drafts away (logged); `discarded` lists the
+   * parts, maybe none. With `expectedDraft` (the drafts' `tag`, S-413), only
+   * if no draft changed since: else `version_conflict`.
+   */
   discardSiteDesignDraft(
     context: unknown,
     siteId: unknown,
+    options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<{ readonly discarded: readonly string[] }>>;
 }
 
@@ -402,7 +414,41 @@ export interface SiteDesignDraft {
   readonly headerFooter: HeaderFooterDraftView | null;
   /** The field toggles (T-082a): the `page_templates` part. */
   readonly fieldDisplay: FieldDisplayDraftView | null;
+  /**
+   * The drafts' version as one tag (S-413, D-423): every part's version,
+   * `designDraftTag`. Publish and discard take it, so a draft another
+   * editor changed since is never put live (or thrown away) unseen.
+   */
+  readonly tag: string;
 }
+
+/**
+ * The design drafts' version as one tag (S-413, D-423): `d`, then
+ * `-<part>.<version>` for each draft, by part name (`d` with none), e.g.
+ * `d-menus.3-theme.7`. Publishing only some parts takes the tag of those.
+ */
+export function designDraftTag(
+  drafts: readonly { readonly part: string; readonly version: number }[],
+): string {
+  return [
+    "d",
+    ...[...drafts]
+      .sort((a, b) => (a.part < b.part ? -1 : a.part > b.part ? 1 : 0))
+      .map((d) => `${d.part}.${String(d.version)}`),
+  ].join("-");
+}
+
+/** The drafts' tag a caller saw, when it gave one, matches: else `version_conflict`. */
+function draftTagMatches(expected: unknown, drafts: Parameters<typeof designDraftTag>[0]): boolean {
+  return expected === undefined || expected === designDraftTag(drafts);
+}
+
+const DRAFT_CHANGED = (): Refusal =>
+  refusal(
+    ["draft"],
+    "version_conflict",
+    "Someone changed this site's unpublished design since you loaded it. Look at it again first.",
+  );
 
 type Refusal = ServiceRefusal;
 
@@ -1223,6 +1269,7 @@ export function themeOperations(run: Runner): ThemeOperations {
               pages,
               headerFooter,
               fieldDisplay,
+              tag: designDraftTag(drafts),
             };
             return { ok: true, value: Object.freeze(none) };
           }
@@ -1247,6 +1294,7 @@ export function themeOperations(run: Runner): ThemeOperations {
               pages,
               headerFooter,
               fieldDisplay,
+              tag: designDraftTag(drafts),
             }),
           };
         },
@@ -1308,6 +1356,8 @@ export function themeOperations(run: Runner): ThemeOperations {
         const drafts = (
           await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true })
         ).filter((d) => only.value === undefined || only.value.includes(d.part));
+        // The drafts the editor saw (S-413, D-423): changed since, nothing goes live.
+        if (!draftTagMatches(own(options, "expectedDraft"), drafts)) return DRAFT_CHANGED();
         if (drafts.length === 0) {
           return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
         }
@@ -1823,12 +1873,20 @@ export function themeOperations(run: Runner): ThemeOperations {
       });
     },
 
-    discardSiteDesignDraft(context, siteId) {
+    discardSiteDesignDraft(context, siteId, options) {
       return run("discardSiteDesignDraft", context, async (tx, who) => {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         const site = await managedSite(tx, who.organizationId, may.access, siteId);
         if (!site.ok) return site;
+        // Only the drafts the editor saw are thrown away (S-413, D-423).
+        const expected = own(options, "expectedDraft");
+        if (expected !== undefined) {
+          const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId, {
+            lock: true,
+          });
+          if (!draftTagMatches(expected, drafts)) return DRAFT_CHANGED();
+        }
         const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
         if (parts.length > 0) {
           await insertDesignPublication(tx, {

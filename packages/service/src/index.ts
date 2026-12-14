@@ -228,6 +228,7 @@ export type {
   ThemeDraftView,
   ThemeOperations,
 } from "./themes.js";
+export { designDraftTag } from "./themes.js";
 export type {
   EadImportOperations,
   EadImportInput,

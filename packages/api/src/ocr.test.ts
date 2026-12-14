@@ -19,19 +19,28 @@ import {
   publicOutputMarker,
   publicTermCountsForStaff,
   queueScan,
+  readAuditTrail,
   readPublicPageTexts,
   recordScanResult,
   sql,
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { markWantedFileText, releaseWantedFileTexts, wantedFileTexts } from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
+import { LEDGER, SURVEY_TIFF } from "./ocr.fixtures.js";
+import {
+  findTesseract,
+  pagesFromTsv,
+  prlimitCommand,
+  readPageImage,
+  type OcrResult,
+} from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
 import { buildServer } from "./server.js";
@@ -47,11 +56,6 @@ import {
 } from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
-/** An invented typed line, "Invented ferry ledger 1921", as a 1-bit PNG. */
-const LEDGER = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAggAAABGAQAAAACBSlH7AAAC3ElEQVR42u2XsW4bRxCGvz0uwitkceHKCGhnizxAgjQuDGiLFHkM5xHSuoiGaZJOalJHj+HCxRlwwc55gAA5WQSiyjnRBrRUjjsp7kiJ5FmJqSoIt+DOkjv//rM78+/SKHdsGTuEHcIOYYfwP0PQwMvlYAIw+3gOxS0eG79pfairLR3oYDk4U1WNy2E8jD0tB1pdT1/lMGl79yEC58TESeTXrXey5N0lRy9uhvKRCIGJFedVtkXQPUDZTw/+DUKiWveHLxhneHi6gqBfulccn/rpSB7KSGaW+Zu51a+mP4cZaMapY/S5ZnwqhPY416KookdOzpEClZNzgPdzKoQIVyonqHClEjGtZ28to/74DdzRCz0oz74/qM7e0nt0EeVPfYaBWBdHz9NBGevisvE3xUZO5imB84QKgtgcyCwOKQGT4TxBTEa+cJquIzjnVH1ChFri2AITCjBMYcrv3tUSppQ3sqKjLnxwAIbQ0MrwBgBrIAdvTZOpjxPYdQRPnwQGiHB8XT4VUJICs+t163qtuFoOKXSlhEw2v3t0BT91VvdoAKDmCQAX2WLNmalW+oFD3SaClSYIrmP0TUw3CrXp9/ZIvoNDLYcJwGjjNdACCGPoa8Nm0fcq6nBHnQxRNhGyblkbdijNceKiSydny0QbV6mV20UB+SIqZbMzALzpQDBlVlQAfQpZ5E3LQzPIYdg+fh8jr7o4ZEsrj3WrRrDvAXxZIcWSQ72aDgu/ypRlc6zyJALDupWUtJ9MVdpC9ltWw9lqOiwQhG+/BuY/jNzD+8C9XBoi+qMN332TvfR925zhvfvpNOtAsIQHgDM8dRbIewA5OGskOEOwrbrkdkM821Y3H+9UD1VVf2nuF1V9rXPVyzN93U5cv6DMbf8vZv3WuPpkMrzb3a1Mtrv9zZ3fD3FhWBl/eJnb9sHWrTG3n5VbcVgeXA//z5O62vOl9ZfdLorde3KHsEP4DyP8DVaPaMO9V/pnAAAAAElFTkSuQmCC",
-  "base64",
-);
 
 let w: World;
 let reader: Database;
@@ -441,11 +445,11 @@ describe("page images wanting their text (T-117b)", () => {
     await onlyNotes();
   });
 
-  it("never hands a GIF, or a file a scan hasn't found clean, to the decoders (independent review)", async () => {
-    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+  // Until S-414 GIFs were never read either; now each frame is checked first (below).
+  it("never hands a file a scan hasn't found clean to the decoders (independent review)", async () => {
     const flagged = await upload(ids.ledger ?? "", pngOf(53, 20, new Uint8Array([6])), "f.png");
     const waiting = await upload(ids.ledger ?? "", pngOf(54, 20, new Uint8Array([7])), "w.png");
-    await onlyNotes(gif, flagged, waiting);
+    await onlyNotes(flagged, waiting);
     const shaOf = async (id: string) =>
       (
         await w.db.rows<{ sha256: string }>(
@@ -468,11 +472,110 @@ describe("page images wanting their text (T-117b)", () => {
     const stand = standIn(() => ({ ok: true, pages: [] }));
     expect(await pass(stand.engine)).toEqual({ read: 0, marked: 0, available: true });
     expect(stand.asked).toEqual([]);
-    for (const id of [gif, flagged, waiting]) {
+    for (const id of [flagged, waiting]) {
       expect(await note(id)).toMatchObject({ attempts: 0, problem: null });
     }
     await onlyNotes();
   });
+
+  it("reads a GIF only after every frame is found within the limits (S-414)", async () => {
+    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+    const u16 = (n: number) => [n & 0xff, n >> 8];
+    // A 1-by-1 screen with a 15,000-by-15,000 frame (the independent review's GIF).
+    const bomb = Buffer.from([
+      ...Buffer.from("GIF89a"),
+      ...u16(1),
+      ...u16(1),
+      0x80,
+      0,
+      0,
+      ...[0, 0, 0, 255, 255, 255],
+      0x2c,
+      ...u16(0),
+      ...u16(0),
+      ...u16(15_000),
+      ...u16(15_000),
+      0,
+      2,
+      ...[2, 0x4c, 0x01, 0],
+      0x3b,
+    ]);
+    const bad = await upload(ids.ledger ?? "", bomb, "bomb.gif");
+    await onlyNotes(gif, bad);
+    const stand = standIn(() => ({
+      ok: true,
+      pages: [{ page: 1, text: "An invented frame", confidence: 80 }],
+    }));
+    expect(await pass(stand.engine)).toMatchObject({ read: 1, marked: 1 });
+    expect(stand.asked).toEqual(["eng"]);
+    expect((await pageRow(gif))?.text).toBe("An invented frame");
+    expect(await note(bad)).toMatchObject({ problem: "too_large", attempts: 1 });
+    expect(await pageRow(bad)).toBeUndefined();
+    await onlyNotes();
+  });
+
+  it("reads a TIFF page by page and saves each page as its own (S-414)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented survey", "image/tiff"));
+    const file = await upload(record, SURVEY_TIFF, "survey.tif");
+    await onlyNotes(file);
+    // The engine this machine has: its command, else the built-in one (T-117c).
+    const done = await readWantedTexts({ db: w.db, store, env: process.env, tempRoot });
+    expect(done).toMatchObject({ read: 1, available: true });
+    const pages = await w.db.rows<{ page: number; text: string }>(
+      sql`SELECT page, text FROM public.file_texts WHERE file_id = ${file}::uuid ORDER BY page`,
+    );
+    expect(pages.map((p) => p.page)).toEqual([1, 2]);
+    expect(pages[0]?.text.toLowerCase()).toContain("river survey");
+    expect(pages[1]?.text.toLowerCase()).toContain("harbor census");
+    expect(await note(file)).toBeUndefined();
+  }, 60_000);
+
+  it("reads a PDF's own text first, and OCR only for its pages without (T-117f)", async () => {
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc
+      .addPage([400, 200])
+      .drawText("Invented harbor minutes, 1911", { x: 20, y: 150, size: 14, font });
+    doc
+      .addPage([520, 70])
+      .drawImage(await doc.embedPng(LEDGER), { x: 0, y: 0, width: 520, height: 70 });
+    const record = await makeAs(
+      w,
+      w.a,
+      w.a1,
+      assetDraft("An invented minute book", "application/pdf"),
+    );
+    const file = await upload(record, Buffer.from(await doc.save()), "minutes.pdf");
+    const blank = await PDFDocument.create();
+    blank.addPage([100, 100]);
+    const empty = await upload(record, Buffer.from(await blank.save()), "blank.pdf");
+    await onlyNotes(file, empty);
+    // The engine this machine has: its command, else the built-in one (T-117c).
+    const done = await readWantedTexts({ db: w.db, store, env: process.env, tempRoot });
+    expect(done).toMatchObject({ read: 1, marked: 1, available: true });
+    const pages = await w.db.rows<{
+      page: number;
+      text: string;
+      engine: string;
+      confidence: number | null;
+    }>(
+      sql`SELECT page, text, engine, confidence FROM public.file_texts
+          WHERE file_id = ${file}::uuid ORDER BY page`,
+    );
+    expect(pages.map((p) => p.page)).toEqual([1, 2]);
+    expect(pages[0]).toMatchObject({
+      text: "Invented harbor minutes, 1911",
+      engine: "pdf text layer",
+      confidence: null,
+    });
+    expect(pages[1]?.text.toLowerCase()).toContain("ferry ledger");
+    expect(pages[1]?.engine).not.toBe("pdf text layer");
+    expect(await note(file)).toBeUndefined();
+    // No text layer and no picture: nothing to read.
+    expect(await note(empty)).toMatchObject({ problem: "unreadable" });
+    await onlyNotes();
+  }, 60_000);
 
   it("keeps one note's failure from holding up the others", async () => {
     const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
@@ -490,6 +593,24 @@ describe("page images wanting their text (T-117b)", () => {
     expect((await pageRow(second))?.text).toBe("Second invented page");
     await onlyNotes();
   });
+
+  it("reads with the built-in engine where the host has no command (T-117c)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented ferry ledger, copy"));
+    const file = await upload(record, LEDGER, "ledger copy.png");
+    await onlyNotes(file);
+    const done = await readWantedTexts({
+      db: w.db,
+      store,
+      env: { OCULUS_OCR_ENGINE: "built-in" },
+      tempRoot,
+    });
+    expect(done).toMatchObject({ read: 1, available: true });
+    const row = await pageRow(file);
+    expect(row?.engine).toMatch(/^tesseract\.js-core \d/);
+    expect(row?.text.toLowerCase()).toContain("ferry ledger");
+    expect(row).toMatchObject({ source: "machine", languages: "eng", public: false });
+    expect(await note(file)).toBeUndefined();
+  }, 60_000);
 
   it("keeps each site's OCR languages, set only by people who manage the site", async () => {
     const url = `/api/sites/${w.a1}/ocr-languages`;
@@ -516,6 +637,84 @@ describe("page images wanting their text (T-117b)", () => {
     await pass(stand.engine);
     expect(stand.asked).toEqual(["eng"]);
     expect(await pageRow(page)).toMatchObject({ text: "Libro inventado", languages: "eng" });
+  });
+});
+
+describe("page text changes in the change log (S-394)", () => {
+  it("logs each page read, corrected, published, taken off and removed with its file, with who, scoped by site", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented logged ledger"));
+    const file = await upload(record, pngOf(61, 20, new Uint8Array([11])), "logged.png");
+    await onlyNotes(file);
+    await pass(
+      standIn(() => ({
+        ok: true,
+        pages: [{ page: 1, text: "Invented logged words", confidence: 66 }],
+      })).engine,
+    );
+    const page1 = `${textUrl(record, file)}/1`;
+    const put = (as: string, text: Record<string, unknown>, version: number) =>
+      send("PUT", page1, as, { text }, { "if-match": `"v${String(version)}"` });
+    const corrected = { text: "Invented logged words, checked", languages: "eng" };
+    expect((await put("cataloger", corrected, 1)).statusCode).toBe(200);
+    expect((await put("root", { ...corrected, public: true }, 2)).statusCode).toBe(200);
+    expect((await put("root", { ...corrected, public: false }, 3)).statusCode).toBe(200);
+    await w.db.execute(
+      sql`DELETE FROM public.stored_files WHERE organization_id = ${w.a}::uuid AND id = ${file}::uuid`,
+    );
+    const trail = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a1], people: [] },
+      { recordId: record },
+    );
+    const lines = trail.entries.filter((e) => e.type === "page_text");
+    expect(lines.map((e) => [e.kind, e.source, e.public, e.page])).toEqual([
+      ["removed_with_file", "person", false, 1],
+      ["unpublished", "person", false, 1],
+      ["published", "person", true, 1],
+      ["replaced", "person", false, 1],
+      ["added", "machine", false, 1],
+    ]);
+    expect(lines.map((e) => e.actor)).toEqual([
+      "system:database",
+      `user:${w.root}`,
+      `user:${w.root}`,
+      `user:${w.cataloger}`,
+      "system:ocr",
+    ]);
+    expect(lines[3]).toMatchObject({ recordId: record, fileId: file, length: 30 });
+    // Never the text itself.
+    expect(JSON.stringify(lines)).not.toContain("Invented logged");
+    // Page by page, one line at a time, the same lines in the same order.
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const one = await readAuditTrail(
+        w.db,
+        w.a,
+        { records: [w.a1], people: [] },
+        { recordId: record, limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      for (const e of one.entries) if (e.type === "page_text") paged.push(e.kind);
+      if (one.next === null) break;
+      after = one.next;
+    }
+    expect(paged).toEqual(lines.map((e) => e.kind));
+    // Another site's viewer sees none of it.
+    const elsewhere = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a2], people: [] },
+      { recordId: record },
+    );
+    expect(elsewhere.entries.filter((e) => e.type === "page_text")).toEqual([]);
+    // Only ever added to, whoever asks.
+    await expect(w.db.execute(sql`UPDATE public.file_text_events SET page = 2`)).rejects.toThrow(
+      /only ever added to/,
+    );
+    await expect(w.db.execute(sql`DELETE FROM public.file_text_events`)).rejects.toThrow(
+      /only ever added to/,
+    );
   });
 });
 
@@ -594,6 +793,102 @@ describe("the tesseract command (T-117b)", () => {
       ok: false,
       code: "failed",
     });
+  });
+});
+
+describe("OCR on more than one server (S-415)", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-s415-"));
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const script = (name: string, body: string): string => {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o700);
+    return path;
+  };
+
+  it("claims each note for one pass, so a second server passes over it until it is done", async () => {
+    const a = await upload(ids.ledger ?? "", pngOf(70, 20, new Uint8Array([21])), "claim-a.png");
+    const b = await upload(ids.ledger ?? "", pngOf(71, 20, new Uint8Array([22])), "claim-b.png");
+    await onlyNotes(a, b);
+    const types = ["image/png"];
+    // Two servers asking at the same moment get different notes.
+    const [first, second] = await Promise.all([
+      wantedFileTexts(w.db, types, 1, 3_600_000),
+      wantedFileTexts(w.db, types, 1, 3_600_000),
+    ]);
+    expect([first[0]?.fileId, second[0]?.fileId].sort()).toEqual([a, b].sort());
+    expect(await wantedFileTexts(w.db, types, 10, 3_600_000)).toEqual([]);
+    // Released (a pass stopping), a note can be taken again; a lapsed claim too.
+    await releaseWantedFileTexts(w.db, first);
+    expect((await wantedFileTexts(w.db, types, 10, 3_600_000, 1)).map((x) => x.fileId)).toEqual([
+      first[0]?.fileId,
+    ]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await wantedFileTexts(w.db, types, 10, 3_600_000)).length).toBe(1);
+    // A person's new request clears the claim; marking a note clears it too.
+    await send("POST", `${textUrl(ids.ledger ?? "", a)}/read`, "cataloger", { read: {} });
+    await send("POST", `${textUrl(ids.ledger ?? "", b)}/read`, "cataloger", { read: {} });
+    const again = await wantedFileTexts(w.db, types, 10, 3_600_000);
+    expect(again.map((x) => x.fileId).sort()).toEqual([a, b].sort());
+    expect(await wantedFileTexts(w.db, types, 10, 3_600_000)).toEqual([]);
+    const [one] = again;
+    if (one !== undefined) await markWantedFileText(w.db, one, "failed");
+    const [row] = await w.db.rows<{ claimed_until: string | null }>(
+      sql`SELECT claimed_until FROM public.file_text_wanted WHERE file_id = ${one?.fileId ?? ""}::uuid`,
+    );
+    expect(row?.claimed_until).toBeNull();
+    // The whole pass reads them as before.
+    await onlyNotes();
+  });
+
+  it("looks at only the notes it may read, by its partial index", async () => {
+    const plan = await w.db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      return tx.rows<{ "QUERY PLAN": string }>(sql`EXPLAIN SELECT 1 FROM public.file_text_wanted w
+        WHERE (w.problem IS NULL OR w.problem IN ('failed', 'timeout'))
+        ORDER BY w.requested_at, w.organization_id, w.file_id LIMIT 4`);
+    });
+    expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toContain("file_text_wanted_readable");
+  });
+
+  it("caps the command's memory where the host has prlimit, and tells running out from a bad image", async () => {
+    const page = join(dir, "capped.png");
+    writeFileSync(page, "x");
+    const limit = script(
+      "limit",
+      'printf "level\\tpage_num\\tb\\tp\\tl\\tw\\tl\\tt\\tw\\th\\tconf\\ttext\\n"\nprintf "5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t1\\t1\\t90\\t%s\\n" "$(ulimit -v)"',
+    );
+    const prlimit = prlimitCommand();
+    const read = await readPageImage(
+      { OCULUS_TESSERACT: limit, OCULUS_OCR_MEMORY_MB: "300" },
+      page,
+      "eng",
+    );
+    expect(read.ok && read.pages[0]?.text).toBe(
+      prlimit === undefined ? "unlimited" : String(300 * 1024),
+    );
+    const starved = script(
+      "starved",
+      'echo "Error in pixCreateNoInit: pixdata_malloc fail for data" >&2\nexit 1',
+    );
+    if (prlimit !== undefined) {
+      expect(await readPageImage({ OCULUS_TESSERACT: starved }, page, "eng")).toEqual({
+        ok: false,
+        code: "too_large",
+      });
+    }
+    // With no cap, the same exit is the image's.
+    expect(
+      await readPageImage({ OCULUS_TESSERACT: starved }, page, "eng", { prlimit: null }),
+    ).toEqual({ ok: false, code: "unreadable" });
+    expect(
+      await readPageImage({ OCULUS_TESSERACT: limit, OCULUS_OCR_MEMORY_MB: "64" }, page, "eng"),
+    ).toEqual({ ok: false, code: "failed" });
   });
 });
 

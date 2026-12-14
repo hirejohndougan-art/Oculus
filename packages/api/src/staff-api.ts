@@ -338,6 +338,20 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
+export const TREATMENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/treatments" },
+  { method: "POST", path: "/api/records/:id/treatments" },
+  { method: "GET", path: "/api/treatments/:id" },
+  { method: "PUT", path: "/api/treatments/:id" },
+  { method: "GET", path: "/api/treatments/:id/history" },
+  { method: "GET", path: "/api/records/:id/valuations" },
+  { method: "POST", path: "/api/records/:id/valuations" },
+  { method: "GET", path: "/api/insurance-policies" },
+  { method: "POST", path: "/api/insurance-policies" },
+  { method: "PUT", path: "/api/insurance-policies/:id" },
+] as const);
+
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
 export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts" },
@@ -3292,6 +3306,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
     ),
+    // Conservation treatments (T-170a, D-466).
+    ...lazyRoutes(TREATMENT_ROUTES, async () =>
+      (await import("./treatments-api.js")).treatmentApiRoutes({ service, log, signedIn }),
+    ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
       (await import("./wizard-drafts-api.js")).wizardDraftApiRoutes({ service, log, signedIn }),
@@ -4012,12 +4030,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/records/:id/shares",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["targetOrganizationId", "targetSiteId"], reply);
+        const extra = onlyKeys(
+          body,
+          ["targetOrganizationId", "targetSiteId", "shownWhileLocked"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.offerRecord(context, {
           recordId: recordId(request),
           targetOrganizationId: body.targetOrganizationId,
           targetSiteId: body.targetSiteId,
+          // The acknowledgement for a locked home site (S-271, D-424).
+          ...(body.shownWhileLocked === undefined
+            ? {}
+            : { shownWhileLocked: body.shownWhileLocked }),
         });
         return answer(result, reply, (share) => {
           reply.status(201);

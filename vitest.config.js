@@ -40,6 +40,10 @@ export default defineConfig({
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
+      // Conservation treatments (T-170a, D-466): loaded only with their routes.
+      "@oculus/core/treatments": fileURLToPath(
+        new URL("./packages/core/src/treatments.ts", import.meta.url),
+      ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
       // Unfinished wizards (T-179): loaded only with the wizard routes.
       "@oculus/core/wizard-drafts": fileURLToPath(
@@ -48,6 +52,8 @@ export default defineConfig({
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
       ),
+      // The Omeka S import (Phase 6, D-526): loaded only with its routes.
+      "@oculus/core/omeka": fileURLToPath(new URL("./packages/core/src/omeka.ts", import.meta.url)),
       "@oculus/core/spreadsheet-import": fileURLToPath(
         new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),

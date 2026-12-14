@@ -176,6 +176,23 @@ export type AuditEntry =
       readonly label: string;
     }
   | {
+      /** A page's text added, changed, published, taken off or removed (S-394). */
+      readonly type: "page_text";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind:
+        "added" | "replaced" | "published" | "unpublished" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly page: number;
+      readonly source: "machine" | "person";
+      readonly public: boolean;
+      readonly length: number;
+    }
+  | {
       /** A digital asset's files hidden from the public or shown again (T-132b). */
       readonly type: "hidden_asset";
       readonly at: string;
