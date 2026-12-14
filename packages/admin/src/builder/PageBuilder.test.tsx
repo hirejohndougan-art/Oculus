@@ -275,6 +275,73 @@ describe("the page builder (T-131g)", () => {
     expect(page?.layout.sections[0]?.children.map((c) => c.span.desktop)).toEqual([6, 2, 4]);
   });
 
+  it("undoes typing as one step, redoes it, and copies, pastes and duplicates by shortcut and menu (T-131i)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    const canvas = screen.getByRole("region", { name: "The page" });
+    await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
+    const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    await userEvent.type(area, " Closed Mondays.");
+    expect(within(canvas).getByText("Open <b>daily</b>. Closed Mondays.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(within(canvas).getByText("Open <b>daily</b>.")).toBeTruthy();
+    // The panel's field reads the layout again.
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ }).value).toBe(
+      "Open <b>daily</b>.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(within(canvas).getByText("Open <b>daily</b>. Closed Mondays.")).toBeTruthy();
+    // Copy and paste by keyboard, with the row focused: a second text after the first.
+    within(structure)
+      .getByRole("row", { name: /^Text:/ })
+      .focus();
+    await userEvent.keyboard("{Control>}c{/Control}");
+    expect(await screen.findByText(/^Copied Text: Open/)).toBeTruthy();
+    await userEvent.keyboard("{Control>}v{/Control}");
+    expect(within(canvas).getAllByText("Open <b>daily</b>. Closed Mondays.")).toHaveLength(2);
+    // Typing in a field leaves the browser's own shortcuts alone.
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    field.focus();
+    await userEvent.keyboard("{Control>}d{/Control}");
+    expect(within(canvas).getAllByText("Open <b>daily</b>. Closed Mondays.")).toHaveLength(2);
+    // The element's menu: Duplicate.
+    await userEvent.click(screen.getByRole("button", { name: "More…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Duplicate/ }));
+    expect(within(canvas).getAllByText("Open <b>daily</b>. Closed Mondays.")).toHaveLength(3);
+    // Undo three times: the duplicate, the paste, the typing.
+    for (let i = 0; i < 3; i += 1) {
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    }
+    expect(within(canvas).getAllByText("Open <b>daily</b>.")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    expect((put?.body as { pages: unknown[] }).pages[1]).toEqual(BUILT);
+  });
+
+  it("opens the element's menu by right-click and lists the shortcuts (T-131i)", async () => {
+    server();
+    renderAt(at(BUILT.id));
+    const canvas = await screen.findByRole("region", { name: "The page" });
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: within(canvas).getByText("Open <b>daily</b>."),
+    });
+    const menu = await screen.findByRole("menu", { name: "What to do with this element" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /^Copy style/ }));
+    expect(await screen.findByText(/^Copied the style of Text/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    const help = screen.getByRole("region", { name: "Keyboard shortcuts" });
+    expect(within(help).getByText("Ctrl+Shift+Z")).toBeTruthy();
+    expect(within(help).getByText("Paste style")).toBeTruthy();
+  });
+
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
     const posts: Sent[] = [];
     server({

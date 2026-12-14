@@ -18,8 +18,12 @@ declare const styles: {
   readonly heading: string;
   readonly headingSmall: string;
   readonly hidden: string;
+  readonly keys: string;
   readonly leftPanel: string;
   readonly links: string;
+  readonly menu: string;
+  readonly menuItem: string;
+  readonly menuPopover: string;
   readonly node: string;
   readonly pageName: string;
   readonly panelTitle: string;
@@ -27,6 +31,8 @@ declare const styles: {
   readonly placeholder: string;
   readonly resize: string;
   readonly section: string;
+  readonly shortcutList: string;
+  readonly shortcuts: string;
   readonly status: string;
   readonly styleGroup: string;
   readonly tab: string;
@@ -37,8 +43,6 @@ declare const styles: {
   readonly topBar: string;
   readonly topTitle: string;
   readonly tree: string;
-  readonly treeButton: string;
-  readonly treeCurrent: string;
   readonly treeItem: string;
   readonly treeLabel: string;
   readonly treeProblem: string;

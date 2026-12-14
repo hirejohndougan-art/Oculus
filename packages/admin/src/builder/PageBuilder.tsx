@@ -23,11 +23,15 @@
  * stored until Save draft. Every value is shown as text by React; the
  * server checks the whole pages document on every save.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
   Tab,
   TabList,
   TabPanel,
@@ -101,6 +105,18 @@ import styles from "./Builder.module.css";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  EMPTY_HISTORY,
+  SHORTCUTS,
+  clipboard,
+  duplicateNode,
+  pasteNode,
+  recorded,
+  redone,
+  shortcutKeys,
+  shortcutOf,
+  undone,
+  withStyle,
+  type History,
   applyDrop,
   dragText,
   dropPlace,
@@ -218,6 +234,12 @@ function BuilderScreen(props: {
     version: props.draft?.version ?? null,
   });
   const [warnings, setWarnings] = useState<Confirmation>();
+  const [history, setHistory] = useState<History>(EMPTY_HISTORY);
+  /** Bumped by Undo and Redo, so the element panel's fields read the layout again. */
+  const [revision, setRevision] = useState(0);
+  const [showKeys, setShowKeys] = useState(false);
+  const [menuFor, setMenuFor] = useState<string>();
+  const menuAnchor = useRef<HTMLElement | null>(null);
   const pageIndex = base.doc.pages.findIndex((p) => p.id === page.id);
 
   const save = useMutation({
@@ -271,8 +293,11 @@ function BuilderScreen(props: {
       : publish.error;
   const error = save.error ?? publishError;
 
-  /** Applies an edit, or says why it was refused. */
-  function apply(edit: TreeEdit | Placed, select?: string) {
+  /**
+   * Applies an edit, or says why it was refused. `key` names a step that
+   * goes on (typing into one field), so Undo takes it back whole.
+   */
+  function apply(edit: TreeEdit | Placed, select?: string, key?: string) {
     if (!edit.ok) {
       setRefusal(edit.message === "" ? t("builder.problem.no_room") : edit.message);
       return;
@@ -281,10 +306,104 @@ function BuilderScreen(props: {
     setNotice(undefined);
     // The last save's problems name places on the page as it was: they go with any change.
     save.reset();
+    if (layout !== undefined) setHistory((old) => recorded(old, layout, key));
     setLayout(edit.layout);
     setChanged(true);
     if ("selected" in edit) setSelected(edit.selected);
     else if (select !== undefined) setSelected(select);
+  }
+
+  /** Undo or Redo: the layout before or after, the choice kept when that element is there. */
+  function travel(step: { history: History; layout: PageLayout } | undefined) {
+    if (step === undefined) return;
+    setHistory(step.history);
+    setLayout(step.layout);
+    setChanged(true);
+    setRevision((n) => n + 1);
+    save.reset();
+    if (selected !== undefined && findNode(step.layout, selected) === undefined) {
+      setSelected(undefined);
+    }
+  }
+
+  /** The builder's actions, from the shortcuts, the right-click menu and the element panel's menu. */
+  function act(action: string) {
+    if (layout === undefined) return;
+    const say = (words: string) => {
+      setRefusal(undefined);
+      setNotice(words);
+    };
+    const refuse = (words: string) => {
+      setRefusal(words);
+    };
+    const node = selected === undefined ? undefined : findNode(layout, selected)?.node;
+    switch (action) {
+      case "undo":
+        travel(undone(history, layout));
+        return;
+      case "redo":
+        travel(redone(history, layout));
+        return;
+      case "save":
+        save.mutate(layout, {
+          onSuccess: () => {
+            setNotice(t("builder.saved"));
+          },
+        });
+        return;
+      case "help":
+        setShowKeys((old) => !old);
+        return;
+      case "paste":
+        if (clipboard.node === undefined) refuse(t("builder.problem.nothing_copied"));
+        else apply(pasteNode(layout, clipboard.node, selected));
+        return;
+    }
+    if (node === undefined) {
+      refuse(t("builder.problem.choose_first"));
+      return;
+    }
+    switch (action) {
+      case "copy":
+        clipboard.node = node;
+        say(t("builder.copied", { name: nodeLabel(node) }));
+        return;
+      case "duplicate":
+        apply(duplicateNode(layout, node.id));
+        return;
+      case "copy_style":
+        clipboard.style = node.style ?? null;
+        say(t("builder.style_copied", { name: nodeLabel(node) }));
+        return;
+      case "paste_style":
+        if (clipboard.style === undefined) refuse(t("builder.problem.no_style_copied"));
+        else apply(withStyle(layout, node.id, clipboard.style ?? undefined));
+        return;
+      case "remove": {
+        const parent = findNode(layout, node.id)?.parent?.id;
+        const removed = removeNode(layout, node.id);
+        apply(removed);
+        if (removed.ok) setSelected(parent);
+        return;
+      }
+      case "move_up":
+        apply(moveBy(layout, node.id, -1));
+        return;
+      case "move_down":
+        apply(moveBy(layout, node.id, 1));
+        return;
+    }
+  }
+
+  /** The shortcuts, wherever the focus is in the builder, except while typing in a field. */
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const action = shortcutOf(event);
+    if (action === undefined) return;
+    const target = event.target as HTMLElement;
+    const typing = target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+    if (typing && action !== "save") return;
+    event.preventDefault();
+    act(action);
   }
 
   const title = page.title.trim() === "" ? t("builder.untitled") : page.title;
@@ -303,6 +422,7 @@ function BuilderScreen(props: {
               variant="primary"
               onPress={() => {
                 setLayout(layoutFromBlocks(page.blocks, (taken) => freshId(taken)));
+                setHistory(EMPTY_HISTORY);
                 setChanged(true);
               }}
             >
@@ -321,7 +441,8 @@ function BuilderScreen(props: {
     reasonsAt(save.error, ["pages", "pages", pageIndex, "layout", ...path]);
 
   return (
-    <div className={styles.builder}>
+    // The shortcuts listen here; every one is also a button or a menu item.
+    <div className={styles.builder} onKeyDown={onKeyDown}>
       <header className={styles.topBar}>
         <div className={styles.topTitle}>
           {props.back}
@@ -332,6 +453,33 @@ function BuilderScreen(props: {
           <span className={styles.status} aria-live="polite">
             {changed ? t("builder.unsaved") : ""}
           </span>
+          <Button
+            variant="secondary"
+            isDisabled={history.past.length === 0}
+            onPress={() => {
+              act("undo");
+            }}
+          >
+            {t("builder.action.undo")}
+          </Button>
+          <Button
+            variant="secondary"
+            isDisabled={history.future.length === 0}
+            onPress={() => {
+              act("redo");
+            }}
+          >
+            {t("builder.action.redo")}
+          </Button>
+          <Button
+            variant="secondary"
+            expanded={showKeys}
+            onPress={() => {
+              setShowKeys((old) => !old);
+            }}
+          >
+            {t("builder.shortcuts.button")}
+          </Button>
           <Button
             variant="secondary"
             isDisabled={save.isPending || publish.isPending}
@@ -395,6 +543,7 @@ function BuilderScreen(props: {
         </div>
       )}
       <Problems error={error} />
+      {showKeys ? <ShortcutHelp /> : null}
       <p className={records.meta}>{t("builder.publish_help")}</p>
       <div className={styles.panes}>
         <LeftPanel
@@ -410,7 +559,30 @@ function BuilderScreen(props: {
           selected={selected}
           onSelect={setSelected}
           onEdit={apply}
+          onMenu={(id, element) => {
+            setSelected(id);
+            menuAnchor.current = element;
+            setMenuFor(id);
+          }}
         />
+        {menuFor === undefined ? null : (
+          <Popover
+            triggerRef={menuAnchor}
+            isOpen
+            placement="bottom start"
+            onOpenChange={(open) => {
+              if (!open) setMenuFor(undefined);
+            }}
+            className={styles.menuPopover}
+          >
+            <ActionMenu
+              onAction={(action) => {
+                setMenuFor(undefined);
+                act(action);
+              }}
+            />
+          </Popover>
+        )}
         <aside className={styles.elementPanel} aria-labelledby="builder-element">
           {chosen === undefined ? (
             <>
@@ -421,7 +593,8 @@ function BuilderScreen(props: {
             </>
           ) : (
             <ElementPanel
-              key={chosen.id}
+              key={`${chosen.id}-${String(revision)}`}
+              onAction={act}
               siteId={siteId}
               layout={layout}
               node={chosen}
@@ -708,6 +881,8 @@ interface CanvasProps {
   readonly selected: string | undefined;
   readonly onSelect: (id: string) => void;
   readonly onEdit: (edit: TreeEdit | Placed) => void;
+  /** The right-click menu for an element, shown by it. */
+  readonly onMenu: (id: string, element: HTMLElement) => void;
 }
 
 function Canvas(props: CanvasProps) {
@@ -820,6 +995,11 @@ function CanvasNode(props: CanvasProps & { readonly node: LayoutNode }) {
       data-label={nodeLabel(node)}
       style={{ ...nodeCanvasStyle(node, DEVICE, theme), ...layoutStyle }}
       onClick={choose}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        props.onMenu(node.id, event.currentTarget);
+      }}
     >
       {node.kind === "widget" ? (
         <WidgetPreview node={node} />
@@ -961,6 +1141,73 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
   }
 }
 
+// ---------------------------------------------------------------- actions (T-131i)
+
+/** The actions on the chosen element, as the right-click menu and the element panel's menu list them. */
+const MENU_ACTIONS = [
+  "copy",
+  "paste",
+  "duplicate",
+  "copy_style",
+  "paste_style",
+  "move_up",
+  "move_down",
+  "remove",
+] as const;
+
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+function keysFor(action: string): string | undefined {
+  const shortcut = SHORTCUTS.find((s) => s.action === action);
+  return shortcut === undefined ? undefined : shortcutKeys(shortcut.keys, IS_MAC);
+}
+
+function ActionMenu(props: { readonly onAction: (action: string) => void }) {
+  return (
+    <Menu
+      aria-label={t("builder.menu.label")}
+      className={styles.menu}
+      onAction={(key) => {
+        props.onAction(String(key));
+      }}
+    >
+      {MENU_ACTIONS.map((action) => (
+        <MenuItem
+          key={action}
+          id={action}
+          textValue={t(`builder.action.${action}`)}
+          className={styles.menuItem}
+        >
+          <span>{t(`builder.action.${action}`)}</span>
+          <kbd className={styles.keys}>{keysFor(action)}</kbd>
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
+/** The keyboard shortcuts, listed (the shortcut Shift+? shows and hides it). */
+function ShortcutHelp() {
+  return (
+    <section className={styles.shortcuts} aria-labelledby="builder-shortcuts">
+      <h2 id="builder-shortcuts" className={styles.panelTitle}>
+        {t("builder.shortcuts.title")}
+      </h2>
+      <p className={records.meta}>{t("builder.shortcuts.help")}</p>
+      <dl className={styles.shortcutList}>
+        {SHORTCUTS.map((s) => (
+          <div key={s.keys}>
+            <dt>
+              <kbd className={styles.keys}>{shortcutKeys(s.keys, IS_MAC)}</kbd>
+            </dt>
+            <dd>{t(`builder.action.${s.action}`)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- element panel
 
 function ElementPanel(props: {
@@ -970,12 +1217,13 @@ function ElementPanel(props: {
   readonly pages: readonly SitePage[];
   readonly globals: readonly GlobalChoice[];
   readonly problems: readonly string[];
-  readonly onEdit: (edit: TreeEdit, select?: string) => void;
+  readonly onEdit: (edit: TreeEdit, select?: string, key?: string) => void;
   readonly onRemoved: () => void;
+  readonly onAction: (action: string) => void;
 }) {
   const { node, layout } = props;
-  const change = (next: (node: LayoutNode) => LayoutNode) => {
-    props.onEdit(updateNode(layout, node.id, next));
+  const change = (next: (node: LayoutNode) => LayoutNode, key?: string) => {
+    props.onEdit(updateNode(layout, node.id, next), undefined, key);
   };
   return (
     <>
@@ -1009,6 +1257,12 @@ function ElementPanel(props: {
         >
           {t("builder.element.remove")}
         </Button>
+        <MenuTrigger>
+          <Button variant="secondary">{t("builder.element.more")}</Button>
+          <Popover placement="bottom end" className={styles.menuPopover}>
+            <ActionMenu onAction={props.onAction} />
+          </Popover>
+        </MenuTrigger>
       </div>
       {props.problems.length === 0 ? null : (
         <div role="alert">
@@ -1059,7 +1313,7 @@ function ContentTab(props: {
   readonly pages: readonly SitePage[];
   readonly globals: readonly GlobalChoice[];
   readonly onEdit: (edit: TreeEdit, select?: string) => void;
-  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode, key?: string) => void;
 }) {
   const { node } = props;
   switch (node.kind) {
@@ -1082,7 +1336,7 @@ function WidgetFields(props: {
   readonly widget: WidgetNode;
   readonly pages: readonly SitePage[];
   readonly globals: readonly GlobalChoice[];
-  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode, key?: string) => void;
 }) {
   const { widget } = props;
   // The block's fields as the Pages tab edits them; the settings change only when a field does.
@@ -1103,7 +1357,8 @@ function WidgetFields(props: {
           const settings = Object.fromEntries(
             Object.entries(block).filter(([key]) => key !== "type"),
           );
-          props.onChange((old) => ({ ...(old as WidgetNode), settings }));
+          // Typing into the fields is one step for Undo, until something else changes.
+          props.onChange((old) => ({ ...(old as WidgetNode), settings }), `content:${widget.id}`);
         }}
       />
     </div>

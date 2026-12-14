@@ -35,11 +35,13 @@ import {
   moveNode,
   newNodeId,
   resolvedStyle,
+  updateNode,
   type BoxNode,
   type ColumnNode,
   type Device,
   type LayoutNode,
   type NodeKind,
+  type NodeStyle,
   type PageLayout,
   type SectionNode,
   type SizeStep,
@@ -715,3 +717,187 @@ export function resizeColumn(layout: PageLayout, columnId: string, by: number): 
     },
   };
 }
+
+// ---------------------------------------------------------------- history and clipboard (T-131i)
+
+/** How many steps Undo goes back. */
+export const MAX_UNDO = 100;
+
+/** The page's layouts before and after the one shown, for Undo and Redo. */
+export interface History {
+  readonly past: readonly PageLayout[];
+  readonly future: readonly PageLayout[];
+  /** What the last step was (typing into one widget's field is one step, not one a letter). */
+  readonly lastKey: string | undefined;
+}
+
+export const EMPTY_HISTORY: History = { past: [], future: [], lastKey: undefined };
+
+/**
+ * The history after a change from `before`: a step to undo, unless it
+ * continues the last one (the same `key`, such as typing in one field).
+ * A change forgets what Redo had.
+ */
+export function recorded(history: History, before: PageLayout, key?: string): History {
+  if (key !== undefined && key === history.lastKey && history.future.length === 0) {
+    return history;
+  }
+  const past = [...history.past, before].slice(-MAX_UNDO);
+  return { past, future: [], lastKey: key };
+}
+
+export function undone(
+  history: History,
+  present: PageLayout,
+): { history: History; layout: PageLayout } | undefined {
+  const layout = history.past.at(-1);
+  if (layout === undefined) return undefined;
+  return {
+    layout,
+    history: {
+      past: history.past.slice(0, -1),
+      future: [present, ...history.future],
+      lastKey: undefined,
+    },
+  };
+}
+
+export function redone(
+  history: History,
+  present: PageLayout,
+): { history: History; layout: PageLayout } | undefined {
+  const [layout, ...future] = history.future;
+  if (layout === undefined) return undefined;
+  return {
+    layout,
+    history: { past: [...history.past, present].slice(-MAX_UNDO), future, lastKey: undefined },
+  };
+}
+
+/** A copy of an element and everything in it with new IDs (none of `taken`). */
+export function withNewIds<T extends LayoutNode>(node: T, taken: Set<string>): T {
+  const id = freshId(taken);
+  taken.add(id);
+  if (node.kind === "widget") return { ...node, id };
+  return {
+    ...node,
+    id,
+    children: node.children.map((c) => withNewIds(c, taken)),
+  };
+}
+
+/** The element duplicated right after itself (a section's only column can't be: its row is full). */
+export function duplicateNode(layout: PageLayout, id: string): Placed {
+  const found = findNode(layout, id);
+  if (found === undefined) {
+    return { ok: false, code: "unknown_node", message: t("builder.problem.gone") };
+  }
+  const copy = withNewIds(found.node, new Set(layoutIds(layout)));
+  const done = insertNode(layout, found.parent?.id ?? null, found.index + 1, copy);
+  if (!done.ok) return done;
+  const next =
+    found.node.kind === "column" && found.parent !== undefined
+      ? evened(done.layout, [found.parent.id])
+      : done.layout;
+  return { ok: true, layout: next, selected: copy.id };
+}
+
+/**
+ * A copied element pasted: after the chosen element where its kind fits
+ * there, else into it; with nothing chosen, at the page's end. It gets new
+ * IDs, so it can be pasted again.
+ */
+export function pasteNode(
+  layout: PageLayout,
+  copied: LayoutNode,
+  selected: string | undefined,
+): Placed {
+  const copy = withNewIds(copied, new Set(layoutIds(layout)));
+  const place =
+    selected === undefined
+      ? copy.kind === "section"
+        ? { parentId: null, index: layout.sections.length }
+        : undefined
+      : (dropPlace(layout, copy.kind, selected, "after") ??
+        dropPlace(layout, copy.kind, selected, "on"));
+  if (place === undefined) {
+    if (selected === undefined && (copy.kind === "widget" || copy.kind === "box")) {
+      return placeChild(layout, undefined, () => copy);
+    }
+    return { ok: false, code: "misplaced", message: t("builder.problem.cant_go_there") };
+  }
+  const done = insertNode(layout, place.parentId, place.index, copy);
+  if (!done.ok) return done;
+  const section = copy.kind === "column" && place.parentId !== null ? [place.parentId] : [];
+  return { ok: true, layout: evened(done.layout, section), selected: copy.id };
+}
+
+/** An element with another's style (or none), its kind and content kept. */
+export function withStyle(layout: PageLayout, id: string, style: NodeStyle | undefined): TreeEdit {
+  return updateNode(layout, id, (node) => {
+    const rest = Object.fromEntries(Object.entries(node).filter(([k]) => k !== "style"));
+    return (style === undefined ? rest : { ...rest, style }) as unknown as LayoutNode;
+  });
+}
+
+/** The keyboard shortcuts, as the help panel lists them (`mod` is Ctrl, or ⌘ on a Mac). */
+export const SHORTCUTS: readonly { readonly keys: string; readonly action: string }[] = [
+  { keys: "mod+z", action: "undo" },
+  { keys: "mod+shift+z", action: "redo" },
+  { keys: "mod+y", action: "redo" },
+  { keys: "mod+c", action: "copy" },
+  { keys: "mod+v", action: "paste" },
+  { keys: "mod+d", action: "duplicate" },
+  { keys: "mod+alt+c", action: "copy_style" },
+  { keys: "mod+alt+v", action: "paste_style" },
+  { keys: "delete", action: "remove" },
+  { keys: "alt+arrowup", action: "move_up" },
+  { keys: "alt+arrowdown", action: "move_down" },
+  { keys: "mod+s", action: "save" },
+  { keys: "shift+?", action: "help" },
+];
+
+/** A key press as a shortcut's action, or undefined for one the builder doesn't use. */
+export function shortcutOf(event: {
+  readonly key: string;
+  readonly code?: string;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+}): string | undefined {
+  // Alt changes the letter a key types on a Mac (Alt+C is "ç"): letters go by the key itself.
+  const letter = /^Key([A-Z])$/.exec(event.code ?? "")?.[1]?.toLowerCase();
+  const typed = event.key.toLowerCase();
+  const key = letter ?? (typed === "backspace" ? "delete" : typed);
+  const parts = [
+    ...(event.ctrlKey || event.metaKey ? ["mod"] : []),
+    ...(event.altKey ? ["alt"] : []),
+    ...(event.shiftKey ? ["shift"] : []),
+    key,
+  ];
+  const name = parts.join("+");
+  return SHORTCUTS.find((s) => s.keys === name)?.action;
+}
+
+/** A shortcut's keys as people read them (`Ctrl+Shift+Z`, or `⌘+Shift+Z` on a Mac). */
+export function shortcutKeys(keys: string, mac: boolean): string {
+  const names: Readonly<Record<string, string>> = {
+    mod: mac ? "⌘" : "Ctrl",
+    alt: mac ? "Option" : "Alt",
+    shift: "Shift",
+    delete: "Delete",
+    arrowup: "↑",
+    arrowdown: "↓",
+  };
+  return keys
+    .split("+")
+    .map((k) => names[k] ?? k.toUpperCase())
+    .join("+");
+}
+
+/** What the copy and paste actions hold: an element and a style, kept while the admin is open (any page). */
+export const clipboard: { node: LayoutNode | undefined; style: NodeStyle | null | undefined } = {
+  node: undefined,
+  style: undefined,
+};

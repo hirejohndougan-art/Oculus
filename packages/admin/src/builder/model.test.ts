@@ -19,7 +19,18 @@ import { describe, expect, it } from "vitest";
 import { COLOR_ROLES } from "../sitedesign/types";
 import {
   ADDABLE_WIDGETS,
+  EMPTY_HISTORY,
+  MAX_UNDO,
+  SHORTCUTS,
   STYLE_GROUPS,
+  duplicateNode,
+  pasteNode,
+  recorded,
+  redone,
+  shortcutKeys,
+  shortcutOf,
+  undone,
+  withStyle,
   applyDrop,
   dragText,
   dropPlace,
@@ -428,3 +439,86 @@ function findNodeKind(layout: PageLayout, id: string): string | undefined {
   for (const s of layout.sections) visit(s);
   return kind;
 }
+
+describe("undo, copy and paste (T-131i)", () => {
+  const A: PageLayout = { sections: [] };
+  const B = LAYOUT;
+
+  it("keeps steps to undo and redo, one step for typing in one field", () => {
+    let h = recorded(EMPTY_HISTORY, A, "content:x");
+    h = recorded(h, B, "content:x");
+    expect(h.past).toEqual([A]);
+    h = recorded(h, B);
+    expect(h.past).toEqual([A, B]);
+    const back = undone(h, LAYOUT);
+    expect(back?.layout).toBe(B);
+    expect(back?.history.future).toEqual([LAYOUT]);
+    const forward = back === undefined ? undefined : redone(back.history, back.layout);
+    expect(forward?.layout).toBe(LAYOUT);
+    expect(undone(EMPTY_HISTORY, A)).toBeUndefined();
+    expect(redone(EMPTY_HISTORY, A)).toBeUndefined();
+    // A new change forgets what Redo had.
+    expect(back === undefined ? undefined : recorded(back.history, B).future).toEqual([]);
+  });
+
+  it("forgets the oldest step past the limit", () => {
+    let h = EMPTY_HISTORY;
+    for (let i = 0; i < MAX_UNDO + 5; i += 1) h = recorded(h, { sections: [] });
+    expect(h.past).toHaveLength(MAX_UNDO);
+  });
+
+  it("duplicates an element with new IDs right after it", () => {
+    const placed = duplicateNode(LAYOUT, "columna001");
+    const layout = ok(placed);
+    const columns = layout.sections[0]?.children ?? [];
+    expect(columns).toHaveLength(3);
+    expect(columns.map((c) => c.span.desktop)).toEqual([4, 4, 4]);
+    expect(columns[1]?.children[0]?.id).not.toBe("widgeta001");
+    expect(layoutIds(layout).size).toBe(layoutIds(LAYOUT).size + 2);
+    expect(duplicateNode(LAYOUT, "gone000000").ok).toBe(false);
+  });
+
+  it("pastes after the chosen element where it fits, else into it, every time with new IDs", () => {
+    const widget = LAYOUT.sections[0]?.children[0]?.children[0];
+    if (widget === undefined) throw new Error("No widget.");
+    const once = ok(pasteNode(LAYOUT, widget, "widgeta001"));
+    const twice = ok(pasteNode(once, widget, "columnb001"));
+    expect(twice.sections[0]?.children[0]?.children).toHaveLength(2);
+    expect(twice.sections[0]?.children[1]?.children).toHaveLength(1);
+    expect(layoutIds(twice).size).toBe(layoutIds(LAYOUT).size + 2);
+    const section = LAYOUT.sections[0];
+    if (section === undefined) throw new Error("No section.");
+    expect(ok(pasteNode(LAYOUT, section, undefined)).sections).toHaveLength(2);
+    expect(
+      ok(pasteNode(LAYOUT, widget, undefined)).sections[0]?.children[0]?.children,
+    ).toHaveLength(2);
+    expect(pasteNode(LAYOUT, section.children[0] as never, "widgeta001").ok).toBe(false);
+  });
+
+  it("puts one element's style on another, or takes it off", () => {
+    const style = { desktop: { background: "surface" } } as const;
+    const styled = ok(withStyle(LAYOUT, "columnb001", style));
+    expect(styled.sections[0]?.children[1]?.style).toEqual(style);
+    const plain = ok(withStyle(styled, "columnb001", undefined));
+    expect(plain.sections[0]?.children[1]).not.toHaveProperty("style");
+  });
+
+  it("reads key presses as shortcuts, by the key itself when Alt changes the letter", () => {
+    const press = (key: string, more: Partial<Record<string, unknown>> = {}) =>
+      shortcutOf({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more });
+    expect(press("z", { ctrlKey: true })).toBe("undo");
+    expect(press("Z", { metaKey: true, shiftKey: true })).toBe("redo");
+    expect(press("ç", { code: "KeyC", metaKey: true, altKey: true })).toBe("copy_style");
+    expect(press("Backspace")).toBe("remove");
+    expect(press("ArrowUp", { altKey: true })).toBe("move_up");
+    expect(press("?", { shiftKey: true })).toBe("help");
+    expect(press("x", { ctrlKey: true })).toBeUndefined();
+    expect(press("a")).toBeUndefined();
+    expect(shortcutKeys("mod+shift+z", false)).toBe("Ctrl+Shift+Z");
+    expect(shortcutKeys("mod+alt+v", true)).toBe("⌘+Option+V");
+  });
+
+  it("has words for every action", () => {
+    for (const s of SHORTCUTS) expect(Object.hasOwn(EN, `builder.action.${s.action}`)).toBe(true);
+  });
+});
