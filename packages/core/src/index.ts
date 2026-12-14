@@ -1639,3 +1639,11 @@ export type {
   WidgetNode,
   WidgetType,
 } from "./builder-layout.js";
+export {
+  MAX_PAGE_REVISIONS,
+  changedBuilderPages,
+  compareLayouts,
+  stableJson,
+  withRestoredLayout,
+} from "./builder-revisions.js";
+export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
