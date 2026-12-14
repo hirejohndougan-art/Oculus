@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0534_file_formats.sql";
+export const CATALOG_DETAIL_MIGRATION = "0535_file_fixity.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -62,6 +62,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "1269eefcb64a47f6",
     exit_versions: "ec89699c35349daa",
     exits: "f58244b5f53ef019",
+    file_fixity: "7d137ba7adcdde8a",
+    file_fixity_failures: "d193ef6afb460326",
+    file_fixity_failures_id_seq: "130e07988db7f212",
+    file_fixity_progress: "46f00c65e1fc235f",
     file_format_waits: "674f6eb88e56231f",
     file_formats: "7a3e895bb56aff40",
     file_purge_steps: "af78eaf40d6b4492",
@@ -73,6 +77,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_events_id_seq: "133fdabda0751cd1",
     file_text_wanted: "b6c72e68cca0e225",
     file_texts: "7f97a8fcaa7a382b",
+    fixity_contents: "e1959527d101fa54",
     former_identifiers: "7d24389393f504ae",
     gift_designations: "ddbcc2246a0d2036",
     gift_versions: "783379b861c9c4ed",
@@ -266,6 +271,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "ab15a3ad977b1cc0",
     exit_versions: "caf12377d348d29e",
     exits: "c2a1d318f9e4f120",
+    file_fixity: "58052a945f83e62e",
+    file_fixity_failures: "f66a2f13ec5402c4",
+    file_fixity_progress: "17b13f11f4f17f31",
     file_format_waits: "f4cfd929eb64921e",
     file_formats: "c4764bb664c08ebc",
     file_purge_steps: "114a2e0440676315",
@@ -276,6 +284,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_events: "5f5d1b3b747869c7",
     file_text_wanted: "5a6108c30b8cd2ac",
     file_texts: "a051663ba637709a",
+    fixity_contents: "eaaa662c1b90b0cb",
     former_identifiers: "d93e4c0e019afa0b",
     gift_designations: "d98a70b83194dde6",
     gift_versions: "1cdf49c8971c0637",
@@ -467,6 +476,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "2d5a8006acfe7350",
     exit_versions: "b336de1fceb17def",
     exits: "ba72a4eb0c0ba5e0",
+    file_fixity: "f9c3441b69357cf9",
+    file_fixity_failures: "0ccf1d28d005574b",
+    file_fixity_progress: "f9f854aa7b950d28",
     file_format_waits: "6757d09b0e081884",
     file_formats: "549a879c32b376be",
     file_purge_steps: "198019ba0e322efa",
@@ -666,6 +678,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "e891db237e95d84c",
     exit_versions: "c2df8dbbd8f66ca8",
     exits: "6e7f3665bb291086",
+    file_fixity: "0ade4dbec14aa3e5",
+    file_fixity_failures: "0807d11a5932217c",
+    file_fixity_progress: "9f780fee9c8b756d",
     file_format_waits: "bf3b31f7809e28ed",
     file_formats: "7724ff088c8430f7",
     file_purge_steps: "bf3557f0eec3ddec",
@@ -812,6 +827,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     wizard_drafts: "5a6315df27dc680e",
   },
   views: {
+    fixity_contents: "750a2943921e6d68",
     stored_content_events: "bf558e942419dfdc",
     stored_contents: "84b1e291423d12e0",
   },
@@ -859,6 +875,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibitions_guard: "20678fa2ed63057e",
     exits_after: "20715712a2ce780d",
     exits_guard: "91cc9cb683e6722f",
+    file_fixity_failures_stamp: "066e3907a926b8b5",
+    file_fixity_guard: "05c3f727d15eb37a",
     file_formats_guard: "40db388620888924",
     file_purge_steps_stamp: "041a97bb89ed67e6",
     file_scans_guard: "8fcbc8494197ddee",
@@ -1137,6 +1155,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "14bd953116b066bb",
     exhibitions: "296d3ae1d27d4056",
     exits: "a494763c93e9ecff",
+    file_fixity: "fdba82d6be4de1c8",
+    file_fixity_failures: "2bcd0d39ec8908cf",
     file_formats: "a69b30790f930a36",
     file_purge_steps: "8cfd1034a819e2bc",
     file_scan_events: "8d0743374ff5b945",
@@ -1252,6 +1272,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
   types: {},
   sequences: {
     deed_template_events_id_seq: "383a4851967c1123",
+    file_fixity_failures_id_seq: "9d5aff83cabc4368",
     file_text_events_id_seq: "2ea83c6e08e543d9",
     recording_track_events_id_seq: "7f21cb397714d23d",
     second_step_order: "4c4102c946186660",
