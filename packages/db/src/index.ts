@@ -517,6 +517,32 @@ export type {
   LostCodeResetDelivery,
   LostCodeResetMessage,
 } from "./lost-code.js";
+export {
+  MAX_SIGN_IN_PROVIDERS,
+  PROVIDER_SIGN_IN_FAILED,
+  PROVIDER_SIGN_IN_SECONDS,
+  SIGN_IN_PROVIDER_TABLE_PRIVILEGES,
+  beginProviderSession,
+  deleteSignInProvider,
+  enabledSignInProviders,
+  listSignInProviders,
+  openSignInProvider,
+  pkceChallenge,
+  providerSecretHint,
+  readSignInProvider,
+  startProviderSignIn,
+  takeProviderSignIn,
+  writeSignInProvider,
+} from "./sign-in-providers.js";
+export type {
+  ListedSignInProvider,
+  OpenedSignInProvider,
+  ProviderSignInRefused,
+  ProviderWriteResult,
+  SignInProviderFields,
+  StoredSignInProvider,
+  TakenProviderSignIn,
+} from "./sign-in-providers.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,

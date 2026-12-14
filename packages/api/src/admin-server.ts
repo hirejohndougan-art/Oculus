@@ -1316,6 +1316,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...(options.desktop === true ? { desktop: true } : {}),
+      // Single sign-on (T-156a, D-417): the callback is on the admin's own origin.
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { providerSignIn: { adminOrigin } }),
       // The sign-in screens' pictures from the collection (T-124k, D-409).
       signInPictures: {
         files,

@@ -478,7 +478,10 @@ export interface ApiLogRecord {
     // `operation`, the reason as `code`; never the words looked up.
     | "authority_lookup_failed"
     // S-290: the notice to every system manager couldn't be queued (`operation` what).
-    | "system_manager_notice_failed";
+    | "system_manager_notice_failed"
+    // A sign-in with a provider failed (T-156a, D-417): a fixed reason as `code`,
+    // never a value from the provider.
+    | "provider_sign_in_failed";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -1202,6 +1205,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   }
 
   const recordId = (request: OculusRequest): RecordId => request.params.id as RecordId;
+
+  /** A sign-in provider's refusal: missing is 404, a stale version 412 (T-156a). */
+  function providerRefusal(result: ServiceRefusal, reply: OculusReply): unknown {
+    const codes = result.issues.map((i) => i.code);
+    if (codes.includes("unknown_provider")) throw new Refusal(404, "not_found");
+    if (codes.includes("version_conflict")) throw new Refusal(412, "version_conflict");
+    return refused(result, reply, log);
+  }
 
   /** One of D-075's moves: `If-Match` the version seen, an optional `{ reason }`. */
   function workflowRoute(
@@ -4122,6 +4133,71 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.removeSignInPicture(context, recordId(request));
         return answer(result, reply, (value) => value);
+      }),
+    },
+    // Single sign-on providers (T-156a, D-417): system managers list, add,
+    // change (If-Match "v<version>") and remove them, each change with a
+    // recent sign-in. The client secret is sealed with the server's keyring
+    // (the one that seals the Claude key) and never answered.
+    {
+      method: "GET",
+      path: "/api/system/sign-in-providers",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSignInProviders(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/sign-in-providers",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        recentSignIn(session);
+        const keyring = options.assistant?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "sign_in_providers_unavailable");
+        const result = await service.addSignInProvider(context, body, keyring);
+        if (result.ok) {
+          reply.status(201).header("etag", `"v${String(result.value.version)}"`);
+          return result.value;
+        }
+        return providerRefusal(result, reply);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/sign-in-providers/:id",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        recentSignIn(session);
+        const keyring = options.assistant?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "sign_in_providers_unavailable");
+        const result = await service.changeSignInProvider(
+          context,
+          request.params.id ?? "",
+          body,
+          { expectedVersion },
+          keyring,
+        );
+        if (result.ok) {
+          reply.header("etag", `"v${String(result.value.version)}"`);
+          return result.value;
+        }
+        return providerRefusal(result, reply);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/system/sign-in-providers/:id",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        recentSignIn(session);
+        const result = await service.removeSignInProvider(context, request.params.id ?? "");
+        if (result.ok) {
+          reply.status(204);
+          return undefined;
+        }
+        return providerRefusal(result, reply);
       }),
     },
     // A digital asset's files hidden from the public (T-132a, D-391): the

@@ -126,6 +126,7 @@ import type { FileStore, RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { publicOriginKey } from "./public-sites.js";
+import { providerSignInRoutes, type ProviderSignInOptions } from "./provider-sign-in.js";
 import {
   DEFAULT_RATE_LIMITS,
   RATE_WINDOW_MS,
@@ -193,6 +194,12 @@ export interface SignInApiOptions {
    * code. Not awaited; optional (no mail, no notice).
    */
   readonly deliverTwoStepChanged?: TwoStepChangedDelivery;
+  /**
+   * Signing in with the organization's own accounts (T-156a, D-417): the
+   * admin's own origin for the callback address. Absent (and always on the
+   * desktop), no provider is offered.
+   */
+  readonly providerSignIn?: ProviderSignInOptions;
   /** Where fixed-shape log records go; default: one JSON line on standard error. */
   readonly log?: (record: ApiLogRecord) => void;
   /**
@@ -1730,6 +1737,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         throw fixedAnswer(codes[0] ?? "internal_error");
       },
     },
+    // Signing in with the organization's own accounts (T-156a, D-417).
+    ...providerSignInRoutes({
+      db,
+      keys,
+      options: options.desktop === true ? undefined : options.providerSignIn,
+      sourceOf,
+      limitAddress,
+      log,
+      onError,
+      emptyBody: (request) => {
+        textBody(request, []);
+      },
+    }),
   ];
   return routes.map((route) => {
     const handler = route.handler;

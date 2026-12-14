@@ -49,6 +49,7 @@ import type { Queryable } from "./client.js";
 import { PASSWORD_RESET_TABLE_PRIVILEGES } from "./password-resets.js";
 import { SECOND_FACTOR_TABLE_PRIVILEGES } from "./second-factor.js";
 import { LOST_CODE_TABLE_PRIVILEGES } from "./lost-code.js";
+import { SIGN_IN_PROVIDER_TABLE_PRIVILEGES } from "./sign-in-providers.js";
 import { ALERT_NOTICE_TABLE_PRIVILEGES } from "./alert-notices.js";
 import { SESSION_TABLE_PRIVILEGES } from "./sessions.js";
 import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
@@ -139,6 +140,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SECOND_FACTOR_TABLE_PRIVILEGES,
   // S-422 (0438): reset links, made then used or superseded.
   ...LOST_CODE_TABLE_PRIVILEGES,
+  ...SIGN_IN_PROVIDER_TABLE_PRIVILEGES,
   // Stored files (M-002, D-086): attached by INSERT; rows never change, and
   // `removeFile` deletes the row of a file taken off its record (its events
   // stay, append-only).

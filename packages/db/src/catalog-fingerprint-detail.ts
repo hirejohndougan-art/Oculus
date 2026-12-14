@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0439_enrolment_token_proof.sql";
+export const CATALOG_DETAIL_MIGRATION = "0440_single_sign_on.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -143,6 +143,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_known_sources: "1719413fa0a6b68a",
     sign_in_picture_events: "198b20657701278f",
     sign_in_pictures: "8c58da6ef690709f",
+    sign_in_provider_accounts: "518a64fec4c874e2",
+    sign_in_provider_events: "6e2a0e4a6025f3ff",
+    sign_in_provider_states: "f2ec49f63c0086f3",
+    sign_in_providers: "f4ccb74086f123f9",
     sign_in_throttles: "933e81ed4f5e89fd",
     site_design_drafts: "e9c42890f424bb64",
     site_design_publications: "afab45c20b2d5ea4",
@@ -333,6 +337,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_known_sources: "5527dee3981fb54a",
     sign_in_picture_events: "afc64af3fb17e664",
     sign_in_pictures: "472d948ad08359e0",
+    sign_in_provider_accounts: "62269bce8e806f9c",
+    sign_in_provider_events: "e4d9fde69db4a2d2",
+    sign_in_provider_states: "01f4dbbcc5e6d92e",
+    sign_in_providers: "27fdde5f4ecd123c",
     sign_in_throttles: "0bbc57ba08cd9801",
     site_design_drafts: "b70761ba250083df",
     site_design_publications: "403430119a0048a6",
@@ -523,6 +531,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_known_sources: "0af9124f799d083f",
     sign_in_picture_events: "2aaaa4680c690fab",
     sign_in_pictures: "c936d4f10d1a5ca7",
+    sign_in_provider_accounts: "810b304241241136",
+    sign_in_provider_events: "8a3460624db24ff5",
+    sign_in_provider_states: "c3541e424462776b",
+    sign_in_providers: "2a9afef46ce7d295",
     sign_in_throttles: "42b9ab8e3da65717",
     site_design_drafts: "bcf11ce559ad243e",
     site_design_publications: "c1fa804e8d4fb92f",
@@ -711,6 +723,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_known_sources: "32564b9c34e21bfc",
     sign_in_picture_events: "5a8aa908fa4ee55f",
     sign_in_pictures: "14632cc0b040314d",
+    sign_in_provider_accounts: "34645f9d55b807e8",
+    sign_in_provider_events: "008657a6a2f0bcfc",
+    sign_in_provider_states: "cd172a1f49b988f0",
+    sign_in_providers: "c6fefd2e4f5a9c83",
     sign_in_throttles: "cf4dbe27541217fa",
     site_design_drafts: "e47bf0e8a58f8b5b",
     site_design_publications: "5a5fd237db8f0bc1",
@@ -976,6 +992,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions_password_only_copy: "bc0e0d271bd74450",
     shared_record_home: "559379a9ddceae2e",
     shared_scan_home: "de9acfc7946b9173",
+    sign_in_domains_ok: "ece50f3afd9faa4f",
     sign_in_lost_code_by_email_allowed: "adbd7b3e88a43787",
     sign_in_password_only_allowed: "a9b204ed39ea6056",
     sign_in_password_only_for: "c3f0207f408b63c5",
@@ -983,6 +1000,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_picture_events_append_only: "f07e90f12a0633a0",
     sign_in_picture_events_check_new: "f003211d320635f4",
     sign_in_pictures_check: "1a01b2acafb42e53",
+    sign_in_provider_states_guard: "65993e68a53304fd",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",
     site_design_publications_check_new: "bb22dd9c19453ff3",
@@ -1150,6 +1168,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions: "56f1a081dab3388d",
     sign_in_picture_events: "d8a9a2d2d6565096",
     sign_in_pictures: "9d1e1326393440d7",
+    sign_in_provider_events: "8201895c7b4e8f65",
+    sign_in_provider_states: "1c5c1fe1b4cb7583",
     site_design_drafts: "9fc50b7dbf85dff5",
     site_design_publications: "c5b58fa2ecfcf6dd",
     site_events: "cc416b1d9704a32b",

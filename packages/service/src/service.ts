@@ -208,6 +208,7 @@ import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
+import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
@@ -923,6 +924,7 @@ export interface RecordService
     IntakeOperations,
     HiddenAssetOperations,
     SignInPictureOperations,
+    SignInProviderOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -6452,6 +6454,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
       ["listSignInPictures", "setSignInPicture", "removeSignInPicture"],
+    ),
+    // Single sign-on providers (T-156a, D-417).
+    ...onDemand<SignInProviderOperations>(
+      async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
+      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
