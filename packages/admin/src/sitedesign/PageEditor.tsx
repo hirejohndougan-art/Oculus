@@ -18,6 +18,7 @@ import { useState, type ReactNode, type SubmitEvent } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { Choice, TextInput } from "../records/controls";
@@ -187,6 +188,21 @@ export function PageEditor() {
       <>
         <h1 className={records.pageTitle}>Edit page</h1>
         <Note tone="amber">This page isn&apos;t there any more: it may have been removed.</Note>
+        <p>{back}</p>
+      </>
+    );
+  }
+  if (page.layout !== undefined) {
+    // A builder page is edited in the builder (T-131g), never as blocks here.
+    return (
+      <>
+        <h1 className={records.pageTitle}>{page.title}</h1>
+        <Note tone="blue">
+          {t("builder.pages.builder_page")}{" "}
+          <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
+            {t("builder.pages.open")}
+          </TextLink>
+        </Note>
         <p>{back}</p>
       </>
     );

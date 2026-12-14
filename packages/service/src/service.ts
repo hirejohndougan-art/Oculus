@@ -249,6 +249,12 @@ import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
+import { advancedDesignOperations, type AdvancedDesignOperations } from "./site-advanced-design.js";
+import { pageRevisionOperations, type PageRevisionOperations } from "./site-page-revisions.js";
+import {
+  builderTemplateOperations,
+  type BuilderTemplateOperations,
+} from "./site-builder-templates.js";
 import { rightsChoicesOperations, type RightsChoicesOperations } from "./site-rights-choices.js";
 import { siteShowingOperations, type SiteShowingOperations } from "./site-showings.js";
 import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
@@ -916,6 +922,9 @@ export interface RecordService
     SiteNewsOperations,
     SiteSearchOperations,
     FooterCreditOperations,
+    AdvancedDesignOperations,
+    PageRevisionOperations,
+    BuilderTemplateOperations,
     RightsChoicesOperations,
     SiteShowingOperations,
     SiteRedirectOperations,
@@ -6453,6 +6462,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...siteSearchOperations(run),
     // "Powered by Oculus" in a site's footer (T-108, D-218).
     ...footerCreditOperations(run),
+    ...advancedDesignOperations(run),
+    ...pageRevisionOperations(run),
+    // The page builder's library (T-131l, D-511).
+    ...builderTemplateOperations(run),
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
     // A digital asset's files hidden from the public (T-132a, D-391).

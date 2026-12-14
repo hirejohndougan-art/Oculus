@@ -32,7 +32,9 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import type { PageLayout } from "@oculus/core/builder";
 import { api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
@@ -109,6 +111,8 @@ interface PageRow {
   /** The global block shown as the page's popup, or "" for none (T-088g). */
   readonly popupGlobalId: string;
   readonly popupTitle: string;
+  /** A builder page's layout (T-131g), kept as read: only the builder edits it. */
+  readonly layout?: PageLayout;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -384,6 +388,7 @@ function pageRowOf(page: SitePage): PageRow {
     blocks: page.blocks.map(blockRowOf),
     popupGlobalId: page.popup?.globalId ?? "",
     popupTitle: page.popup?.title ?? "",
+    ...(page.layout === undefined ? {} : { layout: page.layout }),
   };
 }
 
@@ -392,7 +397,8 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.blocks.map(pageBlockOf),
+    blocks: row.layout === undefined ? row.blocks.map(pageBlockOf) : [],
+    ...(row.layout === undefined ? {} : { layout: row.layout }),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -865,20 +871,30 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
-          <BlockList
-            key={page.id}
-            blocks={page.blocks}
-            choices={globals.length === 0 ? PAGE_CHOICES : PAGE_AND_GLOBAL_CHOICES}
-            siteId={siteId}
-            max={MAX_PAGE_BLOCKS}
-            pages={choices}
-            globals={globalChoices}
-            reasons={(b) => at(index, "blocks", b)}
-            empty="This page has no blocks yet."
-            onChange={(blocks) => {
-              changePage(page.id, (p) => ({ ...p, blocks }));
-            }}
-          />
+          {page.layout === undefined ? null : (
+            <Note tone="blue">
+              {t("builder.pages.builder_page")}{" "}
+              <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
+                {t("builder.pages.open")}
+              </TextLink>
+            </Note>
+          )}
+          {page.layout !== undefined ? null : (
+            <BlockList
+              key={page.id}
+              blocks={page.blocks}
+              choices={globals.length === 0 ? PAGE_CHOICES : PAGE_AND_GLOBAL_CHOICES}
+              siteId={siteId}
+              max={MAX_PAGE_BLOCKS}
+              pages={choices}
+              globals={globalChoices}
+              reasons={(b) => at(index, "blocks", b)}
+              empty="This page has no blocks yet."
+              onChange={(blocks) => {
+                changePage(page.id, (p) => ({ ...p, blocks }));
+              }}
+            />
+          )}
           {globals.length === 0 && page.popupGlobalId === "" ? null : (
             <PopupFields
               row={page}

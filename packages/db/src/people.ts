@@ -963,6 +963,20 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's Advanced design turned on or off by a system manager
+       * (T-131f, D-247). For whole-organization viewers only.
+       */
+      readonly type: "site_advanced_design";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly enabled: boolean;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
+      /**
        * One of the organization's own roles made, changed or deleted
        * (T-041a's change log, D-121; in the trail since T-041g2). For
        * system managers only, who alone manage custom roles.
@@ -1062,7 +1076,7 @@ export interface AuditPage {
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgu][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgu][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1109,6 +1123,7 @@ interface AuditRow {
     | "site_password"
     | "site_public_access"
     | "site_footer_credit"
+    | "site_advanced_design"
     | "site_rights_choices"
     | "custom_role";
   at: string;
@@ -1219,6 +1234,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         ...base,
         eventId: r.event_id ?? "",
         shown: r.kind === "shown",
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
+    case "site_advanced_design":
+      return Object.freeze({
+        type: "site_advanced_design" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        enabled: r.kind === "enabled",
         siteId: r.site_id ?? "",
         version: r.version ?? 0,
       });
@@ -1927,6 +1951,21 @@ export async function readAuditTrail(
              w.site_id::text, NULL, NULL, NULL, NULL, NULL,
              NULL, NULL
       FROM public.site_footer_credit_events w
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND w.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR w.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR w.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's Advanced design turned on or off (T-131f, D-247), for whole-organization viewers.
+      SELECT 'site_advanced_design', w.occurred_at, 'ad' || w.id::text, 'user:' || w.actor_id::text,
+             NULL, w.version, NULL, NULL, NULL, NULL, NULL, NULL,
+             w.id::text, CASE WHEN w.enabled THEN 'enabled' ELSE 'disabled' END, NULL, NULL,
+             w.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_advanced_design_events w
       WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
         AND w.organization_id = ${organizationId}::uuid
         AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)

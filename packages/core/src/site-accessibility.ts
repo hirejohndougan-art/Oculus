@@ -30,7 +30,13 @@
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
-import type { SitePageBlock, SitePages } from "./site-pages.js";
+import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
+import { layoutWidgets, widgetPaths } from "./builder-layout.js";
+import { checkLayoutAccessibility } from "./builder-accessibility.js";
+import { richTextLinks } from "./rich-text.js";
+import { builderBlockLinks, builderBlockPictures } from "./builder-blocks.js";
+import { headerFooterWidgets } from "./site-header-footer.js";
+import type { ThemeColorRole } from "./themes.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
 
@@ -56,6 +62,16 @@ export interface DesignForAccessibility {
   readonly headerFooter: SiteHeaderFooter;
   /** The live logo's text description, when the site has a logo. */
   readonly logoDescription?: string;
+  /**
+   * What builder pages are drawn with (T-131e): the site's effective
+   * colours and body text size; left out, their own choices aren't checked.
+   */
+  readonly theme?: {
+    readonly colors: Readonly<Record<ThemeColorRole, string>>;
+    readonly baseSize: number;
+  };
+  /** Whether the site has Advanced design on (T-131f): builder findings are then warnings. */
+  readonly advancedDesign?: boolean;
 }
 
 /** Lower case, letters and digits only, single spaces. */
@@ -281,12 +297,15 @@ function checkBlocks(
   key: string,
   where: string,
   headingsFromTwo: boolean,
+  // A builder page's widgets (T-131e): each one's own place and key, and its name.
+  places?: readonly { readonly path: readonly (string | number)[]; readonly key: string }[],
 ): void {
   let sawLevelTwo = false;
   blocks.forEach((block, i) => {
-    const at = [...path, i];
-    const atKey = `${key}/${String(i)}`;
-    const name = `${where}, block ${String(i + 1)}`;
+    const place = places?.[i];
+    const at = place === undefined ? [...path, i] : [...place.path];
+    const atKey = place === undefined ? `${key}/${String(i)}` : place.key;
+    const name = `${where}, ${place === undefined ? "block" : "widget"} ${String(i + 1)}`;
     switch (block.type) {
       case "heading": {
         if (!READABLE.test(block.text)) {
@@ -357,6 +376,51 @@ function checkBlocks(
       }
       case "links":
         checkLinks(out, block.items, [...at, "items"], atKey, name);
+        return;
+      case "richtext":
+        // Formatted text's links (T-131o): checked as a links block's, by their words.
+        checkLinks(
+          out,
+          richTextLinks(block.content).map((l) => ({ label: l.text.trim(), link: l.link })),
+          [...at, "content"],
+          atKey,
+          name,
+        );
+        return;
+      case "button":
+        checkLinks(out, builderBlockLinks(block), at, atKey, name);
+        return;
+      case "hero":
+      case "gallery": {
+        // A picture's description, as an image block's (T-131n).
+        const pictures = builderBlockPictures(block);
+        pictures.forEach((picture, p) => {
+          const why = unhelpfulDescription(picture.description);
+          if (why === undefined) return;
+          const where = block.type === "hero" ? ["picture"] : ["items", p];
+          out.add(
+            "serious",
+            "image_description_unhelpful",
+            [...at, ...where, "description"],
+            `${atKey}/${String(p)}`,
+            `${name}: a picture's text description ${why}. Say what the picture shows for people who can't see it.`,
+          );
+        });
+        if (block.type === "hero" && block.button !== undefined) {
+          checkLinks(out, [block.button], [...at, "button"], `${atKey}/button`, name);
+        }
+        return;
+      }
+      case "video":
+        if (block.transcript === undefined) {
+          out.add(
+            "minor",
+            "video_no_transcript",
+            [...at, "transcript"],
+            atKey,
+            `${name}: the video has no link to its captions or a transcript. People who can't hear it, or can't play it, need one.`,
+          );
+        }
         return;
     }
   });
@@ -444,7 +508,39 @@ export function checkDesignAccessibility(
         `${where} (${page.address}): another page has the same title. Each page's title is the first thing a screen reader says and what a browser tab shows; give it one of its own.`,
       );
     }
-    checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
+    if (page.layout === undefined) {
+      checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
+    } else {
+      // A builder page (T-131e): its widgets in reading order, as blocks.
+      const layout = page.layout;
+      const widgets = layoutWidgets(layout);
+      const places = widgetPaths(layout).map((p, w) => ({
+        path: ["pages", i, "layout", ...p, "settings"],
+        key: `pages/${page.id}/layout/${widgets[w]?.id ?? String(w)}`,
+      }));
+      checkBlocks(
+        out,
+        pageBlocks(page),
+        ["pages", i, "layout"],
+        `pages/${page.id}/layout`,
+        where,
+        true,
+        places,
+      );
+      if (design.theme !== undefined) {
+        for (const f of checkLayoutAccessibility({
+          layout,
+          colors: design.theme.colors,
+          baseSize: design.theme.baseSize,
+          advancedDesign: design.advancedDesign === true,
+          path: ["pages", i, "layout"],
+          key: `pages/${page.id}/layout`,
+          where,
+        })) {
+          out.add(f.severity, f.code, f.path, f.key, f.message);
+        }
+      }
+    }
     checkLegalPlaceholders(out, page, i, where);
   });
   // The global blocks (T-088f1, D-172): shown on every page that places
@@ -462,13 +558,31 @@ export function checkDesignAccessibility(
   });
   const hfNames = { header: "Header", footer: "Footer" } as const;
   for (const part of ["header", "footer"] as const) {
+    const built = design.headerFooter[part].layout;
+    if (built === undefined) {
+      checkBlocks(
+        out,
+        design.headerFooter[part].blocks,
+        ["headerFooter", part, "blocks"],
+        `headerFooter/${part}/blocks`,
+        hfNames[part],
+        false,
+      );
+      continue;
+    }
+    // A header or footer built in the page builder (T-131p): its widgets as blocks.
+    const widgets = layoutWidgets(built);
     checkBlocks(
       out,
-      design.headerFooter[part].blocks,
-      ["headerFooter", part, "blocks"],
-      `headerFooter/${part}/blocks`,
+      headerFooterWidgets(built) as unknown as readonly SitePageBlock[],
+      ["headerFooter", part, "layout"],
+      `headerFooter/${part}/layout`,
       hfNames[part],
       false,
+      widgetPaths(built).map((p, w) => ({
+        path: ["headerFooter", part, "layout", ...p, "settings"],
+        key: `headerFooter/${part}/layout/${widgets[w]?.id ?? String(w)}`,
+      })),
     );
   }
   const serious = out.list.filter((f) => f.severity === "serious");

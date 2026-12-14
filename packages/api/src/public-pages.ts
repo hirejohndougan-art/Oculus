@@ -135,6 +135,23 @@ import {
   loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
+  layoutCss,
+  pageBlocks,
+  type LayoutNode,
+  type PageLayout,
+  type RichBlock,
+  type RichRun,
+  type HeaderFooterWidget,
+  SPACER_SIZES,
+  builderBlockMediaIds,
+  builderBlockPictures,
+  isBuilderBlockType,
+  videoEmbedUrl,
+  type BuilderBlock,
+  type Panel,
+  type Picture,
+  type StyleTheme,
+  type WidgetNode,
 } from "@oculus/core";
 import {
   countSearch,
@@ -394,6 +411,17 @@ export interface Look {
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
+    /**
+     * A header or footer built in the page builder (T-131p, D-514): its
+     * layout, drawn with the records public on the site and the live pages'
+     * addresses (links that may be shown only).
+     */
+    readonly built?: {
+      readonly header?: PageLayout;
+      readonly footer?: PageLayout;
+      readonly records: ReadonlySet<string>;
+      readonly addresses: Readonly<Record<string, string>>;
+    };
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
@@ -500,6 +528,8 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
+  const header = checked.value.header.layout;
+  const footer = checked.value.footer.layout;
   return Object.freeze({
     header: Object.freeze(
       checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
@@ -507,6 +537,16 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
     footer: Object.freeze(
       checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
     ),
+    ...(header === undefined && footer === undefined
+      ? {}
+      : {
+          built: Object.freeze({
+            ...(header === undefined ? {} : { header }),
+            ...(footer === undefined ? {} : { footer }),
+            records,
+            addresses,
+          }),
+        }),
   });
 }
 
@@ -761,6 +801,18 @@ export const PUBLIC_LOOK_CACHE_MS = 2_000;
 export const MAX_LOOK_CACHE_MS = 10_000;
 
 /** The site's stylesheet, from checked values only (never text a person typed). */
+/** A spacer's height for each theme spacing step, in rem before the theme's spacing scales it. */
+const SPACER_REM: Readonly<Record<string, number>> = Object.freeze({
+  "1": 0.25,
+  "2": 0.5,
+  "3": 0.75,
+  "4": 1,
+  "5": 1.5,
+  "6": 2,
+  "7": 3,
+  "8": 4,
+});
+
 export function siteCss(look: Look): string {
   const c = look.colors;
   const space = SPACING.get(look.shape.spacing) ?? 1;
@@ -857,6 +909,21 @@ export function siteCss(look: Look): string {
     `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
     "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
     `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // The page builder's own widgets (T-131n, D-513): theme values only.
+    `.page-button{margin:${unit(1)} 0}.page-button a.button,.page-hero a.button{display:inline-block;padding:${unit(0.5)} ${unit(1.25)};background:${color(c.accent)};color:${color(c.onAccent)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};text-decoration:none;font-weight:700}`,
+    `.page-button a.button.secondary{background:transparent;color:${color(c.link)};border-color:${color(c.link)}}`,
+    ...SPACER_SIZES.map((n) => `.spacer-${n}{height:${unit(SPACER_REM[n] ?? 1)}}`),
+    `.page-divider{border:0;border-top:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};margin:${unit(1.5)} 0}`,
+    `.page-gallery{margin:${unit(1.25)} 0}.gallery{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:${unit(1)}}.gallery figure{margin:0}.gallery img{display:block;width:100%;height:auto}.gallery figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-video{margin:${unit(1.25)} 0}.page-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:${unit(0.5)}}`,
+    `.page-video summary,.page-accordion summary,.page-tabs summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
+    `.page-accordion details,.page-tabs details{border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)}}`,
+    `.page-accordion,.page-tabs{margin:${unit(1.25)} 0}`,
+    `.page-icons{list-style:none;padding:0;margin:${unit(1)} 0;display:grid;gap:${unit(0.75)}}.page-icons li{display:flex;align-items:center;gap:${unit(0.75)}}.page-icons svg{flex:0 0 2.5rem;width:2.5rem;height:2.5rem}`,
+    `.page-hero{position:relative;margin:${unit(1.25)} 0;display:grid}.page-hero>img{grid-area:1/1;width:100%;height:100%;min-height:16rem;object-fit:cover}`,
+    // The words sit on the theme's surface colour, never straight on the picture, so they read as the theme does.
+    `.page-hero .hero-words{grid-area:1/1;align-self:end;margin:${unit(1)};max-width:36rem;background:${color(c.surface)};color:${color(c.text)};padding:${unit(1)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.page-hero .hero-words h2{margin-top:0}`,
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
@@ -1020,6 +1087,12 @@ export function siteCss(look: Look): string {
         ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
         : []),
     "",
+    // A header or footer built in the page builder (T-131p, D-514): laid out by its own rules.
+    `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
+    `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
+    ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
+      built === undefined ? [] : [layoutCss(built, styleThemeOf(look))],
+    ),
   ].join("\n");
 }
 
@@ -1111,6 +1184,8 @@ export function layout(
      * `false` leaves it out.
      */
     readonly banner?: boolean;
+    /** A builder page's own stylesheet (T-131d): a path on the site, from 'self'. */
+    readonly stylesheet?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -1133,6 +1208,58 @@ export function layout(
             <meta property="og:image:height" content="${page.share.image.height}" />
             <meta property="og:image:alt" content="${page.share.image.alt}" />`
     }`;
+  // A header or footer built in the page builder (T-131p, D-514): each
+  // widget drawn here, from the site's own name, logo and menus.
+  const built = look.headerFooter?.built;
+  let mainMenuDrawn = false;
+  const drawBuilt = (widget: WidgetNode): readonly (SafeHtml | string)[] => {
+    const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
+    const records = built?.records ?? new Set<string>();
+    const addresses = built?.addresses ?? {};
+    switch (block.type) {
+      case "logo":
+        return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
+      case "menu": {
+        if (block.menu === "footer") return [nav("Footer", look.menus?.footer)];
+        const links =
+          look.menus === undefined || look.menus.main.length === 0
+            ? DEFAULT_MAIN_MENU
+            : look.menus.main;
+        // The phone's Menu button belongs to the first main menu only (its ID is the page's one).
+        if (mainMenuDrawn) return [nav("Main", links)];
+        mainMenuDrawn = true;
+        return [
+          html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+              for="menu-toggle"
+              class="menu-button"
+              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+            >${nav("Main", links)}`,
+        ];
+      }
+      case "sitesearch":
+        return [
+          // The box sits inside its label, so it needs no ID of its own.
+          html`<form class="site-search" action="/search" method="get" role="search">
+            <label
+              >${block.label ?? pt(look.language, "public.search.label")}
+              <input name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+            /></label>
+            <button type="submit">${pt(look.language, "public.search.submit")}</button>
+          </form>`,
+        ];
+      case "heading":
+      case "text":
+      case "links":
+        return [blockHtml(drawnBlock(block, records, addresses))];
+      case "richtext":
+        return [richTextHtml(block.content, records, addresses)];
+      case "button":
+      case "spacer":
+      case "divider":
+      case "icons":
+        return [builderBlockHtml(block, look.language, records, addresses, new Map(), new Map())];
+    }
+  };
   const logo =
     look.logo === undefined
       ? ""
@@ -1156,6 +1283,7 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
@@ -1176,23 +1304,35 @@ export function layout(
             : ""
         }
         <div class="site-shell">
-          <header class="site-header" role="banner">
-            <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-            >${
-              // The phone menu (John, 2026-12-10, S-437): a "Menu" button
-              // that opens the main menu. A checkbox and its label, so it
-              // works with no script on every page.
-              ""
-            }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-              for="menu-toggle"
-              class="menu-button"
-              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
-            ${blocksHtml(look.headerFooter?.header)}
-          </header>
+          ${
+            built?.header === undefined
+              ? html`<header class="site-header" role="banner">
+                  <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
+                  >${
+                    // The phone menu (John, 2026-12-10, S-437): a "Menu" button
+                    // that opens the main menu. A checkbox and its label, so it
+                    // works with no script on every page.
+                    ""
+                  }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+                    for="menu-toggle"
+                    class="menu-button"
+                    >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+                  >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
+                  ${blocksHtml(look.headerFooter?.header)}
+                </header>`
+              : html`<header class="site-header site-header-built" role="banner">
+                  ${builderLayoutHtml(built.header, drawBuilt)}
+                </header>`
+          }
           <main id="main" tabindex="-1">${page.main}</main>
           <footer class="site-footer" role="contentinfo">
-            ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+            ${
+              built?.footer === undefined
+                ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+                : html`<div class="site-footer-built">
+                    ${builderLayoutHtml(built.footer, drawBuilt)}
+                  </div>`
+            }
             ${nav("Legal", look.legal)}
             <p>${look.siteName}</p>
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
@@ -1482,9 +1622,242 @@ export const MAX_PAGE_FEATURES = 12;
  */
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
   const blocksOf = globalBlocksOf(found);
-  return page.blocks.flatMap((block) =>
+  // A builder page's widgets count as its blocks (T-131d), in reading order.
+  return pageBlocks(page).flatMap((block) =>
     block.type === "global" ? [...blocksOf(block.globalId)] : [block],
   );
+}
+
+/**
+ * Formatted text (T-131o, D-247): paragraphs and lists the server writes
+ * itself, each piece of text escaped, bold as `strong`, italic as `em`, and
+ * a link only where the menus' rules would show it (a record public on the
+ * site, a live page); a link that may not be shown is drawn as its words.
+ */
+export function richTextHtml(
+  content: readonly RichBlock[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): SafeHtml {
+  const run = (r: RichRun): SafeHtml => {
+    let out: SafeHtml = html`${r.text}`;
+    if (r.italic === true) out = html`<em>${out}</em>`;
+    if (r.bold === true) out = html`<strong>${out}</strong>`;
+    const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
+    return href === undefined ? out : html`<a href="${href}">${out}</a>`;
+  };
+  return html`<div class="rich-text">
+    ${content.map((b) =>
+      b.type === "paragraph"
+        ? html`<p>${b.runs.map(run)}</p>`
+        : b.ordered
+          ? html`<ol>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ol>`
+          : html`<ul>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ul>`,
+    )}
+  </div>`;
+}
+
+/** A site image's width and height attributes. */
+function sized(size: PageMedia): SafeHtml {
+  return html`width="${size.width}" height="${size.height}"`;
+}
+
+/**
+ * The page builder's own widgets (T-131n, D-513), each from markup the
+ * server writes itself, every word escaped, and no script: a button is a
+ * link (drawn only where its link may be shown); a gallery and a hero show
+ * only pictures the public file rules serve; accordions and tabs are
+ * `details` (tabs as a row of them, each opening its panel); a video is
+ * loaded only when its `details` is opened (a lazy iframe in a closed
+ * `details` isn't fetched), from the provider's privacy-enhanced address,
+ * with a link to its transcript where it has one; icons are the artifact
+ * icons' fixed drawings beside their words.
+ */
+export function builderBlockHtml(
+  block: BuilderBlock,
+  language: string | undefined,
+  records: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+  images: ReadonlyMap<string, PageImage>,
+  media: ReadonlyMap<string, PageMedia>,
+): SafeHtml | "" {
+  // One <img> for both kinds of picture; its address is worked out first.
+  const img = (src: string, alt: string, size?: PageMedia): SafeHtml =>
+    html`<img src="${src}" alt="${alt}" ${size === undefined ? "" : sized(size)} />`;
+  const picture = (p: Picture): SafeHtml | "" => {
+    if ("recordId" in p) {
+      const image = records.has(p.recordId) ? images.get(p.recordId) : undefined;
+      return image === undefined
+        ? ""
+        : img(`/site/images/${image.recordId}/${image.fileId}`, p.description);
+    }
+    const shown = media.get(p.mediaId);
+    return shown === undefined
+      ? ""
+      : img(`/site/media/${shown.mediaId}?v=${String(shown.version)}`, p.description, shown);
+  };
+  const link = (label: string, to: MenuItem["link"], className: string): SafeHtml | "" => {
+    const href = hrefOf(to, records, pageAddresses);
+    return href === undefined ? "" : html`<a href="${href}" class="${className}">${label}</a>`;
+  };
+  const panel = (item: Panel): SafeHtml => html`${item.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+  switch (block.type) {
+    case "button":
+      return html`<p class="page-button">
+        ${link(block.label, block.link, block.look === "secondary" ? "button secondary" : "button")}
+      </p>`;
+    case "spacer":
+      return html`<div aria-hidden="true" class="page-spacer spacer-${block.size}"></div>`;
+    case "divider":
+      return html`<hr class="page-divider" />`;
+    case "gallery": {
+      const shown = block.items.flatMap((item) => {
+        const img = picture(item);
+        return img === ""
+          ? []
+          : [
+              html`<li>
+                <figure>
+                  ${img}${
+                    item.caption === undefined ? "" : html`<figcaption>${item.caption}</figcaption>`
+                  }
+                </figure>
+              </li>`,
+            ];
+      });
+      if (shown.length === 0) return "";
+      return html`<section class="page-gallery">
+        ${block.heading === undefined ? "" : html`<h2>${block.heading}</h2>`}
+        <ul class="gallery">
+          ${shown}
+        </ul>
+      </section>`;
+    }
+    case "video":
+      return html`<section class="page-video">
+        <details>
+          <summary>${pt(language, "public.builder.play_video", { title: block.title })}</summary>
+          <iframe
+            loading="lazy"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="fullscreen; picture-in-picture"
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+            src="${videoEmbedUrl(block)}"
+            title="${block.title}"
+          ></iframe>
+        </details>
+        ${
+          block.transcript === undefined
+            ? ""
+            : html`<p>${link("Captions and transcript", block.transcript, "transcript")}</p>`
+        }
+      </section>`;
+    case "accordion":
+      return html`<div class="page-accordion">
+        ${block.items.map(
+          (item) =>
+            html`<details>
+              <summary>${item.title}</summary>
+              ${panel(item)}
+            </details>`,
+        )}
+      </div>`;
+    case "tabs":
+      return html`<div class="page-tabs">
+        ${block.items.map(
+          // The first tab is open, the others closed: each opens its own panel.
+          (item, i) =>
+            i === 0
+              ? html`<details open>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`
+              : html`<details>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`,
+        )}
+      </div>`;
+    case "icons":
+      return html`<ul class="page-icons">
+        ${block.items.map((item) => html`<li>${artifactIconHtml(item.icon, 40)}<span>${item.text}</span></li>`)}
+      </ul>`;
+    case "hero": {
+      const img = picture(block.picture);
+      return html`<section class="page-hero${img === "" ? " no-picture" : ""}">
+        ${img}
+        <div class="hero-words">
+          <h2>${block.heading}</h2>
+          ${block.text === undefined ? "" : html`<p>${block.text}</p>`}
+          ${
+            block.button === undefined
+              ? ""
+              : html`<p>${link(block.button.label, block.button.link, "button")}</p>`
+          }
+        </div>
+      </section>`;
+    }
+  }
+}
+
+/** The theme values a builder page's stylesheet is written with (T-131d, D-247). */
+export function styleThemeOf(look: Look): StyleTheme {
+  return {
+    colors: look.colors,
+    fontStack: (role) => fontStack(look.fonts[role]),
+    spacing: SPACING.get(look.shape.spacing) ?? 1,
+    corner: look.shape.corner,
+    borderWidth: look.shape.borderWidth,
+  };
+}
+
+/** Where a builder page's stylesheet is served (T-131d). */
+export const PAGE_STYLES_PATH = "/site/page-styles";
+
+/** A builder page's stylesheet and its version, worked out once per checked layout. */
+const layoutStyles = new WeakMap<PageLayout, WeakMap<Look, { css: string; version: string }>>();
+export function pageStyles(layout: PageLayout, look: Look): { css: string; version: string } {
+  let byLook = layoutStyles.get(layout);
+  if (byLook === undefined) {
+    byLook = new WeakMap();
+    layoutStyles.set(layout, byLook);
+  }
+  let styles = byLook.get(look);
+  if (styles === undefined) {
+    const css = layoutCss(layout, styleThemeOf(look));
+    styles = { css, version: assetVersion(css) };
+    byLook.set(look, styles);
+  }
+  return styles;
+}
+
+/**
+ * A builder page's sections, columns, boxes and widgets (T-131d, D-247):
+ * each node a plain element with its class (`bl-<id>`, styled by the page's
+ * stylesheet, never inline), sections as `<section>`, every widget drawn by
+ * `drawWidget` exactly as the simple editor's block is.
+ */
+export function builderLayoutHtml(
+  layout: PageLayout,
+  drawWidget: (widget: WidgetNode) => readonly (SafeHtml | string)[],
+): SafeHtml {
+  const node = (n: LayoutNode): SafeHtml => {
+    const className = `bl bl-${n.id}`;
+    switch (n.kind) {
+      case "section":
+        return html`<section class="${className}">${n.children.map(node)}</section>`;
+      case "widget":
+        return html`<div class="${className}">${drawWidget(n)}</div>`;
+      case "column":
+      case "box":
+        return html`<div class="${className}">${n.children.map(node)}</div>`;
+    }
+  };
+  return html`<div class="builder-page">${layout.sections.map(node)}</div>`;
 }
 
 /** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
@@ -1533,6 +1906,8 @@ export function sitePage(
       case "text":
       case "links":
         return blockHtml(drawnBlock(block, records, found.pageAddresses));
+      case "richtext":
+        return richTextHtml(block.content, records, found.pageAddresses);
       case "image": {
         const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";
@@ -1708,9 +2083,33 @@ export function sitePage(
       case "form":
         // Drawn only where forms are taken (T-088h2, D-173), with its seal.
         return form === undefined ? "" : formHtml(block, page.id, form);
+      case "button":
+      case "spacer":
+      case "divider":
+      case "gallery":
+      case "video":
+      case "accordion":
+      case "tabs":
+      case "icons":
+      case "hero":
+        return builderBlockHtml(block, look.language, records, found.pageAddresses, images, media);
     }
   };
-  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // Each block drawn gets the next number (search boxes' IDs), in reading order.
+  let drawn = 0;
+  const drawNext = (block: PageBlock) => draw(block, drawn++);
+  const blocksOf = globalBlocksOf(found);
+  const blocks =
+    page.layout === undefined
+      ? pageBlocksWithGlobals(page, found).map(drawNext)
+      : [
+          builderLayoutHtml(page.layout, (w) =>
+            (w.widget === "global"
+              ? blocksOf(String(w.settings.globalId))
+              : [{ ...w.settings, type: w.widget } as unknown as PageBlock]
+            ).map(drawNext),
+          ),
+        ];
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
   // content, so it is read after it and covers nothing for screen readers.
   // Its Close button posts a plain form (no script) that sets one small
@@ -1722,7 +2121,7 @@ export function sitePage(
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
-          ${shown.map((block, i) => draw(block, blocks.length + i))}
+          ${shown.map(drawNext)}
           <p class="popup-note muted">
             Closing this box saves one small cookie in your browser, so it doesn't come back. The
             cookie holds only which boxes you closed, and is used for nothing else.
@@ -1748,10 +2147,17 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+      ...(page.layout === undefined
+        ? {}
+        : {
+            stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${pageStyles(page.layout, look).version}`,
+          }),
     }),
     {
       editPageId: page.id,
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
+      // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
+      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
       ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
         ? { script: true }
@@ -5193,7 +5599,11 @@ export function publicPages(options: PublicPageOptions): {
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
           records.has(b.recordId)
             ? [b.recordId]
-            : [],
+            : isBuilderBlockType(b.type)
+              ? builderBlockPictures(b as BuilderBlock).flatMap((p) =>
+                  "recordId" in p && records.has(p.recordId) ? [p.recordId] : [],
+                )
+              : [],
         ),
       ),
     ].slice(0, MAX_PAGE_IMAGES);
@@ -5231,7 +5641,15 @@ export function publicPages(options: PublicPageOptions): {
     // The blocks as drawn, global blocks' and the popup's too (S-177).
     const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
-      ...new Set(drawn.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+      ...new Set(
+        drawn.flatMap((b) =>
+          b.type === "media"
+            ? [b.mediaId]
+            : isBuilderBlockType(b.type)
+              ? builderBlockMediaIds(b as BuilderBlock)
+              : [],
+        ),
+      ),
     ].slice(0, MAX_PAGE_IMAGES);
     if (wanted.length === 0) return out;
     if (!slots.take()) return "unavailable";
@@ -6079,6 +6497,32 @@ export function publicPages(options: PublicPageOptions): {
             disposition: "inline",
             ownAsset: true,
           });
+        },
+      },
+      {
+        // A builder page's stylesheet (T-131d, D-247): written from the live
+        // page's checked layout and the site's theme, never from a draft.
+        method: "GET",
+        path: `${PAGE_STYLES_PATH}/:file`,
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const file = request.params.file ?? "";
+          const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
+          const addresses = stored.pageAddresses ?? {};
+          const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+          if (address === undefined || !isSitePageAddress(address)) {
+            throw new Refusal(404, "not_found");
+          }
+          const found = await readPage(site, address);
+          if (found === "unavailable") throw new Refusal(503, "unavailable");
+          const checked = found === undefined ? undefined : validateSitePage(found.page);
+          const layoutOf =
+            checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
+          if (layoutOf === undefined) throw new Refusal(404, "not_found");
+          reply.type("text/css; charset=utf-8");
+          return pageStyles(layoutOf, lookOf(stored, logoServed(stored), now())).css;
         },
       },
       {

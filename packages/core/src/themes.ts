@@ -24,6 +24,7 @@
  */
 import { IssueList, readPlainData, type ReadLimits } from "./plain-data.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
+import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 
 /** The `format` every theme file names. */
 export const THEME_FORMAT = "oculus-theme";
@@ -57,28 +58,7 @@ export const PAGE_TEMPLATE_LAYOUTS: Readonly<Record<PageTemplate, readonly strin
 };
 
 /** The named colours of a theme. Every one is required. */
-export const THEME_COLOR_ROLES = [
-  "page",
-  "surface",
-  "text",
-  "heading",
-  "muted",
-  "accent",
-  "onAccent",
-  "highlight",
-  "link",
-  "border",
-  "inputBorder",
-  "inputBackground",
-  "headerBackground",
-  "headerText",
-  "headerTitle",
-  "footerBackground",
-  "footerText",
-  "placeholderBackground",
-  "placeholderText",
-] as const;
-export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
+export { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 
 /**
  * The fonts a theme may name: only fonts Oculus serves itself (D-073, each
