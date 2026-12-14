@@ -640,3 +640,40 @@ describe("cultural protocols on every public listing (T-172b, D-506)", () => {
     expect(await isPublic(w, w.item)).toBe(true);
   });
 });
+
+describe("cultural protocols in the audit trail (T-172f)", () => {
+  it("show groups and protocols to whole-organization viewers, and a record's lines with its record", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const groups = ok(
+      await service.saveVisitorGroup(me, w.site, null, { name: "Invented Kin", kind: "family" }),
+    );
+    const protocol = ok(
+      await service.saveCulturalProtocol(me, w.site, null, {
+        name: "Kin only",
+        access: "strict",
+        groupIds: [groups[0]?.id],
+      }),
+    )[0]?.id;
+    ok(await service.setRecordProtocol(as_(w, w.cataloger), w.vase, { protocolId: protocol }));
+    const lines = async (who: UserId, filter: Record<string, unknown> = {}) => {
+      const trail = ok(await service.auditTrail(as_(w, who), filter));
+      return trail.entries.flatMap((e) =>
+        e.type === "cultural_protocol" ? [[e.action, e.name, e.title]] : [],
+      );
+    };
+    expect(await lines(w.root)).toEqual([
+      ["record_set", "Kin only", "Invented green vase"],
+      ["protocol_made", "Kin only", null],
+      ["group_made", "Invented Kin", null],
+    ]);
+    // Someone who sees the site's records but not the whole organization: the record's line only.
+    expect(await lines(w.cataloger)).toEqual([["record_set", "Kin only", "Invented green vase"]]);
+    expect(await lines(w.root, { record: w.vase })).toEqual([
+      ["record_set", "Kin only", "Invented green vase"],
+    ]);
+    // Another site's manager sees none of it.
+    expect(await lines(w.stranger)).toEqual([]);
+  });
+});

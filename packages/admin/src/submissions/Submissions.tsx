@@ -6,7 +6,8 @@
  * status (New, Read, Archived, or all), a page at a time with "Show more";
  * each one's answers shown as plain text under the form's own labels, and
  * marked read, archived or new again. Visitors' personal data: shown here
- * and nowhere else.
+ * and nowhere else. A draft record is made from one on its card
+ * (DraftRecordForm.tsx, T-165b).
  */
 import { useState } from "react";
 import { useParams, useOutletContext } from "react-router";
@@ -21,6 +22,7 @@ import { useMorePages } from "../shares/paging";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { DraftRecordForm } from "./DraftRecordForm";
 
 export type SubmissionStatus = "new" | "read" | "archived";
 
@@ -280,6 +282,23 @@ function SubmissionCard(props: {
         ) : null}
       </div>
       <Problems error={mark.error} />
+      {/* A draft record from it (T-165b, D-505). */}
+      {answers === undefined ? null : (
+        <DraftRecordForm
+          siteId={siteId}
+          submissionId={submission.id}
+          answers={answers}
+          labelOf={(key) =>
+            key === "name"
+              ? "Name"
+              : key === "email"
+                ? "Email"
+                : key === "phone"
+                  ? "Phone"
+                  : (FIELD_LABELS[key] ?? key)
+          }
+        />
+      )}
     </li>
   );
 }

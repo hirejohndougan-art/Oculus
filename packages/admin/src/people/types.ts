@@ -301,6 +301,31 @@ export type AuditEntry =
       readonly version: number;
     }
   | {
+      /**
+       * A visitor group or cultural protocol made, changed or removed, or a
+       * record put under a protocol or taken off (T-172f): the name at the
+       * time; the record's title now (null once deleted).
+       */
+      readonly type: "cultural_protocol";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "group_made"
+        | "group_changed"
+        | "group_removed"
+        | "protocol_made"
+        | "protocol_changed"
+        | "protocol_removed"
+        | "record_set"
+        | "record_cleared";
+      readonly name: string;
+      readonly siteId: string | null;
+      readonly recordId: string | null;
+      readonly title: string | null;
+    }
+  | {
       /** A site's rights choices changed (T-112): how many it now hides. */
       readonly type: "site_rights_choices";
       readonly at: string;

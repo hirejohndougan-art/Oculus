@@ -236,6 +236,13 @@ function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "cultural_protocol") {
+    return t(`audit.cultural_protocol.${entry.action}`, {
+      name: entry.name,
+      record: recordName(entry.title),
+      site: (entry.siteId === null ? undefined : sites.get(entry.siteId)) ?? t("audit.a_site"),
+    });
+  }
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;
