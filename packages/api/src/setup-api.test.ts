@@ -8,8 +8,10 @@ import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { renderSetupTest, type SetupTestMailInput } from "./mail-messages.js";
+import { testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { buildServer } from "./server.js";
 import type { SetupApiOptions } from "./setup-api.js";
+import { signInRoutes } from "./sign-in-api.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
@@ -22,8 +24,17 @@ const tokens: Record<string, string> = {};
 
 beforeAll(async () => {
   w = await makeWorld();
-  const routes = (setup: SetupApiOptions) =>
-    staffApiRoutes({ db: w.db, service: w.service, log: () => undefined, setup });
+  const routes = (setup: SetupApiOptions) => [
+    ...staffApiRoutes({ db: w.db, service: w.service, log: () => undefined, setup }),
+    // /api/me, for "setupUnfinished" (T-189b).
+    ...signInRoutes({
+      db: w.db,
+      keys: testKeyring(),
+      service: w.service,
+      deliverReset: () => Promise.resolve(),
+      log: () => undefined,
+    }),
+  ];
   app = await buildServer({
     env: TEST_ENV,
     routes: routes({
@@ -53,7 +64,13 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "POST", url: string, as: string, server = app) {
+async function call(
+  method: "GET" | "POST" | "PUT",
+  url: string,
+  as: string,
+  server = app,
+  payload = "{}",
+) {
   const token = tokens[as] ?? "";
   const res = await server.inject({
     method,
@@ -63,9 +80,9 @@ async function call(method: "GET" | "POST", url: string, as: string, server = ap
       [SITE_HEADER]: w.a1,
       cookie: `${OCULUS_COOKIES.session}=${token}`,
       [CSRF_HEADER]: csrfTokenFor(token) ?? "",
-      ...(method === "POST" ? { "content-type": "application/json" } : {}),
+      ...(method === "GET" ? {} : { "content-type": "application/json" }),
     },
-    ...(method === "POST" ? { payload: "{}" } : {}),
+    ...(method === "GET" ? {} : { payload }),
   });
   return { status: res.statusCode, body: res.body, json: res.json<Record<string, unknown>>() };
 }
@@ -86,14 +103,18 @@ describe("check my setup (T-189)", () => {
     expect(r.body).not.toMatch(/@/);
     expect(Object.keys(r.json).sort()).toEqual(
       [
+        "contactAddress",
+        "contactEmail",
         "mailAvailable",
         "organizationName",
+        "setupFinishedAt",
         "previousSecretKeySet",
         "publicReaderSet",
         "secretKeySet",
         "systemManagers",
       ].sort(),
     );
+    expect(r.json).toMatchObject({ contactAddress: null, contactEmail: null });
   });
 
   it("is for system managers only", async () => {
@@ -157,5 +178,70 @@ describe("check my setup (T-189)", () => {
     expect(mail.subject).toBe("Oculus can send email");
     expect(mail.text).toContain("Check my setup");
     expect(mail.text).toContain("https://oculus.example.test/sign-in");
+  });
+});
+
+describe("the organization's contact details and finishing the setup (T-189b)", () => {
+  const put = (as: string, body: unknown) =>
+    call("PUT", "/api/system/setup/organization", as, app, JSON.stringify(body));
+
+  it("keeps the postal address and contact email, cleaned, and clears them again", async () => {
+    const saved = await put("root", {
+      contactAddress: "  Invented Historical Society\r\n\r\n  100 Example Street  \nSpringfield ",
+      contactEmail: " Info@Example.TEST ",
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.json).toMatchObject({
+      contactAddress: "Invented Historical Society\n100 Example Street\nSpringfield",
+      contactEmail: "info@example.test",
+    });
+    const facts = await call("GET", "/api/system/setup", "root");
+    expect(facts.json).toMatchObject({
+      contactAddress: "Invented Historical Society\n100 Example Street\nSpringfield",
+      contactEmail: "info@example.test",
+    });
+    const cleared = await put("root", { contactAddress: "", contactEmail: "" });
+    expect(cleared.status).toBe(200);
+    expect(cleared.json).toMatchObject({ contactAddress: null, contactEmail: null });
+  });
+
+  it("refuses an address too long, too many lines, or an email that isn't one", async () => {
+    const lines = await put("root", { contactAddress: "a\nb\nc\nd\ne\nf\ng\nh\ni" });
+    expect(lines.status).toBe(422);
+    expect(lines.body).toContain("bad_address");
+    const long = await put("root", { contactAddress: "x".repeat(501) });
+    expect(long.status).toBe(422);
+    const control = await put("root", { contactAddress: "tab\there" });
+    expect(control.status).toBe(422);
+    const email = await put("root", { contactEmail: "not an address" });
+    expect(email.status).toBe(422);
+    expect(email.body).toContain("bad_email");
+    const extra = await put("root", { contactEmail: "info@example.test", name: "New name" });
+    expect(extra.status).toBe(422);
+    // Nothing was kept by a refused change.
+    const facts = await call("GET", "/api/system/setup", "root");
+    expect(facts.json).toMatchObject({ contactAddress: null, contactEmail: null });
+  });
+
+  it("lets only system managers change them or finish", async () => {
+    for (const who of ["manager", "cataloger"]) {
+      expect((await put(who, { contactEmail: "info@example.test" })).status, who).toBe(403);
+      expect((await call("POST", "/api/system/setup/finish", who)).status, who).toBe(403);
+    }
+  });
+
+  it("offers the check to system managers until one finishes it, and keeps the first finish", async () => {
+    const me = async (as: string) => (await call("GET", "/api/me", as)).json;
+    expect((await me("root")).setupUnfinished).toBe(true);
+    expect((await me("cataloger")).setupUnfinished).toBe(false);
+    const first = await call("POST", "/api/system/setup/finish", "root");
+    expect(first.status).toBe(200);
+    expect(typeof first.json.setupFinishedAt).toBe("string");
+    expect((await me("root")).setupUnfinished).toBe(false);
+    const again = await call("POST", "/api/system/setup/finish", "root");
+    expect(again.json.setupFinishedAt).toBe(first.json.setupFinishedAt);
+    expect((await call("POST", "/api/system/setup/finish", "root", app, '{"x":1}')).status).toBe(
+      422,
+    );
   });
 });

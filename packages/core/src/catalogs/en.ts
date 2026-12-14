@@ -323,7 +323,16 @@ export const EN: MessageCatalog = Object.freeze({
   "setup.org_time_zone_unset": "No time zone is chosen yet, so days are counted in UTC.",
   "setup.org_time_zone_fix": "Choose it under System settings › Time zone.",
   "setup.org_more":
-    "The organization’s address and contact email come with the next part of this check.",
+    "The address and contact email are kept with the organization; come back to this check any time to change them.",
+  "setup.org_address": "Postal address",
+  "setup.org_address_help": "Up to 8 lines. Leave it empty to take it away.",
+  "setup.org_address_missing": "No postal address is kept yet.",
+  "setup.org_email": "Contact email",
+  "setup.org_email_help":
+    "Where the public and other organizations can write to you, such as info@example.org.",
+  "setup.org_email_missing": "No contact email is kept yet.",
+  "setup.org_save": "Save the address and email",
+  "setup.org_saved": "Saved.",
   "setup.server_title": "What is set on the server",
   "setup.server_lead":
     "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
@@ -361,6 +370,14 @@ export const EN: MessageCatalog = Object.freeze({
   "setup.sign_in_lead":
     "Choose whether everyone or only managers use two-step sign-in, and how long an unused session lasts.",
   "setup.sign_in_link": "Open the sign-in rules",
+  "setup.sign_in_methods": "How people sign in",
+  "setup.sign_in_two_step": "Everyone signs in with a password and a second step.",
+  "setup.sign_in_password_alone":
+    "People who haven’t set up a second step may sign in with the password alone.",
+  "setup.sign_in_password_fix": "Untick “Password only” in the sign-in rules.",
+  "setup.sign_in_idle": "An unused session ends after",
+  "setup.sign_in_absolute": "Every session ends after",
+  "setup.sign_in_minutes": "{minutes, plural, one {# minute} other {# minutes}}",
   "setup.managers_title": "A second system manager",
   "setup.managers_ok":
     "{count, plural, one {# system manager} other {# system managers}}: if one leaves, another can still manage Oculus.",
@@ -377,6 +394,10 @@ export const EN: MessageCatalog = Object.freeze({
     "{count, plural, one {# thing needs} other {# things need}} attention: see the steps marked Failed or Warning.",
   "setup.first_site": "Set up your first site",
   "setup.again": "Check again",
+  "setup.finish_button": "Finish setup",
+  "setup.finished_on": "Setup was finished on {when}.",
+  "setup.offer": "Your system setup isn’t finished yet.",
+  "setup.offer_link": "Check my setup",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",

@@ -6562,7 +6562,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // System setup's facts (T-189, D-407).
     ...onDemand<SystemSetupOperations>(
       async () => (await import("./system-setup.js")).systemSetupOperations(run),
-      ["systemSetupFacts"],
+      ["systemSetupFacts", "saveOrganizationContact", "finishSystemSetup"],
     ),
     // Collection assessments (T-134, D-405).
     ...onDemand<AssessmentOperations>(

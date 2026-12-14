@@ -244,3 +244,14 @@ export {
   readAssessments,
   readSiteCurrentAssessments,
 } from "./assessments.js";
+// T-189b (D-534): the organization's contact details and finishing its setup.
+export {
+  MAX_CONTACT_ADDRESS_LENGTH,
+  MAX_CONTACT_ADDRESS_LINES,
+  cleanContactAddress,
+  cleanContactEmail,
+  finishOrganizationSetup,
+  readOrganizationSetup,
+  writeOrganizationContact,
+  type OrganizationSetup,
+} from "./organization-setup.js";

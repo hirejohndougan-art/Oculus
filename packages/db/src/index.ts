@@ -840,6 +840,8 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-189b (D-534): whether the organization's setup is finished (the rest in on-demand.ts).
+export { organizationSetupUnfinished } from "./organization-time-zone.js";
 // T-034f (D-123): candidates for the access-holds pass.
 export {
   MAX_HOLD_CANDIDATES,

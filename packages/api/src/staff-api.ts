@@ -334,6 +334,8 @@ export const GIVING_ROUTES = Object.freeze([
 export const SETUP_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/setup" },
   { method: "POST", path: "/api/system/setup/test-email" },
+  { method: "PUT", path: "/api/system/setup/organization" },
+  { method: "POST", path: "/api/system/setup/finish" },
 ] as const);
 
 /** Collection assessments' routes (T-134, D-405), their module loaded on first use. */

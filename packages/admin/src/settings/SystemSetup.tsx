@@ -9,20 +9,26 @@
  * first site".
  *
  * Server settings stay in the server's environment: the screen says what
- * to change, it never asks for a setting's value or writes one. Nothing
- * here is kept between visits; it checks again each time.
+ * to change, it never asks for a setting's value or writes one. The checks
+ * are made again on each visit.
+ *
+ * T-189b (D-534): the organization step keeps the organization's postal
+ * address and contact email; the sign-in step shows the sign-in rules'
+ * current values; "Finish setup" on the last step stops the admin offering
+ * the check above every screen.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { publicHomeAddress } from "../frame/ViewPublicSite";
-import { useMe } from "../frame/useMe";
+import { ME_KEY, useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { errorText } from "../storage/Storage";
-import { Problems as Refusals } from "./Settings";
+import { Problems as Refusals, SETTINGS_KEY, type StoredSettings } from "./Settings";
 import type { SavedHostCheck } from "./SystemHealth";
 
 export interface SetupFacts {
@@ -32,6 +38,11 @@ export interface SetupFacts {
   readonly mailAvailable: boolean;
   readonly systemManagers: number;
   readonly organizationName: string;
+  /** The organization's postal address and contact email, null when not given (T-189b). */
+  readonly contactAddress?: string | null;
+  readonly contactEmail?: string | null;
+  /** When a system manager finished the setup, or null (T-189b). */
+  readonly setupFinishedAt?: string | null;
 }
 
 export type CheckState = "passed" | "warning" | "failed";
@@ -111,6 +122,72 @@ export function siteChecks(
   });
 }
 
+/** The organization's contact details as checks: each a warning while it is missing (T-189b). */
+export function contactChecks(facts: SetupFacts): readonly SetupCheck[] {
+  const address = facts.contactAddress ?? null;
+  const email = facts.contactEmail ?? null;
+  return [
+    address === null
+      ? {
+          key: "org-address",
+          label: t("setup.org_address"),
+          state: "warning",
+          detail: t("setup.org_address_missing"),
+        }
+      : {
+          key: "org-address",
+          label: t("setup.org_address"),
+          state: "passed",
+          detail: address.split("\n").join(", "),
+        },
+    email === null
+      ? {
+          key: "org-email",
+          label: t("setup.org_email"),
+          state: "warning",
+          detail: t("setup.org_email_missing"),
+        }
+      : { key: "org-email", label: t("setup.org_email"), state: "passed", detail: email },
+  ];
+}
+
+/** The sign-in methods a stored rule allows (core's signInMethodsOf, S-309, D-342). */
+export function allowedMethods(rule: unknown): readonly string[] {
+  if (rule === "authenticator" || rule === "email") return [rule];
+  if (!Array.isArray(rule)) return ["email", "authenticator"];
+  const listed = (rule as readonly unknown[]).filter(
+    (m): m is string => m === "password" || m === "email" || m === "authenticator",
+  );
+  return listed.length === 0 ? ["email", "authenticator"] : listed;
+}
+
+/** The sign-in rules' current values as checks: the password alone is a warning. */
+export function signInChecks(stored: StoredSettings["settings"]): readonly SetupCheck[] {
+  const methods = allowedMethods(stored.secondStepMethods);
+  const passwordAlone = methods.includes("password");
+  return [
+    {
+      key: "sign-in-methods",
+      label: t("setup.sign_in_methods"),
+      state: passwordAlone ? "warning" : "passed",
+      detail: passwordAlone ? t("setup.sign_in_password_alone") : t("setup.sign_in_two_step"),
+      ...(passwordAlone ? { fix: t("setup.sign_in_password_fix") } : {}),
+    },
+    {
+      key: "sign-in-idle",
+      label: t("setup.sign_in_idle"),
+      state: "passed",
+      detail: t("setup.sign_in_minutes", { minutes: stored.sessionIdleMinutes }),
+    },
+    {
+      key: "sign-in-absolute",
+      label: t("setup.sign_in_absolute"),
+      state: "passed",
+      detail: t("setup.sign_in_minutes", { minutes: stored.sessionAbsoluteMinutes }),
+    },
+  ];
+}
+
 const STATE_WORD: Readonly<Record<CheckState, string>> = {
   passed: "setup.passed",
   warning: "setup.warning",
@@ -147,7 +224,10 @@ type Step = (typeof STEPS)[number];
 
 export function SystemSetup() {
   const me = useMe();
+  const queries = useQueryClient();
   const [at, setAt] = useState(0);
+  const [address, setAddress] = useState<string>();
+  const [email, setEmail] = useState<string>();
   const step: Step = STEPS[at] ?? "welcome";
   const heading = useRef<HTMLHeadingElement>(null);
   const facts = useQuery({
@@ -162,6 +242,25 @@ export function SystemSetup() {
   const host = useMutation({
     mutationFn: () =>
       api<{ checks: readonly SavedHostCheck[] }>("/api/system/health", { method: "POST" }),
+  });
+  const rules = useQuery({
+    queryKey: SETTINGS_KEY,
+    queryFn: () => api<StoredSettings>("/api/system-settings"),
+  });
+  const contact = useMutation({
+    mutationFn: (body: { contactAddress: string; contactEmail: string }) =>
+      api("/api/system/setup/organization", { method: "PUT", body }),
+    onSuccess: async () => {
+      setAddress(undefined);
+      setEmail(undefined);
+      await facts.refetch();
+    },
+  });
+  const finish = useMutation({
+    mutationFn: () => api("/api/system/setup/finish", { method: "POST", body: {} }),
+    onSuccess: async () => {
+      await Promise.all([facts.refetch(), queries.invalidateQueries({ queryKey: ME_KEY })]);
+    },
   });
   const test = useMutation({
     mutationFn: () => api("/api/system/setup/test-email", { method: "POST", body: {} }),
@@ -203,7 +302,9 @@ export function SystemSetup() {
         : t("setup.org_time_zone", { zone: zoneName }),
     ...(zoneName === undefined || zoneName === "UTC" ? { fix: t("setup.org_time_zone_fix") } : {}),
   };
-  const all = [zoneCheck, ...server, ...addresses, managers];
+  const contactNow = contactChecks(f);
+  const signIn = rules.data === undefined ? [] : signInChecks(rules.data.settings);
+  const all = [zoneCheck, ...contactNow, ...server, ...addresses, ...signIn, managers];
   const needing = all.filter((c) => c.state !== "passed").length;
 
   const titles: Readonly<Record<Step, string>> = {
@@ -226,7 +327,45 @@ export function SystemSetup() {
       body = (
         <>
           <p>{t("setup.org_name", { name: f.organizationName })}</p>
-          <CheckList checks={[zoneCheck]} />
+          <CheckList checks={[zoneCheck, ...contactNow]} />
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              contact.mutate({
+                contactAddress: address ?? f.contactAddress ?? "",
+                contactEmail: email ?? f.contactEmail ?? "",
+              });
+            }}
+          >
+            <TextInput
+              label={t("setup.org_address")}
+              name="contactAddress"
+              multiline
+              maxLength={500}
+              value={address ?? f.contactAddress ?? ""}
+              onChange={setAddress}
+              help={t("setup.org_address_help")}
+            />
+            <TextInput
+              label={t("setup.org_email")}
+              name="contactEmail"
+              maxLength={254}
+              value={email ?? f.contactEmail ?? ""}
+              onChange={setEmail}
+              help={t("setup.org_email_help")}
+            />
+            <p>
+              <Button variant="secondary" type="submit" isDisabled={contact.isPending}>
+                {t("setup.org_save")}
+              </Button>
+            </p>
+          </form>
+          {contact.isSuccess ? <p role="status">{t("setup.org_saved")}</p> : null}
+          {contact.error === null ? null : (
+            <Note tone="amber" alert>
+              {errorText(contact.error)}
+            </Note>
+          )}
           <p className={records.meta}>{t("setup.org_more")}</p>
         </>
       );
@@ -279,6 +418,12 @@ export function SystemSetup() {
       body = (
         <>
           <p>{t("setup.sign_in_lead")}</p>
+          {rules.error === null ? null : (
+            <Note tone="amber" alert>
+              {errorText(rules.error)}
+            </Note>
+          )}
+          <CheckList checks={signIn} />
           <p>
             <Link to="/settings/sign-in">{t("setup.sign_in_link")}</Link>
           </p>
@@ -312,6 +457,28 @@ export function SystemSetup() {
             <Note tone="green">{t("setup.finish_ok")}</Note>
           ) : (
             <Note tone="amber">{t("setup.finish_problems", { count: needing })}</Note>
+          )}
+          {f.setupFinishedAt === null || f.setupFinishedAt === undefined ? (
+            <p>
+              <Button
+                variant="primary"
+                onPress={() => {
+                  finish.mutate();
+                }}
+                isDisabled={finish.isPending}
+              >
+                {t("setup.finish_button")}
+              </Button>
+            </p>
+          ) : (
+            <p role="status">
+              {t("setup.finished_on", { when: new Date(f.setupFinishedAt).toLocaleString() })}
+            </p>
+          )}
+          {finish.error === null ? null : (
+            <Note tone="amber" alert>
+              {errorText(finish.error)}
+            </Note>
           )}
           <p>
             <Link to="/settings/sites">{t("setup.first_site")}</Link>

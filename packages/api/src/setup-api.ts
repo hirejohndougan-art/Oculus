@@ -15,6 +15,12 @@
  *   the mail's bulk lane so it never takes a security notice's room. `202`
  *   when it is queued; `409 mail_not_set_up` without a real sender; `429`
  *   past the limit.
+ * - `PUT /api/system/setup/organization` (T-189b, D-534): the
+ *   organization's postal address and contact email (`contactAddress`,
+ *   `contactEmail`; an empty one clears it). A System settings change, so
+ *   it asks for a recent sign-in like the time zone's.
+ * - `POST /api/system/setup/finish` (T-189b): marks the setup finished, so
+ *   the admin stops offering it; finishing again keeps the first time.
  */
 import type { Queryable } from "@oculus/db";
 import type { RecordService } from "@oculus/service";
@@ -23,7 +29,14 @@ import { MailContentError, type SetupTestMailInput } from "./mail-messages.js";
 import { MailRefusedError } from "./mail-outbox.js";
 import { databaseCounts, type RateBucket, type SharedCounts } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  recentSignIn,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 
 /** What the server knows about its own settings, as yes or no (never a value). */
 export interface SetupApiOptions {
@@ -70,7 +83,37 @@ export function setupApiRoutes(options: SetupApiOptions, shared: Shared): Oculus
           mailAvailable: mail,
           systemManagers: facts.value.systemManagers,
           organizationName: facts.value.organizationName,
+          contactAddress: facts.value.organization.contactAddress,
+          contactEmail: facts.value.organization.contactEmail,
+          setupFinishedAt: facts.value.organization.setupFinishedAt,
         };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/setup/organization",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["contactAddress", "contactEmail"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const saved = await service.saveOrganizationContact(context, {
+          contactAddress: body.contactAddress ?? null,
+          contactEmail: body.contactEmail ?? null,
+        });
+        if (!saved.ok) return refused(saved, reply, log);
+        return saved.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/setup/finish",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const done = await service.finishSystemSetup(context);
+        if (!done.ok) return refused(done, reply, log);
+        return done.value;
       }),
     },
     {

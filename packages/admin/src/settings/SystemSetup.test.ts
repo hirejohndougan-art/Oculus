@@ -1,7 +1,14 @@
 // "Check my setup" (T-189, D-407): the server's facts, the host check and
 // every site's public address as passed, warning or failed, with a fix.
 import { describe, expect, it } from "vitest";
-import { factChecks, hostChecks, siteChecks } from "./SystemSetup";
+import {
+  allowedMethods,
+  contactChecks,
+  factChecks,
+  hostChecks,
+  signInChecks,
+  siteChecks,
+} from "./SystemSetup";
 
 const ALL_SET = {
   secretKeySet: true,
@@ -58,5 +65,40 @@ describe("siteChecks", () => {
     expect(checks.map((c) => c.state)).toEqual(["passed", "failed", "failed"]);
     expect(checks[0]?.detail).toContain("https://archive.example.org/");
     expect(checks[1]?.fix).toContain("System settings › Sites");
+  });
+});
+
+describe("contactChecks (T-189b)", () => {
+  it("warns while the address or contact email is missing, passes once kept", () => {
+    expect(contactChecks(ALL_SET).map((c) => c.state)).toEqual(["warning", "warning"]);
+    const kept = contactChecks({
+      ...ALL_SET,
+      contactAddress: "Invented Society\n1 Example Street",
+      contactEmail: "info@example.test",
+    });
+    expect(kept.map((c) => c.state)).toEqual(["passed", "passed"]);
+    expect(kept[0]?.detail).toBe("Invented Society, 1 Example Street");
+  });
+});
+
+describe("signInChecks (T-189b)", () => {
+  const minutes = { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 720 };
+
+  it("reads the rule as core does: older words, lists, anything else both codes", () => {
+    expect(allowedMethods(undefined)).toEqual(["email", "authenticator"]);
+    expect(allowedMethods("either")).toEqual(["email", "authenticator"]);
+    expect(allowedMethods("email")).toEqual(["email"]);
+    expect(allowedMethods(["password", "email", "nonsense"])).toEqual(["password", "email"]);
+    expect(allowedMethods([])).toEqual(["email", "authenticator"]);
+  });
+
+  it("shows the current values, and warns when the password alone is allowed", () => {
+    const strict = signInChecks({ ...minutes, secondStepMethods: "either" });
+    expect(strict.map((c) => c.state)).toEqual(["passed", "passed", "passed"]);
+    expect(strict[1]?.detail).toBe("30 minutes");
+    expect(strict[2]?.detail).toBe("720 minutes");
+    const loose = signInChecks({ ...minutes, secondStepMethods: ["password", "email"] });
+    expect(loose[0]?.state).toBe("warning");
+    expect(loose[0]?.fix).toContain("Password only");
   });
 });
