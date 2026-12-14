@@ -228,8 +228,9 @@ describe("funds and campaigns", () => {
     ).toEqual(["not_permitted"]);
     expect(
       codes(
+        // A cataloger holds no Finances; a site manager does since S-302 (D-462).
         await service.saveGiftDesignation(
-          at(w.org, w.manager2),
+          at(w.org, w.cataloger),
           "fund",
           "general",
           { label: "General" },
@@ -269,6 +270,10 @@ describe("funds and campaigns", () => {
         }),
         { expectedVersion: 0 },
       ),
+    );
+    // Bob's site's manager sees his gifts' amounts (S-302, D-462).
+    expect(JSON.stringify(ok(await service.listGifts(at(w.org, w.manager2), w.bob)))).toContain(
+      '"50',
     );
     // Donor relations sees the campaign, not its goal or totals.
     const seen = ok(await service.listGiftDesignations(at(w.org, w.donor1), "campaign"));

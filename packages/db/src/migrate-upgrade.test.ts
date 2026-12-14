@@ -829,6 +829,25 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
+  it("gives the site manager the Finances permissions at 0474, custom roles untouched", async () => {
+    const { db, url } = await migratedTo("0437");
+    const org = randomUUID();
+    const held = async () => {
+      const [row] = await db.rows<{ p: string[] }>(
+        sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
+      );
+      return row?.p ?? [];
+    };
+    expect(await held()).not.toContain("finances.view");
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0474_site_manager_finances.sql");
+    expect(await held()).toEqual(expect.arrayContaining(["finances.view", "finances.edit"]));
+    const [donors] = await db.rows<{ p: string[] }>(
+      sql`SELECT public.role_permissions(${org}::uuid, 'donor_relations') AS p`,
+    );
+    expect(donors?.p).toEqual(["donors.view", "donors.edit"]);
+  });
+
   it("keeps stored OAI datestamps through 0364, in no set until the next pass", async () => {
     const { db, url } = await migratedTo("0364");
     const org = randomUUID();
