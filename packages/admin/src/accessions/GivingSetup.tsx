@@ -18,6 +18,7 @@ import styles from "../records/Records.module.css";
 import { moneyText } from "./Giving";
 import { dayText } from "./model";
 import { csvCell } from "./printoutData";
+import { t } from "../i18n";
 
 interface Money {
   readonly amount: string;
@@ -115,11 +116,15 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
         {props.title}
       </h2>
       {list.data === undefined ? (
-        <p role="status">{list.isError ? "This couldn't be loaded." : "Loading…"}</p>
+        <p role="status">
+          {list.isError
+            ? t("admin.accessions.giving_setup.this_couldn_t_be_loaded")
+            : t("admin.accessions.giving_setup.loading")}
+        </p>
       ) : list.data === null ? (
-        <p className={styles.meta}>These aren&apos;t yours to see.</p>
+        <p className={styles.meta}>{t("admin.accessions.giving_setup.these_aren_t_yours_to")}</p>
       ) : list.data.length === 0 ? (
-        <p className={styles.meta}>None yet.</p>
+        <p className={styles.meta}>{t("admin.accessions.giving_setup.none_yet")}</p>
       ) : (
         <ul>
           {list.data.map((row) => (
@@ -130,7 +135,7 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
               {row.totals === undefined
                 ? ""
                 : ` · given ${row.totals.length === 0 ? "nothing yet" : row.totals.map(moneyText).join(", ")}`}
-              {row.definition.retired === true ? " · retired" : ""}{" "}
+              {row.definition.retired === true ? t("admin.accessions.giving_setup.retired") : ""}{" "}
               {row.definition.retired === true ? null : (
                 <Button
                   variant="secondary"
@@ -188,17 +193,22 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
       >
         <div className={styles.grid}>
           <TextInput
-            label="Key"
-            help="Lower case letters, digits and underscores; it never changes."
+            label={t("admin.accessions.giving_setup.key")}
+            help={t("admin.accessions.giving_setup.lower_case_letters_digits_and")}
             value={key}
             onChange={setKey}
             maxLength={40}
           />
-          <TextInput label="Name" value={label} onChange={setLabel} maxLength={200} />
+          <TextInput
+            label={t("admin.accessions.giving_setup.name")}
+            value={label}
+            onChange={setLabel}
+            maxLength={200}
+          />
         </div>
         <div className={styles.actions}>
           <Button type="submit" variant="secondary" isDisabled={busy}>
-            Add
+            {t("admin.accessions.giving_setup.add")}
           </Button>
         </div>
       </form>
@@ -230,23 +240,27 @@ function HoursByYear() {
   return (
     <section className={styles.panel} aria-labelledby="giving-setup-hours">
       <h2 id="giving-setup-hours" className={styles.sectionTitle}>
-        Volunteer hours by year
+        {t("admin.accessions.giving_setup.volunteer_hours_by_year")}
       </h2>
       {years.data === undefined ? (
-        <p role="status">{years.isError ? "This couldn't be loaded." : "Loading…"}</p>
+        <p role="status">
+          {years.isError
+            ? t("admin.accessions.giving_setup.this_couldn_t_be_loaded")
+            : t("admin.accessions.giving_setup.loading")}
+        </p>
       ) : years.data === null ? (
         <p className={styles.meta}>
-          Only people who see donors on every site see the whole organization&apos;s hours.
+          {t("admin.accessions.giving_setup.only_people_who_see_donors")}
         </p>
       ) : years.data.length === 0 ? (
-        <p className={styles.meta}>No hours logged yet.</p>
+        <p className={styles.meta}>{t("admin.accessions.giving_setup.no_hours_logged_yet")}</p>
       ) : (
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col">Year</th>
-              <th scope="col">Hours</th>
-              <th scope="col">Volunteers</th>
+              <th scope="col">{t("admin.accessions.giving_setup.year")}</th>
+              <th scope="col">{t("admin.accessions.giving_setup.hours")}</th>
+              <th scope="col">{t("admin.accessions.giving_setup.volunteers")}</th>
             </tr>
           </thead>
           <tbody>
@@ -292,14 +306,20 @@ function DueToRenew() {
   return (
     <section className={styles.panel} aria-labelledby="giving-setup-due">
       <h2 id="giving-setup-due" className={styles.sectionTitle}>
-        Members due to renew (next 30 days)
+        {t("admin.accessions.giving_setup.members_due_to_renew_next")}
       </h2>
       {due.data === undefined ? (
-        <p role="status">{due.isError ? "This couldn't be loaded." : "Loading…"}</p>
+        <p role="status">
+          {due.isError
+            ? t("admin.accessions.giving_setup.this_couldn_t_be_loaded")
+            : t("admin.accessions.giving_setup.loading")}
+        </p>
       ) : due.data === null ? (
-        <p className={styles.meta}>Memberships aren&apos;t yours to see.</p>
+        <p className={styles.meta}>
+          {t("admin.accessions.giving_setup.memberships_aren_t_yours_to")}
+        </p>
       ) : due.data.length === 0 ? (
-        <p className={styles.meta}>Nobody is due to renew.</p>
+        <p className={styles.meta}>{t("admin.accessions.giving_setup.nobody_is_due_to_renew")}</p>
       ) : (
         <>
           <ul>
@@ -309,7 +329,7 @@ function DueToRenew() {
                 {d.membership.expiresOn === undefined
                   ? ""
                   : ` · ends ${dayText(d.membership.expiresOn)}`}
-                {d.hasEmail ? "" : " · no email saved"}
+                {d.hasEmail ? "" : t("admin.accessions.giving_setup.no_email_saved")}
                 {d.lastRemindedAt === undefined
                   ? ""
                   : ` · reminded ${dayText(d.lastRemindedAt.slice(0, 10))}`}
@@ -317,12 +337,12 @@ function DueToRenew() {
             ))}
           </ul>
           <TextInput
-            label="A note for the reminder (optional)"
+            label={t("admin.accessions.giving_setup.a_note_for_the_reminder")}
             multiline
             value={note}
             onChange={setNote}
             maxLength={2000}
-            help="Plain text: how to renew, say. Never a card or account number."
+            help={t("admin.accessions.giving_setup.plain_text_how_to_renew")}
           />
           <div className={styles.actions}>
             <Button
@@ -410,12 +430,10 @@ function MailingLists() {
   return (
     <section className={styles.panel} aria-labelledby="giving-setup-lists">
       <h2 id="giving-setup-lists" className={styles.sectionTitle}>
-        Mailing lists
+        {t("admin.accessions.giving_setup.mailing_lists")}
       </h2>
       <p className={styles.meta}>
-        A spreadsheet (CSV) for printing labels or an email service of your own. It holds private
-        details: keep it safe and delete it when you are done. Lists stop at 5,000 people (500 for
-        someone who sees donors on only some sites).
+        {t("admin.accessions.giving_setup.a_spreadsheet_csv_for_printing")}
       </p>
       <div className={styles.actions}>
         <Button
@@ -424,7 +442,7 @@ function MailingLists() {
             download("members");
           }}
         >
-          Download members
+          {t("admin.accessions.giving_setup.download_members")}
         </Button>
         <Button
           variant="secondary"
@@ -432,7 +450,7 @@ function MailingLists() {
             download("contacts");
           }}
         >
-          Download every saved contact
+          {t("admin.accessions.giving_setup.download_every_saved_contact")}
         </Button>
       </div>
       {outcome === undefined ? null : <p role="status">{outcome}</p>}
@@ -460,21 +478,27 @@ function GiftsByYear() {
   return (
     <section className={styles.panel} aria-labelledby="giving-setup-gifts-by-year">
       <h2 id="giving-setup-gifts-by-year" className={styles.sectionTitle}>
-        Gifts by year
+        {t("admin.accessions.giving_setup.gifts_by_year")}
       </h2>
       {years.data === undefined ? (
-        <p role="status">{years.isError ? "This couldn't be loaded." : "Loading…"}</p>
+        <p role="status">
+          {years.isError
+            ? t("admin.accessions.giving_setup.this_couldn_t_be_loaded")
+            : t("admin.accessions.giving_setup.loading")}
+        </p>
       ) : years.data === null ? (
-        <p className={styles.meta}>Only people with Finances on every site see these totals.</p>
+        <p className={styles.meta}>
+          {t("admin.accessions.giving_setup.only_people_with_finances_on")}
+        </p>
       ) : years.data.length === 0 ? (
-        <p className={styles.meta}>No gifts recorded yet.</p>
+        <p className={styles.meta}>{t("admin.accessions.giving_setup.no_gifts_recorded_yet")}</p>
       ) : (
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col">Year</th>
-              <th scope="col">Given</th>
-              <th scope="col">Gifts</th>
+              <th scope="col">{t("admin.accessions.giving_setup.year")}</th>
+              <th scope="col">{t("admin.accessions.giving_setup.given")}</th>
+              <th scope="col">{t("admin.accessions.giving_setup.gifts")}</th>
             </tr>
           </thead>
           <tbody>
@@ -499,16 +523,17 @@ export function GivingSetup() {
       <div className={styles.header}>
         <div>
           <TextLink href="/donors">← Donors</TextLink>
-          <h1 className={styles.pageTitle}>Giving setup and totals</h1>
+          <h1 className={styles.pageTitle}>
+            {t("admin.accessions.giving_setup.giving_setup_and_totals")}
+          </h1>
           <p className={styles.lead}>
-            Membership levels, funds and campaigns, and the hours volunteers gave. Amounts show only
-            to people with the Finances permission; totals only to those who see every gift.
+            {t("admin.accessions.giving_setup.membership_levels_funds_and_campaigns")}
           </p>
         </div>
       </div>
-      <DefinitionList kind="level" title="Membership levels" />
-      <DefinitionList kind="fund" title="Funds" />
-      <DefinitionList kind="campaign" title="Campaigns" />
+      <DefinitionList kind="level" title={t("admin.accessions.giving_setup.membership_levels")} />
+      <DefinitionList kind="fund" title={t("admin.accessions.giving_setup.funds")} />
+      <DefinitionList kind="campaign" title={t("admin.accessions.giving_setup.campaigns")} />
       <DueToRenew />
       <GiftsByYear />
       <MailingLists />

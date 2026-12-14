@@ -23,6 +23,7 @@ import { recordPath, whenText } from "./model";
 import { decideWaitingFile, useWaitingFiles, waitingFilesKey, type WaitingFile } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 /** Why a decision was refused, in words. */
 function decisionProblem(error: unknown): string {
@@ -129,7 +130,9 @@ function HoldRow(props: {
           </Button>
         </div>
       ) : (
-        <p className={styles.lead}>Someone who may publish this record approves or rejects it.</p>
+        <p className={styles.lead}>
+          {t("admin.records.file_hold_queue.someone_who_may_publish_this")}
+        </p>
       )}
       <ConfirmPanel
         isOpen={confirming}
@@ -144,10 +147,7 @@ function HoldRow(props: {
           void decide("reject");
         }}
       >
-        <p>
-          It is taken off its record and never shown on the public site. To have it there again, it
-          must be uploaded again.
-        </p>
+        <p>{t("admin.records.file_hold_queue.it_is_taken_off_its")}</p>
       </ConfirmPanel>
       {problem === undefined ? null : (
         <Note tone="amber" alert>
@@ -172,23 +172,19 @@ export function FileHoldQueue(props: { readonly siteId: string }) {
   return (
     <section aria-labelledby="file-holds-heading" aria-busy={waiting.isFetching}>
       <h2 id="file-holds-heading" className={styles.sectionTitle} tabIndex={-1} ref={heading}>
-        Files waiting for approval
+        {t("admin.records.file_hold_queue.files_waiting_for_approval")}
       </h2>
       <div role="status">{notice === undefined ? null : <Note tone="green">{notice}</Note>}</div>
       <p className={styles.lead}>
-        Files added to published records, and removals of their files, held until someone who may
-        publish the record approves. A file waiting to be added is not on the public site yet; one
-        waiting to be removed is still there.
+        {t("admin.records.file_hold_queue.files_added_to_published_records")}
       </p>
       {(waiting.data?.next ?? null) !== null ? (
-        <Note tone="blue">
-          More files are waiting than this list shows. Decide these, and the rest appear here.
-        </Note>
+        <Note tone="blue">{t("admin.records.file_hold_queue.more_files_are_waiting_than")}</Note>
       ) : null}
       {here.length === 0 ? (
         <div className={styles.empty}>
           <EmptyPicture icons={["photograph", "rubber-stamp", "folder"]} />
-          <p>No files are waiting for approval.</p>
+          <p>{t("admin.records.file_hold_queue.no_files_are_waiting_for")}</p>
         </div>
       ) : (
         <ul className={styles.proposals}>

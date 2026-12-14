@@ -40,6 +40,7 @@ function lookupSources(field: FieldDefinition): readonly string[] {
   );
 }
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
 
@@ -81,7 +82,9 @@ function labelOf(field: FieldDefinition) {
     <>
       {field.label}
       {field.required ? " (required)" : null}
-      {field.visibility === "staff" ? <span className={styles.tag}>Staff only</span> : null}
+      {field.visibility === "staff" ? (
+        <span className={styles.tag}>{t("admin.records.field_input.staff_only")}</span>
+      ) : null}
     </>
   );
 }
@@ -115,7 +118,7 @@ function RightsPicker(props: {
   return (
     <div>
       <Choice
-        label="Rights statement or license"
+        label={t("admin.records.field_input.rights_statement_or_license")}
         value={props.value}
         help={RIGHTS_HELP}
         isDisabled={props.isReadOnly}
@@ -374,7 +377,7 @@ function OneValue(props: {
       recordPath(props.siteId, (value.recordId ?? "").trim()) !== undefined ? (
         <p className={styles.meta}>
           <TextLink href={recordPath(props.siteId, (value.recordId ?? "").trim()) ?? ""}>
-            Open the linked record
+            {t("admin.records.field_input.open_the_linked_record")}
           </TextLink>
         </p>
       ) : null}
@@ -406,7 +409,7 @@ export function FieldInput(props: FieldInputProps) {
       <p className={styles.inherited}>
         Inherited from{" "}
         {recordPath(props.siteId, props.inherited.from) === undefined ? (
-          "a unit above"
+          t("admin.records.field_input.a_unit_above")
         ) : (
           <TextLink href={recordPath(props.siteId, props.inherited.from) ?? ""}>
             the unit above
@@ -510,11 +513,11 @@ function RelationPicker(props: {
   const known = list.some((t) => t.type.key === props.value);
   return (
     <Choice
-      label="Relationship"
+      label={t("admin.records.field_input.relationship")}
       value={props.value}
       isDisabled={props.isReadOnly}
       onChange={props.onChange}
-      help="How this record relates to the one it links to."
+      help={t("admin.records.field_input.how_this_record_relates_to")}
       options={[
         { id: "", label: "None" },
         ...list.map((t) => ({ id: t.type.key, label: `${t.type.label} (${t.type.key})` })),

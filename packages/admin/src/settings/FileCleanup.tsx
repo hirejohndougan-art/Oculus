@@ -14,6 +14,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { t } from "../i18n";
 
 export const CLEANUP_KEY = ["system", "files", "cleanup"] as const;
 
@@ -72,12 +73,14 @@ export function FileCleanup() {
     queryFn: () => api<CleanupStatus>("/api/system/files/cleanup"),
   });
 
-  const title = <h2 className={styles.panelTitle}>Clean up removed files</h2>;
+  const title = (
+    <h2 className={styles.panelTitle}>{t("admin.settings.file_cleanup.clean_up_removed_files")}</h2>
+  );
   if (status.error instanceof ApiError && status.error.code === "not_permitted") {
     return (
       <>
         {title}
-        <Note tone="amber">Only system managers can clean up removed files.</Note>
+        <Note tone="amber">{t("admin.settings.file_cleanup.only_system_managers_can_clean")}</Note>
       </>
     );
   }
@@ -96,7 +99,7 @@ export function FileCleanup() {
     return (
       <>
         {title}
-        <p className={styles.muted}>Loading…</p>
+        <p className={styles.muted}>{t("admin.settings.file_cleanup.loading")}</p>
       </>
     );
   }
@@ -134,12 +137,7 @@ export function FileCleanup() {
     <>
       <div>
         {title}
-        <p>
-          When a file is removed from a record, its copy stays on the server's disk. Cleaning up
-          frees that space in two steps, never for a file used since it was removed: a file removed
-          at least 7 days ago goes to the trash, and a later step at least a day after that deletes
-          it. An upload of the same file brings it back from the trash.
-        </p>
+        <p>{t("admin.settings.file_cleanup.when_a_file_is_removed")}</p>
       </div>
 
       <div aria-live="polite">
@@ -147,7 +145,9 @@ export function FileCleanup() {
           <Note tone="green">
             Done. Moved to the trash: {files(done.trashed)}. Deleted: {files(done.deleted)}. Put
             back: {files(done.restored)}.
-            {done.stopped === undefined ? "" : " It stopped early; run it again to go on."}
+            {done.stopped === undefined
+              ? ""
+              : t("admin.settings.file_cleanup.it_stopped_early_run_it")}
           </Note>
         )}
         {problem === undefined ? null : (
@@ -161,40 +161,42 @@ export function FileCleanup() {
 
       {!s.available ? (
         <Note tone="amber">
-          {PROBLEMS[s.problem ?? ""] ?? "Removed files can't be cleaned up."}
+          {PROBLEMS[s.problem ?? ""] ?? t("admin.settings.file_cleanup.removed_files_can_t_be")}
         </Note>
       ) : (
         <section className={styles.panel} aria-labelledby="cleanup-waiting">
           <h2 id="cleanup-waiting" className={styles.panelTitle}>
-            What is waiting
+            {t("admin.settings.file_cleanup.what_is_waiting")}
           </h2>
           <dl>
-            <dt>Ready to move to the trash</dt>
+            <dt>{t("admin.settings.file_cleanup.ready_to_move_to_the")}</dt>
             <dd>{files(s.trashed)}</dd>
-            <dt>Ready to delete from the trash</dt>
+            <dt>{t("admin.settings.file_cleanup.ready_to_delete_from_the")}</dt>
             <dd>{files(s.deleted)}</dd>
-            <dt>In the trash, waiting for their day</dt>
+            <dt>{t("admin.settings.file_cleanup.in_the_trash_waiting_for")}</dt>
             <dd>{files(s.waiting)}</dd>
             {(s.stuck?.files ?? 0) === 0 ? null : (
               <>
-                <dt>Stuck in the trash (left alone: ask someone to look at the server)</dt>
+                <dt>{t("admin.settings.file_cleanup.stuck_in_the_trash_left")}</dt>
                 <dd>{files(s.stuck)}</dd>
               </>
             )}
             {(s.restored?.files ?? 0) === 0 ? null : (
               <>
-                <dt>To put back from the trash (in use again)</dt>
+                <dt>{t("admin.settings.file_cleanup.to_put_back_from_the")}</dt>
                 <dd>{files(s.restored)}</dd>
               </>
             )}
           </dl>
           <div className={styles.actions}>
             <Button variant="dark" isDisabled={busy || nothingToDo} onPress={() => void runStep()}>
-              Run a clean-up step
+              {t("admin.settings.file_cleanup.run_a_clean_up_step")}
             </Button>
           </div>
           {nothingToDo ? (
-            <p className={styles.muted}>Nothing can be cleaned up right now.</p>
+            <p className={styles.muted}>
+              {t("admin.settings.file_cleanup.nothing_can_be_cleaned_up")}
+            </p>
           ) : null}
         </section>
       )}

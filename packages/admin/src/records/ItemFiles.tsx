@@ -29,6 +29,7 @@ import {
 import { ExistingScans } from "./ExistingScans";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** One scan or recording of the item, as `GET /api/records/:id/scans` lists it. */
 export interface ScanEntry {
@@ -200,24 +201,15 @@ export function ItemFiles(props: Props) {
   return (
     <section className={styles.panel} aria-labelledby="item-files-title">
       <h2 id="item-files-title" className={styles.sectionTitle}>
-        Files
+        {t("admin.records.item_files.files")}
       </h2>
-      <p className={styles.meta}>
-        Photos, scans and recordings of this item. Each file is kept as its own scan record, linked
-        to this item, where you can view, download or remove it.
-      </p>
+      <p className={styles.meta}>{t("admin.records.item_files.photos_scans_and_recordings_of")}</p>
       {props.canAdd && props.published ? (
-        <Note tone="blue">
-          New files start as drafts: publish each one from its own page to show it on the public
-          site.
-        </Note>
+        <Note tone="blue">{t("admin.records.item_files.new_files_start_as_drafts")}</Note>
       ) : null}
       {props.canAdd ? (
         templates.isPending ? null : template === undefined ? (
-          <Note tone="amber">
-            No template allows scans and recordings, so files can't be added yet. A system manager
-            can allow them on a template in Settings.
-          </Note>
+          <Note tone="amber">{t("admin.records.item_files.no_template_allows_scans_and")}</Note>
         ) : (
           <div className={styles.actions}>
             <FileTrigger
@@ -228,7 +220,7 @@ export function ItemFiles(props: Props) {
               }}
             >
               <Button variant="secondary" isDisabled={busy}>
-                Add files
+                {t("admin.records.item_files.add_files")}
               </Button>
             </FileTrigger>
             <Button
@@ -238,7 +230,7 @@ export function ItemFiles(props: Props) {
                 setChoosing((on) => !on);
               }}
             >
-              Choose files already in Oculus
+              {t("admin.records.item_files.choose_files_already_in_oculus")}
             </Button>
             {props.camera === true ? (
               <FileTrigger
@@ -251,7 +243,7 @@ export function ItemFiles(props: Props) {
                 }}
               >
                 <Button variant="primary" isDisabled={busy}>
-                  Take photos
+                  {t("admin.records.item_files.take_photos")}
                 </Button>
               </FileTrigger>
             ) : null}
@@ -267,7 +259,7 @@ export function ItemFiles(props: Props) {
         />
       ) : null}
       {adding.length === 0 ? null : (
-        <ul className={styles.uploads} aria-label="Files being added">
+        <ul className={styles.uploads} aria-label={t("admin.records.item_files.files_being_added")}>
           {adding.map((a) => (
             <li key={a.key} className={styles.upload}>
               <span className={styles.uploadName}>{a.name}</span>
@@ -279,7 +271,7 @@ export function ItemFiles(props: Props) {
               />
               <span className={styles.meta}>
                 {a.status === "waiting"
-                  ? "Waiting"
+                  ? t("admin.records.item_files.waiting")
                   : a.status === "sending"
                     ? `${sizeText(a.sent)} of ${sizeText(a.size)}`
                     : a.message}
@@ -289,13 +281,11 @@ export function ItemFiles(props: Props) {
         </ul>
       )}
       {scans.isError ? (
-        <Note tone="amber">
-          This item&apos;s files couldn&apos;t be listed. Reload to try again.
-        </Note>
+        <Note tone="amber">{t("admin.records.item_files.this_item_s_files_couldn")}</Note>
       ) : scans.isPending ? null : list.length === 0 ? (
-        <p className={styles.meta}>No files yet.</p>
+        <p className={styles.meta}>{t("admin.records.item_files.no_files_yet")}</p>
       ) : (
-        <ul className={styles.uploads} aria-label="This item's files">
+        <ul className={styles.uploads} aria-label={t("admin.records.item_files.this_item_s_files")}>
           {list.map((scan) => (
             <ScanRow key={scan.id} siteId={siteId} scan={scan} />
           ))}
@@ -321,11 +311,16 @@ function ScanRow(props: { readonly siteId: string; readonly scan: ScanEntry }) {
   return (
     <li className={styles.upload}>
       {image === undefined ? null : (
-        <Thumbnail url={`${fileUrl(scan.id, image.id, "thumbnail")}?size=small`} label="Image" />
+        <Thumbnail
+          url={`${fileUrl(scan.id, image.id, "thumbnail")}?size=small`}
+          label={t("admin.records.item_files.image")}
+        />
       )}
       <TextLink href={`/sites/${props.siteId}/records/${scan.id}`}>{scan.title}</TextLink>
       <span className={styles.meta}>
-        {scan.state === "published" ? "Published" : "Draft"}
+        {scan.state === "published"
+          ? t("admin.records.item_files.published")
+          : t("admin.records.item_files.draft")}
         {count === undefined ? "" : ` · ${String(count)} ${count === 1 ? "file" : "files"}`}
       </span>
     </li>

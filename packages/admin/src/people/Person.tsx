@@ -105,15 +105,17 @@ export function Person() {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <>
-        <h1 className={frame.pageTitle}>{missing ? "No such person" : "Person"}</h1>
+        <h1 className={frame.pageTitle}>
+          {missing ? t("admin.people.person.no_such_person") : t("admin.people.person.person")}
+        </h1>
         <Note tone="amber">
-          {missing ? "There is no such person you can see here." : problemText(detail.error)}
+          {missing ? t("admin.people.person.there_is_no_such_person") : problemText(detail.error)}
         </Note>
-        <TextLink href="/people">Back to people</TextLink>
+        <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
       </>
     );
   }
-  if (detail.data === undefined) return <p role="status">Loading…</p>;
+  if (detail.data === undefined) return <p role="status">{t("admin.people.person.loading")}</p>;
   const { person, rights, sessions, secondStep } = detail.data;
   // S-309 (D-342): the password alone resets neither an authenticator nor a
   // system manager; said before the confirmation rather than after.
@@ -156,10 +158,7 @@ export function Person() {
       <div>
         <h1 className={frame.pageTitle}>{person.displayName}</h1>
         {person.nameOnly === true ? (
-          <p className={frame.lead}>
-            No role yet. A system manager gives a person their first role; after that you can see
-            their details and manage their roles on your sites.
-          </p>
+          <p className={frame.lead}>{t("admin.people.person.no_role_yet_a_system")}</p>
         ) : (
           <>
             <p className={frame.lead}>
@@ -185,10 +184,10 @@ export function Person() {
 
       <section className={styles.panel} aria-labelledby="roles-title">
         <h2 id="roles-title" className={styles.panelTitle}>
-          Roles
+          {t("admin.people.person.roles")}
         </h2>
         {person.roles.length === 0 ? (
-          <p className={styles.muted}>No roles you can see.</p>
+          <p className={styles.muted}>{t("admin.people.person.no_roles_you_can_see")}</p>
         ) : (
           <ul className={styles.list}>
             {person.roles.map((g) => (
@@ -201,7 +200,7 @@ export function Person() {
                       setOpen(`revoke:${g.id}`);
                     }}
                   >
-                    Remove…
+                    {t("admin.people.person.remove")}
                   </Button>
                 ) : null}
                 {open === `revoke:${g.id}` ? (
@@ -222,7 +221,7 @@ export function Person() {
                       })
                     }
                   >
-                    <p>They lose what this role lets them do at once.</p>
+                    <p>{t("admin.people.person.they_lose_what_this_role")}</p>
                   </Confirm>
                 ) : null}
               </li>
@@ -234,7 +233,7 @@ export function Person() {
         grantSites.length + (rights.manageAccounts ? 1 : 0) > 0 ? (
           <form
             className={styles.form}
-            aria-label="Give a role"
+            aria-label={t("admin.people.person.give_a_role")}
             onSubmit={(event) => {
               event.preventDefault();
               void act(async () => {
@@ -247,7 +246,7 @@ export function Person() {
             }}
           >
             <div className={styles.label}>
-              <label htmlFor="grant-role">Role</label>
+              <label htmlFor="grant-role">{t("admin.people.person.role")}</label>
               <select
                 id="grant-role"
                 className={styles.select}
@@ -256,7 +255,7 @@ export function Person() {
                   setNewRole(event.target.value);
                 }}
               >
-                <option value="">Choose a role</option>
+                <option value="">{t("admin.people.person.choose_a_role")}</option>
                 {grantable.map((r) => (
                   <option key={r.role} value={r.role}>
                     {r.label}
@@ -265,7 +264,7 @@ export function Person() {
               </select>
             </div>
             <div className={styles.label}>
-              <label htmlFor="grant-site">Site</label>
+              <label htmlFor="grant-site">{t("admin.people.person.site")}</label>
               <select
                 id="grant-site"
                 className={styles.select}
@@ -274,13 +273,15 @@ export function Person() {
                   setNewSite(event.target.value);
                 }}
               >
-                <option value="">Choose a site</option>
+                <option value="">{t("admin.people.person.choose_a_site")}</option>
                 {grantSites.map(([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
                 ))}
-                {rights.manageAccounts ? <option value="*">Every site</option> : null}
+                {rights.manageAccounts ? (
+                  <option value="*">{t("admin.people.person.every_site")}</option>
+                ) : null}
               </select>
             </div>
             <div>
@@ -289,7 +290,7 @@ export function Person() {
                 variant="primary"
                 isDisabled={busy || newRole === "" || newSite === ""}
               >
-                Give the role
+                {t("admin.people.person.give_the_role")}
               </Button>
             </div>
           </form>
@@ -299,7 +300,7 @@ export function Person() {
       {rights.manageAccounts && secondStep !== undefined ? (
         <section className={styles.panel} aria-labelledby="two-step-title">
           <h2 id="two-step-title" className={styles.panelTitle}>
-            Two-step sign-in
+            {t("admin.people.person.two_step_sign_in")}
           </h2>
           <p>
             {secondStep.inUse
@@ -310,35 +311,35 @@ export function Person() {
                       ? ", with an authenticator app"
                       : ""
                 }.`
-              : "Not in use: never set up, or reset and not set up again yet."}
+              : t("admin.people.person.not_in_use_never_set")}
           </p>
           {person.systemAdmin === true && secondStep.inUse && secondStep.method === "email" ? (
-            <Note tone="amber">
-              This system manager signs in with emailed codes, which are less secure than an
-              authenticator app: anyone who can read their email could sign in as them. While they
-              use emailed codes they can&apos;t reset other people&apos;s authenticator apps. An
-              authenticator app is recommended, not required.
-            </Note>
+            <Note tone="amber">{t("admin.people.person.this_system_manager_signs_in")}</Note>
           ) : null}
           {secondStep.recentAlerts > 0 ? (
             <Note tone="amber">
               Someone typed wrong codes for this account {String(secondStep.recentAlerts)}{" "}
-              {secondStep.recentAlerts === 1 ? "time" : "times"} in the last 30 days (last{" "}
-              {when(secondStep.lastAlertAt)}). If it wasn't them, their password may be known to
-              someone else.
+              {secondStep.recentAlerts === 1
+                ? t("admin.people.person.time")
+                : t("admin.people.person.times")}{" "}
+              in the last 30 days (last {when(secondStep.lastAlertAt)}). If it wasn't them, their
+              password may be known to someone else.
             </Note>
           ) : null}
           {secondStep.alerts !== undefined && secondStep.alerts.length > 0 ? (
-            <ul aria-label="Recent wrong-code alerts">
+            <ul aria-label={t("admin.people.person.recent_wrong_code_alerts")}>
               {secondStep.alerts.map((a) => (
                 <li key={`${a.at}-${String(a.failures)}`}>
-                  {when(a.at)}: {String(a.failures)} wrong {a.failures === 1 ? "code" : "codes"}
+                  {when(a.at)}: {String(a.failures)} wrong{" "}
+                  {a.failures === 1
+                    ? t("admin.people.person.code")
+                    : t("admin.people.person.codes")}
                   {", "}
                   {a.notice === "emailed"
-                    ? "emailed to them and the system managers"
+                    ? t("admin.people.person.emailed_to_them_and_the")
                     : a.notice === "covered"
-                      ? "covered by an earlier email"
-                      : "email not sent yet"}
+                      ? t("admin.people.person.covered_by_an_earlier_email")
+                      : t("admin.people.person.email_not_sent_yet")}
                 </li>
               ))}
             </ul>
@@ -351,13 +352,13 @@ export function Person() {
                 setOpen("two-step");
               }}
             >
-              Reset two-step sign-in…
+              {t("admin.people.person.reset_two_step_sign_in")}
             </Button>
           </div>
           {open === "two-step" ? (
             <Confirm
               id="two-step"
-              title="Reset their two-step sign-in?"
+              title={t("admin.people.person.reset_their_two_step_sign")}
               confirmLabel="Reset two-step sign-in"
               isDisabled={busy || passwordCantReset || (!passwordOnly && adminCode.trim() === "")}
               onCancel={() => {
@@ -387,21 +388,14 @@ export function Person() {
               <p>
                 Their authenticator and recovery codes stop working and they are signed out
                 everywhere. They set it up again with a one-time code sent to their email
-                {passwordOnly
-                  ? ", or, while the sign-in rules allow password only, sign in with their password alone"
-                  : ""}
-                .
+                {passwordOnly ? t("admin.people.person.or_while_the_sign_in") : ""}.
               </p>
               {passwordCantReset ? (
-                <Note tone="amber">
-                  You sign in with your password only, so you can&apos;t reset someone&apos;s
-                  authenticator app or a system manager&apos;s two-step sign-in. A system manager
-                  with two-step sign-in set up must do this.
-                </Note>
+                <Note tone="amber">{t("admin.people.person.you_sign_in_with_your")}</Note>
               ) : null}
               {passwordOnly ? null : (
                 <Field
-                  label="Your own code (from your app), or one of your recovery codes"
+                  label={t("admin.people.person.your_own_code_from_your")}
                   name="admin-code"
                   autoComplete="one-time-code"
                   value={adminCode}
@@ -416,7 +410,7 @@ export function Person() {
       {rights.manageAccounts && secondStep !== undefined ? (
         <section className={styles.panel} aria-labelledby="password-title">
           <h2 id="password-title" className={styles.panelTitle}>
-            Password
+            {t("admin.people.person.password")}
           </h2>
           <div className={styles.actions}>
             <Button
@@ -426,13 +420,13 @@ export function Person() {
                 setOpen("password");
               }}
             >
-              Send a password reset link…
+              {t("admin.people.person.send_a_password_reset_link")}
             </Button>
           </div>
           {open === "password" ? (
             <Confirm
               id="password"
-              title="Send them a password reset link?"
+              title={t("admin.people.person.send_them_a_password_reset")}
               confirmLabel="Send the link"
               isDisabled={busy || (!secondStep.inUse && !confirmedIdentity)}
               onCancel={() => {
@@ -447,15 +441,10 @@ export function Person() {
                 })
               }
             >
-              <p>The link goes to their own email address; you never see it.</p>
+              <p>{t("admin.people.person.the_link_goes_to_their")}</p>
               {secondStep.inUse ? null : (
                 <>
-                  <Note tone="amber">
-                    This person has no two-step sign-in in use. Whoever reads their mailbox could
-                    choose a new password and set up two-step sign-in themselves, and so take over
-                    the account. Confirm who they are another way first, for example by phone or in
-                    person.
-                  </Note>
+                  <Note tone="amber">{t("admin.people.person.this_person_has_no_two")}</Note>
                   <label className={styles.checkLabel}>
                     <input
                       className={styles.check}
@@ -465,7 +454,7 @@ export function Person() {
                         setConfirmedIdentity(event.target.checked);
                       }}
                     />
-                    I have confirmed who they are another way
+                    {t("admin.people.person.i_have_confirmed_who_they")}
                   </label>
                 </>
               )}
@@ -477,17 +466,17 @@ export function Person() {
       {rights.manageAccounts && sessions !== undefined ? (
         <section className={styles.panel} aria-labelledby="sessions-title">
           <h2 id="sessions-title" className={styles.panelTitle}>
-            Sessions
+            {t("admin.people.person.sessions")}
           </h2>
           {sessions.length === 0 ? (
-            <p className={styles.muted}>Not signed in anywhere.</p>
+            <p className={styles.muted}>{t("admin.people.person.not_signed_in_anywhere")}</p>
           ) : (
             <ul className={styles.list}>
               {sessions.map((s) => (
                 <li key={s.sessionId} className={styles.listItem}>
                   <span>
-                    {s.label ?? "A browser"}
-                    {s.stage === "second_step" ? " (waiting for a code)" : ""}
+                    {s.label ?? t("admin.people.person.a_browser")}
+                    {s.stage === "second_step" ? t("admin.people.person.waiting_for_a_code") : ""}
                   </span>
                   <span className={styles.muted}>
                     Signed in {when(s.signedInAt)}, last used {when(s.lastSeenAt)}
@@ -503,13 +492,13 @@ export function Person() {
                 setOpen("sessions");
               }}
             >
-              Sign them out everywhere…
+              {t("admin.people.person.sign_them_out_everywhere")}
             </Button>
           </div>
           {open === "sessions" ? (
             <Confirm
               id="sessions"
-              title="Sign them out everywhere?"
+              title={t("admin.people.person.sign_them_out_everywhere_2")}
               confirmLabel="Sign them out"
               isDisabled={busy}
               onCancel={() => {
@@ -522,7 +511,7 @@ export function Person() {
                 })
               }
             >
-              <p>Every session they have ends now, in every organization.</p>
+              <p>{t("admin.people.person.every_session_they_have_ends")}</p>
             </Confirm>
           ) : null}
         </section>
@@ -531,12 +520,12 @@ export function Person() {
       {me.systemAdmin && rights.manageAccounts && person.nameOnly !== true ? (
         <section className={styles.panel} aria-labelledby="manager-title">
           <h2 id="manager-title" className={styles.panelTitle}>
-            System manager
+            {t("admin.people.person.system_manager")}
           </h2>
           <p>
             {person.systemAdmin === true
-              ? "They manage every organization, person and setting on this server. Another system manager must confirm demoting or disabling them."
-              : "Not a system manager. A system manager manages every organization, person and setting on this server."}
+              ? t("admin.people.person.they_manage_every_organization_person")
+              : t("admin.people.person.not_a_system_manager_a")}
           </p>
           {(removals.data ?? [])
             .filter((r) => r.userId === person.userId)
@@ -548,8 +537,8 @@ export function Person() {
                   <Note tone="amber">
                     {r.requestedByName} asked {when(r.requestedAt)} to{" "}
                     {r.action === "demote"
-                      ? "make them an ordinary account"
-                      : "disable their account"}
+                      ? t("admin.people.person.make_them_an_ordinary_account")
+                      : t("admin.people.person.disable_their_account")}
                     . It waits for another system manager to confirm it, until {when(r.expiresAt)}.
                   </Note>
                   <div className={styles.actions}>
@@ -561,7 +550,7 @@ export function Person() {
                           setOpen(`confirm:${r.id}`);
                         }}
                       >
-                        Confirm…
+                        {t("admin.people.person.confirm")}
                       </Button>
                     )}
                     {aboutMe && !mine ? null : (
@@ -571,7 +560,7 @@ export function Person() {
                           setOpen(`cancel:${r.id}`);
                         }}
                       >
-                        Cancel the request…
+                        {t("admin.people.person.cancel_the_request")}
                       </Button>
                     )}
                   </div>
@@ -580,8 +569,8 @@ export function Person() {
                       id={`confirm-${r.id}`}
                       title={
                         r.action === "demote"
-                          ? "Confirm: they stop being a system manager?"
-                          : "Confirm: disable this system manager's account?"
+                          ? t("admin.people.person.confirm_they_stop_being_a")
+                          : t("admin.people.person.confirm_disable_this_system_manager")
                       }
                       confirmLabel="Confirm"
                       isDisabled={busy || adminCode.trim() === ""}
@@ -606,12 +595,9 @@ export function Person() {
                         })
                       }
                     >
-                      <p>
-                        Only someone who has been a system manager for a week before this was asked
-                        for may confirm it.
-                      </p>
+                      <p>{t("admin.people.person.only_someone_who_has_been")}</p>
                       <Field
-                        label="Your own code (from your app), or one of your recovery codes"
+                        label={t("admin.people.person.your_own_code_from_your")}
                         name="confirm-code"
                         autoComplete="one-time-code"
                         value={adminCode}
@@ -622,7 +608,7 @@ export function Person() {
                   {open === `cancel:${r.id}` ? (
                     <Confirm
                       id={`cancel-${r.id}`}
-                      title="Cancel this request?"
+                      title={t("admin.people.person.cancel_this_request")}
                       confirmLabel="Cancel the request"
                       isDisabled={busy}
                       onCancel={() => {
@@ -715,7 +701,7 @@ export function Person() {
                   setOpen("remove-manager");
                 }}
               >
-                Ask to demote or disable…
+                {t("admin.people.person.ask_to_demote_or_disable")}
               </Button>
             ) : person.disabled === true ? null : grants.data?.secondNeeded === true ? (
               grants.data.requests.some((g) => g.userId === person.userId) ? null : (
@@ -736,7 +722,7 @@ export function Person() {
                   setOpen("make-manager");
                 }}
               >
-                Make a system manager…
+                {t("admin.people.person.make_a_system_manager")}
               </Button>
             )}
           </div>
@@ -763,7 +749,7 @@ export function Person() {
           {open === "make-manager" ? (
             <Confirm
               id="make-manager"
-              title="Make them a system manager?"
+              title={t("admin.people.person.make_them_a_system_manager")}
               confirmLabel="Make a system manager"
               isDisabled={busy || adminCode.trim() === ""}
               onCancel={() => {
@@ -780,12 +766,9 @@ export function Person() {
                 })
               }
             >
-              <p>
-                They will manage every organization, person and setting on this server. Removing
-                them later needs a second system manager.
-              </p>
+              <p>{t("admin.people.person.they_will_manage_every_organization")}</p>
               <Field
-                label="Your own code (from your app), or one of your recovery codes"
+                label={t("admin.people.person.your_own_code_from_your")}
                 name="make-code"
                 autoComplete="one-time-code"
                 value={adminCode}
@@ -796,7 +779,7 @@ export function Person() {
           {open === "remove-manager" ? (
             <Confirm
               id="remove-manager"
-              title="Ask another system manager to confirm?"
+              title={t("admin.people.person.ask_another_system_manager_to")}
               confirmLabel="Ask"
               isDisabled={busy}
               onCancel={() => {
@@ -813,7 +796,7 @@ export function Person() {
               }
             >
               <fieldset>
-                <legend>What should happen?</legend>
+                <legend>{t("admin.people.person.what_should_happen")}</legend>
                 <label>
                   <input
                     type="radio"
@@ -837,7 +820,7 @@ export function Person() {
                   Their account is disabled (and they stop being a system manager)
                 </label>
               </fieldset>
-              <p>Nothing changes until another system manager confirms it with their own code.</p>
+              <p>{t("admin.people.person.nothing_changes_until_another_system")}</p>
             </Confirm>
           ) : null}
         </section>
@@ -846,13 +829,10 @@ export function Person() {
       {rights.manageAccounts ? (
         <section className={styles.panel} aria-labelledby="account-title">
           <h2 id="account-title" className={styles.panelTitle}>
-            Account
+            {t("admin.people.person.account")}
           </h2>
           {person.systemAdmin === true && person.disabled !== true ? (
-            <p className={styles.muted}>
-              A system manager&apos;s account is disabled only when another system manager confirms
-              it: ask under System manager above.
-            </p>
+            <p className={styles.muted}>{t("admin.people.person.a_system_manager_s_account")}</p>
           ) : (
             <div className={styles.actions}>
               <Button
@@ -861,14 +841,20 @@ export function Person() {
                   setOpen(person.disabled ? "enable" : "disable");
                 }}
               >
-                {person.disabled ? "Enable the account…" : "Disable the account…"}
+                {person.disabled
+                  ? t("admin.people.person.enable_the_account")
+                  : t("admin.people.person.disable_the_account")}
               </Button>
             </div>
           )}
           {open === "disable" || open === "enable" ? (
             <Confirm
               id="account"
-              title={open === "disable" ? "Disable this account?" : "Enable this account?"}
+              title={
+                open === "disable"
+                  ? t("admin.people.person.disable_this_account")
+                  : t("admin.people.person.enable_this_account")
+              }
               confirmLabel={open === "disable" ? "Disable the account" : "Enable the account"}
               isDisabled={busy}
               onCancel={() => {
@@ -886,14 +872,14 @@ export function Person() {
             >
               <p>
                 {open === "disable"
-                  ? "They can't sign in to any organization, and every session ends now. Their roles stay."
-                  : "They can sign in again with their password and two-step sign-in."}
+                  ? t("admin.people.person.they_can_t_sign_in")
+                  : t("admin.people.person.they_can_sign_in_again")}
               </p>
             </Confirm>
           ) : null}
         </section>
       ) : null}
-      <TextLink href="/people">Back to people</TextLink>
+      <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
     </>
   );
 }

@@ -52,6 +52,7 @@ import {
   type SitePage,
   type SitePages,
 } from "./types";
+import { t } from "../i18n";
 
 function designDraftKey(siteId: string) {
   return ["site", siteId, "design"] as const;
@@ -120,12 +121,12 @@ function LockedPart(props: {
         <BlockPreview key={i} block={block} />
       ))}
       {props.which === "footer" && credit.data?.shown !== false ? (
-        <p className={records.meta}>Powered by Oculus</p>
+        <p className={records.meta}>{t("admin.sitedesign.page_editor.powered_by_oculus")}</p>
       ) : null}
       <p className={records.meta}>
         {name} is locked here. Change it under{" "}
         <TextLink href={`/sites/${props.siteId}/design/headers-footers`}>
-          Headers and Footers
+          {t("admin.sitedesign.page_editor.headers_and_footers")}
         </TextLink>
         .
       </p>
@@ -150,15 +151,17 @@ export function PageEditor() {
       api<SiteHeaderFooterView>(`/api/sites/${encodeURIComponent(siteId)}/header-footer`),
     enabled: allowed && drafts.data !== undefined && hfDraft === null,
   });
-  const back = <TextLink href={`/sites/${siteId}/design/pages`}>Back to Pages</TextLink>;
+  const back = (
+    <TextLink href={`/sites/${siteId}/design/pages`}>
+      {t("admin.sitedesign.page_editor.back_to_pages")}
+    </TextLink>
+  );
 
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>
-        <h1 className={records.pageTitle}>Edit page</h1>
-        <Note tone="blue">
-          Only this site&apos;s managers and system managers can edit its pages.
-        </Note>
+        <h1 className={records.pageTitle}>{t("admin.sitedesign.page_editor.edit_page")}</h1>
+        <Note tone="blue">{t("admin.sitedesign.page_editor.only_this_site_s_managers")}</Note>
       </>
     );
   }
@@ -174,7 +177,7 @@ export function PageEditor() {
   const failed = drafts.error ?? live.error ?? liveHf.error;
   if (pages === undefined || headerFooter === undefined) {
     return failed === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.page_editor.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(failed)}
@@ -185,8 +188,8 @@ export function PageEditor() {
   if (page === undefined) {
     return (
       <>
-        <h1 className={records.pageTitle}>Edit page</h1>
-        <Note tone="amber">This page isn&apos;t there any more: it may have been removed.</Note>
+        <h1 className={records.pageTitle}>{t("admin.sitedesign.page_editor.edit_page")}</h1>
+        <Note tone="amber">{t("admin.sitedesign.page_editor.this_page_isn_t_there")}</Note>
         <p>{back}</p>
       </>
     );
@@ -277,9 +280,13 @@ function PageEditForm(props: {
         siteName={props.siteName}
         blocks={props.headerFooter.header.blocks}
       />
-      <form className={records.panel} aria-label="The page" onSubmit={submit}>
+      <form
+        className={records.panel}
+        aria-label={t("admin.sitedesign.page_editor.the_page")}
+        onSubmit={submit}
+      >
         <TextInput
-          label="Title"
+          label={t("admin.sitedesign.page_editor.title")}
           value={title}
           maxLength={MAX_PAGE_TITLE}
           isRequired
@@ -289,7 +296,11 @@ function PageEditForm(props: {
             setTitle(value);
           }}
         />
-        {blocks.length === 0 ? <p className={records.meta}>This page has no blocks yet.</p> : null}
+        {blocks.length === 0 ? (
+          <p className={records.meta}>
+            {t("admin.sitedesign.page_editor.this_page_has_no_blocks")}
+          </p>
+        ) : null}
         <ol className={styles.menuList}>
           {blocks.map((block, b) => {
             const reasons = at("blocks", b);
@@ -316,7 +327,9 @@ function PageEditForm(props: {
                       setEditing(editing === block.key ? undefined : block.key);
                     }}
                   >
-                    {editing === block.key ? "Done" : "Edit"}
+                    {editing === block.key
+                      ? t("admin.sitedesign.page_editor.done")
+                      : t("admin.sitedesign.page_editor.edit")}
                   </Button>
                   <Button
                     variant="secondary"
@@ -325,7 +338,7 @@ function PageEditForm(props: {
                       change((old) => swap(old, b, -1));
                     }}
                   >
-                    Move up
+                    {t("admin.sitedesign.page_editor.move_up")}
                   </Button>
                   <Button
                     variant="secondary"
@@ -334,7 +347,7 @@ function PageEditForm(props: {
                       change((old) => swap(old, b, 1));
                     }}
                   >
-                    Move down
+                    {t("admin.sitedesign.page_editor.move_down")}
                   </Button>
                   <Button
                     variant="secondary"
@@ -343,7 +356,7 @@ function PageEditForm(props: {
                       if (editing === block.key) setEditing(undefined);
                     }}
                   >
-                    Remove
+                    {t("admin.sitedesign.page_editor.remove")}
                   </Button>
                 </div>
                 {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
@@ -353,7 +366,7 @@ function PageEditForm(props: {
         </ol>
         <div className={settings.row}>
           <Choice
-            label="A new block"
+            label={t("admin.sitedesign.page_editor.a_new_block")}
             value={adding}
             options={BLOCK_CHOICES}
             onChange={(value) => {
@@ -369,18 +382,18 @@ function PageEditForm(props: {
               setEditing(block.key);
             }}
           >
-            Add the block
+            {t("admin.sitedesign.page_editor.add_the_block")}
           </Button>
         </div>
         <Problems error={save.error} />
         {saved ? (
           <div aria-live="polite">
-            <Note tone="green">Page saved in the draft. Publish the design to show it.</Note>
+            <Note tone="green">{t("admin.sitedesign.page_editor.page_saved_in_the_draft")}</Note>
           </div>
         ) : null}
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
-            Save the page
+            {t("admin.sitedesign.page_editor.save_the_page")}
           </Button>
         </div>
       </form>

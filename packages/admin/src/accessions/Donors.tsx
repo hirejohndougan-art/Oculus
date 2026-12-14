@@ -30,6 +30,7 @@ import {
 } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { Giving } from "./Giving";
+import { t } from "../i18n";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
@@ -40,13 +41,15 @@ export function Donors() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Donors</h1>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.donors.donors")}</h1>
           <p className={frame.lead}>
-            The people and organizations who have given materials, with every accession they made.
+            {t("admin.accessions.donors.the_people_and_organizations_who")}
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href="/donors/giving">Giving setup and totals</TextLink>
+          <TextLink href="/donors/giving">
+            {t("admin.accessions.donors.giving_setup_and_totals")}
+          </TextLink>
         </div>
       </div>
       {list.error !== null ? (
@@ -56,26 +59,26 @@ export function Donors() {
             : problemText(list.error)}
         </Note>
       ) : list.data === undefined ? (
-        <p role="status">Loading…</p>
+        <p role="status">{t("admin.accessions.donors.loading")}</p>
       ) : (
         <>
           {donors.length === 0 ? (
             <>
               <EmptyPicture icons={["ribbon-badge", "deed", "photograph"]} />
               <p className={styles.empty}>
-                No donors yet: they appear here once an accession names them.
+                {t("admin.accessions.donors.no_donors_yet_they_appear")}
               </p>
             </>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <caption>Donors, latest gift first</caption>
+                <caption>{t("admin.accessions.donors.donors_latest_gift_first")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Donor</th>
-                    <th scope="col">Accessions</th>
-                    <th scope="col">Last gift</th>
-                    <th scope="col">Contact details</th>
+                    <th scope="col">{t("admin.accessions.donors.donor")}</th>
+                    <th scope="col">{t("admin.accessions.donors.accessions")}</th>
+                    <th scope="col">{t("admin.accessions.donors.last_gift")}</th>
+                    <th scope="col">{t("admin.accessions.donors.contact_details")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -85,8 +88,16 @@ export function Donors() {
                         <TextLink href={`/donors/${d.agentId}`}>{d.label}</TextLink>
                       </td>
                       <td>{String(d.accessions)}</td>
-                      <td>{d.lastReceivedOn === null ? "None yet" : dayText(d.lastReceivedOn)}</td>
-                      <td>{d.hasContact ? "Saved" : "None"}</td>
+                      <td>
+                        {d.lastReceivedOn === null
+                          ? t("admin.accessions.donors.none_yet")
+                          : dayText(d.lastReceivedOn)}
+                      </td>
+                      <td>
+                        {d.hasContact
+                          ? t("admin.accessions.donors.saved")
+                          : t("admin.accessions.donors.none")}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -95,8 +106,7 @@ export function Donors() {
           )}
           {list.data.complete ? null : (
             <p className={styles.meta}>
-              This organization has more accessions than one list can gather: the oldest donors may
-              be missing here. Find them from their accessions.
+              {t("admin.accessions.donors.this_organization_has_more_accessions")}
             </p>
           )}
         </>
@@ -184,7 +194,8 @@ export function DonorScreen() {
       </>
     );
   }
-  if (contact.data === undefined) return <p role="status">Loading…</p>;
+  if (contact.data === undefined)
+    return <p role="status">{t("admin.accessions.donors.loading")}</p>;
   const saved = contact.data ?? undefined;
   const values = draft ?? draftOf(saved);
   const set = (change: Partial<ContactDraft>) => {
@@ -267,17 +278,17 @@ export function DonorScreen() {
       </div>
       <form
         className={styles.panel}
-        aria-label="Contact details"
+        aria-label={t("admin.accessions.donors.contact_details")}
         onSubmit={(event) => void save(event)}
         noValidate
       >
-        <h2 className={styles.sectionTitle}>Contact details</h2>
+        <h2 className={styles.sectionTitle}>{t("admin.accessions.donors.contact_details")}</h2>
         {saved === undefined ? (
-          <p className={styles.meta}>No contact details are saved for this donor yet.</p>
+          <p className={styles.meta}>{t("admin.accessions.donors.no_contact_details_are_saved")}</p>
         ) : null}
         <div className={styles.grid}>
           <TextInput
-            label="Email"
+            label={t("admin.accessions.donors.email")}
             value={values.email}
             maxLength={320}
             onChange={(v) => {
@@ -286,7 +297,7 @@ export function DonorScreen() {
             errors={errorsFor("email")}
           />
           <TextInput
-            label="Phone"
+            label={t("admin.accessions.donors.phone")}
             value={values.phone}
             maxLength={320}
             onChange={(v) => {
@@ -296,7 +307,7 @@ export function DonorScreen() {
           />
           <TextInput
             className={styles.wide}
-            label="Address"
+            label={t("admin.accessions.donors.address")}
             multiline
             value={values.address}
             maxLength={1000}
@@ -307,7 +318,7 @@ export function DonorScreen() {
           />
           <TextInput
             className={styles.wide}
-            label="Note"
+            label={t("admin.accessions.donors.note")}
             multiline
             value={values.note}
             maxLength={4000}
@@ -319,7 +330,7 @@ export function DonorScreen() {
         </div>
         <div className={styles.actions}>
           <Button type="submit" variant="primary" isDisabled={busy}>
-            Save contact details
+            {t("admin.accessions.donors.save_contact_details")}
           </Button>
           {saved === undefined ? null : (
             <Button
@@ -329,14 +340,14 @@ export function DonorScreen() {
                 setAskRemove(true);
               }}
             >
-              Remove contact details
+              {t("admin.accessions.donors.remove_contact_details")}
             </Button>
           )}
         </div>
       </form>
       <ConfirmPanel
         isOpen={askRemove}
-        title="Remove these contact details?"
+        title={t("admin.accessions.donors.remove_these_contact_details")}
         confirmLabel="Remove the contact details"
         danger
         busy={busy}
@@ -345,13 +356,13 @@ export function DonorScreen() {
         }}
         onConfirm={() => void remove()}
       >
-        <p>Oculus forgets them. The donor and their accessions stay.</p>
+        <p>{t("admin.accessions.donors.oculus_forgets_them_the_donor")}</p>
       </ConfirmPanel>
 
       {donor === undefined ? null : (
         <section className={styles.panel} aria-labelledby="donor-accessions">
           <h2 id="donor-accessions" className={styles.sectionTitle}>
-            Accessions
+            {t("admin.accessions.donors.accessions")}
           </h2>
           <ul>
             {donor.accessions.map(({ accession }) => (

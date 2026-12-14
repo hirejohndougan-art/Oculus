@@ -20,6 +20,7 @@ import { Choice, TextInput } from "./controls";
 import type { StoredFileEntry } from "./FilesPanel";
 import { clock } from "./moments";
 import styles from "./Records.module.css";
+import { t as tr } from "../i18n";
 
 export interface TrackSummary {
   readonly id: string;
@@ -170,10 +171,10 @@ export default function RecordingPlayer(props: Props) {
       )}
       <div className={styles.fileActions}>
         <Button variant="secondary" onPress={() => void copyMoment()}>
-          Link to this moment
+          {tr("admin.records.recording_player.link_to_this_moment")}
         </Button>
         <Button variant="secondary" onPress={props.onClose}>
-          Close the player
+          {tr("admin.records.recording_player.close_the_player")}
         </Button>
       </div>
       {copied === undefined ? null : <p role="status">{copied}</p>}
@@ -183,8 +184,8 @@ export default function RecordingPlayer(props: Props) {
         </Note>
       ) : null}
       {chapterTrack !== undefined && (chapters.data ?? []).length > 0 ? (
-        <nav aria-label="Chapters">
-          <h4 className={styles.meta}>Chapters</h4>
+        <nav aria-label={tr("admin.records.recording_player.chapters")}>
+          <h4 className={styles.meta}>{tr("admin.records.recording_player.chapters")}</h4>
           <ol className={styles.cues}>
             {(chapters.data ?? []).map((c) => (
               <li key={`${String(c.start)}-${String(c.end)}`}>
@@ -203,11 +204,15 @@ export default function RecordingPlayer(props: Props) {
       ) : null}
       {transcriptTrack === undefined ? (
         <p className={styles.meta}>
-          No captions yet: a transcript shows here once captions are added.
+          {tr("admin.records.recording_player.no_captions_yet_a_transcript")}
         </p>
       ) : (
-        <section aria-label="Transcript">
-          <TextInput label="Search the transcript" value={search} onChange={setSearch} />
+        <section aria-label={tr("admin.records.recording_player.transcript")}>
+          <TextInput
+            label={tr("admin.records.recording_player.search_the_transcript")}
+            value={search}
+            onChange={setSearch}
+          />
           <p className={styles.meta} role="status">
             {wanted === "" ? "" : `${String(shown.length)} of ${String(lines.length)} lines.`}
           </p>
@@ -306,10 +311,10 @@ function TrackList(props: {
   return (
     <section aria-labelledby="tracks-title">
       <h4 id="tracks-title" className={styles.meta}>
-        Captions, subtitles and chapters
+        {tr("admin.records.recording_player.captions_subtitles_and_chapters")}
       </h4>
       {props.tracks.length === 0 ? (
-        <p className={styles.meta}>None yet.</p>
+        <p className={styles.meta}>{tr("admin.records.recording_player.none_yet")}</p>
       ) : (
         <ul className={styles.cues}>
           {props.tracks.map((t) => (
@@ -322,7 +327,7 @@ function TrackList(props: {
                   aria-label={`Remove ${t.label}`}
                   onPress={() => void remove(t)}
                 >
-                  Remove
+                  {tr("admin.records.recording_player.remove")}
                 </Button>
               ) : null}
             </li>
@@ -343,33 +348,37 @@ function TrackList(props: {
           }}
         >
           <Choice
-            label="Kind"
+            label={tr("admin.records.recording_player.kind")}
             value={kind}
             options={Object.entries(KIND_WORDS).map(([id, word]) => ({ id, label: word }))}
             onChange={setKind}
           />
           {kind === "chapters" ? null : (
             <TextInput
-              label="Language"
-              help="A language tag, such as en, es or es-MX."
+              label={tr("admin.records.recording_player.language")}
+              help={tr("admin.records.recording_player.a_language_tag_such_as")}
               value={language}
               onChange={setLanguage}
             />
           )}
-          <TextInput label="Label" value={label} onChange={setLabel} />
+          <TextInput
+            label={tr("admin.records.recording_player.label")}
+            value={label}
+            onChange={setLabel}
+          />
           <label className={styles.meta}>
             A WebVTT (.vtt) or SubRip (.srt) file{" "}
             <input type="file" accept=".vtt,.srt,text/vtt" onChange={(e) => void readFile(e)} />
           </label>
           <TextInput
-            label="Or type or paste them"
-            help="WebVTT: a WEBVTT line, then each line's times (00:01.000 --> 00:04.000) and its words."
+            label={tr("admin.records.recording_player.or_type_or_paste_them")}
+            help={tr("admin.records.recording_player.webvtt_a_webvtt_line_then")}
             multiline
             value={text}
             onChange={setText}
           />
           <Button type="submit" variant="primary" isDisabled={busy || text.trim() === ""}>
-            Add
+            {tr("admin.records.recording_player.add")}
           </Button>
         </form>
       ) : null}

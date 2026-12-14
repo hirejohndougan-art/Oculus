@@ -30,6 +30,7 @@ import {
   type DbUpdate,
 } from "./UpdatesDatabase";
 import { NewVersionCard, type BackupChoice } from "./UpdatesCard";
+import { t } from "../i18n";
 
 /** One version in words (S-330): the website's and the database's. */
 export interface VersionInfo {
@@ -191,7 +192,7 @@ function GitUpdatesPanel(props: {
   const check = <CheckNow requestedAt={props.requestedAt} />;
   const intro = (
     <div>
-      <h2 className={styles.panelTitle}>Updates</h2>
+      <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
       {newer ? null : versions === null ? (
         <p>
           This server is running {props.running}
@@ -223,8 +224,8 @@ function GitUpdatesPanel(props: {
         {intro}
         <Note tone="amber">
           {git.state === "never_run"
-            ? "The update job hasn't run yet. Add it to the host's scheduled jobs (cron), as deploy/siteground/README.md says, and this shows its first check within half an hour."
-            : "The update job's status can't be read. Look at ~/oculus-update.log on the server."}
+            ? t("admin.settings.updates.the_update_job_hasn_t")
+            : t("admin.settings.updates.the_update_job_s_status")}
         </Note>
         {check}
       </>
@@ -297,18 +298,16 @@ function GitUpdatesPanel(props: {
       )}
       {card ? null : <p>Last checked: {when(git.checkedAt)}.</p>}
       {git.stale ? (
-        <Note tone="amber">
-          The update job hasn&apos;t run since then. Check the host&apos;s scheduled jobs (cron).
-        </Note>
+        <Note tone="amber">{t("admin.settings.updates.the_update_job_hasn_t_2")}</Note>
       ) : null}
       {working && progress.commit !== git.latest && progress.kind === "code" ? (
         <ProgressNote progress={progress} />
       ) : null}
       {git.state === "up_to_date" && !working ? (
-        <Note tone="green">Up to date with GitHub.</Note>
+        <Note tone="green">{t("admin.settings.updates.up_to_date_with_github")}</Note>
       ) : null}
       {git.state === "updated" && !working ? (
-        <Note tone="green">Updated to the latest version from GitHub at the last check.</Note>
+        <Note tone="green">{t("admin.settings.updates.updated_to_the_latest_version")}</Note>
       ) : null}
       {showLast && !retry ? (
         <ProgressNote
@@ -344,22 +343,13 @@ function GitUpdatesPanel(props: {
         </Note>
       ) : null}
       {git.state === "waiting_for_build" && !working && props.requestedAt === null ? (
-        <Note tone="blue">
-          GitHub is still building this version. The update job installs it by itself when the build
-          is published (usually within a few minutes), or builds it on this server after half an
-          hour. Install update builds it on this server at once.
-        </Note>
+        <Note tone="blue">{t("admin.settings.updates.github_is_still_building_this")}</Note>
       ) : null}
       {git.state === "unreachable" ? (
-        <Note tone="amber">
-          GitHub couldn&apos;t be reached at the last check. The job tries again in half an hour.
-        </Note>
+        <Note tone="amber">{t("admin.settings.updates.github_couldn_t_be_reached")}</Note>
       ) : null}
       {git.state === "not_fast_forward" ? (
-        <Note tone="amber">
-          The version on GitHub doesn&apos;t follow this one (its history was rewritten), so nothing
-          is updated until a person looks. See ~/oculus-update.log on the server.
-        </Note>
+        <Note tone="amber">{t("admin.settings.updates.the_version_on_github_doesn")}</Note>
       ) : null}
       {working ? null : codeUpdate ? (
         props.requestedAt === null ? null : (
@@ -388,11 +378,11 @@ function VersionLines(props: { readonly versions: GitVersions }) {
         : `${String(v.databaseChanges)} database changes`;
   return (
     <dl>
-      <dt>Running</dt>
+      <dt>{t("admin.settings.updates.running")}</dt>
       <dd>
         {versionText(v.running)} (commit <code>{v.running.commit.slice(0, 8)}</code>)
       </dd>
-      <dt>Available</dt>
+      <dt>{t("admin.settings.updates.available")}</dt>
       <dd>
         {newer ? (
           <>
@@ -400,7 +390,7 @@ function VersionLines(props: { readonly versions: GitVersions }) {
             {changes}
           </>
         ) : (
-          "nothing newer: this is the latest version"
+          t("admin.settings.updates.nothing_newer_this_is_the")
         )}
       </dd>
     </dl>
@@ -437,15 +427,20 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
           isDisabled={busy}
           onPress={() => void ask()}
         >
-          {props.update === true ? "Update" : "Check for updates now"}
+          {props.update === true
+            ? t("admin.settings.updates.update")
+            : t("admin.settings.updates.check_for_updates_now")}
         </Button>
       ) : (
         <Note tone="blue">
-          {props.update === true ? "Update" : "Checking for updates"}: you asked at{" "}
-          {when(props.requestedAt)}. The server&apos;s update job starts within 5 minutes and
-          installs a newer version unless it changes the database (building it on this server if
-          GitHub hasn&apos;t published its build yet). You can leave this page: the progress shows
-          here, and you&apos;ll see a notice when it finishes the next time you sign in.
+          {props.update === true
+            ? t("admin.settings.updates.update")
+            : t("admin.settings.updates.checking_for_updates")}
+          : you asked at {when(props.requestedAt)}. The server&apos;s update job starts within 5
+          minutes and installs a newer version unless it changes the database (building it on this
+          server if GitHub hasn&apos;t published its build yet). You can leave this page: the
+          progress shows here, and you&apos;ll see a notice when it finishes the next time you sign
+          in.
         </Note>
       )}
       {problem === undefined ? null : (
@@ -545,15 +540,15 @@ export function Updates() {
   if (status.error instanceof ApiError && status.error.code === "not_permitted") {
     return (
       <>
-        <h2 className={styles.panelTitle}>Updates</h2>
-        <Note tone="amber">Only system managers can update Oculus.</Note>
+        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <Note tone="amber">{t("admin.settings.updates.only_system_managers_can_update")}</Note>
       </>
     );
   }
   if (status.error !== null) {
     return (
       <>
-        <h2 className={styles.panelTitle}>Updates</h2>
+        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
         <Note tone="amber" alert>
           {problemText(status.error)}
         </Note>
@@ -564,8 +559,8 @@ export function Updates() {
   if (s === undefined) {
     return (
       <>
-        <h2 className={styles.panelTitle}>Updates</h2>
-        <p className={styles.muted}>Loading…</p>
+        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <p className={styles.muted}>{t("admin.settings.updates.loading")}</p>
       </>
     );
   }
@@ -587,7 +582,7 @@ export function Updates() {
     return (
       <>
         <div>
-          <h2 className={styles.panelTitle}>Updates</h2>
+          <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
           <p>This server is running {running}.</p>
         </div>
         {s.github?.available === undefined || s.github.available === null ? null : (
@@ -683,7 +678,7 @@ export function Updates() {
   return (
     <>
       <div>
-        <h2 className={styles.panelTitle}>Updates</h2>
+        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
         <p>
           This server is running {running}. Install a newer version from a signed update package.
         </p>
@@ -700,14 +695,16 @@ export function Updates() {
         {s.restartNeeded === true ? (
           <Note tone="green">
             {s.restart === "exit"
-              ? "The change is made. Oculus is restarting; this page will reconnect in a moment."
-              : "The change is made. Restart Oculus from your host's control panel to finish."}
+              ? t("admin.settings.updates.the_change_is_made_oculus")
+              : t("admin.settings.updates.the_change_is_made_restart")}
           </Note>
         ) : null}
-        {job?.state === "running" ? <Note tone="blue">{STEPS[job.step] ?? "Working…"}</Note> : null}
+        {job?.state === "running" ? (
+          <Note tone="blue">{STEPS[job.step] ?? t("admin.settings.updates.working")}</Note>
+        ) : null}
         {job?.state === "failed" ? (
           <Note tone="amber" alert>
-            {job.message ?? "That step failed."}
+            {job.message ?? t("admin.settings.updates.that_step_failed")}
           </Note>
         ) : null}
         {problem === undefined ? null : (
@@ -743,7 +740,7 @@ export function Updates() {
           )}
           <p>
             {pending.newMigrations.length === 0
-              ? "It doesn't change the database, so you can go back to this version afterwards."
+              ? t("admin.settings.updates.it_doesn_t_change_the")
               : s.backups === true
                 ? `It changes the database (${String(pending.newMigrations.length)} change${pending.newMigrations.length === 1 ? "" : "s"}). The database is backed up first; afterwards, going back means restoring that backup.`
                 : `It changes the database (${String(pending.newMigrations.length)} change${pending.newMigrations.length === 1 ? "" : "s"}), and backups before updates are turned off on this server.`}
@@ -776,7 +773,7 @@ export function Updates() {
                     setConfirming(undefined);
                   }}
                 >
-                  Cancel
+                  {t("admin.settings.updates.cancel")}
                 </Button>
               </div>
             </div>
@@ -789,10 +786,10 @@ export function Updates() {
                   setConfirming("install");
                 }}
               >
-                Install…
+                {t("admin.settings.updates.install")}
               </Button>
               <Button variant="secondary" isDisabled={working} onPress={() => void discard()}>
-                Remove this package
+                {t("admin.settings.updates.remove_this_package")}
               </Button>
             </div>
           )}
@@ -801,14 +798,14 @@ export function Updates() {
 
       <section className={styles.panel} aria-labelledby="upload-title">
         <h2 id="upload-title" className={styles.panelTitle}>
-          Upload an update package
+          {t("admin.settings.updates.upload_an_update_package")}
         </h2>
         <p className={styles.muted}>
           A <code>.zip</code> made with <code>npm run release -- pack</code> and signed with your
           signing key. Oculus refuses anything else.
         </p>
         <div className={styles.label}>
-          <label htmlFor="update-file">Update package (.zip)</label>
+          <label htmlFor="update-file">{t("admin.settings.updates.update_package_zip")}</label>
           <input
             id="update-file"
             type="file"
@@ -821,7 +818,7 @@ export function Updates() {
         </div>
         {progress === undefined ? null : (
           <div className={styles.label}>
-            <label htmlFor="update-progress">Uploading</label>
+            <label htmlFor="update-progress">{t("admin.settings.updates.uploading")}</label>
             <progress id="update-progress" max={1} value={progress}>
               {`${String(Math.round(progress * 100))}%`}
             </progress>
@@ -833,7 +830,7 @@ export function Updates() {
             isDisabled={file === undefined || working}
             onPress={() => void upload()}
           >
-            Upload and check
+            {t("admin.settings.updates.upload_and_check")}
           </Button>
         </div>
       </section>
@@ -864,7 +861,7 @@ export function Updates() {
                       setConfirming(undefined);
                     }}
                   >
-                    Cancel
+                    {t("admin.settings.updates.cancel")}
                   </Button>
                 </div>
               </div>
@@ -877,15 +874,12 @@ export function Updates() {
                     setConfirming("rollback");
                   }}
                 >
-                  Go back…
+                  {t("admin.settings.updates.go_back")}
                 </Button>
               </div>
             )
           ) : (
-            <p>
-              The last update changed the database, so the older version can't run on it. To go
-              back, restore the backup taken before that update.
-            </p>
+            <p>{t("admin.settings.updates.the_last_update_changed_the")}</p>
           )}
         </section>
       )}
@@ -904,13 +898,13 @@ export function Updates() {
       {(s.history ?? []).length === 0 ? null : (
         <section aria-labelledby="history-title">
           <h2 id="history-title" className={styles.panelTitle}>
-            History
+            {t("admin.settings.updates.history")}
           </h2>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">When</th>
-                <th scope="col">Change</th>
+                <th scope="col">{t("admin.settings.updates.when")}</th>
+                <th scope="col">{t("admin.settings.updates.change")}</th>
               </tr>
             </thead>
             <tbody>
@@ -918,9 +912,12 @@ export function Updates() {
                 <tr key={`${h.at}-${h.version}`}>
                   <td>{when(h.at)}</td>
                   <td>
-                    {h.kind === "install" ? "Installed" : "Went back to"} {h.version}
+                    {h.kind === "install"
+                      ? t("admin.settings.updates.installed")
+                      : t("admin.settings.updates.went_back_to")}{" "}
+                    {h.version}
                     {h.from === null ? "" : ` (from ${h.from})`}
-                    {h.by === "automatic" ? ", automatically" : ""}
+                    {h.by === "automatic" ? t("admin.settings.updates.automatically") : ""}
                   </td>
                 </tr>
               ))}
@@ -991,15 +988,17 @@ function GitHubSection(props: {
   return (
     <section className={styles.panel} aria-labelledby="github-title">
       <h2 id="github-title" className={styles.panelTitle}>
-        Updates from GitHub
+        {t("admin.settings.updates.updates_from_github")}
       </h2>
       <p className={styles.muted}>
         Oculus {github.runningVersion === null ? "" : `${github.runningVersion} `}looks for newer
         releases of <code>{github.source}</code> about every{" "}
-        {github.intervalHours === 1 ? "hour" : `${String(github.intervalHours)} hours`}, and offers
-        one only when it is signed by a key this server trusts.{" "}
+        {github.intervalHours === 1
+          ? t("admin.settings.updates.hour")
+          : `${String(github.intervalHours)} hours`}
+        , and offers one only when it is signed by a key this server trusts.{" "}
         {github.lastCheckedAt === null
-          ? "It hasn't looked yet."
+          ? t("admin.settings.updates.it_hasn_t_looked_yet")
           : `It last looked ${when(github.lastCheckedAt)}.`}
       </p>
       {github.lastError === null ? null : (
@@ -1008,15 +1007,15 @@ function GitHubSection(props: {
         </Note>
       )}
       {available === null ? (
-        <p>No newer release is available.</p>
+        <p>{t("admin.settings.updates.no_newer_release_is_available")}</p>
       ) : (
         <>
           <p>
             <strong>Oculus {available.version}</strong> is available, built{" "}
             {when(available.builtAt)}.{" "}
             {available.changesDatabase
-              ? "It changes the database, so it is installed with npm run release -- install on the server after it is downloaded and checked."
-              : "It doesn't change the database."}
+              ? t("admin.settings.updates.it_changes_the_database_so")
+              : t("admin.settings.updates.it_doesn_t_change_the_2")}
           </p>
           {available.notes === "" ? null : (
             <p className={`${styles.muted} ${styles.notes}`}>{available.notes}</p>
@@ -1029,7 +1028,7 @@ function GitHubSection(props: {
           isDisabled={busy || github.checking}
           onPress={() => void run("/api/system/update/check")}
         >
-          Check now
+          {t("admin.settings.updates.check_now")}
         </Button>
         {available === null || pendingVersion === available.version ? null : (
           <Button
@@ -1092,15 +1091,18 @@ function AutomaticSection(props: {
   return (
     <section className={styles.panel} aria-labelledby="automatic-title">
       <h2 id="automatic-title" className={styles.panelTitle}>
-        Automatic updates
+        {t("admin.settings.updates.automatic_updates")}
       </h2>
       <p>
-        Automatic updates are <strong>{automatic.enabled ? "on" : "off"}</strong>. When on, a new
-        release that doesn&apos;t change the database is downloaded, checked and installed in the
-        hours you choose.{" "}
+        Automatic updates are{" "}
+        <strong>
+          {automatic.enabled ? t("admin.settings.updates.on") : t("admin.settings.updates.off")}
+        </strong>
+        . When on, a new release that doesn&apos;t change the database is downloaded, checked and
+        installed in the hours you choose.{" "}
         {restart === "exit"
-          ? "Oculus then restarts by itself, so staff may be signed out."
-          : "The new version starts the next time Oculus is restarted from your host's control panel."}{" "}
+          ? t("admin.settings.updates.oculus_then_restarts_by_itself")
+          : t("admin.settings.updates.the_new_version_starts_the")}{" "}
         A release that changes the database is never installed automatically: it is downloaded and
         checked, and waits for <code>npm run release -- install</code> on the server.
       </p>
@@ -1144,7 +1146,7 @@ function AutomaticSection(props: {
         </select>
       </div>
       <div className={styles.label}>
-        <label htmlFor="automatic-end">Until</label>
+        <label htmlFor="automatic-end">{t("admin.settings.updates.until")}</label>
         <select
           id="automatic-end"
           aria-describedby="automatic-window-problem"
@@ -1162,7 +1164,7 @@ function AutomaticSection(props: {
       </div>
       <div aria-live="polite" id="automatic-window-problem">
         {start === end ? (
-          <Note tone="amber">The window must start and end at different hours.</Note>
+          <Note tone="amber">{t("admin.settings.updates.the_window_must_start_and")}</Note>
         ) : null}
       </div>
       <div className={styles.actions}>
@@ -1171,10 +1173,10 @@ function AutomaticSection(props: {
           isDisabled={busy || !changed || start === end}
           onPress={() => void save()}
         >
-          Save
+          {t("admin.settings.updates.save")}
         </Button>
       </div>
-      <p className={styles.muted}>Saving asks for your password and a code again.</p>
+      <p className={styles.muted}>{t("admin.settings.updates.saving_asks_for_your_password")}</p>
     </section>
   );
 }

@@ -14,6 +14,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Choice, TextInput } from "../records/controls";
 import { useRecordTypes, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { t } from "../i18n";
 
 const OPS = [
   { id: "is", label: "is" },
@@ -226,7 +227,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Reports</h1>
+          <h1 className={styles.pageTitle}>{t("admin.reports.reports.reports")}</h1>
           <p className={styles.lead}>
             Lists of {props.siteName}'s records with the columns you choose, to read, download or
             keep.
@@ -236,18 +237,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
       <section className={styles.panel} aria-labelledby="saved-title">
         <h2 id="saved-title" className={styles.sectionTitle}>
-          Saved reports
+          {t("admin.reports.reports.saved_reports")}
         </h2>
         {saved.data === undefined ? (
           saved.error === null ? (
-            <p role="status">Loading…</p>
+            <p role="status">{t("admin.reports.reports.loading")}</p>
           ) : (
             <Note tone="amber">{problemText(saved.error)}</Note>
           )
         ) : saved.data.length === 0 ? (
-          <p className={styles.meta}>None yet. Build one below and save it.</p>
+          <p className={styles.meta}>{t("admin.reports.reports.none_yet_build_one_below")}</p>
         ) : (
-          <ul aria-label="Saved reports">
+          <ul aria-label={t("admin.reports.reports.saved_reports")}>
             {saved.data.map((r) => (
               <li key={r.id}>
                 <Button
@@ -261,9 +262,9 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                 <span className={styles.meta}>
                   {r.mine
                     ? r.sharedSiteId === null
-                      ? " · yours"
-                      : " · yours, shared"
-                    : " · shared with you"}
+                      ? t("admin.reports.reports.yours")
+                      : t("admin.reports.reports.yours_shared")
+                    : t("admin.reports.reports.shared_with_you")}
                 </span>
                 {r.mine ? (
                   <>
@@ -287,10 +288,12 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
       <section className={styles.panel} aria-labelledby="build-title">
         <h2 id="build-title" className={styles.sectionTitle}>
-          {opened === undefined ? "Build a report" : `Report: ${opened.name}`}
+          {opened === undefined
+            ? t("admin.reports.reports.build_a_report")
+            : `Report: ${opened.name}`}
         </h2>
         <Choice
-          label="Records of the type"
+          label={t("admin.reports.reports.records_of_the_type")}
           value={recordType}
           onChange={(v) => {
             setRecordType(v);
@@ -301,10 +304,10 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
             setResult(undefined);
           }}
           options={(types.data ?? []).map((t) => ({ id: t.key, label: t.label }))}
-          placeholder="Choose a record type"
+          placeholder={t("admin.reports.reports.choose_a_record_type")}
         />
         <Choice
-          label="Each row is"
+          label={t("admin.reports.reports.each_row_is")}
           value={events ? "events" : "records"}
           onChange={(v) => {
             const on = v === "events";
@@ -326,7 +329,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
         {recordType === "" ? null : (
           <>
             <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>Columns</legend>
+              <legend className={styles.legend}>{t("admin.reports.reports.columns")}</legend>
               <div className={styles.parts}>
                 {fields.map((f) => (
                   <Check
@@ -342,7 +345,9 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
             </fieldset>
             <fieldset className={styles.fieldset}>
               <legend className={styles.legend}>
-                {events ? "Only events where" : "Only records where"}
+                {events
+                  ? t("admin.reports.reports.only_events_where")
+                  : t("admin.reports.reports.only_records_where")}
               </legend>
               {filters.map((f, i) => (
                 <div
@@ -352,7 +357,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                   aria-label={`Filter ${String(i + 1)}`}
                 >
                   <Choice
-                    label="Column"
+                    label={t("admin.reports.reports.column")}
                     value={f.column}
                     options={fieldOptions}
                     onChange={(v) => {
@@ -360,7 +365,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                     }}
                   />
                   <Choice
-                    label="Test"
+                    label={t("admin.reports.reports.test")}
                     value={f.op}
                     options={OPS.map((o) => ({ id: o.id, label: o.label }))}
                     onChange={(v) => {
@@ -369,7 +374,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                   />
                   {NO_VALUE.has(f.op) ? null : (
                     <TextInput
-                      label="Value"
+                      label={t("admin.reports.reports.value")}
                       value={f.value}
                       maxLength={200}
                       onChange={(v) => {
@@ -394,19 +399,19 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                     setFilters([...filters, { column: "title", op: "contains", value: "" }]);
                   }}
                 >
-                  Add a filter
+                  {t("admin.reports.reports.add_a_filter")}
                 </Button>
               )}
             </fieldset>
             <div className={styles.parts}>
               <Choice
-                label="Sort by"
+                label={t("admin.reports.reports.sort_by")}
                 value={sortColumn}
                 options={[{ id: "", label: "No sorting" }, ...fieldOptions]}
                 onChange={setSortColumn}
               />
               <Choice
-                label="Order"
+                label={t("admin.reports.reports.order")}
                 value={direction}
                 options={[
                   { id: "asc", label: "A to Z, oldest first" },
@@ -417,7 +422,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                 }}
               />
               <Choice
-                label="Count by"
+                label={t("admin.reports.reports.count_by")}
                 value={groupBy}
                 options={[{ id: "", label: "No counts" }, ...fieldOptions]}
                 onChange={setGroupBy}
@@ -429,49 +434,55 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                 isDisabled={busy || columns.length === 0}
                 onPress={() => void run()}
               >
-                {busy ? "Working…" : "Run the report"}
+                {busy
+                  ? t("admin.reports.reports.working")
+                  : t("admin.reports.reports.run_the_report")}
               </Button>{" "}
               <Button
                 variant="secondary"
                 isDisabled={busy || columns.length === 0}
                 onPress={() => void download("csv")}
               >
-                Download as CSV
+                {t("admin.reports.reports.download_as_csv")}
               </Button>{" "}
               <Button
                 variant="secondary"
                 isDisabled={busy || columns.length === 0}
                 onPress={() => void download("pdf")}
               >
-                Download as PDF
+                {t("admin.reports.reports.download_as_pdf")}
               </Button>
             </div>
             <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>Keep it</legend>
+              <legend className={styles.legend}>{t("admin.reports.reports.keep_it")}</legend>
               <div className={styles.parts}>
-                <TextInput label="Name" value={name} onChange={setName} maxLength={200} />
+                <TextInput
+                  label={t("admin.reports.reports.name")}
+                  value={name}
+                  onChange={setName}
+                  maxLength={200}
+                />
                 <Check
                   label={`Share with ${props.siteName}'s staff`}
                   isSelected={shared}
                   onChange={setShared}
                 />
               </div>
-              <p className={styles.meta}>
-                Others it is shared with see its columns and filters, and each sees only the records
-                they may see. Saved from another site, it is shared with that site instead.
-              </p>
+              <p className={styles.meta}>{t("admin.reports.reports.others_it_is_shared_with")}</p>
               <Button
                 variant="secondary"
                 isDisabled={busy || name.trim() === "" || columns.length === 0}
                 onPress={() => void save(false)}
               >
-                {opened?.mine === true ? "Save changes" : "Save the report"}
+                {opened?.mine === true
+                  ? t("admin.reports.reports.save_changes")
+                  : t("admin.reports.reports.save_the_report")}
               </Button>
               {opened?.mine === true ? (
                 <>
                   {" "}
                   <Button variant="link" isDisabled={busy} onPress={() => void save(true)}>
-                    Save as a new report
+                    {t("admin.reports.reports.save_as_a_new_report")}
                   </Button>
                 </>
               ) : null}
@@ -489,19 +500,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
       {result === undefined ? null : (
         <section className={styles.panel} aria-labelledby="result-title">
           <h2 id="result-title" className={styles.sectionTitle}>
-            {result.total === 1 ? "1 record" : `${String(result.total)} records`}
+            {result.total === 1
+              ? t("admin.reports.reports.1_record")
+              : `${String(result.total)} records`}
           </h2>
           {result.rowsCut || result.truncated ? (
-            <Note tone="amber">
-              Not every record is shown: the report reads at most 10,000 records and shows at most
-              5,000 rows. Narrow it with a filter.
-            </Note>
+            <Note tone="amber">{t("admin.reports.reports.not_every_record_is_shown")}</Note>
           ) : null}
           {result.groups === undefined ? null : (
-            <ul aria-label="Counts">
+            <ul aria-label={t("admin.reports.reports.counts")}>
               {result.groups.map((g) => (
                 <li key={g.value}>
-                  {g.value === "" ? "(empty)" : g.value}: {String(g.count)}
+                  {g.value === "" ? t("admin.reports.reports.empty") : g.value}: {String(g.count)}
                 </li>
               ))}
             </ul>

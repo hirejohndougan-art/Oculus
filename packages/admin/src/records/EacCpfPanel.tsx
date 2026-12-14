@@ -4,6 +4,7 @@
  * file holds every field the person may read, staff-only ones included.
  */
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** The staff export's address for a version. */
 export function eacCpfUrl(recordId: string, version: "1" | "2"): string {
@@ -14,19 +15,16 @@ export function EacCpfPanel(props: { recordId: string }) {
   return (
     <section className={styles.panel} aria-labelledby="eac-cpf-title">
       <h2 id="eac-cpf-title" className={styles.sectionTitle}>
-        Authority record (EAC-CPF)
+        {t("admin.records.eac_cpf_panel.authority_record_eac_cpf")}
       </h2>
-      <p className={styles.meta}>
-        Download this record as EAC-CPF, for other archives' systems. Staff-only fields are
-        included, so don't publish this file as it is.
-      </p>
+      <p className={styles.meta}>{t("admin.records.eac_cpf_panel.download_this_record_as_eac")}</p>
       <p>
         <a className={styles.downloadLink} href={eacCpfUrl(props.recordId, "2")} download>
-          Download EAC-CPF 2.0
+          {t("admin.records.eac_cpf_panel.download_eac_cpf_2_0")}
         </a>
         {" · "}
         <a className={styles.downloadLink} href={eacCpfUrl(props.recordId, "1")} download>
-          Download EAC-CPF 1.x
+          {t("admin.records.eac_cpf_panel.download_eac_cpf_1_x")}
         </a>
       </p>
     </section>

@@ -6,6 +6,7 @@ import { Button } from "../components/ui";
 import type { Me } from "../types";
 import styles from "./People.module.css";
 import { ROLE_NAMES, type PeopleList, type RoleEntry } from "./types";
+import { t } from "../i18n";
 
 export const PEOPLE_KEY = ["people"] as const;
 export const ROLES_KEY = ["roles"] as const;
@@ -80,7 +81,7 @@ export function Confirm(props: {
           {props.confirmLabel}
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>
-          Cancel
+          {t("admin.people.shared.cancel")}
         </Button>
       </div>
     </section>

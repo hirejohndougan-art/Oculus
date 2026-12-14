@@ -37,6 +37,7 @@ import { WRONG_CODE } from "./Code";
 import { SetUpFromAccount } from "./SetUpFromAccount";
 import { groupedKey, sendProblem } from "./SetUp";
 import styles from "./SetUp.module.css";
+import { t } from "../i18n";
 
 interface Secret {
   readonly secret: string;
@@ -208,11 +209,11 @@ export function MoveToAuthenticator(props: {
             void navigate("/settings/sign-in");
           }}
         >
-          Change the sign-in rules
+          {t("admin.screens.move_to_authenticator.change_the_sign_in_rules")}
         </Button>
       ) : null}
       <Button variant="link" onPress={() => void signOut()}>
-        Sign out
+        {t("admin.screens.move_to_authenticator.sign_out")}
       </Button>
     </div>
   ) : null;
@@ -221,14 +222,16 @@ export function MoveToAuthenticator(props: {
     return (
       <Page
         required={props.required}
-        title="Save your new recovery codes"
+        title={t("admin.screens.move_to_authenticator.save_your_new_recovery_codes")}
         intro="Your authenticator app is set up, and emailed codes no longer work for your account. Your old recovery codes stopped working too: if you lose your phone, each of these codes lets you sign in once instead. They are shown only now."
       >
         <Note tone="amber">
-          Write these down or print them, and keep them somewhere safe, away from your password.
-          Oculus can't show them again.
+          {t("admin.screens.move_to_authenticator.write_these_down_or_print")}
         </Note>
-        <ol className={styles.codes} aria-label="Recovery codes">
+        <ol
+          className={styles.codes}
+          aria-label={t("admin.screens.move_to_authenticator.recovery_codes")}
+        >
           {recoveryCodes.map((c) => (
             <li key={c}>
               <code>{c}</code>
@@ -243,7 +246,7 @@ export function MoveToAuthenticator(props: {
         </CheckboxField>
         <div>
           <Button variant="primary" isDisabled={!saved} onPress={() => void finish()}>
-            Continue to Oculus
+            {t("admin.screens.move_to_authenticator.continue_to_oculus")}
           </Button>
         </div>
       </Page>
@@ -254,17 +257,19 @@ export function MoveToAuthenticator(props: {
     return (
       <Page
         required={props.required}
-        title="Scan the code with your app"
+        title={t("admin.screens.move_to_authenticator.scan_the_code_with_your")}
         intro="Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the code we emailed you and the 6-digit code the app shows."
       >
         <div className={styles.qr}>
           <QrCode
             value={secret.otpauthUri}
-            label="QR code to add Oculus to your authenticator app"
+            label={t("admin.screens.move_to_authenticator.qr_code_to_add_oculus")}
           />
         </div>
         <div>
-          <p className={styles.keyLabel}>Can't scan it? Type this key into the app instead:</p>
+          <p className={styles.keyLabel}>
+            {t("admin.screens.move_to_authenticator.can_t_scan_it_type")}
+          </p>
           <p className={styles.key}>
             <code>{groupedKey(secret.secret)}</code>
           </p>
@@ -272,7 +277,7 @@ export function MoveToAuthenticator(props: {
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
           {emailed === undefined ? null : <Note tone="blue">{emailed}</Note>}
           <Field
-            label="Code from your email, or a recovery code"
+            label={t("admin.screens.move_to_authenticator.code_from_your_email_or")}
             name="proof"
             autoComplete="one-time-code"
             value={proof}
@@ -281,7 +286,7 @@ export function MoveToAuthenticator(props: {
             maxLength={64}
           />
           <Field
-            label="6-digit code from the app"
+            label={t("admin.screens.move_to_authenticator.6_digit_code_from_the")}
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -293,12 +298,14 @@ export function MoveToAuthenticator(props: {
           {problemNote}
           <div>
             <Button type="submit" isDisabled={busy}>
-              {busy ? "Checking…" : "Confirm"}
+              {busy
+                ? t("admin.screens.move_to_authenticator.checking")
+                : t("admin.screens.move_to_authenticator.confirm")}
             </Button>
           </div>
           <div className={authStyles.row}>
             <Button variant="link" onPress={() => void emailCode()}>
-              Send a new code
+              {t("admin.screens.move_to_authenticator.send_a_new_code")}
             </Button>
           </div>
         </form>
@@ -310,7 +317,11 @@ export function MoveToAuthenticator(props: {
   return (
     <Page
       required={props.required}
-      title={props.required ? "Set up an authenticator app" : "Use an authenticator app"}
+      title={
+        props.required
+          ? t("admin.screens.move_to_authenticator.set_up_an_authenticator_app")
+          : t("admin.screens.move_to_authenticator.use_an_authenticator_app")
+      }
       intro={props.required ? REQUIRED_INTRO : OFFERED_INTRO}
     >
       {reauth ? (
@@ -326,7 +337,9 @@ export function MoveToAuthenticator(props: {
           {problemNote}
           <div>
             <Button variant="primary" isDisabled={busy} onPress={() => void start()}>
-              {busy ? "Starting…" : "Start setting up"}
+              {busy
+                ? t("admin.screens.move_to_authenticator.starting")
+                : t("admin.screens.move_to_authenticator.start_setting_up")}
             </Button>
           </div>
         </div>
@@ -380,12 +393,9 @@ export function TwoStepScreen(props: {
   return (
     <section className={authStyles.form} aria-labelledby="two-step-title">
       <h1 id="two-step-title" className={frame.pageTitle}>
-        Two-step sign-in
+        {t("admin.screens.move_to_authenticator.two_step_sign_in")}
       </h1>
-      <Note tone="blue">
-        There is nothing to change here: your two-step sign-in already uses an authenticator app, or
-        your organization uses emailed codes only. To change it, ask a system manager to reset it.
-      </Note>
+      <Note tone="blue">{t("admin.screens.move_to_authenticator.there_is_nothing_to_change")}</Note>
     </section>
   );
 }

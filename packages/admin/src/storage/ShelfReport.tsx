@@ -10,6 +10,7 @@ import styles from "../records/Records.module.css";
 import { containerPath } from "./Container";
 import { STORAGE_NOT_PERMITTED, useStorage } from "./queries";
 import { feetText, shelfReport } from "./shelfSums";
+import { t } from "../i18n";
 
 export function ShelfReportScreen() {
   const storage = useStorage();
@@ -17,14 +18,13 @@ export function ShelfReportScreen() {
   return (
     <>
       <p>
-        <TextLink href="/storage">Back to storage</TextLink>
+        <TextLink href="/storage">{t("admin.storage.shelf_report.back_to_storage")}</TextLink>
       </p>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Shelf report</h1>
+          <h1 className={frame.pageTitle}>{t("admin.storage.shelf_report.shelf_report")}</h1>
           <p className={frame.lead}>
-            The boxes and other containers on each shelf, and the space their profiles take (inside
-            measurements). Folders inside a box count with the box.
+            {t("admin.storage.shelf_report.the_boxes_and_other_containers")}
           </p>
         </div>
       </div>
@@ -37,20 +37,22 @@ export function ShelfReportScreen() {
       )}
       {storage.data === undefined ? (
         storage.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.storage.shelf_report.loading")}</p>
         ) : null
       ) : lines.length === 0 ? (
-        <p className={styles.empty}>No containers are on any shelf yet.</p>
+        <p className={styles.empty}>{t("admin.storage.shelf_report.no_containers_are_on_any")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption className="visually-hidden">Containers on each shelf</caption>
+            <caption className="visually-hidden">
+              {t("admin.storage.shelf_report.containers_on_each_shelf")}
+            </caption>
             <thead>
               <tr>
-                <th scope="col">Shelf or place</th>
-                <th scope="col">Containers</th>
-                <th scope="col">Without a profile</th>
-                <th scope="col">Space taken (cubic feet)</th>
+                <th scope="col">{t("admin.storage.shelf_report.shelf_or_place")}</th>
+                <th scope="col">{t("admin.storage.shelf_report.containers")}</th>
+                <th scope="col">{t("admin.storage.shelf_report.without_a_profile")}</th>
+                <th scope="col">{t("admin.storage.shelf_report.space_taken_cubic_feet")}</th>
               </tr>
             </thead>
             <tbody>
@@ -63,7 +65,7 @@ export function ShelfReportScreen() {
                   <td>{l.withoutProfile}</td>
                   <td>
                     {feetText(l.cubicFeet)}
-                    {l.withoutProfile > 0 ? " or more" : ""}
+                    {l.withoutProfile > 0 ? t("admin.storage.shelf_report.or_more") : ""}
                   </td>
                 </tr>
               ))}

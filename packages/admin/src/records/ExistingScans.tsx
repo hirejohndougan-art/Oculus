@@ -22,6 +22,7 @@ import { Thumbnail, VIEWABLE, servable, type FileListReply } from "./FilesPanel"
 import type { ListedRecord, ReadRecordReply } from "./model";
 import { useRecordTypes } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** How many scans one search shows. */
 const SHOWN = 50;
@@ -163,7 +164,11 @@ export function ExistingScans(props: Props) {
   const picked = [...chosen];
 
   return (
-    <div className={styles.panel} role="group" aria-label="Choose files already in Oculus">
+    <div
+      className={styles.panel}
+      role="group"
+      aria-label={t("admin.records.existing_scans.choose_files_already_in_oculus")}
+    >
       <form
         className={styles.actions}
         role="search"
@@ -173,19 +178,22 @@ export function ExistingScans(props: Props) {
         }}
       >
         <TextInput
-          label="Search this site's scans and recordings"
-          help="Words from a title, or leave empty to list the newest."
+          label={t("admin.records.existing_scans.search_this_site_s_scans")}
+          help={t("admin.records.existing_scans.words_from_a_title_or")}
           value={words}
           onChange={setWords}
           name="scan-q"
         />
         <Button variant="dark" type="submit" isDisabled={busy}>
-          Search
+          {t("admin.records.existing_scans.search")}
         </Button>
       </form>
       {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
       {outcomes.length === 0 ? null : (
-        <ul className={styles.uploads} aria-label="Result of linking">
+        <ul
+          className={styles.uploads}
+          aria-label={t("admin.records.existing_scans.result_of_linking")}
+        >
           {outcomes.map((o) => (
             <li key={o.id} className={styles.upload}>
               <span className={styles.uploadName}>{titleOf(o.id)}</span>
@@ -195,9 +203,14 @@ export function ExistingScans(props: Props) {
         </ul>
       )}
       {found === undefined ? null : found.length === 0 ? (
-        <p className={styles.meta}>No scans or recordings found.</p>
+        <p className={styles.meta}>
+          {t("admin.records.existing_scans.no_scans_or_recordings_found")}
+        </p>
       ) : (
-        <ul className={styles.uploads} aria-label="Scans and recordings you may choose">
+        <ul
+          className={styles.uploads}
+          aria-label={t("admin.records.existing_scans.scans_and_recordings_you_may")}
+        >
           {found.map((r) => (
             <Choosable
               key={r.recordId}
@@ -230,7 +243,7 @@ export function ExistingScans(props: Props) {
                 void link(picked, true);
               }}
             >
-              Move and link
+              {t("admin.records.existing_scans.move_and_link")}
             </Button>
             <Button
               variant="secondary"
@@ -238,7 +251,7 @@ export function ExistingScans(props: Props) {
                 setMoving(undefined);
               }}
             >
-              Cancel
+              {t("admin.records.existing_scans.cancel")}
             </Button>
           </span>
         </Note>
@@ -287,10 +300,14 @@ function Choosable(props: {
       {image === undefined ? null : (
         <Thumbnail
           url={`${fileUrl(record.recordId, image.id, "thumbnail")}?size=small`}
-          label="Image"
+          label={t("admin.records.existing_scans.image")}
         />
       )}
-      <span className={styles.meta}>{record.state === "published" ? "Published" : "Draft"}</span>
+      <span className={styles.meta}>
+        {record.state === "published"
+          ? t("admin.records.existing_scans.published")
+          : t("admin.records.existing_scans.draft")}
+      </span>
     </li>
   );
 }

@@ -99,9 +99,14 @@ export function LabelPrinter(props: {
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{props.title}</legend>
       {props.help === undefined ? null : <p>{props.help}</p>}
-      <Choice label="Label stock" value={stock} options={LABEL_STOCKS} onChange={setStock} />
+      <Choice
+        label={t("admin.storage.labels.label_stock")}
+        value={stock}
+        options={LABEL_STOCKS}
+        onChange={setStock}
+      />
       <TextInput
-        label="Start at label"
+        label={t("admin.storage.labels.start_at_label")}
         value={start}
         onChange={setStart}
         maxLength={2}
@@ -125,7 +130,9 @@ export function LabelPrinter(props: {
       )}
       <div className={styles.actions}>
         <Button variant="primary" onPress={() => void print()} isDisabled={busy || count === 0}>
-          {count === 1 ? "Download the label (PDF)" : `Download ${String(count)} labels (PDF)`}
+          {count === 1
+            ? t("admin.storage.labels.download_the_label_pdf")
+            : `Download ${String(count)} labels (PDF)`}
         </Button>
       </div>
       {problem === null ? null : (

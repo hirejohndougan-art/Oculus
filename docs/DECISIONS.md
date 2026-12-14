@@ -4584,3 +4584,11 @@ John (2026-12-10 02:10 CT): "Go through our Library of Congress subjects and ens
 - **No data change.** Public output is made when asked, so pages, IIIF manifests, OAI-PMH (its datestamps move with the oai_dc fingerprint, D-108) and the Subjects counts (within the hour, D-106) pick it up by themselves. Headings saved without a label still show nothing in Topics and the address in Technical details: give them a label.
 - *Rejected:* every link as its label (a website's link text is not a value other systems should get in place of its address); looking labels up from id.loc.gov at output time (a network call in public output).
 
+
+## D-446 — The admin's plain words moved to the English catalog by a codemod, keys per screen (T-139a2; 2026-12-14, N5)
+
+- **Status:** accepted (built, not reviewed). Builds on D-387.
+- **Context:** about 3,990 literal texts in 143 admin files had to reach `catalogs/en.ts` before any translation could cover the admin.
+- **Decision:** a one-off syntax-tree script moved every plain JSX text, string given between tags, and string given to `label`, `aria-label`, `title`, `placeholder`, `alt`, `help`, `lead`, `text` or `heading` into `catalogs/en-admin.ts` (spread into `EN`), with keys `admin.<folder>.<screen>.<first words>`, and shows each through `t()`. English output is unchanged. Messages keep ICU quoting (`{` and `}` quoted). Four files that name a local variable `t` import it as `tr`.
+- **Left for the next part (S-465):** text that is part of a sentence with a link, a value or a tag inside it, template strings with values (needs ICU arguments and plurals), and words built in module-level constants. They stay literal and counted in `i18n-literals.json` (3,998 down to 1,025).
+- *Rejected:* one catalog file per screen (3,000 tiny imports on a shared host); moving broken sentence fragments (a translator can't reorder them).

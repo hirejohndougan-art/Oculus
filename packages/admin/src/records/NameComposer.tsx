@@ -9,6 +9,7 @@ import { Button } from "../components/ui";
 import { TextInput } from "./controls";
 import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameParts";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 export function NameComposer(props: {
   readonly agentType: string;
@@ -28,7 +29,7 @@ export function NameComposer(props: {
             setOpen(true);
           }}
         >
-          Build the name from its parts
+          {t("admin.records.name_composer.build_the_name_from_its")}
         </Button>
       </div>
     );
@@ -37,15 +38,17 @@ export function NameComposer(props: {
   const name = composeName(type, parts);
   return (
     <fieldset className={`${styles.fieldset} ${styles.wide}`}>
-      <legend className={styles.legend}>The authorized form of the name</legend>
-      <p className={styles.meta}>
-        In the order the Library of Congress's name headings use (DACS 10.1). The title is public
-        once the record is published, so leave out what shouldn't be shown, such as a living
-        person's birth date or a family's address.
-      </p>
+      <legend className={styles.legend}>
+        {t("admin.records.name_composer.the_authorized_form_of_the")}
+      </legend>
+      <p className={styles.meta}>{t("admin.records.name_composer.in_the_order_the_library")}</p>
       <div className={styles.parts}>
         <TextInput
-          label={type === "person" ? "Surname, or the one name" : "Name"}
+          label={
+            type === "person"
+              ? t("admin.records.name_composer.surname_or_the_one_name")
+              : t("admin.records.name_composer.name")
+          }
           value={parts.name}
           onChange={set("name")}
           maxLength={300}
@@ -53,21 +56,21 @@ export function NameComposer(props: {
         {type === "person" ? (
           <>
             <TextInput
-              label="Forenames"
+              label={t("admin.records.name_composer.forenames")}
               value={parts.forenames}
               onChange={set("forenames")}
               maxLength={300}
             />
             <TextInput
-              label="Fuller form of initials"
-              help="Thomas, for T."
+              label={t("admin.records.name_composer.fuller_form_of_initials")}
+              help={t("admin.records.name_composer.thomas_for_t")}
               value={parts.fullerForm}
               onChange={set("fullerForm")}
               maxLength={300}
             />
             <TextInput
-              label="Title or epithet"
-              help="Jr., Captain, King of England"
+              label={t("admin.records.name_composer.title_or_epithet")}
+              help={t("admin.records.name_composer.jr_captain_king_of_england")}
               value={parts.title}
               onChange={set("title")}
               maxLength={300}
@@ -76,26 +79,31 @@ export function NameComposer(props: {
         ) : null}
         {type === "organization" ? (
           <TextInput
-            label="Subordinate units"
-            help="One per line, from the highest down."
+            label={t("admin.records.name_composer.subordinate_units")}
+            help={t("admin.records.name_composer.one_per_line_from_the")}
             value={parts.subordinate}
             onChange={set("subordinate")}
             multiline
           />
         ) : null}
         <TextInput
-          label="Dates"
-          help="1880-1950, 1946-, active 1890, or EDTF such as 1880/1950."
+          label={t("admin.records.name_composer.dates")}
+          help={t("admin.records.name_composer.1880_1950_1946_active_1890")}
           value={parts.dates}
           onChange={set("dates")}
           maxLength={300}
         />
         {type === "person" ? null : (
-          <TextInput label="Place" value={parts.place} onChange={set("place")} maxLength={300} />
+          <TextInput
+            label={t("admin.records.name_composer.place")}
+            value={parts.place}
+            onChange={set("place")}
+            maxLength={300}
+          />
         )}
         {type === "family" ? (
           <TextInput
-            label="Prominent member"
+            label={t("admin.records.name_composer.prominent_member")}
             value={parts.prominentMember}
             onChange={set("prominentMember")}
             maxLength={300}
@@ -104,7 +112,7 @@ export function NameComposer(props: {
       </div>
       <p aria-live="polite">
         {name === "" ? (
-          "Type the name to see the heading."
+          t("admin.records.name_composer.type_the_name_to_see")
         ) : (
           <>
             Reads: <strong>{name}</strong>
@@ -120,7 +128,7 @@ export function NameComposer(props: {
             setOpen(false);
           }}
         >
-          Use as the title
+          {t("admin.records.name_composer.use_as_the_title")}
         </Button>{" "}
         <Button
           variant="link"
@@ -128,7 +136,7 @@ export function NameComposer(props: {
             setOpen(false);
           }}
         >
-          Close
+          {t("admin.records.name_composer.close")}
         </Button>
       </div>
     </fieldset>

@@ -25,6 +25,7 @@ import { KIND_LABELS, recordPath, whenText } from "../records/model";
 import styles from "../records/Records.module.css";
 import { BatchPanels } from "./BatchPanels";
 import { deleteSet, saveSet, setKey, setsKey, useSet, useSets, type SetView } from "./queries";
+import { t } from "../i18n";
 
 function Check(props: {
   readonly label: string;
@@ -78,7 +79,7 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Sets</h1>
+          <h1 className={styles.pageTitle}>{t("admin.sets.sets.sets")}</h1>
           <p className={styles.lead}>
             Named lists of {props.siteName}&apos;s records, picked by hand or kept from a search, to
             work on together: edit a field across them, or publish or withdraw them.
@@ -87,26 +88,26 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
       </div>
       <section className={styles.panel} aria-labelledby="sets-title">
         <h2 id="sets-title" className={styles.sectionTitle}>
-          Your sets and those shared with you
+          {t("admin.sets.sets.your_sets_and_those_shared")}
         </h2>
         {sets.data === undefined ? (
           sets.error === null ? (
-            <p role="status">Loading…</p>
+            <p role="status">{t("admin.sets.sets.loading")}</p>
           ) : (
             <Note tone="amber">{problemText(sets.error)}</Note>
           )
         ) : sets.data.length === 0 ? (
-          <p>No sets yet. Make one below, or search the item list and keep the results as a set.</p>
+          <p>{t("admin.sets.sets.no_sets_yet_make_one")}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <caption>Sets</caption>
+              <caption>{t("admin.sets.sets.sets")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Records</th>
-                  <th scope="col">Who sees it</th>
-                  <th scope="col">Last changed</th>
+                  <th scope="col">{t("admin.sets.sets.name")}</th>
+                  <th scope="col">{t("admin.sets.sets.records")}</th>
+                  <th scope="col">{t("admin.sets.sets.who_sees_it")}</th>
+                  <th scope="col">{t("admin.sets.sets.last_changed")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -119,9 +120,9 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
                     <td>
                       {s.mine
                         ? s.shared
-                          ? "Yours, shared with this site's staff"
-                          : "Yours only"
-                        : "Shared with you"}
+                          ? t("admin.sets.sets.yours_shared_with_this_site")
+                          : t("admin.sets.sets.yours_only")
+                        : t("admin.sets.sets.shared_with_you")}
                     </td>
                     <td>{whenText(s.updatedAt)}</td>
                   </tr>
@@ -133,15 +134,20 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
       </section>
       <section className={styles.panel} aria-labelledby="new-set-title">
         <h2 id="new-set-title" className={styles.sectionTitle}>
-          Make a set
+          {t("admin.sets.sets.make_a_set")}
         </h2>
-        <TextInput label="Name" value={name} onChange={setName} maxLength={200} />
+        <TextInput
+          label={t("admin.sets.sets.name")}
+          value={name}
+          onChange={setName}
+          maxLength={200}
+        />
         <Button
           variant="primary"
           isDisabled={busy || name.trim() === ""}
           onPress={() => void make()}
         >
-          Make the set
+          {t("admin.sets.sets.make_the_set")}
         </Button>
         {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
       </section>
@@ -158,12 +164,14 @@ export function SetScreen(props: {
   const set = useSet(props.siteId, props.setId);
   if (set.data === undefined) {
     return set.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sets.sets.loading")}</p>
     ) : (
       <>
-        <h1 className={styles.pageTitle}>Set not found</h1>
+        <h1 className={styles.pageTitle}>{t("admin.sets.sets.set_not_found")}</h1>
         <Note tone="amber">{problemText(set.error)}</Note>
-        <TextLink href={`/sites/${props.siteId}/sets`}>Back to sets</TextLink>
+        <TextLink href={`/sites/${props.siteId}/sets`}>
+          {t("admin.sets.sets.back_to_sets")}
+        </TextLink>
       </>
     );
   }
@@ -258,21 +266,19 @@ function SetEditor(props: {
             {set.mine
               ? set.shared
                 ? `yours, shared with ${props.siteName}'s staff`
-                : "yours only"
-              : "shared with you"}
+                : t("admin.sets.sets.yours_only_2")
+              : t("admin.sets.sets.shared_with_you_2")}
             {set.query === undefined ? null : ` · kept from the search “${set.query}”`}
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/sets`}>Back to sets</TextLink>
+          <TextLink href={`/sites/${siteId}/sets`}>{t("admin.sets.sets.back_to_sets")}</TextLink>
         </div>
       </div>
       {set.hidden > 0 ? (
         <Note tone="amber">
           {`This set also holds ${String(set.hidden)} record${set.hidden === 1 ? "" : "s"} you can't see here (on another site, out of your reach, or deleted). `}
-          {set.mine
-            ? "To change it, open it from the site where you see them all, or save a copy of what you see."
-            : null}
+          {set.mine ? t("admin.sets.sets.to_change_it_open_it") : null}
         </Note>
       ) : null}
       {note === undefined ? null : <Note tone={note.tone}>{note.text}</Note>}
@@ -280,17 +286,17 @@ function SetEditor(props: {
       {set.mine ? (
         <section className={styles.panel} aria-labelledby="set-about">
           <h2 id="set-about" className={styles.sectionTitle}>
-            About this set
+            {t("admin.sets.sets.about_this_set")}
           </h2>
           <TextInput
-            label="Name"
+            label={t("admin.sets.sets.name")}
             value={name}
             onChange={setName}
             maxLength={200}
             isReadOnly={!editable}
           />
           <TextInput
-            label="Description"
+            label={t("admin.sets.sets.description")}
             value={description}
             onChange={setDescription}
             multiline
@@ -302,10 +308,7 @@ function SetEditor(props: {
             onChange={setShared}
             isDisabled={!editable}
           />
-          <p className={styles.meta}>
-            Those it is shared with see its name, description and search as written, and each sees
-            only the records they may see.
-          </p>
+          <p className={styles.meta}>{t("admin.sets.sets.those_it_is_shared_with")}</p>
         </section>
       ) : set.description === undefined ? null : (
         <p>{set.description}</p>
@@ -313,9 +316,9 @@ function SetEditor(props: {
 
       <section className={styles.panel} aria-labelledby="set-records">
         <h2 id="set-records" className={styles.sectionTitle}>
-          Records
+          {t("admin.sets.sets.records")}
         </h2>
-        {records.length === 0 ? <p>None you can see here yet.</p> : null}
+        {records.length === 0 ? <p>{t("admin.sets.sets.none_you_can_see_here")}</p> : null}
         <ul>
           {records.map((r) => {
             const href = recordPath(siteId, r.id);
@@ -339,7 +342,7 @@ function SetEditor(props: {
         </ul>
         {editable ? (
           <CatalogPicker
-            label="Find a record to add"
+            label={t("admin.sets.sets.find_a_record_to_add")}
             want="record"
             verb="Add"
             onChoose={(hit) => {
@@ -357,17 +360,17 @@ function SetEditor(props: {
             isDisabled={busy || !changed || name.trim() === ""}
             onPress={() => void save()}
           >
-            Save the set
+            {t("admin.sets.sets.save_the_set")}
           </Button>
         ) : null}
         <Button variant="secondary" isDisabled={busy} onPress={() => void copy()}>
-          Save a copy for yourself
+          {t("admin.sets.sets.save_a_copy_for_yourself")}
         </Button>
         {set.mine ? (
           confirmDelete ? (
             <>
               <Button variant="primary" isDisabled={busy} onPress={() => void remove()}>
-                Yes, delete the set
+                {t("admin.sets.sets.yes_delete_the_set")}
               </Button>
               <Button
                 variant="secondary"
@@ -375,7 +378,7 @@ function SetEditor(props: {
                   setConfirmDelete(false);
                 }}
               >
-                Keep it
+                {t("admin.sets.sets.keep_it")}
               </Button>
             </>
           ) : (
@@ -386,14 +389,12 @@ function SetEditor(props: {
                 setConfirmDelete(true);
               }}
             >
-              Delete the set
+              {t("admin.sets.sets.delete_the_set")}
             </Button>
           )
         ) : null}
       </div>
-      {confirmDelete ? (
-        <p role="status">Deleting a set leaves its records as they are; only the list goes.</p>
-      ) : null}
+      {confirmDelete ? <p role="status">{t("admin.sets.sets.deleting_a_set_leaves_its")}</p> : null}
 
       {changed ? null : <BatchPanels siteId={siteId} set={set} />}
     </>

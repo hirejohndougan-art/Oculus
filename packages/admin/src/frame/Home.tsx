@@ -9,6 +9,7 @@ import { Note } from "../components/ui";
 import { connectReturn } from "../assistant/Connections";
 import type { FrameContext } from "./Frame";
 import styles from "./Frame.module.css";
+import { t } from "../i18n";
 
 export function Home() {
   const { me, chooseSite, switching } = useOutletContext<FrameContext>();
@@ -34,18 +35,13 @@ export function Home() {
   return (
     <>
       <div>
-        <h1 className={styles.pageTitle}>Choose a site</h1>
-        <p className={styles.lead}>
-          Each site keeps its own items. Choose the one to work in; you can change it at any time
-          from the menu under “Oculus”.
-        </p>
+        <h1 className={styles.pageTitle}>{t("admin.frame.home.choose_a_site")}</h1>
+        <p className={styles.lead}>{t("admin.frame.home.each_site_keeps_its_own")}</p>
       </div>
       {me.sites.length === 0 ? (
-        <Note tone="blue">
-          You don't have a role on any site yet. Ask a system manager to give you one.
-        </Note>
+        <Note tone="blue">{t("admin.frame.home.you_don_t_have_a")}</Note>
       ) : (
-        <ul className={styles.cards} aria-label="Your sites">
+        <ul className={styles.cards} aria-label={t("admin.frame.home.your_sites")}>
           {me.sites.map((site) => (
             <li key={site.siteId}>
               <AriaButton

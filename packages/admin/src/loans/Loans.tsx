@@ -25,6 +25,7 @@ import {
 } from "./model";
 import { useLoans, useOverdue, useRecordTitles, useUnexplained } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 export const LOANS_NOT_PERMITTED = "You can't see loans: you need to view records on a site.";
 
@@ -47,15 +48,15 @@ function failure(error: unknown) {
 
 function Tabs() {
   return (
-    <nav aria-label="Loan screens" className={styles.actions}>
+    <nav aria-label={t("admin.loans.loans.loan_screens")} className={styles.actions}>
       <NavLink className={frame.navLink} to="/loans" end>
-        Loan book
+        {t("admin.loans.loans.loan_book")}
       </NavLink>
       <NavLink className={frame.navLink} to="/loans/overdue">
-        Overdue
+        {t("admin.loans.loans.overdue")}
       </NavLink>
       <NavLink className={frame.navLink} to="/loans/unexplained">
-        Unexplained moves
+        {t("admin.loans.loans.unexplained_moves")}
       </NavLink>
     </nav>
   );
@@ -96,25 +97,29 @@ export function LoanBook() {
   return (
     <>
       <Heading
-        title="Loans"
-        lead="Objects borrowed from others and lent to others. A loan is over when every item on it is settled."
+        title={t("admin.loans.loans.loans")}
+        lead={t("admin.loans.loans.objects_borrowed_from_others_and")}
       />
       <Tabs />
       {loans.error === null ? null : failure(loans.error)}
       {restrictedNote(all)}
       {all.length === 0 ? null : (
-        <div className={styles.filters} role="search" aria-label="Filter loans">
+        <div
+          className={styles.filters}
+          role="search"
+          aria-label={t("admin.loans.loans.filter_loans")}
+        >
           <div className={styles.search}>
             <TextInput
               className={styles.searchField}
-              label="Number or purpose"
+              label={t("admin.loans.loans.number_or_purpose")}
               value={words}
               maxLength={200}
               onChange={setWords}
             />
           </div>
           <Choice
-            label="Where it stands"
+            label={t("admin.loans.loans.where_it_stands")}
             value={phase}
             options={[
               { id: "", label: "Any" },
@@ -126,26 +131,26 @@ export function LoanBook() {
       )}
       {loans.data === undefined ? (
         loans.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.loans.loans.loading")}</p>
         ) : null
       ) : all.length === 0 ? (
         <>
           <EmptyPicture icons={["steamer-trunk", "picture-frame", "accession-tag"]} />
-          <p className={styles.empty}>No loans yet.</p>
+          <p className={styles.empty}>{t("admin.loans.loans.no_loans_yet")}</p>
         </>
       ) : shown.length === 0 ? (
-        <p className={styles.empty}>No loans match these filters.</p>
+        <p className={styles.empty}>{t("admin.loans.loans.no_loans_match_these_filters")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>Loans, by number</caption>
+            <caption>{t("admin.loans.loans.loans_by_number")}</caption>
             <thead>
               <tr>
-                <th scope="col">Loan</th>
-                <th scope="col">Direction</th>
-                <th scope="col">Period</th>
-                <th scope="col">Items</th>
-                <th scope="col">Where it stands</th>
+                <th scope="col">{t("admin.loans.loans.loan")}</th>
+                <th scope="col">{t("admin.loans.loans.direction")}</th>
+                <th scope="col">{t("admin.loans.loans.period")}</th>
+                <th scope="col">{t("admin.loans.loans.items")}</th>
+                <th scope="col">{t("admin.loans.loans.where_it_stands")}</th>
               </tr>
             </thead>
             <tbody>
@@ -178,7 +183,9 @@ function LoanRow(props: { readonly view: LoanView }) {
       </td>
       <td>
         <PhasePill phase={state.phase} />
-        {loan.restricted === true ? <div className={styles.meta}>Restricted view</div> : null}
+        {loan.restricted === true ? (
+          <div className={styles.meta}>{t("admin.loans.loans.restricted_view")}</div>
+        ) : null}
       </td>
     </tr>
   );
@@ -199,13 +206,11 @@ function OverdueRow(props: {
       <td>
         <ul>
           {state.unsettled.map((id) => (
-            <li key={id}>{titles.get(id) ?? "A record you can't open"}</li>
+            <li key={id}>{titles.get(id) ?? t("admin.loans.loans.a_record_you_can_t")}</li>
           ))}
         </ul>
         {state.items.some((i) => i.movedSince) ? (
-          <div className={styles.meta}>
-            An item moved after its end move was linked, in a move no loan explains.
-          </div>
+          <div className={styles.meta}>{t("admin.loans.loans.an_item_moved_after_its")}</div>
         ) : null}
       </td>
       <td>
@@ -228,7 +233,7 @@ function MoveRows(props: {
     <>
       {props.moves.map((m) => (
         <tr key={m.id}>
-          <td>{props.titles.get(m.recordId) ?? "A record you can't open"}</td>
+          <td>{props.titles.get(m.recordId) ?? t("admin.loans.loans.a_record_you_can_t")}</td>
           <td>{REASON_LABELS[m.reason] ?? m.reason}</td>
           <td>{dayText(m.movedOn)}</td>
         </tr>
@@ -255,28 +260,28 @@ export function OverdueLoans() {
   return (
     <>
       <Heading
-        title="Overdue loans"
-        lead="Agreed loans past their end date with something not settled, and the moves no loan explains, which may be why."
+        title={t("admin.loans.loans.overdue_loans")}
+        lead={t("admin.loans.loans.agreed_loans_past_their_end")}
       />
       <Tabs />
       {overdue.error === null ? null : failure(overdue.error)}
       {restrictedNote(states)}
       {overdue.data === undefined ? (
         overdue.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.loans.loans.loading")}</p>
         ) : null
       ) : states.length === 0 ? (
-        <p className={styles.empty}>Nothing is overdue.</p>
+        <p className={styles.empty}>{t("admin.loans.loans.nothing_is_overdue")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>Overdue loans and what is still owed on each</caption>
+            <caption>{t("admin.loans.loans.overdue_loans_and_what_is")}</caption>
             <thead>
               <tr>
-                <th scope="col">Loan</th>
-                <th scope="col">Due</th>
-                <th scope="col">Not settled</th>
-                <th scope="col">Where it stands</th>
+                <th scope="col">{t("admin.loans.loans.loan")}</th>
+                <th scope="col">{t("admin.loans.loans.due")}</th>
+                <th scope="col">{t("admin.loans.loans.not_settled")}</th>
+                <th scope="col">{t("admin.loans.loans.where_it_stands")}</th>
               </tr>
             </thead>
             <tbody>
@@ -287,9 +292,9 @@ export function OverdueLoans() {
           </table>
         </div>
       )}
-      <h2 className={styles.sectionTitle}>Moves no loan explains</h2>
+      <h2 className={styles.sectionTitle}>{t("admin.loans.loans.moves_no_loan_explains")}</h2>
       {count === 0 && moves !== undefined ? (
-        <p className={styles.empty}>Every departure, arrival and loan out has a loan.</p>
+        <p className={styles.empty}>{t("admin.loans.loans.every_departure_arrival_and_loan")}</p>
       ) : (
         <p className={styles.meta}>
           {`${String(count)} ${count === 1 ? "move" : "moves"}: see Unexplained moves.`}
@@ -330,14 +335,14 @@ export function UnexplainedMoves() {
   return (
     <>
       <Heading
-        title="Unexplained moves"
-        lead="Arrivals, departures and loans out that no loan accounts for. Link each to its loan, or log the loan it belongs to."
+        title={t("admin.loans.loans.unexplained_moves")}
+        lead={t("admin.loans.loans.arrivals_departures_and_loans_out")}
       />
       <Tabs />
       {unexplained.error === null ? null : failure(unexplained.error)}
       {moves === undefined ? (
         unexplained.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.loans.loans.loading")}</p>
         ) : null
       ) : (
         groups.map(([title, lead, list]) => (
@@ -345,16 +350,16 @@ export function UnexplainedMoves() {
             <h2 className={styles.sectionTitle}>{title}</h2>
             <p className={styles.meta}>{lead}</p>
             {list.length === 0 ? (
-              <p className={styles.empty}>None.</p>
+              <p className={styles.empty}>{t("admin.loans.loans.none")}</p>
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
                   <caption>{title}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Record</th>
-                      <th scope="col">What happened</th>
-                      <th scope="col">On</th>
+                      <th scope="col">{t("admin.loans.loans.record")}</th>
+                      <th scope="col">{t("admin.loans.loans.what_happened")}</th>
+                      <th scope="col">{t("admin.loans.loans.on")}</th>
                     </tr>
                   </thead>
                   <tbody>

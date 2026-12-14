@@ -15,6 +15,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems, SETTINGS_KEY, type StoredSettings } from "./Settings";
+import { t } from "../i18n";
 
 /** OpenStreetMap's standard tiles: what a map uses when the settings don't name a provider. */
 export const OSM_TILES = {
@@ -83,7 +84,11 @@ export function MapSettings() {
     refetchOnReconnect: false,
   });
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.map_settings.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   return (
     <MapForm
@@ -136,16 +141,11 @@ function MapForm(props: {
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="map-settings">
         <h2 id="map-settings" className={records.sectionTitle}>
-          Maps
+          {t("admin.settings.map_settings.maps")}
         </h2>
-        <p className={records.meta}>
-          A page&apos;s map block shows its places on map tiles from the provider chosen here. The
-          provider&apos;s server sees the address of everyone who views a page with a map, so say so
-          in the site&apos;s privacy notice. Without a provider, a map block shows only its list of
-          places.
-        </p>
+        <p className={records.meta}>{t("admin.settings.map_settings.a_page_s_map_block")}</p>
         <Choice
-          label="Map tiles"
+          label={t("admin.settings.map_settings.map_tiles")}
           value={choice}
           options={[
             { id: "default", label: "OpenStreetMap (the default)" },
@@ -168,16 +168,16 @@ function MapForm(props: {
           <div className={records.grid}>
             <TextInput
               className={records.wide}
-              label="Tile address (required)"
-              help="An https address with {z}, {x} and {y}, such as https://tile.example.org/{z}/{x}/{y}.png. Use only a provider whose terms allow this use."
+              label={t("admin.settings.map_settings.tile_address_required")}
+              help={t("admin.settings.map_settings.an_https_address_with_z")}
               value={draft.template}
               onChange={(template) => {
                 change({ template });
               }}
             />
             <TextInput
-              label="Credit shown under each map (required)"
-              help="The attribution the provider's terms ask for."
+              label={t("admin.settings.map_settings.credit_shown_under_each_map")}
+              help={t("admin.settings.map_settings.the_attribution_the_provider_s")}
               value={draft.attribution}
               maxLength={200}
               onChange={(attribution) => {
@@ -185,15 +185,15 @@ function MapForm(props: {
               }}
             />
             <TextInput
-              label="Link for the credit (optional)"
+              label={t("admin.settings.map_settings.link_for_the_credit_optional")}
               value={draft.attributionUrl}
               onChange={(attributionUrl) => {
                 change({ attributionUrl });
               }}
             />
             <TextInput
-              label="Closest zoom the provider offers"
-              help="1 to 22 (19 for most)."
+              label={t("admin.settings.map_settings.closest_zoom_the_provider_offers")}
+              help={t("admin.settings.map_settings.1_to_22_19_for")}
               value={draft.maxZoom}
               onChange={(maxZoom) => {
                 change({ maxZoom });
@@ -204,14 +204,14 @@ function MapForm(props: {
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed the System settings while you were editing.{" "}
+              {t("admin.settings.map_settings.someone_else_changed_the_system")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   void queries.invalidateQueries({ queryKey: SETTINGS_KEY });
                 }}
               >
-                Load their version
+                {t("admin.settings.map_settings.load_their_version")}
               </Button>
             </Note>
           </div>
@@ -220,12 +220,12 @@ function MapForm(props: {
         )}
         {saved ? (
           <div aria-live="polite">
-            <Note tone="green">Saved.</Note>
+            <Note tone="green">{t("admin.settings.map_settings.saved")}</Note>
           </div>
         ) : null}
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
-            Save map settings
+            {t("admin.settings.map_settings.save_map_settings")}
           </Button>
         </div>
       </form>

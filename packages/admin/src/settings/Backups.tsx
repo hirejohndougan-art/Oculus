@@ -22,6 +22,7 @@ import {
   saveIntoFolder,
   type SavePart,
 } from "./downloadParts";
+import { t } from "../i18n";
 
 export const BACKUPS_KEY = ["system", "backups"] as const;
 
@@ -199,12 +200,12 @@ export function Backups() {
     queryFn: () => api<BackupsView>("/api/system/backups"),
   });
 
-  const title = <h2 className={styles.panelTitle}>Backups</h2>;
+  const title = <h2 className={styles.panelTitle}>{t("admin.settings.backups.backups")}</h2>;
   if (read.error instanceof ApiError && read.error.code === "not_permitted") {
     return (
       <>
         {title}
-        <Note tone="amber">Only system managers can set up backups.</Note>
+        <Note tone="amber">{t("admin.settings.backups.only_system_managers_can_set")}</Note>
       </>
     );
   }
@@ -223,7 +224,7 @@ export function Backups() {
     return (
       <>
         {title}
-        <p className={styles.muted}>Loading…</p>
+        <p className={styles.muted}>{t("admin.settings.backups.loading")}</p>
       </>
     );
   }
@@ -356,11 +357,7 @@ export function Backups() {
     <>
       <div>
         {title}
-        <p>
-          A backup is a copy of the whole database in one file (or, for a full backup, the database
-          and every stored file), made on this server by the background job and kept in a private
-          folder outside the public website. Keep copies somewhere other than this server too.
-        </p>
+        <p>{t("admin.settings.backups.a_backup_is_a_copy")}</p>
       </div>
 
       <div aria-live="polite">
@@ -381,7 +378,7 @@ export function Backups() {
 
       <section className={styles.panel} aria-labelledby="backup-schedule">
         <h2 id="backup-schedule" className={styles.panelTitle}>
-          Schedule
+          {t("admin.settings.backups.schedule")}
         </h2>
         <form onSubmit={save}>
           <div className={styles.label}>
@@ -397,7 +394,7 @@ export function Backups() {
             </label>
           </div>
           <div className={styles.label}>
-            <label htmlFor="backup-frequency">How often</label>
+            <label htmlFor="backup-frequency">{t("admin.settings.backups.how_often")}</label>
             <select
               id="backup-frequency"
               value={shown.frequency}
@@ -405,13 +402,13 @@ export function Backups() {
                 set({ frequency: event.target.value === "weekly" ? "weekly" : "daily" });
               }}
             >
-              <option value="daily">Every day</option>
-              <option value="weekly">Every week</option>
+              <option value="daily">{t("admin.settings.backups.every_day")}</option>
+              <option value="weekly">{t("admin.settings.backups.every_week")}</option>
             </select>
           </div>
           {shown.frequency === "weekly" ? (
             <div className={styles.label}>
-              <label htmlFor="backup-weekday">On</label>
+              <label htmlFor="backup-weekday">{t("admin.settings.backups.on")}</label>
               <select
                 id="backup-weekday"
                 value={shown.weekday}
@@ -440,7 +437,7 @@ export function Backups() {
             />
           </div>
           <div className={styles.label}>
-            <label htmlFor="backup-zone">Time zone</label>
+            <label htmlFor="backup-zone">{t("admin.settings.backups.time_zone")}</label>
             <input
               id="backup-zone"
               value={shown.timeZone}
@@ -452,7 +449,7 @@ export function Backups() {
             />
           </div>
           <div className={styles.label}>
-            <label htmlFor="backup-kind">What to back up</label>
+            <label htmlFor="backup-kind">{t("admin.settings.backups.what_to_back_up")}</label>
             <select
               id="backup-kind"
               value={shown.kind}
@@ -460,16 +457,19 @@ export function Backups() {
                 set({ kind: event.target.value === "full" ? "full" : "database" });
               }}
             >
-              <option value="database">The database (records, people, settings)</option>
-              <option value="full">Everything: the database and every stored file</option>
+              <option value="database">
+                {t("admin.settings.backups.the_database_records_people_settings")}
+              </option>
+              <option value="full">
+                {t("admin.settings.backups.everything_the_database_and_every")}
+              </option>
             </select>
           </div>
           {shown.kind === "full" ? (
             <p className={styles.muted}>
-              A full backup also holds every original, deed scan, thumbnail and zoom image, so it
-              can be many gigabytes. It is refused when the disk would run short.{" "}
+              {t("admin.settings.backups.a_full_backup_also_holds")}{" "}
               <Button variant="link" isDisabled={busy} onPress={workOutSize}>
-                Work out its size now
+                {t("admin.settings.backups.work_out_its_size_now")}
               </Button>
             </p>
           ) : null}
@@ -481,16 +481,21 @@ export function Backups() {
                   : "blue"
               }
             >
-              A full backup now would be {estimate.partial === 1 ? "at least" : "about"}{" "}
+              A full backup now would be{" "}
+              {estimate.partial === 1
+                ? t("admin.settings.backups.at_least")
+                : t("admin.settings.backups.about")}{" "}
               {size(estimate.bytes)} ({String(estimate.files)} stored file
-              {estimate.files === 1 ? "" : "s"}).
+              {estimate.files === 1 ? "" : t("admin.settings.backups.s")}).
               {estimate.freeBytes === null
                 ? ""
                 : ` The backup folder's disk has ${size(estimate.freeBytes)} free${estimate.freeBytes < estimate.bytes * 1.1 ? ": not enough, so it would be refused." : "."}`}
             </Note>
           )}
           <div className={styles.label}>
-            <label htmlFor="backup-keep">Backups to keep (the oldest are deleted)</label>
+            <label htmlFor="backup-keep">
+              {t("admin.settings.backups.backups_to_keep_the_oldest")}
+            </label>
             <input
               id="backup-keep"
               type="number"
@@ -506,38 +511,38 @@ export function Backups() {
           <p className={styles.muted}>
             {view.settings.enabled && view.next !== null
               ? `The next backup is due ${when(view.next)}.`
-              : "Backups are off."}{" "}
+              : t("admin.settings.backups.backups_are_off")}{" "}
             Backups go to {view.config.dir}.
           </p>
           <div className={styles.actions}>
             <Button type="submit" variant="dark" isDisabled={busy}>
-              Save the schedule
+              {t("admin.settings.backups.save_the_schedule")}
             </Button>
             <Button variant="secondary" isDisabled={busy} onPress={backUpNow}>
-              Back up now
+              {t("admin.settings.backups.back_up_now")}
             </Button>
           </div>
           {view.settings.requestedAt === null ? null : (
-            <p className={styles.muted}>A backup asked for is waiting for the background job.</p>
+            <p className={styles.muted}>{t("admin.settings.backups.a_backup_asked_for_is")}</p>
           )}
         </form>
       </section>
 
       <section className={styles.panel} aria-labelledby="backup-list">
         <h2 id="backup-list" className={styles.panelTitle}>
-          Latest backups
+          {t("admin.settings.backups.latest_backups")}
         </h2>
         {view.runs.length === 0 ? (
-          <p className={styles.muted}>No backups yet.</p>
+          <p className={styles.muted}>{t("admin.settings.backups.no_backups_yet")}</p>
         ) : (
           <table>
             <thead>
               <tr>
-                <th scope="col">Started</th>
-                <th scope="col">Why</th>
-                <th scope="col">Result</th>
+                <th scope="col">{t("admin.settings.backups.started")}</th>
+                <th scope="col">{t("admin.settings.backups.why")}</th>
+                <th scope="col">{t("admin.settings.backups.result")}</th>
                 <th scope="col">
-                  <span className={styles.muted}>Download</span>
+                  <span className={styles.muted}>{t("admin.settings.backups.download")}</span>
                 </th>
               </tr>
             </thead>
@@ -545,7 +550,11 @@ export function Backups() {
               {view.runs.map((run) => (
                 <tr key={run.id}>
                   <td>{when(run.startedAt)}</td>
-                  <td>{run.scheduledFor === null ? "Asked for" : "On the schedule"}</td>
+                  <td>
+                    {run.scheduledFor === null
+                      ? t("admin.settings.backups.asked_for")
+                      : t("admin.settings.backups.on_the_schedule")}
+                  </td>
                   <td>{outcomeText(run)}</td>
                   <td>
                     {run.outcome === "ok" && run.removedAt === null ? (
@@ -556,7 +565,7 @@ export function Backups() {
                           getLink(run.id);
                         }}
                       >
-                        Download
+                        {t("admin.settings.backups.download")}
                       </Button>
                     ) : null}
                     {run.outcome === "ok" &&
@@ -577,7 +586,7 @@ export function Backups() {
           <div aria-live="polite">
             <p>
               {download.parts.length === 1
-                ? "Download the backup:"
+                ? t("admin.settings.backups.download_the_backup")
                 : `This backup is in ${String(download.parts.length)} parts. Keep them all together in one folder; npm run restore puts them back together`}{" "}
               (start before {when(download.expiresAt)}; the link then works for 6 hours)
             </p>
@@ -616,7 +625,7 @@ export function Backups() {
                         fetching.stop.abort();
                       }}
                     >
-                      Stop
+                      {t("admin.settings.backups.stop")}
                     </Button>
                   </>
                 )}
@@ -625,16 +634,13 @@ export function Backups() {
             {fetched === undefined ? null : <p role="status">{fetched}</p>}
             {download.parts.length === 1 ? null : (
               <p className={styles.muted}>
-                This page fetches the parts one after another, in this browser (the link works only
-                here). Where the browser allows it, you choose a folder once and every part is saved
-                into it; otherwise each part is saved as a download, and the browser may ask once to
-                allow several downloads. Keep this page open until it says all are saved.
+                {t("admin.settings.backups.this_page_fetches_the_parts")}
               </p>
             )}
             <details open={download.parts.length <= 10}>
               <summary>
                 {download.parts.length === 1
-                  ? "The download"
+                  ? t("admin.settings.backups.the_download")
                   : `Or one part at a time (${String(download.parts.length)} links)`}
               </summary>
               <ul>
@@ -649,8 +655,7 @@ export function Backups() {
               </ul>
             </details>
             <p className={styles.muted}>
-              A backup holds every private record, donor detail and person&apos;s account. Keep it
-              somewhere private, away from this server.
+              {t("admin.settings.backups.a_backup_holds_every_private")}
             </p>
           </div>
         )}

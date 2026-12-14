@@ -10,8 +10,11 @@
  * aren't here.
  */
 import type { MessageCatalog } from "../messages.js";
+import { EN_ADMIN } from "./en-admin.js";
 
 export const EN: MessageCatalog = Object.freeze({
+  // The admin screens' words, by screen (T-139a2).
+  ...EN_ADMIN,
   // Words many screens share.
   "common.loading": "Loading…",
   "common.save": "Save",

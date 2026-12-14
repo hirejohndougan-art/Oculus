@@ -31,6 +31,7 @@ import {
   type SitePage,
 } from "./types";
 import { LinkFields, linkItemOf, linkRowOf, reasonsAt, type LinkRow } from "./links";
+import { t } from "../i18n";
 
 const MENU_TITLES: Readonly<Record<MenuName, string>> = {
   main: "Main menu",
@@ -67,7 +68,7 @@ export function MenusTab(props: {
   });
   if (draft === null && live.data === undefined) {
     return live.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.menus_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(live.error)}
@@ -139,17 +140,16 @@ function MenusForm(props: {
   return (
     <form className={records.panel} aria-labelledby="menus-title" onSubmit={submit}>
       <h2 id="menus-title" className={records.sectionTitle}>
-        Menus
+        {t("admin.sitedesign.menus_tab.menus")}
       </h2>
-      <p className={records.meta}>
-        Each link has a label people see and where it goes. A record shows in the menu only while it
-        is public on this site.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.menus_tab.each_link_has_a_label")}</p>
       {MENU_NAMES.map((menu) => (
         <fieldset key={menu} className={styles.menu}>
           <legend className={records.sectionTitle}>{MENU_TITLES[menu]}</legend>
           <p className={records.meta}>{MENU_HELP[menu]}</p>
-          {rows[menu].length === 0 ? <p className={records.meta}>No links yet.</p> : null}
+          {rows[menu].length === 0 ? (
+            <p className={records.meta}>{t("admin.sitedesign.menus_tab.no_links_yet")}</p>
+          ) : null}
           <ol className={styles.menuList}>
             {rows[menu].map((row, index) => {
               const name = row.label.trim() === "" ? `link ${String(index + 1)}` : row.label;
@@ -177,7 +177,7 @@ function MenusForm(props: {
                         move(menu, index, -1);
                       }}
                     >
-                      Move up
+                      {t("admin.sitedesign.menus_tab.move_up")}
                     </Button>
                     <Button
                       variant="secondary"
@@ -186,7 +186,7 @@ function MenusForm(props: {
                         move(menu, index, 1);
                       }}
                     >
-                      Move down
+                      {t("admin.sitedesign.menus_tab.move_down")}
                     </Button>
                     <Button
                       variant="secondary"
@@ -194,7 +194,7 @@ function MenusForm(props: {
                         change(menu, (list) => list.filter((r) => r.key !== row.key));
                       }}
                     >
-                      Remove
+                      {t("admin.sitedesign.menus_tab.remove")}
                     </Button>
                   </div>
                   {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
@@ -209,7 +209,9 @@ function MenusForm(props: {
               change(menu, (list) => [...list, linkRowOf({ label: "", link: { type: "home" } })]);
             }}
           >
-            {menu === "main" ? "Add a link to the main menu" : "Add a link to the footer menu"}
+            {menu === "main"
+              ? t("admin.sitedesign.menus_tab.add_a_link_to_the")
+              : t("admin.sitedesign.menus_tab.add_a_link_to_the_2")}
           </Button>
           {rows[menu].length >= MAX_MENU_ITEMS ? (
             <p className={records.meta}>A menu holds at most {String(MAX_MENU_ITEMS)} links.</p>
@@ -219,12 +221,12 @@ function MenusForm(props: {
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Menus saved in the draft. Publish to show them.</Note>
+          <Note tone="green">{t("admin.sitedesign.menus_tab.menus_saved_in_the_draft")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save menus
+          {t("admin.sitedesign.menus_tab.save_menus")}
         </Button>
       </div>
     </form>

@@ -16,6 +16,7 @@ import { ApiError, api } from "../api";
 import { Button } from "../components/ui";
 import { Choice, TextInput } from "./controls";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 interface SourcesReply {
   readonly enabled: boolean;
@@ -106,7 +107,7 @@ export function AuthorityLookup(props: {
   return (
     <div className={styles.parts} role="group" aria-label={`Look up ${props.fieldLabel}`}>
       <Choice
-        label="Look up in"
+        label={t("admin.records.authority_lookup.look_up_in")}
         value={source}
         options={available.map((s) => ({ id: s.key, label: s.label }))}
         onChange={(v) => {
@@ -114,7 +115,12 @@ export function AuthorityLookup(props: {
           setResults(undefined);
         }}
       />
-      <TextInput label="Words to look up" value={words} onChange={setWords} maxLength={200} />
+      <TextInput
+        label={t("admin.records.authority_lookup.words_to_look_up")}
+        value={words}
+        onChange={setWords}
+        maxLength={200}
+      />
       <div>
         <Button
           variant="secondary"
@@ -123,7 +129,9 @@ export function AuthorityLookup(props: {
             void search();
           }}
         >
-          {busy ? "Looking up…" : "Look up"}
+          {busy
+            ? t("admin.records.authority_lookup.looking_up")
+            : t("admin.records.authority_lookup.look_up")}
         </Button>{" "}
         <Button
           variant="link"
@@ -132,19 +140,19 @@ export function AuthorityLookup(props: {
             setResults(undefined);
           }}
         >
-          Close
+          {t("admin.records.authority_lookup.close")}
         </Button>
       </div>
-      <p className={styles.meta}>Only the words above are sent, nothing else about the record.</p>
+      <p className={styles.meta}>{t("admin.records.authority_lookup.only_the_words_above_are")}</p>
       {problem === undefined ? null : (
         <p className={styles.issues} role="alert">
           {problem}
         </p>
       )}
       {results === undefined ? null : results.length === 0 ? (
-        <p role="status">Nothing found.</p>
+        <p role="status">{t("admin.records.authority_lookup.nothing_found")}</p>
       ) : (
-        <ul aria-label="Look-up results">
+        <ul aria-label={t("admin.records.authority_lookup.look_up_results")}>
           {results.map((r) => (
             <li key={r.uri}>
               <Button

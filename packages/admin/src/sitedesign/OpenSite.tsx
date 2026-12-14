@@ -14,6 +14,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import settings from "../settings/Settings.module.css";
+import { t } from "../i18n";
 
 /** The pass link, when it is one the server would make; otherwise `undefined`. */
 export function passLink(url: unknown): string | undefined {
@@ -78,7 +79,7 @@ export function OpenSiteButton(props: { readonly siteId: string; readonly path?:
   return (
     <div className={settings.row}>
       <Button variant="secondary" isDisabled={open.isPending} onPress={press}>
-        View the site with the edit bar
+        {t("admin.sitedesign.open_site.view_the_site_with_the")}
       </Button>
       {problem === undefined ? null : (
         <Note tone="amber" alert>

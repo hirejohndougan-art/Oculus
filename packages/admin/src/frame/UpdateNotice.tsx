@@ -16,6 +16,7 @@ import { api } from "../api";
 import { Button } from "../components/ui";
 import { when } from "../people/types";
 import styles from "./Frame.module.css";
+import { t } from "../i18n";
 
 export const UPDATE_NOTICE_KEY = ["system", "update", "notice"] as const;
 
@@ -84,9 +85,9 @@ function InstallResult(props: { readonly install: InstallNotice }) {
         Only system managers see this.
       </p>
       <div className={styles.updateActions}>
-        <Link to="/settings/updates">Go to Updates</Link>
+        <Link to="/settings/updates">{t("admin.frame.update_notice.go_to_updates")}</Link>
         <Button variant="secondary" onPress={() => void close()}>
-          Close this notice
+          {t("admin.frame.update_notice.close_this_notice")}
         </Button>
       </div>
     </section>
@@ -139,11 +140,11 @@ export function UpdateNotice() {
         <p>
           {n.changesDatabase
             ? ready
-              ? "It changes the database. It has been downloaded and checked, and is ready to install with npm run release -- install on the server."
-              : "It changes the database, so it is never installed automatically: after it is downloaded and checked, install it with npm run release -- install on the server."
+              ? t("admin.frame.update_notice.it_changes_the_database_it")
+              : t("admin.frame.update_notice.it_changes_the_database_so")
             : ready
-              ? "It doesn't change the database. It has been downloaded and checked, and can be installed from the Updates tab."
-              : "It doesn't change the database, so it can be installed from the Updates tab."}
+              ? t("admin.frame.update_notice.it_doesn_t_change_the")
+              : t("admin.frame.update_notice.it_doesn_t_change_the_2")}
         </p>
         {n.automatic?.outcome === "failed" ? (
           <p>
@@ -154,9 +155,9 @@ export function UpdateNotice() {
           </p>
         ) : null}
         <div className={styles.updateActions}>
-          <Link to="/settings/updates">Go to Updates</Link>
+          <Link to="/settings/updates">{t("admin.frame.update_notice.go_to_updates")}</Link>
           <Button variant="secondary" onPress={() => void hide(n.version)}>
-            Hide this notice
+            {t("admin.frame.update_notice.hide_this_notice")}
           </Button>
         </div>
       </section>

@@ -11,6 +11,7 @@ import { Choice, TextInput } from "../records/controls";
 import { ArtifactIcon } from "./ArtifactIcon";
 import { ARTIFACT_ICONS, artifactIcon, isArtifactIconId } from "./artifact-icons";
 import styles from "./IconPicker.module.css";
+import { t } from "../i18n";
 
 const SHOWN = 60;
 
@@ -46,7 +47,7 @@ export function IconPicker(props: {
         <span>
           {has
             ? `Icon: ${artifactIcon(props.value).name}`
-            : (props.noneMeans ?? "No icon chosen: the name decides.")}
+            : (props.noneMeans ?? t("admin.icons.icon_picker.no_icon_chosen_the_name"))}
         </span>
         {has ? (
           <Button
@@ -56,20 +57,20 @@ export function IconPicker(props: {
               props.onChange("");
             }}
           >
-            Use the default
+            {t("admin.icons.icon_picker.use_the_default")}
           </Button>
         ) : null}
       </div>
       <div className={styles.filters}>
         <TextInput
-          label="Search icons"
+          label={t("admin.icons.icon_picker.search_icons")}
           value={words}
           onChange={setWords}
           isReadOnly={disabled}
           maxLength={60}
         />
         <Choice
-          label="Category"
+          label={t("admin.icons.icon_picker.category")}
           value={category}
           options={[
             { id: "", label: "All categories" },
@@ -80,9 +81,9 @@ export function IconPicker(props: {
         />
       </div>
       {shown.length === 0 ? (
-        <p>No icon matches.</p>
+        <p>{t("admin.icons.icon_picker.no_icon_matches")}</p>
       ) : (
-        <ul className={styles.grid} aria-label="Icons">
+        <ul className={styles.grid} aria-label={t("admin.icons.icon_picker.icons")}>
           {shown.slice(0, SHOWN).map((icon) => (
             <li key={icon.id}>
               <AriaButton

@@ -46,10 +46,8 @@ function SiteGuard(props: {
   if (site === undefined) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Site not available</h1>
-        <Note tone="amber">
-          That site isn't one you can open. Choose one of yours from the menu.
-        </Note>
+        <h1 className={styles.pageTitle}>{t("admin.frame.site_home.site_not_available")}</h1>
+        <Note tone="amber">{t("admin.frame.site_home.that_site_isn_t_one")}</Note>
       </>
     );
   }
@@ -172,9 +170,11 @@ export function SiteCollection() {
           />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Unit not found</h1>
-            <Note tone="amber">There is no such archival unit on this site.</Note>
-            <TextLink href={`/sites/${site.siteId}/collections`}>Back to collections</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.unit_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_archival")}</Note>
+            <TextLink href={`/sites/${site.siteId}/collections`}>
+              {t("admin.frame.site_home.back_to_collections")}
+            </TextLink>
           </>
         )
       }
@@ -215,9 +215,11 @@ export function SiteSet() {
           />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Set not found</h1>
-            <Note tone="amber">There is no such set.</Note>
-            <TextLink href={`/sites/${site.siteId}/sets`}>Back to sets</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.set_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_set")}</Note>
+            <TextLink href={`/sites/${site.siteId}/sets`}>
+              {t("admin.frame.site_home.back_to_sets")}
+            </TextLink>
           </>
         )
       }
@@ -337,9 +339,11 @@ export function SiteAuthority() {
           <AuthorityScreen key={recordId} siteId={site.siteId} recordId={recordId} />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Authority not found</h1>
-            <Note tone="amber">There is no such authority on this site.</Note>
-            <TextLink href={`/sites/${site.siteId}/authorities`}>Back to authorities</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.authority_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_authority")}</Note>
+            <TextLink href={`/sites/${site.siteId}/authorities`}>
+              {t("admin.frame.site_home.back_to_authorities")}
+            </TextLink>
           </>
         )
       }
@@ -357,9 +361,11 @@ export function SiteRapidEntry() {
           <RapidEntry key={recordId} siteId={site.siteId} recordId={recordId} />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Record not found</h1>
-            <Note tone="amber">There is no such record, or it isn't one you can open.</Note>
-            <TextLink href={`/sites/${site.siteId}`}>Back to item records</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.record_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_record")}</Note>
+            <TextLink href={`/sites/${site.siteId}`}>
+              {t("admin.frame.site_home.back_to_item_records")}
+            </TextLink>
           </>
         )
       }
@@ -382,9 +388,11 @@ export function SiteRecord() {
           />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Record not found</h1>
-            <Note tone="amber">There is no such record, or it isn't one you can open.</Note>
-            <TextLink href={`/sites/${site.siteId}`}>Back to item records</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.record_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_record")}</Note>
+            <TextLink href={`/sites/${site.siteId}`}>
+              {t("admin.frame.site_home.back_to_item_records")}
+            </TextLink>
           </>
         )
       }
@@ -418,11 +426,11 @@ export function SiteSharedItem() {
           <SharedItemScreen key={shareId} siteId={site.siteId} shareId={shareId} />
         ) : (
           <>
-            <h1 className={styles.pageTitle}>Shared item not found</h1>
-            <Note tone="amber">
-              There is no such shared item, or it isn't shared with this site any more.
-            </Note>
-            <TextLink href={`/sites/${site.siteId}/shared`}>Back to shared items</TextLink>
+            <h1 className={styles.pageTitle}>{t("admin.frame.site_home.shared_item_not_found")}</h1>
+            <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_shared")}</Note>
+            <TextLink href={`/sites/${site.siteId}/shared`}>
+              {t("admin.frame.site_home.back_to_shared_items")}
+            </TextLink>
           </>
         )
       }

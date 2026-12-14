@@ -11,6 +11,7 @@ import { useQueries } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button, TextLink } from "../components/ui";
 import { isRecordId, recordPath } from "../records/model";
+import { t } from "../i18n";
 
 /** How many records are read and listed at most. */
 const SHOWN = 25;
@@ -75,9 +76,9 @@ export function RecordLinks(props: {
                       <TextLink href={read.data.href}>{read.data.title}</TextLink>
                     )
                   ) : read?.isError === true ? (
-                    "A record that can't be opened now (it may have been deleted or moved)."
+                    t("admin.settings.record_links.a_record_that_can_t")
                   ) : (
-                    "Loading…"
+                    t("admin.settings.record_links.loading")
                   )}
                 </li>
               );
@@ -85,7 +86,10 @@ export function RecordLinks(props: {
             {ids.length > shown.length ? (
               <li>
                 and {String(ids.length - shown.length)} more{" "}
-                {ids.length - shown.length === 1 ? "record" : "records"}.
+                {ids.length - shown.length === 1
+                  ? t("admin.settings.record_links.record")
+                  : t("admin.settings.record_links.records")}
+                .
               </li>
             ) : null}
           </ul>

@@ -50,6 +50,7 @@ import {
 } from "./identifierTypeForm";
 import { issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t as tr } from "../i18n";
 
 interface TaggedType {
   readonly type: unknown;
@@ -88,31 +89,31 @@ export function IdentifierTypeList() {
             ID number types of {me.organizationName}
           </h2>
           <p className={records.meta}>
-            The kinds of number records carry (accession numbers, object numbers, box labels), their
-            format, and whether they may be shown on public sites. Each organization has its own; to
-            change another organization's, work in one of its sites first.
+            {tr("admin.settings.identifier_types.the_kinds_of_number_records")}
           </p>
         </div>
         <TextLink href="/settings/new-identifier-type">+ New ID number type</TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{tr("admin.settings.identifier_types.loading")}</p>
         ) : (
           <Problems error={list.error} />
         )
       ) : list.data.length === 0 ? (
-        <p className={records.meta}>This organization has no ID number types yet.</p>
+        <p className={records.meta}>
+          {tr("admin.settings.identifier_types.this_organization_has_no_id")}
+        </p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
             <thead>
               <tr>
-                <th scope="col">Type</th>
-                <th scope="col">Format</th>
-                <th scope="col">New numbers</th>
-                <th scope="col">Unique</th>
-                <th scope="col">Public</th>
+                <th scope="col">{tr("admin.settings.identifier_types.type")}</th>
+                <th scope="col">{tr("admin.settings.identifier_types.format")}</th>
+                <th scope="col">{tr("admin.settings.identifier_types.new_numbers")}</th>
+                <th scope="col">{tr("admin.settings.identifier_types.unique")}</th>
+                <th scope="col">{tr("admin.settings.identifier_types.public")}</th>
               </tr>
             </thead>
             <tbody>
@@ -129,10 +130,18 @@ export function IdentifierTypeList() {
                       )}
                       <div className={styles.muted}>{key}</div>
                     </td>
-                    <td>{draft.pattern === "" ? "Any" : draft.pattern}</td>
+                    <td>
+                      {draft.pattern === ""
+                        ? tr("admin.settings.identifier_types.any")
+                        : draft.pattern}
+                    </td>
                     <td>{numberingText(t.type)}</td>
                     <td>{UNIQUENESS_NAMES[draft.uniqueness]}</td>
-                    <td>{draft.isPublic ? "Yes" : "Staff only"}</td>
+                    <td>
+                      {draft.isPublic
+                        ? tr("admin.settings.identifier_types.yes")
+                        : tr("admin.settings.identifier_types.staff_only")}
+                    </td>
                   </tr>
                 );
               })}
@@ -196,27 +205,32 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
     return (
       <Note tone="amber">
         There is no ID number type with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/identifier-types">Back to the ID number types</TextLink>
+        <TextLink href="/settings/identifier-types">
+          {tr("admin.settings.identifier_types.back_to_the_id_number")}
+        </TextLink>
       </Note>
     );
   }
   if (stored === undefined) {
-    return list.error === null ? <p role="status">Loading…</p> : <Problems error={list.error} />;
+    return list.error === null ? (
+      <p role="status">{tr("admin.settings.identifier_types.loading")}</p>
+    ) : (
+      <Problems error={list.error} />
+    );
   }
   return (
     <>
       {keep ? (
         <div role="alert">
           <Note tone="amber">
-            This ID number type was changed somewhere else since this page read it. What you have
-            typed is still here, but it can't be saved over the newer version.{" "}
+            {tr("admin.settings.identifier_types.this_id_number_type_was")}{" "}
             <Button
               variant="link"
               onPress={() => {
                 setEdited(false);
               }}
             >
-              Load the latest version and discard my changes
+              {tr("admin.settings.identifier_types.load_the_latest_version_and")}
             </Button>
           </Note>
         </div>
@@ -409,18 +423,24 @@ function TypeForm(props: {
   };
 
   return (
-    <form className={records.layout} onSubmit={submit} aria-label="ID number type">
+    <form
+      className={records.layout}
+      onSubmit={submit}
+      aria-label={tr("admin.settings.identifier_types.id_number_type")}
+    >
       <div className={records.panel}>
         <div>
           <h2 className={records.sectionTitle}>
-            {stored === undefined ? "New ID number type" : draft.label || key}
+            {stored === undefined
+              ? tr("admin.settings.identifier_types.new_id_number_type")
+              : draft.label || key}
           </h2>
           {stored === undefined ? null : <p className={records.meta}>Key {key}</p>}
         </div>
         <div className={records.grid}>
           {stored === undefined ? (
             <TextInput
-              label="Key"
+              label={tr("admin.settings.identifier_types.key")}
               value={newKey}
               isReadOnly={save.isPending}
               onChange={(v) => {
@@ -430,12 +450,12 @@ function TypeForm(props: {
               }}
               isRequired
               maxLength={64}
-              help="Records name the type of each number by this. It can't change later."
+              help={tr("admin.settings.identifier_types.records_name_the_type_of")}
               errors={keyProblem === undefined ? problemsOf("key") : [keyProblem]}
             />
           ) : null}
           <TextInput
-            label="Name"
+            label={tr("admin.settings.identifier_types.name")}
             isReadOnly={save.isPending}
             value={draft.label}
             onChange={(v) => {
@@ -444,10 +464,10 @@ function TypeForm(props: {
             isRequired
             errors={problemsOf("label")}
             maxLength={200}
-            help="What staff see, such as Accession number."
+            help={tr("admin.settings.identifier_types.what_staff_see_such_as")}
           />
           <TextInput
-            label="Format"
+            label={tr("admin.settings.identifier_types.format")}
             isReadOnly={save.isPending}
             value={draft.pattern}
             onChange={(v) => {
@@ -455,10 +475,10 @@ function TypeForm(props: {
             }}
             maxLength={100}
             errors={problemsOf("pattern")}
-            help="Optional. # is a digit, @ a letter, * either; {4} repeats the one before. For example ####.### or DHS-#{4}."
+            help={tr("admin.settings.identifier_types.optional_is_a_digit_a")}
           />
           <Choice
-            label="Unique"
+            label={tr("admin.settings.identifier_types.unique")}
             value={draft.uniqueness}
             options={UNIQUENESS.map((u) => ({ id: u, label: UNIQUENESS_NAMES[u] }))}
             onChange={(v) => {
@@ -466,7 +486,7 @@ function TypeForm(props: {
             }}
           />
           <Choice
-            label="New numbers"
+            label={tr("admin.settings.identifier_types.new_numbers")}
             value={draft.numbering}
             options={(["none", "year", "prefix"] as const).map((n) => ({
               id: n,
@@ -478,7 +498,7 @@ function TypeForm(props: {
           />
           {draft.numbering === "year" ? (
             <Choice
-              label="Between the year and the number"
+              label={tr("admin.settings.identifier_types.between_the_year_and_the")}
               value={draft.separator}
               options={SEPARATORS.map((s) => ({ id: s, label: s }))}
               onChange={(v) => {
@@ -488,7 +508,7 @@ function TypeForm(props: {
           ) : null}
           {draft.numbering === "prefix" ? (
             <TextInput
-              label="Starts with"
+              label={tr("admin.settings.identifier_types.starts_with")}
               isReadOnly={save.isPending}
               value={draft.prefix}
               onChange={(v) => {
@@ -501,7 +521,7 @@ function TypeForm(props: {
           ) : null}
           {draft.numbering === "none" ? null : (
             <TextInput
-              label="Digits"
+              label={tr("admin.settings.identifier_types.digits")}
               isReadOnly={save.isPending}
               value={draft.digits}
               onChange={(v) => {
@@ -510,15 +530,17 @@ function TypeForm(props: {
               isRequired
               errors={problemsOf("digits")}
               maxLength={1}
-              help="How many digits the running number has (1 to 9), with leading zeros."
+              help={tr("admin.settings.identifier_types.how_many_digits_the_running")}
             />
           )}
         </div>
         <fieldset className={records.fieldset}>
-          <legend className={records.legend}>Public sites</legend>
+          <legend className={records.legend}>
+            {tr("admin.settings.identifier_types.public_sites")}
+          </legend>
           <div className={styles.checks}>
             <Check
-              label="Numbers of this type may be shown on public sites"
+              label={tr("admin.settings.identifier_types.numbers_of_this_type_may")}
               isSelected={draft.isPublic}
               onChange={(on) => {
                 change({ isPublic: on });
@@ -526,23 +548,20 @@ function TypeForm(props: {
             />
           </div>
           <p className={records.meta}>
-            Left off, numbers of this type are staff only: they never reach a public site.
+            {tr("admin.settings.identifier_types.left_off_numbers_of_this")}
           </p>
         </fieldset>
       </div>
 
       <div className={records.panel}>
-        <h2 className={records.sectionTitle}>Save</h2>
+        <h2 className={records.sectionTitle}>{tr("admin.settings.identifier_types.save")}</h2>
         <p className={records.meta}>
-          The server checks the type before saving. Changes that affect numbers records already
-          have, numbers that would show at once on published records, and published records a new
-          format would take off the public sites are listed for you to confirm first.
+          {tr("admin.settings.identifier_types.the_server_checks_the_type")}
         </p>
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed this ID number type while you were editing. Your changes
-              weren&apos;t saved.{" "}
+              {tr("admin.settings.identifier_types.someone_else_changed_this_id")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
@@ -551,14 +570,14 @@ function TypeForm(props: {
                   void queries.invalidateQueries({ queryKey: typesKey(organizationId) });
                 }}
               >
-                Load the latest version
+                {tr("admin.settings.identifier_types.load_the_latest_version")}
               </Button>
             </Note>
           </div>
         ) : lines.length > 0 ? (
           <div role="alert">
             <Note tone="amber">
-              {"The ID number type wasn't saved. These need fixing:"}
+              {tr("admin.settings.identifier_types.the_id_number_type_wasn")}
               <ul className={records.issues}>
                 {lines.map((line, i) => (
                   <li key={i}>{line}</li>
@@ -572,17 +591,20 @@ function TypeForm(props: {
         {saved ? (
           <div ref={savedNote} tabIndex={-1} role="status">
             <Note tone="green">
-              Saved.
+              {tr("admin.settings.identifier_types.saved")}
               {dropped.length > 0
                 ? ` ${String(dropped.length)} published ${dropped.length === 1 ? "record shows" : "records show"} as not available on public sites until ${dropped.length === 1 ? "its number is" : "their numbers are"} fixed.`
                 : ""}
             </Note>
-            <RecordLinks ids={dropped} label="Show the records to fix" />
+            <RecordLinks
+              ids={dropped}
+              label={tr("admin.settings.identifier_types.show_the_records_to_fix")}
+            />
           </div>
         ) : null}
         <ConfirmPanel
           isOpen={blocker.state === "blocked"}
-          title="Leave without saving?"
+          title={tr("admin.settings.identifier_types.leave_without_saving")}
           confirmLabel="Leave and discard my changes"
           cancelLabel="Stay on this ID number type"
           danger
@@ -593,12 +615,12 @@ function TypeForm(props: {
             blocker.proceed?.();
           }}
         >
-          <p>You have changes to this ID number type that are not saved.</p>
+          <p>{tr("admin.settings.identifier_types.you_have_changes_to_this")}</p>
         </ConfirmPanel>
         <ConfirmPanel
           key={asks}
           isOpen={asked !== undefined}
-          title="Confirm these changes"
+          title={tr("admin.settings.identifier_types.confirm_these_changes")}
           confirmLabel="Save with these changes"
           busy={save.isPending}
           danger={asked !== undefined && asked.dropped.length > 0}
@@ -618,32 +640,48 @@ function TypeForm(props: {
               <li>
                 {/* Asked for any change to a public type, a new name included (its label shows too). */}
                 This change shows at once on {asked.publishedRecords} published{" "}
-                {asked.publishedRecords === 1 ? "record" : "records"} that{" "}
-                {asked.publishedRecords === 1 ? "carries a number" : "carry numbers"} of this type.
+                {asked.publishedRecords === 1
+                  ? tr("admin.settings.identifier_types.record")
+                  : tr("admin.settings.identifier_types.records")}{" "}
+                that{" "}
+                {asked.publishedRecords === 1
+                  ? tr("admin.settings.identifier_types.carries_a_number")
+                  : tr("admin.settings.identifier_types.carry_numbers")}{" "}
+                of this type.
                 {asked.counted === true
-                  ? " That is too many to list one by one: saving confirms that number, and asks again if it has changed meanwhile."
+                  ? tr("admin.settings.identifier_types.that_is_too_many_to")
                   : null}
-                <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
+                <RecordLinks
+                  ids={asked.publishedIds ?? []}
+                  label={tr("admin.settings.identifier_types.show_these_records")}
+                />
               </li>
             ) : null}
             {asked !== undefined && asked.dropped.length > 0 ? (
               <li>
                 {asked.listChanged === true
-                  ? "The list of published records this takes off has changed since you last looked (a record was published or changed meanwhile). "
+                  ? tr("admin.settings.identifier_types.the_list_of_published_records")
                   : ""}
                 {asked.dropped.length === 1
-                  ? "Now: 1 published record would show as not available on public sites until its number is fixed."
+                  ? tr("admin.settings.identifier_types.now_1_published_record_would")
                   : `Now: ${String(asked.dropped.length)} published records would show as not available on public sites until their numbers are fixed.`}
-                <RecordLinks ids={asked.dropped} label="Show the records this takes off" />
+                <RecordLinks
+                  ids={asked.dropped}
+                  label={tr("admin.settings.identifier_types.show_the_records_this_takes")}
+                />
               </li>
             ) : null}
           </ul>
         </ConfirmPanel>
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={save.isPending || !keyOk}>
-            {stored === undefined ? "Create ID number type" : "Save ID number type"}
+            {stored === undefined
+              ? tr("admin.settings.identifier_types.create_id_number_type")
+              : tr("admin.settings.identifier_types.save_id_number_type")}
           </Button>
-          <TextLink href="/settings/identifier-types">Back to the ID number types</TextLink>
+          <TextLink href="/settings/identifier-types">
+            {tr("admin.settings.identifier_types.back_to_the_id_number")}
+          </TextLink>
         </div>
       </div>
     </form>

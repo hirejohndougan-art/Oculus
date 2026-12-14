@@ -60,6 +60,7 @@ import {
   type Problem,
   type StarterSummary,
 } from "./model";
+import { t } from "../i18n";
 
 const LIST_KEY = ["deed-templates"] as const;
 
@@ -153,26 +154,21 @@ export function DeedTemplateList() {
 
   const title = (
     <h1 id="deeds-title" className={records.pageTitle}>
-      Deed of gift templates
+      {t("admin.deeds.deed_templates.deed_of_gift_templates")}
     </h1>
   );
   if (list.error instanceof ApiError && list.error.code === "not_permitted") {
     return (
       <>
         {title}
-        <Note tone="amber">
-          Only system managers and Donor relations can work on deed of gift templates.
-        </Note>
+        <Note tone="amber">{t("admin.deeds.deed_templates.only_system_managers_and_donor")}</Note>
       </>
     );
   }
   return (
     <section aria-labelledby="deeds-title">
       {title}
-      <p className={records.lead}>
-        The forms donors fill in and sign. Starters ship as drafts: copy one, have your attorney
-        review the wording, then approve your own.
-      </p>
+      <p className={records.lead}>{t("admin.deeds.deed_templates.the_forms_donors_fill_in")}</p>
       <div className={records.panel}>
         <div className={records.actions}>
           <Button
@@ -182,11 +178,11 @@ export function DeedTemplateList() {
               create.mutate({ template: blankTemplate() });
             }}
           >
-            New blank template
+            {t("admin.deeds.deed_templates.new_blank_template")}
           </Button>
         </div>
         <Choice
-          label="Or copy a starter"
+          label={t("admin.deeds.deed_templates.or_copy_a_starter")}
           value={starter}
           options={(starters.data ?? []).map((s) => ({ id: s.key, label: s.title }))}
           onChange={setStarter}
@@ -203,7 +199,7 @@ export function DeedTemplateList() {
               create.mutate({ copyOf: { starter } });
             }}
           >
-            Copy this starter
+            {t("admin.deeds.deed_templates.copy_this_starter")}
           </Button>
         </div>
         {create.error === null ? null : (
@@ -214,23 +210,23 @@ export function DeedTemplateList() {
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.deeds.deed_templates.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(list.error)}
           </Note>
         )
       ) : list.data.length === 0 ? (
-        <p className={records.meta}>No templates yet.</p>
+        <p className={records.meta}>{t("admin.deeds.deed_templates.no_templates_yet")}</p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
             <thead>
               <tr>
-                <th scope="col">Template</th>
-                <th scope="col">Language</th>
-                <th scope="col">Status</th>
-                <th scope="col">Version</th>
+                <th scope="col">{t("admin.deeds.deed_templates.template")}</th>
+                <th scope="col">{t("admin.deeds.deed_templates.language")}</th>
+                <th scope="col">{t("admin.deeds.deed_templates.status")}</th>
+                <th scope="col">{t("admin.deeds.deed_templates.version")}</th>
               </tr>
             </thead>
             <tbody>
@@ -266,13 +262,15 @@ export function DeedTemplateScreen() {
   });
   if (view.data === undefined) {
     return view.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.deeds.deed_templates.loading")}</p>
     ) : (
       <>
-        <h1 className={records.pageTitle}>Deed of gift template</h1>
+        <h1 className={records.pageTitle}>
+          {t("admin.deeds.deed_templates.deed_of_gift_template")}
+        </h1>
         <Note tone="amber" alert>
           {view.error instanceof ApiError && view.error.code === "not_found"
-            ? "There is no such template."
+            ? t("admin.deeds.deed_templates.there_is_no_such_template")
             : problemText(view.error)}
         </Note>
       </>
@@ -369,7 +367,9 @@ function Builder(props: { readonly view: DeedTemplateView }) {
       <div>
         <div className={records.header}>
           <div>
-            <h1 className={records.pageTitle}>{draft.title || "Untitled template"}</h1>
+            <h1 className={records.pageTitle}>
+              {draft.title || t("admin.deeds.deed_templates.untitled_template")}
+            </h1>
             <p className={records.meta}>
               {STATUS_LABELS[view.status] ?? view.status} · version {view.version}
               {view.approvedVersion === null
@@ -377,14 +377,16 @@ function Builder(props: { readonly view: DeedTemplateView }) {
                 : ` · donors are sent version ${String(view.approvedVersion)}`}
             </p>
           </div>
-          <TextLink href="/deed-templates">All templates</TextLink>
+          <TextLink href="/deed-templates">
+            {t("admin.deeds.deed_templates.all_templates")}
+          </TextLink>
         </div>
         {readOnly ? (
-          <Note tone="blue">This template is retired: it can be read and copied, not changed.</Note>
+          <Note tone="blue">{t("admin.deeds.deed_templates.this_template_is_retired_it")}</Note>
         ) : null}
         <div className={records.panel}>
           <TextInput
-            label="Title"
+            label={t("admin.deeds.deed_templates.title")}
             value={draft.title}
             isReadOnly={readOnly}
             onChange={(title) => {
@@ -392,8 +394,8 @@ function Builder(props: { readonly view: DeedTemplateView }) {
             }}
           />
           <TextInput
-            label="Language"
-            help="A language tag, such as en, es or es-MX."
+            label={t("admin.deeds.deed_templates.language")}
+            help={t("admin.deeds.deed_templates.a_language_tag_such_as")}
             value={draft.language}
             isReadOnly={readOnly}
             onChange={(language) => {
@@ -401,7 +403,7 @@ function Builder(props: { readonly view: DeedTemplateView }) {
             }}
           />
           <Check
-            label="Paper only (no electronic signatures)"
+            label={t("admin.deeds.deed_templates.paper_only_no_electronic_signatures")}
             isSelected={draft.paperOnly === true}
             isDisabled={readOnly}
             onChange={(paperOnly) => {
@@ -457,7 +459,10 @@ function Builder(props: { readonly view: DeedTemplateView }) {
           </div>
         )}
       </div>
-      <aside className={records.panel} aria-label="Saving and approval">
+      <aside
+        className={records.panel}
+        aria-label={t("admin.deeds.deed_templates.saving_and_approval")}
+      >
         {readOnly ? null : (
           <div className={records.actions}>
             <Button
@@ -467,7 +472,9 @@ function Builder(props: { readonly view: DeedTemplateView }) {
                 void save();
               }}
             >
-              {busy ? "Saving…" : "Save draft"}
+              {busy
+                ? t("admin.deeds.deed_templates.saving")
+                : t("admin.deeds.deed_templates.save_draft")}
             </Button>
           </div>
         )}
@@ -476,13 +483,16 @@ function Builder(props: { readonly view: DeedTemplateView }) {
             {problem}
           </Note>
         )}
-        <ProblemList title="Can't be saved" problems={saveIssues} />
+        <ProblemList title={t("admin.deeds.deed_templates.can_t_be_saved")} problems={saveIssues} />
         {view.status === "retired" ? null : edited ? (
-          <p className={records.meta}>Save the draft to see what stops approval.</p>
+          <p className={records.meta}>{t("admin.deeds.deed_templates.save_the_draft_to_see")}</p>
         ) : view.problems.length > 0 ? (
-          <ProblemList title="Before it can be approved" problems={view.problems} />
+          <ProblemList
+            title={t("admin.deeds.deed_templates.before_it_can_be_approved")}
+            problems={view.problems}
+          />
         ) : (
-          <Note tone="green">Nothing stops approval.</Note>
+          <Note tone="green">{t("admin.deeds.deed_templates.nothing_stops_approval")}</Note>
         )}
         {reauth.form}
         {readOnly ? null : (
@@ -494,7 +504,7 @@ function Builder(props: { readonly view: DeedTemplateView }) {
                 void status("approve");
               }}
             >
-              Approve this version
+              {t("admin.deeds.deed_templates.approve_this_version")}
             </Button>
             <Button
               variant="secondary"
@@ -503,7 +513,7 @@ function Builder(props: { readonly view: DeedTemplateView }) {
                 void status("retire");
               }}
             >
-              Retire
+              {t("admin.deeds.deed_templates.retire")}
             </Button>
           </div>
         )}
@@ -554,7 +564,7 @@ function SectionEditor(props: {
                 props.onMove(index - 1);
               }}
             >
-              Move section up
+              {t("admin.deeds.deed_templates.move_section_up")}
             </Button>
             <Button
               variant="link"
@@ -563,16 +573,16 @@ function SectionEditor(props: {
                 props.onMove(index + 1);
               }}
             >
-              Move section down
+              {t("admin.deeds.deed_templates.move_section_down")}
             </Button>
             <Button variant="link" onPress={props.onRemove}>
-              Remove section
+              {t("admin.deeds.deed_templates.remove_section")}
             </Button>
           </div>
         )}
       </div>
       <TextInput
-        label="Section title"
+        label={t("admin.deeds.deed_templates.section_title")}
         value={section.title}
         isReadOnly={readOnly}
         onChange={(title) => {
@@ -580,7 +590,7 @@ function SectionEditor(props: {
         }}
       />
       <Check
-        label="Staff only (filled in by staff, never shown to the donor)"
+        label={t("admin.deeds.deed_templates.staff_only_filled_in_by")}
         isSelected={section.staffOnly === true}
         isDisabled={readOnly}
         onChange={(staffOnly) => {
@@ -588,7 +598,7 @@ function SectionEditor(props: {
         }}
       />
       {section.blocks.length === 0 ? (
-        <p className={records.meta}>No blocks yet.</p>
+        <p className={records.meta}>{t("admin.deeds.deed_templates.no_blocks_yet")}</p>
       ) : (
         <GridList
           aria-label={`Blocks of ${name}, in order (drag to reorder)`}
@@ -625,7 +635,7 @@ function SectionEditor(props: {
                         props.onChange({ blocks: moved(section.blocks, at, at - 1) });
                       }}
                     >
-                      Move up
+                      {t("admin.deeds.deed_templates.move_up")}
                     </AriaButton>
                     <AriaButton
                       className={records.downloadLink}
@@ -635,7 +645,7 @@ function SectionEditor(props: {
                         props.onChange({ blocks: moved(section.blocks, at, at + 1) });
                       }}
                     >
-                      Move down
+                      {t("admin.deeds.deed_templates.move_down")}
                     </AriaButton>
                     <AriaButton
                       className={records.downloadLink}
@@ -644,7 +654,7 @@ function SectionEditor(props: {
                         props.onSelect(undefined);
                       }}
                     >
-                      Remove
+                      {t("admin.deeds.deed_templates.remove")}
                     </AriaButton>
                   </>
                 )}
@@ -666,7 +676,7 @@ function SectionEditor(props: {
       {readOnly ? null : (
         <div className={settings.row}>
           <Choice
-            label="New block"
+            label={t("admin.deeds.deed_templates.new_block")}
             value={type}
             options={BLOCK_TYPES.map((t) => ({ id: t, label: BLOCK_LABELS[t] }))}
             onChange={setType}
@@ -722,11 +732,11 @@ function BlockEditor(props: {
       {TEXT_TYPES.has(block.type) ? (
         <>
           <TextInput
-            label="Wording"
+            label={t("admin.deeds.deed_templates.wording")}
             multiline={block.type !== "heading"}
             value={block.text ?? ""}
             isReadOnly={readOnly}
-            help="Plain text. Merge fields like {{donor.name}} are filled in for each donor."
+            help={t("admin.deeds.deed_templates.plain_text_merge_fields_like")}
             onChange={(text) => {
               set({ text });
             }}
@@ -734,7 +744,7 @@ function BlockEditor(props: {
           {readOnly ? null : (
             <div className={settings.row}>
               <Choice
-                label="Merge field"
+                label={t("admin.deeds.deed_templates.merge_field")}
                 value={merge}
                 options={MERGE_FIELDS.map((m) => ({ id: m.key, label: m.label }))}
                 onChange={setMerge}
@@ -746,14 +756,14 @@ function BlockEditor(props: {
                   set({ text: `${block.text ?? ""}{{${merge}}}` });
                 }}
               >
-                Insert
+                {t("admin.deeds.deed_templates.insert")}
               </Button>
             </div>
           )}
         </>
       ) : block.type === "pageBreak" ? null : (
         <TextInput
-          label="Label"
+          label={t("admin.deeds.deed_templates.label")}
           value={block.label ?? ""}
           isReadOnly={readOnly}
           onChange={(label) => {
@@ -763,7 +773,7 @@ function BlockEditor(props: {
       )}
       {ANSWER_TYPES.has(block.type) ? (
         <Check
-          label="Required"
+          label={t("admin.deeds.deed_templates.required")}
           isSelected={block.required === true}
           isDisabled={readOnly}
           onChange={(required) => {
@@ -773,7 +783,7 @@ function BlockEditor(props: {
       ) : null}
       {CHOICE_TYPES.has(block.type) ? (
         <div>
-          <h4 className={records.sectionTitle}>Choices</h4>
+          <h4 className={records.sectionTitle}>{t("admin.deeds.deed_templates.choices")}</h4>
           {(block.options ?? []).map((option, i) => (
             <div key={option.id} className={settings.row}>
               <TextInput
@@ -839,7 +849,7 @@ function BlockEditor(props: {
       {block.type === "signature" ? (
         <>
           <Choice
-            label="Who signs"
+            label={t("admin.deeds.deed_templates.who_signs")}
             value={block.signer ?? ""}
             options={SIGNERS}
             isDisabled={readOnly}
@@ -848,7 +858,7 @@ function BlockEditor(props: {
             }}
           />
           <Check
-            label="They may type their name instead of drawing it"
+            label={t("admin.deeds.deed_templates.they_may_type_their_name")}
             isSelected={block.allowTyped === true}
             isDisabled={readOnly}
             onChange={(allowTyped) => {
@@ -859,7 +869,7 @@ function BlockEditor(props: {
       ) : null}
       {targets.length > 0 ? (
         <Choice
-          label="Fills the accession's field (optional)"
+          label={t("admin.deeds.deed_templates.fills_the_accession_s_field")}
           value={block.linkTo ?? ""}
           options={[
             { id: "", label: "None" },
@@ -874,7 +884,7 @@ function BlockEditor(props: {
       {choices.length > 0 ? (
         <div>
           <Choice
-            label="Show only if an earlier choice is answered (optional)"
+            label={t("admin.deeds.deed_templates.show_only_if_an_earlier")}
             value={condition?.block ?? ""}
             options={[
               { id: "", label: "Always show" },
@@ -888,7 +898,7 @@ function BlockEditor(props: {
           {conditionBlock === undefined || condition === undefined ? null : (
             <>
               <Check
-                label="Show when the answer is NOT one of the ticked choices"
+                label={t("admin.deeds.deed_templates.show_when_the_answer_is")}
                 isSelected={"isNot" in condition}
                 isDisabled={readOnly}
                 onChange={(not) => {

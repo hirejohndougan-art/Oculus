@@ -16,6 +16,7 @@ import styles from "../records/Records.module.css";
 import { AttentionMarks, authorityPath } from "./Authorities";
 import { MergePanel } from "./MergePanel";
 import { ATTENTION_HELP, ATTENTION_LABELS, useAuthorityUses } from "./queries";
+import { t } from "../i18n";
 
 export function AuthorityScreen(props: { readonly siteId: string; readonly recordId: string }) {
   const { siteId, recordId } = props;
@@ -24,15 +25,21 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
   // Each relationship read from this side ("photographed by"), T-155b3a.
   const types = useRelationshipTypes();
   const inverse = new Map((types.data ?? []).map((t) => [t.type.key, t.type.inverseLabel]));
-  const back = <TextLink href={`/sites/${siteId}/authorities`}>Back to authorities</TextLink>;
+  const back = (
+    <TextLink href={`/sites/${siteId}/authorities`}>
+      {t("admin.authorities.authority_screen.back_to_authorities")}
+    </TextLink>
+  );
 
-  if (uses.isPending) return <p role="status">Loading…</p>;
+  if (uses.isPending) return <p role="status">{t("admin.authorities.authority_screen.loading")}</p>;
   if (uses.isError) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Authority not found</h1>
+        <h1 className={styles.pageTitle}>
+          {t("admin.authorities.authority_screen.authority_not_found")}
+        </h1>
         <Note tone="amber" alert>
-          There is no such authority on this site, or it couldn't be loaded.{" "}
+          {t("admin.authorities.authority_screen.there_is_no_such_authority")}{" "}
           {problemText(uses.error)}
         </Note>
         {back}
@@ -52,17 +59,24 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
             {KIND_LABELS[authority.kind] ?? authority.kind}
             {authority.agentType === null ? null : ` · ${authority.agentType}`} ·{" "}
             <StatePill state={authority.state} /> · Used by{" "}
-            {linked === 1 ? "1 record" : `${String(linked)} records`} on this site
+            {linked === 1
+              ? t("admin.authorities.authority_screen.1_record")
+              : `${String(linked)} records`}{" "}
+            on this site
           </p>
         </div>
         <div className={styles.actions}>
-          {own === undefined ? null : <TextLink href={own}>Open the record</TextLink>}
+          {own === undefined ? null : (
+            <TextLink href={own}>
+              {t("admin.authorities.authority_screen.open_the_record")}
+            </TextLink>
+          )}
         </div>
       </div>
 
       {authority.attention.length === 0 ? null : (
         <section aria-labelledby="attention-heading">
-          <h2 id="attention-heading">Needs attention</h2>
+          <h2 id="attention-heading">{t("admin.authorities.authority_screen.needs_attention")}</h2>
           <p>
             <AttentionMarks attention={authority.attention} />
           </p>
@@ -81,12 +95,11 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
 
       {relations === undefined ? null : (
         <section aria-labelledby="relations-heading">
-          <h2 id="relations-heading">Related people, families and organizations</h2>
+          <h2 id="relations-heading">
+            {t("admin.authorities.authority_screen.related_people_families_and_organizations")}
+          </h2>
           {relations.list.length === 0 ? (
-            <p>
-              None recorded. Add them in the record's relationship fields, on either record: each
-              shows on both.
-            </p>
+            <p>{t("admin.authorities.authority_screen.none_recorded_add_them_in")}</p>
           ) : (
             <ul>
               {relations.list.map((r) => {
@@ -109,8 +122,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           )}
           {relations.truncated ? (
             <Note tone="amber">
-              Not every relationship could be listed here: there are too many, or reading them took
-              too long.
+              {t("admin.authorities.authority_screen.not_every_relationship_could_be")}
             </Note>
           ) : null}
         </section>
@@ -119,9 +131,9 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
       <MergePanel key={authority.recordId} siteId={siteId} authority={authority} />
 
       <section aria-labelledby="uses-heading">
-        <h2 id="uses-heading">Records that use it</h2>
+        <h2 id="uses-heading">{t("admin.authorities.authority_screen.records_that_use_it")}</h2>
         {records.length === 0 ? (
-          <p>No record on this site links to it.</p>
+          <p>{t("admin.authorities.authority_screen.no_record_on_this_site")}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
@@ -130,11 +142,15 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Record</th>
-                  <th scope="col">Field</th>
-                  <th scope="col">Shown on the link as</th>
-                  <th scope="col">Relationship, from this side</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">{t("admin.authorities.authority_screen.record")}</th>
+                  <th scope="col">{t("admin.authorities.authority_screen.field")}</th>
+                  <th scope="col">
+                    {t("admin.authorities.authority_screen.shown_on_the_link_as")}
+                  </th>
+                  <th scope="col">
+                    {t("admin.authorities.authority_screen.relationship_from_this_side")}
+                  </th>
+                  <th scope="col">{t("admin.authorities.authority_screen.status")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,7 +182,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
       </section>
 
       {pages.length > 1 || next !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={t("admin.authorities.authority_screen.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -174,7 +190,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
               setPages(pages.slice(0, -1));
             }}
           >
-            Previous page
+            {t("admin.authorities.authority_screen.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -183,7 +199,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
               if (next !== null) setPages([...pages, next]);
             }}
           >
-            Next page
+            {t("admin.authorities.authority_screen.next_page")}
           </Button>
         </nav>
       ) : null}

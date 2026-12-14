@@ -17,17 +17,18 @@ import { NavIcon } from "../icons/NavIcon";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
+import { t } from "../i18n";
 
 /** The sidebar's link, shown only when the server lists deaccessions for this person. */
 export function DeaccessionNav() {
   const list = useDeaccessions();
   if (list.data === undefined) return null;
   return (
-    <ul className={frame.navList} aria-label="Deaccessions">
+    <ul className={frame.navList} aria-label={t("admin.deaccessions.deaccessions.deaccessions")}>
       <li>
         <NavLink className={frame.navLink} to="/deaccessions" end>
           <NavIcon id="picture-frame" />
-          Deaccessions
+          {t("admin.deaccessions.deaccessions.deaccessions")}
         </NavLink>
       </li>
     </ul>
@@ -42,8 +43,14 @@ function YearReport() {
     `/api/deaccessions/report?year=${encodeURIComponent(year)}&format=${format}`;
   return (
     <section aria-labelledby="deaccession-report">
-      <h2 id="deaccession-report">Deaccessions completed in a year</h2>
-      <TextInput label="Year" value={year} onChange={setYear} />
+      <h2 id="deaccession-report">
+        {t("admin.deaccessions.deaccessions.deaccessions_completed_in_a_year")}
+      </h2>
+      <TextInput
+        label={t("admin.deaccessions.deaccessions.year")}
+        value={year}
+        onChange={setYear}
+      />
       {valid ? (
         <p>
           <a href={href("csv")} download>
@@ -51,11 +58,11 @@ function YearReport() {
           </a>{" "}
           ·{" "}
           <a href={href("pdf")} download>
-            Download it as a PDF
+            {t("admin.deaccessions.deaccessions.download_it_as_a_pdf")}
           </a>
         </p>
       ) : (
-        <p>Give the year as four digits.</p>
+        <p>{t("admin.deaccessions.deaccessions.give_the_year_as_four")}</p>
       )}
     </section>
   );
@@ -67,11 +74,9 @@ export function DeaccessionList() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Deaccessions</h1>
+          <h1 className={styles.pageTitle}>{t("admin.deaccessions.deaccessions.deaccessions")}</h1>
           <p className={styles.lead}>
-            Records leaving the collection: proposed, decided by a second person or the board,
-            disposed of and completed. Nothing is deleted; a completed deaccession&apos;s records
-            are never published again.
+            {t("admin.deaccessions.deaccessions.records_leaving_the_collection_proposed")}
           </p>
         </div>
         <div className={styles.actions}>
@@ -81,24 +86,24 @@ export function DeaccessionList() {
         </div>
       </div>
       {list.isPending ? (
-        <p role="status">Loading deaccessions…</p>
+        <p role="status">{t("admin.deaccessions.deaccessions.loading_deaccessions")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
           The deaccessions couldn&apos;t be loaded. {problemText(list.error)}
         </Note>
       ) : list.data.deaccessions.length === 0 ? (
-        <p>No deaccessions yet.</p>
+        <p>{t("admin.deaccessions.deaccessions.no_deaccessions_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>Deaccessions, newest first</caption>
+            <caption>{t("admin.deaccessions.deaccessions.deaccessions_newest_first")}</caption>
             <thead>
               <tr>
-                <th scope="col">Number</th>
-                <th scope="col">Status</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Proposed</th>
-                <th scope="col">Records</th>
+                <th scope="col">{t("admin.deaccessions.deaccessions.number")}</th>
+                <th scope="col">{t("admin.deaccessions.deaccessions.status")}</th>
+                <th scope="col">{t("admin.deaccessions.deaccessions.reason")}</th>
+                <th scope="col">{t("admin.deaccessions.deaccessions.proposed")}</th>
+                <th scope="col">{t("admin.deaccessions.deaccessions.records")}</th>
               </tr>
             </thead>
             <tbody>
@@ -114,7 +119,7 @@ export function DeaccessionList() {
                     <td>{d.proposedOn}</td>
                     <td>
                       {d.recordIds.length === 1
-                        ? "1 record"
+                        ? t("admin.deaccessions.deaccessions.1_record")
                         : `${String(d.recordIds.length)} records`}
                     </td>
                   </tr>

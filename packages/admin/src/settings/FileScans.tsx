@@ -21,6 +21,7 @@ import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems } from "./Settings";
+import { t } from "../i18n";
 
 interface ScanStatus {
   readonly scanning: boolean;
@@ -113,7 +114,11 @@ export function FileScanSettings() {
   });
   const reauth = useReauthenticated("To scan every file again");
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.file_scans.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   const { scanning, counts } = read.data;
   if (scanning && counts.infected > 0 && !quarantineShown) setQuarantineShown(true);
@@ -121,14 +126,11 @@ export function FileScanSettings() {
     <>
       <section className={records.panel} aria-labelledby="virus-scanning">
         <h2 id="virus-scanning" className={records.sectionTitle}>
-          Virus scanning
+          {t("admin.settings.file_scans.virus_scanning")}
         </h2>
         {scanning ? (
           <>
-            <Note tone="green">
-              Scanning is on. Every uploaded file is scanned for viruses before anyone can download
-              or open it.
-            </Note>
+            <Note tone="green">{t("admin.settings.file_scans.scanning_is_on_every_uploaded")}</Note>
             <ul className={records.meta}>
               <li>{plural(counts.clean, "file is clean", "files are clean")}</li>
               {counts.rescanning > 0 ? (
@@ -190,8 +192,7 @@ export function FileScanSettings() {
               </li>
             </ul>
             <p className={records.meta}>
-              After the scanner&rsquo;s virus signatures are updated, scan every file again.
-              Quarantined files stay quarantined.
+              {t("admin.settings.file_scans.after_the_scanner_s_virus")}
             </p>
             {queued === undefined ? null : (
               <div aria-live="polite">
@@ -200,7 +201,7 @@ export function FileScanSettings() {
             )}
             {rescan.error instanceof ApiError && rescan.error.code === "scanning_off" ? (
               <Note tone="amber" alert>
-                Scanning was turned off on the server. Reload this page.
+                {t("admin.settings.file_scans.scanning_was_turned_off_on")}
               </Note>
             ) : (
               <Problems error={rescan.error} />
@@ -214,12 +215,12 @@ export function FileScanSettings() {
                   setConfirming(true);
                 }}
               >
-                Scan every file again
+                {t("admin.settings.file_scans.scan_every_file_again")}
               </Button>
             </div>
             <ConfirmPanel
               isOpen={confirming}
-              title="Scan every file again?"
+              title={t("admin.settings.file_scans.scan_every_file_again_2")}
               confirmLabel="Scan them again"
               busy={rescan.isPending}
               onCancel={() => {
@@ -234,18 +235,12 @@ export function FileScanSettings() {
                   .catch(() => undefined);
               }}
             >
-              <p>
-                Every file of this organization is scanned again, a few at a time. Clean files can
-                still be downloaded and opened while they wait. A file now found to hold a virus is
-                quarantined, and no one can open it after that. Files that couldn&rsquo;t be scanned
-                are tried again now.
-              </p>
+              <p>{t("admin.settings.file_scans.every_file_of_this_organization")}</p>
             </ConfirmPanel>
           </>
         ) : (
           <Note tone="amber">
-            Scanning is off: uploaded files are not scanned for viruses. Whoever runs Oculus can
-            turn it on by installing ClamAV and setting OCULUS_CLAMD_SOCKET (or OCULUS_CLAMD_HOST).
+            {t("admin.settings.file_scans.scanning_is_off_uploaded_files")}
             {counts.infected > 0
               ? ` ${plural(counts.infected, "file found infected earlier stays", "files found infected earlier stay")} quarantined.`
               : ""}
@@ -295,21 +290,20 @@ function QuarantinedFiles() {
   });
   const reauth = useReauthenticated("To release a quarantined file");
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.file_scans.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   const failure = release.error instanceof ApiError ? release.error.code : undefined;
   const stale = failure === "not_quarantined" || failure === "scan_changed";
   return (
     <section className={records.panel} aria-labelledby="quarantined-files">
       <h2 id="quarantined-files" className={records.sectionTitle}>
-        Quarantined files
+        {t("admin.settings.file_scans.quarantined_files")}
       </h2>
-      <p className={records.meta}>
-        No one can download or open these files. If the scanner flagged one by mistake (a false
-        positive), you can release it: it is scanned again, and can be opened only if that scan
-        finds it clean. Ask whoever runs the scanner to update its signatures first, or it will find
-        the same thing again.
-      </p>
+      <p className={records.meta}>{t("admin.settings.file_scans.no_one_can_download_or")}</p>
       {released === undefined ? null : (
         <div aria-live="polite">
           <Note tone="green">
@@ -321,29 +315,29 @@ function QuarantinedFiles() {
       {stale ? (
         <Note tone="amber" alert>
           {failure === "scan_changed"
-            ? "The scanner found something else in this file since this page was loaded. Look at it again before releasing it."
-            : "This file isn't quarantined any more."}
+            ? t("admin.settings.file_scans.the_scanner_found_something_else")
+            : t("admin.settings.file_scans.this_file_isn_t_quarantined")}
         </Note>
       ) : failure === "too_large_to_scan" ? (
         <Note tone="amber" alert>
-          This file is larger than the virus scanner takes, so it couldn&rsquo;t be scanned again.
-          It stays quarantined.
+          {t("admin.settings.file_scans.this_file_is_larger_than")}
         </Note>
       ) : failure === "scanning_off" ? (
         <Note tone="amber" alert>
-          Scanning was turned off on the server, so the file can&rsquo;t be scanned again. Reload
-          this page.
+          {t("admin.settings.file_scans.scanning_was_turned_off_on_2")}
         </Note>
       ) : (
         <Problems error={release.error} />
       )}
       {read.data.length === 0 ? (
-        <p className={records.meta}>No file is quarantined.</p>
+        <p className={records.meta}>{t("admin.settings.file_scans.no_file_is_quarantined")}</p>
       ) : (
-        <ul className={records.meta} aria-label="Quarantined files">
+        <ul className={records.meta} aria-label={t("admin.settings.file_scans.quarantined_files")}>
           {read.data.map((item) => (
             <li key={item.sha256}>
-              <strong>{holders(item).join(", ") || "A stored file"}</strong>
+              <strong>
+                {holders(item).join(", ") || t("admin.settings.file_scans.a_stored_file")}
+              </strong>
               {unlisted(item) > 0
                 ? ` and ${plural(unlisted(item), "other file", "other files")}`
                 : ""}
@@ -367,7 +361,7 @@ function QuarantinedFiles() {
       )}
       <ConfirmPanel
         isOpen={chosen !== undefined}
-        title="Release this file from quarantine?"
+        title={t("admin.settings.file_scans.release_this_file_from_quarantine")}
         confirmLabel="Release and scan again"
         danger
         busy={release.isPending}
@@ -404,14 +398,14 @@ function QuarantinedFiles() {
           results.
         </p>
         <Field
-          label="Why is this a false positive?"
+          label={t("admin.settings.file_scans.why_is_this_a_false")}
           name="reason"
           value={reason}
           onChange={setReason}
           isRequired
           maxLength={REASON_MAX}
           error={reasonError}
-          help="For example: the scanner's vendor confirmed it, or the file was checked another way."
+          help={t("admin.settings.file_scans.for_example_the_scanner_s")}
         />
       </ConfirmPanel>
       {reauth.form}

@@ -14,6 +14,7 @@ import { Button } from "../components/ui";
 import ui from "../components/ui.module.css";
 import styles from "../records/Records.module.css";
 import { searchCatalog, type CatalogHit } from "./queries";
+import { t } from "../i18n";
 
 /** The most results shown for one search. */
 export const PICKER_LIMIT = 10;
@@ -85,7 +86,7 @@ export function CatalogPicker(props: {
           }}
         />
         <Button variant="secondary" isDisabled={busy} onPress={() => void search()}>
-          Search
+          {t("admin.accessions.catalog_picker.search")}
         </Button>
       </div>
       <p role="status" className={styles.meta}>

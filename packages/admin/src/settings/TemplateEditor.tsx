@@ -56,6 +56,7 @@ import {
   type TemplateDraft,
 } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 interface TemplateReply {
   readonly key: string;
@@ -111,8 +112,7 @@ export function TemplateList() {
             Templates of {me.organizationName}
           </h2>
           <p className={records.meta}>
-            A template says which fields a kind of record has. Each organization has its own; to
-            change another organization's, work in one of its sites first.
+            {t("admin.settings.template_editor.a_template_says_which_fields")}
           </p>
         </div>
         <TextLink href="/settings/new-template">+ New template</TextLink>
@@ -120,21 +120,23 @@ export function TemplateList() {
       <StartFromStandard organizationId={me.organizationId} />
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.settings.template_editor.loading")}</p>
         ) : (
           <Problems error={list.error} />
         )
       ) : list.data.length === 0 ? (
-        <p className={records.meta}>This organization has no templates yet.</p>
+        <p className={records.meta}>
+          {t("admin.settings.template_editor.this_organization_has_no_templates")}
+        </p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
             <thead>
               <tr>
-                <th scope="col">Template</th>
-                <th scope="col">For</th>
-                <th scope="col">Fields</th>
-                <th scope="col">Version</th>
+                <th scope="col">{t("admin.settings.template_editor.template")}</th>
+                <th scope="col">{t("admin.settings.template_editor.for")}</th>
+                <th scope="col">{t("admin.settings.template_editor.fields")}</th>
+                <th scope="col">{t("admin.settings.template_editor.version")}</th>
               </tr>
             </thead>
             <tbody>
@@ -226,23 +228,19 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
   return (
     <form className={records.fieldset} aria-labelledby="start-from-standard" onSubmit={submit}>
       <h3 id="start-from-standard" className={records.legend}>
-        Start from a standard
+        {t("admin.settings.template_editor.start_from_a_standard")}
       </h3>
-      <p className={records.meta}>
-        A new template with a standard's fields, each citing its element, and its Dublin Core
-        mapping. DACS is the usual choice in the United States; ISAD(G) is the international
-        standard and RAD is Canada's.
-      </p>
+      <p className={records.meta}>{t("admin.settings.template_editor.a_new_template_with_a")}</p>
       <div className={records.grid}>
         <Choice
-          label="Standard"
+          label={t("admin.settings.template_editor.standard")}
           value={preset}
           options={presets.data.map((p) => ({ id: p.key, label: p.label }))}
           onChange={(v) => {
             setPreset(v);
             if (key === "" && v !== "") setKey(v);
           }}
-          placeholder="Choose a standard"
+          placeholder={t("admin.settings.template_editor.choose_a_standard")}
           isRequired
           isDisabled={make.isPending}
           {...(chosen === undefined
@@ -250,29 +248,31 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
             : { help: `${chosen.description} ${String(chosen.fields)} fields.` })}
         />
         <TextInput
-          label="Key"
+          label={t("admin.settings.template_editor.key")}
           value={key}
           onChange={setKey}
           isRequired
           maxLength={64}
           isReadOnly={make.isPending}
-          help="Records name their template by this. It can't change later."
+          help={t("admin.settings.template_editor.records_name_their_template_by")}
           errors={keyProblem === undefined ? undefined : [keyProblem]}
         />
         <TextInput
-          label="Name"
+          label={t("admin.settings.template_editor.name")}
           value={label}
           onChange={setLabel}
           maxLength={200}
           isReadOnly={make.isPending}
-          help="Optional. The standard's name is used when left empty."
+          help={t("admin.settings.template_editor.optional_the_standard_s_name")}
         />
       </div>
       {reauth.form}
       <Problems error={make.error} />
       <div>
         <Button type="submit" isDisabled={make.isPending || preset === ""}>
-          {make.isPending ? "Making the template…" : "Make the template"}
+          {make.isPending
+            ? t("admin.settings.template_editor.making_the_template")
+            : t("admin.settings.template_editor.make_the_template")}
         </Button>
       </div>
     </form>
@@ -300,12 +300,18 @@ export function TemplateScreen(props: { readonly isNew?: boolean }) {
     return (
       <Note tone="amber">
         There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">Back to the templates</TextLink>
+        <TextLink href="/settings/templates">
+          {t("admin.settings.template_editor.back_to_the_templates")}
+        </TextLink>
       </Note>
     );
   }
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.template_editor.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   return (
     <TemplateForm
@@ -490,13 +496,15 @@ function TemplateForm(props: {
       <form
         className={records.layout}
         onSubmit={submit}
-        aria-label="Template"
+        aria-label={t("admin.settings.template_editor.template")}
         aria-busy={save.isPending}
       >
         <div className={records.panel}>
           <div>
             <h2 className={records.sectionTitle}>
-              {stored === undefined ? "New template" : draft.label || stored.key}
+              {stored === undefined
+                ? t("admin.settings.template_editor.new_template")
+                : draft.label || stored.key}
             </h2>
             {stored === undefined ? null : (
               <p className={records.meta}>
@@ -505,15 +513,15 @@ function TemplateForm(props: {
                   <>
                     {" · "}
                     <TextLink href={`/settings/templates/${stored.key}/dublin-core`}>
-                      Dublin Core mapping
+                      {t("admin.settings.template_editor.dublin_core_mapping")}
                     </TextLink>
                     {" · "}
                     <TextLink href={`/settings/templates/${stored.key}/omeka-details`}>
-                      Omeka details in staff notes
+                      {t("admin.settings.template_editor.omeka_details_in_staff_notes")}
                     </TextLink>
                     {" · "}
                     <TextLink href={`/settings/templates/${stored.key}/starter-links`}>
-                      Starter link fields
+                      {t("admin.settings.template_editor.starter_link_fields")}
                     </TextLink>
                   </>
                 ) : null}
@@ -523,7 +531,7 @@ function TemplateForm(props: {
           <div className={records.grid}>
             {stored === undefined ? (
               <TextInput
-                label="Key"
+                label={t("admin.settings.template_editor.key")}
                 value={newKey}
                 onChange={(v) => {
                   if (save.isPending) return;
@@ -533,12 +541,12 @@ function TemplateForm(props: {
                 isRequired
                 maxLength={64}
                 isReadOnly={save.isPending}
-                help="Records name their template by this. It can't change later."
+                help={t("admin.settings.template_editor.records_name_their_template_by")}
                 errors={keyProblem === undefined ? undefined : [keyProblem]}
               />
             ) : null}
             <TextInput
-              label="Name"
+              label={t("admin.settings.template_editor.name")}
               value={draft.label}
               onChange={(v) => {
                 change({ label: v });
@@ -549,18 +557,20 @@ function TemplateForm(props: {
             />
             <TextInput
               className={records.wide}
-              label="Description"
+              label={t("admin.settings.template_editor.description")}
               value={draft.description}
               onChange={(v) => {
                 change({ description: v });
               }}
               multiline
-              help="Optional. Shown to staff choosing a template."
+              help={t("admin.settings.template_editor.optional_shown_to_staff_choosing")}
               isReadOnly={save.isPending}
             />
           </div>
           <fieldset className={records.fieldset}>
-            <legend className={records.legend}>Used for</legend>
+            <legend className={records.legend}>
+              {t("admin.settings.template_editor.used_for")}
+            </legend>
             <div className={styles.checks}>
               {RECORD_KINDS.map((kind) => (
                 <Check
@@ -579,11 +589,14 @@ function TemplateForm(props: {
             </div>
           </fieldset>
 
-          <h3 className={records.sectionTitle}>Fields</h3>
+          <h3 className={records.sectionTitle}>{t("admin.settings.template_editor.fields")}</h3>
           {draft.fields.length === 0 ? (
-            <p className={records.meta}>No fields yet.</p>
+            <p className={records.meta}>{t("admin.settings.template_editor.no_fields_yet")}</p>
           ) : (
-            <ol className={styles.fieldList} aria-label="Fields">
+            <ol
+              className={styles.fieldList}
+              aria-label={t("admin.settings.template_editor.fields")}
+            >
               {draft.fields.map((field, index) => (
                 <li key={field.uid}>
                   <FieldCard
@@ -626,15 +639,14 @@ function TemplateForm(props: {
         </div>
 
         <div className={records.panel}>
-          <h2 className={records.sectionTitle}>Save</h2>
+          <h2 className={records.sectionTitle}>{t("admin.settings.template_editor.save")}</h2>
           <p className={records.meta}>
-            The server checks the template before saving. Changes to fields records already use, and
-            changes that show values on published records, are listed for you to confirm first.
+            {t("admin.settings.template_editor.the_server_checks_the_template")}
           </p>
           {conflict ? (
             <div role="alert">
               <Note tone="amber">
-                Someone else saved this template while you were editing. Your changes weren't saved.{" "}
+                {t("admin.settings.template_editor.someone_else_saved_this_template")}{" "}
                 <Button
                   variant="link"
                   onPress={() => {
@@ -643,14 +655,14 @@ function TemplateForm(props: {
                     });
                   }}
                 >
-                  Load the latest version
+                  {t("admin.settings.template_editor.load_the_latest_version")}
                 </Button>
               </Note>
             </div>
           ) : lines.length > 0 ? (
             <div role="alert">
               <Note tone="amber">
-                {"The template wasn't saved. These need fixing:"}
+                {t("admin.settings.template_editor.the_template_wasn_t_saved")}
                 <ul className={records.issues}>
                   {lines.map((line, i) => (
                     <li key={i}>{line}</li>
@@ -663,12 +675,12 @@ function TemplateForm(props: {
           )}
           {saved ? (
             <div ref={savedNote} tabIndex={-1} role="status">
-              <Note tone="green">Saved.</Note>
+              <Note tone="green">{t("admin.settings.template_editor.saved")}</Note>
             </div>
           ) : null}
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
-            title="Leave without saving?"
+            title={t("admin.settings.template_editor.leave_without_saving")}
             confirmLabel="Leave and discard my changes"
             cancelLabel="Stay on this template"
             danger
@@ -679,12 +691,12 @@ function TemplateForm(props: {
               blocker.proceed?.();
             }}
           >
-            <p>You have changes to this template that are not saved.</p>
+            <p>{t("admin.settings.template_editor.you_have_changes_to_this")}</p>
           </ConfirmPanel>
           <ConfirmPanel
             key={asks}
             isOpen={asked !== undefined}
-            title="Confirm these changes"
+            title={t("admin.settings.template_editor.confirm_these_changes")}
             confirmLabel="Save with these changes"
             busy={save.isPending}
             onConfirm={() => {
@@ -702,8 +714,14 @@ function TemplateForm(props: {
               {asked !== undefined && asked.publishedRecords > 0 ? (
                 <li>
                   This change shows values at once on {asked.publishedRecords} published{" "}
-                  {asked.publishedRecords === 1 ? "record" : "records"}.
-                  <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
+                  {asked.publishedRecords === 1
+                    ? t("admin.settings.template_editor.record")
+                    : t("admin.settings.template_editor.records")}
+                  .
+                  <RecordLinks
+                    ids={asked.publishedIds ?? []}
+                    label={t("admin.settings.template_editor.show_these_records")}
+                  />
                 </li>
               ) : null}
             </ul>
@@ -714,9 +732,13 @@ function TemplateForm(props: {
               variant="primary"
               isDisabled={save.isPending || !TEMPLATE_KEY.test(key)}
             >
-              {stored === undefined ? "Create template" : "Save template"}
+              {stored === undefined
+                ? t("admin.settings.template_editor.create_template")
+                : t("admin.settings.template_editor.save_template")}
             </Button>
-            <TextLink href="/settings/templates">Back to the templates</TextLink>
+            <TextLink href="/settings/templates">
+              {t("admin.settings.template_editor.back_to_the_templates")}
+            </TextLink>
           </div>
         </div>
       </form>
@@ -752,7 +774,7 @@ function FieldCard(props: {
               props.onMove(-1);
             }}
           >
-            Move up
+            {t("admin.settings.template_editor.move_up")}
           </RowButton>
           <RowButton
             label={`Move down ${name}`}
@@ -761,16 +783,16 @@ function FieldCard(props: {
               props.onMove(1);
             }}
           >
-            Move down
+            {t("admin.settings.template_editor.move_down")}
           </RowButton>
           <RowButton label={`Remove ${name}`} onPress={props.onRemove}>
-            Remove
+            {t("admin.settings.template_editor.remove")}
           </RowButton>
         </div>
       </div>
       <div className={records.grid}>
         <TextInput
-          label="Key"
+          label={t("admin.settings.template_editor.key")}
           value={field.key}
           onChange={(v) => {
             onChange({ key: v });
@@ -780,13 +802,13 @@ function FieldCard(props: {
           maxLength={64}
           help={
             field.isNew
-              ? "Records store the value under this. It can't change once saved."
-              : "Records store the value under this, so it can't change."
+              ? t("admin.settings.template_editor.records_store_the_value_under")
+              : t("admin.settings.template_editor.records_store_the_value_under_2")
           }
           errors={keyProblem === undefined ? undefined : [keyProblem]}
         />
         <TextInput
-          label="Label"
+          label={t("admin.settings.template_editor.label")}
           value={field.label}
           onChange={(v) => {
             onChange({ label: v });
@@ -795,7 +817,7 @@ function FieldCard(props: {
           maxLength={200}
         />
         <Choice
-          label="Kind"
+          label={t("admin.settings.template_editor.kind")}
           value={field.kind}
           options={FIELD_KINDS.filter(
             (k) => k === field.kind || OFFERED_FIELD_KINDS.includes(k),
@@ -809,12 +831,12 @@ function FieldCard(props: {
           }}
         />
         <Choice
-          label="Who sees it"
+          label={t("admin.settings.template_editor.who_sees_it")}
           value={STAFF_ONLY_KINDS.has(field.kind) ? "staff" : field.visibility}
           isDisabled={STAFF_ONLY_KINDS.has(field.kind)}
           help={
             STAFF_ONLY_KINDS.has(field.kind)
-              ? "Money, email addresses and phone numbers are always staff only."
+              ? t("admin.settings.template_editor.money_email_addresses_and_phone")
               : undefined
           }
           options={[
@@ -827,32 +849,32 @@ function FieldCard(props: {
         />
         <TextInput
           className={records.wide}
-          label="Help"
+          label={t("admin.settings.template_editor.help")}
           value={field.help}
           onChange={(v) => {
             onChange({ help: v });
           }}
           multiline
-          help="Optional. Shown beside the field in the record editor."
+          help={t("admin.settings.template_editor.optional_shown_beside_the_field")}
         />
       </div>
       <div className={styles.checks}>
         <Check
-          label="Required"
+          label={t("admin.settings.template_editor.required")}
           isSelected={field.required}
           onChange={(v) => {
             onChange({ required: v });
           }}
         />
         <Check
-          label="Can repeat"
+          label={t("admin.settings.template_editor.can_repeat")}
           isSelected={field.repeatable}
           onChange={(v) => {
             onChange({ repeatable: v });
           }}
         />
         <Check
-          label="Passed down to lower levels"
+          label={t("admin.settings.template_editor.passed_down_to_lower_levels")}
           isSelected={field.inherited}
           onChange={(v) => {
             onChange({ inherited: v });
@@ -861,31 +883,31 @@ function FieldCard(props: {
       </div>
       {field.kind === "text" || field.kind === "long_text" ? (
         <TextInput
-          label="Longest value allowed (characters)"
+          label={t("admin.settings.template_editor.longest_value_allowed_characters")}
           value={field.maxLength}
           onChange={(v) => {
             onChange({ maxLength: v });
           }}
-          help="Optional. Leave empty for the usual limit."
+          help={t("admin.settings.template_editor.optional_leave_empty_for_the")}
         />
       ) : null}
       {field.kind === "number" ? (
         <div className={records.grid}>
           <TextInput
-            label="Smallest value allowed"
+            label={t("admin.settings.template_editor.smallest_value_allowed")}
             value={field.min}
             onChange={(v) => {
               onChange({ min: v });
             }}
-            help="Optional."
+            help={t("admin.settings.template_editor.optional")}
           />
           <TextInput
-            label="Largest value allowed"
+            label={t("admin.settings.template_editor.largest_value_allowed")}
             value={field.max}
             onChange={(v) => {
               onChange({ max: v });
             }}
-            help="Optional."
+            help={t("admin.settings.template_editor.optional")}
           />
         </div>
       ) : null}
@@ -895,7 +917,7 @@ function FieldCard(props: {
       field.kind === "duration" ? (
         <div className={styles.checks}>
           <Check
-            label="Offer as a sort on the public search"
+            label={t("admin.settings.template_editor.offer_as_a_sort_on")}
             isSelected={field.sortable}
             isDisabled={field.visibility !== "public"}
             onChange={(v) => {
@@ -905,9 +927,9 @@ function FieldCard(props: {
           <p className={records.meta}>
             {field.visibility === "public"
               ? field.kind === "date"
-                ? "Visitors can sort search results by this date, oldest or newest first."
-                : "Visitors can sort search results by this value, lowest or highest first."
-              : "Only a public field can be offered as a sort."}
+                ? t("admin.settings.template_editor.visitors_can_sort_search_results")
+                : t("admin.settings.template_editor.visitors_can_sort_search_results_2")
+              : t("admin.settings.template_editor.only_a_public_field_can")}
           </p>
         </div>
       ) : null}
@@ -927,8 +949,10 @@ function OptionsEditor(props: {
   };
   return (
     <fieldset className={records.fieldset}>
-      <legend className={records.legend}>Choices</legend>
-      {field.options.length === 0 ? <p className={records.meta}>No choices yet.</p> : null}
+      <legend className={records.legend}>{t("admin.settings.template_editor.choices")}</legend>
+      {field.options.length === 0 ? (
+        <p className={records.meta}>{t("admin.settings.template_editor.no_choices_yet")}</p>
+      ) : null}
       {field.options.map((option, index) => (
         <div key={index} className={styles.row}>
           <TextInput
@@ -955,7 +979,7 @@ function OptionsEditor(props: {
               onChange({ options: field.options.filter((_, i) => i !== index) });
             }}
           >
-            Remove
+            {t("admin.settings.template_editor.remove")}
           </RowButton>
         </div>
       ))}
@@ -986,12 +1010,13 @@ function SubfieldsEditor(props: {
   };
   return (
     <fieldset className={records.fieldset}>
-      <legend className={records.legend}>Parts of the group</legend>
-      <p className={records.meta}>
-        Each value of this field is these parts filled in together, such as a measurement&rsquo;s
-        dimension, value and unit.
-      </p>
-      {field.subfields.length === 0 ? <p className={records.meta}>No parts yet.</p> : null}
+      <legend className={records.legend}>
+        {t("admin.settings.template_editor.parts_of_the_group")}
+      </legend>
+      <p className={records.meta}>{t("admin.settings.template_editor.each_value_of_this_field")}</p>
+      {field.subfields.length === 0 ? (
+        <p className={records.meta}>{t("admin.settings.template_editor.no_parts_yet")}</p>
+      ) : null}
       {field.subfields.map((sub, index) => {
         const n = String(index + 1);
         return (
@@ -1042,7 +1067,7 @@ function SubfieldsEditor(props: {
                   onChange({ subfields: field.subfields.filter((_, i) => i !== index) });
                 }}
               >
-                Remove
+                {t("admin.settings.template_editor.remove")}
               </RowButton>
             </div>
             {sub.kind === "list" ? (
@@ -1050,7 +1075,7 @@ function SubfieldsEditor(props: {
                 label={`Part ${n}: choices`}
                 value={sub.choices}
                 multiline
-                help="One per line: what is stored | what people see, e.g. height | Height."
+                help={t("admin.settings.template_editor.one_per_line_what_is")}
                 onChange={(v) => {
                   set(index, { choices: v });
                 }}
@@ -1108,14 +1133,15 @@ function ScreensEditor(props: {
   };
   return (
     <>
-      <h3 className={records.sectionTitle}>Screens for roles</h3>
+      <h3 className={records.sectionTitle}>
+        {t("admin.settings.template_editor.screens_for_roles")}
+      </h3>
       <p className={records.meta}>
-        A simpler record form for some roles, such as volunteers or scanners: they see only the
-        fields listed here, and can still show every field. It is not a permission: every save is
-        checked in full, and fields they don&rsquo;t see keep their values. A role has at most one
-        screen per template, and someone holding a role no screen lists sees the full form.
+        {t("admin.settings.template_editor.a_simpler_record_form_for")}
       </p>
-      {screens.length === 0 ? <p className={records.meta}>No screens.</p> : null}
+      {screens.length === 0 ? (
+        <p className={records.meta}>{t("admin.settings.template_editor.no_screens")}</p>
+      ) : null}
       {screens.map((sc, index) => {
         const n = String(index + 1);
         const name = sc.label.trim() || `Screen ${n}`;
@@ -1139,7 +1165,7 @@ function ScreensEditor(props: {
                   onChange(screens.filter((_, i) => i !== index));
                 }}
               >
-                Remove
+                {t("admin.settings.template_editor.remove")}
               </RowButton>
             </div>
             <fieldset className={records.fieldset}>
@@ -1164,7 +1190,9 @@ function ScreensEditor(props: {
             </fieldset>
             <fieldset className={records.fieldset}>
               <legend className={records.legend}>{`Fields on ${name}`}</legend>
-              {fields.length === 0 ? <p className={records.meta}>No fields yet.</p> : null}
+              {fields.length === 0 ? (
+                <p className={records.meta}>{t("admin.settings.template_editor.no_fields_yet")}</p>
+              ) : null}
               {fields.map((field, f) => (
                 <Check
                   key={field.uid}
