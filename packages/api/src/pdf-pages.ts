@@ -25,7 +25,12 @@ export async function readPdfPages(
   path: string,
   outDir: string,
   limits: PdfLimits,
-  options: { readonly timeoutMs?: number; readonly rss?: () => number } = {},
+  options: {
+    readonly timeoutMs?: number;
+    readonly rss?: () => number;
+    /** How often memory is looked at (250 ms; tests ask sooner). */
+    readonly watchMs?: number;
+  } = {},
 ): Promise<PdfPagesResult> {
   let memoryMb: number;
   try {
@@ -65,7 +70,7 @@ export async function readPdfPages(
     }, options.timeoutMs ?? PDF_TIMEOUT_MS);
     const watch = setInterval(() => {
       if (rss() - start > memoryMb * 1024 * 1024) finish({ ok: false, code: "too_large" });
-    }, 250);
+    }, options.watchMs ?? 250);
     worker.once("message", (value: PdfAnswer) => {
       finish(value);
     });

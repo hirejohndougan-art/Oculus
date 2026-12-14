@@ -148,6 +148,9 @@ describe("reading a PDF in a worker (T-117f)", () => {
     expect(
       await readPdfPages({ OCULUS_OCR_MEMORY_MB: "128" }, path, out, limits, {
         rss: () => (rss += 512 * 1024 * 1024),
+        // Looked at at once: a fast machine reads this small file within
+        // the usual 250 ms, before memory was ever looked at (train M3).
+        watchMs: 1,
       }),
     ).toEqual({ ok: false, code: "too_large" });
   }, 60_000);
