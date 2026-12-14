@@ -12,6 +12,10 @@ export default defineConfig({
         new URL("./packages/core/src/researchers.ts", import.meta.url),
       ),
       // Deaccessions too (T-146a, D-339): loaded only with their screens.
+      // Builder pages' revisions (T-131t): loaded only with publishing and their screen.
+      "@oculus/core/builder-revisions": fileURLToPath(
+        new URL("./packages/core/src/builder-revisions.ts", import.meta.url),
+      ),
       "@oculus/core/intakes": fileURLToPath(
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),

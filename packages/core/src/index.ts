@@ -1654,14 +1654,8 @@ export type {
   WidgetNode,
   WidgetType,
 } from "./builder-layout.js";
-export {
-  MAX_PAGE_REVISIONS,
-  changedBuilderPages,
-  compareLayouts,
-  stableJson,
-  withRestoredLayout,
-} from "./builder-revisions.js";
-export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
+// Builder pages' revisions (T-131c2) are `@oculus/core/builder-revisions`,
+// loaded only with publishing and the revisions screen (T-131t, S-188's budget).
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";

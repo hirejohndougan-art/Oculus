@@ -19,15 +19,6 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0510's tables (D-067 allow-list, roles.ts). */
-export const SITE_ADVANCED_DESIGN_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    // Made at the first change, then changed; never deleted.
-    site_advanced_designs: Object.freeze(["INSERT", "UPDATE"]),
-    // The change log: insert only.
-    site_advanced_design_events: Object.freeze(["INSERT"]),
-  });
-
 /** A site's setting and the version an edit starts from (0: never changed, so off). */
 export interface StoredAdvancedDesign {
   readonly enabled: boolean;

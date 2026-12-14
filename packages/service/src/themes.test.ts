@@ -21,7 +21,6 @@ import {
   grantWriterRole,
   insertOrganization,
   insertSiteLogo,
-  insertPageRevisions,
   insertTemplateVersion,
   migrate,
   openDatabase,
@@ -30,6 +29,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { insertPageRevisions } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,

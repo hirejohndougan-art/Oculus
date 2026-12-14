@@ -19,12 +19,9 @@
  * at publish, themes.ts).
  */
 import { issue, isSiteId, permits, type OrganizationId, type SiteId } from "@oculus/core";
-import {
-  readAdvancedDesign,
-  siteOfOrganization,
-  writeAdvancedDesign,
-  type Queryable,
-} from "@oculus/db";
+import { siteOfOrganization, type Queryable } from "@oculus/db";
+// Loaded on demand with this module (T-131t, S-188's budget).
+import { readAdvancedDesign, writeAdvancedDesign } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import { own } from "./admin.js";
