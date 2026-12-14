@@ -118,6 +118,7 @@ import {
   MAX_REPORT_ROWS,
   REPORT_EVENT_COLUMNS,
   type ReportRecord,
+  isReportOtherSource,
   validateReportDefinition,
   type ReportField,
   type ReportResult,
@@ -4259,7 +4260,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: { made: noted, units: units.length, notices } };
   }
 
-  return Object.freeze({
+  // The composed service, for the operations that read through others'
+  // (a report over accessions, donors or loans, T-143d): set just below.
+  const composed: RecordService = Object.freeze({
     async duplicateRecord(context, recordId) {
       return run("duplicateRecord", context, async (tx, who) => {
         if (!isRecordId(recordId)) {
@@ -6100,6 +6103,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async runReport(context, definitionInput) {
+      const checked = validateReportDefinition(definitionInput);
+      if (checked.ok && isReportOtherSource(checked.value.source)) {
+        // Accessions, donors or loans (T-143d, D-465): the screens' own
+        // reads, as the person, so each keeps its permission and what it hides.
+        const source = checked.value.source;
+        const { runSourceReport } = await import("./report-sources.js");
+        return runSourceReport(composed, context, { ...checked.value, source });
+      }
       return run("runReport", context, async (tx, who): Promise<ServiceResult<ReportRun>> => {
         const org = who.organizationId;
         const definition = validateReportDefinition(definitionInput);
@@ -6842,4 +6853,5 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
     },
   } satisfies RecordService);
+  return composed;
 }

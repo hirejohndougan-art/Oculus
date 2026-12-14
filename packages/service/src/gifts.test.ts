@@ -556,3 +556,20 @@ describe("gifts by year (T-142h)", () => {
     expect(codes(await service.giftsByYear(at(w.org, w.donor1)))).toEqual(["not_permitted"]);
   });
 });
+
+describe("a custom report over donors (T-143d, D-465)", () => {
+  it("runs with the donor list's own read: donors.view needed", async () => {
+    const w = await world();
+    const definition = { source: "donors", columns: ["name", "accessions"] };
+    expect(codes(await service.runReport(at(w.org, w.cataloger), definition))).toEqual([
+      "not_permitted",
+    ]);
+    const seen = ok(await service.runReport(at(w.org, w.donor1), definition));
+    expect(seen.columns.map((c) => c.key)).toEqual(["name", "accessions"]);
+    // A loan report reads the loans screen's list, which a cataloger may.
+    const loans = ok(
+      await service.runReport(at(w.org, w.cataloger), { source: "loans", columns: ["number"] }),
+    );
+    expect(loans.total).toBe(0);
+  });
+});

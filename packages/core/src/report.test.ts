@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_REPORT_ROWS,
   reportCsv,
+  REPORT_SOURCE_FIELDS,
   runReport,
   validateReportDefinition,
   type ReportDefinition,
@@ -246,7 +247,7 @@ describe("events reports (T-159b3)", () => {
     ).toBe("events");
     expect(def({ recordType: "photo", columns: ["title"] }).source).toBeUndefined();
     const bad = validateReportDefinition({
-      source: "loans",
+      source: "people",
       recordType: "photo",
       columns: ["title"],
     });
@@ -312,6 +313,73 @@ describe("events reports (T-159b3)", () => {
     expect(r.value.groups).toEqual([
       { value: "Digitized", count: 1 },
       { value: "Rehoused", count: 1 },
+    ]);
+  });
+});
+
+describe("reports over accessions, donors and loans (T-143d)", () => {
+  const codes = (input: unknown) => {
+    const v = validateReportDefinition(input);
+    return v.ok ? [] : v.issues.map((i) => i.code);
+  };
+
+  it("takes a source with no record type and no workflow state", () => {
+    const d = def({ source: "loans", columns: ["number", "end_on", "phase"] });
+    expect(d).toMatchObject({ source: "loans", recordType: "" });
+    expect(def({ source: "donors", recordType: "", columns: ["name"] }).source).toBe("donors");
+    expect(codes({ source: "accessions", recordType: "photo", columns: ["number"] })).toEqual([
+      "invalid_record_type",
+    ]);
+    expect(codes({ source: "accessions", state: "draft", columns: ["number"] })).toEqual([
+      "invalid_state",
+    ]);
+  });
+
+  it("knows only the source's own columns, the name and the last change; never the state", () => {
+    const rows: ReportRecord[] = [
+      { title: "LO-1", state: "draft", updatedAt: "", fields: { number: "LO-1", items: 2 } },
+    ];
+    // The template fields given are ignored: the source says its columns.
+    const ok = runReport(def({ source: "loans", columns: ["title", "items"] }), FIELDS, rows);
+    expect(ok.ok && ok.value.rows).toEqual([["LO-1", "2"]]);
+    expect(ok.ok && ok.value.columns.map((c) => c.label)).toEqual(["Title", "Items"]);
+    for (const column of ["state", "date", "valuation_secret"]) {
+      const r = runReport(def({ source: "donors", columns: ["name", column] }), FIELDS, []);
+      expect(r.ok ? [] : r.issues.map((i) => i.code)).toEqual(["unknown_columns"]);
+    }
+    expect(REPORT_SOURCE_FIELDS.loans.map((f) => f.key)).toContain("valuation");
+  });
+
+  it("filters, sorts and groups a source's rows by their kinds", () => {
+    const row = (number: string, receivedOn: string, method: string): ReportRecord => ({
+      title: number,
+      state: "draft",
+      updatedAt: "2026-12-01T00:00:00Z",
+      fields: { number, received_on: receivedOn, method, records: 1 },
+    });
+    const r = runReport(
+      def({
+        source: "accessions",
+        columns: ["number", "received_on"],
+        filters: [{ column: "received_on", op: "from", value: "2025" }],
+        sort: { column: "received_on", direction: "desc" },
+        groupBy: "method",
+      }),
+      [],
+      [
+        row("2024.1", "2024-05-01", "Gift"),
+        row("2025.1", "2025-02-01", "Gift"),
+        row("2026.1", "2026-03-01", "Purchase"),
+      ],
+    );
+    if (!r.ok) throw new Error("report");
+    expect(r.value.rows).toEqual([
+      ["2026.1", "2026-03-01"],
+      ["2025.1", "2025-02-01"],
+    ]);
+    expect(r.value.groups).toEqual([
+      { value: "Gift", count: 1 },
+      { value: "Purchase", count: 1 },
     ]);
   });
 });
