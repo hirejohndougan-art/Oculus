@@ -34,6 +34,7 @@ import { isOrganizationId, mixedOrganizationsIssue, type OrganizationId } from "
 import { IssueList, readPlainData, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
 import {
+  CONDITIONS,
   MAX_STORAGE_NOTE_LENGTH,
   checkNote,
   dayAfter,
@@ -44,6 +45,7 @@ import {
   readTop,
   refused,
   unknownKeys,
+  type Condition,
 } from "./storage.js";
 
 declare const checkIdBrand: unique symbol;
@@ -52,11 +54,10 @@ declare const checkIdBrand: unique symbol;
 export type ConditionCheckId = string & { readonly [checkIdBrand]: true };
 
 /**
- * The condition found (mockup record "Condition"). `good` and `fair` are fit
- * to move unless the checker says otherwise; `needs_conservation` is not.
+ * The condition found (mockup record "Condition"): the scale lives in
+ * storage.ts, so assessments can use it without importing this module.
  */
-export const CONDITIONS = ["good", "fair", "needs_conservation"] as const;
-export type Condition = (typeof CONDITIONS)[number];
+export { CONDITIONS, type Condition };
 
 /**
  * Why it was checked (Spectrum: "Reason for the condition check/assessment").

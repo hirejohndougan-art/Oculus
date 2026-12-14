@@ -336,6 +336,39 @@ describe("the gate", () => {
     expect(visitorCookie(tried)).toBeUndefined();
   });
 
+  it("counts a locked site's answers against the public limit, and past it reads nothing (S-412)", async () => {
+    await setAccess("restricted");
+    const once = async () =>
+      (
+        await app.inject({
+          method: "GET",
+          url: `/records/${published}`,
+          headers: { host: "127.0.0.1" },
+          remoteAddress: "10.81.0.9",
+        })
+      ).statusCode;
+    const answers: number[] = [];
+    for (let n = 0; n < 301; n++) answers.push(await once());
+    // The default public limit (300 a minute): the gate's own answers count.
+    expect(answers.slice(0, 300).every((s) => s === 403)).toBe(true);
+    expect(answers[300]).toBe(429);
+    const past = await app.inject({
+      method: "GET",
+      url: "/anything",
+      headers: { host: "127.0.0.1", accept: HTML },
+      remoteAddress: "10.81.0.9",
+    });
+    expect([past.statusCode, past.json()]).toEqual([429, { error: "rate_limited" }]);
+    // Another address is answered as before.
+    const other = await app.inject({
+      method: "GET",
+      url: `/records/${published}`,
+      headers: { host: "127.0.0.1" },
+      remoteAddress: "10.81.0.10",
+    });
+    expect(other.statusCode).toBe(403);
+  });
+
   it("answers a password site with no password set as restricted", async () => {
     await w.db.execute(sql`
       UPDATE public.site_passwords SET password_hash = NULL, version = version + 1,

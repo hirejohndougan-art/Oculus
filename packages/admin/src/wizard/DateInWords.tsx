@@ -6,7 +6,7 @@
  * said plainly, never guessed. Pure helper first, small component second.
  */
 import { useState } from "react";
-import { edtfFromText } from "@oculus/core";
+import { edtfFromText } from "@oculus/core/edtf-text";
 import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";

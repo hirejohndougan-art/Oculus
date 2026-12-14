@@ -35,7 +35,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
-import type { SiteThemeUnreadable, SiteThemeView } from "./themes.js";
+import { designDraftTag, type SiteThemeUnreadable, type SiteThemeView } from "./themes.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
 interface Setup {
@@ -791,6 +791,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       pages: null,
       headerFooter: null,
       fieldDisplay: null,
+      tag: "d",
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -826,6 +827,33 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     ).toEqual(["version_conflict"]);
     const read = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
     expect(read.theme?.settings.adjustments).toEqual({ colors: { link: "#0a3550" } });
+    expect(read.tag).toBe("d-theme.2");
+    // A tag from before the last save (S-413, D-423): nothing published or thrown away.
+    for (const stale of ["d-theme.1", "d", "d-menus.1-theme.2"]) {
+      expect(
+        codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { expectedDraft: stale })),
+      ).toEqual(["version_conflict"]);
+      expect(
+        codes(
+          await service.discardSiteDesignDraft(as_(w, w.manager), w.site, { expectedDraft: stale }),
+        ),
+      ).toEqual(["version_conflict"]);
+    }
+    // Publishing some parts takes those parts' tag.
+    expect(
+      codes(
+        await service.publishSiteDesign(as_(w, w.manager), w.site, {
+          only: ["menus"],
+          expectedDraft: "d-theme.2",
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      designDraftTag([
+        { part: "theme", version: 2 },
+        { part: "menus", version: 9 },
+      ]),
+    ).toBe("d-menus.9-theme.2");
     expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
       published: ["theme"],
     });
@@ -838,6 +866,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       pages: null,
       headerFooter: null,
       fieldDisplay: null,
+      tag: "d",
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",

@@ -56,6 +56,8 @@ export interface RequestOptions {
   readonly ifMatch?: number;
   /** The tag an identifier type edit started from: sent as `If-Match: "t-<tag>"` (T-047a). */
   readonly ifMatchTag?: string;
+  /** A site's design drafts' tag (S-413, D-423): sent as `If-Match: "<tag>"`. */
+  readonly ifMatchDraft?: string;
   /** A first change of something with no version yet: sent as `If-None-Match: *`. */
   readonly ifNoneMatch?: boolean;
   /** The working site (D-079's `X-Oculus-Site`), for the staff API. */
@@ -158,6 +160,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   if (options.ifMatchTag !== undefined) {
     if (!/^[A-Za-z0-9_-]{32}$/.test(options.ifMatchTag)) throw new Error("not a type tag");
     headers["if-match"] = `"t-${options.ifMatchTag}"`;
+  }
+  if (options.ifMatchDraft !== undefined) {
+    if (!/^d(-[a-z_]+\.\d+)*$/.test(options.ifMatchDraft)) throw new Error("not a draft tag");
+    headers["if-match"] = `"${options.ifMatchDraft}"`;
   }
   if (options.ifNoneMatch === true) headers["if-none-match"] = "*";
   if (options.site !== undefined) headers["x-oculus-site"] = options.site;

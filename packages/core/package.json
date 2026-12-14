@@ -28,6 +28,14 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./treatments": {
+      "types": "./dist/treatments.d.ts",
+      "import": "./dist/treatments.js"
+    },
+    "./omeka": {
+      "types": "./dist/omeka.d.ts",
+      "import": "./dist/omeka.js"
+    },
     "./spreadsheet-import": {
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"
@@ -48,6 +56,10 @@
       "types": "./dist/exits.d.ts",
       "import": "./dist/exits.js"
     },
+    "./edtf-text": {
+      "types": "./dist/edtf-text.d.ts",
+      "import": "./dist/edtf-text.js"
+    },
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"
@@ -55,6 +67,10 @@
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"
+    },
+    "./file-formats": {
+      "types": "./dist/file-formats.d.ts",
+      "import": "./dist/file-formats.js"
     },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
