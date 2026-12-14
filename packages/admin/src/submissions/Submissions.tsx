@@ -8,7 +8,7 @@
  * marked read, archived or new again. Visitors' personal data: shown here
  * and nowhere else.
  */
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -21,6 +21,10 @@ import { useMorePages } from "../shares/paging";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
+
+// A research request made into reading-room requests (T-198f): its own chunk, loaded when opened.
+const ResearchRequest = lazy(() => import("./ResearchRequest"));
 
 export type SubmissionStatus = "new" | "read" | "archived";
 
@@ -208,6 +212,7 @@ function SubmissionCard(props: {
     },
   });
   const answers = submission.answers;
+  const [toReadingRoom, setToReadingRoom] = useState(false);
   const title = KIND_LABELS[submission.kind] ?? "Form";
   const titleId = `submission-${submission.id}`;
   return (
@@ -278,8 +283,33 @@ function SubmissionCard(props: {
             Mark as new
           </Button>
         ) : null}
+        {submission.kind === "research_request" && answers !== undefined && !toReadingRoom ? (
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setDone(undefined);
+              setToReadingRoom(true);
+            }}
+          >
+            {t("research_request.open")}
+          </Button>
+        ) : null}
       </div>
       <Problems error={mark.error} />
+      {toReadingRoom && answers !== undefined ? (
+        <Suspense fallback={null}>
+          <ResearchRequest
+            siteId={siteId}
+            submissionId={submission.id}
+            receivedAt={submission.receivedAt}
+            answers={answers}
+            onDone={(text) => {
+              setToReadingRoom(false);
+              setDone(text);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </li>
   );
 }

@@ -659,6 +659,20 @@ export const EN: MessageCatalog = Object.freeze({
   "search.exhibition_history": "Show the exhibitions an object was in on its public page",
   "search.exhibition_history_help":
     "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
+  // A research request from the public site made into reading-room requests (T-198f).
+  "research_request.open": "Make reading-room requests",
+  "research_request.title": "Reading-room requests from this research request",
+  "research_request.lead":
+    "Choose who is asking, then the boxes, folders or items they want. Each becomes a request waiting in Checkouts, and this submission is archived.",
+  "research_request.add_researcher": "Add {name} as a new researcher",
+  "research_request.researcher": "Researcher: {name}",
+  "research_request.record": "Box, folder or item asked for",
+  "research_request.none_yet": "Nothing chosen yet.",
+  "research_request.remove": "Remove {title}",
+  "research_request.send":
+    "{count, plural, =0 {Make the requests} one {Make # request} other {Make # requests}}",
+  "research_request.note": "From the public site's research request of {day}",
+  "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
   // A "Random items" block (S-189b).
   "pages.block.random": "Random items",
   "pages.random.heading": 'Heading (optional; "From the collection" when empty)',
