@@ -31,7 +31,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { LEDGER } from "./ocr.fixtures.js";
+import { LEDGER, SURVEY_TIFF } from "./ocr.fixtures.js";
 import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
@@ -437,11 +437,11 @@ describe("page images wanting their text (T-117b)", () => {
     await onlyNotes();
   });
 
-  it("never hands a GIF, or a file a scan hasn't found clean, to the decoders (independent review)", async () => {
-    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+  // Until S-414 GIFs were never read either; now each frame is checked first (below).
+  it("never hands a file a scan hasn't found clean to the decoders (independent review)", async () => {
     const flagged = await upload(ids.ledger ?? "", pngOf(53, 20, new Uint8Array([6])), "f.png");
     const waiting = await upload(ids.ledger ?? "", pngOf(54, 20, new Uint8Array([7])), "w.png");
-    await onlyNotes(gif, flagged, waiting);
+    await onlyNotes(flagged, waiting);
     const shaOf = async (id: string) =>
       (
         await w.db.rows<{ sha256: string }>(
@@ -464,11 +464,63 @@ describe("page images wanting their text (T-117b)", () => {
     const stand = standIn(() => ({ ok: true, pages: [] }));
     expect(await pass(stand.engine)).toEqual({ read: 0, marked: 0, available: true });
     expect(stand.asked).toEqual([]);
-    for (const id of [gif, flagged, waiting]) {
+    for (const id of [flagged, waiting]) {
       expect(await note(id)).toMatchObject({ attempts: 0, problem: null });
     }
     await onlyNotes();
   });
+
+  it("reads a GIF only after every frame is found within the limits (S-414)", async () => {
+    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+    const u16 = (n: number) => [n & 0xff, n >> 8];
+    // A 1-by-1 screen with a 15,000-by-15,000 frame (the independent review's GIF).
+    const bomb = Buffer.from([
+      ...Buffer.from("GIF89a"),
+      ...u16(1),
+      ...u16(1),
+      0x80,
+      0,
+      0,
+      ...[0, 0, 0, 255, 255, 255],
+      0x2c,
+      ...u16(0),
+      ...u16(0),
+      ...u16(15_000),
+      ...u16(15_000),
+      0,
+      2,
+      ...[2, 0x4c, 0x01, 0],
+      0x3b,
+    ]);
+    const bad = await upload(ids.ledger ?? "", bomb, "bomb.gif");
+    await onlyNotes(gif, bad);
+    const stand = standIn(() => ({
+      ok: true,
+      pages: [{ page: 1, text: "An invented frame", confidence: 80 }],
+    }));
+    expect(await pass(stand.engine)).toMatchObject({ read: 1, marked: 1 });
+    expect(stand.asked).toEqual(["eng"]);
+    expect((await pageRow(gif))?.text).toBe("An invented frame");
+    expect(await note(bad)).toMatchObject({ problem: "too_large", attempts: 1 });
+    expect(await pageRow(bad)).toBeUndefined();
+    await onlyNotes();
+  });
+
+  it("reads a TIFF page by page and saves each page as its own (S-414)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented survey", "image/tiff"));
+    const file = await upload(record, SURVEY_TIFF, "survey.tif");
+    await onlyNotes(file);
+    // The engine this machine has: its command, else the built-in one (T-117c).
+    const done = await readWantedTexts({ db: w.db, store, env: process.env, tempRoot });
+    expect(done).toMatchObject({ read: 1, available: true });
+    const pages = await w.db.rows<{ page: number; text: string }>(
+      sql`SELECT page, text FROM public.file_texts WHERE file_id = ${file}::uuid ORDER BY page`,
+    );
+    expect(pages.map((p) => p.page)).toEqual([1, 2]);
+    expect(pages[0]?.text.toLowerCase()).toContain("river survey");
+    expect(pages[1]?.text.toLowerCase()).toContain("harbor census");
+    expect(await note(file)).toBeUndefined();
+  }, 60_000);
 
   it("keeps one note's failure from holding up the others", async () => {
     const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
