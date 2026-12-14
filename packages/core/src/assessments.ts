@@ -26,12 +26,19 @@
  * (`@oculus/core/assessments`), never at one-request start-up (D-273).
  */
 import { randomUUID } from "node:crypto";
-import { CONDITIONS, type Condition } from "./condition-checks.js";
 import { type Validated } from "./issues.js";
 import { isOrganizationId, type OrganizationId } from "./organizations.js";
 import { IssueList, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
-import { MAX_STORAGE_NOTE_LENGTH, guarded, isIsoDay, readTop, unknownKeys } from "./storage.js";
+import {
+  CONDITIONS,
+  MAX_STORAGE_NOTE_LENGTH,
+  guarded,
+  isIsoDay,
+  readTop,
+  unknownKeys,
+  type Condition,
+} from "./storage.js";
 
 declare const assessmentIdBrand: unique symbol;
 export type AssessmentId = string & { readonly [assessmentIdBrand]: true };

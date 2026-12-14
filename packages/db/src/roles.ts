@@ -245,8 +245,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
   file_texts: ["INSERT", "UPDATE"],
-  // Files whose text wants reading (T-117b, D-401): noted by the trigger on
-  // stored_files and by "Read the text", dropped or marked by the OCR pass.
+  // Files whose text wants reading (T-117b, D-401): noted with each new
+  // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
+  // marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
   // Format identification (T-144b1, D-543): a result per content, added and
   // read again (its guard refuses removal and a key change).
