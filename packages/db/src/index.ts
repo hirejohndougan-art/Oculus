@@ -1432,3 +1432,26 @@ export {
   writeSignInPicture,
   type StoredSignInPicture,
 } from "./record-site-showings.js";
+// Visitor groups and cultural protocols (T-172a, D-502; migration 0504).
+export {
+  CULTURAL_PROTOCOL_NAME_TAKEN,
+  CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  RECORD_PROTOCOL_OTHER_SITE,
+  VISITOR_GROUP_NAME_TAKEN,
+  countCulturalProtocols,
+  countVisitorGroups,
+  deleteCulturalProtocol,
+  deleteVisitorGroup,
+  listCulturalProtocols,
+  listProtocolRecords,
+  listVisitorGroups,
+  lockCulturalProtocol,
+  readRecordProtocol,
+  recordProtocolHides,
+  writeCulturalProtocol,
+  writeRecordProtocol,
+  writeVisitorGroup,
+  type StoredCulturalProtocol,
+  type StoredRecordProtocol,
+  type StoredVisitorGroup,
+} from "./cultural-protocols.js";

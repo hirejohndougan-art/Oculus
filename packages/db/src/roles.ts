@@ -41,6 +41,7 @@ import {
   SIGN_IN_PICTURE_TABLE_PRIVILEGES,
 } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
+import { CULTURAL_PROTOCOL_TABLE_PRIVILEGES } from "./cultural-protocols.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -269,6 +270,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Sign-in pictures (T-124k, D-409): chosen, credit changed, taken away;
   // the log insert only.
   ...SIGN_IN_PICTURE_TABLE_PRIVILEGES,
+  // Visitor groups and cultural protocols (T-172a, D-502): groups and
+  // protocols made, changed and removed, a record put under one or taken
+  // off; the log insert only.
+  ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place

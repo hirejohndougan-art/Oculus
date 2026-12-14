@@ -10,7 +10,8 @@
     // built types instead; core builds first (workspaces build in name order).
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
-      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"]
+      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"]
     }
   },
   "include": ["src"]

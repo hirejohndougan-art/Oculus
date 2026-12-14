@@ -208,6 +208,7 @@ import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
+import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
@@ -923,6 +924,7 @@ export interface RecordService
     IntakeOperations,
     HiddenAssetOperations,
     SignInPictureOperations,
+    CulturalProtocolOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -6447,6 +6449,31 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
+    ),
+    // Visitor groups and cultural protocols (T-172a, D-502).
+    ...onDemand<CulturalProtocolOperations>(
+      async () =>
+        (await import("./cultural-protocols.js")).culturalProtocolOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      [
+        "listVisitorGroups",
+        "saveVisitorGroup",
+        "removeVisitorGroup",
+        "listCulturalProtocols",
+        "saveCulturalProtocol",
+        "removeCulturalProtocol",
+        "recordProtocol",
+        "setRecordProtocol",
+      ],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
