@@ -17,6 +17,12 @@ export default defineConfig({
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
       // The page builder's layout document (T-131g): loaded only with the builder.
+      "@oculus/core/builder-words": fileURLToPath(
+        new URL("./packages/core/src/catalogs/en-builder.ts", import.meta.url),
+      ),
+      "@oculus/core/builder-accessibility": fileURLToPath(
+        new URL("./packages/core/src/builder-accessibility.ts", import.meta.url),
+      ),
       "@oculus/core/builder": fileURLToPath(
         new URL("./packages/core/src/builder-layout.ts", import.meta.url),
       ),

@@ -52,6 +52,14 @@
       "types": "./dist/builder-layout.d.ts",
       "import": "./dist/builder-layout.js"
     },
+    "./builder-words": {
+      "types": "./dist/catalogs/en-builder.d.ts",
+      "import": "./dist/catalogs/en-builder.js"
+    },
+    "./builder-accessibility": {
+      "types": "./dist/builder-accessibility.d.ts",
+      "import": "./dist/builder-accessibility.js"
+    },
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"

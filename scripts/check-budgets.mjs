@@ -43,7 +43,10 @@ export const BUDGETS = {
   // page builder John asked for (T-131) is a lazy chunk of its own (12 KB
   // with T-131g's screen, more with its later parts) plus its words in the
   // catalog; the admin stays a cached browser download, never host work.
-  adminJsGzipBytes: 600 * 1024,
+  // Raised to 640 KB (N13, 2026-12-14, D-515): with its parts through T-131r
+  // the builder is a 40 KB chunk (its words in it, so the first download
+  // went down by 5 KB), and the budget sums every chunk (602 KB measured).
+  adminJsGzipBytes: 640 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,

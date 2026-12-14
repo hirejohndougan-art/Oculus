@@ -5,6 +5,7 @@
  * builder-blocks.ts has them; the server checks them whole when the page is
  * saved and names what is wrong on the widget. Every value is plain text.
  */
+import "./words";
 import { useState, type ReactNode } from "react";
 import type { WidgetNode } from "@oculus/core/builder";
 import { Button } from "../components/ui";

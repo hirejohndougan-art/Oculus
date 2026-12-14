@@ -7,6 +7,7 @@
  * part, the notice and the tab labels as read) and published with the rest
  * of the design. The server checks it whole (core's site-header-footer.ts).
  */
+import "./words";
 import { useRef, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

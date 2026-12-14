@@ -29,13 +29,8 @@ import {
   type StyleValues,
   type WidgetType,
 } from "./builder-layout.js";
-import {
-  MIN_TEXT_CONTRAST,
-  MIN_UI_CONTRAST,
-  THEME_COLOR_ROLES,
-  contrastRatio,
-  type ThemeColorRole,
-} from "./themes.js";
+import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, contrastRatio } from "./contrast.js";
+import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 import type { AccessibilityFinding, AccessibilitySeverity } from "./site-accessibility.js";
 
 /** WCAG's large text: 24 px, or 18.66 px in bold (1.4.3). */

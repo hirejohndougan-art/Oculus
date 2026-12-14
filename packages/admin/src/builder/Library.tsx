@@ -7,6 +7,7 @@
  * server checks the widgets' settings when the page is saved). Inserted
  * sections get new IDs and go after the chosen element's section.
  */
+import "./words";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, FileTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";

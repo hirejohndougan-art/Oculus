@@ -566,3 +566,29 @@
   background: #ffffff;
   color: var(--text);
 }
+.warningBox {
+  padding: 8px 10px;
+  border: 1px solid var(--note-amber-border);
+  border-radius: var(--radius-control);
+  background: var(--note-amber-bg);
+  color: var(--note-amber-text);
+}
+.warningBox ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+.warningText {
+  margin: 0;
+  color: var(--note-amber-text);
+}
+.customRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.swatch {
+  flex: 0 0 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+}

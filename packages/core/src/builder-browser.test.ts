@@ -24,10 +24,12 @@ function graph(entry: string): { files: Set<string>; outside: Set<string> } {
   return { files, outside };
 }
 
-describe("the builder's entry point", () => {
-  it("loads no Node built-in and no package", () => {
-    const { files, outside } = graph(join(import.meta.dirname, "builder-layout.ts"));
-    expect([...outside]).toEqual([]);
-    expect(files.size).toBeLessThan(6);
+describe("the builder's entry points", () => {
+  it("load no Node built-in and no package", () => {
+    for (const entry of ["builder-layout.ts", "builder-accessibility.ts"]) {
+      const { files, outside } = graph(join(import.meta.dirname, entry));
+      expect([entry, ...outside]).toEqual([entry]);
+      expect(files.size).toBeLessThan(8);
+    }
   });
 });
