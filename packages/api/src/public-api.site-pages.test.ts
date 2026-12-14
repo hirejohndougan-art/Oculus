@@ -927,6 +927,57 @@ describe("collection blocks on the public host (T-085a)", () => {
   });
 });
 
+describe("a Random items block on the public host (S-189b)", () => {
+  it("draws a few public records at random, never an unpublished one, and keeps to its kind", async () => {
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const shown = await makeAs(w, w.a, w.a1, asset("An invented random <spyglass>"));
+    await publishAs(w, w.a, shown);
+    const hidden = await makeAs(w, w.a, w.a1, asset("An invented unpublished compass"));
+    // As if both had been public at the last pass: the page must check each again.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [shown, "3".padStart(64, "0")],
+        [hidden, "4".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "At random",
+            address: "/at-random",
+            blocks: [
+              { type: "random", count: 12 },
+              { type: "random", heading: "Places at random", count: 4, kind: "place" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/at-random", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("<h2>From the collection</h2>");
+    expect(page.body).toContain(`href="/records/${shown}"`);
+    expect(page.body).toContain("An invented random &lt;spyglass&gt;");
+    expect(page.body).not.toContain(hidden);
+    expect(page.body).not.toContain("unpublished compass");
+    // No public place: that block draws nothing, not even its heading.
+    expect(page.body).not.toContain("Places at random");
+  });
+});
+
 describe("item grids, finding-aid trees and browse facets on the public host (T-085b)", () => {
   it("draw a unit's public parts and the site's public facets, nothing unpublished", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };

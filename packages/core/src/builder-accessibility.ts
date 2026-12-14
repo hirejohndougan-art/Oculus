@@ -60,6 +60,7 @@ const LINK_WIDGETS: ReadonlySet<WidgetType> = new Set([
   "postcard",
   "map",
   "collections",
+  "random",
 ]);
 /** Widgets that draw a box to type in. */
 const INPUT_WIDGETS: ReadonlySet<WidgetType> = new Set(["search", "form"]);

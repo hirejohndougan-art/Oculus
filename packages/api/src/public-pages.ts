@@ -1383,6 +1383,8 @@ export interface PageCollections {
   readonly map?: PageMap;
   /** The site's top-level collections, for a Collections block (S-370): read only when the page has one. */
   readonly collectionCards?: readonly CollectionCard[];
+  /** Each "Random items" block's records (S-189b), by the block's place on the page. */
+  readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
 }
 
 /**
@@ -1974,6 +1976,15 @@ export function sitePage(
           <p><a href="/browse">Browse the whole collection</a></p>
         </section>`;
       }
+      case "random": {
+        // A few public records at random (S-189b), as the home page's "From the collection".
+        const entries = collections.random?.get(index) ?? [];
+        if (entries.length === 0) return "";
+        return html`<section class="page-random home-section">
+          <h2>${block.heading ?? pt(look.language, "public.home.random")}</h2>
+          ${homeCards(entries)}
+        </section>`;
+      }
       case "facets":
         return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
       case "items": {
@@ -2519,6 +2530,9 @@ export interface HomeContent {
   /** The site's public types, subjects and decades, with counts. */
   readonly facets?: SearchFacets;
 }
+
+/** How many "Random items" blocks one page reads (S-189b); later ones show nothing. */
+export const MAX_PAGE_RANDOM_BLOCKS = 3;
 
 /** How many records the home page's "From the collection" shows (S-189). */
 export const HOME_RANDOM_COUNT = 4;
@@ -4989,6 +5003,11 @@ export function publicPages(options: PublicPageOptions): {
     const wantsFacets = blocks.some((b) => b.type === "facets");
     const wantsDecades = blocks.some((b) => b.type === "decades");
     const wantsCollectionCards = blocks.some((b) => b.type === "collections");
+    // "Random items" blocks (S-189b), the first few only.
+    const randomBlocks = blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => b.type === "random")
+      .slice(0, MAX_PAGE_RANDOM_BLOCKS);
     // The maps' places public here (at most 50 in all).
     const placeIds = [
       ...new Set(
@@ -5020,7 +5039,8 @@ export function publicPages(options: PublicPageOptions): {
       !wantsCollectionCards &&
       unitBlocks.length === 0 &&
       frameIds.length === 0 &&
-      placeIds.length === 0
+      placeIds.length === 0 &&
+      randomBlocks.length === 0
     ) {
       return NO_COLLECTIONS;
     }
@@ -5057,7 +5077,44 @@ export function publicPages(options: PublicPageOptions): {
         });
       }
     }
-    if (!slots.take()) return { featured, recent, units };
+    // Each "Random items" block (S-189b): candidates picked at random as the
+    // home page's (staff-listed, bounded by the time limit), each read again
+    // through the public reader; a failure leaves that block empty, never the page.
+    const random = new Map<number, HomeCard[]>();
+    const randomDb = options.listDb;
+    if (randomDb !== undefined) {
+      for (const { b, index } of randomBlocks) {
+        if (b.type !== "random") continue;
+        if (!slots.take()) break;
+        try {
+          const ids = await randomDb.transaction(async (tx) => {
+            await tx.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return listRandomShownOnSite(tx, site.organizationId, site.siteId, b.count, b.kind);
+          });
+          const cards: HomeCard[] = [];
+          for (const id of ids) {
+            const entry = await entryOf(site, id);
+            if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+          }
+          random.set(index, await withPlaceholders(site, cards));
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "pageRandom",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+        } finally {
+          slots.give();
+        }
+      }
+    }
+    if (!slots.take()) return { featured, recent, units, random };
     try {
       // Each frame read as its own page reads it, with its first image the
       // public file rules serve; one without either is left out.
@@ -5145,6 +5202,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
+      random,
     };
   };
 

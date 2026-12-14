@@ -1379,6 +1379,7 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
     case "items":
     case "recent":
     case "departures":
+    case "random":
       return titled(tiles(countOf(s.count, 6)));
     case "filmstrip":
       return titled(tiles(Array.isArray(s.frames) ? Math.min(s.frames.length, 12) || 1 : 3));

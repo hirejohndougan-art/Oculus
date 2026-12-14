@@ -647,6 +647,21 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // A "Random items" block (S-189b).
+  "pages.block.random": "Random items",
+  "pages.random.heading": 'Heading (optional; "From the collection" when empty)',
+  "pages.random.count": "How many records",
+  "pages.random.count_help":
+    "1 to {max}: different ones, picked at random, each time someone opens the page.",
+  "pages.random.kind": "Kind of record",
+  "pages.random.kind_any": "Any",
+  "pages.random.kind_object": "Objects",
+  "pages.random.kind_archival_unit": "Archival units",
+  "pages.random.kind_agent": "People and organizations",
+  "pages.random.kind_place": "Places",
+  "pages.random.kind_event": "Events",
+  "pages.random.lead":
+    "A few of the site's public records at random, as cards with their pictures, like the home page's \"From the collection\". Only records public on this site are ever shown.",
   // Widget and section packs, and the directory of themes and packs (T-123b, T-123c, D-283).
   "packs.title": "Packs of sections and widgets",
   "packs.lead":
@@ -808,6 +823,7 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.widget.postcard": "Postcard",
   "builder.widget.map": "Map",
   "builder.widget.collections": "Collections",
+  "builder.widget.random": "Random items",
   "builder.widget.richtext": "Formatted text",
   "builder.widget.global": "Global block",
   "builder.widget.logo": "Logo and site name",
