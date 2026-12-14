@@ -51,6 +51,7 @@ import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { StagePanel } from "../stages/StagePanel";
+import { PhotoTagger } from "../phototags/PhotoTagger";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -1390,6 +1391,21 @@ function Editor(props: EditorProps) {
             target={{ recordId: reply.record.id }}
             canAdd={can.edit}
             userId={props.userId}
+          />
+        ) : null}
+
+        {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" ||
+          reply.record.kind === "archival_unit" ||
+          reply.record.kind === "digital_asset") ? (
+          <PhotoTagger
+            key={`tags-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            kind={reply.record.kind}
+            title={reply.record.title}
+            canEdit={can.edit}
           />
         ) : null}
 
