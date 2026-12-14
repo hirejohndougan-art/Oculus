@@ -21,6 +21,8 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  readPublicPhotoTags,
+  readPublicPhotosOfPerson,
   sql,
   type Database,
   type Queryable,
@@ -378,6 +380,25 @@ describe("people tagged in a photo (T-195)", () => {
           AS photos`)
     )[0]?.photos;
     expect(photos?.map((p) => [p.assetId, p.itemId])).toEqual([[w.scan, w.picnic]]);
+    // The public pages' readers (T-195b): the same, in a read-only, time-limited transaction.
+    const read = await readPublicPhotoTags(s.owner, w.org, w.s1, w.picnic);
+    expect(read.map((t) => t.personTitle ?? t.name ?? t.note).sort()).toEqual([
+      "Invented Ada Tagged",
+      "Invented Plain Name",
+      "woman, far right",
+    ]);
+    expect(await readPublicPhotoTags(s.owner, w.org, w.s2, w.picnic)).toEqual([]);
+    const of = await readPublicPhotosOfPerson(s.owner, w.org, w.s1, w.ada, {
+      offset: 0,
+      limit: 10,
+    });
+    expect(of.map((p) => [p.assetId, p.itemId])).toEqual([[w.scan, w.picnic]]);
+    expect(
+      await readPublicPhotosOfPerson(s.owner, w.org, w.s1, w.cy, { offset: 0, limit: 10 }),
+    ).toEqual([]);
+    await expect(
+      readPublicPhotosOfPerson(s.owner, w.org, w.s1, w.ada, { offset: 0, limit: 101 }),
+    ).rejects.toThrow(RangeError);
     expect(
       (
         await s.owner.rows<{ photos: unknown[] }>(sql`

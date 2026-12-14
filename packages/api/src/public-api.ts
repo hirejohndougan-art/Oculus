@@ -119,6 +119,7 @@ import {
   listScanCandidates,
   readPublicHiddenAsset,
   readPublicPageTexts,
+  readPublicPhotoTags,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -126,6 +127,7 @@ import {
   type Database,
   type PublicFile,
   type PublicPageText,
+  type PublicPhotoTag,
   type SharedHome,
   readEadSettings,
   readPublicAgent,
@@ -2272,6 +2274,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!slots.take()) throw new Refusal(503, "busy");
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
+        let tags: readonly PublicPhotoTag[] = [];
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2284,6 +2287,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // The people tagged in its images (T-195b): public tags only. A
+            // failed read leaves them out; the manifest is still made.
+            try {
+              tags = await readPublicPhotoTags(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                limits.limit,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPhotoTags",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2337,6 +2357,25 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          tags: tags
+            .filter((t) => t.page === undefined)
+            .map((t) => ({
+              id: t.id,
+              fileId: t.fileId,
+              x: t.x,
+              y: t.y,
+              w: t.w,
+              h: t.h,
+              ...(t.personTitle !== undefined
+                ? { label: t.personTitle }
+                : t.name !== undefined
+                  ? { label: t.name }
+                  : {}),
+              ...(t.personId === undefined
+                ? {}
+                : { personUrl: `${site.origin}/records/${t.personId}` }),
+              ...(t.note === undefined ? {} : { note: t.note }),
+            })),
         });
       }),
     },

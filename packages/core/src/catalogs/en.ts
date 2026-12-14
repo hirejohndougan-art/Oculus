@@ -681,4 +681,10 @@ export const EN: MessageCatalog = Object.freeze({
     "{count, plural, one {# record you can't see was left alone.} other {# records you can't see were left alone.}}",
   "stages.batch_refused": "Not moved",
   "stages.batch_refused_line": "{title}: {why}",
+  // "Who's in this photo" (T-195b, D-471).
+  "public.tags.title": "Who’s in this photo",
+  "public.tags.title_many": "Who’s in these photos",
+  "public.tags.unidentified": "Unidentified",
+  "public.tags.picture": "picture {n}",
+  "public.tags.photos_of": "Photos they appear in",
 });

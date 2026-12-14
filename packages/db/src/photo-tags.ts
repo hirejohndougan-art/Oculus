@@ -15,6 +15,7 @@ import {
   type UserId,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import type { PublicPhotoTag, PublicTaggedPhoto } from "./public-contents.js";
 import { sql } from "./sql.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -361,22 +362,7 @@ export async function photoTagHistory(
   );
 }
 
-/** A tag as the public sites get it (0481's `public_photo_tags`). */
-export interface PublicPhotoTag {
-  readonly id: string;
-  readonly assetId: string;
-  readonly fileId: string;
-  readonly page?: number;
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly personId?: string;
-  readonly personTitle?: string;
-  readonly name?: string;
-  readonly unidentified?: true;
-  readonly note?: string;
-}
+export type { PublicPhotoTag, PublicTaggedPhoto } from "./public-contents.js";
 
 /** The public tags on a record's photos on a site, through the public reader's function. */
 export async function publicPhotoTags(
@@ -391,20 +377,6 @@ export async function publicPhotoTags(
     SELECT public.public_photo_tags(${organizationId}::uuid, ${siteId}::uuid, ${recordId}::uuid)
       AS tags`);
   return Object.freeze(row?.tags ?? []);
-}
-
-/** One public photo a person is tagged in (0481's `public_photos_of_person`). */
-export interface PublicTaggedPhoto {
-  readonly tagId: string;
-  readonly assetId: string;
-  readonly assetTitle: string;
-  readonly itemId?: string;
-  readonly fileId: string;
-  readonly page?: number;
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
 }
 
 /** The public photos a person public on the site is tagged in, a page at a time (at most 100). */
