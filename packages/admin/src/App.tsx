@@ -93,6 +93,7 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { OmekaImport } from "./settings/OmekaImport";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
@@ -371,6 +372,8 @@ export const ROUTES: RouteObject[] = [
               // Clean up removed files (S-052).
               { path: "removed-files", element: <FileCleanup /> },
               { path: "backups", element: <Backups /> },
+              // Import from Omeka S (T-099c, D-528).
+              { path: "omeka-import", element: <OmekaImport /> },
             ],
           },
         ],
