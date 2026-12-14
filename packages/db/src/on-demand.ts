@@ -307,3 +307,21 @@ export {
   writeOrganizationContact,
   type OrganizationSetup,
 } from "./organization-setup.js";
+// Format identification (T-144b1, D-543): the background pass and the Formats report.
+export {
+  MAX_FORMAT_LIST,
+  MAX_IDENTIFY_BATCH,
+  contentsAtRisk,
+  contentsToIdentify,
+  formatSummary,
+  noteUnreadableContent,
+  requestFormatIdentification,
+  saveFileFormat,
+} from "./file-formats.js";
+export type {
+  ContentAtRisk,
+  ContentToIdentify,
+  FormatCount,
+  FormatSummary,
+  SavedFileFormat,
+} from "./file-formats.js";

@@ -30,6 +30,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note } from "../components/ui";
+import { t } from "../i18n";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
@@ -194,6 +195,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/removed-files">
               Removed files
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/preservation">
+              {t("preservation.formats.tab")}
             </NavLink>
           </li>
           <li>

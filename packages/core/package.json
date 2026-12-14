@@ -64,6 +64,10 @@
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"
     },
+    "./file-formats": {
+      "types": "./dist/file-formats.d.ts",
+      "import": "./dist/file-formats.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
