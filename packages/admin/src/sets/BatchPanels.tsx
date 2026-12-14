@@ -17,6 +17,7 @@ import { Button, Note } from "../components/ui";
 import { Choice, StatePill, TextInput } from "../records/controls";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { StageBatchPanel } from "../stages/StageBatch";
 import { setKey, type SetView } from "./queries";
 
 interface Issue {
@@ -136,6 +137,7 @@ export function BatchPanels(props: { readonly siteId: string; readonly set: SetV
     <>
       <EditPanel siteId={props.siteId} set={props.set} />
       <StatePanel siteId={props.siteId} set={props.set} />
+      <StageBatchPanel siteId={props.siteId} set={props.set} />
     </>
   );
 }

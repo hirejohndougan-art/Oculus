@@ -34,6 +34,7 @@ import { SharedItemScreen, SharedWithSite } from "../shares/SharedWithSite";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { t } from "../i18n";
+import { StageQueue } from "../stages/StageQueue";
 import styles from "./Frame.module.css";
 
 function SiteGuard(props: {
@@ -198,6 +199,11 @@ export function SiteSets() {
       render={(site) => <SetList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
     />
   );
+}
+
+/** `/sites/:siteId/work-stages`: stage counts and "Waiting for me" (T-193b). */
+export function SiteWorkStages() {
+  return <SiteGuard render={(site) => <StageQueue key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/sets/:setId`: one set, and working on its records together (T-147d). */

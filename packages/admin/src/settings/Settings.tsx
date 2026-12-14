@@ -32,6 +32,7 @@ import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
+import { t } from "../i18n";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { TextInput } from "../records/controls";
@@ -133,6 +134,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/relationship-types">
               Relationships
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/work-stages">
+              {t("stages.settings_tab")}
             </NavLink>
           </li>
           <li>

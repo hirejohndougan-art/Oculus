@@ -397,6 +397,12 @@ export function Frame() {
                   </NavLink>
                 </li>
                 <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/work-stages`}>
+                    <NavIcon id="ledger" />
+                    {t("frame.nav.work_stages")}
+                  </NavLink>
+                </li>
+                <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
                     {t("frame.nav.capture")}

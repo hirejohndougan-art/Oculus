@@ -50,6 +50,7 @@ import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
+import { StagePanel } from "../stages/StagePanel";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -1388,6 +1389,17 @@ function Editor(props: EditorProps) {
             key={`assessments-${reply.record.id}`}
             target={{ recordId: reply.record.id }}
             canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
+
+        {/* Its working stage (T-193b, D-470): only when a stage set applies to it. */}
+        {reply !== undefined ? (
+          <StagePanel
+            key={`stage-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            template={template}
             userId={props.userId}
           />
         ) : null}

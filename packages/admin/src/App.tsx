@@ -42,6 +42,7 @@ import {
   SiteReports,
   SiteSets,
   SiteSet,
+  SiteWorkStages,
   SiteQuickCapture,
   SiteMoveByScanning,
   SiteAuthority,
@@ -113,6 +114,7 @@ import { StarterLinksScreen } from "./settings/StarterLinks";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { RelationshipTypes } from "./settings/RelationshipTypes";
+import { StageSets } from "./stages/StageSets";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
@@ -232,6 +234,8 @@ export const ROUTES: RouteObject[] = [
           // Saved sets and working on them together (T-147d).
           { path: "sites/:siteId/sets", element: <SiteSets /> },
           { path: "sites/:siteId/sets/:setId", element: <SiteSet /> },
+          // Working stages: counts and "Waiting for me" (T-193b).
+          { path: "sites/:siteId/work-stages", element: <SiteWorkStages /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
@@ -342,6 +346,8 @@ export const ROUTES: RouteObject[] = [
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
               // Relationship types (T-155b2, D-318).
               { path: "relationship-types", element: <RelationshipTypes /> },
+              // Working stages (T-193b, D-470).
+              { path: "work-stages", element: <StageSets /> },
               // The organization's own roles (T-041g1).
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },
