@@ -869,6 +869,9 @@ export {
   writeSiteTheme,
 } from "./themes.js";
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+// Installed widget and section packs (T-123b, D-283, D-518).
+export { listPacks, readPack, writePack } from "./packs.js";
+export type { StoredPack } from "./packs.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
   UNUSABLE_SITE_PASSWORD,

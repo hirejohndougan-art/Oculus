@@ -302,6 +302,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // Installed packs (T-123b, D-283): installed and installed again, never
+  // deleted by the writer yet (removal comes with S-519).
+  packs: ["INSERT", "UPDATE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,

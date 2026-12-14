@@ -229,6 +229,7 @@ import type { SavedReportOperations } from "./saved-reports.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import type { RelationshipTypeOperations } from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import type { PackOperations } from "./packs.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
 import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
@@ -916,6 +917,7 @@ export interface RecordService
     StorageOperations,
     RelationshipTypeOperations,
     ThemeOperations,
+    PackOperations,
     SitePublicAccessOperations,
     SubmissionOperations,
     SiteLogoOperations,
@@ -6446,6 +6448,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (await import("./relationship-types.js"))
         .relationshipTypeOperations(run)
         .saveRelationshipType(context, key, type, options),
+    // Packs (T-123b, D-283): loaded when first used, not at start-up (D-273).
+    listPacks: async (context) =>
+      (await import("./packs.js")).packOperations(run).listPacks(context),
+    installPack: async (context, file, options) =>
+      (await import("./packs.js")).packOperations(run).installPack(context, file, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),

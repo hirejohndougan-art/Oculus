@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0513_site_builder_templates.sql";
+export const CATALOG_DETAIL_MIGRATION = "0516_packs.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -99,6 +99,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     oculus_migrations: "d563bbe8fb3aa02d",
     organization_members: "2a1168324508de6f",
     organizations: "3881a5e5c099b190",
+    packs: "9bd489dfd7c50603",
     password_resets: "47f62d2bba156f35",
     pending_record_changes: "18ab114dc49f0dd6",
     people_events: "82940189c77a30de",
@@ -299,6 +300,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     oculus_migrations: "bffa7cb922c44de4",
     organization_members: "6ecbbc28f3011b29",
     organizations: "7e63b8e467d927c5",
+    packs: "c6b630028220a2b2",
     password_resets: "3eab8f9eb80981a8",
     pending_record_changes: "aa27855ce95a76c0",
     people_events: "f747a81f239b3737",
@@ -447,7 +449,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_sites: "a8aa423ff6160e36",
     deed_template_versions: "1664adc16bdcb1bc",
     deed_templates: "b4689b45f46965da",
-    definition_events: "3b088e01e01170e8",
+    definition_events: "da53112db178446d",
     desktop_install: "df01f57c9c12e1fa",
     donor_contacts: "109ea9c08e4283f4",
     dublin_core_mappings: "c69781a626c7070f",
@@ -497,6 +499,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     oculus_migrations: "9effc43660157764",
     organization_members: "59cca6617814c879",
     organizations: "3a3671de563b6bcb",
+    packs: "bb94c3ed2e515c70",
     password_resets: "a139043a1ecc8186",
     pending_record_changes: "0bc6874e4a59658f",
     people_events: "4b93d390b8cc686e",
@@ -693,6 +696,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     oculus_migrations: "610ebcfb11ecfc43",
     organization_members: "895e04eabdb75fcd",
     organizations: "92caa7a3b4c67063",
+    packs: "a731124b60511fc2",
     password_resets: "4b395f3cc93efe8e",
     pending_record_changes: "7428c2cb6fae05ed",
     people_events: "22b89f8d79721a1c",
@@ -834,7 +838,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_templates_check_change: "eea442084faac877",
     definition_events_append_only: "67cef76c294e44ad",
     definition_events_check_new: "162296839975c167",
-    definition_events_log: "e08db7506ed84980",
+    definition_events_log: "6af52d8a7aea1aad",
     definition_lock: "0edf8872bc1a5130",
     definition_versions_append_only: "f2651b980ada3489",
     desktop_install_marked: "7c504bf0b27e3951",
@@ -890,6 +894,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organizations_check_time_zone: "a6c26d201684e30c",
     organizations_log_approval_step: "212f3b33712df1f6",
     organizations_log_ead_settings: "d1fc64db148c7969",
+    packs_next_revision: "9b4369e662b40bcd",
     password_hash_ok: "a9c98cda04ce55d3",
     password_reset_has_factor: "68435cc9fa071ff8",
     password_reset_user_ok: "dac047bd95cb86f2",
@@ -1156,6 +1161,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     object_valuations: "0d48c9e8c71aaa8e",
     organization_members: "25d3ef167535650a",
     organizations: "3946618ad3bd5738",
+    packs: "32fdbf96bbf8a019",
     password_resets: "9d60373fc6bf40c0",
     pending_record_changes: "e406b8ed89ada0f2",
     people_events: "7082afe68262818c",

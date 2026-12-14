@@ -15,6 +15,14 @@
  *   installs a new version of the theme `key` (the file's own key must be
  *   the same). Refused (`422`, `sites_would_fail`) while a site using it
  *   would fail the contrast check with its own adjustments. Recent sign-in.
+ * - `GET /api/packs`: the installed widget and section packs (T-123b, D-283),
+ *   each `{ pack, sha256, revision, installedAt }` (or `{ key, unreadable }`
+ *   for one core no longer accepts). System managers.
+ * - `POST /api/packs` `{ file }` (the pack file's text): installs a new pack,
+ *   checked whole by core first. `201`, `ETag: "v<revision>"`, `{ pack,
+ *   sha256, revision, warnings }`. System managers with a recent sign-in.
+ * - `PUT /api/packs/:key` `{ file }` with `If-Match: "v<revision>"`: installs
+ *   a new version of the pack `key` (the file's own key must be the same).
  * - `GET /api/sites/:id/theme`: the site's settings (`{ settings: null }`
  *   before it has chosen a theme), with `ETag: "v<version>"`.
  * - The live settings are never saved directly (S-399, D-400: the old
@@ -302,6 +310,81 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) {
           // A theme that isn't installed: the unknown path's 404.
           if (result.issues.some((i) => i.code === "unknown_theme")) {
+            throw new Refusal(404, "not_found");
+          }
+          return refused(result, reply, log);
+        }
+        reply.header("etag", `"v${String(result.value.revision)}"`);
+        return result.value;
+      }),
+    },
+    // Widget and section packs (T-123b, D-283, D-518): installed from the
+    // file's text by system managers, with a recent sign-in, checked whole
+    // by core before anything is written.
+    {
+      method: "GET",
+      path: "/api/packs",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listPacks(context);
+        return result.ok ? { packs: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/packs",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["file"], reply);
+        if (extra) return extra;
+        const result = await service.installPack(context, body.file, { expectedRevision: 0 });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        reply.header("etag", `"v${String(result.value.revision)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/packs/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const revision = ifMatchVersion(request);
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["file"], reply);
+        if (extra) return extra;
+        const key = request.params.key ?? "";
+        // The file must be a version of the pack named in the path.
+        let fileKey: unknown;
+        try {
+          const parsed: unknown = typeof body.file === "string" ? JSON.parse(body.file) : undefined;
+          fileKey =
+            typeof parsed === "object" && parsed !== null
+              ? (parsed as { key?: unknown }).key
+              : undefined;
+        } catch {
+          fileKey = undefined;
+        }
+        if (fileKey !== undefined && fileKey !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["file", "key"],
+                "key_mismatch",
+                "This pack file is for another pack than the one being updated.",
+              ),
+            ],
+          };
+        }
+        const result = await service.installPack(context, body.file, {
+          expectedRevision: revision,
+        });
+        if (!result.ok) {
+          if (result.issues.some((i) => i.code === "unknown_pack")) {
             throw new Refusal(404, "not_found");
           }
           return refused(result, reply, log);

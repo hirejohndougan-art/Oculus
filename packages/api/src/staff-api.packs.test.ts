@@ -1,0 +1,221 @@
+// Installing widget and section packs over HTTP (T-123b, D-283, D-518),
+// against a fresh migrated database of its own: only a system manager with
+// a recent sign-in installs; the file is checked whole by core first (a
+// refused pack writes nothing); the file's SHA-256 is kept and the install
+// is in the change log with the pack's key, name, version and SHA-256, not
+// its whole JSON; a new version needs If-Match and the same key. Every
+// person, site and pack is invented.
+import { createHash } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, PACK_FORMAT, type OrganizationId, type UserId } from "@oculus/core";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
+import { sql } from "@oculus/db";
+import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+let w: World;
+let app: FastifyInstance;
+const logged: ApiLogRecord[] = [];
+const tokens: Record<string, string> = {};
+const sessions: Record<string, string> = {};
+
+beforeAll(async () => {
+  w = await makeWorld({ onError: serviceErrorLogger((r) => logged.push(r)) });
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r) }),
+  });
+  const make = async (name: string, user: UserId, org: OrganizationId) => {
+    const s = await fullSession(w.db, user, org);
+    tokens[name] = s.token;
+    sessions[name] = s.sessionId;
+  };
+  await make("root", w.root, w.a);
+  await make("staleRoot", w.root, w.a);
+  await make("manager", w.manager, w.a);
+  await make("cataloger", w.cataloger, w.a);
+  await staleReauth(w.db, sessions.staleRoot ?? "", 3600);
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+interface Call {
+  as?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+async function call(method: string, url: string, c: Call = {}) {
+  const token = c.as === undefined ? undefined : tokens[c.as];
+  const headers: Record<string, string> = { origin: SAME_ORIGIN.origin, ...c.headers };
+  if (token !== undefined) headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
+  if (method !== "GET" && token !== undefined) headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+  let payload: string | undefined;
+  if (c.body !== undefined) {
+    payload = JSON.stringify(c.body);
+    headers["content-type"] = "application/json";
+  }
+  const res = await app.inject({
+    method: method as "GET",
+    url,
+    headers,
+    ...(payload === undefined ? {} : { payload }),
+  });
+  let json: unknown;
+  try {
+    json = JSON.parse(res.body);
+  } catch {
+    json = undefined;
+  }
+  return { status: res.statusCode, json: json as Record<string, unknown>, res };
+}
+
+function packFile(version = "1.0.0", text = "Visit the reading room", key = "visitor-basics") {
+  return JSON.stringify({
+    format: PACK_FORMAT,
+    formatVersion: 1,
+    key,
+    name: "Visitor basics",
+    version,
+    license: "MIT",
+    layoutFormat: 1,
+    presets: [
+      {
+        key: "hours",
+        name: "Opening hours",
+        kind: "section",
+        node: {
+          id: "hoursec",
+          kind: "section",
+          children: [
+            {
+              id: "hourcol",
+              kind: "column",
+              span: { desktop: 12 },
+              children: [
+                {
+                  id: "hourhead",
+                  kind: "widget",
+                  widget: "heading",
+                  settings: { level: 2, text },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+}
+
+const count = async () =>
+  (await w.db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.packs`))[0]?.n;
+
+describe("installing a pack (T-123b)", () => {
+  it("is refused to a site manager, a cataloger, a stale sign-in and no session, installing nothing", async () => {
+    for (const as of ["manager", "cataloger"]) {
+      const r = await call("POST", "/api/packs", { as, body: { file: packFile() } });
+      expect(r.status).toBe(403);
+      // The role before the body: a bad file tells them nothing either.
+      expect((await call("POST", "/api/packs", { as, body: { file: "{" } })).status).toBe(403);
+      expect((await call("GET", "/api/packs", { as })).status).toBe(403);
+    }
+    const stale = await call("POST", "/api/packs", { as: "staleRoot", body: { file: packFile() } });
+    expect([stale.status, stale.json]).toEqual([403, { error: "reauthentication_required" }]);
+    expect((await call("POST", "/api/packs", { body: { file: packFile() } })).status).toBe(401);
+    expect(await count()).toBe(0);
+  });
+
+  it("refuses a pack core refuses, whole, writing nothing", async () => {
+    const bad = await call("POST", "/api/packs", {
+      as: "root",
+      body: { file: packFile("1.0.0", "See https://example.org") },
+    });
+    expect(bad.status).toBe(422);
+    expect((bad.json.issues as { code: string }[]).map((i) => i.code)).toEqual(["url_in_pack"]);
+    const notText = await call("POST", "/api/packs", { as: "root", body: { file: { a: 1 } } });
+    expect(notText.status).toBe(422);
+    const extra = await call("POST", "/api/packs", {
+      as: "root",
+      body: { file: packFile(), more: 1 },
+    });
+    expect(extra.status).toBeGreaterThanOrEqual(400);
+    expect(await count()).toBe(0);
+  });
+
+  it("installs a checked pack with its SHA-256, logged by key, name, version and SHA-256", async () => {
+    const file = packFile();
+    const r = await call("POST", "/api/packs", { as: "root", body: { file } });
+    expect(r.status).toBe(201);
+    expect(r.res.headers.etag).toBe('"v1"');
+    const sha = createHash("sha256").update(file, "utf8").digest("hex");
+    expect(r.json.sha256).toBe(sha);
+    expect((r.json.pack as { key: string }).key).toBe("visitor-basics");
+    const listed = await call("GET", "/api/packs", { as: "root" });
+    expect(listed.status).toBe(200);
+    expect(listed.json.packs as { sha256: string; revision: number }[]).toMatchObject([
+      { sha256: sha, revision: 1 },
+    ]);
+    const log = await w.db.rows<{ actor: string; after: Record<string, unknown> }>(sql`
+      SELECT actor, after FROM public.definition_events
+      WHERE subject = 'pack' AND subject_key = 'visitor-basics'`);
+    expect(log).toHaveLength(1);
+    expect(log[0]?.actor).toBe(`user:${w.root}`);
+    expect(log[0]?.after).toMatchObject({
+      key: "visitor-basics",
+      name: "Visitor basics",
+      version: "1.0.0",
+      sha256: sha,
+      revision: 1,
+    });
+    expect(log[0]?.after).not.toHaveProperty("pack");
+    // The same key again as new is a conflict.
+    const again = await call("POST", "/api/packs", { as: "root", body: { file } });
+    expect(again.status).toBe(412);
+  });
+
+  it("installs a new version with If-Match and the same key only", async () => {
+    const v2 = packFile("1.1.0", "Plan your visit");
+    expect(
+      (await call("PUT", "/api/packs/visitor-basics", { as: "root", body: { file: v2 } })).status,
+    ).toBe(428);
+    const other = await call("PUT", "/api/packs/visitor-basics", {
+      as: "root",
+      body: { file: packFile("1.1.0", "Hours", "another-pack") },
+      headers: { "if-match": '"v1"' },
+    });
+    expect([other.status, (other.json.issues as { code: string }[])[0]?.code]).toEqual([
+      422,
+      "key_mismatch",
+    ]);
+    const missing = await call("PUT", "/api/packs/no-such-pack", {
+      as: "root",
+      body: { file: packFile("1.1.0", "Hours", "no-such-pack") },
+      headers: { "if-match": '"v1"' },
+    });
+    expect(missing.status).toBe(404);
+    const ok = await call("PUT", "/api/packs/visitor-basics", {
+      as: "root",
+      body: { file: v2 },
+      headers: { "if-match": '"v1"' },
+    });
+    expect([ok.status, ok.res.headers.etag]).toEqual([200, '"v2"']);
+    const stale = await call("PUT", "/api/packs/visitor-basics", {
+      as: "root",
+      body: { file: v2 },
+      headers: { "if-match": '"v1"' },
+    });
+    expect(stale.status).toBe(412);
+    const rows = await w.db.rows<{ version: string; revision: number }>(
+      sql`SELECT version, revision FROM public.packs`,
+    );
+    expect(rows).toEqual([{ version: "1.1.0", revision: 2 }]);
+  });
+});
