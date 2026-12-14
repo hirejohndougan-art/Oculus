@@ -349,17 +349,14 @@ describe("deaccessions (T-146a)", () => {
         }),
       ),
     ).toContain("required");
-    // Not by the proposer, even for the board (S-311 asks John).
+    // The proposer may record the board's decision only with its minute (S-311, D-464).
     expect(
       codes(
-        await service.saveDeaccession(
-          c,
-          made.deaccession.id,
-          board(w.reviewer, { minute: "Minutes 2026-12, item 4" }),
-          { expectedVersion: 1 },
-        ),
+        await service.saveDeaccession(c, made.deaccession.id, board(w.reviewer), {
+          expectedVersion: 1,
+        }),
       ),
-    ).toEqual(["second_person"]);
+    ).toContain("required");
     // Nor may someone else change what was proposed, then approve it.
     expect(
       codes(
@@ -411,6 +408,81 @@ describe("deaccessions (T-146a)", () => {
     expect(JSON.stringify(ok(await service.recordDeaccessions(reader, w.lantern)))).not.toContain(
       "worse condition",
     );
+  });
+
+  it("lets the proposer record the board's decision, with its day and minute; the history names them as both (S-311, D-464)", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.reviewer, w.s1);
+    const made = ok(await service.saveDeaccession(c, null, proposal(w), { expectedVersion: 0 }));
+    const id = made.deaccession.id;
+    const base = { ...proposal(w), proposedBy: w.reviewer, status: "approved" };
+    // Still never as the second person.
+    expect(
+      codes(
+        await service.saveDeaccession(
+          c,
+          id,
+          { ...base, approval: { kind: "person", by: w.reviewer, approvedOn: today } },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["second_person"]);
+    // Nor without the meeting's day.
+    expect(
+      codes(
+        await service.saveDeaccession(
+          c,
+          id,
+          {
+            ...base,
+            approval: { kind: "board", by: w.reviewer, minute: "Minutes 2026-12, item 4" },
+          },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toContain("required");
+    // The database holds the same rule for every writer.
+    const direct = (approval: Record<string, unknown>) =>
+      s.writer.execute(sql`UPDATE public.deaccessions
+        SET definition = ${JSON.stringify({ ...made.deaccession, status: "approved", approval })}::jsonb,
+            version = version + 1, updated_by = ${w.reviewer}::uuid
+        WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`);
+    await expect(direct({ kind: "person", by: w.reviewer, approvedOn: today })).rejects.toThrow(
+      /day and minute/,
+    );
+    await expect(
+      direct({ kind: "board", by: w.reviewer, decidedOn: today, minute: "  " }),
+    ).rejects.toThrow(/day and minute/);
+    await expect(
+      direct({ kind: "board", by: w.reviewer, minute: "Minutes 2026-12, item 4" }),
+    ).rejects.toThrow(/day and minute/);
+    const approved = ok(
+      await service.saveDeaccession(
+        c,
+        id,
+        {
+          ...base,
+          approval: {
+            kind: "board",
+            by: w.reviewer,
+            decidedOn: today,
+            minute: "Minutes 2026-12, item 4",
+          },
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(approved.deaccession.status).toBe("approved");
+    const history = ok(await service.deaccessionHistory(c, id));
+    const last = history.find((v) => v.version === 2);
+    expect(last?.savedBy).toBe(w.reviewer);
+    expect(last?.deaccession.proposedBy).toBe(w.reviewer);
+    expect(last?.deaccession.approval).toMatchObject({
+      kind: "board",
+      by: w.reviewer,
+      minute: "Minutes 2026-12, item 4",
+    });
   });
 
   it("is decided only by people who may publish; a cataloger proposes; others don't see it", async () => {
