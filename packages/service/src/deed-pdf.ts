@@ -32,7 +32,9 @@
  * Fonts (S-090): the standard Helvetica when every character the donor's
  * form shows is Windows-1252 (English and Spanish), otherwise the bundled
  * Noto Sans (Latin, Latin Extended, Greek, Cyrillic, Vietnamese; OFL-1.1,
- * D-073), with Noto Sans Hebrew and Noto Sans Thai since S-127a (D-536).
+ * D-073), with Noto Sans Hebrew and Noto Sans Thai since S-127a (D-536)
+ * and Noto Sans Arabic, embedded whole and drawn shaped, since S-127b
+ * (D-537). A right-to-left form runs from the right margin (S-127b).
  * A line with right-to-left letters is drawn in visual order by the
  * Unicode Bidirectional Algorithm (`bidi-js`, MIT), right to left when the
  * template's language is written that way. The font is chosen only from what the donor's form prints, never
@@ -54,21 +56,33 @@ import {
 } from "@oculus/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import fontkit from "@pdf-lib/fontkit";
+import fontkit, { type Font as FontkitFont } from "@pdf-lib/fontkit";
 import bidiModule, { type Bidi } from "bidi-js";
 import {
+  PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
   PDFOperator,
   PDFOperatorNames as Ops,
   StandardFonts,
+  beginText,
+  endText,
+  popGraphicsState,
+  pushGraphicsState,
+  setFillingColor,
+  setFontAndSize,
+  setTextMatrix,
+  showText,
   rgb,
-  type PDFArray,
+  PDFArray,
   type PDFFont,
   type PDFPage,
+  type RGB,
   PDFRef,
 } from "pdf-lib";
 import { MAX_VALUE_LENGTH } from "./deed-pdf-load.js";
+import { woffToSfnt } from "./woff.js";
 
 /** Values a caller knows for merge fields (a blank form knows the organization's). */
 export type DeedPdfValues = Readonly<Partial<Record<(typeof DEED_MERGE_FIELDS)[number], string>>>;
@@ -199,7 +213,30 @@ const NOTO_SUBSETS = [
   // S-127a (D-536): Noto Sans Hebrew and Noto Sans Thai, the same way.
   "hebrew",
   "thai",
+  // S-127b (D-537): Noto Sans Arabic, embedded whole (see SHAPED_SUBSETS).
+  "arabic",
 ] as const;
+
+/**
+ * Subsets whose letters take joined forms (S-127b, D-537). pdf-lib's
+ * subsetting (fontkit's) writes these glyphs damaged, so such a font is
+ * embedded whole, as TrueType (`woffToSfnt`); and pdf-lib lists widths only
+ * for glyphs a character maps to straight, so `finishFonts` writes every
+ * glyph's width before the file is saved, and lines are measured shaped.
+ */
+const SHAPED_SUBSETS: ReadonlySet<string> = new Set(["arabic"]);
+
+/** The font program behind each font embedded whole, for shaping and measuring (S-127b). */
+const SHAPERS = new WeakMap<PDFFont, FontkitFont>();
+/** The fonts embedded whole in each document, whose widths `finishFonts` writes. */
+const SHAPED_IN = new WeakMap<PDFDocument, PDFFont[]>();
+/** Each bundled font's TrueType bytes, made once. */
+const SFNT_BYTES = new Map<string, Uint8Array>();
+
+/** Whether `font` is one embedded whole and drawn shaped (Arabic). */
+export function isShaped(font: PDFFont): boolean {
+  return SHAPERS.has(font);
+}
 const NOTO_FILES = new URL("../fonts/", import.meta.url);
 const NOTO_BYTES = new Map<string, Uint8Array>();
 
@@ -279,11 +316,104 @@ async function notoSubsetFor(code: number): Promise<string | undefined> {
  */
 export function widthOf(face: Face, text: string, size: number): number {
   let total = 0;
+  // Letters in a font drawn shaped (Arabic) are measured together, as joined.
+  let shaped: { font: FontkitFont; text: string } | undefined;
+  const flush = (): void => {
+    if (shaped === undefined) return;
+    let units = 0;
+    for (const position of shaped.font.layout(shaped.text).positions) units += position.xAdvance;
+    total += (units * 1000) / shaped.font.unitsPerEm;
+    shaped = undefined;
+  };
   for (const char of text) {
     const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
-    if (font !== undefined) total += glyphWidth(font, char === "" ? "?" : char);
+    if (font === undefined) continue;
+    const shaper = SHAPERS.get(font);
+    if (shaper !== undefined) {
+      if (shaped?.font !== shaper) {
+        flush();
+        shaped = { font: shaper, text: "" };
+      }
+      shaped.text += char;
+      continue;
+    }
+    flush();
+    total += glyphWidth(font, char === "" ? "?" : char);
   }
+  flush();
   return (total * size) / 1000;
+}
+
+/** Each page's resource name for each font drawn shaped on it. */
+const FONT_KEYS = new WeakMap<PDFPage, Map<PDFFont, PDFName>>();
+
+/**
+ * Draws one run of text from `x`, as pdf-lib's `drawText` does, except
+ * that a run in a font drawn shaped (Arabic, S-127b) is laid out by fontkit
+ * and each glyph put where the layout says: pdf-lib would write the glyphs
+ * one after another and lose where the font places its dots and marks.
+ */
+export function drawRun(
+  page: PDFPage,
+  run: { font: PDFFont; text: string },
+  x: number,
+  y: number,
+  size: number,
+  color: RGB = INK,
+): void {
+  const shaper = SHAPERS.get(run.font);
+  if (shaper === undefined) {
+    page.drawText(run.text, { x, y, size, font: run.font, color });
+    return;
+  }
+  let keys = FONT_KEYS.get(page);
+  if (keys === undefined) {
+    keys = new Map();
+    FONT_KEYS.set(page, keys);
+  }
+  let key = keys.get(run.font);
+  if (key === undefined) {
+    key = page.node.newFontDictionary(run.font.name, run.font.ref);
+    keys.set(run.font, key);
+  }
+  const scale = size / shaper.unitsPerEm;
+  const laid = shaper.layout(run.text);
+  const ops = [pushGraphicsState(), beginText(), setFillingColor(color), setFontAndSize(key, size)];
+  let pen = x;
+  laid.glyphs.forEach((glyph, i) => {
+    const position = laid.positions[i];
+    const at = pen + (position?.xOffset ?? 0) * scale;
+    ops.push(
+      setTextMatrix(1, 0, 0, 1, at, y + (position?.yOffset ?? 0) * scale),
+      showText(PDFHexString.of(glyph.id.toString(16).padStart(4, "0"))),
+    );
+    pen += (position?.xAdvance ?? glyph.advanceWidth) * scale;
+  });
+  ops.push(endText(), popGraphicsState());
+  page.pushOperators(...ops);
+}
+
+/**
+ * Writes every glyph's width into each font embedded whole (S-127b):
+ * pdf-lib lists only glyphs a character maps to straight, and a viewer
+ * spaces the others (Arabic's joined forms) as a full em. Call it after
+ * the last thing is drawn and before the file is saved; nothing drawn
+ * after it may use those fonts.
+ */
+export async function finishFonts(doc: PDFDocument): Promise<void> {
+  for (const font of SHAPED_IN.get(doc) ?? []) {
+    const shaper = SHAPERS.get(font);
+    if (shaper === undefined) continue;
+    await font.embed();
+    const type0 = doc.context.lookup(font.ref, PDFDict);
+    const descendants = type0.lookup(PDFName.of("DescendantFonts"), PDFArray);
+    const cidFont = descendants.lookup(0, PDFDict);
+    const widths: number[] = [];
+    for (let id = 0; id < shaper.numGlyphs; id += 1) {
+      widths.push(Math.round((shaper.getGlyph(id).advanceWidth * 1000) / shaper.unitsPerEm));
+    }
+    cidFont.set(PDFName.of("W"), doc.context.obj([0, widths]));
+  }
 }
 
 /** A line's direction: right to left for a template in Hebrew, Arabic and the like (S-127a). */
@@ -439,7 +569,7 @@ export class Writer {
   }
 
   /** `draw`'s marks on the page as content of the open element (one marked-content sequence). */
-  private marked(draw: () => void): void {
+  private marked(draw: () => void, actualText?: string): void {
     if (!this.tagged) {
       draw();
       return;
@@ -454,7 +584,12 @@ export class Writer {
       PDFOperator.of(Ops.BeginMarkedContentSequence, [
         PDFName.of(owner.role),
         // An inline dictionary: the operator writes it as one, though its type says names and arrays only.
-        this.doc.context.obj({ MCID: mcid }) as unknown as PDFArray,
+        (actualText === undefined
+          ? this.doc.context.obj({ MCID: mcid })
+          : this.doc.context.obj({
+              MCID: mcid,
+              ActualText: PDFHexString.fromText(actualText),
+            })) as unknown as PDFArray,
       ]),
     );
     draw();
@@ -488,16 +623,36 @@ export class Writer {
     if (this.y - height < MARGIN + 24 && !this.blank) this.newPage();
   }
 
-  /** One line of text at the current height, a run for each font it needs. */
+  /**
+   * Where something `width` wide that starts `x` from the left in a
+   * left-to-right form starts on the page: the same place, or in a right to
+   * left form its mirror image, so lines, boxes and tables run from the
+   * right margin (S-127b).
+   */
+  place(x: number, width: number): number {
+    return this.direction === "rtl" ? PAGE_WIDTH - x - width : x;
+  }
+
+  /**
+   * One line of text at the current height, a run for each font it needs;
+   * in a right-to-left form it ends where a left-to-right line would start
+   * (`place`), so it is aligned right (S-127b).
+   */
   text(line: string, x: number, size: number, face: Face, y: number = this.y): void {
     this.blank = false;
+    const runs = visualRuns(face, line, this.direction);
+    const widths = runs.map((run) => widthOf(face, run.text, size));
+    const total = widths.reduce((a, b) => a + b, 0);
+    // A line with joined letters (Arabic) also carries its text as written:
+    // its joined forms map back to no character of their own (S-127b).
+    const actualText = runs.some((run) => isShaped(run.font)) ? line : undefined;
     this.marked(() => {
-      let at = x;
-      for (const run of visualRuns(face, line, this.direction)) {
-        this.page.drawText(run.text, { x: at, y, size, font: run.font, color: INK });
-        at += widthOf(face, run.text, size);
-      }
-    });
+      let at = this.place(x, total);
+      runs.forEach((run, i) => {
+        drawRun(this.page, run, at, y, size);
+        at += widths[i] ?? 0;
+      });
+    }, actualText);
   }
 
   /** Text the fonts can print: other characters become "?" (counted, and listed once each). */
@@ -637,10 +792,11 @@ export class Writer {
       this.end();
       x += widthOf(this.regular, text, SMALL) + 8;
     }
+    const from = this.place(x, MARGIN + width - x);
     this.artifact(() => {
       this.page.drawLine({
-        start: { x, y: this.y - 2 },
-        end: { x: MARGIN + width, y: this.y - 2 },
+        start: { x: from, y: this.y - 2 },
+        end: { x: from + MARGIN + width - x, y: this.y - 2 },
         thickness: 0.7,
         color: INK,
       });
@@ -657,7 +813,7 @@ export class Writer {
     this.blank = false;
     this.artifact(() => {
       this.page.drawRectangle({
-        x: MARGIN,
+        x: this.place(MARGIN, 10),
         y: this.y - 1,
         width: 10,
         height: 10,
@@ -705,7 +861,14 @@ export class Writer {
       columns.forEach((c, i) => {
         const w = widths[i] ?? 0;
         this.artifact(() => {
-          this.page.drawRectangle({ x, y, width: w, height, borderColor: INK, borderWidth: 0.6 });
+          this.page.drawRectangle({
+            x: this.place(x, w),
+            y,
+            width: w,
+            height,
+            borderColor: INK,
+            borderWidth: 0.6,
+          });
         });
         if (r === 0) {
           this.begin("TH");
@@ -951,11 +1114,25 @@ export async function facesFor(
     const fonts: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
     for (const subset of subsets) {
       const index = NOTO_SUBSETS.indexOf(subset);
-      const font = await doc.embedFont(notoFile(subset, weight), {
-        subset: true,
-        // A fixed name, so the same template gives the same bytes (pdf-lib adds a random tag otherwise).
-        customName: `${weight === 700 ? "BBBBB" : "AAAAA"}${String.fromCharCode(65 + index)}+NotoSans-${subset}-${String(weight)}`,
-      });
+      // A fixed name, so the same template gives the same bytes (pdf-lib adds a random tag otherwise).
+      const customName = `${weight === 700 ? "BBBBB" : "AAAAA"}${String.fromCharCode(65 + index)}+NotoSans-${subset}-${String(weight)}`;
+      let font: PDFFont;
+      if (SHAPED_SUBSETS.has(subset)) {
+        // Embedded whole, as TrueType (S-127b): fontkit's subsetting damages its joined forms.
+        const name = `${subset}-${String(weight)}`;
+        let sfnt = SFNT_BYTES.get(name);
+        if (sfnt === undefined) {
+          sfnt = woffToSfnt(notoFile(subset, weight));
+          SFNT_BYTES.set(name, sfnt);
+        }
+        font = await doc.embedFont(sfnt, { subset: false, customName });
+        SHAPERS.set(font, fontkit.create(sfnt));
+        const shaped = SHAPED_IN.get(doc) ?? [];
+        shaped.push(font);
+        SHAPED_IN.set(doc, shaped);
+      } else {
+        font = await doc.embedFont(notoFile(subset, weight), { subset: true, customName });
+      }
       fonts.push({ font, covers: await notoCoverage(subset) });
     }
     // Control and format characters (a zero-width space, say) are never
@@ -1123,7 +1300,11 @@ export async function blankDeedPdf(
   const total = w.pages.length;
   w.pages.forEach((page, i) => {
     const text = `Page ${String(i + 1)} of ${String(total)}`;
-    const x = PAGE_WIDTH - MARGIN - widthOf(faces.regular, text, SMALL);
+    // At the outer corner: the right, or the left in a right-to-left form (S-127b).
+    const x = w.place(
+      PAGE_WIDTH - MARGIN - widthOf(faces.regular, text, SMALL),
+      widthOf(faces.regular, text, SMALL),
+    );
     // Page numbers are artifacts (pagination), not content a reader reads aloud on every page.
     w.artifact(() => {
       let at = x;
@@ -1134,6 +1315,7 @@ export async function blankDeedPdf(
     }, page);
   });
   finishTags(w);
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return {
     ok: true,

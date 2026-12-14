@@ -30,7 +30,7 @@ import {
 } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import { CODE128_QUIET_ZONE, code128Widths } from "./code128.js";
-import { facesFor, runsOf, widthOf, type Face } from "./deed-pdf.js";
+import { drawRun, type Face, facesFor, finishFonts, runsOf, widthOf } from "./deed-pdf.js";
 
 const INCH = 72;
 
@@ -223,7 +223,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
   const write = (text: string, x: number, y: number, size: number, face: Face): void => {
     let at = x;
     for (const run of runsOf(face, text)) {
-      page.drawText(run.text, { x: at, y, size, font: run.font, color: INK });
+      drawRun(page, run, at, y, size, INK);
       at += widthOf(face, run.text, size);
     }
   };
@@ -318,6 +318,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     }
   }
 
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return { pdf, pages: doc.getPageCount(), labels: labels.length, withoutBarcode, withoutQr };
 }
