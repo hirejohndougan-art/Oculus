@@ -42,6 +42,20 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
           }),
         );
       }
+      // Single sign-on providers (T-156b): the sign-in screen's buttons and
+      // the Sign-in rules' list. Unless a test answers them, none, not counted.
+      if (
+        route === undefined &&
+        request.method === "GET" &&
+        (input === "/api/sign-in/providers" || input === "/api/system/sign-in-providers")
+      ) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ providers: [], max: 20 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
       sent.push(request);
       const [status, reply] =
         route === undefined

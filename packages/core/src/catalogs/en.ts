@@ -452,6 +452,47 @@ export const EN: MessageCatalog = Object.freeze({
     "After the right password, the code screen offers \"Lost your code?\": a link to the account's own address that, opened within 30 minutes, stops the old authenticator app or emailed codes and the recovery codes and starts a new set-up. The person and the system managers are told. It needs Oculus's email to be set up.",
   "settings.sign_in.lost_code_warning":
     "With this on, anyone who knows a staff member's password and can read their email can get in, system managers included, and whoever holds the database's password can reset anyone's two-step sign-in (and turn this back on). Turn it off to have people use their recovery codes or ask a system manager instead.",
+  // Single sign-on (T-156b, D-417).
+  "auth.signin.provider": "Sign in with {label}",
+  "auth.signin.provider_busy": "Going to {label}…",
+  "auth.signin.or": "Or with your email address and password",
+  "auth.signin.provider_failed":
+    "That sign-in didn't work. Only people who already have an Oculus account and an authenticator app can sign in this way. Try again, or sign in with your password.",
+  "settings.providers.title": "Sign in with your organization's accounts",
+  "settings.providers.lead":
+    "Let people sign in with their Google Workspace, Microsoft Entra ID or other OpenID Connect accounts instead of their Oculus password. Oculus's own code is still asked for after it, so only people with an authenticator app can sign in this way. Accounts are still made and invited here, and matched by their email address; roles don't change.",
+  "settings.providers.callback":
+    "When you register Oculus with the provider, give this address to return to: {address}",
+  "settings.providers.none": "No providers yet.",
+  "settings.providers.on": "On",
+  "settings.providers.off": "Off",
+  "settings.providers.domains": "For {domains}",
+  "settings.providers.add": "Add a provider",
+  "settings.providers.edit": "Change",
+  "settings.providers.remove": "Remove",
+  "settings.providers.remove_confirm": "Remove {label} for good",
+  "settings.providers.cancel": "Cancel",
+  "settings.providers.save": "Save provider",
+  "settings.providers.label": "Name on the sign-in button",
+  "settings.providers.issuer": "Issuer",
+  "settings.providers.issuer_help":
+    "The provider's https address as its set-up page names it: https://accounts.google.com for Google, https://login.microsoftonline.com/<your tenant ID>/v2.0 for Microsoft.",
+  "settings.providers.client_id": "Client ID",
+  "settings.providers.secret": "Client secret",
+  "settings.providers.secret_new": "Replace the client secret",
+  "settings.providers.secret_help":
+    "At least 16 characters. Stored encrypted and never shown again.",
+  "settings.providers.secret_kept":
+    "A secret ending in {hint} is stored. Leave this empty to keep it.",
+  "settings.providers.domains_label": "Email domains",
+  "settings.providers.domains_help":
+    "Whose people may sign in this way, separated by spaces or commas, such as example.org.",
+  "settings.providers.enabled": "On: offered on the sign-in screen",
+  "settings.providers.trust": "Our organization manages the addresses this provider gives",
+  "settings.providers.trust_warning":
+    "Tick this only for a provider that sends no proof that an address was checked (Microsoft Entra ID) and only for your own tenant: anyone who can change a person's address there could then sign in as them, if they also had that person's authenticator app.",
+  "settings.providers.reauth": "To change how people sign in",
+  "settings.providers.loading": "Loading…",
   "auth.code.lost": "Lost your code?",
   "auth.code.lost_sent":
     "If this account can start over by email, a link is on its way to its own address. Open it within 30 minutes. Opening it stops your old codes and recovery codes from working.",

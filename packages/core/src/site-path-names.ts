@@ -46,6 +46,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "index",
   "invitation",
   "loans",
+  // "Lost your code?"'s emailed link (S-422, D-414).
+  "lost-code",
   // public_html's copies of the sites' fixed files (S-186a, D-254).
   "oculus-cache",
   "manifest",

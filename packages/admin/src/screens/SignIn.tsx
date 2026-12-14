@@ -2,6 +2,9 @@
  * The Login screen (mockup Login, T-045): email and password. A right
  * password starts a session waiting for its code (or for setting up
  * two-step sign-in, D-052); every wrong answer reads the same (D-068).
+ * Above it, a button for each single sign-on provider that is on (T-156b,
+ * D-417): the provider's own page, then back to the code screen; a failed
+ * one comes back as `/sign-in?provider=failed`, which says one thing.
  */
 import { useEffect, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -34,6 +37,35 @@ export function SignIn() {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const providerFailed = new URLSearchParams(location.search).get("provider") === "failed";
+  const [providers, setProviders] = useState<readonly { id: string; label: string }[]>([]);
+  const [going, setGoing] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    api<{ providers: readonly { id: string; label: string }[] }>("/api/sign-in/providers")
+      .then((reply) => {
+        if (live) setProviders(reply.providers);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function withProvider(provider: { id: string; label: string }) {
+    if (going !== undefined) return;
+    setGoing(provider.id);
+    setProblem(undefined);
+    try {
+      const reply = await api<{ url: string }>(`/api/sign-in/providers/${provider.id}/start`, {
+        body: {},
+      });
+      window.location.assign(reply.url);
+    } catch (error) {
+      setProblem(problemText(error));
+      setGoing(undefined);
+    }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -78,6 +110,27 @@ export function SignIn() {
   return (
     <AuthLayout title={t("auth.signin.title")} intro={t("auth.signin.intro")}>
       {notice === undefined ? null : <Note tone="blue">{notice}</Note>}
+      {providerFailed ? (
+        <Note tone="amber" alert>
+          {t("auth.signin.provider_failed")}
+        </Note>
+      ) : null}
+      {providers.length === 0 ? null : (
+        <div className={authStyles.form}>
+          {providers.map((provider) => (
+            <Button
+              key={provider.id}
+              isDisabled={going !== undefined}
+              onPress={() => void withProvider(provider)}
+            >
+              {going === provider.id
+                ? t("auth.signin.provider_busy", { label: provider.label })
+                : t("auth.signin.provider", { label: provider.label })}
+            </Button>
+          ))}
+          <p>{t("auth.signin.or")}</p>
+        </div>
+      )}
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field
           label={t("auth.email")}

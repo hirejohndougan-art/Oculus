@@ -42,6 +42,7 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+import { SignInProviders } from "./SignInProviders";
 import { t } from "../i18n";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
@@ -763,6 +764,8 @@ function SignInForm(props: {
         </div>
       </form>
       {reauth.form}
+      {/* Single sign-on providers (T-156b, D-417). */}
+      <SignInProviders />
     </>
   );
 }
