@@ -1280,13 +1280,37 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
       "text/plain; charset=utf-8",
       `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.txt\n`,
     ]);
-    // The sitemap: the home page (this server counts no records, so no records).
+    // The sitemap (S-440): the home page, then the records the background
+    // pass stamped as shown (as Browse lists them, kept in the database),
+    // by ID, each still public now: one withdrawn since leaves at once.
+    const shown = (await makeObject(w, w.a, w.a1, "An invented sitemap lantern")).id;
+    await publishAs(w, w.a, shown);
+    const gone = (await makeObject(w, w.a, w.a1, "An invented withdrawn sitemap lantern")).id;
+    await publishAs(w, w.a, gone);
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [shown, "c".repeat(64)],
+        [gone, "d".repeat(64)],
+      ]),
+    );
+    const before2 = await get("/sitemap.txt");
+    expect(before2.body.split("\n")).toContain(`${PUBLIC}/records/${gone}`);
+    const now = ok(await w.service.readRecord(as, gone as never));
+    ok(await w.service.withdraw(as, gone as never, { expectedVersion: now.version }));
     const sitemap = await get("/sitemap.txt");
     expect([sitemap.statusCode, sitemap.headers["content-type"]]).toEqual([
       200,
       "text/plain; charset=utf-8",
     ]);
-    expect(sitemap.body).toBe(`${PUBLIC}/\n`);
+    const lines = sitemap.body.split("\n");
+    expect(lines[0]).toBe(`${PUBLIC}/`);
+    expect(lines).toContain(`${PUBLIC}/records/${shown}`);
+    expect(lines).not.toContain(`${PUBLIC}/records/${gone}`);
+    const listed = lines.filter((l) => l.startsWith(`${PUBLIC}/records/`));
+    expect(listed).toEqual([...listed].sort());
     expect((await get("/sitemap.txt", undefined, "localhost")).statusCode).toBe(404);
     expect((await get("/robots.txt", undefined, "localhost")).statusCode).toBe(404);
     const page = await get("/no-such-page", BROWSER);

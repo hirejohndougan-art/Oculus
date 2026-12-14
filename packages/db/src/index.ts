@@ -97,6 +97,8 @@ export {
   listPublishedForOai,
   listRandomShownOnSite,
   listShownOnSite,
+  listSitemapRecords,
+  MAX_SITEMAP_RECORDS,
   countShownOnSite,
   MAX_SHOWN_OFFSET,
   oaiRepository,

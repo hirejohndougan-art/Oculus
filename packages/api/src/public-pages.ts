@@ -157,6 +157,7 @@ import {
   readPublicRecordsNaming,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
+  listSitemapRecords,
   MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
@@ -5992,7 +5993,31 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
-          const records = options.shownRecords?.(site.origin) ?? [];
+          // Its records (S-440): what Browse lists, kept in the database by
+          // the background pass (so one-request mode has them too), each
+          // still public now; the background count's in-process list only
+          // where there is no listing connection.
+          let records: readonly string[] = [];
+          const listDb = options.listDb;
+          if (listDb !== undefined) {
+            if (!slots.take()) throw new Refusal(503, "busy");
+            try {
+              records = await listSitemapRecords(listDb, site.organizationId, site.siteId, {
+                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+              });
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "sitemapRecords",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+              throw new Refusal(503, "unavailable");
+            } finally {
+              slots.give();
+            }
+          } else {
+            records = options.shownRecords?.(site.origin) ?? [];
+          }
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },
