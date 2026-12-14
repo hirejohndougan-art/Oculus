@@ -29,7 +29,10 @@ import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PUBLIC_PATH_TABLE_PRIVILEGES } from "./site-public-paths.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
-import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
+import {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_RECORD_TABLE_PRIVILEGES,
+} from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
@@ -313,6 +316,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_PAGE_TABLE_PRIVILEGES,
   // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
   ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  // Draft records made from submissions (T-165, D-505): added only.
+  ...SUBMISSION_RECORD_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,

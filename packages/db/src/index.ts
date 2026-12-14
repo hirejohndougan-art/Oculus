@@ -1010,9 +1010,12 @@ export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
 export {
   PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_RECORD_TABLE_PRIVILEGES,
   SUBMISSION_STATUSES,
   countRecentSubmissions,
   insertSubmission,
+  insertSubmissionRecord,
+  listSubmissionRecords,
   isSealKey,
   isSubmissionStatus,
   listSubmissions,

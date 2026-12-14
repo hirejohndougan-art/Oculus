@@ -210,6 +210,7 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
+import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
@@ -927,6 +928,7 @@ export interface RecordService
     SignInPictureOperations,
     CulturalProtocolOperations,
     TranscriptionOperations,
+    SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -6451,6 +6453,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
+    ),
+    // A public submission becomes a draft record (T-165, D-505): made by
+    // createRecord's own work, every check of it, in this transaction.
+    ...onDemand<SubmissionDraftOperations>(
+      async () =>
+        (await import("./submission-drafts.js")).submissionDraftOperations(
+          run,
+          (tx, who, draft, reason) => createOne(tx, who as Who, draft, undefined, reason),
+        ),
+      ["draftFromSubmission", "submissionRecords"],
     ),
     // Volunteer transcription (T-140a, D-504).
     ...onDemand<TranscriptionOperations>(

@@ -200,6 +200,7 @@ const ALL_TABLES = [
   "stored_file_events",
   "stored_file_holds",
   "stored_files",
+  "submission_records",
   "sync_keys",
   "system_events",
   "system_manager_grant_requests",
