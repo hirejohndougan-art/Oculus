@@ -144,7 +144,11 @@ export function publicLiterals(source, fileName = "x.ts") {
     ts.ScriptKind.TS,
   );
   let n = 0;
-  const strip = (text) => text.replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, "").replace(/\u0001/g, "");
+  const strip = (text) =>
+    text
+      .replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, "")
+      .split("\u0001")
+      .join("");
   const count = (text) => {
     // Text outside tags only: attribute values and tag names don't count as text.
     for (const chunk of text.replace(/<[^>]*>?/g, "\u0000").split("\u0000")) {
