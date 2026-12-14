@@ -33,6 +33,7 @@ import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { isOrganizationId, mixedOrganizationsIssue, type OrganizationId } from "./organizations.js";
 import { IssueList, readPlainData, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
+import { CONDITIONS, type Condition } from "./conditions.js";
 import {
   MAX_STORAGE_NOTE_LENGTH,
   checkNote,
@@ -52,11 +53,10 @@ declare const checkIdBrand: unique symbol;
 export type ConditionCheckId = string & { readonly [checkIdBrand]: true };
 
 /**
- * The condition found (mockup record "Condition"). `good` and `fair` are fit
- * to move unless the checker says otherwise; `needs_conservation` is not.
+ * The condition found (mockup record "Condition"): the scale lives in
+ * conditions.ts, so assessments can use it without importing this module.
  */
-export const CONDITIONS = ["good", "fair", "needs_conservation"] as const;
-export type Condition = (typeof CONDITIONS)[number];
+export { CONDITIONS, type Condition };
 
 /**
  * Why it was checked (Spectrum: "Reason for the condition check/assessment").
