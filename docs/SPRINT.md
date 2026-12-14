@@ -10,6 +10,33 @@ While this file says the sprint is in force, its rules **override** AUTOPILOT.md
 
 **New words go in the catalog (T-139a, D-387; O4, 2026-12-08).** Admin screens (`.tsx`) and public-page modules (`packages/api/src/public-*.ts`) may not gain literal words: put them in the English catalog (`packages/core/src/catalogs/en.ts`) and show them with `t()` (admin: `packages/admin/src/i18n.ts`). `npm run i18n:check` says which file is over its allowance (`i18n-literals.json`); the test `scripts/i18n-literals.test.mjs` is part of the gate. A branch built before this rule that fails only this check after merging main may record its own files' counts with `node scripts/i18n-literals.mjs --write` in its merge commit, saying so, and file a small task to move those words; never for new work.
 
+## Round 3: assigned batches, one merge train (John, 2026-12-14 02:09 CT)
+
+John: "schedule as many as can run without blocking each other from pushing to github." **This section is in force for round 3 and overrides the claiming and merging steps above.**
+
+- **No claiming.** Every task below was claimed in one commit on main by the chat that set this up. A builder works only on its own list, in order, and skips a task whose deps aren't `[x]` on main (it notes why on the task's line and goes on).
+- **Builders push only their own branch** `autopilot/<builder>`. They never push to main, never touch docs/MERGE-LOCK.md, docs/SPRINT.md, docs/PROGRESS.md or docs/REVIEW-LATER.md, and edit docs/ROADMAP.md only inside their own tasks' lines. Nothing they do can block another builder's push.
+- **Commit and push only finished tasks** (built, tests added and passing, typecheck clean). Each finished task's roadmap line becomes `[~] {id} BUILT, NOT MERGED ({builder}, {time}): …what was built, what's left…`. No half-finished work on the branch, so the train can merge the branch tip at any time.
+- **Each run starts by merging main into its branch** (keep both sides), so conflicts stay small. If its branch got a push in the last 50 minutes, another run of the same builder is still working: stop at once.
+- **Numbers:** use only the ranges in the table. Next free after round 3: D-510, S-513, migration 0510, T-199, U-014.
+- **One merge train (M3)** is the only writer to main. Every 3 hours it takes the builders' branches with new BUILT tasks, reviews Sonnet branches' diffs (fix small things, send big ones back as a note on the task's line), renumbers a migration that would land below main's highest, runs `npm ci` and the full `npm run gate` on the combined batch, then takes the lock, marks the tasks `[x] MERGED, NOT REVIEWED (M3, …)`, adds REVIEW-LATER and PROGRESS lines and fast-forwards main. A branch that breaks the gate is left out of that batch with a note on its tasks' lines.
+- **Not in round 3:** the page builder T-131 and everything waiting on it (S-189b, S-237, T-141e, T-152d, S-274, T-155b3b, T-198f, T-123b to T-123d), T-144b (waits for John's approval of T-144a), the Omeka move (T-090 to T-101, T-121, Q-29), DEFERRED items, S-127, S-139, S-140, S-176, S-380, S-426, T-051, S-034f.
+
+| Builder | Model | Area | Branch | Tasks, in order | Numbers it may use |
+|---|---|---|---|---|---|
+| N1 | Opus | Sign-in and accounts | `autopilot/N1` | S-422, S-410, S-420, S-421, T-156 | D-414 to D-421; S-441 to S-446; migrations 0438 to 0443 |
+| N2 | Opus | Public pages and shared items | `autopilot/N2` | S-438, S-413, S-271, S-270, S-412, S-416, S-433, S-440, T-139a4b | D-422 to D-429; S-447 to S-452; migrations 0444 to 0449 |
+| N3 | Opus | Pictures, images and updates | `autopilot/N3` | S-437, T-125, S-192, T-158, T-157, S-352 | D-430 to D-437; S-453 to S-458; migrations 0450 to 0455 |
+| N4 | Opus | OCR and newspapers | `autopilot/N4` | T-117c, S-414, S-394, T-117d, T-117f, S-415, T-118 | D-438 to D-445; S-459 to S-464; migrations 0456 to 0461 |
+| N5 | Sonnet | Languages | `autopilot/N5` | T-139a2, T-139a3, S-397, T-139b, T-139c, T-139d | D-446 to D-453; S-465 to S-470; migrations 0462 to 0467 |
+| N6 | Sonnet | Wizards | `autopilot/N6` | T-180, T-184, T-187, T-181, T-182, T-185, T-186, T-188, T-183, T-191 | D-454 to D-461; S-471 to S-476; migrations 0468 to 0473 |
+| N7 | Opus | Finances, field kinds and conservation | `autopilot/N7` | S-296, S-302, S-311, T-192d, T-143d, T-170, T-176 | D-462 to D-469; S-477 to S-482; migrations 0474 to 0479 |
+| N8 | Opus | Workflow, smart forms, photo tagging, books | `autopilot/N8` | T-193, T-194, T-195, T-196, T-149 | D-470 to D-477; S-483 to S-488; migrations 0480 to 0485 |
+| N9 | Sonnet | Standards, research tools and guides | `autopilot/N9` | S-298, S-323, S-238, S-353, T-160, T-163, T-169, T-177, U-012b, T-178, T-197 | D-478 to D-485; S-489 to S-494; migrations 0486 to 0491 |
+| N10 | Opus | Multi-site and sync | `autopilot/N10` | S-230, S-231, S-232, T-162c3, T-162c4, T-162d, T-161, T-167 | D-486 to D-493; S-495 to S-500; migrations 0492 to 0497 |
+| N11 | Sonnet | Hosting and operations | `autopilot/N11` | S-268, S-220, S-425, S-396, T-116, T-166, S-161, T-151, T-148 | D-494 to D-501; S-501 to S-506; migrations 0498 to 0503 |
+| N12 | Opus | Communities and public contributions | `autopilot/N12` | T-172, T-173, T-174, T-171, T-175, T-140, T-165 | D-502 to D-509; S-507 to S-512; migrations 0504 to 0509 |
+
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
 John's decision (17:16 CT): **stop reviewing task by task. Merge every built branch into main now, in batches, as long as the gate passes. One chat reviews the whole list later.** Nothing is deployed, so unreviewed code on main reaches no live site. The gate is the one check that is **not** skipped: every batch passes the full `npm run gate` before it reaches main.
