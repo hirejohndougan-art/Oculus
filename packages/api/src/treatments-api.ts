@@ -1,0 +1,150 @@
+/**
+ * Conservation treatments over HTTP (T-170a, D-466; service: treatments.ts),
+ * mounted by `staffApiRoutes` behind the same session, CSRF, origin, size,
+ * type and per-session rules as every staff route (D-079), and loaded on
+ * first use (staff-api.ts `TREATMENT_ROUTES`). The service decides who may
+ * do what, and leaves the cost out for people without the Finances
+ * permission (D-338).
+ *
+ * - `GET /api/records/:id/treatments`: `{ treatments }`, each `{ treatment,
+ *   version, costHidden, savedBy, savedAt }`, the latest proposed first.
+ * - `POST /api/records/:id/treatments` `{ treatment }`: proposes one (the
+ *   record comes from the address; a `recordId` in the body is refused).
+ *   `201`.
+ * - `GET /api/treatments/:id`: one, as it now stands.
+ * - `PUT /api/treatments/:id` `{ treatment, expectedVersion }`: saves the
+ *   next version (approve, record the work, complete, cancel).
+ * - `GET /api/treatments/:id/history`: `{ versions }`, oldest first.
+ *
+ * A missing, unseen or other organization's record or treatment is `404`.
+ * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
+ * markup.
+ */
+import { issue } from "@oculus/core";
+import type { RecordService } from "@oculus/service";
+import { Refusal } from "./errors.js";
+import type { RateBucket } from "./rate-limit.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+
+interface Shared {
+  readonly service: RecordService;
+  readonly log: (record: ApiLogRecord) => void;
+  readonly signedIn: (
+    bucket: RateBucket,
+    unsafe: boolean,
+    handler: Handler,
+  ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+}
+
+/** A missing, unseen or other organization's record or treatment answers 404. */
+function missing(result: { readonly ok: false; readonly issues: readonly { code: string }[] }) {
+  if (result.issues.some((i) => i.code === "unknown_record" || i.code === "unknown_treatment")) {
+    throw new Refusal(404, "not_found");
+  }
+}
+
+function treatmentOf(body: Record<string, unknown>): Record<string, unknown> {
+  const treatment = body.treatment;
+  if (typeof treatment !== "object" || treatment === null || Array.isArray(treatment)) {
+    throw new Refusal(400, "bad_body");
+  }
+  return treatment as Record<string, unknown>;
+}
+
+export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  return [
+    {
+      method: "GET",
+      path: "/api/records/:id/treatments",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.treatments(context, request.params.id ?? "");
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { treatments: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/treatments",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["treatment"], reply);
+        if (extra) return extra;
+        const treatment = treatmentOf(body);
+        if (Object.hasOwn(treatment, "recordId")) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["treatment", "recordId"],
+                "unknown_property",
+                "What is treated is the record in the address; leave it out of the treatment.",
+              ),
+            ],
+          };
+        }
+        const result = await service.saveTreatment(
+          context,
+          null,
+          { ...treatment, recordId: request.params.id ?? "" },
+          { expectedVersion: 0 },
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/treatments/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readTreatment(context, request.params.id ?? "");
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/treatments/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["treatment", "expectedVersion"], reply);
+        if (extra) return extra;
+        const result = await service.saveTreatment(
+          context,
+          request.params.id ?? "",
+          treatmentOf(body),
+          { expectedVersion: body.expectedVersion },
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/treatments/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.treatmentHistory(context, request.params.id ?? "");
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { versions: result.value };
+      }),
+    },
+  ];
+}

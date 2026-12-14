@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0475_deaccession_board_by_proposer.sql";
+export const CATALOG_DETAIL_MIGRATION = "0476_conservation_treatments.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -32,6 +32,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_clients: "d14fb0c73f7fc1d7",
     connector_grants: "10db1e1d4487f4bb",
     connector_requests: "0a783cf77f6f74f3",
+    conservation_treatments: "ebeb6d1ae68b3ee6",
     cron_runs: "6a1b03fc8250a3db",
     custom_role_events: "d32949d854c7c6a8",
     custom_roles: "4a70e0eb6b271eff",
@@ -224,6 +225,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_clients: "4d639664aa734161",
     connector_grants: "2f6c26d6809db623",
     connector_requests: "1e3b85ce8f9ccdbb",
+    conservation_treatments: "52a1cfe166f6bd4e",
     cron_runs: "d841c662bf093345",
     custom_role_events: "e8d53aaed7cbfab6",
     custom_roles: "be88074a32e0629f",
@@ -413,6 +415,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_clients: "40dd6a15f8c87d34",
     connector_grants: "12308e2a2d5e55c2",
     connector_requests: "cab83ed9fa9cf4dd",
+    conservation_treatments: "db2d876d7e960352",
     cron_runs: "2b71a919f93c9257",
     custom_role_events: "e52e05d6bffd3504",
     custom_roles: "49fc5dcfa012e7f0",
@@ -600,6 +603,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_clients: "086efed1c911b085",
     connector_grants: "57e6336c2b081e68",
     connector_requests: "1e32094b5e693641",
+    conservation_treatments: "e3bbb855700747e8",
     cron_runs: "a9161fef17ce68d5",
     custom_role_events: "1847e31ce97bff3a",
     custom_roles: "ef3eec18368ca2c5",
@@ -783,6 +787,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     collection_assessments_guard: "f94504a372873cf6",
     collection_events_guard: "e47fa6db305eae05",
     condition_checks_guard: "cac13267c6a24df7",
+    conservation_treatments_guard: "1e412b3bf90f1f59",
     custom_role_events_append_only: "479e5b71251dfc80",
     custom_role_events_check_new: "20326be5995f7dd7",
     custom_roles_check_delete: "919b52bc69877f9c",
@@ -1062,6 +1067,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     collection_assessments: "efd7680f66e47454",
     collection_events: "6a2055b46f30bdca",
     condition_checks: "159d5c73c4061135",
+    conservation_treatments: "3a553ab3c1181b61",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
     deaccessions: "2dc57ccbd14582b1",

@@ -48,6 +48,7 @@ const ALL_TABLES = [
   "connector_clients",
   "connector_grants",
   "connector_requests",
+  "conservation_treatments",
   "cron_runs",
   "custom_role_events",
   "custom_roles",

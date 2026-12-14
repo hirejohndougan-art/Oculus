@@ -216,6 +216,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { TreatmentOperations } from "./treatments.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
@@ -935,6 +936,7 @@ export interface RecordService
     RecordSetOperations,
     WizardDraftOperations,
     AssessmentOperations,
+    TreatmentOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
@@ -6572,6 +6574,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Conservation treatments (T-170a, D-466).
+    ...onDemand<TreatmentOperations>(
+      async () => (await import("./treatments.js")).treatmentOperations(run),
+      ["treatments", "readTreatment", "treatmentHistory", "saveTreatment"],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(

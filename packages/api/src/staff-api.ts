@@ -338,6 +338,15 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Conservation treatments' routes (T-170a, D-466), their module loaded on first use. */
+export const TREATMENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/treatments" },
+  { method: "POST", path: "/api/records/:id/treatments" },
+  { method: "GET", path: "/api/treatments/:id" },
+  { method: "PUT", path: "/api/treatments/:id" },
+  { method: "GET", path: "/api/treatments/:id/history" },
+] as const);
+
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
 export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts" },
@@ -3287,6 +3296,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Conservation treatments (T-170a, D-466).
+    ...lazyRoutes(TREATMENT_ROUTES, async () =>
+      (await import("./treatments-api.js")).treatmentApiRoutes({ service, log, signedIn }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
