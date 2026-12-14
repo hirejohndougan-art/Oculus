@@ -1560,6 +1560,16 @@ export {
 export type { RecordSetContents } from "./record-sets.js";
 // A library catalogue for books (T-149, D-472); the MARC copy is in `@oculus/core/marc`.
 export { isbn13To10, normalizeIsbn } from "./library-books.js";
+export {
+  BOOK_LOOKUP_HOST,
+  MAX_BOOK_REPLY_BYTES,
+  MAX_BOOK_RESULTS,
+  bookFromOpenLibrary,
+  bookLookupUrl,
+  bookQuery,
+  bookResults,
+} from "./book-lookup.js";
+export type { BookFound, BookQuery, BookResult } from "./book-lookup.js";
 // People tagged in a photo (T-195, D-471).
 export {
   MAX_TAGS_PER_FILE,

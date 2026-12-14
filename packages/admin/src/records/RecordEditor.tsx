@@ -50,6 +50,7 @@ import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
+import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
 import { StagePanel } from "../stages/StagePanel";
 import { PhotoTagger } from "../phototags/PhotoTagger";
 import { SharingPanel } from "../shares/SharingPanel";
@@ -1179,6 +1180,16 @@ function Editor(props: EditorProps) {
                   {allFields ? `Show the ${screen.label} form` : "Show all fields"}
                 </Button>
               </div>
+            ) : null}
+            {/* Copy cataloguing (T-149b, D-476): a book's form, look-ups on. */}
+            {!readOnly && template !== undefined && isBookForm(template) ? (
+              <BookLookup
+                siteId={siteId}
+                template={template}
+                onFill={(book, replace) => {
+                  setDraft((d) => ({ ...d, ...filledFrom(book, template, d, replace) }));
+                }}
+              />
             ) : null}
             {fieldsShown(
               template?.fields ?? [],

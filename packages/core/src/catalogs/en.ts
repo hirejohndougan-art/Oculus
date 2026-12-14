@@ -746,4 +746,24 @@ export const EN: MessageCatalog = Object.freeze({
   "phototags.work_count": "{count, plural, one {# not identified} other {# not identified}}",
   "phototags.work_people": "People with no photo",
   "phototags.work_people_none": "Everyone is tagged in a photo.",
+  // Copy cataloguing a book (T-149b, D-476).
+  "books.lookup_title": "Look up this book",
+  "books.lookup_lead":
+    "Find the book in Open Library by its ISBN or title, check what it found, and fill the form from it. Nothing is saved until you save the record.",
+  "books.lookup_isbn": "ISBN",
+  "books.lookup_by_isbn": "Look up the ISBN",
+  "books.lookup_words": "Title words",
+  "books.lookup_by_title": "Search by title",
+  "books.lookup_results": "Books found",
+  "books.lookup_result": "{title} — {authors} {year}",
+  "books.lookup_choose": "Use this one",
+  "books.lookup_none": "No books found. Try fewer words, or type the details yourself.",
+  "books.lookup_found": "What the look-up found",
+  "books.lookup_replace": "Replace what is filled in already",
+  "books.lookup_fill": "Fill the form",
+  "books.lookup_filled": "The form is filled in. Check it, then save.",
+  "books.lookup_not_found": "Open Library has no book with that ISBN. Type the details yourself.",
+  "books.lookup_invalid": "That isn't a valid ISBN. Check its digits.",
+  "books.lookup_unavailable":
+    "The look-up can't be reached right now. Type the details yourself, or try again later.",
 });
