@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0437_sign_in_pictures.sql";
+export const CATALOG_DETAIL_MIGRATION = "0444_shares_while_locked.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -298,7 +298,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_tallies: "34208af6a4bb4b33",
     record_identifiers: "b4daecbc4a616fa7",
     record_sets: "0080aa6fd367b761",
-    record_shares: "f5279d2f288dc7bb",
+    record_shares: "caf26ea45190fbee",
     record_site_showing_events: "f97a5bbc68163695",
     record_site_showings: "1ec389ed56949f9c",
     record_term_index: "860407191a3b4c84",
@@ -890,6 +890,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_public_on_site: "cb2787760b4dda12",
     record_search_document: "3ac3772cb0615d3f",
     record_sets_guard: "489a0656c3a2af27",
+    record_shares_acknowledgement_kept: "171fa6ff75cd1f3d",
     record_shares_check: "226ebe43d03aa7ac",
     record_shares_follow_record: "a23ea0bcfe2249ac",
     record_site_showing_events_append_only: "752c3eef43f205b1",
@@ -964,7 +965,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions_check_change: "5ba471765639a7e1",
     sessions_check_new: "c9c9611842e7ac98",
     sessions_password_only_copy: "bc0e0d271bd74450",
-    shared_record_home: "559379a9ddceae2e",
+    shared_record_home: "dfa5923eb83ca4b2",
     shared_scan_home: "de9acfc7946b9173",
     sign_in_password_only_allowed: "a9b204ed39ea6056",
     sign_in_password_only_for: "c3f0207f408b63c5",
@@ -1110,7 +1111,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "52f7f650691dcf4b",
     record_identifiers: "8a59a875936dced9",
     record_sets: "18cc4060ae5f16aa",
-    record_shares: "880154c9320e453d",
+    record_shares: "6770266fd375e20d",
     record_site_showing_events: "ef53756673aab9ce",
     record_site_showings: "47d99545c04c70f2",
     record_term_index: "3cf7729702539ee2",

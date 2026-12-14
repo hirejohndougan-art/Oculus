@@ -209,6 +209,10 @@ export const EN: MessageCatalog = Object.freeze({
   "hidden.help":
     "A hidden asset can stay published: its title and description show, but its files are never shown or downloaded on the public sites. Visitors see “Available to view in person” in their place.",
   "hidden.switch": "Hide from the public",
+  "shares.offer.shown_while_locked":
+    "Show it publicly there even while this site is locked or restricted",
+  "shares.offer.shown_while_locked_help":
+    "If this site asks visitors for a password or is closed to the public, the other site shows this record and its scans to everyone only when this is ticked. Left unticked, they stay off the other site while this site is locked.",
   "hidden.since": "Hidden since {when}",
   "hidden.publisher_only": "Only someone who may publish it can show it to the public again.",
   "hidden.done.hidden":

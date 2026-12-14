@@ -209,6 +209,10 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
+  // 0444 (S-271, N2) adds record_shares.shown_while_locked, false for every
+  // stored share (as before: shown only while the home site is open), and a
+  // trigger that acts on an update of it only (the upgrade makes none).
+  "0444_shares_while_locked.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
