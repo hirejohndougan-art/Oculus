@@ -4609,3 +4609,11 @@ T-158 adds CONTENTdm-style image rights: a visible watermark and a largest publi
 - **The original stays staff-only under a cap** (T-158c): the public download is a copy at the cap, made once in the background, never in the request; until it is made, no public download.
 - **Where it is set (T-158b):** a record's own setting, else its collection's, else its site's, else none; carried to the public side with each file (as the recipe is, D-430), so the public reader decides nothing new.
 - **A watermark (T-158d):** the organization's name or logo, a position and an opacity, drawn on public renderings and capped downloads (never on the master), made once in the background.
+
+## D-433: Byte ranges are Oculus's alone behind the PHP front (S-352) (2026-12-14)
+S-352 (from T-141a's review): in one-request mode index.php passes on Node's 200 as it is, and Apache's byterange filter may then answer a request carrying `Range` with its own 206 or `multipart/byteranges`, which is not what D-356 says (Oculus takes one range, for audio and video shown inline, and ignores the rest). N3 (round 3); the live server was not looked at (builders never touch it).
+- **index.php marks every 200 `Accept-Ranges: none`** unless Oculus said otherwise for a request without `Range`. Apache's byterange filter (and a front proxy's range support) leaves a reply marked so alone, so a 200 is always the whole answer.
+- **A 200 to a request that carried `Range` is always `none`**, even where Oculus said `bytes`: it is Oculus declining that range (D-356's ignored cases).
+- **Oculus's own 206** (with its `Content-Range`) passes as it is; Apache never ranges a 206.
+- Files the web server serves itself (the admin's built files, oculus-cache copies) are untouched: ranges of a static file are the web server's to answer and harmless.
+- *Still to do on the server (John):* `curl -sI -H 'Range: bytes=0-3' https://<site>/records/<id>/files/<file>` should answer 200 with `Accept-Ranges: none` once this is deployed.
