@@ -9,6 +9,7 @@
  * to staff with Donor relations only (D-036). Below them, the donor's
  * memberships, gifts, pledges and volunteering (T-142f1, Giving.tsx).
  */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -46,7 +47,8 @@ export function Donors() {
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href="/donors/giving">Giving setup and totals</TextLink>
+          <TextLink href="/donors/giving">Giving setup and totals</TextLink>{" "}
+          <TextLink href="/donors/insurance">{t("insurance.title")}</TextLink>
         </div>
       </div>
       {list.error !== null ? (

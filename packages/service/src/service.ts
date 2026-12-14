@@ -6651,6 +6651,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "mailingList",
         "recordReminders",
         "reminderBatches",
+        "memberRoster",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6695,7 +6696,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addValuation",
         "listPolicies",
         "policiesDue",
+        "policyHistory",
         "savePolicy",
+        "valueAtRisk",
       ],
     ),
     // Unfinished wizards (T-179, D-385).

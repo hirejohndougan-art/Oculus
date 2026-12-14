@@ -84,6 +84,7 @@ import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
+import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -273,6 +274,8 @@ export const ROUTES: RouteObject[] = [
           { path: "donors", element: <Donors /> },
           // Levels, funds, campaigns and hours by year (T-142f2).
           { path: "donors/giving", element: <GivingSetup /> },
+          // Insurance policies and value at risk (T-170d2).
+          { path: "donors/insurance", element: <InsuranceLazy /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
           // A thank-you and receipt letter for one gift (T-142g1).
           { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },

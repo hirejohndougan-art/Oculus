@@ -210,6 +210,11 @@ describe("conservation treatments over HTTP (T-170a)", () => {
       expectedVersion: 1,
     });
     expect(saved.status).toBe(200);
+    const policyVersions = await call("GET", `/api/insurance-policies/${id}/history`, "root");
+    expect((policyVersions.json.versions as unknown[]).length).toBe(2);
+    expect((await call("GET", `/api/insurance-policies/${id}/history`, "cataloger")).status).toBe(
+      404,
+    );
     expect(
       (
         await call("PUT", `/api/insurance-policies/${id}`, "cataloger", {
@@ -219,5 +224,16 @@ describe("conservation treatments over HTTP (T-170a)", () => {
       ).status,
     ).toBe(404);
     expect((await call("GET", "/api/insurance-policies?dueWithin=999", "root")).status).toBe(422);
+  });
+
+  it("totals the value at risk with the Finances permission (T-170c2a)", async () => {
+    const at = await call("GET", "/api/value-at-risk?by=location", "root");
+    expect(at.status).toBe(200);
+    expect(at.json.by).toBe("location");
+    expect(Array.isArray(at.json.groups)).toBe(true);
+    expect((await call("GET", "/api/value-at-risk?by=exhibition", "root")).status).toBe(200);
+    expect((await call("GET", "/api/value-at-risk?by=shelf", "root")).status).toBe(422);
+    expect((await call("GET", "/api/value-at-risk", "root")).status).toBe(400);
+    expect((await call("GET", "/api/value-at-risk?by=location", "cataloger")).status).toBe(403);
   });
 });
