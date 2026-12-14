@@ -220,6 +220,49 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  peopleWithoutPhotos,
+  photoTagHistory,
+  photosWithUnidentified,
+  publicPhotoTags,
+  publicPhotosOfPerson,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+} from "./photo-tags.js";
+export type {
+  PersonWithoutPhoto,
+  PhotoTagEvent,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+  StoredPhotoTag,
+  TaggableFile,
+  UnidentifiedPhoto,
+} from "./photo-tags.js";
+export {
+  deleteStageSet,
+  insertStageSet,
+  listStageSets,
+  readStageSet,
+  recordStageFacts,
+  recordStageHistory,
+  recordsInStages,
+  setRecordStage,
+  stageCounts,
+  stageQueue,
+  updateStageSet,
+} from "./work-stages.js";
+export type {
+  RecordStageFacts,
+  StageEvent,
+  StageQueueEntry,
+  StoredStageSet,
+} from "./work-stages.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,

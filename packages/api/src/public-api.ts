@@ -103,6 +103,7 @@ import {
   writeEad,
   type MarcFileFormat,
   withEadSettings,
+  type BookPlaceKey,
   type DublinCoreValues,
   type RecordId,
   agentToEacCpf,
@@ -119,6 +120,7 @@ import {
   listScanCandidates,
   readPublicHiddenAsset,
   readPublicPageTexts,
+  readPublicPhotoTags,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -126,6 +128,7 @@ import {
   type Database,
   type PublicFile,
   type PublicPageText,
+  type PublicPhotoTag,
   type SharedHome,
   readEadSettings,
   readPublicAgent,
@@ -232,6 +235,11 @@ export interface PublicItemView {
    * "Available to view in person".
    */
   readonly inPerson?: boolean;
+  /**
+   * A book's "Where to find it" (T-149e): its public call numbers, copy and
+   * shelf, from the public output (minus the fields the site hides).
+   */
+  readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2313,6 +2321,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(inPerson ? { inPerson } : {}),
+              ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
             });
             if (shown !== undefined) return shown;
           }
@@ -2459,6 +2468,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!slots.take()) throw new Refusal(503, "busy");
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
+        let tags: readonly PublicPhotoTag[] = [];
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2471,6 +2481,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // The people tagged in its images (T-195b): public tags only. A
+            // failed read leaves them out; the manifest is still made.
+            try {
+              tags = await readPublicPhotoTags(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                limits.limit,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPhotoTags",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2519,11 +2546,34 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
+        // The tags' pixel boxes (T-195b): loaded only when there are tags.
+        const tagPixels =
+          tags.length === 0 ? undefined : (await import("@oculus/core/photo-tags")).tagRegionPixels;
         return buildManifest({
           manifestUrl: `${site.origin}/iiif/${id}/manifest`,
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          tagPixels,
+          tags: tags
+            .filter((t) => t.page === undefined)
+            .map((t) => ({
+              id: t.id,
+              fileId: t.fileId,
+              x: t.x,
+              y: t.y,
+              w: t.w,
+              h: t.h,
+              ...(t.personTitle !== undefined
+                ? { label: t.personTitle }
+                : t.name !== undefined
+                  ? { label: t.name }
+                  : {}),
+              ...(t.personId === undefined
+                ? {}
+                : { personUrl: `${site.origin}/records/${t.personId}` }),
+              ...(t.note === undefined ? {} : { note: t.note }),
+            })),
         });
       }),
     },

@@ -405,6 +405,20 @@ export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-o
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/** Library books (T-149, D-472): MARC 21's own crosswalk to Dublin Core, in brief. */
+export const LIBRARY_BOOK_DUBLIN_CORE: DublinCoreMappingPreset = mapping("library-book", [
+  ["authors", "creator"],
+  ["publisher", "publisher"],
+  ["publication_date", "date"],
+  ["pages", "extent"],
+  ["series", "isPartOf"],
+  ["isbn", "identifier"],
+  ["subjects", "subject"],
+  ["language", "language"],
+  ["summary", "abstract"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const DIGITAL_ASSET_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   "dublin-core-digital-asset",
   [
@@ -429,6 +443,7 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     AGENT_DUBLIN_CORE,
     PLACE_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
+    LIBRARY_BOOK_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),
 );

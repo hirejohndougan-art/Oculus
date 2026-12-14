@@ -263,4 +263,16 @@ export const ES: MessageCatalog = Object.freeze({
   "frame.second_step_alert":
     'Alguien escribió códigos de dos pasos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días{last}. Si no fue usted, es posible que otra persona conozca su contraseña: cierre sesión, elija una contraseña nueva con "¿Olvidó su contraseña?" y avise a su administrador del sistema.',
   "frame.second_step_alert_last": " (la última, {when})",
+  // "Who's in this photo" (T-195b, D-471).
+  "public.tags.title": "Quién aparece en esta foto",
+  "public.tags.title_many": "Quién aparece en estas fotos",
+  "public.tags.unidentified": "Sin identificar",
+  "public.tags.picture": "imagen {n}",
+  "public.tags.photos_of": "Fotos en las que aparece",
+  "public.books.where": "Dónde encontrarlo",
+  "public.books.lc_call_number": "Signatura (Biblioteca del Congreso)",
+  "public.books.dewey_number": "Signatura (Dewey)",
+  "public.books.local_call_number": "Signatura",
+  "public.books.copy_number": "Ejemplar",
+  "public.books.shelf_location": "Estante",
 });

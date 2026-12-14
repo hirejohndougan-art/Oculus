@@ -34,12 +34,15 @@ export function LabelPrinter(props: {
   readonly help?: string;
   /** The saved file's name, without ".pdf". */
   readonly fileName?: string;
+  /** Offer books' spine and pocket labels for the records (T-149d). */
+  readonly books?: boolean;
 }) {
   const [stock, setStock] = useState("avery-5160");
   const [start, setStart] = useState("1");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState(false);
+  const [kind, setKind] = useState<"" | "spine" | "pocket">("");
   const count = props.locationIds.length + props.recordIds.length;
   const perSheet = LABEL_STOCKS.find((s) => s.id === stock)?.perSheet ?? 30;
 
@@ -68,7 +71,8 @@ export function LabelPrinter(props: {
             start: first,
             locationIds: props.locationIds,
             recordIds: props.recordIds,
-            ...(qr && props.recordIds.length > 0 ? { qr: true } : {}),
+            ...(qr && props.recordIds.length > 0 && kind === "" ? { qr: true } : {}),
+            ...(kind === "" || props.recordIds.length === 0 ? {} : { book: kind }),
           },
         },
       });
@@ -107,7 +111,21 @@ export function LabelPrinter(props: {
         maxLength={2}
         help={`1 is the top left, counting across then down (1 to ${String(perSheet)}), so a part-used sheet can be finished.`}
       />
-      {props.recordIds.length === 0 ? null : (
+      {props.books === true && props.recordIds.length > 0 ? (
+        <Choice
+          label={t("labels.kind")}
+          value={kind}
+          options={[
+            { id: "", label: t("labels.kind_usual") },
+            { id: "spine", label: t("labels.kind_spine") },
+            { id: "pocket", label: t("labels.kind_pocket") },
+          ]}
+          onChange={(v) => {
+            setKind(v === "spine" || v === "pocket" ? v : "");
+          }}
+        />
+      ) : null}
+      {props.recordIds.length === 0 || kind !== "" ? null : (
         <p>
           <label>
             <input

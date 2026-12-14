@@ -15,13 +15,17 @@ import { syncApiRoutes } from "./sync-api.js";
 import { syncLinkApiRoutes } from "./sync-links-api.js";
 import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
+import { workStageApiRoutes } from "./work-stages-api.js";
+import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
+import { bookImportApiRoutes } from "./book-import-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
 import {
   ASSESSMENT_ROUTES,
   SETUP_ROUTES,
   API_KEY_ROUTES,
+  BOOK_IMPORT_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
   EXIT_ROUTES,
@@ -34,6 +38,8 @@ import {
   SYNC_ROUTES,
   TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
+  WORK_STAGE_ROUTES,
+  PHOTO_TAG_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
@@ -61,7 +67,10 @@ describe("lazy routes", () => {
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
+      [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
+      [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
+      [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
       [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],

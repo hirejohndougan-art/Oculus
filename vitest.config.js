@@ -42,6 +42,17 @@ export default defineConfig({
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
+      // Books, photo tags and working stages (T-149, T-195, T-193): loaded
+      // only with their routes and screens, never at start-up.
+      "@oculus/core/library-books": fileURLToPath(
+        new URL("./packages/core/src/library-books.ts", import.meta.url),
+      ),
+      "@oculus/core/photo-tags": fileURLToPath(
+        new URL("./packages/core/src/photo-tags.ts", import.meta.url),
+      ),
+      "@oculus/core/work-stages": fileURLToPath(
+        new URL("./packages/core/src/work-stages.ts", import.meta.url),
+      ),
       // Conservation treatments (T-170a, D-466): loaded only with their routes.
       "@oculus/core/treatments": fileURLToPath(
         new URL("./packages/core/src/treatments.ts", import.meta.url),

@@ -219,6 +219,8 @@ import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { WorkStageOperations } from "./work-stages.js";
+import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -947,6 +949,8 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    WorkStageOperations,
+    PhotoTagOperations,
     AssessmentOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -6683,6 +6687,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...onDemand<PhotoTagOperations>(
+      async () => (await import("./photo-tags.js")).photoTagOperations(run),
+      [
+        "listPhotoTags",
+        "savePhotoTag",
+        "deletePhotoTag",
+        "photosWithUnidentified",
+        "peopleWithoutPhotos",
+      ],
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...onDemand<WorkStageOperations>(
+      async () => (await import("./work-stages.js")).workStageOperations(run),
+      [
+        "listStageSets",
+        "saveStageSet",
+        "deleteStageSet",
+        "recordStage",
+        "moveRecordStage",
+        "stageQueue",
+        "batchMoveStage",
+      ],
     ),
     // Conservation treatments (T-170a, D-466).
     ...onDemand<TreatmentOperations>(
