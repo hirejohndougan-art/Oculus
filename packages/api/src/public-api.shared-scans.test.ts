@@ -27,6 +27,9 @@ import {
   queueScan,
   readPublicRecord,
   readSharedScanFiles,
+  readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   recordScanResult,
   sql,
   type Database,
@@ -47,7 +50,13 @@ import {
 } from "../../db/src/test-database.fixtures.js";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { publicApiRoutes, type PublicItemView } from "./public-api.js";
+import {
+  ReadSlots,
+  SlowReads,
+  publicApiRoutes,
+  slowKey,
+  type PublicItemView,
+} from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -496,6 +505,123 @@ describe("a shared item's scans on the receiving site (S-190)", () => {
   });
 });
 
+describe("one scan's slow read leaves the others (S-270)", () => {
+  /**
+   * A server whose public reader runs out of time on `failing`'s output
+   * (as a statement past its limit would), and notes each limit it set.
+   */
+  async function serverFailingOn(failing: Set<string>, slowReads: SlowReads, slots?: ReadSlots) {
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              if (
+                query.text.includes("public_record_snapshot") &&
+                query.values.some((v) => typeof v === "string" && failing.has(v))
+              ) {
+                throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                  code: "57014",
+                });
+              }
+              return tx.rows(query);
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const seen: PublicItemView[] = [];
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({
+        db,
+        staffDb: w.db,
+        sites,
+        files: { store },
+        slowReads,
+        ...(slots === undefined ? {} : { slots }),
+        pages: {
+          item: (_site, view) => {
+            seen.push(view);
+            return Promise.resolve(undefined);
+          },
+          notFound: () => Promise.resolve(undefined),
+        },
+      }),
+    });
+    const view = async (id: string) => {
+      const before = seen.length;
+      const r = await server.inject({
+        method: "GET",
+        url: `/records/${id}`,
+        headers: { host: "127.0.0.1", accept: "text/html" },
+      });
+      expect(r.statusCode).toBe(200);
+      expect(seen.length).toBe(before + 1);
+      return seen.at(-1);
+    };
+    return { server, view };
+  }
+
+  it("on a shared item's page: the next scan still shows, and the slow one is read with the larger limit next time", async () => {
+    const t = await itemWithScans(w.b, w.b1, "An invented harbour chart, one scan slow");
+    await share(w.b, w.b1, t.item);
+    const slowReads = new SlowReads({ limitMs: 1_000 });
+    const { server, view } = await serverFailingOn(new Set([t.scans.one]), slowReads);
+    try {
+      // The first scan (the picture) ran out of time: the transcript still shows.
+      expect(fileIds(await view(t.item))).toEqual([t.files.text]);
+      const site = { organizationId: w.a, siteId: w.a1, origin: PUBLIC } as never;
+      expect(slowReads.isSlow(slowKey(site, t.scans.one))).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("reads the scans only with a read slot free, and gives it back (S-412)", async () => {
+    const t = await itemWithScans(w.a, w.a1, "An invented ledger, slots busy");
+    // One slot for the record's read, none left for its scans.
+    let calls = 0;
+    const busy = new (class extends ReadSlots {
+      override take(): boolean {
+        calls += 1;
+        return calls === 1 && super.take();
+      }
+    })(4);
+    const first = await serverFailingOn(new Set(), new SlowReads({ limitMs: 1_000 }), busy);
+    try {
+      expect(fileIds(await first.view(t.item))).toEqual([]);
+    } finally {
+      await first.server.close();
+    }
+    // With slots free: shown, and every slot given back after the page.
+    const slots = new ReadSlots(2);
+    const second = await serverFailingOn(new Set(), new SlowReads({ limitMs: 1_000 }), slots);
+    try {
+      expect(fileIds(await second.view(t.item))).toEqual([t.files.picture, t.files.text]);
+      expect([slots.take(), slots.take()]).toEqual([true, true]);
+    } finally {
+      await second.server.close();
+    }
+  });
+
+  it("on an item's own page: the next scan still shows", async () => {
+    const t = await itemWithScans(w.a, w.a1, "An invented ledger, one scan slow");
+    const { server, view } = await serverFailingOn(
+      new Set([t.scans.one]),
+      new SlowReads({ limitMs: 1_000 }),
+    );
+    try {
+      expect(fileIds(await view(t.item))).toEqual([t.files.text]);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 describe("an item's own scans on its own site (S-177's review of S-182)", () => {
   it("lists no file of a published scan whose own public output doesn't read", async () => {
     // A scan template with no stored mapping (as public-api.test.ts's plain object).
@@ -575,5 +701,32 @@ describe("an item's own scans on its own site (S-177's review of S-182)", () => 
     const view = await pageView(other.id);
     expect(view?.inPerson).toBeUndefined();
     expect(JSON.stringify(view)).not.toContain(held);
+
+    // A page of cards in one read (S-416, 0445): the same rule as one at a
+    // time, for each ID; none for a record no hidden asset stands for.
+    ok(await w.service.setAssetHidden(root, scan, { hidden: true }));
+    const nothing = newRecordId();
+    const asked = [made.id, scan, other.id, nothing, made.id, "not-an-id"];
+    const together = await readPublicHiddenAssets(reader, w.a, w.a1, asked);
+    expect(Object.fromEntries(together)).toEqual({
+      [made.id]: scan,
+      [scan]: scan,
+      [other.id]: held,
+    });
+    for (const id of [made.id, scan, other.id, nothing]) {
+      expect(await readPublicHiddenAsset(reader, w.a, w.a1, id as never)).toBe(
+        together.get(id as never),
+      );
+    }
+    // Another site's cards: nothing of this site's.
+    expect((await readPublicHiddenAssets(reader, w.a, w.a2, asked)).size).toBe(0);
+    await expect(
+      readPublicHiddenAssets(
+        reader,
+        w.a,
+        w.a1,
+        Array.from({ length: MAX_HIDDEN_ASSET_IDS + 1 }, () => newRecordId()),
+      ),
+    ).rejects.toThrow(RangeError);
   });
 });

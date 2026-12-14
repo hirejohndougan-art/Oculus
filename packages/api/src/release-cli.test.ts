@@ -36,7 +36,7 @@ beforeEach(async () => {
   await put("packages/core/package.json", pkg());
   await put("packages/db/package.json", pkg({ "@oculus/core": "0.0.0", pg: "1" }));
   await put("packages/service/package.json", pkg({ "@oculus/db": "0.0.0" }));
-  await put("packages/api/package.json", pkg({ fastify: "1" }));
+  await put("packages/api/package.json", pkg({ fastify: "1", "tesseract.js-core": "7" }));
   await put("packages/admin/package.json", pkg({ react: "1" }));
   for (const p of ["core", "db", "service", "api"])
     await put(`packages/${p}/dist/index.js`, `// ${p}`);
@@ -61,6 +61,14 @@ beforeEach(async () => {
   await put("node_modules/fastify/node_modules/ajv/package.json", pkg());
   await put("node_modules/fastify/node_modules/ajv/index.js", "// ajv 2");
   await put("node_modules/ajv/package.json", pkg());
+  await put("node_modules/tesseract.js-core/package.json", pkg());
+  await put("node_modules/tesseract.js-core/LICENSE", "Apache-2.0");
+  await put("node_modules/tesseract.js-core/tesseract-core-simd-lstm.js", "// simd lstm");
+  await put("node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm", "wasm");
+  await put("node_modules/tesseract.js-core/tesseract-core.wasm.js", "// unused build");
+  await put("packages/api/vendor/tessdata/eng.traineddata", "model");
+  await put("packages/api/vendor/tessdata/VENDORED.json", "{}");
+  await put("packages/service/vendor/libwebp/webp_dec.wasm", "wasm");
   await put("node_modules/react/package.json", pkg());
   await put("node_modules/vitest/package.json", pkg());
   await mkdir(join(repo, "node_modules/@oculus"), { recursive: true });
@@ -79,6 +87,7 @@ describe("what goes in a package", () => {
       "node_modules/fastify/node_modules/ajv",
       "node_modules/pg",
       "node_modules/pg-types",
+      "node_modules/tesseract.js-core",
     ]);
   });
 
@@ -100,8 +109,18 @@ describe("what goes in a package", () => {
         "node_modules/fastify/fastify.js",
         "node_modules/fastify/node_modules/ajv/index.js",
         "node_modules/pg-types/index.js",
+        // T-117c (D-438): the OCR models and the WebP decoder read from disk,
+        // and only the engine build Oculus loads.
+        "packages/api/vendor/tessdata/eng.traineddata",
+        "packages/api/vendor/tessdata/VENDORED.json",
+        "node_modules/@oculus/api/vendor/tessdata/eng.traineddata",
+        "packages/service/vendor/libwebp/webp_dec.wasm",
+        "node_modules/tesseract.js-core/LICENSE",
+        "node_modules/tesseract.js-core/tesseract-core-simd-lstm.js",
+        "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm",
       ]),
     );
+    expect(names).not.toContain("node_modules/tesseract.js-core/tesseract-core.wasm.js");
     expect(names.some((n) => n.includes("/src/"))).toBe(false);
     expect(
       names.some((n) => n.startsWith("node_modules/react") || n.startsWith("node_modules/vitest")),

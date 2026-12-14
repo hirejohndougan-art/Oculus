@@ -7,6 +7,7 @@
 // canvas, in pixels, "identifying" with the person's page or "tagging".
 // Every name and record is invented.
 import { describe, expect, it } from "vitest";
+import { tagRegionPixels } from "@oculus/core/photo-tags";
 import { buildManifest } from "./iiif.js";
 import { TAGS_SCRIPT } from "./zoom-script.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
@@ -146,6 +147,7 @@ describe("/site/tags.js", () => {
 
 describe("tags in the IIIF manifest", () => {
   const manifest = buildManifest({
+    tagPixels: tagRegionPixels,
     manifestUrl: `https://archive.example/iiif/${RECORD}/manifest`,
     recordUrl: `https://archive.example/records/${RECORD}`,
     dublinCore: { title: ["An invented picnic"] },

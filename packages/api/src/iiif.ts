@@ -13,7 +13,8 @@
  * Built as plain data and sent as `application/ld+json`; the context is the
  * Presentation 3 context (https://iiif.io/api/presentation/3.0/).
  */
-import { tagRegionPixels, type DublinCoreValues } from "@oculus/core";
+import type { DublinCoreValues } from "@oculus/core";
+import type { tagRegionPixels } from "@oculus/core/photo-tags";
 
 export const PRESENTATION_CONTEXT = "http://iiif.io/api/presentation/3/context.json";
 
@@ -135,6 +136,12 @@ export function buildManifest(input: {
   readonly images: readonly ManifestImage[];
   /** People tagged in the images (T-195b): annotations on their canvases. */
   readonly tags?: readonly ManifestTag[];
+  /**
+   * `@oculus/core/photo-tags`'s `tagRegionPixels`, passed in by the caller
+   * that loaded it with the tags (never loaded at start-up); without it no
+   * annotations are made.
+   */
+  readonly tagPixels?: typeof tagRegionPixels | undefined;
 }): Record<string, unknown> {
   const { manifestUrl, recordUrl, dublinCore } = input;
   const titles = dublinCore.title ?? [];
@@ -181,7 +188,9 @@ export function buildManifest(input: {
           ],
         },
       ],
-      ...tagAnnotations(canvas, image, input.tags ?? []),
+      ...(input.tagPixels === undefined
+        ? {}
+        : tagAnnotations(canvas, image, input.tags ?? [], input.tagPixels)),
     };
   });
   return {
@@ -204,17 +213,18 @@ export function buildManifest(input: {
  * "identifying" when the tag names a person (a textual body with the name,
  * and the person's page), "tagging" otherwise (the name typed, or
  * "Unidentified person" and its note); the target is the canvas with the
- * box in pixels (`#xywh=`, from `tagRegionPixels`).
+ * box in pixels (`#xywh=`, from `pixels`, core's `tagRegionPixels`).
  */
 function tagAnnotations(
   canvas: string,
   image: ManifestImage,
   tags: readonly ManifestTag[],
+  pixels: typeof tagRegionPixels,
 ): { annotations?: unknown[] } {
   const mine = tags.filter((t) => t.fileId === image.id);
   if (mine.length === 0) return {};
   const items = mine.map((tag) => {
-    const box = tagRegionPixels(tag, image.width, image.height);
+    const box = pixels(tag, image.width, image.height);
     const label =
       tag.label ??
       (tag.note === undefined ? "Unidentified person" : `Unidentified person (${tag.note})`);

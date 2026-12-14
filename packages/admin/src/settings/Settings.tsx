@@ -172,6 +172,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/portal">
+              {t("settings.tab.portal")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               Time zone
             </NavLink>
@@ -197,6 +202,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/preservation">
+              {t("preservation.formats.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/backups">
               Backups
             </NavLink>
@@ -214,6 +224,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/health">
               Health
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/setup">
+              {t("setup.menu")}
             </NavLink>
           </li>
         </ul>

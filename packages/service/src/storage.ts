@@ -75,8 +75,6 @@ import {
   type StorageLocation,
   type StorageMove,
   type Whereabouts,
-  bookCallNumber,
-  callNumberLines,
 } from "@oculus/core";
 import {
   insertStorageMove,
@@ -1286,6 +1284,8 @@ export function storageOperations(run: Runner): StorageOperations {
           const byId = new Map(rows.map((row) => [row.id, row]));
           const log = logOf(who.organizationId, stored);
           if (!log.ok) return log;
+          // Books' call numbers (T-149d): loaded only for book labels, never at start-up.
+          const books = book === undefined ? undefined : await import("@oculus/core/library-books");
           for (const recordId of recordIds) {
             const row = byId.get(recordId);
             const visible =
@@ -1313,10 +1313,11 @@ export function storageOperations(run: Runner): StorageOperations {
             const place = parts.filter((x): x is string => x !== null && x !== "").join(" · ");
             const title = row.title ?? "";
             const number = row.identifier ?? "";
-            if (book !== undefined) {
+            if (book !== undefined && books !== undefined) {
               const fields = row.fields ?? {};
-              const call = bookCallNumber(fields);
-              const callLines = call === undefined ? [] : callNumberLines(call.value, call.scheme);
+              const call = books.bookCallNumber(fields);
+              const callLines =
+                call === undefined ? [] : books.callNumberLines(call.value, call.scheme);
               if (book === "spine") {
                 // No call number yet: the ID number (or title), so no label is blank.
                 labels.push({

@@ -228,8 +228,9 @@ describe("funds and campaigns", () => {
     ).toEqual(["not_permitted"]);
     expect(
       codes(
+        // A cataloger holds no Finances; a site manager does since S-302 (D-462).
         await service.saveGiftDesignation(
-          at(w.org, w.manager2),
+          at(w.org, w.cataloger),
           "fund",
           "general",
           { label: "General" },
@@ -269,6 +270,10 @@ describe("funds and campaigns", () => {
         }),
         { expectedVersion: 0 },
       ),
+    );
+    // Bob's site's manager sees his gifts' amounts (S-302, D-462).
+    expect(JSON.stringify(ok(await service.listGifts(at(w.org, w.manager2), w.bob)))).toContain(
+      '"50',
     );
     // Donor relations sees the campaign, not its goal or totals.
     const seen = ok(await service.listGiftDesignations(at(w.org, w.donor1), "campaign"));
@@ -549,5 +554,22 @@ describe("gifts by year (T-142h)", () => {
     ]);
     expect(codes(await service.giftsByYear(at(w.org, w.treasurer)))).toEqual(["not_permitted"]);
     expect(codes(await service.giftsByYear(at(w.org, w.donor1)))).toEqual(["not_permitted"]);
+  });
+});
+
+describe("a custom report over donors (T-143d, D-465)", () => {
+  it("runs with the donor list's own read: donors.view needed", async () => {
+    const w = await world();
+    const definition = { source: "donors", columns: ["name", "accessions"] };
+    expect(codes(await service.runReport(at(w.org, w.cataloger), definition))).toEqual([
+      "not_permitted",
+    ]);
+    const seen = ok(await service.runReport(at(w.org, w.donor1), definition));
+    expect(seen.columns.map((c) => c.key)).toEqual(["name", "accessions"]);
+    // A loan report reads the loans screen's list, which a cataloger may.
+    const loans = ok(
+      await service.runReport(at(w.org, w.cataloger), { source: "loans", columns: ["number"] }),
+    );
+    expect(loans.total).toBe(0);
   });
 });

@@ -29,27 +29,29 @@
  * STAFF ONLY.
  */
 import {
-  MAX_STAGE_NOTE,
-  MAX_STAGE_SETS,
   holdsAnywhere,
   isRecordId,
   issue,
   permits,
-  planStageMove,
-  removedStageKeys,
-  sameStageTarget,
-  stageCheckIssues,
-  stageSetFor,
-  validateStageSet,
   type Access,
   type Issue,
   type OrganizationId,
   type RecordId,
   type RolePermission,
   type SiteId,
-  type StageSetDefinition,
   type UserId,
 } from "@oculus/core";
+import {
+  MAX_STAGE_NOTE,
+  MAX_STAGE_SETS,
+  planStageMove,
+  removedStageKeys,
+  sameStageTarget,
+  stageCheckIssues,
+  stageSetFor,
+  validateStageSet,
+  type StageSetDefinition,
+} from "@oculus/core/work-stages";
 import type { Queryable } from "@oculus/db";
 import {
   deleteStageSet,

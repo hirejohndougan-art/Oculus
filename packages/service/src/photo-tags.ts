@@ -14,15 +14,8 @@
  *
  * STAFF ONLY.
  */
-import {
-  MAX_TAGS_PER_FILE,
-  isRecordId,
-  issue,
-  validatePhotoTag,
-  type RecordId,
-  type SiteId,
-  type TagRegion,
-} from "@oculus/core";
+import { isRecordId, issue, type RecordId, type SiteId } from "@oculus/core";
+import { MAX_TAGS_PER_FILE, validatePhotoTag, type TagRegion } from "@oculus/core/photo-tags";
 import type { Queryable } from "@oculus/db";
 import {
   agentTitles,

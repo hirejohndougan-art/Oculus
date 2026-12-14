@@ -35,12 +35,6 @@
  * authority look-ups. The ISBN is checked before anything is sent.
  */
 import {
-  BOOK_LOOKUP_HOST,
-  MAX_BOOK_REPLY_BYTES,
-  bookFromOpenLibrary,
-  bookLookupUrl,
-  bookQuery,
-  bookResults,
   LOOKUP_HOSTS,
   LOOKUP_SOURCES,
   MAX_LOOKUP_REPLY_BYTES,
@@ -192,6 +186,15 @@ export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/book-lookup",
       handler: signedIn("search", false, async (request, reply) => {
         if (!enabled) throw new Refusal(404, "lookups_off");
+        // Books (T-149b) are loaded with the first book look-up, never at start-up.
+        const {
+          BOOK_LOOKUP_HOST,
+          MAX_BOOK_REPLY_BYTES,
+          bookFromOpenLibrary,
+          bookLookupUrl,
+          bookQuery,
+          bookResults,
+        } = await import("@oculus/core/library-books");
         const query = bookQuery(queryText(request, "isbn"), queryText(request, "title"));
         if (query === undefined) {
           reply.status(422);

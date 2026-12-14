@@ -369,6 +369,12 @@ export function Frame() {
                 {t("frame.nav.shared")}
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/showings`}>
+                <NavIcon id="compass" />
+                {t("frame.nav.showings")}
+              </NavLink>
+            </li>
             {abilities.data?.view === false ? null : (
               <>
                 {/* The site's fonds and collections and their trees (S-310). */}
@@ -586,6 +592,12 @@ export function Frame() {
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* A newer Oculus, for system managers only (T-106c). */}
           {person.systemAdmin ? <UpdateNotice /> : null}
+          {/* "Check my setup", offered until a system manager finishes it (T-189b). */}
+          {person.setupUnfinished === true && location.pathname !== "/settings/setup" ? (
+            <Note tone="blue">
+              {t("setup.offer")} <Link to="/settings/setup">{t("setup.offer_link")}</Link>
+            </Note>
+          ) : null}
           {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
             <Note tone="amber">
               {t("frame.second_step_alert", {

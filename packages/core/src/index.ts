@@ -1396,6 +1396,9 @@ export {
   REPORT_EVENT_COLUMNS,
   REPORT_EVENT_FIELDS,
   REPORT_FILTER_OPS,
+  REPORT_OTHER_SOURCES,
+  REPORT_SOURCE_FIELDS,
+  isReportOtherSource,
   reportCellText,
   reportCsv,
   reportCsvCell,
@@ -1409,6 +1412,7 @@ export type {
   ReportField,
   ReportFilter,
   ReportFilterOp,
+  ReportOtherSource,
   ReportRecord,
   ReportResult,
   ReportSort,
@@ -1558,59 +1562,9 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
-// A library catalogue for books (T-149, D-472); the MARC copy is in `@oculus/core/marc`.
-export {
-  MAX_SPINE_LINES,
-  bookCallNumber,
-  callNumberLines,
-  isbn13To10,
-  normalizeIsbn,
-} from "./library-books.js";
-export {
-  BOOK_LOOKUP_HOST,
-  MAX_BOOK_REPLY_BYTES,
-  MAX_BOOK_RESULTS,
-  bookFromOpenLibrary,
-  bookLookupUrl,
-  bookQuery,
-  bookResults,
-} from "./library-books.js";
-export type { BookFound, BookQuery, BookResult } from "./library-books.js";
-// People tagged in a photo (T-195, D-471).
-export {
-  MAX_TAGS_PER_FILE,
-  MAX_TAG_NAME,
-  MAX_TAG_NOTE,
-  MAX_TAG_PAGE,
-  tagRegionPixels,
-  validatePhotoTag,
-  validateTagRegion,
-} from "./photo-tags.js";
-export type { PhotoTagInput, TagRegion, TagSubject } from "./photo-tags.js";
-// Custom working stages beside the publishing states (T-193, D-470).
-export {
-  MAX_STAGES,
-  MAX_STAGE_LABEL,
-  MAX_STAGE_MOVERS,
-  MAX_STAGE_NOTE,
-  MAX_STAGE_REQUIRED_FIELDS,
-  MAX_STAGE_SETS,
-  isStageKey,
-  isStageRole,
-  planStageMove,
-  removedStageKeys,
-  sameStageTarget,
-  stageCheckIssues,
-  stageFieldFilled,
-  stageSetFor,
-  validateStageSet,
-} from "./work-stages.js";
-export type {
-  StageCheckFacts,
-  StageMovePlan,
-  StageSetDefinition,
-  StageSetTarget,
-  WorkStage,
-} from "./work-stages.js";
+// A library catalogue for books (T-149, D-472), people tagged in a photo
+// (T-195, D-471) and custom working stages (T-193, D-470) are entry points
+// of their own: `@oculus/core/library-books`, `@oculus/core/photo-tags` and
+// `@oculus/core/work-stages`, loaded with their routes, never at start-up.
 // Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
 // the wizard routes, not at start-up.

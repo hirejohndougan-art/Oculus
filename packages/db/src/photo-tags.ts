@@ -7,13 +7,8 @@
  * Loaded on demand.
  */
 import { randomUUID } from "node:crypto";
-import {
-  isOrganizationId,
-  type OrganizationId,
-  type PhotoTagInput,
-  type SiteId,
-  type UserId,
-} from "@oculus/core";
+import { isOrganizationId, type OrganizationId, type SiteId, type UserId } from "@oculus/core";
+import type { PhotoTagInput } from "@oculus/core/photo-tags";
 import type { Queryable } from "./client.js";
 import type { PublicPhotoTag, PublicTaggedPhoto } from "./public-contents.js";
 import { sql } from "./sql.js";
