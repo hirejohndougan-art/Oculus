@@ -114,13 +114,17 @@ export interface HostCheckDeps {
   /** This copy's commit, to compare with the always-running app's. */
   readonly ownVersion: () => string | null;
   /**
-   * The host's `tesseract` command (T-117b, D-401): its version and
+   * The engine that reads scans (T-117b, D-401): the host's `tesseract`
+   * command, else the built-in one (T-117c, D-438); its version and
    * languages; undefined when OCULUS_OCR=off; rejects when there is none.
    */
-  readonly tesseract: (
-    env: Env,
-  ) => Promise<
-    | { readonly version: string; readonly major: number; readonly languages: readonly string[] }
+  readonly tesseract: (env: Env) => Promise<
+    | {
+        readonly version: string;
+        readonly major: number;
+        readonly languages: readonly string[];
+        readonly engine?: "command" | "wasm";
+      }
     | undefined
   >;
 }
@@ -261,7 +265,7 @@ export const defaultHostCheckDeps: HostCheckDeps = {
   },
   ownVersion: () => codeVersionOf(RUNNING_ROOT, process.env),
   // Loaded when used, never at start-up (S-188).
-  tesseract: async (env) => (await import("./ocr.js")).findTesseract(env),
+  tesseract: async (env) => (await import("./ocr.js")).findOcrEngine(env),
 };
 
 // ---------------------------------------------------------------- probes
@@ -1071,9 +1075,9 @@ const NO_OCR_WORDS =
 
 /**
  * Reading text from scans (T-117b, D-401): the `tesseract` command, version
- * 4 or later, with its languages. None is a warning Oculus lives with
- * (shared hosting has none; T-117c brings an engine that needs no command),
- * so it isn't put on the Problems list.
+ * 4 or later, with its languages, else the built-in WebAssembly engine
+ * (T-117c, D-438), slower but needing nothing installed. None is a warning
+ * Oculus lives with, so it isn't put on the Problems list.
  */
 async function ocr(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
   const base = { feature: "ocr", label: "Reading text from scans (OCR)" };
@@ -1087,15 +1091,15 @@ async function ocr(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProb
         status: "warning",
         using: "none",
         detail: `${error.message} ${NO_OCR_WORDS}.`,
-        fix: "Correct OCULUS_OCR or OCULUS_TESSERACT, or remove them.",
+        fix: "Correct OCULUS_OCR, OCULUS_OCR_ENGINE, OCULUS_OCR_MEMORY_MB or OCULUS_TESSERACT, or remove them.",
       };
     }
     return {
       ...base,
       status: "warning",
       using: "none",
-      detail: `No Tesseract command was found (${codeOf(error)}). ${NO_OCR_WORDS}.`,
-      fix: "On a server you manage, install Tesseract 4 or later and its languages (for example the tesseract-ocr and tesseract-ocr-spa packages), or set OCULUS_TESSERACT to its full path.",
+      detail: `No Tesseract command was found, and the built-in engine can't run (${codeOf(error)}). ${NO_OCR_WORDS}.`,
+      fix: "Install this release again in full (its built-in engine and vendor/tessdata), or, on a server you manage, install Tesseract 4 or later and its languages (for example the tesseract-ocr and tesseract-ocr-spa packages), or set OCULUS_TESSERACT to its full path.",
       accepted: true,
     };
   }
@@ -1125,6 +1129,14 @@ async function ocr(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProb
       using: `Tesseract ${found.version}`,
       detail: "Tesseract has no languages installed, so it can't read any page.",
       fix: "Install a language for it (for example tesseract-ocr-eng).",
+    };
+  }
+  if (found.engine === "wasm") {
+    return {
+      ...base,
+      status: "ok",
+      using: `Tesseract ${found.version}, one page at a time in the background job`,
+      detail: `No Tesseract command here, so the built-in engine reads scans (slower than the command, with a memory cap). Languages: ${found.languages.join(", ")}.`,
     };
   }
   const shown = found.languages.slice(0, 20).join(", ");

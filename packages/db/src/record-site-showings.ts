@@ -33,6 +33,9 @@ export const RECORD_SITE_SHOWING_TABLE_PRIVILEGES: Readonly<Record<string, reado
     record_site_showings: Object.freeze(["INSERT", "DELETE"]),
     // The change log: insert only (0298's guard).
     record_site_showing_events: Object.freeze(["INSERT"]),
+    // The copy a withdrawal keeps (0493's trigger writes it, any change of
+    // state or home drops it, the access-holds pass reads it back; S-232).
+    record_site_showings_held: Object.freeze(["INSERT", "DELETE"]),
   });
 
 /** The most showings one list gives (a site's lists in the admin). */
@@ -149,6 +152,79 @@ export async function deleteShowing(
   if (gone.length === 0) return false;
   await logShowing(tx, organizationId, recordId, siteId, "stopped", stoppedBy);
   return true;
+}
+
+/** A showing a withdrawal kept (S-232, 0493): where, and who chose it. */
+export interface HeldShowing {
+  readonly siteId: SiteId;
+  readonly homeSiteId: SiteId;
+  readonly shownBy: UserId;
+}
+
+/**
+ * The showings the record's last withdrawal kept (0493): empty unless the
+ * record went from published to withdrawn and nothing has changed its state
+ * or home since. Read it before publishing the record again: the change of
+ * state drops the copy.
+ */
+export async function heldShowings(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly HeldShowing[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) bad();
+  const rows = await tx.rows<{ site_id: string; home_site_id: string; shown_by: string }>(sql`
+    SELECT site_id::text AS site_id, home_site_id::text AS home_site_id,
+           shown_by::text AS shown_by
+    FROM public.record_site_showings_held
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY site_id`);
+  const out: HeldShowing[] = [];
+  for (const row of rows) {
+    if (isSiteId(row.site_id) && isSiteId(row.home_site_id) && isUserId(row.shown_by)) {
+      out.push(
+        Object.freeze({ siteId: row.site_id, homeSiteId: row.home_site_id, shownBy: row.shown_by }),
+      );
+    }
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Puts back showings a withdrawal kept, for the access-holds pass only
+ * (S-232, D-487), once it has published the record again in this
+ * transaction: each row whose home is still the record's home, as chosen by
+ * the person who first chose it, logged `restored` with no actor. The
+ * database's insert check still refuses a record that isn't published, or
+ * its home site. Returns how many were put back.
+ */
+export async function restoreHeldShowings(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  held: readonly HeldShowing[],
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) bad();
+  let restored = 0;
+  for (const h of held) {
+    if (!isSiteId(h.siteId) || !isSiteId(h.homeSiteId) || !isUserId(h.shownBy)) bad();
+    const added = await tx.rows<{ one: number }>(sql`
+      INSERT INTO public.record_site_showings (organization_id, record_id, site_id, shown_by)
+      SELECT r.organization_id, r.id, ${h.siteId}::uuid, ${h.shownBy}::uuid
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid
+        AND r.site_id = ${h.homeSiteId}::uuid AND r.site_id <> ${h.siteId}::uuid
+      ON CONFLICT (organization_id, record_id, site_id) DO NOTHING
+      RETURNING 1 AS one`);
+    if (added.length === 0) continue;
+    await tx.execute(sql`
+      INSERT INTO public.record_site_showing_events
+        (organization_id, id, record_id, site_id, action, actor_id)
+      VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid,
+              ${h.siteId}::uuid, 'restored', NULL)`);
+    restored++;
+  }
+  return restored;
 }
 
 async function logShowing(

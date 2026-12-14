@@ -146,7 +146,8 @@ if ($method !== 'GET' && $method !== 'HEAD') {
         oculusClearCards(true);
     });
 }
-$oculusCardGen = ($method === 'GET' && oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? '')))
+$oculusCardGen = ($method === 'GET' && (oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
+        || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
     ? oculusCardGeneration()
     : null;
 $request = json_encode([
@@ -215,10 +216,22 @@ fwrite($pipes[0], $request);
 fclose($pipes[0]);
 $out = stream_get_contents($pipes[1]);
 fclose($pipes[1]);
-proc_close($proc);
+$exit = proc_close($proc);
 
 $answer = json_decode($out, true);
-if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
+if (!is_array($answer) || !isset($answer['status'])) {
+    // Why there was no answer, for whoever reads the host's log (S-438):
+    // Node's exit status and how much it wrote, never the request or a path.
+    // A status of -1 or above 128 usually means the host stopped it (memory
+    // or time).
+    @file_put_contents(
+        $home . '/oculus-cgi.log',
+        gmdate('c') . ' index.php: Oculus gave no answer (exit status ' . (int) $exit
+            . ', ' . strlen((string) $out) . ' bytes written, ' . $method . ').' . "\n",
+        FILE_APPEND
+    );
+    fail(502, 'Oculus gave no answer.');
+}
 oculusSend($answer, $env);
 
 /**
@@ -483,7 +496,8 @@ AddType image/svg+xml .svg
 AddType image/x-icon .ico
 AddType image/png .png
 AddType image/jpeg .jpg
-<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg)$">
+AddType "text/plain; charset=utf-8" .txt
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -494,8 +508,8 @@ AddType image/jpeg .jpg
 <If "%{REQUEST_URI} =~ m#/v/[0-9a-f]{16}/#">
     Header always set Cache-Control "public, max-age=31536000, immutable"
 </If>
-# Public cards (S-258): kept by the visitor's own browser five minutes, as
-# Oculus's own answer says, never by a shared cache.
+# Public cards (S-258), and a site's sitemap kept with them (S-440b): kept
+# by the visitor's own browser five minutes, never by a shared cache.
 <If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/#">
     Header always set Cache-Control "private, max-age=300"
 </If>
@@ -563,6 +577,11 @@ function oculusUuid4() {
 /** Whether an address is a public card's: /<site>/site/images/<record>/<file>?size=card (S-258). */
 function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
+}
+
+/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b), kept with the cards. */
+function oculusIsSitemapUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.txt$#', $uri) === 1;
 }
 
 /** The card copies' generation (S-258): changes each time they are all taken away. */
@@ -668,6 +687,12 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         if (!preg_match('#^site/images/(' . oculusUuid4() . ')/(' . oculusUuid4() . ')$#', $rest, $c)) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
         $relative = $name . '/card/' . $c[1] . '/' . $c[2] . '.jpg';
+    } elseif ($mark === 'sitemap') {
+        // A path site's sitemap (S-440b): in the cards' folder, so any
+        // change takes it away with them; only under this request's generation.
+        if ($query !== '' || $rest !== 'sitemap.txt') return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/sitemap.txt';
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
         if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
@@ -723,7 +748,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
     // A card whose copies were all taken away while it was written (a
     // change, S-258) isn't left either: what it shows may be withdrawn.
-    if ($mark === 'card' && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
+    if (($mark === 'card' || $mark === 'sitemap') && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /** Whether a name's copy folder is marked for this owner (a real folder, a real file). */

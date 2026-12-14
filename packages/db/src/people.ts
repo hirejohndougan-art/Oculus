@@ -688,6 +688,30 @@ export type AuditEntry =
     }
   | {
       /**
+       * A page's text added, changed, published, taken off the public side,
+       * removed or removed with its file (S-394, D-440), from the page
+       * texts' own log (0456); scoped like file events. Never the text.
+       */
+      readonly type: "page_text";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind:
+        "added" | "replaced" | "published" | "unpublished" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      /** The record's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly page: number;
+      /** Read by a machine, or written or checked by a person. */
+      readonly source: "machine" | "person";
+      readonly public: boolean;
+      /** How many characters the page's text has. */
+      readonly length: number;
+    }
+  | {
+      /**
        * A digital asset's files hidden from the public or shown again
        * (T-132b, D-391; 0425's log), scoped like file events.
        */
@@ -1059,7 +1083,7 @@ export interface AuditPage {
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgui][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgui][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1087,6 +1111,7 @@ function isRealTime(text: string): boolean {
 interface AuditRow {
   type:
     | "track"
+    | "page_text"
     | "api_key"
     | "sync_key"
     | "record"
@@ -1158,6 +1183,30 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         trackKind: text(detail.trackKind) ?? "",
         language: text(detail.language) ?? "",
         label: text(detail.label) ?? "",
+      });
+    case "page_text":
+      return Object.freeze({
+        type: "page_text" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          (
+            [
+              "added",
+              "replaced",
+              "published",
+              "unpublished",
+              "removed",
+              "removed_with_file",
+            ] as const
+          ).find((k) => k === r.kind) ?? ("replaced" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
+        fileId: text(detail.fileId) ?? "",
+        page: typeof detail.page === "number" ? detail.page : 0,
+        source: detail.source === "person" ? ("person" as const) : ("machine" as const),
+        public: detail.public === true,
+        length: typeof detail.length === "number" ? detail.length : 0,
       });
     case "sync_key":
       return Object.freeze({
@@ -1644,6 +1693,24 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR t.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR t.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR t.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A page's text changes (S-394, D-440), scoped like file events.
+      SELECT 'page_text', pt.occurred_at, 'x' || lpad(pt.id::text, 20, '0'), pt.actor,
+             pt.record_id::text, NULL, pt.kind, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             pt.id::text, pt.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', pt.file_id, 'page', pt.page, 'source', pt.source,
+                                'public', pt.public, 'length', pt.length)
+      FROM public.file_text_events pt
+      LEFT JOIN public.records r ON r.organization_id = pt.organization_id AND r.id = pt.record_id
+      WHERE ${wantRecords}::boolean
+        AND pt.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR pt.actor = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR pt.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR pt.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR pt.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

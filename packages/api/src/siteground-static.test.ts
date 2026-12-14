@@ -87,6 +87,10 @@ if (card !== null) {
   ans = { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=300" }, body: b64("JPEG " + card[1]) };
   if (card[1] !== "${G}") ans.headers["x-oculus-static"] = "card";
 }
+// S-440b: a path site's sitemap, kept with the cards.
+if (req.url === "/${SITE}/sitemap.txt") {
+  ans = { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("https://example.invalid/${SITE}/\\n") };
+}
 if (req.method === "POST") ans = { status: 200, headers: { "content-type": "application/json" }, body: b64("{}") };
 // Oculus names the site an answer under a path site's address is for (S-233).
 if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
@@ -284,6 +288,27 @@ describe.skipIf(PHP_MODULE === undefined)(
       await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
       expect((await slow).body).toBe(`JPEG ${H}`);
       expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${H}.jpg`))).toBe(false);
+    });
+
+    it("keeps a path site's sitemap with the cards, five minutes private, gone at any change (S-440b)", async () => {
+      const at = `/${SITE}/sitemap.txt`;
+      expect((await get(at)).body).toBe(`https://example.invalid/${SITE}/\n`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.txt"))).toBe(true);
+      const before = reached().length;
+      const again = await get(at);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe(`https://example.invalid/${SITE}/\n`);
+      expect(again.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(again.headers.get("cache-control")).toBe("private, max-age=300");
+      expect(again.headers.get("x-content-type-options")).toBe("nosniff");
+      // With a query, it goes to Oculus as before.
+      await get(`${at}?x=1`);
+      expect(reached().length).toBe(before + 1);
+      // Any change takes it away with the cards.
+      await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.txt"))).toBe(false);
+      await get(at);
+      expect(reached().length).toBe(before + 3);
     });
 
     it("sends a copy whose file is gone back to Oculus", async () => {

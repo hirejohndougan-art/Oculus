@@ -218,6 +218,29 @@ describe.skipIf(!hasPhpCurl())("index.php and the always-running app (S-186b)", 
     expect(nodeCalls()).toBe(before + 1);
   });
 
+  it("logs why one-request mode gave no answer: Node's exit status, never the request (S-438)", async () => {
+    clearDown();
+    const env = readFileSync(join(home, "oculus.env"), "utf8");
+    const killed = join(home, "killed-node.sh");
+    // As a host stopping Node for its memory would leave it: nothing written.
+    writeFileSync(killed, "#!/bin/sh\ncat >/dev/null\nexit 137\n");
+    chmodSync(killed, 0o700);
+    writeFileSync(
+      join(home, "oculus.env"),
+      env
+        .replace(/^OCULUS_ALWAYS_ON_TOKEN=.*$/m, "")
+        .replace(/^OCULUS_NODE_BIN=.*$/m, `OCULUS_NODE_BIN='${killed}'`),
+    );
+    try {
+      expect(await run("GET", "/records/invented/files/invented")).toBe("Oculus gave no answer.");
+      const log = readFileSync(join(home, "oculus-cgi.log"), "utf8");
+      expect(log).toMatch(/Oculus gave no answer \(exit status 137, 0 bytes written, GET\)/);
+      expect(log).not.toContain("/records/invented");
+    } finally {
+      writeFileSync(join(home, "oculus.env"), env);
+    }
+  });
+
   it("starts Oculus itself, as before, when no app is set up", async () => {
     clearDown();
     const env = readFileSync(join(home, "oculus.env"), "utf8");

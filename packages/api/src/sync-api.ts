@@ -22,7 +22,7 @@
  *   version changed here meanwhile `409 version_conflict`.
  */
 import { createHash } from "node:crypto";
-import type { OrganizationId, RecordId } from "@oculus/core";
+import type { OrganizationId } from "@oculus/core";
 import type { Queryable } from "@oculus/db";
 import { readSyncKeyByHash } from "@oculus/db/on-demand";
 import type { RecordService } from "@oculus/service";
@@ -30,6 +30,7 @@ import { Refusal } from "./errors.js";
 import type { SessionRateLimiter } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
 import { refused, type ApiLogRecord } from "./staff-api.js";
+import { applySyncCopyHere } from "./sync-apply.js";
 
 /** The header a sync key comes in. */
 export const SYNC_KEY_HEADER = "x-oculus-sync-key";
@@ -100,7 +101,7 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           throw new Refusal(400, "bad_body");
         }
         const id = request.params.id ?? "";
-        const result = await service.syncApplyCopy(context, setId, name, id, copy);
+        const result = await applySyncCopyHere(service, context, setId, name, id, copy);
         if (!result.ok) {
           denied(result);
           const codes = new Set(result.issues.map((i) => i.code));
@@ -111,25 +112,7 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           if (codes.has("version_conflict")) throw new Refusal(409, "version_conflict");
           return refused(result, reply, log);
         }
-        if (result.value.applied !== "withdraw") return result.value;
-        // A deletion that arrived for a published record: the ordinary
-        // withdrawal, at the version the plan saw (undone by publishing again).
-        const withdrawn = await service.withdraw(context, id as RecordId, {
-          expectedVersion: result.value.version,
-          reason: `Withdrawn: deleted on ${cleanKeyName(name)} (sync)`,
-        });
-        if (!withdrawn.ok) {
-          denied(withdrawn);
-          return refused(withdrawn, reply, log);
-        }
-        // Withdrawn: it now leaves the key's set here, as a kept one did
-        // (S-369, D-399), so the puller agrees on the deletion.
-        const left = await service.syncLeaveSet(context, setId, id);
-        if (!left.ok) {
-          denied(left);
-          return refused(left, reply, log);
-        }
-        return { ...result.value, applied: "withdrawn", version: withdrawn.value.version };
+        return result.value;
       },
     },
     {
@@ -183,17 +166,4 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
       },
     },
   ];
-}
-
-/** A key's name for the change log: no control characters, at most 100 code points. */
-function cleanKeyName(name: string): string {
-  const kept = Array.from(name)
-    .filter((ch) => {
-      const c = ch.codePointAt(0) ?? 0;
-      return c >= 32 && c !== 127 && !(c >= 0x80 && c <= 0x9f);
-    })
-    .slice(0, 100)
-    .join("")
-    .trim();
-  return kept === "" ? "another install" : kept;
 }

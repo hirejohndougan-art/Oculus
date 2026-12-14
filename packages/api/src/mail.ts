@@ -77,6 +77,8 @@ import {
   renderTwoStepCode,
   renderUpdateRolledBack,
   renderSystemManagerNotice,
+  renderSetupTest,
+  type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
   renderUpdateJobStopped,
   type UpdateJobStoppedMailInput,
@@ -379,6 +381,8 @@ export interface Mailer {
   readonly deliverSystemManagerNotice: (message: SystemManagerNoticeMailInput) => Promise<void>;
   /** To each system manager once a day while the update job has stopped (T-127b). */
   readonly deliverUpdateJobStopped: (message: UpdateJobStoppedMailInput) => Promise<void>;
+  /** "Check my setup"'s test message, to the system manager who asked (T-189). */
+  readonly deliverSetupTest: (message: SetupTestMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   /** A membership renewal reminder (T-142g2): a notice, no token. */
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
@@ -463,6 +467,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("system_manager_notice", undefined, () => renderSystemManagerNotice(message, origin)),
     deliverUpdateJobStopped: (message) =>
       hand("update_job_stopped", undefined, () => renderUpdateJobStopped(message, origin)),
+    deliverSetupTest: (message) =>
+      hand("setup_test", undefined, () => renderSetupTest(message, origin)),
     realSender: isRealSender(options.transport.sender),
     outbox,
     close: () => outbox.close(),

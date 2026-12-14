@@ -119,6 +119,27 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/** A page's text changes (S-394): which page of which record, and what happened. */
+export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>): string {
+  const values = { page: String(entry.page), record: recordName(entry.title) };
+  switch (entry.kind) {
+    case "added":
+      return entry.source === "machine"
+        ? t("audit.page_text.read", values)
+        : t("audit.page_text.added", values);
+    case "replaced":
+      return t("audit.page_text.replaced", values);
+    case "published":
+      return t("audit.page_text.published", values);
+    case "unpublished":
+      return t("audit.page_text.unpublished", values);
+    case "removed":
+      return t("audit.page_text.removed", values);
+    default:
+      return t("audit.page_text.removed_with_file", values);
+  }
+}
+
 /**
  * A held file change's step (S-112): what was asked, or what was decided,
  * for which file on which record.
@@ -296,6 +317,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
     return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
   }
+  if (entry.type === "page_text") return pageTextText(entry);
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),
