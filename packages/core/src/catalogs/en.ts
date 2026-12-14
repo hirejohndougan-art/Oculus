@@ -246,6 +246,17 @@ export const EN: MessageCatalog = Object.freeze({
   // The audit trail's lines for it (T-132b).
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
+  // A picture's adjustments (S-437b5): what was set, as a short list.
+  "audit.image_adjustment.set": "Adjusted a picture of {record}: {changes}",
+  "audit.image_adjustment.reset": "Put a picture of {record} back as uploaded",
+  "audit.image_adjustment.unreadable": "Adjusted a picture of {record}",
+  "audit.image_adjustment.turned_right": "turned a quarter right",
+  "audit.image_adjustment.turned_half": "turned half way",
+  "audit.image_adjustment.turned_left": "turned a quarter left",
+  "audit.image_adjustment.flipped": "flipped",
+  "audit.image_adjustment.cropped": "cropped",
+  "audit.image_adjustment.toned": "tone changed",
+  "audit.image_adjustment.list_separator": ", ",
   // Setting up two-step sign-in from the account after a reset (S-390).
   "two_step.set_up_link_label": "Set-up code from the email",
   "two_step.set_up_link_help":

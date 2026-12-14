@@ -135,6 +135,32 @@ describe("image adjustments (S-437b)", () => {
     ]);
   });
 
+  it("lists each change in the audit trail, newest first, and pages past it (S-437b5)", async () => {
+    const root = as(w.root);
+    const trail = ok(await w.service.auditTrail(root, { record: asset, limit: 2 }));
+    expect(trail.entries).toMatchObject([
+      { type: "image_adjustment", reset: true, recordId: asset, fileId: files[1], adjust: null },
+      {
+        type: "image_adjustment",
+        reset: false,
+        recordId: asset,
+        fileId: files[1],
+        adjust: { turns: 1, flip: false, invert: true, crop: { width: 10, height: 20 } },
+      },
+    ]);
+    expect(trail.next).toMatch(/_i[0-9a-f-]{36}$/);
+    const next = ok(
+      await w.service.auditTrail(root, { record: asset, limit: 10, after: trail.next ?? "" }),
+    );
+    const adjustments = next.entries.filter((e) => e.type === "image_adjustment");
+    expect(adjustments).toHaveLength(3);
+    expect(adjustments.map((e) => ("reset" in e ? e.reset : undefined))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("refuses bad requests, other files and other records, and people who may not", async () => {
     const bad = [
       {},
