@@ -1,6 +1,6 @@
 -- Scheduled fixity checks (T-144b2, D-544): each stored content's last
--- check, every failure, and a check in progress. Numbered 0535 from N17's
--- range (round 3).
+-- check, every failure, and a check in progress. Built as 0535 in N17's
+-- range (round 3); renumbered 0544 by train-M3-4 (main reached 0540 first).
 --
 -- Content is stored once per organization and SHA-256 (D-086), so a check
 -- belongs to the content, as a format result does (0534). The background

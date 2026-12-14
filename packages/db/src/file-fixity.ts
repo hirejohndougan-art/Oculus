@@ -1,5 +1,5 @@
 /**
- * Scheduled fixity checks' tables (T-144b2, D-544; migration 0535): each
+ * Scheduled fixity checks' tables (T-144b2, D-544; migration 0544, built as 0535): each
  * stored content's last check, every failure, and a check in progress. The
  * background job's fixity pass asks for the contents due
  * (`contentsDueForFixity`), saves how far a large one got
@@ -8,7 +8,7 @@
  * `@oculus/db/on-demand`, never at start-up.
  *
  * **Which contents.** Every content still held by any kind of file that keeps
- * one in the store (the `fixity_contents` view, 0535: record files,
+ * one in the store (the `fixity_contents` view, 0544: record files,
  * accession files, site logos and media, deed form files, kept EAD
  * originals), each once.
  *
