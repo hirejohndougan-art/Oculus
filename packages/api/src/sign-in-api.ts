@@ -578,6 +578,23 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     }
   }
 
+  /**
+   * The sign-in pictures' own per-address limit (S-421): signed-out reads,
+   * kept apart from the sign-in posts' `credentials` bucket, counted in the
+   * database in one-request mode as those are.
+   */
+  async function limitPictures(source: string): Promise<void> {
+    const key = `address:${throttleSourceKey(source)}`;
+    const shared = options.sharedCounts;
+    if (shared !== undefined) {
+      if (!(await shared.take("signInPictures", key, limits.signInPictures, RATE_WINDOW_MS))) {
+        throw new RateLimited();
+      }
+      return;
+    }
+    if (!limiter.take(key, "signInPictures")) throw new RateLimited();
+  }
+
   /** The cookie's token; on a post, its CSRF token must come with it (before the database). */
   function cookieToken(request: OculusRequest, post: boolean): string {
     const token = request.cookies[OCULUS_COOKIES.session];
@@ -1213,9 +1230,10 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     {
       method: "GET",
       path: "/api/sign-in-pictures",
-      handler: async () => {
+      handler: async (request) => {
         const pictureOptions = options.signInPictures;
         if (pictureOptions === undefined) return { pictures: [] };
+        await limitPictures(sourceOf(request));
         try {
           const { shownSignInPictures } = await import("./sign-in-pictures.js");
           return { pictures: await shownSignInPictures(db, pictureOptions) };
@@ -1232,6 +1250,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request) => {
         const pictureOptions = options.signInPictures;
         if (pictureOptions === undefined) throw new Refusal(404, "not_found");
+        await limitPictures(sourceOf(request));
         const { signInPictureReply } = await import("./sign-in-pictures.js");
         const reply = await signInPictureReply(db, pictureOptions, {
           recordId: request.params.recordId ?? "",

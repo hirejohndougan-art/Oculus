@@ -304,3 +304,52 @@ describe("sign-in pictures (T-124k)", () => {
     }
   });
 });
+
+describe("sign-in pictures on a shared host (S-421)", () => {
+  it("has its own per-address limit, apart from the sign-in posts'", async () => {
+    const limited = await buildServer({
+      env: { OCULUS_ORIGINS: ADMIN },
+      logger: false,
+      routes: signInRoutes({
+        db: w.db,
+        keys: testKeyring(),
+        service: createService(w.db, { files: store }),
+        deliverReset: () => Promise.resolve(),
+        log: () => undefined,
+        signInPictures: { files: store },
+        rateLimits: { signInPictures: 2 },
+      }),
+    });
+    try {
+      const get = (url: string) =>
+        limited.inject({ method: "GET", url, remoteAddress: "203.0.113.42" });
+      expect((await get("/api/sign-in-pictures")).statusCode).toBe(200);
+      expect((await get("/api/sign-in-pictures")).statusCode).toBe(200);
+      expect((await get("/api/sign-in-pictures")).statusCode).toBe(429);
+      expect(
+        (await get(`/api/sign-in-pictures/${crypto.randomUUID()}/${crypto.randomUUID()}`))
+          .statusCode,
+      ).toBe(429);
+      // Another address is untouched, and signing in from this one still can be tried.
+      expect(
+        (
+          await limited.inject({
+            method: "GET",
+            url: "/api/sign-in-pictures",
+            remoteAddress: "203.0.113.43",
+          })
+        ).statusCode,
+      ).toBe(200);
+      const signIn = await limited.inject({
+        method: "POST",
+        url: "/api/sign-in",
+        remoteAddress: "203.0.113.42",
+        headers: { "content-type": "application/json", origin: ADMIN },
+        payload: JSON.stringify({ email: "nobody@example.org", password: "an invented one" }),
+      });
+      expect(signIn.statusCode).not.toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+});
