@@ -18,7 +18,7 @@ import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { useMe } from "../frame/useMe";
-import { TextInput } from "../records/controls";
+import { Choice, TextInput } from "../records/controls";
 import { useSiteAbilities } from "../records/queries";
 import styles from "../records/Records.module.css";
 import type { LoanView } from "../loans/model";
@@ -40,6 +40,10 @@ export interface LoanAnswers {
   readonly terms: string;
   readonly authorisedBy: string;
   readonly number: string;
+  /** The condition found on the check before it leaves (T-018): "", good, fair or needs_conservation. */
+  readonly condition: string;
+  readonly checkedBy: string;
+  readonly conditionNote: string;
 }
 
 const EMPTY: LoanAnswers = Object.freeze({
@@ -55,7 +59,17 @@ const EMPTY: LoanAnswers = Object.freeze({
   terms: "",
   authorisedBy: "",
   number: "",
+  condition: "",
+  checkedBy: "",
+  conditionNote: "",
 });
+
+/** The conditions a check before a loan out can find, in plain words. */
+export const CONDITION_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "good", label: "Good" },
+  { id: "fair", label: "Fair" },
+  { id: "needs_conservation", label: "Needs conservation (not fit to travel)" },
+];
 
 export const LOAN_STEPS: readonly WizardStep[] = Object.freeze([
   {
@@ -85,6 +99,13 @@ export const LOAN_STEPS: readonly WizardStep[] = Object.freeze([
     why: "Each item gets its own return and condition check on the loan.",
     required: true,
     allowNotSure: false,
+  },
+  {
+    key: "condition",
+    question: "What condition is it in before it leaves?",
+    why: "A condition check made now is what the return is compared with. It is recorded on every item going out.",
+    required: false,
+    allowNotSure: true,
   },
   {
     key: "value",
@@ -180,6 +201,27 @@ export function loanBody(
   return loan;
 }
 
+/** The condition check made for each item going out, as `POST /api/records/:id/condition-checks` takes it; none when "not sure" or unanswered. */
+export function conditionChecks(
+  a: LoanAnswers,
+  notSure: readonly string[],
+  loanId: string,
+  today: string,
+): { readonly recordId: string; readonly check: Record<string, unknown> }[] {
+  if (notSure.includes("condition") || a.condition === "" || a.checkedBy.trim() === "") return [];
+  return a.items.map((i) => ({
+    recordId: i.recordId,
+    check: {
+      checkedOn: today,
+      checkedBy: a.checkedBy.trim(),
+      condition: a.condition,
+      reason: "loan_out",
+      loanId,
+      ...(a.conditionNote.trim() === "" ? {} : { note: a.conditionNote.trim() }),
+    },
+  }));
+}
+
 /** What a step's answer reads as in the review, "" when unanswered. */
 export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
   switch (step.key) {
@@ -198,6 +240,10 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
       ]
         .filter((s) => s !== "")
         .join("; insurance: ");
+    case "condition":
+      return a.condition === "" || a.checkedBy.trim() === ""
+        ? ""
+        : `${CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition}, checked by ${a.checkedBy.trim()}`;
     case "terms":
       return a.terms.trim();
     case "number":
@@ -343,6 +389,35 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                 />
               </>
             );
+          case "condition":
+            return (
+              <>
+                <Choice
+                  label={t("wizard.add_loan.condition")}
+                  value={a.condition}
+                  onChange={(v) => {
+                    set({ ...a, condition: v });
+                  }}
+                  options={CONDITION_CHOICES}
+                />
+                <TextInput
+                  label={t("wizard.add_loan.checked_by")}
+                  value={a.checkedBy}
+                  onChange={(v) => {
+                    set({ ...a, checkedBy: v });
+                  }}
+                  maxLength={200}
+                />
+                <TextInput
+                  label={t("wizard.add_loan.condition_note")}
+                  value={a.conditionNote}
+                  onChange={(v) => {
+                    set({ ...a, conditionNote: v });
+                  }}
+                  multiline
+                />
+              </>
+            );
           case "value":
             return (
               <>
@@ -444,7 +519,28 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           method: "POST",
           body: { loan: loanBody(a, notSure, organizationId, id, todayText()) },
         });
-        return { title: `loan ${saved.loan.number}`, href: `/loans/${saved.loan.id}` };
+        // The loan is saved; a check that fails now is said so, never retried
+        // by saving the loan again (it would be a second loan).
+        let failed = 0;
+        for (const c of conditionChecks(a, notSure, saved.loan.id, todayText())) {
+          try {
+            await api(`/api/records/${encodeURIComponent(c.recordId)}/condition-checks`, {
+              method: "POST",
+              body: { check: c.check },
+            });
+          } catch {
+            failed += 1;
+          }
+        }
+        return {
+          title: `loan ${saved.loan.number}`,
+          href: `/loans/${saved.loan.id}`,
+          ...(failed === 0
+            ? {}
+            : {
+                madeWhat: `a loan request. ${String(failed)} condition check${failed === 1 ? " wasn't" : "s weren't"} saved: record ${failed === 1 ? "it" : "them"} on the item`,
+              }),
+        };
       }}
       madeWhat="a loan request"
       saveLabel="Save the loan request"
