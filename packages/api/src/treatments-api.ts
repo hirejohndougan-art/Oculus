@@ -22,7 +22,11 @@
  *   `?recordId=` (those naming it) or `?dueWithin=` (days, ending soon):
  *   `{ policies }`, each one the person holds Finances for.
  * - `POST /api/insurance-policies` `{ policy }`; `PUT
- *   /api/insurance-policies/:id` `{ policy, expectedVersion }`.
+ *   /api/insurance-policies/:id` `{ policy, expectedVersion }`. A policy
+ *   may name `loanIds` (T-170c2a, D-469); `?loanId=` lists those naming one.
+ * - `GET /api/value-at-risk?by=location|exhibition` (T-170c2a): the current
+ *   valuations summed by storage place or by open exhibition, for the sites
+ *   the person holds Finances for.
  *
  * A missing, unseen or other organization's record or treatment is `404`.
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
@@ -203,8 +207,12 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const q = request.query;
         const recordId = q.recordId;
+        const loanId = q.loanId;
         const due = q.dueWithin;
         if (recordId !== undefined && typeof recordId !== "string") {
+          throw new Refusal(400, "invalid_query");
+        }
+        if (loanId !== undefined && typeof loanId !== "string") {
           throw new Refusal(400, "invalid_query");
         }
         if (due !== undefined && (typeof due !== "string" || !/^[0-9]{1,3}$/.test(due))) {
@@ -212,7 +220,16 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
         }
         const result =
           due === undefined
-            ? await service.listPolicies(context, recordId === undefined ? undefined : { recordId })
+            ? await service.listPolicies(
+                context,
+                recordId !== undefined && loanId !== undefined
+                  ? { recordId, loanId }
+                  : recordId !== undefined
+                    ? { recordId }
+                    : loanId !== undefined
+                      ? { loanId }
+                      : undefined,
+              )
             : await service.policiesDue(context, Number(due));
         if (!result.ok) {
           missing(result);
@@ -254,6 +271,16 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/value-at-risk",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const by = request.query.by;
+        if (typeof by !== "string") throw new Refusal(400, "invalid_query");
+        const result = await service.valueAtRisk(context, by);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {

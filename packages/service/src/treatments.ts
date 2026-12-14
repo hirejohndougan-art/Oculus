@@ -31,9 +31,20 @@
  * catalog of every named record's site, and saved only with
  * `finances.edit` there, before and after the save. Every save a version.
  *
+ * **Loans and value at risk (T-170c2a, D-469).** A policy may name loans as
+ * well; every record a named loan names counts as named, so the same
+ * Finances rule holds for each. `valueAtRisk` totals the current
+ * valuations (D-467) by where the records are stored now, or by the open
+ * exhibition showing them, counting only records on sites where the person
+ * holds `finances.view` for the whole catalog.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import {
+  DEFAULT_STORAGE_LEVELS,
+  indexLocations,
+  indexMoves,
+  whereabouts,
   holdsForWholeCatalog,
   isRecordId,
   issue,
@@ -46,6 +57,7 @@ import {
 import {
   newPolicyId,
   newTreatmentId,
+  sumAmounts,
   newValuationId,
   treatmentChange,
   validateInsurancePolicy,
@@ -56,13 +68,17 @@ import {
   type ObjectValuation,
   type Treatment,
 } from "@oculus/core/treatments";
-import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import { readRecordPlace, readStorage, sql, type Queryable } from "@oculus/db";
 import {
   insertPolicyVersion,
   insertTreatmentVersion,
   insertValuation,
+  readCurrentValuations,
+  readLoanRecordIds,
+  readOpenExhibitionObjects,
   readPolicies,
   readPolicy,
+  MAX_VALUED_RECORDS,
   readRecordSites,
   readRecordTreatments,
   readRecordValuations,
@@ -71,6 +87,7 @@ import {
   type StoredTreatment,
   type StoredValuation,
 } from "@oculus/db/on-demand";
+import { holdsDonorPermission } from "./accessions.js";
 import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
@@ -103,10 +120,40 @@ export interface PolicyView {
   readonly savedAt: string;
 }
 
+/** One group of value at risk: a storage place or an exhibition (T-170c2a). */
+export interface RiskGroup {
+  /** The place's path ("Archive room › Shelf A") or the exhibition's number and title; "" for records never placed. */
+  readonly label: string;
+  /** How many valued records are in it. */
+  readonly records: number;
+  /** Their current valuations summed, per currency (decimal text). */
+  readonly totals: Readonly<Record<string, string>>;
+}
+
+/** Value at risk by place or by exhibition (T-170c2a, D-469). */
+export interface ValueAtRisk {
+  readonly by: "location" | "exhibition";
+  /** Largest first (by the number of records). */
+  readonly groups: readonly RiskGroup[];
+  /** Every counted record's current valuation summed, per currency. */
+  readonly totals: Readonly<Record<string, string>>;
+  /** How many sites' records were counted: those the person holds Finances for. */
+  readonly sitesCounted: number;
+  /** More valued records than one total reads: the totals are short. */
+  readonly more: boolean;
+}
+
 export interface TreatmentOperations {
   /**
+   * The current valuations (D-467) summed by where each record is stored now
+   * (`by: "location"`) or by the planned or installed exhibition showing it
+   * (`"exhibition"`), only for records on sites where the person holds
+   * `finances.view` for the whole catalog (none: `not_permitted`).
+   */
+  valueAtRisk(context: unknown, by: unknown): Promise<ServiceResult<ValueAtRisk>>;
+  /**
    * Insurance policies (T-170c1): the organization's, or with `recordId`
-   * those naming it, each only when the person holds `finances.view` for
+   * (or `loanId`, T-170c2a) those naming it, each only when the person holds `finances.view` for
    * the whole catalog of every named record's home site; ending soonest first.
    */
   listPolicies(context: unknown, options?: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
@@ -323,6 +370,41 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     return true;
   }
 
+  /**
+   * Whether `access` holds `permission` for every record the policy names,
+   * directly or through a named loan (T-170c2a): each named loan must be the
+   * organization's, and each record it names on a site where the person
+   * holds the permission for the whole catalog.
+   */
+  async function coversPolicy(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    policy: { readonly recordIds: readonly string[]; readonly loanIds?: readonly string[] },
+    permission: "finances.view" | "finances.edit",
+  ): Promise<boolean> {
+    if (
+      policy.recordIds.length > 0 &&
+      !(await coversAll(tx, org, access, policy.recordIds, permission))
+    ) {
+      return false;
+    }
+    const loanIds = policy.loanIds ?? [];
+    if (loanIds.length === 0) return true;
+    const loans = await readLoanRecordIds(tx, org, loanIds);
+    if (loans.size !== new Set(loanIds).size) return false;
+    const named = [...new Set([...loans.values()].flat())];
+    if (named.length === 0 || access.systemManager) return true;
+    const sites = await readRecordSites(tx, org, named);
+    if (sites.size !== named.length) return false;
+    for (const { siteId } of sites.values()) {
+      if (siteId === null || !holdsForWholeCatalog(access, permission, siteId as SiteId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function policyView(stored: StoredTreatment): PolicyView | undefined {
     const valid = validateInsurancePolicy(stored.definition);
     if (!valid.ok) return undefined;
@@ -339,30 +421,119 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     org: OrganizationId,
     access: Access,
     recordId: string | undefined,
+    loanId?: string,
   ): Promise<PolicyView[]> {
     const out: PolicyView[] = [];
-    for (const stored of await readPolicies(tx, org, recordId)) {
+    for (const stored of await readPolicies(tx, org, recordId, loanId)) {
       const view = policyView(stored);
       if (view === undefined) continue;
-      if (await coversAll(tx, org, access, view.policy.recordIds, "finances.view")) out.push(view);
+      if (await coversPolicy(tx, org, access, view.policy, "finances.view")) out.push(view);
     }
     return out;
   }
 
   return {
+    valueAtRisk(context, by) {
+      return run("valueAtRisk", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (by !== "location" && by !== "exhibition") {
+          return refusal(["by"], "invalid_request", 'Total by "location" or by "exhibition".');
+        }
+        const sees = (siteId: string | null): boolean =>
+          access.value.systemManager ||
+          (siteId !== null &&
+            holdsForWholeCatalog(access.value, "finances.view", siteId as SiteId));
+        if (!holdsDonorPermission(access.value, "finances.view")) return NOT_PERMITTED();
+        const read = await readCurrentValuations(tx, org);
+        const more = read.length > MAX_VALUED_RECORDS;
+        const valued = read.slice(0, MAX_VALUED_RECORDS).filter((v) => sees(v.siteId));
+        const byRecord = new Map(valued.map((v) => [v.recordId, v]));
+        const groups = new Map<
+          string,
+          { label: string; amounts: { amount: string; currency: string }[] }
+        >();
+        const add = (key: string, label: string, recordId: string) => {
+          const v = byRecord.get(recordId);
+          if (v === undefined) return;
+          let group = groups.get(key);
+          if (group === undefined) {
+            group = { label, amounts: [] };
+            groups.set(key, group);
+          }
+          group.amounts.push(v);
+        };
+        if (by === "exhibition") {
+          for (const row of await readOpenExhibitionObjects(tx, org)) {
+            add(row.exhibitionId, row.label, row.recordId);
+          }
+        } else {
+          const stored = await readStorage(tx, org);
+          const index = indexLocations(
+            stored.levels?.definition ?? {
+              organizationId: org,
+              levels: [...DEFAULT_STORAGE_LEVELS],
+            },
+            stored.locations.map((l) => l.definition),
+            stored.profiles.map((p) => p.definition),
+          );
+          const log = index.ok ? indexMoves(index.value, stored.moves) : undefined;
+          for (const v of valued) {
+            const where =
+              log?.ok === true ? whereabouts(log.value, v.recordId as RecordId) : undefined;
+            const now = where?.ok === true ? where.value : null;
+            if (now === null) add("", "", v.recordId);
+            else add(now.current.id, now.currentLabel, v.recordId);
+          }
+        }
+        const list: RiskGroup[] = [...groups.values()]
+          .map((g) =>
+            Object.freeze({
+              label: g.label,
+              records: g.amounts.length,
+              totals: sumAmounts(g.amounts).totals,
+            }),
+          )
+          .sort((a, b) => b.records - a.records || a.label.localeCompare(b.label));
+        const sites = new Set(valued.map((v) => v.siteId));
+        return {
+          ok: true,
+          value: Object.freeze({
+            by,
+            groups: Object.freeze(list),
+            totals: sumAmounts(valued).totals,
+            sitesCounted: sites.size,
+            more,
+          }),
+        };
+      });
+    },
+
     listPolicies(context, options) {
       return run("listPolicies", context, async (tx, who) => {
         const org = who.organizationId;
         const access = await readAccess(tx, org, who.actor);
         if (!access.ok) return access;
-        if (options !== undefined && !hasOnly(options, ["recordId"])) {
-          return refusal(["options"], "invalid_request", "Policies are listed by { recordId }.");
+        if (options !== undefined && !hasOnly(options, ["recordId", "loanId"])) {
+          return refusal(
+            ["options"],
+            "invalid_request",
+            "Policies are listed by { recordId } or { loanId }.",
+          );
         }
         const recordId = own(options, "recordId");
+        const loanId = own(options, "loanId");
+        if (recordId !== undefined && loanId !== undefined) {
+          return refusal(["options"], "invalid_request", "List by a record or by a loan.");
+        }
         if (recordId !== undefined && !isRecordId(recordId)) return UNKNOWN_RECORD();
+        if (loanId !== undefined && !isRecordId(loanId)) {
+          return refusal(["loanId"], "unknown_loan", "There is no such loan here.");
+        }
         return {
           ok: true,
-          value: Object.freeze(await readablePolicies(tx, org, access.value, recordId)),
+          value: Object.freeze(await readablePolicies(tx, org, access.value, recordId, loanId)),
         };
       });
     },
@@ -404,6 +575,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           "endsOn",
           "cover",
           "recordIds",
+          "loanIds",
           "note",
         ];
         if (!hasOnly(input, keys)) {
@@ -424,11 +596,11 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           before = stored === undefined ? undefined : policyView(stored);
           if (
             before === undefined ||
-            !(await coversAll(tx, org, access.value, before.policy.recordIds, "finances.view"))
+            !(await coversPolicy(tx, org, access.value, before.policy, "finances.view"))
           ) {
             return UNKNOWN_POLICY();
           }
-          if (!(await coversAll(tx, org, access.value, before.policy.recordIds, "finances.edit"))) {
+          if (!(await coversPolicy(tx, org, access.value, before.policy, "finances.edit"))) {
             return NOT_PERMITTED();
           }
           if (before.version !== expected) return CONFLICT();
@@ -445,11 +617,11 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         }
         const checked = validateInsurancePolicy(fields);
         if (!checked.ok) return { ok: false, issues: checked.issues };
-        if (!(await coversAll(tx, org, access.value, checked.value.recordIds, "finances.edit"))) {
+        if (!(await coversPolicy(tx, org, access.value, checked.value, "finances.edit"))) {
           return refusal(
             ["recordIds"],
             "not_permitted",
-            "A policy names only objects and units on sites where you hold the Finances permission.",
+            "A policy names only objects, units and loans of this organization, whose records are on sites where you hold the Finances permission.",
           );
         }
         const saved = await insertPolicyVersion(

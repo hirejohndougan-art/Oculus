@@ -243,17 +243,25 @@ export async function readPolicy(
 
 /**
  * The organization's policies, each its newest version, ending soonest
- * first; with `recordId`, only those whose newest version names it.
+ * first; with `recordId`, only those whose newest version names it (and
+ * with `loanId`, that loan).
  */
 export async function readPolicies(
   db: Queryable,
   organizationId: OrganizationId,
   recordId?: string,
+  loanId?: string,
 ): Promise<readonly StoredTreatment[]> {
   if (!isOrganizationId(organizationId)) return Object.freeze([]);
   if (recordId !== undefined && !isRecordId(recordId)) return Object.freeze([]);
+  if (loanId !== undefined && !isRecordId(loanId)) return Object.freeze([]);
+  // With `loanId` (T-170c2a), only those whose newest version names that loan.
   const naming =
-    recordId === undefined ? sql`TRUE` : sql`definition -> 'recordIds' ? ${recordId}::text`;
+    recordId !== undefined
+      ? sql`definition -> 'recordIds' ? ${recordId}::text`
+      : loanId !== undefined
+        ? sql`coalesce(definition -> 'loanIds', '[]'::jsonb) ? ${loanId}::text`
+        : sql`TRUE`;
   const rows = await db.rows<Row>(sql`
     SELECT definition, version, saved_by, saved_at FROM (
       SELECT DISTINCT ON (id) ${COLUMNS}, id
@@ -278,4 +286,109 @@ export async function readRecordSites(
     SELECT id::text AS id, kind, site_id::text AS site_id FROM public.records
     WHERE organization_id = ${organizationId}::uuid AND id = ANY (${ids}::uuid[])`);
   return new Map(rows.map((r) => [r.id, { kind: r.kind, siteId: r.site_id }]));
+}
+
+/**
+ * The records each named loan names (T-170c2a, D-469), by loan; a loan of
+ * another organization, or missing, is left out.
+ */
+export async function readLoanRecordIds(
+  db: Queryable,
+  organizationId: OrganizationId,
+  loanIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const ids = loanIds.filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; records: string[] | null }>(sql`
+    SELECT l.id::text AS id,
+           array_remove(array_agg(lr.record_id::text ORDER BY lr.record_id), NULL) AS records
+    FROM public.loans l
+    LEFT JOIN public.loan_records lr
+      ON lr.organization_id = l.organization_id AND lr.loan_id = l.id
+    WHERE l.organization_id = ${organizationId}::uuid AND l.id = ANY (${ids}::uuid[])
+    GROUP BY l.id`);
+  return new Map(rows.map((r) => [r.id, Object.freeze(r.records ?? [])]));
+}
+
+/** The most records one value-at-risk total reads (T-170c2a). */
+export const MAX_VALUED_RECORDS = 20_000;
+
+/**
+ * Each valued record's current valuation (D-467: the newest by its day,
+ * then the latest recorded) with its home site, at most `MAX_VALUED_RECORDS`.
+ * STAFF ONLY, behind Finances: the service keeps only the sites the person
+ * holds `finances.view` for.
+ */
+export async function readCurrentValuations(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<
+  readonly {
+    readonly recordId: string;
+    readonly siteId: string | null;
+    readonly amount: string;
+    readonly currency: string;
+  }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    record_id: string;
+    site_id: string | null;
+    amount: string;
+    currency: string;
+  }>(sql`
+    SELECT v.record_id::text AS record_id, r.site_id::text AS site_id,
+           v.definition ->> 'amount' AS amount, v.definition ->> 'currency' AS currency
+    FROM (
+      SELECT DISTINCT ON (record_id) record_id, definition
+      FROM public.object_valuations
+      WHERE organization_id = ${organizationId}::uuid
+      ORDER BY record_id, definition ->> 'valuedOn' DESC, recorded_at DESC, id DESC) v
+    JOIN public.records r ON r.organization_id = ${organizationId}::uuid AND r.id = v.record_id
+    ORDER BY v.record_id
+    LIMIT ${MAX_VALUED_RECORDS + 1}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        recordId: r.record_id,
+        siteId: r.site_id,
+        amount: r.amount,
+        currency: r.currency,
+      }),
+    ),
+  );
+}
+
+/**
+ * The objects shown in each exhibition that is planned or installed
+ * (T-170c2a), with the exhibition's number and title.
+ */
+export async function readOpenExhibitionObjects(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<
+  readonly {
+    readonly exhibitionId: string;
+    readonly label: string;
+    readonly recordId: string;
+  }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{ exhibition_id: string; label: string; record_id: string }>(sql`
+    SELECT e.id::text AS exhibition_id,
+           (e.definition ->> 'number') || ' ' || (e.definition ->> 'title') AS label,
+           er.record_id::text AS record_id
+    FROM public.exhibitions e
+    JOIN public.exhibition_records er
+      ON er.organization_id = e.organization_id AND er.exhibition_id = e.id
+         AND er.role = 'object'
+    WHERE e.organization_id = ${organizationId}::uuid
+      AND e.definition ->> 'status' IN ('planned', 'installed')
+    ORDER BY e.id, er.record_id
+    LIMIT ${MAX_VALUED_RECORDS}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ exhibitionId: r.exhibition_id, label: r.label, recordId: r.record_id }),
+    ),
+  );
 }
