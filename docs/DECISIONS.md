@@ -4765,7 +4765,7 @@ The live sitemaps listed only the site pages: D-169's sitemap took its records f
 
 ## D-550: The nine tests failing on main, and the OCR note made by stored_files' writer instead of a trigger (S-545; 2026-12-14, N18)
 
-- **What broke them (S-545).** Four code changes left tests behind, three code changes broke wanted behaviour, and one test aged out:
+- **What broke them (S-545).** Three changes left tests behind on purpose, three broke wanted behaviour, and one test aged out:
   - *Code fixed:* the admin's newer routes (T-198e, T-168c, T-139a4a) weren't kept from sites' public path names (`RESERVED_PATH_SITE_NAMES` now has them); collection assessments (T-134) imported the staff-only `condition-checks` module (the condition scale moved to `conditions.ts`, re-exported by `condition-checks`); 0435's OCR trigger on `stored_files` (below).
   - *Tests changed, each naming the later decision that changed the behaviour:* the deed form's `<html lang>` now sits beside `dir` (D-397, T-139a3); `GET /api/two-step` says `setUpLinkRequired` (D-380 amended, S-390); `/api/working-site` says `edit` (S-315).
   - *Test wrong:* the S-228 backup test set a fixed start day (2026-12-07) that `unadoptedBackupRuns`' week from the clock passed on 2026-12-14; the run now starts from the clock.
