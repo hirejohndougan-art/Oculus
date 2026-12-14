@@ -69,9 +69,7 @@ describe("ImageRightsPanel", () => {
     show();
     expect(await screen.findByText(/takes the right to publish/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect((screen.getByLabelText("Size the public sees") as HTMLSelectElement).disabled).toBe(
-      true,
-    );
+    expect(screen.getByLabelText<HTMLSelectElement>("Size the public sees").disabled).toBe(true);
   });
 
   it("names a watermark in words", () => {
