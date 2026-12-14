@@ -218,6 +218,7 @@ import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
+import type { PreservationOperations } from "./preservation.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -937,6 +938,7 @@ export interface RecordService
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
+    PreservationOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6586,6 +6588,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordingTrackOperations>(
       async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
+    ),
+    // Digital preservation (T-144b, D-542): the Formats report (T-144b1, D-543).
+    ...onDemand<PreservationOperations>(
+      async () => (await import("./preservation.js")).preservationOperations(run),
+      ["formatReport", "identifyFormatsAgain"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

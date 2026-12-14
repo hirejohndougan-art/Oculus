@@ -232,6 +232,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Files whose text wants reading (T-117b, D-401): noted by the trigger on
   // stored_files and by "Read the text", dropped or marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // Format identification (T-144b1, D-543): a result per content, added and
+  // read again (its guard refuses removal and a key change).
+  file_formats: ["INSERT", "UPDATE"],
+  // Contents whose copy the format pass couldn't read, and when to try again:
+  // dropped when the content is identified.
+  file_format_waits: ["INSERT", "UPDATE", "DELETE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

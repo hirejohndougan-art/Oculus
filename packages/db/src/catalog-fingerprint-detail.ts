@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0437_sign_in_pictures.sql";
+export const CATALOG_DETAIL_MIGRATION = "0534_file_formats.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -61,6 +61,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "1269eefcb64a47f6",
     exit_versions: "ec89699c35349daa",
     exits: "f58244b5f53ef019",
+    file_format_waits: "674f6eb88e56231f",
+    file_formats: "7a3e895bb56aff40",
     file_purge_steps: "af78eaf40d6b4492",
     file_scan_events: "e94c8d494ffb2e18",
     file_scans: "42917dc3729b83a4",
@@ -252,6 +254,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "ab15a3ad977b1cc0",
     exit_versions: "caf12377d348d29e",
     exits: "c2a1d318f9e4f120",
+    file_format_waits: "f4cfd929eb64921e",
+    file_formats: "c4764bb664c08ebc",
     file_purge_steps: "114a2e0440676315",
     file_scan_events: "b5892b578f20deaa",
     file_scans: "2f68fc90ca8b00c4",
@@ -441,6 +445,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "2d5a8006acfe7350",
     exit_versions: "b336de1fceb17def",
     exits: "ba72a4eb0c0ba5e0",
+    file_format_waits: "6757d09b0e081884",
+    file_formats: "549a879c32b376be",
     file_purge_steps: "198019ba0e322efa",
     file_scan_events: "381495aea768409d",
     file_scans: "7730c0e9db4da5c0",
@@ -628,6 +634,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "e891db237e95d84c",
     exit_versions: "c2df8dbbd8f66ca8",
     exits: "6e7f3665bb291086",
+    file_format_waits: "bf3b31f7809e28ed",
+    file_formats: "7724ff088c8430f7",
     file_purge_steps: "bf3557f0eec3ddec",
     file_scan_events: "93afde66bcf97c41",
     file_scans: "9e9d06f66d10588b",
@@ -809,6 +817,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibitions_guard: "20678fa2ed63057e",
     exits_after: "20715712a2ce780d",
     exits_guard: "91cc9cb683e6722f",
+    file_formats_guard: "40db388620888924",
     file_purge_steps_stamp: "041a97bb89ed67e6",
     file_scans_guard: "8fcbc8494197ddee",
     file_scans_stamp: "e5965f15c201d566",
@@ -1079,6 +1088,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "14bd953116b066bb",
     exhibitions: "296d3ae1d27d4056",
     exits: "a494763c93e9ecff",
+    file_formats: "a69b30790f930a36",
     file_purge_steps: "8cfd1034a819e2bc",
     file_scan_events: "8d0743374ff5b945",
     file_scans: "6787a8dcf9e9fee3",

@@ -286,6 +286,7 @@ export type { MadeSyncKey, SyncKeyOperations } from "./sync-keys.js";
 export type { SyncListEntry, SyncListPage, SyncOperations, SyncRecordContent } from "./sync.js";
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
+export type { FormatReport, PreservationOperations } from "./preservation.js";
 export type {
   RecordingTrack,
   RecordingTrackOperations,

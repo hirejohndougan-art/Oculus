@@ -90,7 +90,11 @@
  * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
  * scanning_off`, `409 not_quarantined` also when no stored file names it,
  * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
- * it).
+ * it). Digital preservation (T-144b1, D-543): system managers read `GET
+ * /api/system/preservation/formats` (counts by format and risk class, the
+ * contents waiting, and the contents at risk or not identified by name) and
+ * ask for every content to be identified again with `POST
+ * /api/system/preservation/formats/identify-again` (`{ asked }`).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -3879,6 +3883,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;
         }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Digital preservation (T-144b1, D-543): the Formats report, and asking
+    // for every content to be identified again. System managers only (the
+    // service refuses everyone else).
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.formatReport(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/formats/identify-again",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.identifyFormatsAgain(context);
         return answer(result, reply, (value) => value);
       }),
     },
