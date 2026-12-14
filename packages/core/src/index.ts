@@ -1556,6 +1556,17 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
+// People tagged in a photo (T-195, D-471).
+export {
+  MAX_TAGS_PER_FILE,
+  MAX_TAG_NAME,
+  MAX_TAG_NOTE,
+  MAX_TAG_PAGE,
+  tagRegionPixels,
+  validatePhotoTag,
+  validateTagRegion,
+} from "./photo-tags.js";
+export type { PhotoTagInput, TagRegion, TagSubject } from "./photo-tags.js";
 // Custom working stages beside the publishing states (T-193, D-470).
 export {
   MAX_STAGES,

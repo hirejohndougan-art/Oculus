@@ -421,6 +421,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // People tagged in a photo (T-195a, D-471): the foreign key would
+    // refuse anyway; said first, naming no photo.
+    const [tagged] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.photo_tags
+                     WHERE organization_id = ${org}::uuid AND person_id = ${recordId}::uuid) AS named`);
+    if (tagged?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "tagged_in_photos",
+          "This person is tagged in photos. Change or remove those tags first.",
+        ),
+      );
+    }
     const storage = await storageUses(db, org, recordId);
     if (storage.moves) {
       problems.push(

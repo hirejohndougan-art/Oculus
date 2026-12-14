@@ -1,0 +1,324 @@
+/**
+ * People tagged in a photo (T-195, D-471), for staff: a box on one file of
+ * a digital asset naming an agent record, a plain name, or nobody known
+ * yet. No face detection or AI of any kind (D-004): staff draw every box.
+ *
+ * **Reading** (`listPhotoTags`): anyone who sees a record sees the tags on
+ * the files of it and of the digital assets of it they also see. A tagged
+ * agent they can't see is shown as `hiddenPerson`, never by ID or title.
+ * **Changing** a tag needs `records.edit` on the asset holding the file, and
+ * a tagged agent the person can see. A file holds at most 200 tags; a tag
+ * keeps its file. Every add, change and removal is in the change log
+ * (0481's events) in the same transaction. What the public sees is 0481's
+ * functions' (staff-only tags and agents not public on the site left out).
+ *
+ * STAFF ONLY.
+ */
+import {
+  MAX_TAGS_PER_FILE,
+  isRecordId,
+  issue,
+  validatePhotoTag,
+  type RecordId,
+  type TagRegion,
+} from "@oculus/core";
+import type { Queryable } from "@oculus/db";
+import {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  photoTagHistory,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+  type PhotoTagEvent,
+  type StoredPhotoTag,
+} from "@oculus/db/on-demand";
+import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
+import { hasOnly, own } from "./admin.js";
+import type { SiteRunner } from "./authorities.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** A tag as staff see it. */
+export interface PhotoTagView {
+  readonly id: string;
+  readonly fileId: string;
+  readonly assetId: string;
+  readonly page: number | null;
+  readonly region: TagRegion;
+  /** The tagged agent, when the reader may see it. */
+  readonly person?: { readonly id: string; readonly title: string };
+  /** A tagged agent the reader may not see: never named. */
+  readonly hiddenPerson?: true;
+  readonly name: string | null;
+  readonly unidentified: boolean;
+  readonly note: string | null;
+  readonly staffOnly: boolean;
+  readonly version: number;
+  readonly updatedAt: string;
+  /** Whether the reader may change or remove it. */
+  readonly canEdit: boolean;
+}
+
+export interface PhotoTagList {
+  readonly tags: readonly PhotoTagView[];
+  /** The last changes to the tags of the assets the reader sees, newest first. */
+  readonly history: readonly PhotoTagEvent[];
+}
+
+export interface PhotoTagOperations {
+  listPhotoTags(context: unknown, recordId: unknown): Promise<ServiceResult<PhotoTagList>>;
+  /** `{ tag, expectedVersion }`: new (`expectedVersion` 0) or the next version. */
+  savePhotoTag(context: unknown, id: unknown, input: unknown): Promise<ServiceResult<PhotoTagView>>;
+  deletePhotoTag(
+    context: unknown,
+    id: unknown,
+    expectedVersion: unknown,
+  ): Promise<ServiceResult<null>>;
+}
+
+const HISTORY_LIMIT = 100;
+/** Files a tag may be drawn on: images, and pages of a PDF. */
+const TAGGABLE = /^(image\/[a-z0-9.+-]+|application\/pdf)$/;
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const MISSING_TAG = (): ServiceRefusal => refusal(["id"], "unknown_tag", "There is no such tag.");
+
+export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
+  async function views(
+    tx: Queryable,
+    org: Parameters<typeof tagsOnRecord>[1],
+    checker: RecordAccess,
+    tags: readonly StoredPhotoTag[],
+  ): Promise<PhotoTagView[]> {
+    const assets = [...new Set(tags.map((t) => t.assetId as RecordId))];
+    const seenAssets = await checker.allowedAmongUnlocked(assets, []);
+    const editable = await checker.allowedAmongUnlocked(assets, ["records.edit"]);
+    const people = [...new Set(tags.flatMap((t) => (t.personId === null ? [] : [t.personId])))];
+    const seenPeople = await checker.allowedAmongUnlocked(people as RecordId[], []);
+    const titles = await agentTitles(
+      tx,
+      org,
+      people.filter((p) => seenPeople.has(p as RecordId)),
+    );
+    return tags
+      .filter((t) => seenAssets.has(t.assetId as RecordId))
+      .map((t) => {
+        const title = t.personId === null ? undefined : titles.get(t.personId);
+        return Object.freeze({
+          id: t.id,
+          fileId: t.fileId,
+          assetId: t.assetId,
+          page: t.page,
+          region: t.region,
+          ...(t.personId === null
+            ? {}
+            : title === undefined
+              ? { hiddenPerson: true as const }
+              : { person: Object.freeze({ id: t.personId, title }) }),
+          name: t.name,
+          unidentified: t.unidentified,
+          note: t.note,
+          staffOnly: t.staffOnly,
+          version: t.version,
+          updatedAt: t.updatedAt,
+          canEdit: editable.has(t.assetId as RecordId),
+        });
+      });
+  }
+
+  return {
+    async listPhotoTags(context, recordId) {
+      return run(
+        "listPhotoTags",
+        context,
+        async (tx, who): Promise<ServiceResult<PhotoTagList>> => {
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          if (typeof recordId !== "string" || !isRecordId(recordId)) return noSuchRecord();
+          const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
+          const seen = await checker.allowsUnlocked(recordId, []);
+          if (seen?.allowed !== true) return noSuchRecord();
+          const tags = await views(
+            tx,
+            who.organizationId,
+            checker,
+            await tagsOnRecord(tx, who.organizationId, recordId),
+          );
+          const events = await photoTagHistory(tx, who.organizationId, recordId, HISTORY_LIMIT);
+          const eventAssets = await checker.allowedAmongUnlocked(
+            [...new Set(events.map((e) => e.assetId as RecordId))],
+            [],
+          );
+          const named = [
+            ...new Set(
+              events.flatMap((e) => {
+                const p = e.tag.personId;
+                return typeof p === "string" && isRecordId(p) ? [p] : [];
+              }),
+            ),
+          ];
+          const seenNamed = await checker.allowedAmongUnlocked(named, []);
+          // Only the reader's assets, and never an agent they can't see.
+          const history = events
+            .filter((e) => eventAssets.has(e.assetId as RecordId))
+            .map((e) => {
+              const p = e.tag.personId;
+              if (typeof p !== "string" || seenNamed.has(p as RecordId)) return e;
+              const rest = Object.fromEntries(
+                Object.entries(e.tag).filter(([k]) => k !== "personId"),
+              );
+              return Object.freeze({ ...e, tag: Object.freeze({ ...rest, hiddenPerson: true }) });
+            });
+          return {
+            ok: true,
+            value: Object.freeze({
+              tags: Object.freeze(tags),
+              history: Object.freeze(history),
+            }),
+          };
+        },
+      );
+    },
+
+    async savePhotoTag(context, id, input) {
+      return run("savePhotoTag", context, async (tx, who): Promise<ServiceResult<PhotoTagView>> => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const org = who.organizationId;
+        if (typeof id !== "string" || !isRecordId(id)) {
+          return refusal(["id"], "invalid_id", "A tag ID is a lowercase version 4 UUID.");
+        }
+        if (!hasOnly(input, ["tag", "expectedVersion"])) {
+          return refusal([], "invalid_input", "Send { tag, expectedVersion }.");
+        }
+        const checked = validatePhotoTag(own(input, "tag"));
+        if (!checked.ok) {
+          return {
+            ok: false,
+            issues: checked.issues.map((i) => ({ ...i, path: ["tag", ...i.path] })),
+          };
+        }
+        const tag = checked.value;
+        const expected = own(input, "expectedVersion");
+        if (
+          typeof expected !== "number" ||
+          !Number.isInteger(expected) ||
+          expected < 0 ||
+          expected >= 2 ** 31 - 1
+        ) {
+          return refusal(
+            ["expectedVersion"],
+            "invalid_version",
+            "Name the version you started from: 0 for a new tag.",
+          );
+        }
+        const checker = new RecordAccess(tx, org, access.value);
+        const unknownFile = (): ServiceRefusal =>
+          refusal(["tag", "fileId"], "unknown_file", "There is no such file.");
+        const file = await taggableFile(tx, org, tag.fileId);
+        if (file === undefined) return unknownFile();
+        const onAsset = await checker.allowsUnlocked(file.assetId as RecordId, ["records.edit"]);
+        if (onAsset === undefined) return unknownFile();
+        if (!onAsset.allowed) {
+          // Seen but not editable says "not permitted"; not seen at all says "no such file".
+          const seen = await checker.allowsUnlocked(file.assetId as RecordId, []);
+          return seen?.allowed === true
+            ? refusal([], "not_permitted", "You don't have permission to do this.")
+            : unknownFile();
+        }
+        if (!TAGGABLE.test(file.mediaType)) {
+          return refusal(
+            ["tag", "fileId"],
+            "not_taggable",
+            "People are tagged on images and on pages of a PDF.",
+          );
+        }
+        if (tag.page !== undefined && file.mediaType !== "application/pdf") {
+          return refusal(["tag", "page"], "no_pages", "Only a document's tags name a page.");
+        }
+        if ("personId" in tag.subject) {
+          const person = await checker.allowsUnlocked(tag.subject.personId, []);
+          const titles = await agentTitles(tx, org, [tag.subject.personId]);
+          if (person?.allowed !== true || !titles.has(tag.subject.personId)) {
+            return refusal(
+              ["tag", "personId"],
+              "unknown_person",
+              "There is no such person, family or organization record.",
+            );
+          }
+        }
+        const existing = await readPhotoTag(tx, org, id, { lock: true });
+        let saved: StoredPhotoTag;
+        if (existing === undefined) {
+          if (expected !== 0) return MISSING_TAG();
+          if ((await countFileTags(tx, org, file.fileId)) >= MAX_TAGS_PER_FILE) {
+            return refusal(
+              ["tag", "fileId"],
+              "too_many_tags",
+              `A file holds at most ${String(MAX_TAGS_PER_FILE)} tags.`,
+            );
+          }
+          const made = await insertPhotoTag(tx, org, id, file.assetId, tag, access.userId);
+          if (made === undefined) {
+            return refusal(["expectedVersion"], "version_conflict", "The tag was saved since.");
+          }
+          saved = made;
+        } else {
+          if (existing.fileId !== file.fileId) {
+            // Another file's tag, or one this person can't see: as a missing one when unseen.
+            const there = await checker.allowsUnlocked(existing.assetId as RecordId, []);
+            if (there?.allowed !== true) return MISSING_TAG();
+            return refusal(["tag", "fileId"], "file_fixed", "A tag stays on its file.");
+          }
+          if (existing.version !== expected) {
+            return refusal(
+              ["expectedVersion"],
+              "version_conflict",
+              "The tag was changed since you opened it.",
+            );
+          }
+          saved = await updatePhotoTag(tx, org, id, file.assetId, tag, expected, access.userId);
+        }
+        const [view] = await views(tx, org, checker, [saved]);
+        if (view === undefined) throw new Error("The saved tag can't be read.");
+        return { ok: true, value: view };
+      });
+    },
+
+    async deletePhotoTag(context, id, expectedVersion) {
+      return run("deletePhotoTag", context, async (tx, who): Promise<ServiceResult<null>> => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof id !== "string" || !isRecordId(id)) return MISSING_TAG();
+        const existing = await readPhotoTag(tx, who.organizationId, id, { lock: true });
+        if (existing === undefined) return MISSING_TAG();
+        const checker = new RecordAccess(tx, who.organizationId, access.value);
+        const onAsset = await checker.allowsUnlocked(existing.assetId as RecordId, [
+          "records.edit",
+        ]);
+        if (onAsset === undefined) return MISSING_TAG();
+        if (!onAsset.allowed) {
+          const seen = await checker.allowsUnlocked(existing.assetId as RecordId, []);
+          return seen?.allowed === true
+            ? refusal([], "not_permitted", "You don't have permission to do this.")
+            : MISSING_TAG();
+        }
+        if (existing.version !== expectedVersion) {
+          return refusal(
+            ["expectedVersion"],
+            "version_conflict",
+            "The tag was changed since you opened it.",
+          );
+        }
+        await deletePhotoTag(tx, who.organizationId, existing, access.userId);
+        return { ok: true, value: null };
+      });
+    },
+  };
+}

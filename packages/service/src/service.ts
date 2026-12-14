@@ -215,6 +215,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { WorkStageOperations } from "./work-stages.js";
+import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
@@ -935,6 +936,7 @@ export interface RecordService
     RecordSetOperations,
     WizardDraftOperations,
     WorkStageOperations,
+    PhotoTagOperations,
     AssessmentOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
@@ -6563,6 +6565,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...onDemand<PhotoTagOperations>(
+      async () => (await import("./photo-tags.js")).photoTagOperations(run),
+      ["listPhotoTags", "savePhotoTag", "deletePhotoTag"],
     ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...onDemand<WorkStageOperations>(

@@ -112,6 +112,8 @@ const ALL_TABLES = [
   "password_resets",
   "pending_record_changes",
   "people_events",
+  "photo_tag_events",
+  "photo_tags",
   "pledge_versions",
   "pledges",
   "public_search_documents",

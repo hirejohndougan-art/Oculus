@@ -216,6 +216,26 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  photoTagHistory,
+  publicPhotoTags,
+  publicPhotosOfPerson,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+} from "./photo-tags.js";
+export type {
+  PhotoTagEvent,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+  StoredPhotoTag,
+  TaggableFile,
+} from "./photo-tags.js";
+export {
   deleteStageSet,
   insertStageSet,
   listStageSets,

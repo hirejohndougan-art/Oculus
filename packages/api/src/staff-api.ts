@@ -346,6 +346,13 @@ export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/wizard-drafts/:id" },
 ] as const);
 
+/** Photo tags' staff routes (T-195), their module loaded on first use. */
+export const PHOTO_TAG_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/photo-tags" },
+  { method: "PUT", path: "/api/photo-tags/:id" },
+  { method: "DELETE", path: "/api/photo-tags/:id" },
+] as const);
+
 /** Custom working stages' routes (T-193), their module loaded on first use. */
 export const WORK_STAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/stage-sets" },
@@ -3294,6 +3301,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         servingMode: options.toolSetting?.servingMode,
       }),
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
+      (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
     ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...lazyRoutes(WORK_STAGE_ROUTES, async () =>
