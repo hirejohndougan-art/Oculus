@@ -206,6 +206,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
   wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
+  // Custom working stages (T-193, D-470): sets made, changed and deleted by
+  // system managers; a record's stage set, moved and cleared; moves only
+  // ever added to the change log (0480's guard).
+  stage_sets: ["INSERT", "UPDATE", "DELETE"],
+  record_stages: ["INSERT", "UPDATE", "DELETE"],
+  record_stage_events: ["INSERT"],
+  // People tagged in a photo (T-195, D-471): tags made, changed and
+  // removed by staff; their change log only ever added to (0481's guard).
+  photo_tags: ["INSERT", "UPDATE", "DELETE"],
+  photo_tag_events: ["INSERT"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
@@ -997,6 +1007,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_news_post(uuid, uuid, text)",
   "public.public_site_events(uuid, uuid, timestamp with time zone, integer, integer)",
   "public.public_site_event(uuid, uuid, uuid)",
+  // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
+  "public.public_photo_tags(uuid, uuid, uuid)",
+  "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
 ]);
 
 /**

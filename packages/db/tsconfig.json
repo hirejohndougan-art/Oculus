@@ -12,7 +12,10 @@
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
-      "@oculus/core/image-rights": ["../core/src/image-rights.ts"]
+      "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/library-books": ["../core/src/library-books.ts"],
+      "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
+      "@oculus/core/work-stages": ["../core/src/work-stages.ts"]
     }
   },
   "include": ["src"]

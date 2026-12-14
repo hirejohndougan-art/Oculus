@@ -303,6 +303,12 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
 ] as const);
 
+/** MARC import of books (T-149c), its module loaded on first use. */
+export const BOOK_IMPORT_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
+  { method: "POST", path: "/api/book-imports", upload: { maxBytes: 4 * 2 ** 20 } },
+] as const);
+
 /** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
 export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/membership-levels" },
@@ -377,6 +383,27 @@ export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts/:id" },
   { method: "PUT", path: "/api/wizard-drafts/:id" },
   { method: "DELETE", path: "/api/wizard-drafts/:id" },
+] as const);
+
+/** Photo tags' staff routes (T-195), their module loaded on first use. */
+export const PHOTO_TAG_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/photo-tags" },
+  { method: "PUT", path: "/api/photo-tags/:id" },
+  { method: "DELETE", path: "/api/photo-tags/:id" },
+  // The tagging work lists (T-195c2).
+  { method: "GET", path: "/api/photo-tags/unidentified" },
+  { method: "GET", path: "/api/photo-tags/people-without-photos" },
+] as const);
+
+/** Custom working stages' routes (T-193), their module loaded on first use. */
+export const WORK_STAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/stage-sets" },
+  { method: "PUT", path: "/api/stage-sets/:id" },
+  { method: "DELETE", path: "/api/stage-sets/:id" },
+  { method: "GET", path: "/api/stage-sets/:id/queue" },
+  { method: "GET", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/sets/:id/batch-stage" },
 ] as const);
 
 /** Saved sets' routes (T-147a), their module loaded on first use. */
@@ -3342,6 +3369,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
     ),
     // Spreadsheet import, checked first (T-116, D-378).
+    // MARC import of books (T-149c, D-477).
+    ...lazyRoutes(BOOK_IMPORT_ROUTES, async () =>
+      (await import("./book-import-api.js")).bookImportApiRoutes({ service, log, signedIn }),
+    ),
     ...lazyRoutes(SPREADSHEET_IMPORT_ROUTES, async () =>
       (await import("./spreadsheet-import-api.js")).spreadsheetImportApiRoutes({
         service,
@@ -3357,6 +3388,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         servingMode: options.toolSetting?.servingMode,
       }),
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
+      (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...lazyRoutes(WORK_STAGE_ROUTES, async () =>
+      (await import("./work-stages-api.js")).workStageApiRoutes({ service, log, signedIn }),
     ),
     // "Check my setup" (T-189, D-407).
     ...lazyRoutes(SETUP_ROUTES, async () =>

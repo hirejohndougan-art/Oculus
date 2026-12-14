@@ -1137,6 +1137,26 @@ describe("label sheets (T-133d)", () => {
     );
     // The last label on the first sheet, then two on a second.
     expect(sheet).toMatchObject({ pages: 2, labels: 3, withoutBarcode: 0 });
+    // Books' spine and pocket labels (T-149d): a record with no call number still gets one.
+    for (const book of ["spine", "pocket"]) {
+      const books = ok(
+        await service.storageLabels(ctx(w, w.reader), {
+          stock: "avery-5160",
+          recordIds: [w.vase.id],
+          book,
+        }),
+      );
+      expect(books).toMatchObject({ pages: 1, labels: 1 });
+    }
+    expect(
+      codes(
+        await service.storageLabels(ctx(w, w.reader), {
+          stock: "avery-5160",
+          recordIds: [w.vase.id],
+          book: "jacket",
+        }),
+      ),
+    ).toEqual(["invalid_request"]);
     expect(new TextDecoder().decode(sheet.pdf.slice(0, 5))).toBe("%PDF-");
   });
 

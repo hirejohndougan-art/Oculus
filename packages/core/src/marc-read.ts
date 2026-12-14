@@ -199,6 +199,11 @@ function readMarcXml(bytes: Uint8Array): Validated<MarcRecord> {
     record = records[0];
   }
   if (record === undefined) return fail("not_marc", "This XML file isn't MARCXML.");
+  return recordFromXml(record);
+}
+
+/** One MARCXML `record` element read. */
+function recordFromXml(record: XmlElement): Validated<MarcRecord> {
   let leader = "";
   const control: { tag: string; value: string }[] = [];
   const data: {
@@ -227,6 +232,68 @@ function readMarcXml(bytes: Uint8Array): Validated<MarcRecord> {
     }
   }
   return { ok: true, value: { leader, controlFields: control, dataFields: data } };
+}
+
+/** The most records `readMarcRecords` reads from one file. */
+export const MAX_MARC_RECORDS = 2_000;
+
+/**
+ * Every bibliographic record in a file (T-149c, D-477): a MARCXML `record`
+ * or `collection`, or ISO 2709 records one after another (whitespace
+ * between them allowed), each read as `readMarcRecord` reads one, each
+ * answered on its own so one bad record doesn't stop the rest. The file
+ * itself refused (empty, too large, not MARC, more than `MAX_MARC_RECORDS`)
+ * answers as a whole. An ISO 2709 record whose length can't be read ends
+ * the reading there, with that record's refusal last.
+ */
+export function readMarcRecords(bytes: Uint8Array): Validated<readonly Validated<MarcRecord>[]> {
+  if (bytes.byteLength === 0) return fail("not_marc", "The file is empty.");
+  if (bytes.byteLength > MAX_MARC_FILE_BYTES) {
+    return fail("file_too_large", "A MARC file can be at most 4 MB.");
+  }
+  let i = 0;
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3;
+  const space = (b: number | undefined) => b === 0x09 || b === 0x0a || b === 0x0d || b === 0x20;
+  while (i < bytes.byteLength && space(bytes[i])) i++;
+  const tooMany = () =>
+    fail<readonly Validated<MarcRecord>[]>(
+      "too_many_records",
+      `A file can hold at most ${String(MAX_MARC_RECORDS)} records; split it.`,
+    );
+  if (bytes[i] === 0x3c) {
+    const parsed = parseXml(bytes);
+    if (!parsed.ok) return parsed;
+    const root = parsed.value;
+    if (root.ns !== MARCXML_NAMESPACE && root.ns !== "") {
+      return fail("not_marc", "This XML file isn't MARCXML.");
+    }
+    if (root.name === "record") return { ok: true, value: [recordFromXml(root)] };
+    if (root.name !== "collection") return fail("not_marc", "This XML file isn't MARCXML.");
+    const records = root.children.filter(
+      (c): c is XmlElement => typeof c !== "string" && c.name === "record" && c.ns === root.ns,
+    );
+    if (records.length === 0) return fail("not_marc", "This MARCXML file holds no record.");
+    if (records.length > MAX_MARC_RECORDS) return tooMany();
+    return { ok: true, value: records.map((r) => recordFromXml(r)) };
+  }
+  const out: Validated<MarcRecord>[] = [];
+  while (i < bytes.byteLength) {
+    if (out.length >= MAX_MARC_RECORDS) return tooMany();
+    const head = ascii(bytes, i, Math.min(i + 5, bytes.byteLength));
+    const length = /^\d{5}$/.test(head) ? Number(head) : 0;
+    if (length < 26 || i + length > bytes.byteLength) {
+      if (out.length === 0) return fail("not_marc", "This isn't a MARC file.");
+      out.push(
+        fail("not_marc", "This record's length can't be read; the rest of the file wasn't read."),
+      );
+      break;
+    }
+    out.push(readIso2709(bytes.subarray(i, i + length)));
+    i += length;
+    while (i < bytes.byteLength && space(bytes[i])) i++;
+  }
+  if (out.length === 0) return fail("not_marc", "This isn't a MARC file.");
+  return { ok: true, value: out };
 }
 
 /** A MARC record from a file, MARCXML or ISO 2709. */

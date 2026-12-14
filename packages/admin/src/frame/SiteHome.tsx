@@ -35,6 +35,9 @@ import { SiteShowingsScreen } from "../shares/SiteShowingsScreen";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { t } from "../i18n";
+import { StageQueue } from "../stages/StageQueue";
+import { TaggingLists } from "../phototags/TaggingLists";
+import { BookImport } from "../records/BookImport";
 import styles from "./Frame.module.css";
 
 function SiteGuard(props: {
@@ -199,6 +202,21 @@ export function SiteSets() {
       render={(site) => <SetList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
     />
   );
+}
+
+/** `/sites/:siteId/work-stages`: stage counts and "Waiting for me" (T-193b). */
+export function SiteWorkStages() {
+  return <SiteGuard render={(site) => <StageQueue key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/photo-tagging`: photos with unidentified people, people with no photo (T-195c2). */
+export function SitePhotoTagging() {
+  return <SiteGuard render={(site) => <TaggingLists key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/import-books`: draft books from a MARC file (T-149c). */
+export function SiteBookImport() {
+  return <SiteGuard render={(site) => <BookImport key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/sets/:setId`: one set, and working on its records together (T-147d). */

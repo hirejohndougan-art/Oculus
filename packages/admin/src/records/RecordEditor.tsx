@@ -51,6 +51,9 @@ import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
+import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
+import { StagePanel } from "../stages/StagePanel";
+import { PhotoTagger } from "../phototags/PhotoTagger";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -1188,6 +1191,16 @@ function Editor(props: EditorProps) {
                 </Button>
               </div>
             ) : null}
+            {/* Copy cataloguing (T-149b, D-476): a book's form, look-ups on. */}
+            {!readOnly && template !== undefined && isBookForm(template) ? (
+              <BookLookup
+                siteId={siteId}
+                template={template}
+                onFill={(book, replace) => {
+                  setDraft((d) => ({ ...d, ...filledFrom(book, template, d, replace) }));
+                }}
+              />
+            ) : null}
             {fieldsShown(
               template?.fields ?? [],
               screen,
@@ -1436,6 +1449,32 @@ function Editor(props: EditorProps) {
             key={`assessments-${reply.record.id}`}
             target={{ recordId: reply.record.id }}
             canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
+
+        {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" ||
+          reply.record.kind === "archival_unit" ||
+          reply.record.kind === "digital_asset") ? (
+          <PhotoTagger
+            key={`tags-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            kind={reply.record.kind}
+            title={reply.record.title}
+            canEdit={can.edit}
+          />
+        ) : null}
+
+        {/* Its working stage (T-193b, D-470): only when a stage set applies to it. */}
+        {reply !== undefined ? (
+          <StagePanel
+            key={`stage-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            template={template}
             userId={props.userId}
           />
         ) : null}
