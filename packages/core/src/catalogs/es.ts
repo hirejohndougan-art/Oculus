@@ -269,4 +269,10 @@ export const ES: MessageCatalog = Object.freeze({
   "public.tags.unidentified": "Sin identificar",
   "public.tags.picture": "imagen {n}",
   "public.tags.photos_of": "Fotos en las que aparece",
+  "public.books.where": "Dónde encontrarlo",
+  "public.books.lc_call_number": "Signatura (Biblioteca del Congreso)",
+  "public.books.dewey_number": "Signatura (Dewey)",
+  "public.books.local_call_number": "Signatura",
+  "public.books.copy_number": "Ejemplar",
+  "public.books.shelf_location": "Estante",
 });

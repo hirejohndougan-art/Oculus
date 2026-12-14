@@ -103,6 +103,7 @@ import {
   writeEad,
   type MarcFileFormat,
   withEadSettings,
+  type BookPlaceKey,
   type DublinCoreValues,
   type RecordId,
   agentToEacCpf,
@@ -234,6 +235,11 @@ export interface PublicItemView {
    * "Available to view in person".
    */
   readonly inPerson?: boolean;
+  /**
+   * A book's "Where to find it" (T-149e): its public call numbers, copy and
+   * shelf, from the public output (minus the fields the site hides).
+   */
+  readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2298,6 +2304,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(inPerson ? { inPerson } : {}),
+              ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
             });
             if (shown !== undefined) return shown;
           }

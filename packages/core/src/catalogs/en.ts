@@ -872,6 +872,13 @@ export const EN: MessageCatalog = Object.freeze({
   "public.tags.unidentified": "Unidentified",
   "public.tags.picture": "picture {n}",
   "public.tags.photos_of": "Photos they appear in",
+  // A book's "Where to find it" (T-149e).
+  "public.books.where": "Where to find it",
+  "public.books.lc_call_number": "Call number (Library of Congress)",
+  "public.books.dewey_number": "Call number (Dewey)",
+  "public.books.local_call_number": "Call number",
+  "public.books.copy_number": "Copy",
+  "public.books.shelf_location": "Shelf",
   // People tagged in a photo, in the admin (T-195c, D-475).
   "phototags.title": "People in the photos",
   "phototags.lead":

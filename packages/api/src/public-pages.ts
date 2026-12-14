@@ -2716,6 +2716,35 @@ function photoTagsHtml(
   </section>`;
 }
 
+/** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
+const BOOK_PLACE_LABELS = [
+  ["lc_call_number", "public.books.lc_call_number"],
+  ["dewey_number", "public.books.dewey_number"],
+  ["local_call_number", "public.books.local_call_number"],
+  ["copy_number", "public.books.copy_number"],
+  ["shelf_location", "public.books.shelf_location"],
+] as const;
+
+function bookPlaceHtml(language: string | undefined, view: PublicItemView): SafeHtml | "" {
+  const place = view.bookPlace;
+  if (place === undefined) return "";
+  const rows = BOOK_PLACE_LABELS.flatMap(([key, label]) => {
+    const value = place[key];
+    return value === undefined || value === "" ? [] : [{ label, value }];
+  });
+  if (rows.length === 0) return "";
+  return html`<section class="panel book-place" aria-labelledby="item-book-place">
+    <h2 id="item-book-place">${pt(language, "public.books.where")}</h2>
+    <dl>
+      ${rows.map(
+        (r) =>
+          html`<dt>${pt(language, r.label)}</dt>
+            <dd>${r.value}</dd>`,
+      )}
+    </dl>
+  </section>`;
+}
+
 /** The public photos a person, family or organization is tagged in (T-195b), on their page. */
 function photosOfHtml(
   language: string | undefined,
@@ -2835,7 +2864,7 @@ export function itemPage(
                     Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)}
+            ${itemFacts(dc)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
           </div>
         </div>

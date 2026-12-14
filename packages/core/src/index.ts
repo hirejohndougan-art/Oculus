@@ -483,11 +483,18 @@ export {
   OAI_DC_NAMESPACE,
   OAI_DC_SCHEMA,
   MAX_BASE_URL_LENGTH,
+  BOOK_PLACE_KEYS,
+  MAX_BOOK_PLACE_CHARS,
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
 } from "./public-output.js";
-export type { PublishOptions, PublicOutput, DublinCoreValues } from "./public-output.js";
+export type {
+  BookPlaceKey,
+  PublishOptions,
+  PublicOutput,
+  DublinCoreValues,
+} from "./public-output.js";
 
 export {
   LOCATION_KINDS,
