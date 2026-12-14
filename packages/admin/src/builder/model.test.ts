@@ -1,0 +1,275 @@
+// The page builder screen's logic (T-131g, D-510).
+import {
+  ALIGNS,
+  BORDERS,
+  CORNERS,
+  FONT_ROLES,
+  MIN_HEIGHTS,
+  SIZE_STEPS,
+  SPACE_STEPS,
+  WEIGHTS,
+  WIDGET_TYPES,
+  WIDTHS,
+  checkLayout,
+  layoutIds,
+  type PageLayout,
+} from "@oculus/core/builder";
+import { EN } from "@oculus/core/i18n";
+import { describe, expect, it } from "vitest";
+import { COLOR_ROLES } from "../sitedesign/types";
+import {
+  ADDABLE_WIDGETS,
+  STYLE_GROUPS,
+  canvasStyle,
+  freshId,
+  newSection,
+  newWidget,
+  nodeLabel,
+  nodePath,
+  placeChild,
+  placeSection,
+  sectionOf,
+  tokenChoices,
+  widgetSummary,
+  withColumnCount,
+  withPageLayout,
+} from "./model";
+
+const ok = (edit: { ok: boolean; layout?: PageLayout }): PageLayout => {
+  if (!edit.ok || edit.layout === undefined) throw new Error("The edit was refused.");
+  return edit.layout;
+};
+
+/** A block check that takes any object (the server checks blocks for real). */
+const anyBlock = (value: unknown) => value as never;
+
+const LAYOUT: PageLayout = {
+  sections: [
+    {
+      id: "sectiona01",
+      kind: "section",
+      children: [
+        {
+          id: "columna001",
+          kind: "column",
+          span: { desktop: 6 },
+          children: [
+            {
+              id: "widgeta001",
+              kind: "widget",
+              widget: "heading",
+              settings: { level: 2, text: "Who we are" },
+            },
+          ],
+        },
+        { id: "columnb001", kind: "column", span: { desktop: 6 }, children: [] },
+      ],
+    },
+  ],
+};
+
+describe("new elements", () => {
+  it("makes IDs core accepts, never one already on the page", () => {
+    // A source that gives the same ID twice: the second time, a taken one is skipped.
+    let n = 0;
+    const random = () => (n++ < 20 ? 0.1 : 0.9);
+    const first = freshId(new Set(), () => 0.1);
+    expect(freshId(new Set([first]), random)).not.toBe(first);
+    const fresh = freshId(new Set());
+    expect(fresh).toMatch(/^[a-z0-9]{10}$/);
+    expect(freshId(new Set([fresh]))).not.toBe(fresh);
+  });
+
+  it("starts every widget the Add panel offers with settings of the right shape", () => {
+    for (const widget of ADDABLE_WIDGETS) {
+      expect(WIDGET_TYPES).toContain(widget);
+      const node = newWidget(widget, new Set());
+      expect(node.widget).toBe(widget);
+      expect(typeof node.settings).toBe("object");
+    }
+  });
+
+  it("shares a new section's row evenly", () => {
+    const section = newSection(3, new Set());
+    expect(section.children.map((c) => c.span.desktop)).toEqual([4, 4, 4]);
+    expect(new Set([section.id, ...section.children.map((c) => c.id)]).size).toBe(4);
+  });
+});
+
+describe("where a new element goes", () => {
+  it("gives an empty page a section first", () => {
+    const placed = placeChild({ sections: [] }, undefined, (taken) => newWidget("text", taken));
+    const layout = ok(placed);
+    expect(layout.sections).toHaveLength(1);
+    expect(layout.sections[0]?.children[0]?.children[0]?.kind).toBe("widget");
+    expect(placed.ok && placed.selected).toBe(layout.sections[0]?.children[0]?.children[0]?.id);
+    const issues: never[] = [];
+    expect(checkLayout(layout, [], issues, anyBlock)).toBeDefined();
+  });
+
+  it("puts a widget after the chosen widget, at the end of a chosen column, or in a chosen section's first column", () => {
+    const after = ok(placeChild(LAYOUT, "widgeta001", (t) => newWidget("text", t)));
+    expect(after.sections[0]?.children[0]?.children.map((c) => c.id)[0]).toBe("widgeta001");
+    expect(after.sections[0]?.children[0]?.children).toHaveLength(2);
+    const inColumn = ok(placeChild(LAYOUT, "columnb001", (t) => newWidget("text", t)));
+    expect(inColumn.sections[0]?.children[1]?.children).toHaveLength(1);
+    const inSection = ok(placeChild(LAYOUT, "sectiona01", (t) => newWidget("text", t)));
+    expect(inSection.sections[0]?.children[0]?.children).toHaveLength(2);
+    const nothing = ok(placeChild(LAYOUT, undefined, (t) => newWidget("text", t)));
+    expect(nothing.sections[0]?.children[0]?.children).toHaveLength(2);
+  });
+
+  it("puts a section after the chosen element's section", () => {
+    const two = ok(placeSection(LAYOUT, undefined, 2));
+    const three = ok(placeSection(two, "widgeta001", 1));
+    expect(three.sections).toHaveLength(3);
+    expect(three.sections[0]?.id).toBe("sectiona01");
+    expect(three.sections[1]?.children).toHaveLength(1);
+    expect(sectionOf(three, "widgeta001")).toBe("sectiona01");
+  });
+
+  it("says why when there is no room", () => {
+    const full: PageLayout = {
+      sections: Array.from({ length: 40 }, (_, i) => newSection(1, new Set([String(i)]))),
+    };
+    const placed = placeSection(full, undefined, 1);
+    expect(placed.ok).toBe(false);
+  });
+});
+
+describe("columns", () => {
+  it("keeps what was in a removed column in the last one kept", () => {
+    const one = ok(withColumnCount(LAYOUT, "sectiona01", 1));
+    expect(one.sections[0]?.children.map((c) => c.span.desktop)).toEqual([12]);
+    expect(one.sections[0]?.children[0]?.children.map((c) => c.id)).toEqual(["widgeta001"]);
+    const four = ok(withColumnCount(one, "sectiona01", 4));
+    expect(four.sections[0]?.children.map((c) => c.span.desktop)).toEqual([3, 3, 3, 3]);
+    expect(layoutIds(four).size).toBe(6);
+    expect(withColumnCount(LAYOUT, "nosuchsect", 2).ok).toBe(false);
+  });
+});
+
+describe("names and paths", () => {
+  it("names elements by kind and their first words", () => {
+    expect(nodeLabel(LAYOUT.sections[0] as never)).toBe("Section (2 columns)");
+    expect(nodeLabel(LAYOUT.sections[0]?.children[0] as never)).toBe("Column (6 of 12)");
+    const widget = LAYOUT.sections[0]?.children[0]?.children[0];
+    expect(nodeLabel(widget as never)).toBe("Heading: Who we are");
+    expect(
+      widgetSummary({
+        id: "x00000",
+        kind: "widget",
+        widget: "text",
+        settings: { paragraphs: ["word ".repeat(30)] },
+      }),
+    ).toHaveLength(40);
+  });
+
+  it("finds an element's path as the server's problems name it", () => {
+    expect(nodePath(LAYOUT, "widgeta001")).toEqual(["sections", 0, "children", 0, "children", 0]);
+    expect(nodePath(LAYOUT, "columnb001")).toEqual(["sections", 0, "children", 1]);
+    expect(nodePath(LAYOUT, "nothere000")).toBeUndefined();
+  });
+
+  it("changes only one page's layout, and empties its blocks", () => {
+    const pages = {
+      pages: [
+        { id: "a", title: "A", address: "/a", blocks: [{ type: "heading", level: 2, text: "x" }] },
+        { id: "b", title: "B", address: "/b", blocks: [] },
+      ],
+      globals: [],
+    } as never;
+    const changed = withPageLayout(pages, "a", LAYOUT);
+    expect(changed.pages[0]).toEqual({
+      id: "a",
+      title: "A",
+      address: "/a",
+      blocks: [],
+      layout: LAYOUT,
+    });
+    expect(changed.pages[1]).toBe((pages as { pages: unknown[] }).pages[1]);
+    expect(changed.globals).toEqual([]);
+  });
+});
+
+describe("style", () => {
+  it("offers only the theme's values for every key", () => {
+    const allowed: Record<string, readonly string[]> = {
+      color: COLOR_ROLES,
+      background: COLOR_ROLES,
+      font: FONT_ROLES,
+      size: SIZE_STEPS,
+      weight: WEIGHTS,
+      align: ALIGNS,
+      width: WIDTHS,
+      corner: CORNERS,
+      border: BORDERS,
+      minHeight: MIN_HEIGHTS,
+    };
+    for (const group of STYLE_GROUPS) {
+      for (const key of group.keys) {
+        expect(tokenChoices(key)).toEqual(allowed[key] ?? SPACE_STEPS);
+      }
+    }
+  });
+
+  it("has words for every widget, colour and step it names", () => {
+    const keys = [
+      ...WIDGET_TYPES.map((w) => `builder.widget.${w}`),
+      ...COLOR_ROLES.map((c) => `builder.colour.${c}`),
+      ...STYLE_GROUPS.flatMap((g) => [
+        `builder.style.group_${g.id}`,
+        ...g.keys.map((k) => `builder.style.key_${k}`),
+        ...g.keys
+          .filter((k) => k !== "color" && k !== "background")
+          .flatMap((k) =>
+            tokenChoices(k).map(
+              (v) =>
+                `builder.token.${k.startsWith("padding") || k.startsWith("margin") ? "space" : k}.${v}`,
+            ),
+          ),
+      ]),
+      ...["row", "column", "grid"].flatMap((f) => [
+        `builder.box.flow_${f}`,
+        `builder.node.box_${f}`,
+      ]),
+    ];
+    for (const key of keys) expect(Object.hasOwn(EN, key), key).toBe(true);
+  });
+
+  it("draws checked values only, from the theme's colours", () => {
+    const theme = { colors: { text: "#222222", surface: "#fafafa", border: "#cccccc" } };
+    expect(
+      canvasStyle(
+        {
+          color: "text",
+          background: "surface",
+          size: "lg",
+          align: "center",
+          paddingTop: "4",
+          width: "text",
+          border: "theme",
+        },
+        theme,
+      ),
+    ).toEqual({
+      color: "#222222",
+      backgroundColor: "#fafafa",
+      fontSize: "1.25rem",
+      textAlign: "center",
+      paddingTop: "1rem",
+      maxWidth: "44rem",
+      marginInline: "auto",
+      border: "1px solid #cccccc",
+    });
+    // A custom value (Advanced design) is drawn; anything else is left out.
+    expect(canvasStyle({ color: "#123456", size: "20px", paddingTop: "8px" }, theme)).toEqual({
+      color: "#123456",
+      fontSize: "20px",
+      paddingTop: "8px",
+    });
+    expect(canvasStyle({ color: "url(x)", background: "nope", align: "justify" }, theme)).toEqual(
+      {},
+    );
+  });
+});

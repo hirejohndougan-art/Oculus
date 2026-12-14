@@ -1,0 +1,963 @@
+/**
+ * The page builder screen (T-131g, D-247, D-510): one of a site's pages as
+ * sections, columns, boxes and widgets, at
+ * `/sites/:siteId/design/pages/:pageId/builder`.
+ *
+ * - **Top bar:** back to Site Design › Pages, the page's title and address,
+ *   Save draft (the site's design draft, D-149, with this page's layout
+ *   changed and every other page as read) and Publish (the whole design
+ *   draft, as Site Design's bar publishes it; the server's accessibility
+ *   check, T-131e, refuses serious findings and asks about warnings).
+ * - **Left panel:** Add (a section of 1 to 4 columns, a box, and the
+ *   widgets) and Structure (the navigator: every element as a button, the
+ *   keyboard's way to choose one).
+ * - **Canvas:** the page drawn with the site's theme colours and each
+ *   element's style; clicking an element chooses it.
+ * - **Element panel:** Content, Style and Advanced tabs for the chosen
+ *   element, Move up, Move down and Remove, and the server's problems with
+ *   it after a save. Style offers only the theme's values (D-247: locked to
+ *   the theme unless Advanced design is on; T-131r adds its custom values).
+ *
+ * A page still on the simple editor is shown with "Switch this page to the
+ * builder" (core's `layoutFromBlocks`, which draws the same); nothing is
+ * stored until Save draft. Every value is shown as text by React; the
+ * server checks the whole pages document on every save.
+ */
+import { useState, type ReactNode } from "react";
+import { useParams } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button as AriaButton, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import {
+  BOX_FLOWS,
+  MAX_COLUMNS,
+  MAX_GRID_COLUMNS,
+  SPACE_SCALE,
+  SPACE_STEPS,
+  SPAN_TOTAL,
+  findNode,
+  layoutFromBlocks,
+  moveBy,
+  onDevice,
+  removeNode,
+  updateNode,
+  withStyleValue,
+  type BoxFlow,
+  type BoxNode,
+  type ColumnNode,
+  type Device,
+  type LayoutNode,
+  type PageLayout,
+  type SectionNode,
+  type SpaceStep,
+  type StyleKey,
+  type TreeEdit,
+  type WidgetNode,
+} from "@oculus/core/builder";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import { t } from "../i18n";
+import { Choice } from "../records/controls";
+import records from "../records/Records.module.css";
+import { Problems } from "../settings/Settings";
+import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import {
+  BlockFields,
+  blockOf,
+  blockRowOf,
+  sitePagesKey,
+  useSitePages,
+  type BlockRow,
+  type GlobalChoice,
+} from "../sitedesign/PagesTab";
+import {
+  designDraftKey,
+  siteThemeKey,
+  useSiteDesignDraft,
+  useSiteTheme,
+} from "../sitedesign/SiteDesign";
+import { reasonsAt } from "../sitedesign/links";
+import type {
+  PagesDraftView,
+  SiteDesignDraft,
+  SitePage,
+  SitePageBlock,
+  SitePages,
+} from "../sitedesign/types";
+import styles from "./Builder.module.css";
+import {
+  ADDABLE_WIDGETS,
+  STYLE_GROUPS,
+  freshId,
+  hiddenOn,
+  newBox,
+  newWidget,
+  nodeCanvasStyle,
+  nodeLabel,
+  nodePath,
+  placeChild,
+  placeSection,
+  spanTotal,
+  tokenChoices,
+  tokenLabel,
+  widgetName,
+  withColumnCount,
+  withPageLayout,
+  type CanvasTheme,
+  type Placed,
+} from "./model";
+
+/** The device the canvas draws (T-131j adds tablet and phone). */
+const DEVICE: Device = "desktop";
+
+/** Sites › Design › Pages › one page in the builder. */
+export function PageBuilder() {
+  const { siteId = "", pageId = "" } = useParams();
+  const theme = useSiteTheme(siteId);
+  const allowed = theme.data !== undefined;
+  const drafts = useSiteDesignDraft(allowed ? siteId : undefined);
+  const pagesDraft = drafts.data?.draft.pages ?? null;
+  const live = useSitePages(siteId, allowed && drafts.data !== undefined && pagesDraft === null);
+  const back = (
+    <TextLink href={`/sites/${siteId}/design/pages`}>{t("builder.back_to_pages")}</TextLink>
+  );
+
+  if (theme.error instanceof ApiError && theme.error.status === 404) {
+    return (
+      <>
+        <h1 className={records.pageTitle}>{t("builder.title")}</h1>
+        <Note tone="blue">{t("builder.not_allowed")}</Note>
+      </>
+    );
+  }
+  if (theme.error !== null) {
+    return (
+      <Note tone="amber" alert>
+        {problemText(theme.error)}
+      </Note>
+    );
+  }
+  const pages = pagesDraft?.pages ?? live.data?.pages;
+  const failed = drafts.error ?? live.error;
+  if (pages === undefined || theme.data === undefined) {
+    return failed === null ? (
+      <p role="status">{t("common.loading")}</p>
+    ) : (
+      <Note tone="amber" alert>
+        {problemText(failed)}
+      </Note>
+    );
+  }
+  const page = pages.pages.find((p) => p.id === pageId);
+  if (page === undefined) {
+    return (
+      <>
+        <h1 className={records.pageTitle}>{t("builder.title")}</h1>
+        <Note tone="amber">{t("builder.page_gone")}</Note>
+        <p>{back}</p>
+      </>
+    );
+  }
+  // The theme being drafted, else the live one: the canvas shows what publishing would.
+  const stored = theme.data.settings;
+  const themeDraft = drafts.data?.draft.theme ?? null;
+  const effective =
+    themeDraft?.settings.effective ??
+    (stored !== null && !("unreadableTheme" in stored) ? stored.effective : undefined);
+  return (
+    <BuilderScreen
+      key={page.id}
+      siteId={siteId}
+      draft={pagesDraft}
+      start={pages}
+      page={page}
+      theme={{ colors: effective?.colors ?? {} }}
+      back={back}
+    />
+  );
+}
+
+function BuilderScreen(props: {
+  readonly siteId: string;
+  readonly draft: PagesDraftView | null;
+  readonly start: SitePages;
+  readonly page: SitePage;
+  readonly theme: CanvasTheme;
+  readonly back: ReactNode;
+}) {
+  const { siteId, page } = props;
+  const queries = useQueryClient();
+  const [layout, setLayout] = useState<PageLayout | undefined>(page.layout);
+  const [selected, setSelected] = useState<string>();
+  const [changed, setChanged] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const [refusal, setRefusal] = useState<string>();
+  /** The pages document and draft version the next save is based on. */
+  const [base, setBase] = useState<{ doc: SitePages; version: number | null }>({
+    doc: props.start,
+    version: props.draft?.version ?? null,
+  });
+  const [warnings, setWarnings] = useState<Confirmation>();
+  const pageIndex = base.doc.pages.findIndex((p) => p.id === page.id);
+
+  const save = useMutation({
+    mutationFn: async (next: PageLayout) => {
+      const body = withPageLayout(base.doc, page.id, next);
+      const reply = await api<{ pages: PagesDraftView }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/pages`,
+        {
+          method: "PUT",
+          body,
+          ...(base.version === null ? { ifNoneMatch: true } : { ifMatch: base.version }),
+        },
+      );
+      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+        draft: { theme: null, ...old?.draft, pages: reply.pages },
+      }));
+      setBase({ doc: reply.pages.pages, version: reply.pages.version });
+      setChanged(false);
+      return reply.pages;
+    },
+  });
+  const publish = useMutation({
+    mutationFn: async (confirm?: Confirmation["confirm"]) => {
+      if (changed && layout !== undefined) await save.mutateAsync(layout);
+      return api<{ published: string[] }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/publish`,
+        { body: confirm === undefined ? {} : { confirm } },
+      );
+    },
+    onSuccess: async () => {
+      setWarnings(undefined);
+      setNotice(t("builder.published"));
+      // The draft is now live: the next save starts a new draft from it.
+      setBase((old) => ({ doc: old.doc, version: null }));
+      await queries.invalidateQueries({ queryKey: designDraftKey(siteId) });
+      await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
+      await queries.invalidateQueries({ queryKey: siteThemeKey(siteId) });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "confirmation_required") {
+        const asked = confirmationOf(issuesOf(error.body));
+        setWarnings(asked.confirm.length > 0 ? asked : undefined);
+      } else {
+        setWarnings(undefined);
+      }
+    },
+  });
+  const publishError =
+    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
+      ? null
+      : publish.error;
+  const error = save.error ?? publishError;
+
+  /** Applies an edit, or says why it was refused. */
+  function apply(edit: TreeEdit | Placed, select?: string) {
+    if (!edit.ok) {
+      setRefusal(edit.message === "" ? t("builder.problem.no_room") : edit.message);
+      return;
+    }
+    setRefusal(undefined);
+    setNotice(undefined);
+    // The last save's problems name places on the page as it was: they go with any change.
+    save.reset();
+    setLayout(edit.layout);
+    setChanged(true);
+    if ("selected" in edit) setSelected(edit.selected);
+    else if (select !== undefined) setSelected(select);
+  }
+
+  const title = page.title.trim() === "" ? t("builder.untitled") : page.title;
+
+  if (layout === undefined) {
+    return (
+      <>
+        <h1 className={records.pageTitle}>{t("builder.title_page", { title })}</h1>
+        <section className={records.panel} aria-labelledby="builder-switch">
+          <h2 id="builder-switch" className={records.sectionTitle}>
+            {t("builder.switch.title")}
+          </h2>
+          <p>{t("builder.switch.lead")}</p>
+          <div className={records.actions}>
+            <Button
+              variant="primary"
+              onPress={() => {
+                setLayout(layoutFromBlocks(page.blocks, (taken) => freshId(taken)));
+                setChanged(true);
+              }}
+            >
+              {t("builder.switch.do")}
+            </Button>
+          </div>
+          <p>{props.back}</p>
+        </section>
+      </>
+    );
+  }
+
+  const found = selected === undefined ? undefined : findNode(layout, selected);
+  const chosen = found?.node;
+  const at = (path: readonly (string | number)[]) =>
+    reasonsAt(save.error, ["pages", "pages", pageIndex, "layout", ...path]);
+
+  return (
+    <div className={styles.builder}>
+      <header className={styles.topBar}>
+        <div className={styles.topTitle}>
+          {props.back}
+          <h1 className={styles.pageName}>{title}</h1>
+          <span className={styles.address}>{page.address}</span>
+        </div>
+        <div className={styles.topActions}>
+          <span className={styles.status} aria-live="polite">
+            {changed ? t("builder.unsaved") : ""}
+          </span>
+          <Button
+            variant="secondary"
+            isDisabled={save.isPending || publish.isPending}
+            onPress={() => {
+              setNotice(undefined);
+              save.mutate(layout, {
+                onSuccess: () => {
+                  setNotice(t("builder.saved"));
+                },
+              });
+            }}
+          >
+            {t("builder.save_draft")}
+          </Button>
+          <Button
+            variant="primary"
+            isDisabled={save.isPending || publish.isPending}
+            onPress={() => {
+              setNotice(undefined);
+              publish.mutate(undefined);
+            }}
+          >
+            {t("builder.publish")}
+          </Button>
+        </div>
+      </header>
+      <div aria-live="polite">
+        {notice === undefined ? null : <Note tone="green">{notice}</Note>}
+        {refusal === undefined ? null : <Note tone="amber">{refusal}</Note>}
+      </div>
+      {warnings === undefined ? null : (
+        <div role="alert" className={styles.warnings}>
+          <Note tone="amber">
+            {t("builder.publish_warnings")}
+            <ul className={records.issues}>
+              {warnings.messages.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </Note>
+          <div className={records.actions}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setWarnings(undefined);
+                publish.reset();
+              }}
+            >
+              {t("builder.fix_first")}
+            </Button>
+            <Button
+              variant="primary"
+              isDisabled={publish.isPending}
+              onPress={() => {
+                publish.mutate(warnings.confirm);
+              }}
+            >
+              {t("builder.publish_anyway")}
+            </Button>
+          </div>
+        </div>
+      )}
+      <Problems error={error} />
+      <p className={records.meta}>{t("builder.publish_help")}</p>
+      <div className={styles.panes}>
+        <LeftPanel
+          layout={layout}
+          selected={selected}
+          problemsAt={at}
+          onSelect={setSelected}
+          onAdd={apply}
+        />
+        <Canvas layout={layout} theme={props.theme} selected={selected} onSelect={setSelected} />
+        <aside className={styles.elementPanel} aria-labelledby="builder-element">
+          {chosen === undefined ? (
+            <>
+              <h2 id="builder-element" className={styles.panelTitle}>
+                {t("builder.element.none_title")}
+              </h2>
+              <p className={records.meta}>{t("builder.element.none")}</p>
+            </>
+          ) : (
+            <ElementPanel
+              key={chosen.id}
+              siteId={siteId}
+              layout={layout}
+              node={chosen}
+              pages={base.doc.pages}
+              globals={(base.doc.globals ?? []).map((g) => ({ id: g.id, name: g.name }))}
+              problems={at(nodePath(layout, chosen.id) ?? [])}
+              onEdit={apply}
+              onRemoved={() => {
+                setSelected(found?.parent?.id);
+              }}
+            />
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- left panel
+
+function LeftPanel(props: {
+  readonly layout: PageLayout;
+  readonly selected: string | undefined;
+  readonly problemsAt: (path: readonly (string | number)[]) => string[];
+  readonly onSelect: (id: string) => void;
+  readonly onAdd: (edit: Placed) => void;
+}) {
+  const { layout, selected } = props;
+  return (
+    <nav className={styles.leftPanel} aria-label={t("builder.left.label")}>
+      <h2 className={styles.panelTitle}>{t("builder.add.title")}</h2>
+      <p className={records.meta}>{t("builder.add.help")}</p>
+      <div className={styles.addGroup} role="group" aria-label={t("builder.add.sections")}>
+        {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((n) => (
+          <Button
+            key={n}
+            variant="secondary"
+            onPress={() => {
+              props.onAdd(placeSection(layout, selected, n));
+            }}
+          >
+            {t("builder.add.section", { count: n })}
+          </Button>
+        ))}
+        <Button
+          variant="secondary"
+          onPress={() => {
+            props.onAdd(placeChild(layout, selected, (taken) => newBox(taken)));
+          }}
+        >
+          {t("builder.add.box")}
+        </Button>
+      </div>
+      <ul className={styles.widgetList} aria-label={t("builder.add.widgets")}>
+        {ADDABLE_WIDGETS.map((widget) => (
+          <li key={widget}>
+            <AriaButton
+              className={styles.widgetButton}
+              aria-label={t("builder.add.widget_label", { name: widgetName(widget) })}
+              onPress={() => {
+                props.onAdd(placeChild(layout, selected, (taken) => newWidget(widget, taken)));
+              }}
+            >
+              {widgetName(widget)}
+            </AriaButton>
+          </li>
+        ))}
+      </ul>
+      <h2 className={styles.panelTitle}>{t("builder.structure.title")}</h2>
+      {layout.sections.length === 0 ? (
+        <p className={records.meta}>{t("builder.structure.empty")}</p>
+      ) : (
+        <ul className={styles.tree} aria-label={t("builder.structure.title")}>
+          {layout.sections.map((s, i) => (
+            <TreeItem
+              key={s.id}
+              node={s}
+              path={["sections", i]}
+              selected={selected}
+              problemsAt={props.problemsAt}
+              onSelect={props.onSelect}
+            />
+          ))}
+        </ul>
+      )}
+    </nav>
+  );
+}
+
+function TreeItem(props: {
+  readonly node: LayoutNode;
+  readonly path: readonly (string | number)[];
+  readonly selected: string | undefined;
+  readonly problemsAt: (path: readonly (string | number)[]) => string[];
+  readonly onSelect: (id: string) => void;
+}) {
+  const { node } = props;
+  const problems = props.problemsAt(props.path).length;
+  const current = props.selected === node.id;
+  return (
+    <li>
+      <AriaButton
+        className={`${styles.treeButton} ${current ? styles.treeCurrent : ""}`}
+        {...(current ? { "aria-current": "true" as const } : {})}
+        onPress={() => {
+          props.onSelect(node.id);
+        }}
+      >
+        {nodeLabel(node)}
+        {problems === 0 ? null : (
+          <span className={styles.treeProblem}>{t("builder.structure.problems")}</span>
+        )}
+      </AriaButton>
+      {node.kind === "widget" || node.children.length === 0 ? null : (
+        <ul>
+          {node.children.map((child, i) => (
+            <TreeItem
+              key={child.id}
+              node={child}
+              path={[...props.path, "children", i]}
+              selected={props.selected}
+              problemsAt={props.problemsAt}
+              onSelect={props.onSelect}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------- canvas
+
+function Canvas(props: {
+  readonly layout: PageLayout;
+  readonly theme: CanvasTheme;
+  readonly selected: string | undefined;
+  readonly onSelect: (id: string) => void;
+}) {
+  const { theme } = props;
+  const page = theme.colors.page;
+  const text = theme.colors.text;
+  return (
+    <section
+      className={styles.canvas}
+      aria-label={t("builder.canvas.label")}
+      style={{
+        ...(page === undefined ? {} : { backgroundColor: page }),
+        ...(text === undefined ? {} : { color: text }),
+      }}
+    >
+      {props.layout.sections.length === 0 ? (
+        <p className={styles.canvasEmpty}>{t("builder.canvas.empty_page")}</p>
+      ) : (
+        props.layout.sections.map((s) => <CanvasNode key={s.id} node={s} {...props} />)
+      )}
+    </section>
+  );
+}
+
+function CanvasNode(props: {
+  readonly node: LayoutNode;
+  readonly theme: CanvasTheme;
+  readonly selected: string | undefined;
+  readonly onSelect: (id: string) => void;
+}) {
+  const { node, theme } = props;
+  const current = props.selected === node.id;
+  const className = [
+    styles.node,
+    styles[node.kind],
+    current ? styles.current : "",
+    hiddenOn(node, DEVICE) ? styles.hidden : "",
+  ].join(" ");
+  const layoutStyle =
+    node.kind === "column"
+      ? { gridColumn: `span ${String(node.span.desktop)}` }
+      : node.kind === "box"
+        ? boxStyle(node)
+        : {};
+  const choose = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    props.onSelect(node.id);
+  };
+  return (
+    // The structure navigator is the keyboard's way to choose an element; a click here is a shortcut.
+    <div
+      className={className}
+      data-label={nodeLabel(node)}
+      style={{ ...nodeCanvasStyle(node, DEVICE, theme), ...layoutStyle }}
+      onClick={choose}
+    >
+      {node.kind === "widget" ? (
+        <WidgetPreview node={node} />
+      ) : node.children.length === 0 ? (
+        <p className={styles.canvasEmpty}>
+          {node.kind === "section" ? t("builder.canvas.empty_section") : t("builder.canvas.empty")}
+        </p>
+      ) : (
+        node.children.map((child) => <CanvasNode key={child.id} {...props} node={child} />)
+      )}
+    </div>
+  );
+}
+
+function boxStyle(node: BoxNode) {
+  const flow: BoxFlow = onDevice(node.flow, DEVICE);
+  const gap = node.gap === undefined ? "0.75rem" : `${String(spaceRem(node.gap))}rem`;
+  if (flow === "grid") {
+    const columns = node.gridColumns === undefined ? 2 : onDevice(node.gridColumns, DEVICE);
+    return {
+      display: "grid",
+      gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))`,
+      gap,
+    };
+  }
+  return {
+    display: "flex",
+    flexDirection: flow,
+    flexWrap: node.wrap === true ? ("wrap" as const) : ("nowrap" as const),
+    gap,
+  };
+}
+
+const spaceRem = (step: SpaceStep) => SPACE_SCALE[step];
+
+/** A widget as text on the canvas (what it shows, never markup). */
+function WidgetPreview(props: { readonly node: WidgetNode }) {
+  const { node } = props;
+  const s = node.settings;
+  const textOf = (v: unknown) => (typeof v === "string" ? v : "");
+  switch (node.widget) {
+    case "heading": {
+      const words = textOf(s.text);
+      const empty = words.trim() === "";
+      return (
+        <p className={s.level === 3 ? styles.headingSmall : styles.heading}>
+          {empty ? (
+            <span className={styles.placeholder}>{t("builder.canvas.no_words")}</span>
+          ) : (
+            words
+          )}
+        </p>
+      );
+    }
+    case "text": {
+      const paragraphs = Array.isArray(s.paragraphs) ? s.paragraphs.map(textOf) : [];
+      if (paragraphs.every((p) => p.trim() === "")) {
+        return <p className={styles.placeholder}>{t("builder.canvas.no_words")}</p>;
+      }
+      return (
+        <>
+          {paragraphs.map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+        </>
+      );
+    }
+    case "links": {
+      const items = Array.isArray(s.items) ? s.items : [];
+      return (
+        <ul className={styles.links}>
+          {items.map((item, i) => (
+            <li key={i}>
+              {textOf((item as Record<string, unknown> | null)?.label) ||
+                t("builder.canvas.no_words")}
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    default: {
+      const description = textOf(s.description) || textOf(s.heading) || textOf(s.label);
+      return (
+        <div className={styles.widgetBox}>
+          <span className={styles.widgetKind}>{widgetName(node.widget)}</span>
+          {description === "" ? null : <span>{description}</span>}
+        </div>
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------- element panel
+
+function ElementPanel(props: {
+  readonly siteId: string;
+  readonly layout: PageLayout;
+  readonly node: LayoutNode;
+  readonly pages: readonly SitePage[];
+  readonly globals: readonly GlobalChoice[];
+  readonly problems: readonly string[];
+  readonly onEdit: (edit: TreeEdit, select?: string) => void;
+  readonly onRemoved: () => void;
+}) {
+  const { node, layout } = props;
+  const change = (next: (node: LayoutNode) => LayoutNode) => {
+    props.onEdit(updateNode(layout, node.id, next));
+  };
+  return (
+    <>
+      <h2 id="builder-element" className={styles.panelTitle}>
+        {nodeLabel(node)}
+      </h2>
+      <div className={styles.elementActions}>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            props.onEdit(moveBy(layout, node.id, -1));
+          }}
+        >
+          {t("builder.element.move_up")}
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            props.onEdit(moveBy(layout, node.id, 1));
+          }}
+        >
+          {t("builder.element.move_down")}
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            const removed = removeNode(layout, node.id);
+            props.onEdit(removed);
+            if (removed.ok) props.onRemoved();
+          }}
+        >
+          {t("builder.element.remove")}
+        </Button>
+      </div>
+      {props.problems.length === 0 ? null : (
+        <div role="alert">
+          <Note tone="amber">
+            {t("builder.element.problems")}
+            <ul className={records.issues}>
+              {props.problems.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </Note>
+        </div>
+      )}
+      <Tabs className={styles.tabs}>
+        <TabList className={styles.tabList} aria-label={t("builder.element.tabs")}>
+          <Tab id="content" className={styles.tab}>
+            {t("builder.tab.content")}
+          </Tab>
+          <Tab id="style" className={styles.tab}>
+            {t("builder.tab.style")}
+          </Tab>
+          <Tab id="advanced" className={styles.tab}>
+            {t("builder.tab.advanced")}
+          </Tab>
+        </TabList>
+        <TabPanel id="content" className={styles.tabPanel}>
+          <ContentTab {...props} onChange={change} />
+        </TabPanel>
+        <TabPanel id="style" className={styles.tabPanel}>
+          <StyleTab node={node} onChange={change} />
+        </TabPanel>
+        <TabPanel id="advanced" className={styles.tabPanel}>
+          <p>{t("builder.advanced.id", { id: node.id })}</p>
+          <p className={records.meta}>{t("builder.advanced.help")}</p>
+        </TabPanel>
+      </Tabs>
+    </>
+  );
+}
+
+/** The widgets whose Content tab is the Pages tab's own block fields. */
+const BLOCK_WIDGETS = new Set<string>([...ADDABLE_WIDGETS, "global"]);
+
+function ContentTab(props: {
+  readonly siteId: string;
+  readonly layout: PageLayout;
+  readonly node: LayoutNode;
+  readonly pages: readonly SitePage[];
+  readonly globals: readonly GlobalChoice[];
+  readonly onEdit: (edit: TreeEdit, select?: string) => void;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+}) {
+  const { node } = props;
+  switch (node.kind) {
+    case "section":
+      return <SectionFields section={node} {...props} />;
+    case "column":
+      return <ColumnFields column={node} layout={props.layout} />;
+    case "box":
+      return <BoxFields box={node} onChange={props.onChange} />;
+    case "widget":
+      if (!BLOCK_WIDGETS.has(node.widget)) {
+        return <p className={records.meta}>{t("builder.content.later")}</p>;
+      }
+      return <WidgetFields widget={node} {...props} />;
+  }
+}
+
+function WidgetFields(props: {
+  readonly siteId: string;
+  readonly widget: WidgetNode;
+  readonly pages: readonly SitePage[];
+  readonly globals: readonly GlobalChoice[];
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+}) {
+  const { widget } = props;
+  // The block's fields as the Pages tab edits them; the settings change only when a field does.
+  const [row, setRow] = useState<BlockRow>(() =>
+    blockRowOf({ ...widget.settings, type: widget.widget } as unknown as SitePageBlock),
+  );
+  return (
+    <div className={styles.fields}>
+      <BlockFields
+        block={row}
+        pages={props.pages}
+        globals={props.globals}
+        siteId={props.siteId}
+        onChange={(next) => {
+          setRow(next);
+          const block =
+            next.type === "global" ? { type: "global", globalId: next.globalId } : blockOf(next);
+          const settings = Object.fromEntries(
+            Object.entries(block).filter(([key]) => key !== "type"),
+          );
+          props.onChange((old) => ({ ...(old as WidgetNode), settings }));
+        }}
+      />
+    </div>
+  );
+}
+
+function SectionFields(props: {
+  readonly section: SectionNode;
+  readonly layout: PageLayout;
+  readonly onEdit: (edit: TreeEdit, select?: string) => void;
+}) {
+  return (
+    <Choice
+      label={t("builder.section.columns")}
+      value={String(props.section.children.length)}
+      options={Array.from({ length: MAX_COLUMNS }, (_, i) => ({
+        id: String(i + 1),
+        label: t("builder.section.columns_n", { count: i + 1 }),
+      }))}
+      help={t("builder.section.columns_help")}
+      onChange={(value) => {
+        props.onEdit(withColumnCount(props.layout, props.section.id, Number(value)));
+      }}
+    />
+  );
+}
+
+function ColumnFields(props: { readonly column: ColumnNode; readonly layout: PageLayout }) {
+  const section = findNode(props.layout, props.column.id)?.parent;
+  const total = section?.kind === "section" ? spanTotal(section) : SPAN_TOTAL;
+  return (
+    <>
+      <p>{t("builder.column.width", { span: props.column.span.desktop })}</p>
+      <p className={records.meta}>
+        {total === SPAN_TOTAL
+          ? t("builder.column.help")
+          : t("builder.column.not_twelve", { total })}
+      </p>
+    </>
+  );
+}
+
+function BoxFields(props: {
+  readonly box: BoxNode;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+}) {
+  const { box } = props;
+  const flow = box.flow.desktop;
+  const set = (next: Partial<BoxNode>) => {
+    props.onChange((old) => ({ ...(old as BoxNode), ...next }));
+  };
+  return (
+    <div className={styles.fields}>
+      <Choice
+        label={t("builder.box.flow")}
+        value={flow}
+        options={BOX_FLOWS.map((f) => ({ id: f, label: t(`builder.box.flow_${f}`) }))}
+        onChange={(value) => {
+          const next = (BOX_FLOWS as readonly string[]).includes(value)
+            ? (value as BoxFlow)
+            : "row";
+          set({
+            flow: { ...box.flow, desktop: next },
+            ...(next === "grid" && box.gridColumns === undefined
+              ? { gridColumns: { desktop: 2 } }
+              : {}),
+          });
+        }}
+      />
+      {flow !== "grid" ? null : (
+        <Choice
+          label={t("builder.box.grid_columns")}
+          value={String(box.gridColumns?.desktop ?? 2)}
+          options={Array.from({ length: MAX_GRID_COLUMNS }, (_, i) => ({
+            id: String(i + 1),
+            label: String(i + 1),
+          }))}
+          onChange={(value) => {
+            set({ gridColumns: { ...(box.gridColumns ?? {}), desktop: Number(value) } });
+          }}
+        />
+      )}
+      <Choice
+        label={t("builder.box.gap")}
+        value={box.gap ?? "3"}
+        options={SPACE_STEPS.map((s) => ({ id: s, label: tokenLabel("paddingTop", s) }))}
+        onChange={(value) => {
+          set({ gap: value as SpaceStep });
+        }}
+      />
+    </div>
+  );
+}
+
+function StyleTab(props: {
+  readonly node: LayoutNode;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+}) {
+  const values = props.node.style?.[DEVICE] ?? {};
+  const setValue = (key: StyleKey, value: string) => {
+    props.onChange((old) => {
+      const style = withStyleValue(old.style, DEVICE, key, value === "" ? undefined : value);
+      const rest = Object.fromEntries(Object.entries(old).filter(([k]) => k !== "style"));
+      return (style === undefined ? rest : { ...rest, style }) as unknown as LayoutNode;
+    });
+  };
+  return (
+    <div className={styles.fields}>
+      <p className={records.meta}>{t("builder.style.locked_help")}</p>
+      {STYLE_GROUPS.map((group) => (
+        <fieldset key={group.id} className={styles.styleGroup}>
+          <legend>{t(`builder.style.group_${group.id}`)}</legend>
+          {group.keys.map((key) => {
+            const current = values[key] ?? "";
+            const tokens = tokenChoices(key);
+            const options = [
+              { id: "", label: t("builder.style.theme_default") },
+              ...tokens.map((v) => ({ id: v, label: tokenLabel(key, v) })),
+              // A custom value set with Advanced design on stays shown (T-131r edits it).
+              ...(current === "" || tokens.includes(current)
+                ? []
+                : [{ id: current, label: tokenLabel(key, current) }]),
+            ];
+            return (
+              <Choice
+                key={key}
+                label={t(`builder.style.key_${key}`)}
+                value={current}
+                options={options}
+                onChange={(value) => {
+                  setValue(key, value);
+                }}
+              />
+            );
+          })}
+        </fieldset>
+      ))}
+    </div>
+  );
+}

@@ -39,7 +39,11 @@ export const BUDGETS = {
   // (scan moves, category icons, the catalog, loan and team wizards, import,
   // reading room) and the English catalog's words reached 542 KB; Spanish
   // (T-139b) adds its own catalog next. Every new screen is a lazy chunk.
-  adminJsGzipBytes: 570 * 1024,
+  // Raised to 600 KB (N13, 2026-12-14, D-510): main measured 557 KB, and the
+  // page builder John asked for (T-131) is a lazy chunk of its own (12 KB
+  // with T-131g's screen, more with its later parts) plus its words in the
+  // catalog; the admin stays a cached browser download, never host work.
+  adminJsGzipBytes: 600 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,

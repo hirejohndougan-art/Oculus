@@ -4,6 +4,7 @@
  * the theme's closed lists with their names for people. The server checks
  * everything again; these lists only build the form.
  */
+import type { PageLayout } from "@oculus/core/builder";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
 export const COLOR_ROLES = [
@@ -347,6 +348,8 @@ export interface SitePage {
   readonly blocks: readonly SitePageBlock[];
   /** A global block shown over the page in a closable box (T-088g, D-177). */
   readonly popup?: { readonly globalId: string; readonly title: string };
+  /** A builder page's layout (T-131b, D-247): its blocks are then empty. */
+  readonly layout?: PageLayout;
 }
 
 export const MAX_POPUP_TITLE = 80;

@@ -1,0 +1,322 @@
+// @vitest-environment jsdom
+// The page builder screen (T-131g, D-510): opening a page, switching a
+// simple page, adding and changing elements, saving to the design draft
+// and publishing through it.
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ORG_A,
+  SITE_1,
+  fakeServer,
+  me,
+  renderAt,
+  type Reply,
+  type Sent,
+} from "../testing.fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const A1 = {
+  siteId: SITE_1,
+  organizationId: ORG_A,
+  siteName: "Invented archive site",
+  organizationName: "Invented Archive",
+};
+const COLORS = { page: "#fbfaf7", text: "#222222", surface: "#ffffff", border: "#cccccc" };
+const VIEW = {
+  themeKey: "reading-room",
+  adjustments: {},
+  version: 1,
+  effective: { colors: COLORS, fonts: { heading: "roboto", body: "open-sans", mono: "x" } },
+  warnings: [],
+};
+const SIMPLE = {
+  id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+  title: "About <i>us</i>",
+  address: "/about",
+  blocks: [{ type: "heading", level: 2, text: "Who we are" }],
+};
+const LAYOUT = {
+  sections: [
+    {
+      id: "sectiona01",
+      kind: "section",
+      children: [
+        {
+          id: "columna001",
+          kind: "column",
+          span: { desktop: 12 },
+          children: [
+            {
+              id: "widgeta001",
+              kind: "widget",
+              widget: "text",
+              settings: { paragraphs: ["Open <b>daily</b>."] },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+const BUILT = {
+  id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  title: "Visit",
+  address: "/visit",
+  blocks: [],
+  layout: LAYOUT,
+};
+const OTHER = {
+  id: "2d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  title: "Hours",
+  address: "/hours",
+  blocks: [],
+};
+const at = (id: string) => `/sites/${SITE_1}/design/pages/${id}/builder`;
+
+function server(routes: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
+    [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+    [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+    [`GET /api/sites/${SITE_1}/pages`]: [
+      200,
+      { pages: { pages: [SIMPLE, BUILT, OTHER] }, version: 2 },
+    ],
+    ...routes,
+  });
+}
+
+const savedDraft = (sent: Sent): Reply => [
+  200,
+  { pages: { pages: sent.body, version: 5, basedOn: 2, changedAt: "2026-12-14T10:00:00Z" } },
+];
+
+describe("the page builder (T-131g)", () => {
+  it("tells someone who can't change the site's design", async () => {
+    server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
+    renderAt(at(BUILT.id));
+    expect(
+      await screen.findByText("Only this site's managers and system managers can build its pages."),
+    ).toBeTruthy();
+  });
+
+  it("says when the page isn't there", async () => {
+    server();
+    renderAt(at("9d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d"));
+    expect(
+      await screen.findByText("This page isn't there any more: it may have been removed."),
+    ).toBeTruthy();
+  });
+
+  it("switches a simple page to the builder, adds a widget and saves the layout in the draft", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(SIMPLE.id));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Page builder: About <i>us</i>" }),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Switch this page to the builder" }));
+    const canvas = screen.getByRole("region", { name: "The page" });
+    expect(within(canvas).getByText("Who we are")).toBeTruthy();
+    // The heading is chosen in the structure; a text widget goes after it.
+    const structure = screen.getByRole("list", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("button", { name: "Heading: Who we are" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Text" }));
+    const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    await userEvent.type(area, "An invented <archive>.");
+    expect(within(canvas).getByText("An invented <archive>.")).toBeTruthy();
+    expect(document.querySelector("section archive, section i")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(
+      await screen.findByText("Saved in the draft. Publish to show it on the site."),
+    ).toBeTruthy();
+    expect(put?.headers["if-none-match"]).toBe("*");
+    const body = put?.body as { pages: Record<string, unknown>[] };
+    const page = body.pages[0] as { blocks: unknown[]; layout: typeof LAYOUT };
+    expect(page.blocks).toEqual([]);
+    const column = page.layout.sections[0]?.children[0];
+    expect(column?.span).toEqual({ desktop: 12 });
+    expect(column?.children.map((w) => [w.widget, w.settings] as const)).toEqual([
+      ["heading", { level: 2, text: "Who we are" }],
+      ["text", { paragraphs: ["An invented <archive>."] }],
+    ]);
+    // The other pages go back as they were read.
+    expect(body.pages[1]).toEqual(BUILT);
+    expect(body.pages[2]).toEqual(OTHER);
+  });
+
+  it("changes a builder page's sections and styles from the theme's values only", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/design`]: [
+        200,
+        {
+          draft: {
+            theme: null,
+            pages: {
+              pages: { pages: [SIMPLE, BUILT, OTHER] },
+              version: 7,
+              basedOn: 2,
+              changedAt: "2026-12-14T09:00:00Z",
+            },
+          },
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const canvas = await screen.findByRole("region", { name: "The page" });
+    expect(within(canvas).getByText("Open <b>daily</b>.")).toBeTruthy();
+    expect(canvas.querySelector("b")).toBeNull();
+    const structure = screen.getByRole("list", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("button", { name: "Section (1 column)" }));
+    // Two columns: the text stays in the first.
+    await userEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "2 columns" }));
+    expect(within(structure).getByRole("button", { name: "Section (2 columns)" })).toBeTruthy();
+    // The section's background, from the theme's colours.
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    await userEvent.click(screen.getByRole("button", { name: /Background/ }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).not.toContain("Custom…");
+    await userEvent.click(screen.getByRole("option", { name: "Card and panel background" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    expect(put?.headers["if-match"]).toBe('"v7"');
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    const section = page?.layout.sections[0] as unknown as {
+      style: unknown;
+      children: { span: unknown; children: unknown[] }[];
+    };
+    expect(section.style).toEqual({ desktop: { background: "surface" } });
+    expect(section.children.map((c) => [c.span, c.children.length])).toEqual([
+      [{ desktop: 6 }, 1],
+      [{ desktop: 6 }, 0],
+    ]);
+  });
+
+  it("moves and removes elements, and shows the server's problems on the element", async () => {
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: [
+        400,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", "pages", 1, "layout", "sections", 0, "children", 0, "children", 1],
+              code: "invalid_value",
+              message: "A heading needs words.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("list", { name: "Structure" });
+    await userEvent.click(within(structure).getByRole("button", { name: /^Text:/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Heading" }));
+    // The new heading is chosen; up it goes, then back down.
+    await userEvent.click(screen.getByRole("button", { name: "Move up" }));
+    let names = within(structure)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(names.slice(2)).toEqual(["Heading", "Text: Open <b>daily</b>."]);
+    await userEvent.click(screen.getByRole("button", { name: "Move down" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("A heading needs words.", { selector: "li" })).toBeTruthy();
+    // The heading is marked, and the column and section it is in.
+    expect(within(structure).getAllByText("(needs fixing)")).toHaveLength(3);
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    names = within(structure)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(names).toEqual(["Section (1 column)", "Column (12 of 12)", "Text: Open <b>daily</b>."]);
+  });
+
+  it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
+    const posts: Sent[] = [];
+    server({
+      [`POST /api/sites/${SITE_1}/design/publish`]: (sent) => {
+        posts.push(sent);
+        if (posts.length === 1) {
+          return [
+            409,
+            {
+              error: "confirmation_required",
+              issues: [
+                {
+                  path: ["confirm", "builder_small_text", "widgeta001"],
+                  code: "needs_confirmation",
+                  message: "Some text on Visit is smaller than 12 pixels.",
+                },
+              ],
+            },
+          ];
+        }
+        return [200, { published: ["pages"] }];
+      },
+    });
+    renderAt(at(BUILT.id));
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Some text on Visit is smaller than 12 pixels.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Publish anyway" }));
+    expect(
+      await screen.findByText("Published. The public site shows your changes now."),
+    ).toBeTruthy();
+    expect(posts.map((p) => p.body)).toEqual([
+      {},
+      { confirm: [{ code: "builder_small_text", key: "widgeta001" }] },
+    ]);
+  });
+});
+
+describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
+  it("keeps a builder page's layout when the pages are saved, and links to the builder", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(`/sites/${SITE_1}/design/pages`);
+    const row = await screen.findByRole("group", { name: "Page: Visit" });
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("This page is built in the page builder.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
+      at(BUILT.id),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await waitFor(() => {
+      expect(put).toBeDefined();
+    });
+    const pages = (put?.body as { pages: Record<string, unknown>[] }).pages;
+    expect(pages[1]).toEqual(BUILT);
+  });
+
+  it("sends edit mode for a builder page to the builder", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 1 },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/design/pages/${BUILT.id}`);
+    expect(await screen.findByText("This page is built in the page builder.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
+  });
+});

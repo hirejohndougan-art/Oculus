@@ -25,9 +25,9 @@
  * widgets and style keys are refused; nothing here is ever markup.
  */
 import { isPlainObject, issue, type Issue } from "./issues.js";
-import { isRecordId } from "./record-id.js";
+import { isRecordId } from "./record-id-pattern.js";
 import type { PageBlock, SitePageBlock } from "./site-pages.js";
-import { THEME_COLOR_ROLES, type ThemeColorRole } from "./themes.js";
+import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 
 export const MAX_SECTIONS = 40;
 export const MAX_COLUMNS = 4;
