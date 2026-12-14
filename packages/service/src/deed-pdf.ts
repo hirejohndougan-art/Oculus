@@ -34,7 +34,8 @@
  * Noto Sans (Latin, Latin Extended, Greek, Cyrillic, Vietnamese; OFL-1.1,
  * D-073), with Noto Sans Hebrew and Noto Sans Thai since S-127a (D-536)
  * and Noto Sans Arabic, embedded whole and drawn shaped, since S-127b
- * (D-537). A right-to-left form runs from the right margin (S-127b).
+ * (D-537), and Noto Sans Devanagari the same way since S-127c (D-538).
+ * A right-to-left form runs from the right margin (S-127b).
  * A line with right-to-left letters is drawn in visual order by the
  * Unicode Bidirectional Algorithm (`bidi-js`, MIT), right to left when the
  * template's language is written that way. The font is chosen only from what the donor's form prints, never
@@ -56,6 +57,7 @@ import {
 } from "@oculus/core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import fontkit, { type Font as FontkitFont } from "@pdf-lib/fontkit";
 import bidiModule, { type Bidi } from "bidi-js";
 import {
@@ -215,6 +217,8 @@ const NOTO_SUBSETS = [
   "thai",
   // S-127b (D-537): Noto Sans Arabic, embedded whole (see SHAPED_SUBSETS).
   "arabic",
+  // S-127c (D-538): Noto Sans Devanagari, embedded whole and shaped the same way.
+  "devanagari",
 ] as const;
 
 /**
@@ -224,7 +228,24 @@ const NOTO_SUBSETS = [
  * for glyphs a character maps to straight, so `finishFonts` writes every
  * glyph's width before the file is saved, and lines are measured shaped.
  */
-const SHAPED_SUBSETS: ReadonlySet<string> = new Set(["arabic"]);
+const SHAPED_SUBSETS: ReadonlySet<string> = new Set(["arabic", "devanagari"]);
+
+/**
+ * Subsets fontkit shapes with its Indic shaper (S-127c, D-538), whose
+ * built code calls Babel's `regeneratorRuntime` as a global: it is loaded
+ * (`regenerator-runtime`, MIT) only when a form needs one of these.
+ */
+const INDIC_SUBSETS: ReadonlySet<string> = new Set(["devanagari"]);
+
+/** Sets the global `regeneratorRuntime` fontkit's Indic shaper calls, once, if nothing has. */
+export function readyIndicShaping(): void {
+  const scope = globalThis as { regeneratorRuntime?: unknown };
+  if (scope.regeneratorRuntime !== undefined) return;
+  // A CommonJS file with no types, which sets the global itself when first
+  // loaded; required here, so nothing loads it until a form needs it.
+  const runtime: unknown = createRequire(import.meta.url)("regenerator-runtime");
+  scope.regeneratorRuntime ??= runtime;
+}
 
 /** The font program behind each font embedded whole, for shaping and measuring (S-127b). */
 const SHAPERS = new WeakMap<PDFFont, FontkitFont>();
@@ -233,7 +254,7 @@ const SHAPED_IN = new WeakMap<PDFDocument, PDFFont[]>();
 /** Each bundled font's TrueType bytes, made once. */
 const SFNT_BYTES = new Map<string, Uint8Array>();
 
-/** Whether `font` is one embedded whole and drawn shaped (Arabic). */
+/** Whether `font` is one embedded whole and drawn shaped (Arabic, Devanagari). */
 export function isShaped(font: PDFFont): boolean {
   return SHAPERS.has(font);
 }
@@ -1110,6 +1131,7 @@ export async function facesFor(
     if (subset !== undefined) wanted.add(subset);
   }
   const subsets = NOTO_SUBSETS.filter((subset) => wanted.has(subset));
+  if (subsets.some((subset) => INDIC_SUBSETS.has(subset))) readyIndicShaping();
   const build = async (weight: 400 | 700): Promise<Face> => {
     const fonts: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
     for (const subset of subsets) {

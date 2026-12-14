@@ -144,6 +144,24 @@
       "licenseFile": "NotoSansArabic-OFL.txt",
       "source": "npm @fontsource/noto-sans-arabic 5.3.1 (files/noto-sans-arabic-arabic-700-normal.woff), from notofonts/arabic, unmodified (renamed)",
       "sha256": "b7f9f2d066a6185cdf05ff5427956ffb414c571df32ee947be8b8f592e143952"
+    },
+    "noto-sans-devanagari-400-normal.woff": {
+      "family": "Noto Sans Devanagari",
+      "weight": 400,
+      "subset": "devanagari",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansDevanagari-OFL.txt",
+      "source": "npm @fontsource/noto-sans-devanagari 5.3.2 (files/noto-sans-devanagari-devanagari-400-normal.woff), from notofonts/devanagari, unmodified (renamed)",
+      "sha256": "b9cde8e1f8dead33213b64aa6cad6dea44f69248cf0e1257c23885aef469f795"
+    },
+    "noto-sans-devanagari-700-normal.woff": {
+      "family": "Noto Sans Devanagari",
+      "weight": 700,
+      "subset": "devanagari",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansDevanagari-OFL.txt",
+      "source": "npm @fontsource/noto-sans-devanagari 5.3.2 (files/noto-sans-devanagari-devanagari-700-normal.woff), from notofonts/devanagari, unmodified (renamed)",
+      "sha256": "67bc1b8c6f6056896bacfb032061b68680ef157715c02ecbf57a80bc8ef95393"
     }
   }
 }
