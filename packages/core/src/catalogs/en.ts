@@ -640,6 +640,11 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
   // "Ask GitHub now" on the Updates tab (T-125a).
+  // "Update now" started at once (T-125b, D-435).
+  "updates.started_now":
+    "The update job started now. You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
+  "updates.stopped":
+    "The update didn't finish: the update job stopped partway (the host may have ended it), and the site stays on its version. Try again, or wait for the job's next run; ~/oculus-update.log on the server says more.",
   "updates.check_now.button": "Ask GitHub now",
   "updates.check_now.asking": "Asking GitHub…",
   "updates.check_now.when": "GitHub was asked at {time}.",

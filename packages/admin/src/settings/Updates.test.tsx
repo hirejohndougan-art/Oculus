@@ -136,6 +136,31 @@ describe("the Updates screen", () => {
       expect(sent.some((s) => s.path === "/api/system/update/git-check")).toBe(true);
     });
 
+    it("says the job started at once when the server started it (T-125b)", async () => {
+      const user = userEvent.setup();
+      let asked = false;
+      fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": () => [
+          200,
+          {
+            ...status({ ...checked, state: "up_to_date" }),
+            gitCheckRequestedAt: asked ? "2026-12-03T20:40:00Z" : null,
+          },
+        ],
+        "POST /api/system/update/git-check": () => {
+          asked = true;
+          return [200, { gitCheckRequestedAt: "2026-12-03T20:40:00Z", startedNow: true }];
+        },
+      });
+      renderAt("/settings/updates");
+      await user.click(await screen.findByRole("button", { name: "Check for updates now" }));
+      expect(await screen.findByText(/The update job started now/)).toBeTruthy();
+      expect(screen.queryByText(/starts within 5 minutes/)).toBeNull();
+    });
+
     it("asks GitHub at once and says a newer version is there (T-125a)", async () => {
       const user = userEvent.setup();
       const answer = {

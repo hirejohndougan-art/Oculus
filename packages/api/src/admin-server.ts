@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { startUpdateJobNow, UPDATE_START_NOW_ENV } from "./update-start-now.js";
 import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
 import { pathSiteSettings } from "./path-sites.js";
@@ -1230,6 +1231,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
               ...(gitSource === undefined ? {} : { gitSource }),
+              // "Update now" starts the job at once where the host lets it
+              // (T-125b, D-435); OCULUS_UPDATE_START_NOW=off leaves it to cron.
+              ...(gitStatusFile === undefined ||
+              (env[UPDATE_START_NOW_ENV] ?? "on").trim() === "off"
+                ? {}
+                : { startJobNow: (file: string) => startUpdateJobNow(file) }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),

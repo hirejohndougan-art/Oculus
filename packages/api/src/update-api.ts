@@ -104,6 +104,9 @@ const versionsModule = () => import("./update-versions.js");
 /** T-125a's "Check now", loaded the same way. */
 const checkNowModule = () => import("./update-git-now.js");
 
+/** A run whose heartbeat has been silent this long has stopped partway (T-125b). */
+export const STOPPED_MS = 5 * 60 * 1000;
+
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
   readonly manager: UpdateManager | undefined;
@@ -135,6 +138,12 @@ export interface UpdateApiOptions {
    * Starts the courier that holds the owner's password until the update job
    * listens (S-330, D-349); tests replace it. Default: a detached process.
    */
+  /**
+   * Starts the update job at once after "Update now" or "Check for updates
+   * now" (T-125b, D-435): `true` when it started. Absent (turned off with
+   * `OCULUS_UPDATE_START_NOW=off`, or in tests): the request waits for cron.
+   */
+  readonly startJobNow?: (statusFile: string) => Promise<boolean>;
   readonly startCourier?: (
     statusFile: string,
     message: { ticket: string; by: string; owner: string; password: string },
@@ -319,6 +328,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
       // S-330: a run that keeps a heartbeat (it lists its steps) but hasn't
       // touched the file for 90 seconds may have stopped; the tab says so.
       quiet: busy && p.steps.length > 0 && Date.now() - lastSign > 90_000,
+      // T-125b: quiet for 5 minutes (twenty heartbeats missed), it has
+      // stopped partway (the host ended it): the site stays on its version,
+      // and the next run takes over its lock.
+      stopped: busy && p.steps.length > 0 && Date.now() - lastSign > STOPPED_MS,
     };
   }
 
@@ -415,7 +428,13 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if (typeof backup !== "boolean") throw new Refusal(400, "bad_body");
         const file = options.gitStatusFile;
         if (file === undefined) throw new Refusal(503, "update_check_off");
-        return { gitCheckRequestedAt: await requestGitUpdateCheck(file, Date.now(), { backup }) };
+        const gitCheckRequestedAt = await requestGitUpdateCheck(file, Date.now(), { backup });
+        // Started at once where the host lets it (T-125b); cron takes it otherwise.
+        const startedNow =
+          options.startJobNow === undefined
+            ? false
+            : await options.startJobNow(file).catch(() => false);
+        return { gitCheckRequestedAt, startedNow };
       }),
     },
     {

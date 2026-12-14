@@ -19,6 +19,7 @@
 import { useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
@@ -423,11 +424,17 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
   const queries = useQueryClient();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Started at once on the server (T-125b), not left for cron.
+  const [startedNow, setStartedNow] = useState(false);
   async function ask() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api("/api/system/update/git-check", { method: "POST", body: {} });
+      const asked = await api<{ readonly startedNow?: boolean }>("/api/system/update/git-check", {
+        method: "POST",
+        body: {},
+      });
+      setStartedNow(asked.startedNow === true);
       await queries.invalidateQueries({ queryKey: UPDATE_KEY });
     } catch (error) {
       setProblem(problemText(error));
@@ -445,6 +452,8 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
         >
           {props.update === true ? "Update" : "Check for updates now"}
         </Button>
+      ) : startedNow ? (
+        <Note tone="blue">{t("updates.started_now")}</Note>
       ) : (
         <Note tone="blue">
           {props.update === true ? "Update" : "Checking for updates"}: you asked at{" "}

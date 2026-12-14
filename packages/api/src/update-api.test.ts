@@ -6,8 +6,8 @@
 // through: upload in parts, check, install, roll back. When updates aren't
 // set up, the status says so and every change answers 503. Every person and
 // address is invented (example.org, RFC 2606).
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GitHeadSource } from "./update-git-now.js";
 import { csrfTokenFor } from "@oculus/core";
@@ -60,6 +60,9 @@ const tokens: Record<string, string> = {};
 const sessionIds: Record<string, string> = {};
 const runScript: RunScript = () => Promise.resolve({ code: 0, output: "" });
 
+/** The update jobs "Update now" started at once (T-125b), by status file. */
+const jobsStarted: string[] = [];
+
 beforeAll(async () => {
   w = await makeWorld({ onError: serviceErrorLogger((r) => logged.push(r)) });
   home = await tempDir("update-api");
@@ -94,6 +97,7 @@ beforeAll(async () => {
       file: string,
       message: { ticket: string; by: string; owner: string; password: string },
     ) => Promise<{ state: string; reason: string | null; startedAt: string } | null>;
+    startJobNow?: (file: string) => Promise<boolean>;
   }) => staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
   app = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   off = await buildServer({
@@ -150,6 +154,11 @@ beforeAll(async () => {
       manager: undefined,
       runningRoot: checkout,
       gitStatusFile: nowStatusFile,
+      // T-125b: the job started at once (a stand-in that only counts).
+      startJobNow: (file) => {
+        jobsStarted.push(file);
+        return Promise.resolve(true);
+      },
       gitSource: {
         owner: "hirejohndougan-art",
         repo: "Oculus",
@@ -401,6 +410,58 @@ describe("the status", () => {
       body: {},
     });
     expect(noScript.status).toBe(503);
+  });
+
+  it("starts the update job at once where it can, and says when a run stopped partway (T-125b)", async () => {
+    const started = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGitNow,
+      body: {},
+    });
+    expect(started.status).toBe(200);
+    expect(started.json).toMatchObject({ startedNow: true });
+    expect(jobsStarted).toEqual([nowStatusFile]);
+    // Not set up to start it: the request waits for cron, as before.
+    const waits = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGit,
+      body: {},
+    });
+    expect(waits.json).toMatchObject({ startedNow: false });
+    expect(jobsStarted).toHaveLength(1);
+    // A run that keeps a heartbeat, silent for ten minutes: stopped partway.
+    const progress = join(dirname(nowStatusFile), "oculus-update-db-progress.json");
+    const tenAgo = new Date(Date.now() - 10 * 60 * 1000);
+    const at = tenAgo.toISOString().replace(/\.\d{3}Z$/, "Z");
+    await writeFile(
+      progress,
+      JSON.stringify({
+        version: 1,
+        at,
+        state: "building",
+        commit: "e".repeat(40),
+        step: "building",
+        backup: "",
+        startedAt: at,
+        kind: "code",
+        steps: [{ step: "building", at }],
+      }),
+    );
+    await utimes(progress, tenAgo, tenAgo);
+    const stopped = await call("GET", "/api/system/update", { as: "root", server: offGitNow });
+    expect((stopped.json.dbUpdate as { progress: unknown }).progress).toMatchObject({
+      state: "building",
+      quiet: true,
+      stopped: true,
+    });
+    // Alive a moment ago: neither.
+    await utimes(progress, new Date(), new Date());
+    const alive = await call("GET", "/api/system/update", { as: "root", server: offGitNow });
+    expect((alive.json.dbUpdate as { progress: unknown }).progress).toMatchObject({
+      quiet: false,
+      stopped: false,
+    });
+    await rm(progress, { force: true });
   });
 
   it("checks GitHub at once with Check now, once a minute for the server (T-125a)", async () => {
