@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0492_showing_carries_scans.sql";
+export const CATALOG_DETAIL_MIGRATION = "0493_showings_kept_across_holds.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -110,6 +110,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_shares: "28251a07c8771d7e",
     record_site_showing_events: "aa560d51e2768fc0",
     record_site_showings: "8e2623a9484e9135",
+    record_site_showings_held: "c51bdad1ca5c321b",
     record_term_index: "23e0b32e96db8f41",
     record_terms: "7355a85603beca87",
     record_type_versions: "6920147da39e2247",
@@ -300,7 +301,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_sets: "0080aa6fd367b761",
     record_shares: "f5279d2f288dc7bb",
     record_site_showing_events: "f97a5bbc68163695",
-    record_site_showings: "1ec389ed56949f9c",
+    record_site_showings: "e767820e404b9d95",
+    record_site_showings_held: "7da7d575ee359b81",
     record_term_index: "860407191a3b4c84",
     record_terms: "2aebe56339394258",
     record_type_versions: "0fba72824fcca13c",
@@ -488,8 +490,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_identifiers: "dfe41849ed5b4a2e",
     record_sets: "158c038739c259f4",
     record_shares: "4ea301b0558ef353",
-    record_site_showing_events: "a5926b93cbef41ac",
-    record_site_showings: "df2d0951f4d1a1e8",
+    record_site_showing_events: "b1854c3f1e2073d0",
+    record_site_showings: "51914145592237fd",
+    record_site_showings_held: "c33cd839b10282b1",
     record_term_index: "b6656ee7d332c7c3",
     record_terms: "de494bd83b3fcbf1",
     record_type_versions: "d029ddb5118d8e85",
@@ -677,6 +680,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_shares: "9b6213a34d7a1375",
     record_site_showing_events: "37f105fa79bc7ee7",
     record_site_showings: "4dab6d54d488912c",
+    record_site_showings_held: "59545355945e3e82",
     record_term_index: "d65ade8e47b6afdf",
     record_terms: "8e21e394de5be74b",
     record_type_versions: "6e63117d864910c0",
@@ -887,15 +891,15 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_identifier_type_snapshot: "46e707dc78cea6c1",
     record_identifiers_require_version: "f0711b696a555fd5",
     record_marked_staff_only: "7389a50f13db70d5",
-    record_public_on_site: "f62f9f249f13b316",
+    record_public_on_site: "267640e374fd096b",
     record_search_document: "3ac3772cb0615d3f",
     record_sets_guard: "489a0656c3a2af27",
     record_shares_check: "226ebe43d03aa7ac",
     record_shares_follow_record: "a23ea0bcfe2249ac",
     record_site_showing_events_append_only: "752c3eef43f205b1",
     record_site_showing_events_check_new: "0aa5b84d17b619e1",
-    record_site_showings_check: "028bcd4830309fa7",
-    record_site_showings_follow_record: "8f4a23c5fba65f2a",
+    record_site_showings_check: "685e18e990f31f7f",
+    record_site_showings_follow_record: "fac0158a3a2eabd8",
     record_snapshot: "c7ecba5b92d3c6b0",
     record_staff_only_unconfirmed: "fe98d32f336fe938",
     record_type_versions_lock: "608bf07fc61af588",

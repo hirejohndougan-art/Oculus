@@ -125,6 +125,7 @@ const ALL_TABLES = [
   "record_shares",
   "record_site_showing_events",
   "record_site_showings",
+  "record_site_showings_held",
   "record_term_index",
   "record_terms",
   "record_type_versions",
