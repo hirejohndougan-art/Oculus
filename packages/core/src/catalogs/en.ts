@@ -27,6 +27,7 @@ export const EN: MessageCatalog = Object.freeze({
   "common.staff_only": "Staff only",
   "common.required": "{label} (required)",
   "common.records": "{count, plural, =0 {No records} one {# record} other {# records}}",
+  "batch.not_reached": "Not reached (the call ran out of time)",
   "common.page_of": "Page {page, number} of {pages, number}",
   "common.saved_on": "Saved {when, date, medium}",
   // File formats (T-144b1, D-543): Settings › File formats.
@@ -108,6 +109,8 @@ export const EN: MessageCatalog = Object.freeze({
   "sheet.heading": "Import a spreadsheet",
   "sheet.intro":
     "A CSV file with one row for each record becomes new drafts here. Check it first: nothing is saved until you choose Save as drafts, and no existing record is changed. Cells are only ever read as text.",
+  "sheet.cell_forms":
+    "How to write a cell: an ID number as TYPE: number (just the number when the field has one type); a link as https://… or Label <https://…>; yes or no as yes or no; coordinates as 29.46, -95.05; money as 12.50 USD; a measurement as 10 x 20 cm; a duration as PT1H30M; several values in one cell between |. Terms, rights, places and record links are not read yet.",
   "sheet.no_template": "There is no template for objects, events or archival units yet.",
   "sheet.template": "Template",
   "sheet.kind": "Each row makes a",
@@ -451,6 +454,20 @@ export const EN: MessageCatalog = Object.freeze({
   "labels.qr": "Add a QR code to the item labels",
   "labels.qr_help":
     'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
+  // A site's own icon (S-161).
+  "favicon.label": "The site's icon",
+  "favicon.help":
+    "The small picture in a browser's tab for this site's public pages. Add a square image (32 to 512 pixels, at most 256 KB) under Media first; until you choose one, the pages show the Oculus icon.",
+  "favicon.none": "No icon chosen: the Oculus icon",
+  "favicon.unavailable": "The icon chosen earlier (no longer available: choose another or none)",
+  // Exhibit labels and object tags (T-166).
+  "labels.layout": "What each item label shows",
+  "labels.layout_item": "Item label: ID number, title, where it belongs and a barcode",
+  "labels.layout_exhibit": "Exhibit label: title, maker and date, for visitors",
+  "labels.layout_tag": "Object tag: ID number, title and a barcode, no place",
+  "labels.credit": "Add the credit line to exhibit labels",
+  "labels.credit_help":
+    "Credit lines are staff-only fields and may name a donor, so they print only when you tick this.",
   // Icons for a public site's browse categories (T-124i).
   "category_icons.title": "Icons for browse categories",
   "category_icons.help":

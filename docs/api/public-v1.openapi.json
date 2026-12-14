@@ -826,6 +826,48 @@
           }
         }
       }
+    },
+    "/r/{id}": {
+      "get": {
+        "operationId": "shortRecordAddress",
+        "summary": "The short, permanent address a label's QR code holds (T-166): a redirect to the record's page.",
+        "description": "Answers 302 to `/records/{id}` for a well-formed record ID, whatever the record is. The record's page answers 404 for anything that isn't public, so this address says nothing of whether a record exists. A malformed ID answers 404 alike.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the record's page (`Location: /records/{id}`).",
+            "headers": {
+              "Location": {
+                "description": "The record's page.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [{}]
+      }
     }
   },
   "components": {

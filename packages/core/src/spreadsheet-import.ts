@@ -247,8 +247,28 @@ function shown(text: string): string {
 
 // ---------------------------------------------------------------------------
 
-/** The kinds of field whose cells are read in this part. */
-export const SHEET_FIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+/**
+ * The kinds of field whose cells are read: text, long text, dates and
+ * lists (D-378), and since D-497 ID numbers (`identifier`), links, numbers,
+ * yes or no, email, phone, coordinates, money, measurements and durations.
+ * Controlled terms, rights, places, record links and groups are not read yet.
+ */
+export const SHEET_FIELD_KINDS = [
+  "text",
+  "long_text",
+  "date",
+  "list",
+  "identifier",
+  "link",
+  "number",
+  "yes_no",
+  "email",
+  "phone",
+  "coordinates",
+  "money",
+  "measurement",
+  "duration",
+] as const;
 /** The record kinds a spreadsheet may make in this part. */
 export const SHEET_RECORD_KINDS = ["object", "event", "archival_unit"] as const;
 
@@ -293,9 +313,109 @@ function ownField(template: FieldTemplate, key: string): FieldDefinition | undef
   return template.fields.find((f) => f.key === key);
 }
 
+interface Read {
+  readonly value?: unknown;
+  readonly problem?: string;
+}
+
+const shapedKinds: ReadonlySet<string> = new Set([
+  "identifier",
+  "link",
+  "number",
+  "yes_no",
+  "coordinates",
+  "money",
+  "measurement",
+]);
+
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
+const YES_WORDS = new Set(["yes", "y", "true", "1"]);
+const NO_WORDS = new Set(["no", "n", "false", "0"]);
+
+/**
+ * One value of a kind that holds a shape rather than text (D-497). Only the
+ * shape is made here; whether the value is allowed (a duplicate ID number, a
+ * range, a currency) is the record check's say, in the same words as a save.
+ * Cell forms: an ID number `TYPE: value` (just the value when the field has
+ * one type); a link `https://…` or `Label <https://…>`; a number `1250.5`;
+ * yes or no `yes`, `no`, `true`, `false`, `1`, `0`; coordinates
+ * `29.46, -95.05`; money `12.50 USD`; a measurement `10 x 20 cm`; a duration
+ * `PT1H30M`.
+ */
+function shapedCell(field: FieldDefinition, part: string): Read {
+  const label = shown(field.label);
+  const bad = (how: string): Read => ({ problem: `"${shown(part)}" in ${label}: ${how}` });
+  switch (field.kind) {
+    case "identifier": {
+      const colon = part.indexOf(":");
+      const types = field.identifierTypes ?? [];
+      if (colon > 0 && /^[A-Za-z][A-Za-z0-9_-]*$/.test(part.slice(0, colon).trim())) {
+        const value = part.slice(colon + 1).trim();
+        return value === ""
+          ? bad("the ID number is empty.")
+          : {
+              value: { type: part.slice(0, colon).trim(), value },
+            };
+      }
+      const only = types.length === 1 ? types[0] : undefined;
+      if (only === undefined) {
+        return bad("write the kind of ID number first, as TYPE: number.");
+      }
+      return { value: { type: only, value: part } };
+    }
+    case "link": {
+      const m = /^(.*?)\s*<\s*(\S+)\s*>$/.exec(part);
+      return m === null
+        ? { value: { url: part } }
+        : { value: { url: m[2] ?? "", ...((m[1] ?? "") === "" ? {} : { label: m[1] }) } };
+    }
+    case "number": {
+      return PLAIN_NUMBER.test(part)
+        ? { value: Number(part) }
+        : bad("write a plain number such as 1250.5.");
+    }
+    case "yes_no": {
+      const word = part.toLowerCase();
+      if (YES_WORDS.has(word)) return { value: true };
+      if (NO_WORDS.has(word)) return { value: false };
+      return bad("write yes or no.");
+    }
+    case "coordinates": {
+      const bits = part.split(/\s*[,;]\s*|\s+/).filter((b) => b !== "");
+      const [lat, lon] = bits;
+      if (bits.length !== 2 || !PLAIN_NUMBER.test(lat ?? "") || !PLAIN_NUMBER.test(lon ?? "")) {
+        return bad("write latitude and longitude, such as 29.46, -95.05.");
+      }
+      return { value: { lat: Number(lat), lon: Number(lon) } };
+    }
+    case "money": {
+      const m = /^(\d+(?:\.\d{1,2})?)\s*([A-Za-z]{3})$|^([A-Za-z]{3})\s*(\d+(?:\.\d{1,2})?)$/.exec(
+        part,
+      );
+      if (m === null) return bad("write an amount and a currency, such as 12.50 USD.");
+      return {
+        value: { amount: Number(m[1] ?? m[4]), currency: (m[2] ?? m[3] ?? "").toUpperCase() },
+      };
+    }
+    case "measurement": {
+      const m = /^(\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?){0,2})\s*([A-Za-z]+)$/.exec(part);
+      if (m === null) return bad("write one to three sizes and a unit, such as 10 x 20 cm.");
+      return {
+        value: {
+          dimensions: (m[1] ?? "").split(/\s*[x×]\s*/).map(Number),
+          unit: (m[2] ?? "").toLowerCase(),
+        },
+      };
+    }
+    default:
+      // email, phone and duration are text; the record check says if it isn't one.
+      return { value: part };
+  }
+}
+
 /** The value a cell gives for a field, or the plain-words reason it can't. */
 function cellValue(field: FieldDefinition, text: string): { value?: unknown; problem?: string } {
-  const one = (part: string): { value?: string; problem?: string } => {
+  const one = (part: string): Read => {
     if (field.kind === "list") {
       const want = part.toLowerCase();
       const option = (field.options ?? []).find(
@@ -305,7 +425,7 @@ function cellValue(field: FieldDefinition, text: string): { value?: unknown; pro
         ? { problem: `"${shown(part)}" is not one of the choices for ${shown(field.label)}.` }
         : { value: option.value };
     }
-    return { value: part };
+    return shapedKinds.has(field.kind) ? shapedCell(field, part) : { value: part };
   };
   if (!field.repeatable) {
     const part = field.kind === "long_text" ? text.trim() : text.replace(/\s+/g, " ").trim();
@@ -318,11 +438,11 @@ function cellValue(field: FieldDefinition, text: string): { value?: unknown; pro
   if (parts.length > MAX_REPEATS) {
     return { problem: `${shown(field.label)} has more than ${String(MAX_REPEATS)} values.` };
   }
-  const values: string[] = [];
+  const values: unknown[] = [];
   for (const part of parts) {
     const r = one(part);
     if (r.problem !== undefined) return r;
-    values.push(r.value ?? "");
+    values.push(r.value);
   }
   return { value: values };
 }

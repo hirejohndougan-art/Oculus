@@ -20,6 +20,7 @@
  */
 import { isArtifactIconId } from "./artifact-icons.js";
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
+import { isRecordId } from "./record-id.js";
 
 /** The longest description a site may give. */
 export const MAX_SITE_DESCRIPTION = 300;
@@ -37,6 +38,38 @@ export interface SiteSearchSettings {
    * name-based guess stays the icon.
    */
   readonly categoryIcons?: Readonly<Record<string, string>>;
+  /**
+   * The site's own icon (S-161, D-499): the ID of one of the site's media
+   * (a square PNG, JPEG or WebP). Absent: the Oculus icon.
+   */
+  readonly favicon?: string;
+}
+
+/** The smallest and largest side, and the heaviest file, of a site's own icon (S-161). */
+export const FAVICON_MIN_SIDE = 32;
+export const FAVICON_MAX_SIDE = 512;
+export const FAVICON_MAX_BYTES = 256 * 1024;
+
+/**
+ * Whether an image can be the site's icon: square, 32 to 512 pixels a
+ * side and at most 256 KiB, so every page's head names something a browser
+ * takes at once (a page of the site loads it on every visit).
+ */
+export function faviconProblem(image: {
+  readonly width: number;
+  readonly height: number;
+  readonly size: number;
+}): string | undefined {
+  if (image.width !== image.height) {
+    return `An icon is a square image; this one is ${String(image.width)} by ${String(image.height)} pixels.`;
+  }
+  if (image.width < FAVICON_MIN_SIDE || image.width > FAVICON_MAX_SIDE) {
+    return `An icon is ${String(FAVICON_MIN_SIDE)} to ${String(FAVICON_MAX_SIDE)} pixels on a side; this one is ${String(image.width)}.`;
+  }
+  if (image.size > FAVICON_MAX_BYTES) {
+    return `An icon is at most ${String(FAVICON_MAX_BYTES / 1024)} KB; this one is bigger.`;
+  }
+  return undefined;
 }
 
 /** The most categories a site may give an icon. */
@@ -81,7 +114,12 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
   }
   const issues: Issue[] = [];
   for (const key of Object.keys(input)) {
-    if (key !== "indexing" && key !== "description" && key !== "categoryIcons") {
+    if (
+      key !== "indexing" &&
+      key !== "description" &&
+      key !== "categoryIcons" &&
+      key !== "favicon"
+    ) {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
   }
@@ -146,12 +184,19 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       }
     }
   }
+  const favicon = input.favicon;
+  if (favicon !== undefined && (typeof favicon !== "string" || !isRecordId(favicon))) {
+    issues.push(
+      issue(["favicon"], "invalid_favicon", "The icon is one of the site's images (its ID)."),
+    );
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
     value: Object.freeze({
       indexing: indexing as SiteIndexing,
       description,
+      ...(typeof favicon === "string" ? { favicon } : {}),
       ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
     }),
   };

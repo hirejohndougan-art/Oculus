@@ -1,7 +1,7 @@
 /**
  * The Oculus icon on the public sites (T-109, D-219; DESIGN.md §10). A site
- * with no favicon of its own (none can have one yet: S-161) names the Oculus
- * icon in every page's head, and its public host serves the three files
+ * with no icon of its own (its managers may choose one, S-161, D-499) names the
+ * Oculus icon in every page's head, and its public host serves the three files
  * from memory, like the bundled fonts: `/favicon.ico`, `/oculus-icon.svg`
  * and `/apple-touch-icon.png`.
  *

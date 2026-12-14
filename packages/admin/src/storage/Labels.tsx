@@ -43,6 +43,8 @@ export function LabelPrinter(props: {
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState(false);
   const [kind, setKind] = useState<"" | "spine" | "pocket">("");
+  const [layout, setLayout] = useState("item");
+  const [credit, setCredit] = useState(false);
   const count = props.locationIds.length + props.recordIds.length;
   const perSheet = LABEL_STOCKS.find((s) => s.id === stock)?.perSheet ?? 30;
 
@@ -73,6 +75,10 @@ export function LabelPrinter(props: {
             recordIds: props.recordIds,
             ...(qr && props.recordIds.length > 0 && kind === "" ? { qr: true } : {}),
             ...(kind === "" || props.recordIds.length === 0 ? {} : { book: kind }),
+            ...(kind === "" && layout !== "item" && props.recordIds.length > 0 ? { layout } : {}),
+            ...(kind === "" && layout === "exhibit" && credit && props.recordIds.length > 0
+              ? { creditLine: true }
+              : {}),
           },
         },
       });
@@ -125,6 +131,34 @@ export function LabelPrinter(props: {
           }}
         />
       ) : null}
+      {props.recordIds.length === 0 || kind !== "" ? null : (
+        <Choice
+          label={t("labels.layout")}
+          value={layout}
+          options={[
+            { id: "item", label: t("labels.layout_item") },
+            { id: "exhibit", label: t("labels.layout_exhibit") },
+            { id: "tag", label: t("labels.layout_tag") },
+          ]}
+          onChange={setLayout}
+        />
+      )}
+      {props.recordIds.length === 0 || kind !== "" || layout !== "exhibit" ? null : (
+        <p>
+          <label>
+            <input
+              type="checkbox"
+              checked={credit}
+              onChange={(e) => {
+                setCredit(e.currentTarget.checked);
+              }}
+            />{" "}
+            {t("labels.credit")}
+          </label>
+          <br />
+          <span className={styles.meta}>{t("labels.credit_help")}</span>
+        </p>
+      )}
       {props.recordIds.length === 0 || kind !== "" ? null : (
         <p>
           <label>
