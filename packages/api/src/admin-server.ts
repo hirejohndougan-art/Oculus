@@ -178,6 +178,7 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { directoryFromEnv } from "./directory.js";
 import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import { runDownloadJob } from "./connector-uploads.js";
 import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
@@ -697,15 +698,27 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // (S-150's review): it trusts nothing and says so in the log. A malformed
   // variable still stops the start, and with an updates folder
   // updateManagerFromEnv has already refused a broken file.
+  // Read once (the checker and the add-on directory share them).
+  let checkerKeys: { keys: ReturnType<typeof updateKeysFromEnv> } | undefined;
   const updateKeysForChecker = () => {
+    if (checkerKeys !== undefined) return checkerKeys.keys;
     try {
-      return updateKeysFromEnv(env);
+      checkerKeys = { keys: updateKeysFromEnv(env) };
     } catch (error) {
       if ((env.OCULUS_UPDATE_KEYS?.trim() ?? "") !== "" || updates !== undefined) throw error;
       log({ event: "startup_warning", code: "update_keys_file" });
-      return undefined;
+      checkerKeys = { keys: undefined };
     }
+    return checkerKeys.keys;
   };
+
+  // The add-on directory of themes and packs (T-123c, D-283): read only when
+  // a system manager opens it, from the same source with the same keys.
+  // Off wherever the update check is off (tests pass null for both).
+  const addOnDirectory =
+    updates === null || options.updateChecker === null
+      ? undefined
+      : directoryFromEnv(env, updateKeysForChecker());
 
   // Updates from GitHub (T-106, D-207): checked in the background once the
   // server is up, only when update keys are set (nothing else could be
@@ -1202,6 +1215,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 notifySystemManagers(options.db, mailer.deliverSystemManagerNotice, notice),
             }),
       },
+      // The add-on directory (T-123c, D-283): the release check's source and keys.
+      ...(addOnDirectory === undefined ? {} : { directory: addOnDirectory }),
       ...(updates === null
         ? {}
         : {

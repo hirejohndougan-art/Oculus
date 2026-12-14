@@ -647,6 +647,26 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // Widget and section packs, and the directory of themes and packs (T-123b, T-123c, D-283).
+  "packs.title": "Packs of sections and widgets",
+  "packs.lead":
+    "Ready-made sections and widgets for the page builder, made only of the builder's own widgets and the theme's colours and sizes. Every pack is checked before it is installed; nothing in one can run code or link anywhere.",
+  "packs.none": "No packs are installed.",
+  "packs.unreadable":
+    "This pack can't be read by this version of Oculus. Install a newer version of it.",
+  "packs.version": "Version {version}, {count, plural, one {# preset} other {# presets}}",
+  "packs.install_file": "Install a pack from a file",
+  "packs.open_directory": "Open the directory",
+  "packs.directory_title": "Directory of themes and packs",
+  "packs.directory_loading": "Opening the directory…",
+  "packs.directory_empty": "The directory lists nothing yet.",
+  "packs.kind_pack": "Pack, version {version}",
+  "packs.kind_theme": "Theme, version {version}",
+  "packs.up_to_date": "Installed, this version.",
+  "packs.install": "Install {name}",
+  "packs.update": "Update {name} (installed: {version})",
+  "packs.installed": "{name} is installed.",
+  "packs.reauth_reason": "To install a pack or a theme",
   // A site's Advanced design for the page builder (T-131f, D-247).
   "advanced_design.title": "Advanced design",
   "advanced_design.help":

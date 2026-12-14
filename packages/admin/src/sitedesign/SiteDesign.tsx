@@ -62,6 +62,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
+import { Packs } from "./Packs";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
@@ -761,6 +762,7 @@ function ThemesTab(props: {
         {save.data === undefined ? null : <Warnings view={save.data.settings} />}
       </section>
       {props.systemManager ? <StarterThemes /> : null}
+      {props.systemManager ? <Packs /> : null}
     </>
   );
 }

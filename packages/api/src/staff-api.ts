@@ -260,6 +260,8 @@ import {
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { directoryApiRoutes } from "./directory-api.js";
+import type { AddOnDirectory } from "./directory.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
@@ -532,6 +534,11 @@ export interface StaffApiOptions {
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
+  /**
+   * The add-on directory of themes and packs (T-123c, D-283); left out, its
+   * routes answer `503 directory_unavailable`.
+   */
+  readonly directory?: AddOnDirectory;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
@@ -3191,6 +3198,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // The add-on directory of themes and packs (T-123c, D-283).
+    ...directoryApiRoutes({ directory: options.directory, service, log, signedIn }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     // Collection management events (T-159a, D-331).

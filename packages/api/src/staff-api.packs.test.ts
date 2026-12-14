@@ -5,7 +5,8 @@
 // is in the change log with the pack's key, name, version and SHA-256, not
 // its whole JSON; a new version needs If-Match and the same key. Every
 // person, site and pack is invented.
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey } from "node:crypto";
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, PACK_FORMAT, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
@@ -15,6 +16,10 @@ import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } fr
 import { sql } from "@oculus/db";
 import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+import { AddOnDirectory } from "./directory.js";
+import { GitHubReleases, type HttpGet } from "./update-github.js";
+import { signManifest } from "./update-package.js";
+import { testKey } from "./update.fixtures.js";
 
 let w: World;
 let app: FastifyInstance;
@@ -217,5 +222,117 @@ describe("installing a pack (T-123b)", () => {
       sql`SELECT version, revision FROM public.packs`,
     );
     expect(rows).toEqual([{ version: "1.1.0", revision: 2 }]);
+  });
+});
+
+describe("installing from the directory (T-123c)", () => {
+  let withDir: FastifyInstance;
+  const key = testKey();
+  const file = Buffer.from(packFile("2.0.0", "Welcome to the reading room"));
+  const index = Buffer.from(
+    JSON.stringify({
+      format: "oculus-directory",
+      formatVersion: 1,
+      entries: [
+        {
+          kind: "pack",
+          key: "visitor-basics",
+          name: "Visitor basics",
+          version: "2.0.0",
+          file: "packs/visitor-basics.json",
+          sha256: createHash("sha256").update(file).digest("hex"),
+          bytes: file.length,
+        },
+      ],
+    }),
+  );
+  const served: Record<string, Buffer> = {
+    "index.json": index,
+    "index.sig": signManifest(index, createPrivateKey(key.pem)),
+    "packs/visitor-basics.json": file,
+  };
+  const get: HttpGet = (url) => {
+    const name = url.pathname.split("/contents/directory/")[1] ?? "";
+    const body = served[name];
+    return Promise.resolve({
+      status: body === undefined ? 404 : 200,
+      header: () => undefined,
+      body: Readable.from([body ?? Buffer.alloc(0)]),
+      close: () => undefined,
+    });
+  };
+
+  beforeAll(async () => {
+    withDir = await buildServer({
+      env: TEST_ENV,
+      routes: staffApiRoutes({
+        db: w.db,
+        service: w.service,
+        log: (r) => logged.push(r),
+        directory: new AddOnDirectory({
+          source: new GitHubReleases({ owner: "invented-org", repo: "oculus", get }),
+          keys: key.trusted,
+        }),
+      }),
+    });
+  });
+  afterAll(async () => {
+    await withDir.close();
+  });
+
+  async function dirCall(method: string, url: string, as: string, body?: unknown) {
+    const token = tokens[as] ?? "";
+    const res = await withDir.inject({
+      method: method as "GET",
+      url,
+      headers: {
+        origin: SAME_ORIGIN.origin,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        ...(method === "GET" ? {} : { [CSRF_HEADER]: csrfTokenFor(token) ?? "" }),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+    });
+    return { status: res.statusCode, json: JSON.parse(res.body) as Record<string, unknown> };
+  }
+
+  it("answers 503 on a server without a directory, and 403 to anyone but a system manager", async () => {
+    expect((await call("GET", "/api/directory", { as: "root" })).status).toBe(503);
+    expect((await dirCall("GET", "/api/directory", "manager")).status).toBe(403);
+    const install = await dirCall("POST", "/api/directory/install", "manager", {
+      kind: "pack",
+      key: "visitor-basics",
+    });
+    expect(install.status).toBe(403);
+    const stale = await dirCall("POST", "/api/directory/install", "staleRoot", {
+      kind: "pack",
+      key: "visitor-basics",
+    });
+    expect(stale.status).toBe(403);
+  });
+
+  it("lists the signed entries with what is installed, and installs the next version through the full check", async () => {
+    const listed = await dirCall("GET", "/api/directory", "root");
+    expect(listed.status).toBe(200);
+    expect(listed.json.entries).toMatchObject([
+      { kind: "pack", key: "visitor-basics", version: "2.0.0", installed: "1.1.0" },
+    ]);
+    const missing = await dirCall("POST", "/api/directory/install", "root", {
+      kind: "pack",
+      key: "not-listed",
+    });
+    expect(missing.status).toBe(404);
+    const ok = await dirCall("POST", "/api/directory/install", "root", {
+      kind: "pack",
+      key: "visitor-basics",
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.json.revision).toBe(3);
+    const rows = await w.db.rows<{ version: string; sha256: string }>(
+      sql`SELECT version, sha256 FROM public.packs WHERE key = 'visitor-basics'`,
+    );
+    expect(rows).toEqual([
+      { version: "2.0.0", sha256: createHash("sha256").update(file).digest("hex") },
+    ]);
   });
 });
