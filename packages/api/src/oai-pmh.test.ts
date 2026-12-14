@@ -12,6 +12,7 @@ import { newRecordId, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   IdleLimitError,
+  insertRecordTypeVersion,
   insertTemplateVersion,
   isDatabaseTimeout,
   listPublishedForOai,
@@ -52,6 +53,7 @@ import {
   actorOf,
   makeAs,
   makeObject,
+  objectDraft,
   makeWorld,
   ok,
   publishAs,
@@ -2196,7 +2198,7 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
     }
   }, 120_000);
 
-  it("a record moved to another set leaves the first with a deleted header, seen by an incremental harvest (S-299)", async () => {
+  it("a record moved to another set is listed in the new one only: no deleted header in the first, which it left while still shown (S-299, S-323)", async () => {
     ids.boxes = await unit("Invented box collection", "collection");
     await publishAs(w, w.a, ids.boxes);
     const draft = {
@@ -2224,11 +2226,10 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
       ),
     );
     await stamps.check();
-    // The first set's incremental harvest sees it leave; the second's sees it come.
+    // S-323 (D-479): the first set's harvest gets no deleted header for a record still
+    // shown elsewhere in the repository; the second's sees it come.
     const left = await oai(`${inBoxes}&from=${since}`);
-    const gone = headerOf(left.body, ids.mover);
-    expect(gone).toContain('status="deleted"');
-    expect(gone).toContain(`<setSpec>${spec(ids.boxes)}</setSpec>`);
+    expect(headerOf(left.body, ids.mover)).toBe("");
     const came = await oai(
       `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.other)}&from=${since}`,
     );
@@ -2240,6 +2241,20 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
     expect(head).toContain(`<setSpec>${spec(ids.other)}</setSpec>`);
     // The collection itself stays in its own set, untouched.
     expect(headerOf(left.body, ids.boxes)).toBe("");
+    // Withdrawn from the site, it is gone from the repository: a deleted header
+    // in the set it was last shown in, and one in the set it left before.
+    ok(
+      await w.service.withdraw(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ids.mover as never,
+        { expectedVersion: 3 },
+      ),
+    );
+    await stamps.check();
+    const inOther = await oai(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.other)}&from=${since}`,
+    );
+    expect(headerOf(inOther.body, ids.mover)).toContain('status="deleted"');
   }, 120_000);
 
   it("an item (object) filed in a collection is in that collection's set; one under a part the site doesn't show is not (S-373d, D-373)", async () => {
@@ -2270,5 +2285,130 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
       `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.keepsake}`,
     );
     expect(setSpecs(got.body)).toEqual([spec(ids.items)]);
+  }, 120_000);
+});
+
+describe("sets: one per record type the site shows (S-298, D-478)", () => {
+  const typed: Record<string, string> = {};
+  const setSpecs = (body: string): string[] =>
+    [...body.matchAll(/<setSpec>([^<]*)<\/setSpec>/g)].map((m) => m[1] ?? "");
+  const make = async (title: string, recordTypeKey: string, publish: boolean) => {
+    const id = await makeAs(w, w.a, w.a1, { ...objectDraft(title), recordTypeKey });
+    if (publish) await publishAs(w, w.a, id);
+    return id;
+  };
+  const type = async (key: string, label: string) =>
+    ok(
+      await insertRecordTypeVersion(w.db, {
+        key,
+        organizationId: w.a,
+        label,
+        kind: "object",
+        defaultTemplateKey: "t-object",
+      }),
+    );
+  const headerOf = (body: string, id: string | undefined): string =>
+    [...body.matchAll(/<header[^>]*>.*?<\/header>/gs)]
+      .map((m) => m[0])
+      .find((h) => h.includes(`${PREFIX}${id ?? ""}<`)) ?? "";
+  const listType = (key: string, more = "") =>
+    oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=type:${key}${more}`);
+
+  beforeAll(async () => {
+    await type("s298-lantern", "Invented lanterns & lamps");
+    await type("s298-ledger", "Invented ledgers");
+    await type("s298-hidden", "Invented hidden things");
+    typed.lantern1 = await make("Invented typed lantern one", "s298-lantern", true);
+    typed.lantern2 = await make("Invented typed lantern two", "s298-lantern", true);
+    typed.ledger = await make("Invented typed ledger", "s298-ledger", true);
+    // A type whose only record is a draft: no set, and no word of it anywhere.
+    typed.secret = await make("Invented draft hidden thing", "s298-hidden", false);
+    await stamps.check();
+  }, 120_000);
+
+  /** Every ListSets page as one body. */
+  const allSetPages = async (): Promise<string> => {
+    let all = "";
+    let reply = await oai("verb=ListSets");
+    for (let pages = 0; pages < 20; pages++) {
+      all += reply.body;
+      const token = tokenIn(reply.body);
+      if (token === undefined) return all;
+      reply = await oai(`verb=ListSets&resumptionToken=${token}`);
+    }
+    throw new Error("too many pages");
+  };
+
+  it("ListSets names a type by its label, only when the site shows a record of it, after the collections, with a token between pages", async () => {
+    const body = await allSetPages();
+    const specs = setSpecs(body);
+    expect(specs.filter((spec) => spec.startsWith("type:")).sort()).toEqual([
+      "type:s298-lantern",
+      "type:s298-ledger",
+    ]);
+    expect(new Set(specs).size).toBe(specs.length);
+    // Every collection set comes before the first type set.
+    const firstType = specs.findIndex((spec) => spec.startsWith("type:"));
+    expect(specs.slice(firstType).every((spec) => spec.startsWith("type:"))).toBe(true);
+    expect(body).toContain("<setName>Invented lanterns &amp; lamps</setName>");
+    expect(body).not.toContain("Invented hidden things");
+    expect(body).not.toContain("s298-hidden");
+  });
+
+  it("a type's list holds its shown records, each header naming the type; the whole list names it too", async () => {
+    const reply = await listType("s298-lantern");
+    expect(identifiers(reply.body).sort()).toEqual(
+      [typed.lantern1, typed.lantern2].map((id) => `${PREFIX}${id ?? ""}`).sort(),
+    );
+    expect(setSpecs(reply.body)).toEqual(["type:s298-lantern", "type:s298-lantern"]);
+    const get = await oai(
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${typed.ledger ?? ""}`,
+    );
+    expect(setSpecs(get.body)).toEqual(["type:s298-ledger"]);
+  });
+
+  it("a type with no shown record, an unknown type and a malformed one are noRecordsMatch", async () => {
+    for (const key of ["s298-hidden", "s298-nothing", "Bad%20Key"]) {
+      const reply = await listType(key);
+      expect(errorCode(reply.body)).toBe("noRecordsMatch");
+    }
+    expect((await oai("verb=ListIdentifiers&metadataPrefix=oai_dc&set=type:")).body).toContain(
+      "noRecordsMatch",
+    );
+  });
+
+  it("a record whose type changes moves to the new type's set with a new datestamp, and the old set gives no deleted header (S-323)", async () => {
+    const id = typed.lantern2 ?? "";
+    await new Promise((r) => setTimeout(r, 1_100));
+    const since = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    await new Promise((r) => setTimeout(r, 1_100));
+    ok(
+      await w.service.updateRecord(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        id as never,
+        { ...objectDraft("Invented typed lantern two"), recordTypeKey: "s298-ledger" },
+        { expectedVersion: 2 },
+      ),
+    );
+    await stamps.check();
+    const old = await listType("s298-lantern", `&from=${since}`);
+    expect(headerOf(old.body, id)).toBe("");
+    const now = await listType("s298-ledger", `&from=${since}`);
+    expect(headerOf(now.body, id)).not.toContain("deleted");
+    expect(headerOf(now.body, id)).toContain("<setSpec>type:s298-ledger</setSpec>");
+  }, 120_000);
+
+  it("a record withdrawn from the site is a deleted header in its type's set", async () => {
+    const id = typed.ledger ?? "";
+    ok(
+      await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, id as never, {
+        expectedVersion: 2,
+      }),
+    );
+    await stamps.check();
+    const reply = await listType("s298-ledger");
+    const head = headerOf(reply.body, id);
+    expect(head).toContain('status="deleted"');
+    expect(head).toContain("<setSpec>type:s298-ledger</setSpec>");
   }, 120_000);
 });
