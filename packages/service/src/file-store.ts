@@ -94,8 +94,22 @@ import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
 import { SNIFF_BYTES, isOrganizationId, isSha256Hex, type OrganizationId } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import { LEASE_LOCK, LeaseLockBusy, hostKey, leaseGenerations, leaseLock } from "./lease-lock.js";
+
+/** A thumbnail key's form: `""` (no recipe) or `k` and 24 hex digits (S-437b3). */
+export const THUMBNAIL_ADJUST_KEY = /^(?:|k[0-9a-f]{24})$/;
+
+/**
+ * A recipe's thumbnail key (`thumbnailAdjustKey`, S-437b3); `""` for none.
+ * The recipe's code is loaded only for a file that has one, never at
+ * one-request start-up.
+ */
+export async function thumbnailAdjustKeyOf(adjust: ImageAdjustment | undefined): Promise<string> {
+  if (adjust === undefined) return "";
+  return (await import("./adjusted-thumbnails.js")).thumbnailAdjustKey(adjust);
+}
 
 /**
  * The name a remembered refusal is cached under (beside `<sha256>.`): `v2`
@@ -361,6 +375,8 @@ export interface FileStore {
     organizationId: OrganizationId,
     sha256: string,
     size: string,
+    /** The file's recipe's thumbnail key (S-437b3, `thumbnailAdjustKey`); `""` for none. */
+    adjustKey?: string,
   ): Promise<
     Uint8Array | "none" | { readonly timedOutAt: number; readonly notHere?: true } | undefined
   >;
@@ -378,6 +394,11 @@ export interface FileStore {
     sha256: string,
     size: string,
     jpeg: Uint8Array | "none" | "timeout" | "not_here",
+    /**
+     * The recipe's thumbnail key (S-437b3): a JPEG is named with it; the
+     * markers stay per content (what the decoder says of the file).
+     */
+    adjustKey?: string,
   ): Promise<void>;
   /**
    * Notes that a thumbnail of `size` is wanted for a content (S-194): a
@@ -391,7 +412,12 @@ export interface FileStore {
     organizationId: OrganizationId,
     sha256: string,
     size: string,
-    copy: { readonly mediaType: string; readonly bytes: number },
+    copy: {
+      readonly mediaType: string;
+      readonly bytes: number;
+      /** The file's recipe (S-437b3): the note carries it, named by its key. */
+      readonly adjust?: ImageAdjustment | undefined;
+    },
   ): Promise<void>;
   /** Up to `max` wanted thumbnails of an organization (S-194), by content, with their failed attempts. */
   wantedThumbnails(
@@ -404,10 +430,17 @@ export interface FileStore {
       readonly mediaType: string;
       readonly bytes: number;
       readonly attempts: number;
+      /** The recipe the thumbnail is wanted with (S-437b3), checked again. */
+      readonly adjust?: ImageAdjustment;
     }[]
   >;
   /** Removes a note `wantThumbnail` left (S-194); gone already is fine. */
-  dropWantedThumbnail(organizationId: OrganizationId, sha256: string, size: string): Promise<void>;
+  dropWantedThumbnail(
+    organizationId: OrganizationId,
+    sha256: string,
+    size: string,
+    adjust?: ImageAdjustment,
+  ): Promise<void>;
   /**
    * Counts one failed attempt on a note (S-194), rewritten in place by a
    * rename; nothing when the note has gone.
@@ -416,7 +449,12 @@ export interface FileStore {
     organizationId: OrganizationId,
     sha256: string,
     size: string,
-    want: { readonly mediaType: string; readonly bytes: number; readonly attempts: number },
+    want: {
+      readonly mediaType: string;
+      readonly bytes: number;
+      readonly attempts: number;
+      readonly adjust?: ImageAdjustment | undefined;
+    },
   ): Promise<void>;
   /**
    * A cached IIIF rendering (T-058c2): the JPEG of one listed tile or size
@@ -676,12 +714,40 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   const THUMBNAIL_SIZE = /^[a-z]{1,16}$/;
   /** The folder beside the sizes that holds wanted thumbnails' notes (S-194). */
   const WANTED = "wanted";
-  /** A wanted note's name: the content, the size, `.want`. */
-  const WANTED_NAME = /^([0-9a-f]{64})\.([a-z]{1,16})\.want$/;
+  /** A wanted note's name: the content, the size, the recipe's thumbnail key (S-437b3) if any, `.want`. */
+  const WANTED_NAME = /^([0-9a-f]{64})\.([a-z]{1,16})(?:\.(k[0-9a-f]{24}))?\.want$/;
   /** A wanted note's media type: an image type's plain form. */
   const WANTED_TYPE = /^image\/[a-z0-9.+-]{1,40}$/;
-  /** A wanted note's largest size: a media type, a size and failed attempts, a line each. */
-  const WANTED_MAX_BYTES = 80;
+  /**
+   * A wanted note's largest size: a media type, a size and failed attempts,
+   * a line each, and a recipe as JSON on a fourth (S-437b3).
+   */
+  const WANTED_MAX_BYTES = 1024;
+
+  /** A wanted note's file name for a content, size and recipe's thumbnail key. */
+  function wantedName(sha256: string, size: string, key: string): string {
+    return `${sha256}.${size}${key === "" ? "" : `.${key}`}.want`;
+  }
+
+  /** A wanted note's text: its lines, the recipe only when it changes something (`key`). */
+  function wantedText(
+    mediaType: string,
+    bytes: number,
+    attempts: number,
+    adjust: ImageAdjustment | undefined,
+    key: string,
+  ): string {
+    const recipe = key === "" ? "" : `${JSON.stringify(adjust)}\n`;
+    return `${mediaType}\n${String(bytes)}\n${String(attempts)}\n${recipe}`;
+  }
+
+  /** A thumbnail's JPEG name for a content and recipe key (S-437b3). */
+  function thumbnailJpegName(sha256: string, adjustKey: string): string {
+    if (!THUMBNAIL_ADJUST_KEY.test(adjustKey)) throw new TypeError("Not a thumbnail key.");
+    return adjustKey === ""
+      ? `${sha256}.${THUMBNAIL_JPEG}`
+      : `${sha256}.${adjustKey}.${THUMBNAIL_JPEG}`;
+  }
 
   function thumbnailParts(organizationId: OrganizationId, sha256: string, size: string): string[] {
     organizationDir(organizationId);
@@ -969,7 +1035,8 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       for (const entry of await readdir(folder, { withFileTypes: true })) {
         if (!entry.isFile() || !entry.name.startsWith(`${sha256}.`)) continue;
         const kind = entry.name.slice(sha256.length + 1);
-        if (!/^[a-z0-9.]{1,16}$/.test(kind)) continue;
+        // `r1q80.jpg`, a marker, or `k<24 hex>.r1q80.jpg` for an adjusted picture (S-437b3).
+        if (!/^[a-z0-9.]{1,48}$/.test(kind)) continue;
         try {
           await rename(join(folder, entry.name), join(bin, `thumbnail-${size.name}-${kind}`));
         } catch (error) {
@@ -1258,11 +1325,12 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       return readStart(path, maxBytes).catch(() => undefined);
     },
 
-    async readThumbnail(organizationId, sha256, size) {
+    async readThumbnail(organizationId, sha256, size, adjustKey = "") {
       const parts = thumbnailParts(organizationId, sha256, size);
+      const name = thumbnailJpegName(sha256, adjustKey);
       const folder = await existingFolder(...parts);
       if (folder === undefined) return undefined;
-      const jpeg = join(folder, `${sha256}.${THUMBNAIL_JPEG}`);
+      const jpeg = join(folder, name);
       if (await plainFile(jpeg)) {
         const bytes = await readStart(jpeg, MAX_THUMBNAIL_BYTES + 1).catch(() => undefined);
         // A JPEG of a sane size, or nothing (it is made again).
@@ -1303,18 +1371,15 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // Only for a copy that is here, and once.
       if ((await checkedContent(organizationId, sha256, copy.bytes)) === undefined) return;
       const wanted = [organizationId, "thumbnails", WANTED, sha256.slice(0, 2)];
-      const name = `${sha256}.${parts[2] ?? ""}.want`;
+      const key = await thumbnailAdjustKeyOf(copy.adjust);
+      const name = wantedName(sha256, parts[2] ?? "", key);
       const existing = await existingFolder(...wanted);
       if (existing !== undefined && (await plainFile(join(existing, name)))) return;
       // Not when the disk is down to the uploads' reserve (S-079b).
       if (await lowOnSpace(WANTED_MAX_BYTES).catch(() => true)) return;
-      await writeWanted(
-        organizationId,
-        sha256,
-        name,
-        wanted,
-        `${copy.mediaType}\n${String(copy.bytes)}\n0\n`,
-      );
+      const text = wantedText(copy.mediaType, copy.bytes, 0, copy.adjust, key);
+      if (text.length > WANTED_MAX_BYTES) return;
+      await writeWanted(organizationId, sha256, name, wanted, text);
     },
 
     async failedWantedThumbnail(organizationId, sha256, size, want) {
@@ -1323,7 +1388,8 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       if (!Number.isSafeInteger(want.bytes) || want.bytes < 0) throw new TypeError("Not a size.");
       const attempts = Math.min(999, Math.max(0, Math.floor(want.attempts)) + 1);
       const wanted = [organizationId, "thumbnails", WANTED, sha256.slice(0, 2)];
-      const name = `${sha256}.${parts[2] ?? ""}.want`;
+      const key = await thumbnailAdjustKeyOf(want.adjust);
+      const name = wantedName(sha256, parts[2] ?? "", key);
       const existing = await existingFolder(...wanted);
       if (existing === undefined || !(await plainFile(join(existing, name)))) return;
       await writeWanted(
@@ -1331,7 +1397,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         sha256,
         name,
         wanted,
-        `${want.mediaType}\n${String(want.bytes)}\n${String(attempts)}\n`,
+        wantedText(want.mediaType, want.bytes, attempts, want.adjust, key),
       );
     },
 
@@ -1343,6 +1409,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         readonly mediaType: string;
         readonly bytes: number;
         readonly attempts: number;
+        readonly adjust?: ImageAdjustment;
       }[] = [];
       if (!(max > 0)) return out;
       const top = await existingFolder(organizationId, "thumbnails", WANTED);
@@ -1359,15 +1426,30 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
           if (!entry.isFile() || match === null) continue;
           const sha256 = match[1] ?? "";
           const size = match[2] ?? "";
+          const key = match[3] ?? "";
           if (!sha256.startsWith(prefix) || !THUMBNAIL_SIZE.test(size)) continue;
           const path = join(folder, entry.name);
           if (!(await plainFile(path))) continue;
           const text = Buffer.from(
             await readStart(path, WANTED_MAX_BYTES + 1).catch(() => new Uint8Array()),
           ).toString("latin1");
-          const [mediaType = "", bytesText = "", attemptsText = "0"] = text.split("\n");
+          const [mediaType = "", bytesText = "", attemptsText = "0", recipeText = ""] =
+            text.split("\n");
           const bytes = Number(bytesText);
+          // The recipe (S-437b3): present exactly when the name has a key, and that key.
+          let adjust: ImageAdjustment | undefined;
+          if (recipeText !== "") {
+            const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
+            try {
+              const parsed = parseImageAdjustment(JSON.parse(recipeText) as unknown);
+              if (parsed.ok) adjust = parsed.value;
+            } catch {
+              adjust = undefined;
+            }
+          }
           if (
+            (await thumbnailAdjustKeyOf(adjust)) !== key ||
+            (key === "") !== (recipeText === "") ||
             text.length > WANTED_MAX_BYTES ||
             !WANTED_TYPE.test(mediaType) ||
             !/^[0-9]{1,15}$/.test(bytesText) ||
@@ -1378,18 +1460,26 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
             await rm(path, { force: true });
             continue;
           }
-          out.push({ sha256, size, mediaType, bytes, attempts: Number(attemptsText) });
+          out.push({
+            sha256,
+            size,
+            mediaType,
+            bytes,
+            attempts: Number(attemptsText),
+            ...(adjust === undefined ? {} : { adjust }),
+          });
           if (out.length >= max) return out;
         }
       }
       return out;
     },
 
-    async dropWantedThumbnail(organizationId, sha256, size) {
+    async dropWantedThumbnail(organizationId, sha256, size, adjust) {
       const parts = thumbnailParts(organizationId, sha256, size);
       const folder = await existingFolder(organizationId, "thumbnails", WANTED, sha256.slice(0, 2));
       if (folder === undefined) return;
-      await rm(join(folder, `${sha256}.${parts[2] ?? ""}.want`), { force: true });
+      const key = await thumbnailAdjustKeyOf(adjust);
+      await rm(join(folder, wantedName(sha256, parts[2] ?? "", key)), { force: true });
     },
 
     async readIiifImage(organizationId, sha256, key) {
@@ -1446,8 +1536,9 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       }
     },
 
-    async writeThumbnail(organizationId, sha256, size, jpeg) {
+    async writeThumbnail(organizationId, sha256, size, jpeg, adjustKey = "") {
       const parts = thumbnailParts(organizationId, sha256, size);
+      const jpegName = thumbnailJpegName(sha256, adjustKey);
       const incoming = await safeFolder(organizationId, "incoming");
       const folder = await safeFolder(...parts);
       const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
@@ -1474,7 +1565,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
               ? `${sha256}.v1.timeout`
               : jpeg === "not_here"
                 ? `${sha256}.v1.nothere`
-                : `${sha256}.${THUMBNAIL_JPEG}`;
+                : jpegName;
         await rename(temporaryPath, join(folder, name));
         placed = true;
         // A thumbnail (or marker) finished after its copy was trashed (a

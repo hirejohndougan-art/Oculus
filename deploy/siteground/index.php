@@ -402,8 +402,22 @@ function oculusSend($answer, $env) {
     $setsCookie = false;
     $mark = null;
     $pathSite = null;
+    // Byte ranges are Oculus's alone (S-352, D-433). Oculus answers a Range
+    // itself where a route takes one (T-141a: a 206 with Content-Range); a
+    // 200 is the whole answer, and to a request that carried Range it is
+    // Oculus declining it (D-356). The web server must never cut a 200 into
+    // its own 206 or multipart/byteranges: "Accept-Ranges: none" stops
+    // Apache's byterange filter (and a front proxy's). Oculus's own
+    // Accept-Ranges stands only on a 200 to a request without Range.
+    $whole = (int) $answer['status'] === 200;
+    $askedRange = isset($_SERVER['HTTP_RANGE']) && (string) $_SERVER['HTTP_RANGE'] !== '';
+    $saysRanges = false;
     foreach ($headers as $name => $value) {
         $lower = strtolower($name);
+        if ($lower === 'accept-ranges') {
+            if ($whole && $askedRange) continue;
+            $saysRanges = true;
+        }
         if ($lower === 'set-cookie') $setsCookie = true;
         if ($lower === 'x-oculus-static') {
             $mark = (string) (is_array($value) ? reset($value) : $value);
@@ -426,6 +440,7 @@ function oculusSend($answer, $env) {
         header_remove('Cache-Control');
         header('Cache-Control: private, no-store');
     }
+    if ($whole && !$saysRanges) header('Accept-Ranges: none');
     oculusCheckCopies($pathSite, (int) $answer['status']);
     // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
     // a time and deleted, never held whole here.

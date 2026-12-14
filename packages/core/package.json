@@ -60,6 +60,14 @@
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"
     },
+    "./image-adjustments": {
+      "types": "./dist/image-adjustments.d.ts",
+      "import": "./dist/image-adjustments.js"
+    },
+    "./image-rights": {
+      "types": "./dist/image-rights.d.ts",
+      "import": "./dist/image-rights.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"

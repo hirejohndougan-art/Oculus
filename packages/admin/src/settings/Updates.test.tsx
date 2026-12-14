@@ -136,6 +136,86 @@ describe("the Updates screen", () => {
       expect(sent.some((s) => s.path === "/api/system/update/git-check")).toBe(true);
     });
 
+    it("says the job started at once when the server started it (T-125b)", async () => {
+      const user = userEvent.setup();
+      let asked = false;
+      fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": () => [
+          200,
+          {
+            ...status({ ...checked, state: "up_to_date" }),
+            gitCheckRequestedAt: asked ? "2026-12-03T20:40:00Z" : null,
+          },
+        ],
+        "POST /api/system/update/git-check": () => {
+          asked = true;
+          return [200, { gitCheckRequestedAt: "2026-12-03T20:40:00Z", startedNow: true }];
+        },
+      });
+      renderAt("/settings/updates");
+      await user.click(await screen.findByRole("button", { name: "Check for updates now" }));
+      expect(await screen.findByText(/The update job started now/)).toBeTruthy();
+      expect(screen.queryByText(/starts within 5 minutes/)).toBeNull();
+    });
+
+    it("asks GitHub at once and says a newer version is there (T-125a)", async () => {
+      const user = userEvent.setup();
+      const answer = {
+        checkedAt: "2026-12-14T09:00:00Z",
+        branch: "main",
+        latest: B,
+        running: A,
+        newer: true,
+        problem: null,
+      };
+      let asked = 0;
+      const sent = fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": () => [
+          200,
+          {
+            ...status({ ...checked, state: "up_to_date" }),
+            gitCheckNow: asked > 0 ? answer : null,
+          },
+        ],
+        "POST /api/system/update/git-check-now": () => {
+          asked++;
+          return [200, { gitCheckNow: answer, fresh: asked === 1 }];
+        },
+      });
+      renderAt("/settings/updates");
+      await user.click(await screen.findByRole("button", { name: "Ask GitHub now" }));
+      expect(
+        await screen.findByText(/GitHub has a newer version on main \(commit 01234567\)/),
+      ).toBeTruthy();
+      expect(screen.queryByText(/at most once a minute/)).toBeNull();
+      // A second press within the minute: the kept answer, said so.
+      await user.click(screen.getByRole("button", { name: "Ask GitHub now" }));
+      expect(await screen.findByText(/at most once a minute/)).toBeTruthy();
+      expect(sent.filter((r) => r.path === "/api/system/update/git-check-now")).toHaveLength(2);
+    });
+
+    it("shows the last answer, or why GitHub gave none (T-125a)", async () => {
+      server({
+        ...status({ ...checked, state: "up_to_date" }),
+        gitCheckNow: {
+          checkedAt: "2026-12-14T09:00:00Z",
+          branch: "main",
+          latest: null,
+          running: A,
+          newer: null,
+          problem: "github_rate_limited",
+        },
+      });
+      renderAt("/settings/updates");
+      expect(await screen.findByText(/GitHub is turning away requests/)).toBeTruthy();
+    });
+
     it("says what to run when an update waits for its database changes", async () => {
       server(status({ ...checked, state: "held", latest: B, migrations: 2 }));
       renderAt("/settings/updates");

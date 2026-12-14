@@ -177,7 +177,12 @@ import {
   updateKeysFromEnv,
   type UpdateManager,
 } from "./update-manager.js";
-import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import {
+  githubSourceFromEnv,
+  runningVersionOf,
+  updateCheckerFromEnv,
+  type UpdateChecker,
+} from "./update-github.js";
 import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import { runDownloadJob } from "./connector-uploads.js";
 import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
@@ -690,6 +695,24 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
   const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
+  // Where the Updates tab's "Check now" asks GitHub (T-125a): the update
+  // source's repository, or none when checking is off. A malformed setting
+  // is the update checker's to refuse (it stops the start when it is built).
+  const gitSource = (() => {
+    if (gitStatusFile === undefined) return undefined;
+    try {
+      const settings = githubSourceFromEnv(env);
+      return settings === undefined
+        ? undefined
+        : {
+            owner: settings.owner,
+            repo: settings.repo,
+            ...(settings.token === undefined ? {} : { token: settings.token }),
+          };
+    } catch {
+      return undefined;
+    }
+  })();
   const ownerRole = env.OCULUS_OWNER_ROLE?.trim() ?? "";
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
@@ -1375,6 +1398,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               manager: updates,
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+              ...(gitSource === undefined ? {} : { gitSource }),
+              // "Update now" starts the job at once where the host lets it
+              // (T-125b, D-435); OCULUS_UPDATE_START_NOW=off leaves it to cron.
+              ...(gitStatusFile === undefined ||
+              (env.OCULUS_UPDATE_START_NOW ?? "on").trim() === "off"
+                ? {}
+                : {
+                    // Loaded only when "Update now" is pressed (never at start-up).
+                    startJobNow: async (file: string) =>
+                      (await import("./update-start-now.js")).startUpdateJobNow(file),
+                  }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),

@@ -14,6 +14,8 @@
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
       "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
+      "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
+      "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
       "@oculus/core/assessments": ["../core/src/assessments.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],

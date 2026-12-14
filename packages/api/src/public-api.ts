@@ -1147,6 +1147,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   ): Promise<PublicImageService | undefined> => {
     if (files?.iiif === undefined || !THUMBNAIL_TYPES.has(file.mediaType)) return undefined;
     const service = `/records/${id}/files/${file.id}/iiif`;
+    const where = await files.iiif.where?.().catch(() => undefined);
+    // Made in process (a shared host): the page shows the original file
+    // itself, so its size is the original's, never the adjusted one's (a
+    // turned picture would be drawn stretched); drawing it adjusted there
+    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
+    const adjust = where === "in-process" ? undefined : file.adjust;
+    // Under a largest public side (T-158b, D-432) the original is never
+    // shown publicly: where pictures are shown directly (the original
+    // itself), there is none until the capped copy (T-158c).
+    if (where === "in-process" && file.largestSide !== undefined) return undefined;
     const info = await iiifInformation(
       files.store,
       {
@@ -1154,13 +1164,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         sha256: file.sha256,
         size: file.size,
         mediaType: file.mediaType,
+        ...(adjust === undefined ? {} : { adjust }),
+        ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
       },
       `${site.origin}${service}`,
     );
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
-    const where = await files.iiif.where?.().catch(() => undefined);
     return {
       service,
       width: info.value.width,
@@ -1506,6 +1517,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   sha256: file.sha256,
                   size: file.size,
                   mediaType: file.mediaType,
+                  ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                  // A largest public side (T-158b, D-432): the image service caps it.
+                  ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                 },
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
@@ -1544,6 +1558,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     sha256: file.sha256,
                     size: file.size,
                     mediaType: file.mediaType,
+                    ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                    // A largest public side (T-158b, D-432): the image service caps it.
+                    ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -2551,6 +2568,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             throw error;
           }
           const { file, owner } = found;
+          // Under a largest public side (T-158b, D-432) the original stays
+          // staff-only: no public download until the capped copy (T-158c).
+          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+            lookedUp();
+            throw NOT_FOUND();
+          }
           const checking = files.store.openContent(owner, file.sha256, file.size);
           // Settled when the check itself is, not when the wait is given up.
           checking.then(lookedUp, lookedUp);

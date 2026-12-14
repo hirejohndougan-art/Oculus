@@ -210,6 +210,8 @@ import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
+import type { ImageAdjustmentOperations } from "./image-adjustments.js";
+import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
@@ -930,6 +932,8 @@ export interface RecordService
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
+    ImageAdjustmentOperations,
+    ImageRightsOperations,
     SignInPictureOperations,
     ExitOperations,
     ApiKeyOperations,
@@ -6535,6 +6539,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
+    ),
+    // A digital asset's image files' adjustments (S-437b, D-430).
+    ...onDemand<ImageAdjustmentOperations>(
+      async () =>
+        (await import("./image-adjustments.js")).imageAdjustmentOperations(
+          run,
+          mayChangePublicOutput,
+        ),
+      ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // Image rights: a largest public side and a watermark (T-158b, D-432).
+    ...onDemand<ImageRightsOperations>(
+      async () => (await import("./image-rights.js")).imageRightsOperations(run),
+      ["imageRights", "setImageRights"],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(

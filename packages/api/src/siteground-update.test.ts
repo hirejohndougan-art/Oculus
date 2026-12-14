@@ -106,6 +106,28 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     expect(existsSync(join(cache, "v", "fedcba9876543210"))).toBe(false);
   });
 
+  it("takes over the lock of a run that stopped partway, never a live one's (T-125b)", () => {
+    const lock = join(home, ".oculus-update.lock");
+    // A run that is still going (this test's own process): left alone.
+    mkdirSync(lock);
+    writeFileSync(join(lock, "pid"), `${String(process.pid)}\n`);
+    commit(join(home, "origin"), "lock-one");
+    const busy = runUpdate();
+    expect(busy.status).toBe(0);
+    expect(busy.stdout).not.toContain("now running");
+    expect(existsSync(join(lock, "pid"))).toBe(true);
+    // Its process gone (stopped with the request that started it): taken over at once.
+    const gone = spawnSync("bash", ["-c", "echo $$"], { encoding: "utf8" });
+    writeFileSync(join(lock, "pid"), gone.stdout);
+    const run = runUpdate();
+    expect(run.stdout).toContain("now running");
+    expect(readFileSync(join(home, "oculus-update.log"), "utf8")).toContain(
+      "stopped partway; this run takes over",
+    );
+    // The run let go of the lock, its name and all.
+    expect(existsSync(lock)).toBe(false);
+  });
+
   it("asks an always-running app in this account to restart (S-186d)", async () => {
     const heard = join(home, "heard-hup");
     const child = spawn("bash", [

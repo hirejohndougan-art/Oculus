@@ -107,7 +107,7 @@ export const QUALITY = 80;
  */
 export const RENDERING_VERSION = `r1q${String(QUALITY)}`;
 
-interface Rgba {
+export interface Rgba {
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
@@ -2801,10 +2801,126 @@ export async function renderThumbnail(
   box: number,
   check: DecodeCheck = "planned",
   limits: ImageLimits = THUMBNAIL_LIMITS,
+  post?: PostSteps,
 ): Promise<Uint8Array> {
+  const steps = checkPostSteps(post);
   const image = flatten(await decodeAny(format, bytes, limits, check));
   const small = scaleDown(image, box);
-  return jpeg.encode(small, QUALITY).data;
+  return jpeg.encode(applyPostSteps(small, steps), QUALITY).data;
+}
+
+/**
+ * What is done to a rendering after it is made (S-437, D-430): an image
+ * file's adjustments, sent with the job by the service (core's
+ * `imagePostSteps`): `turns` quarter turns clockwise, then mirrored left
+ * to right (`flip`), then greyscale, then a table of 256 values for every
+ * channel (`tone`). The crop is the service's: it asks for that region.
+ */
+export interface PostSteps {
+  readonly turns: number;
+  readonly flip: boolean;
+  readonly greyscale: boolean;
+  readonly tone?: readonly number[];
+}
+
+/** The job's post steps checked here, whatever the caller checked; anything else is `bad_adjustment`. */
+export function checkPostSteps(post: unknown): PostSteps | undefined {
+  if (post === undefined) return undefined;
+  if (typeof post !== "object" || post === null) throw new ImageRefused("bad_adjustment");
+  const p = post as Record<string, unknown>;
+  const tone = p.tone;
+  if (
+    !(typeof p.turns === "number" && Number.isInteger(p.turns) && p.turns >= 0 && p.turns <= 3) ||
+    typeof p.flip !== "boolean" ||
+    typeof p.greyscale !== "boolean" ||
+    (tone !== undefined &&
+      !(
+        Array.isArray(tone) &&
+        tone.length === 256 &&
+        tone.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 255)
+      ))
+  ) {
+    throw new ImageRefused("bad_adjustment");
+  }
+  return {
+    turns: p.turns,
+    flip: p.flip,
+    greyscale: p.greyscale,
+    ...(tone === undefined ? {} : { tone: tone as number[] }),
+  };
+}
+
+/**
+ * The rendering turned, mirrored and toned (S-437). Memory: one more copy
+ * of the rendering (at most `REGION_OUTPUT_LIMITS`, or a thumbnail), only
+ * when it is turned or mirrored; tone is changed in place.
+ */
+export function applyPostSteps(image: Rgba, post: PostSteps | undefined): Rgba {
+  if (post === undefined) return image;
+  let out = image;
+  if (post.turns !== 0 || post.flip) {
+    const w = image.width;
+    const h = image.height;
+    const odd = post.turns % 2 === 1;
+    const ow = odd ? h : w;
+    const oh = odd ? w : h;
+    const src = image.data;
+    const data = new Uint8Array(ow * oh * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        // A quarter turn clockwise takes (x, y) to (h - 1 - y, x); then the mirror.
+        let nx: number;
+        let ny: number;
+        switch (post.turns) {
+          case 1:
+            nx = h - 1 - y;
+            ny = x;
+            break;
+          case 2:
+            nx = w - 1 - x;
+            ny = h - 1 - y;
+            break;
+          case 3:
+            nx = y;
+            ny = w - 1 - x;
+            break;
+          default:
+            nx = x;
+            ny = y;
+        }
+        if (post.flip) nx = ow - 1 - nx;
+        const from = (y * w + x) * 4;
+        const to = (ny * ow + nx) * 4;
+        data[to] = src[from] ?? 0;
+        data[to + 1] = src[from + 1] ?? 0;
+        data[to + 2] = src[from + 2] ?? 0;
+        data[to + 3] = src[from + 3] ?? 255;
+      }
+    }
+    out = { width: ow, height: oh, data };
+  }
+  const tone = post.tone;
+  if (post.greyscale || tone !== undefined) {
+    const d = out.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i] ?? 0;
+      let g = d[i + 1] ?? 0;
+      let b = d[i + 2] ?? 0;
+      if (post.greyscale) {
+        // Rec. 601 luma, as JPEG's own Y.
+        r = g = b = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      }
+      if (tone !== undefined) {
+        r = tone[r] ?? r;
+        g = tone[g] ?? g;
+        b = tone[b] ?? b;
+      }
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+    }
+  }
+  return out;
 }
 
 /** A region of a decoded image and the exact size to scale it to (IIIF, T-058c2). */
@@ -2965,7 +3081,9 @@ export async function renderRegion(
   job: RegionJob,
   check: DecodeCheck = "planned",
   limits: ImageLimits = THUMBNAIL_LIMITS,
+  post?: PostSteps,
 ): Promise<Uint8Array> {
+  const steps = checkPostSteps(post);
   if (
     !wholeNumber(job.width, 1, REGION_OUTPUT_LIMITS.maxSide) ||
     !wholeNumber(job.height, 1, REGION_OUTPUT_LIMITS.maxSide) ||
@@ -3001,11 +3119,14 @@ export async function renderRegion(
     // `regionScales` kept the scaled region at least the output's size.
     const box = { x: job.x / scale, y: job.y / scale, w: job.w / scale, h: job.h / scale };
     if (box.w < job.width || box.h < job.height) throw new ImageRefused("too_large");
-    return jpeg.encode(resampleBox(image, box, job.width, job.height), QUALITY).data;
+    return jpeg.encode(
+      applyPostSteps(resampleBox(image, box, job.width, job.height), steps),
+      QUALITY,
+    ).data;
   }
   const { kx, ky } = regionBlocks(job);
   const reduced = reduceRegion(image, job, kx, ky);
-  return jpeg.encode(bilinear(reduced, job.width, job.height), QUALITY).data;
+  return jpeg.encode(applyPostSteps(bilinear(reduced, job.width, job.height), steps), QUALITY).data;
 }
 
 /** The largest file a thumbnail is made from (100 MiB): the decoder process reads it whole. */
@@ -3022,6 +3143,8 @@ export interface ThumbnailJob {
   readonly check?: DecodeCheck;
   /** A region job (IIIF, T-058c2) instead of a thumbnail; `box` is then unused. */
   readonly region?: RegionJob;
+  /** The image file's adjustments, done to the rendering (S-437, D-430). */
+  readonly post?: PostSteps;
 }
 export type ThumbnailAnswer =
   | { readonly id: number; readonly ok: true; readonly jpeg: Uint8Array }
@@ -3205,8 +3328,8 @@ async function serve(
         const bytes = readDescriptor(DECODER_FILE_FD);
         const jpegBytes =
           job.region === undefined
-            ? await renderThumbnail(job.format, bytes, job.box, job.check)
-            : await renderRegion(job.format, bytes, job.region, job.check);
+            ? await renderThumbnail(job.format, bytes, job.box, job.check, undefined, job.post)
+            : await renderRegion(job.format, bytes, job.region, job.check, undefined, job.post);
         answer = { id: job.id, ok: true, jpeg: jpegBytes };
       } catch (error) {
         // A refusal is the same every time; a failed allocation may pass.

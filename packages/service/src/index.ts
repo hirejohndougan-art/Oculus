@@ -125,6 +125,10 @@ export {
   type ImageWork,
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
+// The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
+// made or a file has a recipe, never at one-request start-up.
+export { thumbnailAdjustKeyOf } from "./file-store.js";
+export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,
   WANTED_PER_PASS,
