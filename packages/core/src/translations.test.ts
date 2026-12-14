@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EN } from "./catalogs/en.js";
 import { ES } from "./catalogs/es.js";
 import {
+  translationChanges,
   TRANSLATION_FORMAT,
   TRANSLATION_LIMITS,
   exportTranslations,
@@ -128,5 +129,18 @@ describe("importing a volunteer's file (T-139d)", () => {
     );
     expect(result.ok).toBe(true);
     expect(result.problems).toHaveLength(5);
+  });
+});
+
+describe("what a proposal would change (T-139d)", () => {
+  it("lists new and different translations in key order, and leaves out repeats", () => {
+    const english = { "a.one": "One", "b.two": "Two", "c.three": "Three" };
+    const current = { "a.one": "Uno", "b.two": "Dos" };
+    const proposed = { "c.three": "Tres", "b.two": "Dos", "a.one": "Una", "z.other": "Otro" };
+    expect(translationChanges(english, current, proposed)).toEqual([
+      { key: "a.one", english: "One", before: "Uno", after: "Una" },
+      { key: "c.three", english: "Three", before: undefined, after: "Tres" },
+    ]);
+    expect(translationChanges(english, current, {})).toEqual([]);
   });
 });

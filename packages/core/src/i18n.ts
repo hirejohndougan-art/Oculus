@@ -28,5 +28,6 @@ export {
   TRANSLATION_LIMITS,
   exportTranslations,
   importTranslations,
+  translationChanges,
 } from "./translations.js";
-export type { TranslationEntry, TranslationImport } from "./translations.js";
+export type { TranslationChange, TranslationEntry, TranslationImport } from "./translations.js";
