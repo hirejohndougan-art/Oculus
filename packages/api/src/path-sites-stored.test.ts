@@ -240,15 +240,15 @@ describe("a site's public path name, stored (S-197)", () => {
     const site = made.value.id;
     const renamed = await w.service.setSitePublicPath(root(), {
       siteId: site,
-      publicPath: "study-room",
+      publicPath: "river-room",
     });
     expect(renamed).toEqual({
       ok: true,
-      value: { organizationId: w.a, siteId: site, publicPath: "study-room" },
+      value: { organizationId: w.a, siteId: site, publicPath: "river-room" },
     });
     const stored = await listStoredPathSites(w.db);
     expect(stored.filter((s) => s.siteId === site).map((s) => [s.name, s.current])).toEqual([
-      ["study-room", true],
+      ["river-room", true],
       ["reading", false],
     ]);
     // Back to the old name: it is the site's own again, no copy.
@@ -259,18 +259,18 @@ describe("a site's public path name, stored (S-197)", () => {
         .map((s) => [s.name, s.current]),
     ).toEqual([
       ["reading", true],
-      ["study-room", false],
+      ["river-room", false],
     ]);
     // Another site takes over the former name: the redirect ends.
     const other = await w.service.createSite(root(), {
       name: "Invented annex",
-      publicPath: "study-room",
+      publicPath: "river-room",
     });
-    expect(other.ok && other.value.publicPath).toBe("study-room");
+    expect(other.ok && other.value.publicPath).toBe("river-room");
     // But never another site's address now.
     const taken = await w.service.setSitePublicPath(root(), {
       siteId: site,
-      publicPath: "study-room",
+      publicPath: "river-room",
     });
     expect(!taken.ok && taken.issues[0]?.code).toBe("public_path_taken");
     // Taking the address away removes its old names too: nothing to send them to.
@@ -279,7 +279,7 @@ describe("a site's public path name, stored (S-197)", () => {
     const log = await w.db.rows<{ name: string | null }>(sql`
       SELECT name FROM public.site_public_path_events WHERE site_id = ${site}::uuid
       ORDER BY occurred_at, name`);
-    expect(log.map((r) => r.name)).toEqual(["reading", "study-room", "reading", null]);
+    expect(log.map((r) => r.name)).toEqual(["reading", "river-room", "reading", null]);
   });
 
   it("never loses an address when two sites claim one name at once", async () => {

@@ -329,7 +329,7 @@ describe("GET /api/record-types and /api/working-site", () => {
     > = {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
       // `view`: sees the whole site, for the Authorities link (S-242);
-      // `edit`: may edit records on the site, for Move on Collections (S-315).
+      // `edit`: holds records.edit somewhere on the site, for Move (S-315).
       root: { createKinds: all, edit: true, review: true, design: true, view: true, roles: [] },
       manager: {
         createKinds: all,

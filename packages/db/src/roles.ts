@@ -208,6 +208,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
   sync_keys: ["INSERT", "UPDATE"],
+  // Syncs with other installs (T-162c3, D-488, 0494): links made, changed and
+  // removed by system managers and their runs; what both installs agreed
+  // on, the copies that keep failing and the conflicts found, per link.
+  sync_links: ["INSERT", "UPDATE", "DELETE"],
+  sync_agreed: ["INSERT", "UPDATE", "DELETE"],
+  sync_failures: ["INSERT", "UPDATE", "DELETE"],
+  sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
+  // Sites an organization puts in the install's portal (T-161, D-489, 0495):
+  // joined by INSERT, left by DELETE.
+  portal_sites: ["INSERT", "DELETE"],
   // Renewal reminders sent (S-303): only ever added.
   membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
@@ -239,6 +249,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
   // marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // Format identification (T-144b1, D-543): a result per content, added and
+  // read again (its guard refuses removal and a key change).
+  file_formats: ["INSERT", "UPDATE"],
+  // Contents whose copy the format pass couldn't read, and when to try again:
+  // dropped when the content is identified.
+  file_format_waits: ["INSERT", "UPDATE", "DELETE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

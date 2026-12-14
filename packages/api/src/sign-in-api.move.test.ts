@@ -178,7 +178,7 @@ describe("moving to an authenticator over HTTP", () => {
       move: "offered",
       // S-318: nothing to set up from the account for someone with a set-up.
       setUp: [],
-      // S-390 (D-380 amended): no reset's set-up code asked for either.
+      // S-390: so no set-up code from a reset's link is asked for either.
       setUpLinkRequired: false,
     });
     expect((await send("GET", "/api/me", undefined, full)).json()).toMatchObject({

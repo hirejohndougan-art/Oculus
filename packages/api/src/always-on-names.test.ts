@@ -147,31 +147,31 @@ describe("the always-running app re-reads the sites' stored addresses (S-234)", 
     if (!made.ok) throw new Error("not made");
     const siteId = made.value.id;
     // No address yet: the admin's, and nobody's name.
-    const before = await ask("/study-room/");
+    const before = await ask("/river-room/");
     expect(before.headers[PATH_SITE_HEADER]).toBe("none");
-    expect((await ask("/study-room")).status).not.toBe(308);
+    expect((await ask("/river-room")).status).not.toBe(308);
 
     // Given an address elsewhere (one-request mode, the connector): within
     // a few seconds the app still knows the old names...
-    const set = await w.service.setSitePublicPath(root(), { siteId, publicPath: "study-room" });
+    const set = await w.service.setSitePublicPath(root(), { siteId, publicPath: "river-room" });
     expect(set.ok).toBe(true);
     clock += PATH_NAMES_TTL_MS - 1;
-    expect((await ask("/study-room")).status).not.toBe(308);
+    expect((await ask("/river-room")).status).not.toBe(308);
 
     // ...and then reads them again: the bare name is sent on, and the site's
     // pages are answered by a server built with its address.
     clock += 2;
-    expect(await ask("/study-room")).toMatchObject({
+    expect(await ask("/river-room")).toMatchObject({
       status: 308,
-      headers: { location: "/study-room/" },
+      headers: { location: "/river-room/" },
     });
-    const page = await ask("/study-room/");
-    expect(page.headers[PATH_SITE_HEADER]).toBe(pathSiteMark({ name: "study-room", siteId }));
+    const page = await ask("/river-room/");
+    expect(page.headers[PATH_SITE_HEADER]).toBe(pathSiteMark({ name: "river-room", siteId }));
 
     // Renamed: the old name is sent on to the new one after the next read.
     await w.service.setSitePublicPath(root(), { siteId, publicPath: "reading-hall" });
     clock += PATH_NAMES_TTL_MS;
-    expect(await ask("/study-room/items/1")).toMatchObject({
+    expect(await ask("/river-room/items/1")).toMatchObject({
       status: 308,
       headers: { location: "/reading-hall/items/1" },
     });

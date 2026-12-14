@@ -3129,6 +3129,69 @@ export const LISTINGS: readonly Listing[] = Object.freeze([
  * has one) and page numbers at the bottom. Every title is the record's
  * public title, escaped.
  */
+/** The install's portal page (T-161b, D-489): a search box and one page of results. */
+export function portalPage(
+  look: Look,
+  q: string,
+  page: number,
+  found: {
+    readonly results: readonly {
+      readonly url: string;
+      readonly title: string;
+      readonly organization: string;
+      readonly site: string;
+    }[];
+    readonly more: boolean;
+  },
+): PageReply {
+  const lang = look.language;
+  const title = pt(lang, "public.portal.title");
+  const href = (n: number) =>
+    `/portal?${new URLSearchParams({ ...(q === "" ? {} : { q }), page: String(n) }).toString()}`;
+  const list =
+    found.results.length === 0
+      ? html`<p class="muted">
+          ${pt(lang, page > 1 ? "public.portal.no_more" : "public.portal.none")}
+        </p>`
+      : html`<ol class="portal-results">
+          ${found.results.map(
+            (r) =>
+              html`<li>
+                <a href="${r.url}"
+                  >${r.title === "" ? pt(lang, "public.portal.untitled") : r.title}</a
+                >
+                <span class="muted"
+                  >${pt(lang, "public.portal.held_by", {
+                    site: r.site,
+                    organization: r.organization,
+                  })}</span
+                >
+              </li>`,
+          )}
+        </ol>`;
+  const pager =
+    page > 1 || found.more
+      ? html`<nav class="pager" aria-label="${pt(lang, "public.pager.label")}">
+          ${page > 1 ? html`<a href="${href(page - 1)}" rel="prev">${pt(lang, "public.portal.previous")}</a>` : ""}
+          ${found.more ? html`<a href="${href(page + 1)}" rel="next">${pt(lang, "public.portal.next")}</a>` : ""}
+        </nav>`
+      : "";
+  return pageReply(
+    200,
+    layout(look, {
+      title: page === 1 ? title : pt(lang, "public.portal.title_page", { page }),
+      main: html`<h1>${title}</h1>
+        <p class="muted">${pt(lang, "public.portal.lead")}</p>
+        <form role="search" method="get" action="/portal">
+          <label for="portal-q">${pt(lang, "public.portal.label")}</label>
+          <input id="portal-q" name="q" type="search" maxlength="200" value="${q}" />
+          <button type="submit">${pt(lang, "public.search.submit")}</button>
+        </form>
+        ${list} ${pager}`,
+    }),
+  );
+}
+
 export function browsePage(
   look: Look,
   cards: readonly HomeCard[],
@@ -3818,6 +3881,8 @@ export interface PublicPageOptions {
    */
   readonly cardCopies?: boolean;
   readonly sites: readonly PublicSite[];
+  /** The install's portal site (T-161, D-489): only its host answers `/portal`. */
+  readonly portalSiteId?: string;
   /** The files folder, and the scanner's limit while scanning is on, for the logo. */
   readonly files?: {
     readonly store: FileStore;
@@ -6193,6 +6258,43 @@ export function publicPages(options: PublicPageOptions): {
           return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
         },
       })),
+      {
+        // The install's portal (T-161b, D-489): on the portal site's host only,
+        // the sites organizations put in it, read as `/portal.json` reads them.
+        method: "GET",
+        path: "/portal",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (
+            options.portalSiteId === undefined ||
+            site.siteId !== options.portalSiteId ||
+            listDb === undefined ||
+            !wantsPage(request.headers.accept)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const { portalQuery, readPortal } = await import("./public-portal.js");
+          const asked = portalQuery(request.query.q, request.query.page);
+          if (asked === undefined) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored), now());
+          if (!slots.take()) throw new Refusal(503, "busy");
+          try {
+            const found = await readPortal(
+              { reader: options.db, staffDb: listDb, sites: options.sites, ...timeLimit },
+              asked.q,
+              asked.page,
+            );
+            return portalPage(look, asked.q, asked.page, found);
+          } catch (error) {
+            throw failed("portal", error);
+          } finally {
+            slots.give();
+          }
+        },
+      },
       {
         // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155):
         // a page, or its CSV (S-203). Search first, narrow after (S-203, D-268).
