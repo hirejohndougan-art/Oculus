@@ -980,3 +980,73 @@ describe("the access-holds pass (T-034f)", () => {
     expect(await stateOf(second, second.vase.id)).toBe("withdrawn");
   });
 });
+
+describe("taking a published record out of a held unit (S-380, D-535)", () => {
+  const codes = (result: { ok: boolean; issues?: readonly { code: string }[] }): string[] =>
+    result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+  const takeOut = async (w: World, who: { organizationId: OrganizationId; actor: string }) => {
+    const read = ok(await service.readRecord(root(w), w.item.id));
+    const rest = Object.fromEntries(
+      Object.entries(read.record).filter(([key]) => key !== "parentId"),
+    );
+    return service.updateRecord({ ...who, siteId: w.site }, w.item.id, rest, {
+      expectedVersion: read.version,
+    });
+  };
+
+  it("refuses someone without the publish permission, and lets a publisher take it out", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.createAccession(donors(w), accessionInput(w)));
+    // Published, and held by the fonds' unsigned deed (the pass hasn't run).
+    expect(await stateOf(w, w.item.id)).toBe("published");
+    const cataloger = await folks.member(w.org, `s380-cataloger-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: cataloger, role: "cataloger", siteId: w.site });
+    const refused = await takeOut(w, { organizationId: w.org, actor: actorOf(cataloger) });
+    expect(codes(refused)).toEqual(["leaves_held_unit"]);
+    // Nothing was written.
+    const still = ok(await service.readRecord(root(w), w.item.id)).record as { parentId?: string };
+    expect(still.parentId).toBe(w.fonds.id);
+
+    const reviewer = await folks.member(w.org, `s380-reviewer-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: reviewer, role: "reviewer", siteId: w.site });
+    ok(await takeOut(w, { organizationId: w.org, actor: actorOf(reviewer) }));
+    const moved = ok(await service.readRecord(root(w), w.item.id)).record as { parentId?: string };
+    expect(moved.parentId).toBeUndefined();
+  });
+
+  it("moves as before when the unit isn't held or the record isn't published", async () => {
+    await ready();
+    const w = await world();
+    const cataloger = await folks.member(w.org, `s380-free-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: cataloger, role: "cataloger", siteId: w.site });
+    const as = { organizationId: w.org, actor: actorOf(cataloger) };
+    // No accession: the fonds isn't held.
+    ok(await takeOut(w, as));
+
+    const w2 = await world();
+    const c2 = await folks.member(w2.org, `s380-draft-${String(count)}`);
+    await grant(service, w2.root, w2.org, { userId: c2, role: "cataloger", siteId: w2.site });
+    ok(await service.createAccession(donors(w2), accessionInput(w2)));
+    // Withdrawn by the pass: not published, so taking it out lifts nothing public.
+    expect(await pass(w2)).toMatchObject({ withdrawn: 2 });
+    ok(await takeOut(w2, { organizationId: w2.org, actor: actorOf(c2) }));
+  });
+
+  it("lets the hold go once the deed is signed", async () => {
+    await ready();
+    const w = await world();
+    const made = ok(await service.createAccession(donors(w), accessionInput(w)));
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        accessionInput(w, { deedStatus: "signed" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    const cataloger = await folks.member(w.org, `s380-signed-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: cataloger, role: "cataloger", siteId: w.site });
+    ok(await takeOut(w, { organizationId: w.org, actor: actorOf(cataloger) }));
+  });
+});

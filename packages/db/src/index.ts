@@ -849,6 +849,7 @@ export {
   hasPendingChange,
   olderTransactionOpen,
   filesChangedSince,
+  heldAmong,
   lockRecordState,
   organizationDay,
   organizationIds,
