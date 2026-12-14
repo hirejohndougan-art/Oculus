@@ -17,6 +17,7 @@
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
       "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],

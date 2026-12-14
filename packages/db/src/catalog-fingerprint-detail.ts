@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0504_cultural_protocols.sql";
+export const CATALOG_DETAIL_MIGRATION = "0505_transcriptions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -197,6 +197,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "6c4e823b7b43fc88",
     terms: "9c34a37057be4091",
     themes: "ddc047f08f93ff91",
+    transcription_openings: "722a182549f52fc0",
+    transcription_pages: "621ad7f4bed1b7bb",
+    transcriptions: "36316fd423752108",
     users: "0d1aa981a6cf42aa",
     visitor_groups: "dca0df5a052d5c8c",
     volunteer_hours: "2b7687622e92b241",
@@ -391,6 +394,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "f67b4d5b08a7b3bd",
     terms: "d083051f0cfeb41e",
     themes: "81d24debf66725d3",
+    transcription_openings: "24849e3ca5bac727",
+    transcription_pages: "eac641c70e3101af",
+    transcriptions: "8ab56941179a1886",
     users: "a54bd88c75f5457b",
     visitor_groups: "371cd5118afc8e83",
     volunteer_hours: "4cf7578a3a628fc2",
@@ -583,6 +589,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "3011875c77d07755",
     terms: "58f076652693219e",
     themes: "d3fbc307b9245a41",
+    transcription_openings: "aabfba36fff10abd",
+    transcription_pages: "bfc8f3b913c7f5d2",
+    transcriptions: "d76e7ae5e68b49ea",
     users: "62298b6b7f8a8da9",
     visitor_groups: "e962d63146d1a3bc",
     volunteer_hours: "16c3e63310657fb2",
@@ -775,6 +784,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "5aa008b863daf22d",
     terms: "af2f0821921e9ec4",
     themes: "aa36962e9a2463c3",
+    transcription_openings: "e0ed52c0ef542acc",
+    transcription_pages: "b7bd202203596dd8",
+    transcriptions: "782dcf6bf2b625bd",
     users: "bcfeea1659b435ee",
     visitor_groups: "b6222e371ed23e6c",
     volunteer_hours: "9ada68a414cdd102",
@@ -1058,6 +1070,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes_keep_default: "2c0067647d3a48bc",
     themes_next_revision: "aa3100f6b0621314",
     totp_step_now: "30ee786a6cf44524",
+    transcriptions_check: "1beff849c54f2f6c",
+    transcriptions_no_delete: "ed4c3bfa4a86164e",
     users_check_invitation: "570067a35ad63eed",
     users_end_sessions: "a1746f89c26766dd",
     users_last_system_admin: "da5d9b549b36173f",
@@ -1209,6 +1223,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
+    transcriptions: "ca816d9027b19a2f",
     users: "0b27e0c0079eb933",
     visitor_groups: "e4a33d51491d0f47",
     volunteer_hours: "cc875f0f6279beb8",

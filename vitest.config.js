@@ -36,6 +36,9 @@ export default defineConfig({
         new URL("./packages/core/src/wizard-drafts.ts", import.meta.url),
       ),
       // Visitor groups and cultural protocols (T-172, D-502): loaded only with their operations.
+      "@oculus/core/transcriptions": fileURLToPath(
+        new URL("./packages/core/src/transcriptions.ts", import.meta.url),
+      ),
       "@oculus/core/cultural-protocols": fileURLToPath(
         new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
       ),

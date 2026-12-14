@@ -42,6 +42,7 @@ import {
 } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { CULTURAL_PROTOCOL_TABLE_PRIVILEGES } from "./cultural-protocols.js";
+import { TRANSCRIPTION_TABLE_PRIVILEGES } from "./transcriptions.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -274,6 +275,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // protocols made, changed and removed, a record put under one or taken
   // off; the log insert only.
   ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  // Volunteer transcription (T-140a, D-504): records opened and closed,
+  // what volunteers send (only the review set, once), pages' states.
+  ...TRANSCRIPTION_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place

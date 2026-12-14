@@ -1455,3 +1455,24 @@ export {
   type StoredRecordProtocol,
   type StoredVisitorGroup,
 } from "./cultural-protocols.js";
+// Volunteer transcription (T-140a, D-504; migration 0505).
+export {
+  TRANSCRIPTION_TABLE_PRIVILEGES,
+  countRecentTranscriptions,
+  fileOwner,
+  insertTranscription,
+  listCreditedVolunteers,
+  listTranscriptions,
+  lockSiteTranscriptions,
+  lockTranscriptionPage,
+  publicPageFile,
+  readTranscription,
+  readTranscriptionCounts,
+  readTranscriptionOpening,
+  recordPublicOnSite,
+  reviewTranscription,
+  writeTranscriptionOpening,
+  writeTranscriptionPage,
+  type StoredTranscription,
+  type StoredTranscriptionOpening,
+} from "./transcriptions.js";

@@ -11,6 +11,7 @@
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
       "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"]
     }
   },

@@ -1,0 +1,436 @@
+// Volunteer transcription through the service (T-140a, D-504), over a
+// fresh database as the writer role: only a publisher opens a record; the
+// public host alone sends pages, only for an open, public record's public
+// files; reviewers approve into the page's text (public only when a
+// publisher says so) or reject; email addresses only for the site's
+// managers; credits name only those who agreed. Every name and address
+// here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  insertOrganization,
+  insertTemplateVersion,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { PUBLIC_TRANSCRIPTION_ACTOR } from "./transcriptions.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  reader: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+function as(url: string, role: string): Database {
+  const u = new URL(url);
+  u.username = role;
+  return openDatabase(u.toString(), { max: 4 });
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const suffix = newRecordId().slice(0, 8);
+    const roles = [`oculus_t140a_writer_${suffix}`, `oculus_t140a_reader_${suffix}`];
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      for (const role of roles) {
+        await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+      }
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction(async (q) => {
+      await grantWriterRole(q, roles[0] ?? "");
+      await grantPublicReaderRole(q, roles[1] ?? "");
+    });
+    return {
+      testDb,
+      owner,
+      writer: as(testDb.url, roles[0] ?? ""),
+      reader: as(testDb.url, roles[1] ?? ""),
+      roles,
+    };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.reader, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+interface World {
+  org: OrganizationId;
+  site: SiteId;
+  otherSite: SiteId;
+  manager: UserId;
+  cataloger: UserId;
+  root: UserId;
+  letter: RecordId;
+  scan: RecordId;
+  file: string;
+  draft: RecordId;
+}
+
+let count = 0;
+async function world(): Promise<World> {
+  count += 1;
+  const tag = String(count);
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name: `Invented Society ${tag}` }));
+  const field = (key: string, kind = "text") => ({
+    key,
+    label: key,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public" as const,
+    inherited: false,
+  });
+  for (const [key, appliesTo] of [
+    ["t-unit", ["archival_unit"]],
+    ["t-asset", ["digital_asset"]],
+  ] as const) {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key,
+        organizationId: org,
+        label: key,
+        appliesTo: [...appliesTo],
+        fields: [field("description"), field("rights", "rights")],
+      }),
+    );
+  }
+  const root = folks.root;
+  for (const template of ["t-unit", "t-asset"]) {
+    ok(
+      await service.saveDublinCoreMapping(
+        { organizationId: org, actor: actorOf(root) },
+        template,
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+  }
+  const site = await makeSite(service, root, org, `Invented archive ${tag}`);
+  const otherSite = await makeSite(service, root, org, `Invented library ${tag}`);
+  const manager = await folks.member(org, `manager-${tag}`);
+  await grant(service, root, org, { userId: manager, role: "site_manager", siteId: site });
+  const cataloger = await folks.member(org, `cataloger-${tag}`);
+  await grant(service, root, org, { userId: cataloger, role: "cataloger", siteId: site });
+  const at = { organizationId: org, actor: actorOf(root), siteId: site };
+  const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+  const make = async (input: Record<string, unknown>) =>
+    ok(await service.createRecord(at, input as never)).record;
+  const letter = await make({
+    kind: "archival_unit",
+    level: "item",
+    title: "Invented diary of 1900",
+    templateKey: "t-unit",
+    fields: { rights },
+  });
+  const scan = await make({
+    kind: "digital_asset",
+    title: "Invented scan of the diary",
+    mediaType: "image/jpeg",
+    represents: letter.id,
+    templateKey: "t-asset",
+    fields: { rights },
+  });
+  const draft = await make({
+    kind: "archival_unit",
+    level: "item",
+    title: "Invented unpublished ledger",
+    templateKey: "t-unit",
+    fields: { rights },
+  });
+  // The scan's file, stored before it is published (so no hold waits on it).
+  const file = newRecordId();
+  await s.owner.transaction(async (tx) => {
+    await tx.execute(sql`
+      INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+        media_type, original_name, created_by, created_at)
+      VALUES (${org}::uuid, ${file}::uuid, ${scan.id}::uuid, ${"cd".repeat(32)}, 5, 'application/pdf',
+        'diary.pdf', ${actorOf(root)}, date_trunc('milliseconds', now()))`);
+  });
+  for (const r of [letter, scan]) {
+    ok(await service.publish(at, r.id, { expectedVersion: 1 }));
+  }
+  return {
+    org,
+    site,
+    otherSite,
+    manager,
+    cataloger,
+    root,
+    letter: letter.id,
+    scan: scan.id,
+    file,
+    draft: draft.id,
+  };
+}
+
+const as_ = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
+const host = (w: World) => ({ organizationId: w.org, actor: PUBLIC_TRANSCRIPTION_ACTOR });
+const page = (over: Record<string, unknown> = {}) => ({
+  name: "Invented Volunteer",
+  email: "volunteer@example.org",
+  text: "Dear Mother,\r\nThe storm has passed.   \n\n",
+  credit: true,
+  ...over,
+});
+
+describe("volunteer transcription (T-140a, D-504)", () => {
+  it("takes pages only for an open, public record's public files, from the public host", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // Closed: refused.
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page())),
+    ).toEqual(["not_open"]);
+    // A cataloger may not open it; the manager may.
+    expect(
+      codes(await service.setTranscriptionOpening(as_(w, w.cataloger), w.letter, { open: true })),
+    ).toEqual(["not_permitted"]);
+    const opened = ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    expect(opened).toMatchObject({ open: true, siteId: w.site, canChange: true });
+    // Only as the public host.
+    expect(
+      codes(await service.receiveTranscription(me, w.site, w.letter, w.file, 1, page())),
+    ).toEqual(["not_permitted"]);
+    // Another site, another file, a bad page, bad details.
+    expect(
+      codes(await service.receiveTranscription(host(w), w.otherSite, w.letter, w.file, 1, page())),
+    ).toEqual(["not_open"]);
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, newRecordId(), 1, page()),
+      ),
+    ).toEqual(["unknown_page"]);
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 0, page())),
+    ).toEqual(["unknown_page"]);
+    expect(
+      codes(
+        await service.receiveTranscription(
+          host(w),
+          w.site,
+          w.letter,
+          w.file,
+          1,
+          page({ email: "not an address", name: "" }),
+        ),
+      ),
+    ).toEqual(["invalid_name", "invalid_email"]);
+    const taken = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    expect(Object.keys(taken).sort()).toEqual(["id", "receivedAt"]);
+    expect(ok(await service.transcriptionOpening(me, w.letter))).toMatchObject({
+      pagesNeedingReview: 1,
+      pagesDone: 0,
+    });
+    // Withdrawn from the public: no more pages, though still open.
+    ok(
+      await service.withdraw(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+        w.letter,
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page())),
+    ).toEqual(["not_open"]);
+  });
+
+  it("are reviewed into the page's text, public only when a publisher says so", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const cat = as_(w, w.cataloger);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const first = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    ok(
+      await service.receiveTranscription(
+        host(w),
+        w.site,
+        w.letter,
+        w.file,
+        2,
+        page({ name: "Invented Shy Helper", email: "shy@example.org", credit: false }),
+      ),
+    );
+    // The cataloger reviews but sees no email address; the manager does.
+    const queue = ok(await service.listTranscriptions(cat, w.site));
+    expect(queue).toHaveLength(2);
+    expect(queue.every((t) => t.volunteerEmail === null)).toBe(true);
+    const managed = ok(await service.listTranscriptions(me, w.site));
+    expect(managed.map((t) => t.volunteerEmail).sort()).toEqual([
+      "shy@example.org",
+      "volunteer@example.org",
+    ]);
+    expect(managed.find((t) => t.id === first.id)?.text).toBe(
+      "Dear Mother,\nThe storm has passed.",
+    );
+    // A cataloger may approve, but not make it public.
+    expect(codes(await service.approveTranscription(cat, first.id, { public: true }))).toEqual([
+      "not_permitted",
+    ]);
+    const approved = ok(
+      await service.approveTranscription(me, first.id, { public: true, note: "Thank you." }),
+    );
+    expect(approved).toMatchObject({ state: "approved", reviewedBy: w.manager });
+    const [text] = await s.owner.rows<{ text: string; source: string; public: boolean }>(sql`
+      SELECT text, source, public FROM public.file_texts
+      WHERE organization_id = ${w.org}::uuid AND file_id = ${w.file}::uuid AND page = 1`);
+    expect(text).toEqual({
+      text: "Dear Mother,\nThe storm has passed.",
+      source: "person",
+      public: true,
+    });
+    expect(codes(await service.approveTranscription(me, first.id, { public: false }))).toEqual([
+      "already_reviewed",
+    ]);
+    // A reviewer who can't publish doesn't replace public text either.
+    const again = ok(
+      await service.receiveTranscription(
+        host(w),
+        w.site,
+        w.letter,
+        w.file,
+        1,
+        page({ text: "Other" }),
+      ),
+    );
+    expect(codes(await service.approveTranscription(cat, again.id, { public: false }))).toEqual([
+      "not_permitted",
+    ]);
+    ok(await service.rejectTranscription(me, again.id, {}));
+    // At most 10,000 pages.
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 10_001, page())),
+    ).toEqual(["unknown_page"]);
+    // The second, rejected by the cataloger: the page is open again.
+    const second = ok(await service.listTranscriptions(cat, w.site))[0]?.id;
+    ok(await service.rejectTranscription(cat, second, { note: "Not this page." }));
+    expect(ok(await service.transcriptionOpening(me, w.letter))).toMatchObject({
+      pagesNeedingReview: 0,
+      pagesDone: 1,
+    });
+    // Credits: names of those who agreed, no addresses.
+    ok(
+      await service.receiveTranscription(
+        host(w),
+        w.site,
+        w.letter,
+        w.file,
+        3,
+        page({ name: "Invented Shy Helper", email: "shy@example.org", credit: false }),
+      ),
+    );
+    const shy = ok(await service.listTranscriptions(me, w.site))[0]?.id;
+    ok(await service.approveTranscription(cat, shy, { public: false }));
+    expect(ok(await service.transcriptionCredits(host(w), w.site))).toEqual([
+      { name: "Invented Volunteer", pages: 1 },
+    ]);
+    expect(ok(await service.transcriptionProgress(host(w), w.site, w.letter, 4))).toEqual({
+      done: 2,
+      needsReview: 0,
+      percent: 50,
+    });
+    // The volunteer's text is never changed by staff tables' guard.
+    const tried = await s.owner
+      .transaction((tx) =>
+        tx.execute(sql`UPDATE public.transcriptions SET text = 'changed'
+                       WHERE organization_id = ${w.org}::uuid AND id = ${first.id}::uuid`),
+      )
+      .then(
+        () => "done",
+        (e: unknown) => (e as { constraint?: string }).constraint,
+      );
+    expect(tried).toBe("transcriptions_as_sent");
+  });
+
+  it("are not open to a record off any site or a site the person can't review", async () => {
+    await ready();
+    const w = await world();
+    expect(codes(await service.listTranscriptions(as_(w, w.manager), w.otherSite))).toEqual([
+      "unknown_site",
+    ]);
+    expect(
+      codes(await service.setTranscriptionOpening(as_(w, w.manager), w.draft, { open: "yes" })),
+    ).toEqual(["invalid_request"]);
+  });
+});

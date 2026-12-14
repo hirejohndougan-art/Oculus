@@ -209,6 +209,7 @@ import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { TranscriptionOperations } from "./transcriptions.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
@@ -925,6 +926,7 @@ export interface RecordService
     HiddenAssetOperations,
     SignInPictureOperations,
     CulturalProtocolOperations,
+    TranscriptionOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -6449,6 +6451,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
+    ),
+    // Volunteer transcription (T-140a, D-504).
+    ...onDemand<TranscriptionOperations>(
+      async () => (await import("./transcriptions.js")).transcriptionOperations(run, clock),
+      [
+        "transcriptionOpening",
+        "setTranscriptionOpening",
+        "receiveTranscription",
+        "listTranscriptions",
+        "approveTranscription",
+        "rejectTranscription",
+        "transcriptionCredits",
+        "transcriptionProgress",
+      ],
     ),
     // Visitor groups and cultural protocols (T-172a, D-502).
     ...onDemand<CulturalProtocolOperations>(
