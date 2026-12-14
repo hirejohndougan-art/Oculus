@@ -28,6 +28,10 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./omeka": {
+      "types": "./dist/omeka.d.ts",
+      "import": "./dist/omeka.js"
+    },
     "./spreadsheet-import": {
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"
