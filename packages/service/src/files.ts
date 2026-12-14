@@ -56,6 +56,7 @@ import {
   isSha256Hex,
   issue,
   sniffMediaType,
+  type ImageAdjustment,
   type OrganizationId,
   type Permission,
   type RecordId,
@@ -132,6 +133,7 @@ import {
   organizationFileBytes,
   organizationHasContent,
   storedFileById,
+  readImageAdjustments,
   versionConflict,
   type Database,
   type FileHold,
@@ -174,6 +176,7 @@ import {
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
+import { renderAdjustedThumbnail, thumbnailAdjustKey } from "./adjusted-thumbnails.js";
 import type { ServiceContext, ServiceRefusal, ServiceResult } from "./service.js";
 
 export interface AttachCheck {
@@ -1055,7 +1058,12 @@ export function fileOperations(
     recordId: RecordId,
     fileId: string,
   ): Promise<
-    ServiceResult<{ readonly file: StoredFile; readonly organizationId: OrganizationId }>
+    ServiceResult<{
+      readonly file: StoredFile;
+      readonly organizationId: OrganizationId;
+      /** The file's recipe (S-437b3, D-430), read for its thumbnails only. */
+      readonly adjust?: ImageAdjustment;
+    }>
   > {
     return run(operation, context, async (tx, who) => {
       if (!isRecordId(recordId)) {
@@ -1078,7 +1086,18 @@ export function fileOperations(
         scanStalled(scanning, stored),
       );
       if (unscanned !== undefined) return unscanned;
-      return { ok: true, value: { file, organizationId: who.organizationId } };
+      const adjust =
+        operation === "fileThumbnail"
+          ? (await readImageAdjustments(tx, who.organizationId, recordId)).get(file.id)?.adjust
+          : undefined;
+      return {
+        ok: true,
+        value: {
+          file,
+          organizationId: who.organizationId,
+          ...(adjust === undefined ? {} : { adjust }),
+        },
+      };
     });
   }
 
@@ -2111,7 +2130,9 @@ export function fileOperations(
       }
       const found = await readable(context, "fileThumbnail", recordId, fileId);
       if (!found.ok) return found;
-      const { file, organizationId } = found.value;
+      const { file, organizationId, adjust } = found.value;
+      // Named with the file's recipe (S-437b3): a changed recipe never meets an old thumbnail.
+      const adjustKey = thumbnailAdjustKey(adjust);
       // Turned off (D-097): every file, after the same checks as any read
       // (so a hidden file is still the same 404), has no thumbnail, and
       // nothing is read, cached or decoded.
@@ -2122,7 +2143,7 @@ export function fileOperations(
       // Cached per organization and content: never another organization's.
       // The cache is a help, never a need: trouble with it is a miss.
       const cached = await store
-        .readThumbnail(organizationId, file.sha256, size)
+        .readThumbnail(organizationId, file.sha256, size, adjustKey)
         .catch(() => undefined);
       if (cached instanceof Uint8Array) return { ok: true, value: { jpeg: cached } };
       if (cached === "none") return noThumbnail();
@@ -2136,7 +2157,7 @@ export function fileOperations(
       if (options.cacheOnly === true) {
         return refusal(["fileId"], "not_cached", "No thumbnail is cached for this file.");
       }
-      const key = `${organizationId}/${file.sha256}/${size}`;
+      const key = `${organizationId}/${file.sha256}/${size}/${adjustKey}`;
       const already = making.get(key);
       if (already !== undefined) return already;
       // A slot and the organization's budget before a byte is read (review
@@ -2175,7 +2196,9 @@ export function fileOperations(
         // Not when the disk is down to the uploads' reserve (S-079b): it is made again later.
         const bytes = typeof what === "string" ? 0 : what.byteLength;
         if (await store.lowOnSpace(bytes).catch(() => true)) return;
-        await store.writeThumbnail(organizationId, file.sha256, size, what).catch(() => undefined);
+        await store
+          .writeThumbnail(organizationId, file.sha256, size, what, adjustKey)
+          .catch(() => undefined);
       };
       const made = (async (): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>> => {
         // Only the header is read here (review of T-072, B2: walking a whole
@@ -2197,9 +2220,19 @@ export function fileOperations(
         const fd = await store.openContentDescriptor(organizationId, file.sha256, file.size);
         if (fd === undefined) return missingCopy();
         renderer ??= createThumbnailRenderer();
-        let result: Awaited<ReturnType<ThumbnailRenderer["render"]>>;
+        let result: Awaited<ReturnType<typeof renderAdjustedThumbnail>>;
         try {
-          result = await renderer.render(file.mediaType, { fd }, box);
+          result = await renderAdjustedThumbnail({
+            renderer,
+            store,
+            organizationId,
+            sha256: file.sha256,
+            bytes: file.size,
+            mediaType: file.mediaType,
+            fd,
+            box,
+            adjust,
+          });
         } catch {
           result = { ok: false, code: "failed" };
         } finally {
@@ -2213,6 +2246,10 @@ export function fileOperations(
         switch (result.code) {
           case "busy":
             return busy();
+          case "bad_adjustment":
+            // A crop that doesn't fit this file (D-430): no thumbnail, and
+            // nothing remembered (the markers are the content's).
+            return noThumbnail();
           case "refused":
           case "killed":
             // The decoder's own refusal, or a decode killed past the memory

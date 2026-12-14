@@ -35,6 +35,7 @@
  */
 import { closeSync } from "node:fs";
 import type { OrganizationId } from "@oculus/core";
+import { renderAdjustedThumbnail, thumbnailAdjustKey } from "./adjusted-thumbnails.js";
 import type { FileStore } from "./file-store.js";
 import { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
 import { THUMBNAIL_BOXES, THUMBNAIL_TYPES } from "./thumbnail-worker.js";
@@ -93,7 +94,11 @@ export async function makeWantedThumbnails(
         continue;
       }
       const drop = (): Promise<void> =>
-        store.dropWantedThumbnail(organizationId, want.sha256, want.size).catch(() => undefined);
+        store
+          .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust)
+          .catch(() => undefined);
+      // Named with the note's recipe (S-437b3).
+      const adjustKey = thumbnailAdjustKey(want.adjust);
       const box = Object.hasOwn(THUMBNAIL_BOXES, want.size)
         ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
         : undefined;
@@ -106,7 +111,7 @@ export async function makeWantedThumbnails(
         continue;
       }
       const cached = await store
-        .readThumbnail(organizationId, want.sha256, want.size)
+        .readThumbnail(organizationId, want.sha256, want.size, adjustKey)
         .catch(() => undefined);
       // Made already, or a placeholder that still holds: nothing to do.
       if (
@@ -125,9 +130,19 @@ export async function makeWantedThumbnails(
         await drop();
         continue;
       }
-      let result: Awaited<ReturnType<ThumbnailRenderer["render"]>>;
+      let result: Awaited<ReturnType<typeof renderAdjustedThumbnail>>;
       try {
-        result = await renderer.render(want.mediaType, { fd }, box);
+        result = await renderAdjustedThumbnail({
+          renderer,
+          store,
+          organizationId,
+          sha256: want.sha256,
+          bytes: want.bytes,
+          mediaType: want.mediaType,
+          fd,
+          box,
+          adjust: want.adjust,
+        });
       } catch {
         result = { ok: false, code: "failed" };
       } finally {
@@ -138,7 +153,7 @@ export async function makeWantedThumbnails(
         // Not when the disk is down to the uploads' reserve (S-079b).
         if (await store.lowOnSpace(bytes).catch(() => true)) return;
         await store
-          .writeThumbnail(organizationId, want.sha256, want.size, what)
+          .writeThumbnail(organizationId, want.sha256, want.size, what, adjustKey)
           .catch(() => undefined);
       };
       if (result.ok) {
@@ -148,6 +163,11 @@ export async function makeWantedThumbnails(
         continue;
       }
       switch (result.code) {
+        case "bad_adjustment":
+          // A crop that doesn't fit the file: nothing to make, nothing remembered.
+          await drop();
+          marked++;
+          break;
         case "refused":
         case "killed":
           await keep("none");

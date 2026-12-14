@@ -126,6 +126,11 @@ export {
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
 export {
+  renderAdjustedThumbnail,
+  thumbnailAdjustKey,
+  type AdjustedRenderResult,
+} from "./adjusted-thumbnails.js";
+export {
   CARD_THUMBNAIL_SIZE,
   WANTED_PER_PASS,
   makeWantedThumbnails,

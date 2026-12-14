@@ -129,6 +129,7 @@ import {
   type ThemeColorRole,
   type RecordId,
   type ThemeFont,
+  type ImageAdjustment,
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
@@ -197,6 +198,7 @@ import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
   CARD_THUMBNAIL_SIZE,
+  thumbnailAdjustKey,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -2299,12 +2301,23 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
  */
 async function cardPicture(
   organizationId: OrganizationId,
-  file: { readonly sha256: string; readonly size: number; readonly mediaType: string },
+  file: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly mediaType: string;
+    /** The file's recipe (S-437b3, D-430): the card is the adjusted picture. */
+    readonly adjust?: ImageAdjustment | undefined;
+  },
   store: FileStore,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE)
+    .readThumbnail(
+      organizationId,
+      file.sha256,
+      CARD_THUMBNAIL_SIZE,
+      thumbnailAdjustKey(file.adjust),
+    )
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2315,6 +2328,7 @@ async function cardPicture(
       .wantThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE, {
         mediaType: file.mediaType,
         bytes: file.size,
+        adjust: file.adjust,
       })
       .catch(() => undefined);
   }
