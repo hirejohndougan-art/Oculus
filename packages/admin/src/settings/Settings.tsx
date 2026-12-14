@@ -42,6 +42,7 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
 export function refusalText(error: unknown): readonly string[] {
@@ -208,6 +209,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/health">
               Health
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/setup">
+              {t("setup.menu")}
             </NavLink>
           </li>
         </ul>

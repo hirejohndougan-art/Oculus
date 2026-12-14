@@ -215,6 +215,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
@@ -934,6 +935,7 @@ export interface RecordService
     RecordSetOperations,
     WizardDraftOperations,
     AssessmentOperations,
+    SystemSetupOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
@@ -6556,6 +6558,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // System setup's facts (T-189, D-407).
+    ...onDemand<SystemSetupOperations>(
+      async () => (await import("./system-setup.js")).systemSetupOperations(run),
+      ["systemSetupFacts"],
     ),
     // Collection assessments (T-134, D-405).
     ...onDemand<AssessmentOperations>(

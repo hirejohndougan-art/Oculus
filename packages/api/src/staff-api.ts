@@ -243,6 +243,7 @@ import {
   StreamCounter,
   releaseWhenAborted,
 } from "./download-limits.js";
+import type { SetupApiOptions } from "./setup-api.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -327,6 +328,12 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "POST", path: "/api/volunteer-hours" },
   { method: "PUT", path: "/api/volunteer-hours/:id" },
   { method: "GET", path: "/api/volunteer-hours/by-year" },
+] as const);
+
+/** "Check my setup"'s routes (T-189, D-407), their module loaded on first use. */
+export const SETUP_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/setup" },
+  { method: "POST", path: "/api/system/setup/test-email" },
 ] as const);
 
 /** Collection assessments' routes (T-134, D-405), their module loaded on first use. */
@@ -563,6 +570,8 @@ export interface StaffApiOptions {
    * nobody a way to set up).
    */
   readonly mailAvailable?: boolean;
+  /** What "Check my setup" may say about the server's settings (T-189, D-407). */
+  readonly setup?: SetupApiOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -3282,6 +3291,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         servingMode: options.toolSetting?.servingMode,
+      }),
+    ),
+    // "Check my setup" (T-189, D-407).
+    ...lazyRoutes(SETUP_ROUTES, async () =>
+      (await import("./setup-api.js")).setupApiRoutes(options.setup ?? {}, {
+        db,
+        service,
+        log,
+        signedIn,
       }),
     ),
     // Collection assessments (T-134, D-405).
