@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./omeka-import": {
+      "types": "./dist/omeka-import-entry.d.ts",
+      "import": "./dist/omeka-import-entry.js"
     }
   },
   "scripts": {

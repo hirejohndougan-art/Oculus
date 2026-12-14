@@ -87,6 +87,10 @@ export default defineConfig({
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),
       "@oculus/db": fileURLToPath(new URL("./packages/db/src/index.ts", import.meta.url)),
+      // Before "@oculus/service": the Omeka S import is its own entry point (T-093, D-528).
+      "@oculus/service/omeka-import": fileURLToPath(
+        new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
+      ),
       "@oculus/service": fileURLToPath(new URL("./packages/service/src/index.ts", import.meta.url)),
     },
   },

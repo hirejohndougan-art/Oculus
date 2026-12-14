@@ -401,4 +401,8 @@ export type {
   OmekaRecordMoved,
   OmekaRecordPlan,
 } from "./omeka-details.js";
+// The Omeka S import's lookup (T-093c, D-527); the import itself is the
+// `@oculus/service/omeka-import` entry point, loaded only when used.
+export { OMEKA_ID_TYPE_KEY } from "./omeka-details.js";
+export type { OmekaImportOperations } from "./omeka-details.js";
 export type { AssetHiddenView, HiddenAssetOperations } from "./hidden-assets.js";
