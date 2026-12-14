@@ -186,7 +186,21 @@ describe("templates with the new kinds", () => {
     expect(codes(validateTemplate(tpl(f({ min: 0, max: 100 }))))).toEqual([]);
     for (const kind of staffOnly) {
       expect(codes(validateTemplate(tpl(f({ kind }))))).toEqual(["kind_staff_only"]);
+      expect(codes(validateTemplate(tpl(f({ kind, publicOptIn: false }))))).toEqual([
+        "kind_staff_only",
+      ]);
+      // S-296 (D-463): a field that opts in may be public, or stay staff.
+      expect(codes(validateTemplate(tpl(f({ kind, publicOptIn: true }))))).toEqual([]);
+      expect(
+        codes(validateTemplate(tpl(f({ kind, visibility: "staff", publicOptIn: true })))),
+      ).toEqual([]);
+      expect(codes(validateTemplate(tpl(f({ kind, publicOptIn: "yes" }))))).toEqual([
+        "required",
+        "kind_staff_only",
+      ]);
     }
+    // Only money, email and phone fields opt in.
+    expect(codes(validateTemplate(tpl(f({ publicOptIn: true }))))).toEqual(["not_for_kind"]);
     expect(codes(validateTemplate(tpl(f({ kind: "money", visibility: "staff", min: 0 }))))).toEqual(
       ["not_for_kind"],
     );
@@ -275,6 +289,56 @@ describe("public output of the new kinds", () => {
     if (!o.ok) throw new Error(JSON.stringify(o.issues));
     expect(o.value.dublinCore.extent).toEqual(["8 × 10 in. (20.3 × 25.4 cm)", "1 h 5 min"]);
     expect(o.value.dublinCore.description).toEqual(["3"]);
+  });
+
+  it("puts out money, email and phone only for a field that opts in (S-296, D-463)", () => {
+    const T3: FieldTemplate = template([
+      field({ key: "rights", kind: "rights" }),
+      field({ key: "price", kind: "money", publicOptIn: true }),
+      field({ key: "contact", kind: "email", publicOptIn: true }),
+      field({ key: "line", kind: "phone", publicOptIn: true }),
+      // Opted in but kept staff: never put out.
+      field({ key: "cost", kind: "money", publicOptIn: true, visibility: "staff" }),
+      field({ key: "mail", kind: "email", visibility: "staff" }),
+      field({ key: "tel", kind: "phone", visibility: "staff" }),
+    ]);
+    const map = {
+      organizationId: ORG,
+      template: "out",
+      entries: [
+        RIGHTS_ENTRY,
+        ...["price", "contact", "line"].map((f) => ({
+          field: f,
+          term: "description",
+        })),
+      ],
+    };
+    const item = record("object", "Print", {
+      rights: { uri: CNE },
+      price: { amount: 1250, currency: "USD" },
+      contact: "desk@example.org",
+      line: "+1 555 0100 123",
+      cost: { amount: 99, currency: "USD" },
+      mail: "someone@example.org",
+      tel: "+1 555 0199 999",
+    });
+    const view = viewOf([item], item.id, T3, CHECKERS);
+    const o = publicOutput(view, map, {
+      ...nowOf(view),
+      baseUrl: BASE,
+      accessions: accessionsFor(view),
+      published: [view.id],
+      checkers: CHECKERS,
+      identifiers: idsOf(view),
+    });
+    if (!o.ok) throw new Error(JSON.stringify(o.issues));
+    expect(o.value.dublinCore.description).toEqual([
+      "1,250.00 USD",
+      "desk@example.org",
+      "+1 555 0100 123",
+    ]);
+    const all = JSON.stringify(o.value);
+    for (const hidden of ["99.00", "someone@", "0199"]) expect(all).not.toContain(hidden);
   });
 
   it("refuses to publish a value the field doesn't accept", () => {
