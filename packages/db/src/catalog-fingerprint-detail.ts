@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0511_public_site_page_builder_globals.sql";
+export const CATALOG_DETAIL_MIGRATION = "0512_site_page_revisions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -160,6 +160,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_menus: "623ec12414afb867",
     site_news_posts: "3a835fed39f1d07f",
     site_ocr_languages: "2c12b3cb4071548a",
+    site_page_revision_events: "7830dfb3d1f595f0",
+    site_page_revisions: "f62169c98f6e5427",
     site_pages: "95d072481171d176",
     site_password_events: "585b09099a78ac52",
     site_passwords: "57087d283d3a7588",
@@ -351,6 +353,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_menus: "79083e52b5e1d6bb",
     site_news_posts: "98fcc036630941be",
     site_ocr_languages: "7b85be19f122ee66",
+    site_page_revision_events: "381585c16518accd",
+    site_page_revisions: "19ca0056c74719e2",
     site_pages: "ccacd5a311e1d406",
     site_password_events: "c9ac84ee9ebffbcd",
     site_passwords: "dd932159354b5df0",
@@ -542,6 +546,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_menus: "03e5063486d10222",
     site_news_posts: "51853a6e1148fb0a",
     site_ocr_languages: "93da36b99c52140d",
+    site_page_revision_events: "634e088ec7f266b2",
+    site_page_revisions: "ad795e80d10daa4e",
     site_pages: "fe49014418610e8f",
     site_password_events: "e78775914fa28c45",
     site_passwords: "7aca1e6725ce8474",
@@ -731,6 +737,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_menus: "c892e6281b58759a",
     site_news_posts: "66636c73126b19b4",
     site_ocr_languages: "23382f08fa416627",
+    site_page_revision_events: "ed20910d14ff889d",
+    site_page_revisions: "c631af17685c3441",
     site_pages: "069ad00a947881f9",
     site_password_events: "69e679e988b76c17",
     site_passwords: "5d34e63780c42349",
@@ -997,6 +1005,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_media_check: "8612863a583c5e59",
     site_menus_step: "a0ede2c67410f0b0",
     site_news_events_step: "1a07d0e2caaa79da",
+    site_page_revision_events_append_only: "619028b664545923",
+    site_page_revision_events_check_new: "243cc414c21389bd",
+    site_page_revisions_fixed: "1bf272201f8d9584",
     site_pages_step: "88a702048396427a",
     site_password_events_append_only: "1f3f09983850f3bf",
     site_password_events_check_new: "f48be10405f7448c",
@@ -1165,6 +1176,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_media_events: "4620a7ac74427570",
     site_menus: "ee3701d29554f785",
     site_news_posts: "fd1de23669c4ca9d",
+    site_page_revision_events: "81f445d1b018c4e4",
+    site_page_revisions: "344dd3ed5e4ef6ea",
     site_pages: "4802bc0785d5e6f0",
     site_password_events: "95eb30508a16b339",
     site_passwords: "277d7cedb931a9d3",

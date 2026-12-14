@@ -248,6 +248,7 @@ import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redi
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
 import { advancedDesignOperations, type AdvancedDesignOperations } from "./site-advanced-design.js";
+import { pageRevisionOperations, type PageRevisionOperations } from "./site-page-revisions.js";
 import { rightsChoicesOperations, type RightsChoicesOperations } from "./site-rights-choices.js";
 import { siteShowingOperations, type SiteShowingOperations } from "./site-showings.js";
 import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
@@ -916,6 +917,7 @@ export interface RecordService
     SiteSearchOperations,
     FooterCreditOperations,
     AdvancedDesignOperations,
+    PageRevisionOperations,
     RightsChoicesOperations,
     SiteShowingOperations,
     SiteRedirectOperations,
@@ -6443,6 +6445,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // "Powered by Oculus" in a site's footer (T-108, D-218).
     ...footerCreditOperations(run),
     ...advancedDesignOperations(run),
+    ...pageRevisionOperations(run),
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
     // A digital asset's files hidden from the public (T-132a, D-391).

@@ -26,6 +26,7 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
+  changedBuilderPages,
   customValuePaths,
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
@@ -93,6 +94,7 @@ import {
   writeDesignDraft,
   readTheme,
   readAdvancedDesign,
+  insertPageRevisions,
   siteOfOrganization,
   sitesUsingTheme,
   writeSiteTheme,
@@ -1380,6 +1382,22 @@ export function themeOperations(run: Runner): ThemeOperations {
                 issues: written.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
               };
             }
+            // A revision of each builder page this publish changes (T-131c2, D-247).
+            const before = live.version > 0 ? validateSitePages(live.pages) : undefined;
+            await insertPageRevisions(
+              tx,
+              who.organizationId,
+              site.siteId,
+              changedBuilderPages(
+                before?.ok === true ? before.value : undefined,
+                result.pages,
+              ).flatMap((page) =>
+                page.layout === undefined
+                  ? []
+                  : [{ id: page.id, title: page.title, layout: page.layout }],
+              ),
+              may.userId,
+            );
             continue;
           }
           if (draft.part === "header_footer") {

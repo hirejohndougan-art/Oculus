@@ -1193,6 +1193,7 @@ export {
   placedGlobalIds,
   validateGlobalBlock,
   validateExhibit,
+  validatePageLayout,
   validateSitePage,
   validateSitePages,
   MAX_EXHIBITS,

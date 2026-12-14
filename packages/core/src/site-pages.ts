@@ -1325,6 +1325,24 @@ export function validateSitePage(input: unknown): Validated<SitePage> {
 }
 
 /**
+ * Checks a builder page's layout (untrusted) on its own, as a page's is
+ * checked (T-131c2: a stored revision, an imported section). Never throws.
+ */
+export function validatePageLayout(input: unknown): Validated<PageLayout> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const layout = checkLayout(data, [], issues, checkBlock);
+    if (layout === undefined || issues.length > 0) return { ok: false, issues };
+    return { ok: true, value: layout };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This layout could not be read.")] };
+  }
+}
+
+/**
  * Checks one stored global block (untrusted) on its own, as
  * `validateSitePages` checks each, for the public pages (T-088f1): its
  * links to pages aren't looked up. Never throws.

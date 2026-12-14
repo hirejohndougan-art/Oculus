@@ -21,6 +21,7 @@ import {
   grantWriterRole,
   insertOrganization,
   insertSiteLogo,
+  insertPageRevisions,
   insertTemplateVersion,
   migrate,
   openDatabase,
@@ -1739,6 +1740,113 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       version: 1,
       mayChange: false,
     });
+  });
+
+  // T-131c2, D-247: revisions of builder pages, kept at publish and restored into the draft.
+  it("keep a revision of each changed builder page, compared and restored into the draft", async () => {
+    await ready();
+    const w = await world();
+    const layoutWith = (text: string, extra: unknown[] = []) => ({
+      sections: [
+        {
+          id: "sec001",
+          kind: "section",
+          children: [
+            {
+              id: "col001",
+              kind: "column",
+              span: { desktop: 12 },
+              children: [
+                { id: "wid001", kind: "widget", widget: "heading", settings: { level: 2, text } },
+                ...extra,
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const publish = async (layout: unknown, expectedVersion: number) => {
+      ok(
+        await service.saveSitePagesDraft(
+          as_(w, w.manager),
+          w.site,
+          { pages: [{ ...about(), layout }] },
+          { expectedVersion },
+        ),
+      );
+      ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    };
+    const pageId = about().id;
+    await publish(layoutWith("Our hours"), 0);
+    // Publishing the same layout again keeps no new revision.
+    await publish(layoutWith("Our hours"), 0);
+    await publish(
+      layoutWith("Opening hours", [
+        { id: "wid002", kind: "widget", widget: "search", settings: {} },
+      ]),
+      0,
+    );
+    const list = ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId));
+    expect(list.map((r) => [r.revision, r.title])).toEqual([
+      [2, "About the invented archive"],
+      [1, "About the invented archive"],
+    ]);
+    const first = ok(await service.readPageRevision(as_(w, w.manager), w.site, pageId, "1"));
+    expect(first.changes).toEqual([
+      { change: "changed", id: "wid001", kind: "widget", widget: "heading" },
+      { change: "added", id: "wid002", kind: "widget", widget: "search" },
+    ]);
+    // Restored into the draft, never live.
+    expect(
+      codes(
+        await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
+          expectedVersion: 3,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      ok(
+        await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual({ version: 1 });
+    const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
+    expect(JSON.stringify(draft)).toContain("Our hours");
+    expect(JSON.stringify(ok(await service.readSitePages(as_(w, w.manager), w.site)))).toContain(
+      "Opening hours",
+    );
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(
+      ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId)).map((r) => r.revision),
+    ).toEqual([3, 2, 1]);
+    // Nobody else's, and nothing that isn't there.
+    expect(codes(await service.listPageRevisions(as_(w, w.cataloger), w.site, pageId))).toEqual([
+      "unknown_site",
+    ]);
+    expect(codes(await service.readPageRevision(as_(w, w.manager), w.site, pageId, 9))).toEqual([
+      "unknown_revision",
+    ]);
+    expect(codes(await service.readPageRevision(as_(w, w.root), w.otherSite, pageId, 1))).toEqual([
+      "unknown_revision",
+    ]);
+    // Only the last 50 a page are kept.
+    const layout = JSON.parse(
+      JSON.stringify(
+        ok(await service.readPageRevision(as_(w, w.manager), w.site, pageId, 3)).layout,
+      ),
+    ) as never;
+    for (let i = 0; i < 50; i += 1) {
+      await s.owner.transaction((tx) =>
+        insertPageRevisions(tx, w.org, w.site, [{ id: pageId, title: "About", layout }], w.root),
+      );
+    }
+    const kept = ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId));
+    expect([kept.length, kept[0]?.revision, kept.at(-1)?.revision]).toEqual([50, 53, 4]);
+    // The restore log can't be changed or emptied.
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.site_page_revision_events`),
+    ).rejects.toThrow(/never changed or emptied/);
   });
 
   it("refuse to publish while the live logo's description says nothing", async () => {

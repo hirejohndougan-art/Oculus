@@ -1139,6 +1139,15 @@ export {
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
 export {
+  SITE_PAGE_REVISION_TABLE_PRIVILEGES,
+  insertPageRevisionRestore,
+  insertPageRevisions,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+  type StoredPageRevision,
+} from "./site-page-revisions.js";
+export {
   MAX_SHOWINGS_LIST,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
   SHOWING_HOME_SITE,
