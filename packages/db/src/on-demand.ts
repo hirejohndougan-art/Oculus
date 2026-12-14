@@ -146,6 +146,7 @@ export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-t
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
+  FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
   dropWantedFileText,
   fileHasText,
@@ -154,6 +155,7 @@ export {
   readFileTextReading,
   readFileTexts,
   readSiteOcrLanguages,
+  releaseWantedFileTexts,
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,

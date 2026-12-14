@@ -213,6 +213,9 @@ const COVERED = [
   // stored share (as before: shown only while the home site is open), and a
   // trigger that acts on an update of it only (the upgrade makes none).
   "0444_shares_while_locked.sql",
+  // 0457 (S-415, N4) adds file_text_wanted.claimed_until, NULL (unclaimed)
+  // for every stored note, with no check, and a partial index: notes keep.
+  "0457_file_text_claims.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

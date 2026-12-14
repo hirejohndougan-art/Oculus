@@ -5,6 +5,7 @@
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
 export const CATALOG_DETAIL_MIGRATION = "0445_public_hidden_assets_for.sql";
+export const CATALOG_DETAIL_MIGRATION = "0457_file_text_claims.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -66,6 +67,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "42917dc3729b83a4",
     file_store_binding: "69d8dfac8978b208",
     file_store_epochs: "09eb08788329a16d",
+    file_text_events: "b3c8c3b352f92e0d",
+    file_text_events_id_seq: "133fdabda0751cd1",
     file_text_wanted: "b6c72e68cca0e225",
     file_texts: "7f97a8fcaa7a382b",
     former_identifiers: "7d24389393f504ae",
@@ -257,7 +260,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "2f68fc90ca8b00c4",
     file_store_binding: "2e61c9992aca80b0",
     file_store_epochs: "3193ac2e6e85883c",
-    file_text_wanted: "f099fb253bc4d9c8",
+    file_text_events: "5f5d1b3b747869c7",
+    file_text_wanted: "5a6108c30b8cd2ac",
     file_texts: "a051663ba637709a",
     former_identifiers: "d93e4c0e019afa0b",
     gift_designations: "d98a70b83194dde6",
@@ -446,6 +450,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "7730c0e9db4da5c0",
     file_store_binding: "d6144bffe1d826ee",
     file_store_epochs: "ad54d65c9272c1bd",
+    file_text_events: "bf540929c1f211ed",
     file_text_wanted: "39d9abfbaa02f2de",
     file_texts: "5dc562d2c545b708",
     former_identifiers: "18d354224e674cd7",
@@ -633,7 +638,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "9e9d06f66d10588b",
     file_store_binding: "07de489921e24ff6",
     file_store_epochs: "edd806818163e18b",
-    file_text_wanted: "8103cd94cd8ffffa",
+    file_text_events: "2e19beb4980b3ae2",
+    file_text_wanted: "85d93a00b384be5f",
     file_texts: "64e23a62e1721413",
     former_identifiers: "e9447b58853b246e",
     gift_designations: "5c8597ce307fcc7c",
@@ -814,6 +820,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans_stamp: "e5965f15c201d566",
     file_store_epochs_stamp: "7b05b3043d09a3c4",
     file_store_fingerprint: "085f541794e43385",
+    file_text_events_frozen: "6521acf14f61fe73",
+    file_text_events_log: "4290fa15e8f850f3",
     file_texts_guard: "c2a238421cfa9578",
     gift_designations_guard: "f668e23b2716f0d6",
     gifts_after: "9e5dd3084bcfc30e",
@@ -1086,7 +1094,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "6787a8dcf9e9fee3",
     file_store_binding: "4d8b15344ab5913c",
     file_store_epochs: "bfb515587e5988d2",
-    file_texts: "be772083dbf6aa85",
+    file_text_events: "a73f04882235e119",
+    file_texts: "393db85e50e1d812",
     former_identifiers: "221f8b70f6e3efc4",
     gift_designations: "9085ada9b1bea45f",
     gifts: "4c80e2768aecdd5f",
@@ -1192,6 +1201,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
   types: {},
   sequences: {
     deed_template_events_id_seq: "383a4851967c1123",
+    file_text_events_id_seq: "2ea83c6e08e543d9",
     recording_track_events_id_seq: "7f21cb397714d23d",
     second_step_order: "4c4102c946186660",
   },
