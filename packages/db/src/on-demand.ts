@@ -352,3 +352,11 @@ export type {
   FixityQueryOptions,
   FixitySummary,
 } from "./file-fixity.js";
+// The preservation history (T-144b3, D-545): one record file's PREMIS events.
+export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
+export type {
+  FileHistory,
+  HistoryEvent,
+  HistoryEventType,
+  HistoryOutcome,
+} from "./file-history.js";

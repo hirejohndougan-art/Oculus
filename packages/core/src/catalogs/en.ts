@@ -92,6 +92,46 @@ export const EN: MessageCatalog = Object.freeze({
   "preservation.fixity.held_by": "{count, plural, one {in # file} other {in # files}}",
   "preservation.fixity.repair_help":
     "Put the file back from a backup you know is good; attaching the same file to another record also replaces a copy that has changed. A failed file is checked again each week.",
+  // A file's preservation history (T-144b3, D-545): the file's panel.
+  "preservation.history.open": "History of {name}",
+  "preservation.history.title": "Preservation history of {name}",
+  "preservation.history.lead":
+    "What Oculus has done with this file since it was stored: its format, the virus scans, and each time its stored copy was read again and compared with the checksum made at upload. Each check that found a problem is kept; of the checks that found it unchanged, only the last.",
+  "preservation.history.premis": "Download as PREMIS XML",
+  "preservation.history.close": "Close the history",
+  "preservation.history.unreadable": "The history couldn't be read: {problem}",
+  "preservation.history.format_none": "Format: not identified yet.",
+  "preservation.history.format":
+    "Format: {name} (PRONOM ID {puid}; {risk, select, preferred {preferred} acceptable {acceptable} at_risk {at risk} other {not identified}}), identified {when, date, medium}.",
+  "preservation.history.fixity_none":
+    "Its stored copy hasn't been read again since its upload yet.",
+  "preservation.history.fixity_ok":
+    "Its stored copy was last read again and found unchanged {when, date, medium}.",
+  "preservation.history.fixity_failed":
+    "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
+  "preservation.history.checksum": "SHA-256 checksum:",
+  "preservation.history.caption": "Events, newest first",
+  "preservation.history.col.when": "When",
+  "preservation.history.col.event": "Event",
+  "preservation.history.col.outcome": "Outcome",
+  "preservation.history.col.by": "By",
+  "preservation.history.col.found": "Found",
+  "preservation.history.type":
+    "{type, select, ingestion {Stored} virus_check {Virus scan} format_identification {Format identified} fixity_check {Fixity check} replication {Copied to the second location} migration {Preservation copy made} validation {Checked against its format} other {Other}}",
+  "preservation.history.outcome":
+    "{outcome, select, success {Done} failure {Problem found} other {Couldn't be done}}",
+  "preservation.history.agent.person": "A former staff member",
+  "preservation.history.agent.oculus": "Oculus",
+  "preservation.history.found_format":
+    "{name} (PRONOM ID {puid}; {risk, select, preferred {preferred} acceptable {acceptable} at_risk {at risk} other {not identified}}).",
+  "preservation.history.fixity_failure":
+    "{location, select, second {In the second location: } other {}}{failure, select, mismatch {The stored copy had changed.} missing {The stored copy was missing.} other {The stored copy couldn't be read.}}",
+  "preservation.history.signature": "Virus found: {signature}.",
+  "preservation.history.scan_failure":
+    "{failure, select, timeout {The scanner took too long.} unavailable {The scanner couldn't be reached.} too_large {Too large for the scanner.} other {The scan couldn't be finished.}}",
+  "preservation.history.related": "The copy's checksum starts {content}.",
+  "preservation.history.more":
+    "Only the 500 most recent events are shown; the PREMIS download holds the same.",
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",

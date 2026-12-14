@@ -84,6 +84,14 @@ export function isAllowed(expression) {
 
 /** Licenses allowed for font files only (D-073), beside everything in ALLOWED. */
 export const FONT_ONLY_LICENSES = new Set(["OFL-1.1"]);
+/**
+ * Allowed for schema files only (T-144b3, D-545), beside everything in
+ * ALLOWED: a work of the United States Government, in the public domain by
+ * 17 U.S.C. section 105 (the Library of Congress's PREMIS schema). Never for
+ * code, WebAssembly, models or fonts.
+ */
+export const SCHEMA_ONLY_LICENSES = new Set(["LicenseRef-US-Government-Work"]);
+export const SCHEMA_EXTENSIONS = /\.(xsd|rng|rnc|dtd|sch)$/i;
 export const FONT_EXTENSIONS = /\.(woff2?|ttf|otf|eot)$/i;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", ".gate", "coverage"]);
 
@@ -165,7 +173,7 @@ function checkListedFiles(root, pattern, manifestName, licenseOk, kind) {
       continue;
     }
     const license = entry.license;
-    if (!licenseOk(license)) {
+    if (!licenseOk(license, file)) {
       problems.push(`${name}: license ${String(license)} is not allowed for ${kind}`);
     }
     const licenseFiles =
@@ -206,7 +214,14 @@ export function checkFonts(root) {
  * code (D-002) and its license texts.
  */
 export function checkVendored(root) {
-  return checkListedFiles(root, VENDORED_EXTENSIONS, "VENDORED.json", isAllowed, "code");
+  return checkListedFiles(
+    root,
+    VENDORED_EXTENSIONS,
+    "VENDORED.json",
+    (license, file) =>
+      isAllowed(license) || (SCHEMA_ONLY_LICENSES.has(license) && SCHEMA_EXTENSIONS.test(file)),
+    "code",
+  );
 }
 
 function licenseOf(pkg) {

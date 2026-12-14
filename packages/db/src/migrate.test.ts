@@ -82,6 +82,7 @@ const ALL_TABLES = [
   "file_fixity_progress",
   "file_format_waits",
   "file_formats",
+  "file_preservation_events",
   "file_purge_steps",
   "file_scan_events",
   "file_scans",

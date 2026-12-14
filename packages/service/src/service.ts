@@ -6706,10 +6706,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
     ),
     // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
-    // D-543) and the Fixity report (T-144b2, D-544).
+    // D-543), the Fixity report (T-144b2, D-544) and a file's preservation
+    // history (T-144b3, D-545).
     ...onDemand<PreservationOperations>(
-      async () => (await import("./preservation.js")).preservationOperations(run),
-      ["formatReport", "identifyFormatsAgain", "fixityReport"],
+      async () =>
+        (await import("./preservation.js")).preservationOperations(
+          run,
+          (tx, who, recordId, rowLock, all, any) =>
+            mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+        ),
+      ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(
