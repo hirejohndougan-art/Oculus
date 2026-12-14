@@ -99,6 +99,7 @@ import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
+import { PortalSettings } from "./settings/PortalSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -365,6 +366,8 @@ export const ROUTES: RouteObject[] = [
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },
+              // Which sites are in the install's portal (T-161b, D-489).
+              { path: "portal", element: <PortalSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).

@@ -19,6 +19,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { publicApiRoutes } from "./public-api.js";
+import { publicPages } from "./public-pages.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
@@ -31,6 +32,7 @@ let w: World;
 let reader: Database;
 let readerRole: string;
 let app: FastifyInstance;
+let pagesApp: FastifyInstance;
 const ids: Record<string, string> = {};
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
@@ -111,10 +113,18 @@ beforeAll(async () => {
     logger: false,
     routes: publicApiRoutes({ db: reader, staffDb: w.db, sites, portalSiteId: w.a2 }),
   });
+  const pages = publicPages({ db: reader, listDb: w.db, sites, portalSiteId: w.a2 });
+  pagesApp = await buildServer({
+    env: { OCULUS_ORIGINS: `${PUBLIC1},${PUBLIC2},${PORTAL}` },
+    logger: false,
+    routes: pages.routes,
+    notFoundPage: pages.notFoundPage,
+  });
 }, 120_000);
 
 afterAll(async () => {
   await app.close();
+  await pagesApp.close();
   await reader.close();
   await w.db.close();
   await w.testDb.drop();
@@ -179,6 +189,39 @@ describe("the install's portal (T-161)", () => {
       "An invented tide chart",
       "An invented tide table",
     ]);
+  });
+
+  it("draws the portal's page on the portal's host: a search box and results linking to their own sites (T-161b)", async () => {
+    const page = (query: string, host = "127.0.0.1:8003") =>
+      pagesApp.inject({
+        method: "GET",
+        url: `/portal${query}`,
+        headers: { host, accept: "text/html" },
+      });
+    const reply = await page("?q=tide");
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body).toContain("Search every collection");
+    expect(reply.body).toContain(`href="${PUBLIC1}/records/${ids.chart ?? ""}"`);
+    expect(reply.body).toContain(`href="${PUBLIC2}/records/${ids.table ?? ""}"`);
+    expect(reply.body).toContain("Invented library site, Invented Library");
+    expect(reply.body).toContain('value="tide"');
+    expect(reply.body).not.toContain("tide gauge");
+    // Words typed are drawn as text, never as markup.
+    const typed = await page("?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E");
+    expect(typed.statusCode).toBe(200);
+    expect(typed.body).not.toContain("<script>alert(1)");
+    expect(typed.body).toContain("Nothing found.");
+    // Not on a member's own host, and not for a non-page request.
+    expect((await page("?q=tide", "127.0.0.1")).statusCode).toBe(404);
+    expect(
+      (
+        await pagesApp.inject({
+          method: "GET",
+          url: "/portal?q=tide",
+          headers: { host: "127.0.0.1:8003", accept: "application/json" },
+        })
+      ).statusCode,
+    ).toBe(404);
   });
 
   it("leaves out a record withdrawn since the index was built, and a site taken out", async () => {

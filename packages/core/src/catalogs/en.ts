@@ -614,4 +614,38 @@ export const EN: MessageCatalog = Object.freeze({
   "showings.confirm.yes": "Stop showing",
   "showings.stopped": "{title} no longer shows on this site.",
   "showings.already_gone": "That record wasn't shown here any more.",
+  // The install's portal page (T-161b, D-489).
+  "public.portal.title": "Search every collection",
+  "public.portal.title_page": "Search every collection, page {page}",
+  "public.portal.lead":
+    "Published records from the organizations on this portal. Each result opens on its own organization's site.",
+  "public.portal.label": "Search all the collections",
+  "public.portal.none": "Nothing found. Try other words.",
+  "public.portal.no_more": "There are no more results.",
+  "public.portal.untitled": "Untitled",
+  "public.portal.held_by": "{site}, {organization}",
+  "public.portal.previous": "Previous results",
+  "public.portal.next": "More results",
+  // System settings › Portal (T-161b, D-489).
+  "settings.tab.portal": "Portal",
+  "portal.settings.title": "Portal",
+  "portal.settings.lead":
+    "If this install serves a portal for several organizations, it searches the published records of the sites put in it here, names this organization and the site beside each, and links each record to its own site. Only what the site already shows the public is ever listed.",
+  "portal.settings.reauth": "To change which sites are in the portal",
+  "portal.settings.loading": "Loading the sites…",
+  "portal.settings.load_failed": "The sites couldn't be loaded. {problem}",
+  "portal.settings.caption": "This organization's sites and the portal",
+  "portal.settings.column.site": "Site",
+  "portal.settings.column.state": "In the portal",
+  "portal.settings.column.actions": "Actions",
+  "portal.settings.in": "Yes, since {since}",
+  "portal.settings.out": "No",
+  "portal.settings.join": "Put {site} in the portal",
+  "portal.settings.leave": "Take {site} out of the portal",
+  "portal.settings.confirm.title": "Put this site in the portal?",
+  "portal.settings.confirm.body":
+    "The portal will search {site}'s published records and show this organization's and the site's names beside them. You can take it out at any time.",
+  "portal.settings.confirm.yes": "Put it in",
+  "portal.settings.joined": "{site} is in the portal.",
+  "portal.settings.left": "{site} is no longer in the portal.",
 });

@@ -154,7 +154,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
-import { readActiveApiKeys, searchPortal, type ActiveApiKey } from "@oculus/db";
+import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
@@ -275,9 +275,6 @@ export interface PublicPageHooks {
   /** The site's page-not-found page (the same bytes as for any unknown path). */
   notFound(site: PublicSite): Promise<PageReply | undefined>;
 }
-
-/** Results a page of the portal lists (T-161). */
-export const PORTAL_PAGE = 20;
 
 export interface PublicApiOptions {
   /** The public reader's pool (D-080), checked at startup (public-sites.ts). */
@@ -1908,58 +1905,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           throw NOT_FOUND();
         }
         if (staffDb === undefined) throw NOT_FOUND();
-        const rawQ = request.query.q ?? "";
-        const rawPage = request.query.page ?? "1";
-        if (typeof rawQ !== "string" || typeof rawPage !== "string") throw NOT_FOUND();
-        const q = rawQ.trim();
-        // eslint-disable-next-line no-control-regex
-        if (q.length > 200 || /[\u0000-\u001f\u007f]/.test(q)) throw NOT_FOUND();
-        if (!/^[1-9][0-9]{0,2}$/.test(rawPage)) throw NOT_FOUND();
-        const page = Number(rawPage);
-        const offset = (page - 1) * PORTAL_PAGE;
-        if (offset > 1_000) throw NOT_FOUND();
+        const { portalQuery, readPortal } = await import("./public-portal.js");
+        const asked = portalQuery(request.query.q, request.query.page);
+        if (asked === undefined) throw NOT_FOUND();
         if (!slots.take()) throw new Refusal(503, "busy");
         try {
-          const { portalMembers } = await import("@oculus/db/on-demand");
-          const members = new Map(
-            (await portalMembers(staffDb)).map((m) => [`${m.organizationId}/${m.siteId}`, m]),
+          const found = await readPortal(
+            { reader: options.db, staffDb, sites: options.sites, ...timeLimit },
+            asked.q,
+            asked.page,
           );
-          const candidates = await searchPortal(staffDb, q, {
-            limit: PORTAL_PAGE,
-            offset,
-            ...timeLimit,
-          });
-          const results: {
-            id: string;
-            title: string;
-            url: string;
-            organization: string;
-            site: string;
-          }[] = [];
-          for (const c of candidates) {
-            const member = members.get(`${c.organizationId}/${c.siteId}`);
-            const home = options.sites.find(
-              (x) => x.siteId === c.siteId && x.organizationId === c.organizationId,
-            );
-            // A member site with no public host here: nowhere to link, left out.
-            if (member === undefined || home === undefined || !isRecordId(c.recordId)) continue;
-            const read = await readPublicRecord(
-              options.db,
-              home.organizationId,
-              home.siteId,
-              c.recordId,
-              { baseUrl: `${home.origin}/records/`, ...timeLimit },
-            );
-            if (!read.ok) continue;
-            results.push({
-              id: c.recordId,
-              title: read.value.dublinCore.title?.[0] ?? "Untitled",
-              url: read.value.id,
-              organization: member.organizationName,
-              site: member.siteName,
-            });
-          }
-          return { q, page, results, more: candidates.length === PORTAL_PAGE };
+          return { q: asked.q, page: asked.page, results: found.results, more: found.more };
         } catch (error) {
           if (error instanceof Refusal) throw error;
           throw fault("searchPortal", error);

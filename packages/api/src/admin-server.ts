@@ -1137,6 +1137,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // S-258: cards' copies in the web folder, when Oculus reaches it.
           cardCopies: cardCopiesDir(env) !== undefined,
           sites: publicSites,
+          // The install's portal page (T-161b, D-489).
+          ...(portalSiteId === undefined ? {} : { portalSiteId }),
           log,
           slots: publicSlots,
           limiter: publicLimiter,
