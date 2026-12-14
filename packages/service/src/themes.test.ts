@@ -1629,6 +1629,66 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     });
   });
 
+  // T-131e, D-247: a builder page's own choices, checked on the live theme.
+  it("refuse to publish a builder page whose words can't be read on their background", async () => {
+    await ready();
+    const w = await world();
+    const builderPage = (color: string) => ({
+      ...about(),
+      layout: {
+        sections: [
+          {
+            id: "sec001",
+            kind: "section",
+            style: { desktop: { background: "#ffffff" } },
+            children: [
+              {
+                id: "col001",
+                kind: "column",
+                span: { desktop: 12 },
+                children: [
+                  {
+                    id: "wid001",
+                    kind: "widget",
+                    widget: "text",
+                    settings: { paragraphs: ["Open on Saturdays."] },
+                    style: { desktop: { color } },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("#aaaaaa")] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok ? [] : refused.issues).toEqual([
+      expect.objectContaining({
+        code: "builder_text_contrast",
+        path: ["pages", 0, "layout", "sections", 0, "children", 0, "children", 0, "style"],
+      }),
+    ]);
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("#222222")] },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+  });
+
   it("refuse to publish while the live logo's description says nothing", async () => {
     await ready();
     const w = await world();

@@ -1649,3 +1649,5 @@ export {
 export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
+export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
+export type { LayoutForAccessibility } from "./builder-accessibility.js";

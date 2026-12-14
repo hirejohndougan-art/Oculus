@@ -26,6 +26,8 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
+  DEFAULT_STARTER_THEME_KEY,
+  starterTheme,
   checkDesignAccessibility,
   contrastReport,
   applicableFieldDisplay,
@@ -534,6 +536,8 @@ async function checkLiveAccessibility(
     pages: pages?.value ?? EMPTY_PAGES,
     headerFooter: hf?.value ?? EMPTY_HEADER_FOOTER,
     ...(logo === undefined ? {} : { logoDescription: logo.description }),
+    // What builder pages draw with (T-131e): the live theme, as the public pages read it.
+    theme: await liveDrawingTheme(tx, organizationId, siteId),
   });
   const serious = findings.filter((f) => f.severity === "serious");
   if (serious.length > 0) {
@@ -547,6 +551,31 @@ async function checkLiveAccessibility(
     ok: false,
     issues: findings.map((f) => issue(["confirm", f.code, f.key], "needs_confirmation", f.message)),
   };
+}
+
+/**
+ * The colours and body text size the site's public pages draw with now
+ * (T-131e): its theme with its adjustments, or the default starter when it
+ * has none or its theme can't be read, as the public pages do (T-081c).
+ */
+async function liveDrawingTheme(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<{ colors: EffectiveTheme["colors"]; baseSize: number }> {
+  const stored = await readSiteTheme(tx, organizationId, siteId);
+  const row = stored === undefined ? undefined : await readTheme(tx, stored.themeKey);
+  const read = row === undefined ? undefined : validateTheme(row.theme);
+  if (stored !== undefined && read?.ok === true) {
+    const adjustments = validateThemeAdjustments(stored.adjustments);
+    return {
+      colors: effectiveTheme(read.value, adjustments.ok ? adjustments.value : {}).colors,
+      baseSize: read.value.text.baseSize,
+    };
+  }
+  const fallback = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  if (fallback === undefined) throw new Error("The default starter theme is missing.");
+  return { colors: fallback.colors, baseSize: fallback.text.baseSize };
 }
 
 /** Anyone who may choose a theme for some site: `site.settings` on any site, or a system manager. */
