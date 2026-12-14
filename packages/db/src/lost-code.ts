@@ -292,8 +292,10 @@ export async function useLostCodeLink(
         WHERE user_id = ${userId}::uuid AND state = 'pending'`);
       const made = await tx.rows<{ expires_at: string; at: string }>(sql`
         INSERT INTO public.second_step_enrolment_tokens
+          -- The token's stored hash is SHA-256 of its proof, which is the
+          -- link's own hash (S-410, 0439).
           (user_id, token_hash, created_by_link, created_at, expires_at)
-        VALUES (${userId}::uuid, ${hash}, ${linkId}::uuid, clock_timestamp(),
+        VALUES (${userId}::uuid, sha256(${hash}), ${linkId}::uuid, clock_timestamp(),
                 clock_timestamp() + make_interval(secs => ${LOST_CODE_SET_UP_SECONDS}))
         RETURNING to_char(expires_at AT TIME ZONE 'UTC', ${ISO}) AS expires_at,
                   to_char(created_at AT TIME ZONE 'UTC', ${ISO}) AS at`);

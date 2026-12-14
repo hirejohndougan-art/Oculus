@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0438_lost_code_by_email.sql";
+export const CATALOG_DETAIL_MIGRATION = "0439_enrolment_token_proof.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -323,7 +323,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_alerts: "7cc6d6ffb746821f",
     second_step_code_checks: "be037132972e1f78",
     second_step_email_codes: "d03ce844cfa4beb2",
-    second_step_enrolment_tokens: "d6692e2f8cfcfa63",
+    second_step_enrolment_tokens: "58226f926fe279b8",
     second_step_lost_code_links: "197c83ea0eaff07e",
     second_step_passes: "957564a86821d248",
     second_step_recovery_codes: "4b6cbc89c464dd02",
@@ -513,7 +513,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_alerts: "818d4d2318069531",
     second_step_code_checks: "272f094d5d2a5cbe",
     second_step_email_codes: "44a752af1e88c713",
-    second_step_enrolment_tokens: "d94884afd29d4f48",
+    second_step_enrolment_tokens: "4df09fd62162a3b5",
     second_step_lost_code_links: "e6cb6dba3914ad70",
     second_step_passes: "cbb16499cf588628",
     second_step_recovery_codes: "caf39b25aca8028e",
@@ -948,8 +948,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_email_codes_check_new: "44bba8a6633a3efb",
     second_step_email_codes_keep: "bd29b2ac6e1a20ed",
     second_step_email_codes_supersede: "95ac1002b78efaf0",
-    second_step_enrolment_tokens_check_change: "8a404cff00176c95",
-    second_step_enrolment_tokens_check_new: "20fa1a455c94ad0f",
+    second_step_enrolment_tokens_check_change: "a9bac406c80168b4",
+    second_step_enrolment_tokens_check_new: "4a7c6c295c3af91e",
     second_step_lost_code_after_reset: "3c3efc97fc3f4801",
     second_step_lost_code_here: "08fada2dcf1bd2ff",
     second_step_lost_code_links_check_change: "fb11a3fe31cb6fd5",

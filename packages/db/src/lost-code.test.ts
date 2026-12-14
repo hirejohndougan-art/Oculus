@@ -516,7 +516,7 @@ describe("lost code: the database's guards (the writer role)", () => {
       writer.execute(sql`
         INSERT INTO public.second_step_enrolment_tokens
           (user_id, token_hash, created_by_link, created_at, expires_at)
-        SELECT user_id, token_hash, id, now(), now() + interval '10 minutes'
+        SELECT user_id, sha256(token_hash), id, now(), now() + interval '10 minutes'
         FROM public.second_step_lost_code_links WHERE id = ${links[0]?.id ?? ""}::uuid`),
     ).rejects.toMatchObject({ constraint: "second_step_enrolment_tokens_new" });
     // A link is never deleted by the writer, and never changed but by use.
@@ -529,6 +529,30 @@ describe("lost code: the database's guards (the writer role)", () => {
         WHERE user_id = ${p.userId}::uuid`),
     ).rejects.toBeDefined();
     expect(await factorStates(p.userId)).toEqual(["active"]);
+  });
+
+  it("keeps only a hash of the set-up code's proof; the stored hash itself presents nothing (S-410)", async () => {
+    const p = await member();
+    const s = await pending(p.userId);
+    const sent = await ask(s.token);
+    expect(await useLostCodeLink(db, s.token, sent?.token, notify)).toMatchObject({ ok: true });
+    const rows = await db.rows<{ plain: boolean; proof: boolean; hash: Buffer }>(sql`
+      SELECT token_hash = sha256(convert_to(${sent?.token ?? ""}, 'UTF8')) AS plain,
+             token_hash = sha256(sha256(convert_to(${sent?.token ?? ""}, 'UTF8'))) AS proof,
+             token_hash AS hash
+      FROM public.second_step_enrolment_tokens WHERE user_id = ${p.userId}::uuid`);
+    expect(rows.map((r) => [r.plain, r.proof])).toEqual([[false, true]]);
+    // The writer, reading the table, can't present it: the proof is stored nowhere.
+    await expect(
+      writer.execute(sql`
+        UPDATE public.second_step_enrolment_tokens SET presented_proof = token_hash
+        WHERE user_id = ${p.userId}::uuid`),
+    ).rejects.toMatchObject({ constraint: "second_step_enrolment_tokens_use" });
+    await expect(
+      writer.execute(sql`
+        UPDATE public.second_step_enrolment_tokens SET presented_proof = ${rows[0]?.hash ?? null}
+        WHERE user_id = ${p.userId}::uuid`),
+    ).rejects.toMatchObject({ constraint: "second_step_enrolment_tokens_use" });
   });
 
   it("refuses a link for a session that isn't the person's, or isn't waiting", async () => {
