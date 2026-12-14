@@ -176,6 +176,17 @@ export type AuditEntry =
       readonly label: string;
     }
   | {
+      /** A sign-in picture chosen, its credit changed or taken away (S-420): system managers only. */
+      readonly type: "sign_in_picture";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "chosen" | "credit_changed" | "removed";
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
       /** A digital asset's files hidden from the public or shown again (T-132b). */
       readonly type: "hidden_asset";
       readonly at: string;

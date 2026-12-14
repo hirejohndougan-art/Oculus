@@ -246,6 +246,10 @@ export const EN: MessageCatalog = Object.freeze({
   // The audit trail's lines for it (T-132b).
   "audit.two_step_reset.lost_code_link":
     'Reset their own two-step sign-in with the "Lost your code?" link emailed to them',
+  "audit.sign_in_picture.chosen": "Chose {record} as a picture for the sign-in screens",
+  "audit.sign_in_picture.credit_changed":
+    "Changed the credit line of {record} on the sign-in screens",
+  "audit.sign_in_picture.removed": "Took {record} off the sign-in screens",
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
   // Setting up two-step sign-in from the account after a reset (S-390).

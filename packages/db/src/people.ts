@@ -686,6 +686,22 @@ export type AuditEntry =
     }
   | {
       /**
+       * A picture for the sign-in screens chosen, its credit line changed or
+       * taken away (S-420, D-409; 0437's log, append-only); system managers
+       * only (scope.system), as they alone choose them.
+       */
+      readonly type: "sign_in_picture";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "chosen" | "credit_changed" | "removed";
+      readonly recordId: string;
+      /** The asset's title now; null once it has been deleted. */
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A digital asset's files hidden from the public or shown again
        * (T-132b, D-391; 0425's log), scoped like file events.
        */
@@ -1050,10 +1066,10 @@ export interface AuditPage {
  * made or revoked, S-356; `z`: a sync key made or revoked, S-360; `w`: a site's footer credit
  * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b;
- * `l`: a two-step sign-in reset by emailed link, S-422).
+ * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgul][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgulq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1084,6 +1100,7 @@ interface AuditRow {
     | "api_key"
     | "sync_key"
     | "two_step_reset"
+    | "sign_in_picture"
     | "record"
     | "people"
     | "system"
@@ -1269,6 +1286,17 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         fileId: text(detail.fileId) ?? "",
         fileName: text(detail.fileName),
         reason: r.reason,
+      });
+    case "sign_in_picture":
+      return Object.freeze({
+        type: "sign_in_picture" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          (["chosen", "credit_changed", "removed"] as const).find((k) => k === r.kind) ??
+          ("chosen" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
       });
     case "hidden_asset":
       return Object.freeze({
@@ -1591,6 +1619,23 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Sign-in pictures chosen, their credit changed or taken away (S-420,
+      -- D-409; 0437's log): system managers only (scope.system), who alone
+      -- choose them; the asset's title as now.
+      SELECT 'sign_in_picture', e.occurred_at, 'q' || e.id::text, 'user:' || e.actor_id::text,
+             e.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             e.id::text, e.action, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      FROM public.sign_in_picture_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantSystem}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR e.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
