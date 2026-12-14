@@ -27,7 +27,7 @@
 import { html, type SafeHtml } from "./pages.js";
 import { FONT_PATH, fontFileName } from "./public-fonts.js";
 import { assetVersion } from "./static-cache.js";
-import { dateWords, typeWords } from "./public-words.js";
+import { dateWords, pt, typeWords } from "./public-words.js";
 
 /** The item page's two tabs. */
 export type ItemTab = "about" | "details";
@@ -109,13 +109,13 @@ function joined(parts: readonly SafeHtml[]): SafeHtml {
 }
 
 /** The four facts (S-204 part 1): only those the public output holds. */
-export function itemFacts(dc: Values): SafeHtml | "" {
+export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
   const facts: SafeHtml[] = [];
   const creators = valuesOf(dc, "creator").slice(0, 6);
   if (creators.length > 0) {
     facts.push(
       html`<div>
-        <dt>Creator</dt>
+        <dt>${pt(language, "public.item.creator")}</dt>
         <dd>
           ${joined(
             creators.map((c) =>
@@ -132,7 +132,7 @@ export function itemFacts(dc: Values): SafeHtml | "" {
   if (given !== undefined) {
     facts.push(
       html`<div>
-        <dt>Given by</dt>
+        <dt>${pt(language, "public.item.given_by")}</dt>
         <dd>${given.replace(GIVEN, "")}</dd>
       </div>`,
     );
@@ -141,7 +141,7 @@ export function itemFacts(dc: Values): SafeHtml | "" {
   if (date !== undefined) {
     facts.push(
       html`<div>
-        <dt>Date</dt>
+        <dt>${pt(language, "public.item.date")}</dt>
         <dd>${dateHtml(date)}</dd>
       </div>`,
     );
@@ -150,7 +150,7 @@ export function itemFacts(dc: Values): SafeHtml | "" {
   if (places.length > 0) {
     facts.push(
       html`<div>
-        <dt>Place</dt>
+        <dt>${pt(language, "public.item.place")}</dt>
         <dd>
           ${joined(places.map((p) => searchLink(p, `/search?place=${encodeURIComponent(p)}`)))}
         </dd>
@@ -216,12 +216,12 @@ export function itemStory(dc: Values): SafeHtml {
  * The rights statement under the actions: always shown with the item (it
  * can't be hidden, D-164), so a visitor reads it before downloading.
  */
-export function itemRights(dc: Values): SafeHtml | "" {
+export function itemRights(dc: Values, language?: string): SafeHtml | "" {
   const rights = valuesOf(dc, "rights", "license").slice(0, 3);
   return rights.length === 0
     ? ""
     : html`<p class="item-rights">
-        <strong>Rights:</strong>
+        <strong>${pt(language, "public.item.rights")}</strong>
         ${joined(rights.map((r) => valueHtml(r)))}
       </p>`;
 }
@@ -231,21 +231,24 @@ export function itemActions(
   title: string,
   url: string | undefined,
   firstFile: { readonly url: string } | undefined,
+  language?: string,
 ): SafeHtml | "" {
   const download =
-    firstFile === undefined ? "" : html`<a href="${firstFile.url}" download>Download</a>`;
+    firstFile === undefined
+      ? ""
+      : html`<a href="${firstFile.url}" download>${pt(language, "public.item.download")}</a>`;
   const share =
     url === undefined
       ? ""
       : html`<details class="item-share">
-          <summary>Share</summary>
+          <summary>${pt(language, "public.item.share")}</summary>
           <div class="share-box">
-            <label for="share-link">Link to this item</label>
+            <label for="share-link">${pt(language, "public.item.share_link")}</label>
             <input id="share-link" type="text" readonly value="${url}" />
             <p>
               <a
                 href="mailto:?subject=${encodeURIComponent(title)}&amp;body=${encodeURIComponent(url)}"
-                >Send by email</a
+                >${pt(language, "public.item.send_email")}</a
               >
             </p>
           </div>
@@ -419,13 +422,13 @@ export function readableSubjects(dc: Values): string[] {
  * in the About tab (John, 2026-12-09 14:05 CT, S-431), not the side panel,
  * so they don't take room on the page itself.
  */
-export function whereAndTopics(dc: Values): SafeHtml | "" {
+export function whereAndTopics(dc: Values, language?: string): SafeHtml | "" {
   const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
   const parts: SafeHtml[] = [];
   if (places.length > 0) {
     parts.push(
       html`<section aria-labelledby="item-where">
-        <h3 id="item-where">Where</h3>
+        <h3 id="item-where">${pt(language, "public.item.where")}</h3>
         <ul class="page-links">
           ${places.map(
             (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
@@ -438,7 +441,7 @@ export function whereAndTopics(dc: Values): SafeHtml | "" {
   if (subjects.length > 0) {
     parts.push(
       html`<section aria-labelledby="item-shows">
-        <h3 id="item-shows">Topics</h3>
+        <h3 id="item-shows">${pt(language, "public.item.topics")}</h3>
         <ul class="page-links">
           ${subjects.map(
             (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,
@@ -451,18 +454,23 @@ export function whereAndTopics(dc: Values): SafeHtml | "" {
 }
 
 /** What the About tab holds: the other public fields, and "Do you know more?". */
-export function aboutPanel(dc: Values, noun: string, contact: string | undefined): SafeHtml {
+export function aboutPanel(
+  dc: Values,
+  noun: string,
+  contact: string | undefined,
+  language?: string,
+): SafeHtml {
   const fields = fieldList(dc, ABOUT_TERMS);
-  const placesAndTopics = whereAndTopics(dc);
+  const placesAndTopics = whereAndTopics(dc, language);
   return html`${fields === "" ? "" : fields} ${placesAndTopics}
   ${
     contact === undefined
       ? fields === "" && placesAndTopics === ""
-        ? html`<p class="muted">Nothing more has been published about this ${noun} yet.</p>`
+        ? html`<p class="muted">${pt(language, "public.item.nothing_more", { noun })}</p>`
         : ""
       : html`<p class="know-more">
-          Do you know more about this ${noun}?
-          <a href="${contact}">Tell us</a>.
+          ${pt(language, "public.item.know_more", { noun })}
+          <a href="${contact}">${pt(language, "public.item.tell_us")}</a>.
         </p>`
   }`;
 }
@@ -500,12 +508,13 @@ export function detailsPanel(input: {
   readonly files: readonly DetailFile[];
   readonly manifest: boolean;
   readonly ead: boolean;
+  readonly language?: string | undefined;
 }): SafeHtml {
-  const { dc, recordId } = input;
+  const { dc, recordId, language } = input;
   const extra: SafeHtml[] = [];
   if (input.partOf !== undefined) {
     extra.push(
-      html`<dt>Finding aid</dt>
+      html`<dt>${pt(language, "public.item.finding_aid")}</dt>
         <dd><a href="${input.partOf.url}">${input.partOf.title}</a></dd>`,
     );
   }
@@ -513,47 +522,53 @@ export function detailsPanel(input: {
   const files =
     input.files.length === 0
       ? ""
-      : html`<h3>Digital files</h3>
+      : html`<h3>${pt(language, "public.item.digital_files")}</h3>
           <ul class="files">
             ${input.files.map(
               (f, n) =>
                 html`<li>
-                  <a href="${f.url}" download>Download file ${n + 1}</a>
+                  <a href="${f.url}" download
+                    >${pt(language, "public.item.download_file", { n: n + 1 })}</a
+                  >
                   <span class="muted">(${f.kind}, ${f.size})</span>
                 </li>`,
             )}
           </ul>`;
   const citation = citationText(dc, input.siteName, input.url);
   return html`${fields} ${files}
-    <h3 id="cite">Cite this item</h3>
+    <h3 id="cite">${pt(language, "public.item.cite")}</h3>
     <p class="citation" id="citation-text">${citation}</p>
     <p data-copy="citation-text"></p>
-    <h3>For other systems</h3>
+    <h3>${pt(language, "public.item.other_systems")}</h3>
     <ul class="format-links">
-      ${input.manifest ? html`<li><a href="/iiif/${recordId}/manifest">IIIF manifest</a></li>` : ""}
-      <li><a href="/records/${recordId}?format=json">JSON-LD and Dublin Core</a></li>
-      ${input.ead ? html`<li><a href="/records/${recordId}/ead">EAD finding aid</a></li>` : ""}
+      ${input.manifest ? html`<li><a href="/iiif/${recordId}/manifest">${pt(language, "public.item.iiif")}</a></li>` : ""}
+      <li><a href="/records/${recordId}?format=json">${pt(language, "public.item.json_ld")}</a></li>
+      ${input.ead ? html`<li><a href="/records/${recordId}/ead">${pt(language, "public.item.ead")}</a></li>` : ""}
     </ul>`;
 }
 
 /** Beside the tabs (S-204 part 3): where it is from, and seeing the original. */
-export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "" {
+export function itemAside(
+  dc: Values,
+  contact: string | undefined,
+  language?: string,
+): SafeHtml | "" {
   const subject = readableSubjects(dc)[0];
   const parts: SafeHtml[] = [];
   if (contact !== undefined) {
     parts.push(
       html`<section aria-labelledby="item-original">
-        <h2 id="item-original">See the original</h2>
-        <p><a href="${contact}">Ask to visit, or for a copy</a></p>
+        <h2 id="item-original">${pt(language, "public.item.see_original")}</h2>
+        <p><a href="${contact}">${pt(language, "public.item.ask_visit")}</a></p>
       </section>`,
     );
   }
   if (subject !== undefined) {
     parts.push(
       html`<section aria-labelledby="item-related">
-        <h2 id="item-related">Related items</h2>
+        <h2 id="item-related">${pt(language, "public.item.related")}</h2>
         <p>
-          ${searchLink(`More about ${subject}`, `/search?subject=${encodeURIComponent(subject)}`)}
+          ${searchLink(pt(language, "public.item.more_about", { subject }), `/search?subject=${encodeURIComponent(subject)}`)}
         </p>
       </section>`,
     );

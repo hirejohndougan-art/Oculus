@@ -2675,8 +2675,9 @@ export function itemPage(
     manifest: images,
     // Only an archival unit's page has contents; only units have an EAD.
     ead: contents !== undefined,
+    language: look.language,
   });
-  const about = aboutPanel(dc, noun, contact);
+  const about = aboutPanel(dc, noun, contact, look.language);
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -2708,7 +2709,7 @@ export function itemPage(
                     <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)}
+            ${itemFacts(dc, look.language)}
           </div>
         </div>
         ${
@@ -2740,7 +2741,7 @@ export function itemPage(
               ${details}
             </section>
           </div>
-          ${itemAside(dc, contact)}
+          ${itemAside(dc, contact, look.language)}
         </div>
         ${pageTextsHtml(view, look.language)}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
