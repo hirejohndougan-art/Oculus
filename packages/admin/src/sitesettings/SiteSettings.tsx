@@ -18,6 +18,10 @@
  * And "Rights choices" (T-112, D-223): which rights statements and licenses
  * the site's editors are offered (RightsChoicesSection.tsx).
  *
+ * "Visitor groups" and "Cultural protocols" (T-172d, D-507) are built in
+ * CulturalProtocolsSection.tsx but not shown yet, so the admin stays within
+ * its budget (D-508, S-508).
+ *
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
  * (it changes only one line of the footer).

@@ -19,10 +19,12 @@ import { workStageApiRoutes } from "./work-stages-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
+import { protocolApiRoutes } from "./protocols-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
 import {
   ASSESSMENT_ROUTES,
+  PROTOCOL_ROUTES,
   SETUP_ROUTES,
   API_KEY_ROUTES,
   BOOK_IMPORT_ROUTES,
@@ -71,6 +73,7 @@ describe("lazy routes", () => {
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
+      [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
       [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
       [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],

@@ -25,6 +25,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { protocolHiddenAmong } from "./public-search.js";
 import { sql } from "./sql.js";
 
 /** The most candidates one call returns. */
@@ -358,7 +359,18 @@ export async function writeOaiStamps(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
-    const moved = await writeIn(tx, organizationId, siteId, ids, prints, again);
+    // A record a protocol hid since the pass's snapshot stays out (T-172b,
+    // D-506): marked deleted, as 0507's trigger left it.
+    const hidden = await protocolHiddenAmong(tx, organizationId, ids);
+    const keep = ids.map((id) => !hidden.has(id));
+    const moved = await writeIn(
+      tx,
+      organizationId,
+      siteId,
+      ids.filter((_, i) => keep[i]),
+      prints.filter((_, i) => keep[i]),
+      again.filter((id) => !hidden.has(id)),
+    );
     return (
       moved +
       (await placeInSets(tx, organizationId, siteId)) +

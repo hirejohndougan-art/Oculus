@@ -1,0 +1,500 @@
+/**
+ * Volunteer transcription in storage (T-140a, D-504; migration 0505): the
+ * records a site opens for transcription, what volunteers send (their email
+ * address staff-only), the review, and where each page stands. Nothing here
+ * decides who may do what: the service does, after core's checks
+ * (`@oculus/core/transcriptions`). Structured transcription (T-140b, D-509;
+ * migration 0508): a record opened with columns, and sends kept as tables.
+ */
+import { randomUUID } from "node:crypto";
+import {
+  isOrganizationId,
+  isRecordId,
+  isSiteId,
+  isUserId,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+/** The writer's grants on 0505's tables, kept in roles.ts so start-up never loads this file. */
+export { TRANSCRIPTION_TABLE_PRIVILEGES } from "./roles.js";
+
+const ISO = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+
+export interface StoredTranscriptionOpening {
+  readonly recordId: RecordId;
+  readonly siteId: SiteId;
+  readonly openedAt: string;
+  /** The columns it takes rows in (T-140b), or null for free text. */
+  readonly columns: readonly string[] | null;
+}
+
+/** A page typed up as rows (T-140b): the columns as they were when it was sent. */
+export interface TranscriptionTable {
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+}
+
+export interface StoredTranscription {
+  readonly id: string;
+  readonly siteId: SiteId;
+  readonly recordId: RecordId;
+  readonly recordTitle: string;
+  readonly fileId: string;
+  readonly page: number;
+  readonly text: string;
+  readonly volunteerName: string;
+  /** STAFF ONLY. */
+  readonly volunteerEmail: string;
+  readonly credit: boolean;
+  readonly receivedAt: string;
+  readonly state: "pending" | "approved" | "rejected";
+  readonly reviewedBy: UserId | null;
+  readonly reviewedAt: string | null;
+  readonly reviewNote: string | null;
+  /** The rows sent (T-140b), or null for free text. */
+  readonly table: TranscriptionTable | null;
+}
+
+function strings(value: unknown): readonly string[] | null {
+  return Array.isArray(value) && value.every((v) => typeof v === "string")
+    ? Object.freeze([...value])
+    : null;
+}
+
+function tableOf(value: unknown): TranscriptionTable | null {
+  if (value === null || typeof value !== "object") return null;
+  const t = value as { columns?: unknown; rows?: unknown };
+  const columns = strings(t.columns);
+  if (columns === null || !Array.isArray(t.rows)) return null;
+  const rows: (readonly string[])[] = [];
+  for (const row of t.rows as unknown[]) {
+    const cells = strings(row);
+    if (cells === null) return null;
+    rows.push(cells);
+  }
+  return Object.freeze({ columns, rows: Object.freeze(rows) });
+}
+
+function org(organizationId: OrganizationId): void {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+}
+
+/** Whether a record is open for transcription, and on which site. */
+export async function readTranscriptionOpening(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<StoredTranscriptionOpening | undefined> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return undefined;
+  const [row] = await db.rows<{ site_id: SiteId; opened_at: string; columns: unknown }>(sql`
+    SELECT site_id::text AS site_id, to_char(opened_at AT TIME ZONE 'UTC', ${ISO}) AS opened_at,
+           columns
+    FROM public.transcription_openings
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return row === undefined
+    ? undefined
+    : Object.freeze({
+        recordId,
+        siteId: row.site_id,
+        openedAt: row.opened_at,
+        columns: strings(row.columns),
+      });
+}
+
+/**
+ * Opens a record for transcription on its site (with the columns it takes
+ * rows in, or null for free text; an open record's columns are changed),
+ * or closes it. Returns whether anything changed.
+ */
+export async function writeTranscriptionOpening(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  siteId: SiteId | null,
+  actor: UserId,
+  columns: readonly string[] | null = null,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isRecordId(recordId) || !isUserId(actor)) throw new TypeError("not an ID");
+  if (siteId === null) {
+    return (
+      (await tx.execute(sql`
+        DELETE FROM public.transcription_openings
+        WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`)) > 0
+    );
+  }
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  return (
+    (await tx.execute(sql`
+      INSERT INTO public.transcription_openings
+        (organization_id, record_id, site_id, opened_by, columns)
+      VALUES (${organizationId}::uuid, ${recordId}::uuid, ${siteId}::uuid, ${actor}::uuid,
+              ${columns === null ? null : JSON.stringify(columns)}::jsonb)
+      ON CONFLICT (organization_id, record_id) DO UPDATE SET columns = EXCLUDED.columns
+      WHERE transcription_openings.columns IS DISTINCT FROM EXCLUDED.columns`)) > 0
+  );
+}
+
+/**
+ * The media type and scan state of a file the public may see as a page of
+ * this opened record on the site, or `undefined` when it is none: one of the
+ * record's own public files, or of a published digital asset that represents
+ * it and is public there (`public_record_files` decides, so a hidden
+ * asset's or held file never counts).
+ */
+export async function publicPageFile(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  fileId: string,
+): Promise<{ readonly mediaType: string; readonly scanState: string | null } | undefined> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(recordId) || !isRecordId(fileId)) return undefined;
+  const [row] = await db.rows<{ media_type: string; scan_state: string | null }>(sql`
+    SELECT f.file ->> 'mediaType' AS media_type, f.file ->> 'scanState' AS scan_state
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_array_elements(
+      public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, r.id)) AS f(file)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (r.id = ${recordId}::uuid
+           OR (r.represents_id = ${recordId}::uuid AND r.kind = 'digital_asset'))
+      AND f.file ->> 'id' = ${fileId}
+    LIMIT 1`);
+  return row === undefined
+    ? undefined
+    : Object.freeze({ mediaType: row.media_type, scanState: row.scan_state });
+}
+
+/** Serializes the work on one page of one file (a send, a review). */
+export async function lockTranscriptionPage(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+  page: number,
+): Promise<void> {
+  org(organizationId);
+  if (!isRecordId(fileId) || !Number.isSafeInteger(page)) throw new TypeError("not a page");
+  await tx.rows(sql`SELECT pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(${`transcription-page:${organizationId}:${fileId}:${String(page)}`}, 0))`);
+}
+
+/** Whether a record is public on a site now (0504's `record_public_on_site`). */
+export async function recordPublicOnSite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(recordId)) return false;
+  const [row] = await db.rows<{ public: boolean }>(sql`
+    SELECT public.record_public_on_site(r, ${siteId}::uuid) AS public FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid`);
+  return row?.public ?? false;
+}
+
+/** Serializes a site's incoming transcriptions (for the daily count). */
+export async function lockSiteTranscriptions(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<void> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  await tx.rows(sql`SELECT pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(${`transcriptions:${organizationId}:${siteId}`}, 0))`);
+}
+
+/** How many transcriptions a site has taken since `since`. */
+export async function countRecentTranscriptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  since: Date,
+): Promise<number> {
+  org(organizationId);
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.transcriptions
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND received_at >= ${since.toISOString()}::timestamptz`);
+  return row?.n ?? 0;
+}
+
+/** Stores what a volunteer sent, waiting for review, and marks the page as needing review. */
+export async function insertTranscription(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  entry: {
+    readonly siteId: SiteId;
+    readonly recordId: RecordId;
+    readonly fileId: string;
+    readonly page: number;
+    readonly text: string;
+    readonly volunteerName: string;
+    readonly volunteerEmail: string;
+    readonly credit: boolean;
+    readonly table?: TranscriptionTable | null;
+  },
+): Promise<{ readonly id: string; readonly receivedAt: string }> {
+  org(organizationId);
+  const id = randomUUID();
+  const [row] = await tx.rows<{ received_at: string }>(sql`
+    INSERT INTO public.transcriptions
+      (organization_id, id, site_id, record_id, file_id, page, text, volunteer_name,
+       volunteer_email, credit, table_data)
+    VALUES (${organizationId}::uuid, ${id}::uuid, ${entry.siteId}::uuid, ${entry.recordId}::uuid,
+            ${entry.fileId}::uuid, ${entry.page}, ${entry.text}, ${entry.volunteerName},
+            ${entry.volunteerEmail}, ${entry.credit},
+            ${
+              entry.table === undefined || entry.table === null
+                ? null
+                : JSON.stringify({ columns: entry.table.columns, rows: entry.table.rows })
+            }::jsonb)
+    RETURNING to_char(received_at AT TIME ZONE 'UTC', ${ISO}) AS received_at`);
+  await tx.execute(sql`
+    INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state)
+    VALUES (${organizationId}::uuid, ${entry.fileId}::uuid, ${entry.page}, ${entry.recordId}::uuid,
+            'needs_review')
+    ON CONFLICT (organization_id, file_id, page) DO NOTHING`);
+  return Object.freeze({ id, receivedAt: row?.received_at ?? "" });
+}
+
+interface Row {
+  id: string;
+  site_id: SiteId;
+  record_id: RecordId;
+  record_title: string | null;
+  file_id: string;
+  page: number;
+  text: string;
+  volunteer_name: string;
+  volunteer_email: string;
+  credit: boolean;
+  received_at: string;
+  state: "pending" | "approved" | "rejected";
+  reviewed_by: UserId | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  table_data: unknown;
+}
+
+const COLUMNS = sql`t.id::text AS id, t.site_id::text AS site_id, t.record_id::text AS record_id,
+  r.title AS record_title, t.file_id::text AS file_id, t.page, t.text, t.volunteer_name,
+  t.volunteer_email, t.credit, to_char(t.received_at AT TIME ZONE 'UTC', ${ISO}) AS received_at,
+  t.state, t.reviewed_by::text AS reviewed_by,
+  to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS reviewed_at, t.review_note, t.table_data`;
+
+function stored(row: Row): StoredTranscription {
+  return Object.freeze({
+    id: row.id,
+    siteId: row.site_id,
+    recordId: row.record_id,
+    recordTitle: row.record_title ?? "",
+    fileId: row.file_id,
+    page: row.page,
+    text: row.text,
+    volunteerName: row.volunteer_name,
+    volunteerEmail: row.volunteer_email,
+    credit: row.credit,
+    receivedAt: row.received_at,
+    state: row.state,
+    reviewedBy: row.reviewed_by,
+    reviewedAt: row.reviewed_at,
+    reviewNote: row.review_note,
+    table: tableOf(row.table_data),
+  });
+}
+
+/** A site's transcriptions in one state, newest first (at most `limit`). */
+export async function listTranscriptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  state: "pending" | "approved" | "rejected",
+  limit: number,
+): Promise<readonly StoredTranscription[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<Row>(sql`
+    SELECT ${COLUMNS}
+    FROM public.transcriptions t
+    LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+    WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
+      AND t.state = ${state}
+    ORDER BY t.received_at DESC, t.id
+    LIMIT ${Math.max(1, Math.min(limit, 500))}`);
+  return Object.freeze(rows.map(stored));
+}
+
+/** One transcription, optionally under its row lock. */
+export async function readTranscription(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<StoredTranscription | undefined> {
+  org(organizationId);
+  if (!isRecordId(id)) return undefined;
+  const [row] = await db.rows<Row>(sql`
+    SELECT ${COLUMNS}
+    FROM public.transcriptions t
+    LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+    WHERE t.organization_id = ${organizationId}::uuid AND t.id = ${id}::uuid
+    ${options.lock === true ? sql`FOR UPDATE OF t` : sql``}`);
+  return row === undefined ? undefined : stored(row);
+}
+
+/** Records the review of a pending transcription (0505 refuses a second one). */
+export async function reviewTranscription(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  review: {
+    readonly state: "approved" | "rejected";
+    readonly reviewer: UserId;
+    readonly note: string | null;
+  },
+): Promise<boolean> {
+  org(organizationId);
+  if (!isRecordId(id) || !isUserId(review.reviewer)) throw new TypeError("not an ID");
+  return (
+    (await tx.execute(sql`
+      UPDATE public.transcriptions
+      SET state = ${review.state}, reviewed_by = ${review.reviewer}::uuid,
+          reviewed_at = clock_timestamp(), review_note = ${review.note}
+      WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
+        AND state = 'pending'`)) > 0
+  );
+}
+
+/** Sets where a page stands: needs review, done, or open again (`null`). */
+export async function writeTranscriptionPage(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  page: {
+    readonly fileId: string;
+    readonly page: number;
+    readonly recordId: RecordId;
+    readonly state: "needs_review" | "done" | null;
+  },
+): Promise<void> {
+  org(organizationId);
+  if (page.state === null) {
+    await tx.execute(sql`
+      DELETE FROM public.transcription_pages
+      WHERE organization_id = ${organizationId}::uuid AND file_id = ${page.fileId}::uuid
+        AND page = ${page.page}`);
+    return;
+  }
+  await tx.execute(sql`
+    INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state)
+    VALUES (${organizationId}::uuid, ${page.fileId}::uuid, ${page.page},
+            ${page.recordId}::uuid, ${page.state})
+    ON CONFLICT (organization_id, file_id, page) DO UPDATE
+      SET state = EXCLUDED.state, changed_at = clock_timestamp()`);
+}
+
+/** How many of a record's pages need review and how many are done. */
+export async function readTranscriptionCounts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<{ readonly needsReview: number; readonly done: number }> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return { needsReview: 0, done: 0 };
+  const [row] = await db.rows<{ needs_review: number; done: number }>(sql`
+    SELECT count(*) FILTER (WHERE state = 'needs_review')::int AS needs_review,
+           count(*) FILTER (WHERE state = 'done')::int AS done
+    FROM public.transcription_pages
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return Object.freeze({ needsReview: row?.needs_review ?? 0, done: row?.done ?? 0 });
+}
+
+/**
+ * The site's credited volunteers and how many of their pages were approved,
+ * most first: names only (never an email address), only those who agreed
+ * to be credited.
+ */
+export async function listCreditedVolunteers(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  limit: number,
+): Promise<readonly { readonly name: string; readonly pages: number }[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{ name: string; pages: number }>(sql`
+    SELECT t.volunteer_name AS name, count(*)::int AS pages
+    FROM public.transcriptions t
+    WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
+      AND t.state = 'approved' AND t.credit
+    GROUP BY t.volunteer_name
+    ORDER BY count(*) DESC, t.volunteer_name COLLATE "C"
+    LIMIT ${Math.max(1, Math.min(limit, 1000))}`);
+  return Object.freeze(rows.map((r) => Object.freeze({ name: r.name, pages: r.pages })));
+}
+
+/** The record a stored file belongs to, if the file is the organization's. */
+export async function fileOwner(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+): Promise<RecordId | undefined> {
+  org(organizationId);
+  if (!isRecordId(fileId)) return undefined;
+  const [row] = await db.rows<{ record_id: RecordId }>(sql`
+    SELECT record_id::text AS record_id FROM public.stored_files
+    WHERE organization_id = ${organizationId}::uuid AND id = ${fileId}::uuid`);
+  return row?.record_id;
+}
+
+/**
+ * A record's approved tables (T-140b): for each page typed up as rows, the
+ * rows of its latest approved transcription, in file and page order (at
+ * most `limit` pages).
+ */
+export async function listApprovedTables(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  limit: number,
+): Promise<
+  readonly (TranscriptionTable & {
+    readonly fileId: string;
+    readonly page: number;
+    readonly approvedAt: string;
+  })[]
+> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    file_id: string;
+    page: number;
+    approved_at: string;
+    table_data: unknown;
+  }>(sql`
+    SELECT DISTINCT ON (t.file_id, t.page)
+           t.file_id::text AS file_id, t.page,
+           to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS approved_at, t.table_data
+    FROM public.transcriptions t
+    WHERE t.organization_id = ${organizationId}::uuid AND t.record_id = ${recordId}::uuid
+      AND t.state = 'approved' AND t.table_data IS NOT NULL
+    ORDER BY t.file_id, t.page, t.reviewed_at DESC, t.id
+    LIMIT ${Math.max(1, Math.min(limit, 1000))}`);
+  const out = [];
+  for (const row of rows) {
+    const table = tableOf(row.table_data);
+    if (table === null) continue;
+    out.push(
+      Object.freeze({ ...table, fileId: row.file_id, page: row.page, approvedAt: row.approved_at }),
+    );
+  }
+  return Object.freeze(out);
+}

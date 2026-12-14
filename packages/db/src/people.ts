@@ -954,6 +954,34 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's visitor groups and cultural protocols made, changed and
+       * removed (for whole-organization viewers only), and records put
+       * under a protocol or taken off one (scoped as record events are)
+       * (T-172f, D-502; 0504's log). The name is the group's or
+       * protocol's at the time.
+       */
+      readonly type: "cultural_protocol";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "group_made"
+        | "group_changed"
+        | "group_removed"
+        | "protocol_made"
+        | "protocol_changed"
+        | "protocol_removed"
+        | "record_set"
+        | "record_cleared";
+      readonly name: string;
+      readonly siteId: string | null;
+      /** The record put under it or taken off, with its title now (null once deleted). */
+      readonly recordId: string | null;
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A site's rights choices changed: which rights statements and
        * licenses its editors are offered (T-112, D-223). For
        * whole-organization viewers only.
@@ -1108,6 +1136,17 @@ function isRealTime(text: string): boolean {
   return !Number.isNaN(time.getTime()) && time.toISOString().slice(0, 23) === text.slice(0, 23);
 }
 
+const CULTURAL_PROTOCOL_ACTIONS = [
+  "group_made",
+  "group_changed",
+  "group_removed",
+  "protocol_made",
+  "protocol_changed",
+  "protocol_removed",
+  "record_set",
+  "record_cleared",
+] as const;
+
 interface AuditRow {
   type:
     | "track"
@@ -1132,6 +1171,7 @@ interface AuditRow {
     | "site_public_access"
     | "site_footer_credit"
     | "site_rights_choices"
+    | "cultural_protocol"
     | "custom_role";
   at: string;
   position: string;
@@ -1229,6 +1269,19 @@ function auditEntryOf(
         kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
         name: text(detail.name),
         hint: text(detail.hint),
+      });
+    case "cultural_protocol":
+      return Object.freeze({
+        type: "cultural_protocol" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: (CULTURAL_PROTOCOL_ACTIONS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as (typeof CULTURAL_PROTOCOL_ACTIONS)[number])
+          : "protocol_changed",
+        name: r.title ?? "",
+        siteId: r.site_id,
+        recordId: r.record_id,
+        title: r.role,
       });
     case "site_rights_choices":
       return Object.freeze({
@@ -1995,6 +2048,31 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR w.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR w.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Visitor groups and cultural protocols (T-172f, D-502): a group's or
+      -- protocol's own lines for whole-organization viewers; a record put
+      -- under one or taken off, scoped like file events. The name at the
+      -- time travels in title, the record's title now in role.
+      SELECT 'cultural_protocol', e.occurred_at, 'cp' || e.id::text, 'user:' || e.actor_id::text,
+             e.record_id::text, NULL, NULL, e.subject_name, NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, r.title, e.site_id::text, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.cultural_protocol_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantRecords}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (CASE WHEN e.record_id IS NULL
+                  THEN ${recordSites === null && filter.recordId === undefined}::boolean
+                  ELSE (${recordSites === null}::boolean
+                        OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+                       AND (${filter.recordId ?? null}::uuid IS NULL
+                            OR e.record_id = ${filter.recordId ?? null}::uuid)
+             END)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

@@ -366,6 +366,20 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Visitor groups and cultural protocols' routes (T-172d, D-507), loaded on first use. */
+export const PROTOCOL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:id/visitor-groups" },
+  { method: "POST", path: "/api/sites/:id/visitor-groups" },
+  { method: "PUT", path: "/api/sites/:id/visitor-groups/:groupId" },
+  { method: "DELETE", path: "/api/sites/:id/visitor-groups/:groupId" },
+  { method: "GET", path: "/api/sites/:id/cultural-protocols" },
+  { method: "POST", path: "/api/sites/:id/cultural-protocols" },
+  { method: "PUT", path: "/api/sites/:id/cultural-protocols/:protocolId" },
+  { method: "DELETE", path: "/api/sites/:id/cultural-protocols/:protocolId" },
+  { method: "GET", path: "/api/records/:id/cultural-protocol" },
+  { method: "PUT", path: "/api/records/:id/cultural-protocol" },
+] as const);
+
 /** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
 export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/treatments" },
@@ -3428,6 +3442,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Visitor groups and cultural protocols (T-172d, D-507).
+    ...lazyRoutes(PROTOCOL_ROUTES, async () =>
+      (await import("./protocols-api.js")).protocolApiRoutes({ service, log, signedIn }),
     ),
     // Conservation treatments (T-170a, D-466).
     ...lazyRoutes(TREATMENT_ROUTES, async () =>

@@ -29,7 +29,10 @@ import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PUBLIC_PATH_TABLE_PRIVILEGES } from "./site-public-paths.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
-import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
+import {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_RECORD_TABLE_PRIVILEGES,
+} from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
@@ -74,6 +77,28 @@ import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
+
+/** The writer's grants on 0504's tables (T-172a, D-502): visitor groups and cultural protocols. Here, not in cultural-protocols.ts, so start-up never loads that file. */
+export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    visitor_groups: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocol_groups: Object.freeze(["INSERT", "DELETE"]),
+    record_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0504's guard).
+    cultural_protocol_events: Object.freeze(["INSERT"]),
+  });
+
+/** The writer's grants on 0505's tables (D-067 allow-list, roles.ts). */
+export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Opened by INSERT, its columns changed (0508), closed by DELETE.
+    transcription_openings: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // Sent by INSERT; only the review is set, once (0505's trigger); never deleted here.
+    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
+    // A page's state set and changed.
+    transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  });
 
 /**
  * Exactly what the writer may do to each table, beyond SELECT on every table
@@ -316,6 +341,13 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Sign-in pictures (T-124k, D-409): chosen, credit changed, taken away;
   // the log insert only.
   ...SIGN_IN_PICTURE_TABLE_PRIVILEGES,
+  // Visitor groups and cultural protocols (T-172a, D-502): groups and
+  // protocols made, changed and removed, a record put under one or taken
+  // off; the log insert only.
+  ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  // Volunteer transcription (T-140a, D-504): records opened and closed,
+  // what volunteers send (only the review set, once), pages' states.
+  ...TRANSCRIPTION_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place
@@ -351,6 +383,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_PAGE_TABLE_PRIVILEGES,
   // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
   ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  // Draft records made from submissions (T-165, D-505): added only.
+  ...SUBMISSION_RECORD_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,

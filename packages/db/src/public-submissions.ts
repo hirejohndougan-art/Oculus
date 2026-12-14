@@ -243,3 +243,48 @@ export async function setSubmissionStatus(
               to_char(status_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS status_changed_at`);
   return row === undefined ? undefined : stored(row);
 }
+
+// ---------------------------------------------------------------------------
+// Draft records made from submissions (T-165, D-505; migration 0506)
+
+/** The writer's grants on 0506's table (D-067 allow-list, roles.ts). */
+export const SUBMISSION_RECORD_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Added when a draft is made; gone with its record.
+    submission_records: Object.freeze(["INSERT"]),
+  });
+
+/** Ties a submission to the draft record made from it. */
+export async function insertSubmissionRecord(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  submissionId: string,
+  recordId: string,
+  madeBy: UserId,
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isRecordId(submissionId) || !isRecordId(recordId)) {
+    throw new TypeError("not an ID");
+  }
+  await tx.execute(sql`
+    INSERT INTO public.submission_records (organization_id, submission_id, record_id, made_by)
+    VALUES (${organizationId}::uuid, ${submissionId}::uuid, ${recordId}::uuid, ${madeBy}::uuid)`);
+}
+
+/** The records made from a submission (those not since deleted), oldest first. */
+export async function listSubmissionRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  submissionId: string,
+): Promise<readonly { readonly recordId: string; readonly madeAt: string }[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(submissionId)) return [];
+  const rows = await db.rows<{ record_id: string; made_at: string }>(sql`
+    SELECT record_id::text AS record_id,
+           to_char(made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS made_at
+    FROM public.submission_records
+    WHERE organization_id = ${organizationId}::uuid AND submission_id = ${submissionId}::uuid
+    ORDER BY made_at, record_id
+    LIMIT 100`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ recordId: r.record_id, madeAt: r.made_at })),
+  );
+}

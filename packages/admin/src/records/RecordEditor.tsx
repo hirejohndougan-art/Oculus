@@ -1361,6 +1361,8 @@ function Editor(props: EditorProps) {
             />
           </Suspense>
         ) : null}
+        {/* Its cultural protocol (T-172d, D-507): CulturalProtocolPanel.tsx is built and
+            tested but not shown yet, so the admin stays within its budget (D-508, S-508). */}
 
         {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
         {reply?.record.kind === "digital_asset" ? (

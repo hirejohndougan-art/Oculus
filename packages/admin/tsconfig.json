@@ -33,6 +33,8 @@
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
       "@oculus/core/edtf-text": ["../core/src/edtf-text.ts"],
+      "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
+      "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],

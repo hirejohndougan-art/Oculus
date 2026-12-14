@@ -56,6 +56,14 @@
       "types": "./dist/wizard-drafts.d.ts",
       "import": "./dist/wizard-drafts.js"
     },
+    "./transcriptions": {
+      "types": "./dist/transcriptions.d.ts",
+      "import": "./dist/transcriptions.js"
+    },
+    "./cultural-protocols": {
+      "types": "./dist/cultural-protocols.d.ts",
+      "import": "./dist/cultural-protocols.js"
+    },
     "./batch-edit": {
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"
