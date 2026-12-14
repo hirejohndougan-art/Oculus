@@ -31,6 +31,10 @@
  * - **A request that ends** (its client gone, or the handler's time up)
  *   takes its job out of the decoder's queue if it hasn't started
  *   (`signal`); one already decoding runs to its end.
+ * - **A largest public side** (T-158a, D-432): the image service shows a
+ *   copy of the (adjusted) image scaled down to it: `info.json` gives the
+ *   smaller size, and every region of it is rendered from the matching
+ *   region of the full image at no more than its own size.
  * - **Adjustments** (S-437, D-430): a file with a recipe (rotate, flip,
  *   crop, tone) has the adjusted image's size in `info.json`, and every
  *   request is of the adjusted image: its region is mapped back to the
@@ -42,7 +46,10 @@ import { closeSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   adjustedImageSize,
+  cappedImageSize,
   imageAdjustmentKey,
+  isLargestPublicSide,
+  uncappedRegion,
   imagePostSteps,
   imageSourceRegion,
   iiifImageInformation,
@@ -74,6 +81,12 @@ export interface IiifSource {
   readonly mediaType: string;
   /** The file's adjustments (S-437); absent: none. */
   readonly adjust?: ImageAdjustment;
+  /**
+   * The largest side the public may be shown (T-158a, D-432), in pixels:
+   * the image service describes and renders a copy scaled down to it, so
+   * no tile shows more detail. Absent: full size (Q-12's default).
+   */
+  readonly largestSide?: number;
 }
 
 /** Why there is no image service for a file, or no rendering of one request. */
@@ -169,17 +182,38 @@ async function sizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<
   return { ok: true, value };
 }
 
+/** The original's size, the adjusted image's, and the size the public is shown. */
+interface ShownSizes {
+  readonly original: ImageSize;
+  readonly adjusted: ImageSize;
+  readonly shown: ImageSize;
+}
+
 /**
- * The size the image service shows: the adjusted image's (S-437). A crop
- * that doesn't fit the image (a recipe for another file) has none.
+ * The size the image service shows: the adjusted image's (S-437), scaled
+ * down to the largest public side (T-158a). A crop that doesn't fit the
+ * image (a recipe for another file), or a cap that isn't one, has none:
+ * never the full size by mistake.
  */
-async function shownSizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ImageSize>> {
+async function shownSizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ShownSizes>> {
   const size = await sizeOf(store, source);
-  if (!size.ok || source.adjust === undefined) return size;
-  const adjusted = adjustedImageSize(source.adjust, size.value);
-  if (adjusted === undefined)
+  if (!size.ok) return size;
+  const adjusted =
+    source.adjust === undefined ? size.value : adjustedImageSize(source.adjust, size.value);
+  if (adjusted === undefined) {
     return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
-  return { ok: true, value: adjusted };
+  }
+  if (source.largestSide !== undefined && !isLargestPublicSide(source.largestSide)) {
+    return { ok: false, problem: "unrenderable", renderCode: "bad_cap" };
+  }
+  return {
+    ok: true,
+    value: {
+      original: size.value,
+      adjusted,
+      shown: cappedImageSize(adjusted, source.largestSide),
+    },
+  };
 }
 
 /** `info.json` for the file served at `id` (the image service's base URI). */
@@ -188,14 +222,14 @@ export async function iiifInformation(
   source: IiifSource,
   id: string,
 ): Promise<IiifResult<IiifImageInformation>> {
-  const size = await shownSizeOf(store, source);
-  if (!size.ok) return size;
+  const sizes = await shownSizeOf(store, source);
+  if (!sizes.ok) return sizes;
   // An image the decoder can't render has no image service (a viewer
   // would ask for every tile in vain); one that timed out still has.
   if (failedBefore(source, Date.now()) === "unrenderable") {
     return { ok: false, problem: "unrenderable" };
   }
-  return { ok: true, value: iiifImageInformation(id, size.value, IIIF_OUTPUT_LIMITS) };
+  return { ok: true, value: iiifImageInformation(id, sizes.value.shown, IIIF_OUTPUT_LIMITS) };
 }
 
 /**
@@ -231,10 +265,9 @@ export async function iiifImage(
   request: IiifImageRequest,
   signal?: AbortSignal,
 ): Promise<IiifResult<IiifImage>> {
-  const original = await sizeOf(store, source);
-  const size = await shownSizeOf(store, source);
-  if (!original.ok) return original;
-  if (!size.ok) return size;
+  const sizes = await shownSizeOf(store, source);
+  if (!sizes.ok) return sizes;
+  const size = { value: sizes.value.shown };
   const answer = iiifImageRequest(request, size.value, IIIF_OUTPUT_LIMITS);
   if (!answer.ok) {
     return {
@@ -247,24 +280,36 @@ export async function iiifImage(
   const rendering = answer.value;
   const listed = iiifListed(rendering, size.value, IIIF_OUTPUT_LIMITS);
   const adjust = source.adjust;
-  const key = iiifCacheKey(
-    rendering.canonical,
+  const variant = [
     adjust === undefined ? "" : imageAdjustmentKey(adjust),
-  );
-  // The region of the original that makes the asked-for region of the adjusted image.
+    source.largestSide === undefined ? "" : `cap${String(source.largestSide)}`,
+  ]
+    .filter((part) => part !== "")
+    .join("-");
+  const key = iiifCacheKey(rendering.canonical, variant);
+  // The region of the adjusted image the capped copy's region shows (T-158a).
+  const region = uncappedRegion(sizes.value.adjusted, source.largestSide, {
+    x: rendering.region.x,
+    y: rendering.region.y,
+    width: rendering.region.w,
+    height: rendering.region.h,
+  });
+  // The region of the original that makes it.
   const job =
     adjust === undefined
-      ? { ...rendering.region, width: rendering.size.width, height: rendering.size.height }
+      ? {
+          x: region.x,
+          y: region.y,
+          w: region.width,
+          h: region.height,
+          width: rendering.size.width,
+          height: rendering.size.height,
+        }
       : (() => {
           const mapped = imageSourceRegion(
             adjust,
-            original.value,
-            {
-              x: rendering.region.x,
-              y: rendering.region.y,
-              width: rendering.region.w,
-              height: rendering.region.h,
-            },
+            sizes.value.original,
+            region,
             rendering.size.width,
             rendering.size.height,
           );

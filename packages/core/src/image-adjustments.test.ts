@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   adjustedImageSize,
   applyImageSteps,
+  cappedImageSize,
   hasImageTone,
   imageAdjustmentKey,
   imagePostSteps,
   imageSourceRegion,
   imageToneTable,
+  isLargestPublicSide,
   isNoImageAdjustment,
   IMAGE_ORIENTATION_STEPS,
   NO_IMAGE_ADJUSTMENT,
   parseImageAdjustment,
+  uncappedRegion,
   type ImageAdjustment,
   type ImageOrientationStep,
 } from "./image-adjustments.js";
@@ -286,5 +289,61 @@ describe("imageToneTable and imagePostSteps", () => {
     expect(steps?.flip).toBe(true);
     expect(steps?.greyscale).toBe(true);
     expect(steps?.tone).toHaveLength(256);
+  });
+});
+
+describe("cappedImageSize and uncappedRegion (T-158a)", () => {
+  it("scales the longer side down to the cap, never up", () => {
+    expect(cappedImageSize({ width: 4000, height: 3000 }, 2000)).toEqual({
+      width: 2000,
+      height: 1500,
+    });
+    expect(cappedImageSize({ width: 3000, height: 4000 }, 2000)).toEqual({
+      width: 1500,
+      height: 2000,
+    });
+    expect(cappedImageSize({ width: 800, height: 600 }, 2000)).toEqual({ width: 800, height: 600 });
+    expect(cappedImageSize({ width: 800, height: 600 }, undefined)).toEqual({
+      width: 800,
+      height: 600,
+    });
+    // A very long strip keeps a side of at least one pixel.
+    expect(cappedImageSize({ width: 30_000, height: 3 }, 200)).toEqual({ width: 200, height: 1 });
+  });
+
+  it("maps a region of the capped copy onto the full image, covering it and staying inside", () => {
+    const size = { width: 4001, height: 2999 };
+    const cap = 1000;
+    const capped = cappedImageSize(size, cap);
+    // The whole capped copy is the whole image.
+    expect(uncappedRegion(size, cap, { x: 0, y: 0, ...capped })).toEqual({ x: 0, y: 0, ...size });
+    for (const r of [
+      { x: 0, y: 0, width: 1, height: 1 },
+      { x: 999, y: 749, width: 1, height: 1 },
+      { x: 512, y: 512, width: 488, height: 237 },
+      { x: 13, y: 7, width: 300, height: 200 },
+    ]) {
+      const u = uncappedRegion(size, cap, r);
+      expect(u.x).toBeGreaterThanOrEqual(0);
+      expect(u.y).toBeGreaterThanOrEqual(0);
+      expect(u.x + u.width).toBeLessThanOrEqual(size.width);
+      expect(u.y + u.height).toBeLessThanOrEqual(size.height);
+      // At least as large as the region, so the rendering is never scaled up.
+      expect(u.width).toBeGreaterThanOrEqual(r.width);
+      expect(u.height).toBeGreaterThanOrEqual(r.height);
+      // And about four times it: the cap's scale.
+      expect(Math.abs(u.width / r.width - size.width / capped.width)).toBeLessThan(1 + 1 / r.width);
+    }
+    // No cap, or an image already within it: the region as asked.
+    const r = { x: 1, y: 2, width: 3, height: 4 };
+    expect(uncappedRegion(size, undefined, r)).toBe(r);
+    expect(uncappedRegion({ width: 500, height: 500 }, 1000, r)).toBe(r);
+  });
+
+  it("knows which caps a setting may hold", () => {
+    expect(isLargestPublicSide(2000)).toBe(true);
+    for (const bad of [199, 30_001, 1000.5, "2000", null, undefined, Number.NaN]) {
+      expect(isLargestPublicSide(bad)).toBe(false);
+    }
   });
 });

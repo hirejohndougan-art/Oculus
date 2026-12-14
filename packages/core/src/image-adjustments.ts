@@ -451,3 +451,57 @@ export function imagePostSteps(a: ImageAdjustment): ImagePostSteps | undefined {
     ...(table === undefined ? {} : { tone: Array.from(table) }),
   };
 }
+
+/** The smallest largest side a site may set for its public images (T-158a). */
+export const MIN_PUBLIC_SIDE = 200;
+/** The largest it may set: past the decoders' own limit it would mean nothing. */
+export const MAX_PUBLIC_SIDE = 30_000;
+
+/** Whether `side` is a largest public side a setting may hold. */
+export function isLargestPublicSide(side: unknown): side is number {
+  return (
+    typeof side === "number" &&
+    Number.isSafeInteger(side) &&
+    side >= MIN_PUBLIC_SIDE &&
+    side <= MAX_PUBLIC_SIDE
+  );
+}
+
+/**
+ * The size the public is shown of an image of `size` under a largest
+ * public side (T-158a, D-432): scaled down, never up, so its longer side is
+ * at most `largestSide`; each side at least 1. `undefined`: no cap.
+ */
+export function cappedImageSize(size: ImageSize, largestSide: number | undefined): ImageSize {
+  if (largestSide === undefined) return size;
+  const longer = Math.max(size.width, size.height);
+  if (longer <= largestSide) return size;
+  const scale = largestSide / longer;
+  return {
+    width: Math.max(1, Math.min(largestSide, Math.round(size.width * scale))),
+    height: Math.max(1, Math.min(largestSide, Math.round(size.height * scale))),
+  };
+}
+
+/**
+ * The region of the full image (`size`) that a region of its capped copy
+ * (`cappedImageSize`) shows: scaled up and widened to whole pixels, kept
+ * inside the image. The rendering of it at the asked-for size (never more
+ * than the capped region's) is the capped image's region, so no tile or
+ * size, however asked for, shows more detail than the cap.
+ */
+export function uncappedRegion(
+  size: ImageSize,
+  largestSide: number | undefined,
+  region: PixelRect,
+): PixelRect {
+  const capped = cappedImageSize(size, largestSide);
+  if (capped.width === size.width && capped.height === size.height) return region;
+  const sx = size.width / capped.width;
+  const sy = size.height / capped.height;
+  const x = Math.min(size.width - 1, Math.max(0, Math.floor(region.x * sx)));
+  const y = Math.min(size.height - 1, Math.max(0, Math.floor(region.y * sy)));
+  const right = Math.min(size.width, Math.max(x + 1, Math.ceil((region.x + region.width) * sx)));
+  const bottom = Math.min(size.height, Math.max(y + 1, Math.ceil((region.y + region.height) * sy)));
+  return { x, y, width: right - x, height: bottom - y };
+}

@@ -1050,15 +1050,20 @@ export type {
 export {
   adjustedImageSize,
   applyImageSteps,
+  cappedImageSize,
   hasImageTone,
   imageAdjustmentKey,
   imagePostSteps,
   imageSourceRegion,
   imageToneTable,
+  isLargestPublicSide,
   isNoImageAdjustment,
   IMAGE_ORIENTATION_STEPS,
+  MAX_PUBLIC_SIDE,
+  MIN_PUBLIC_SIDE,
   NO_IMAGE_ADJUSTMENT,
   parseImageAdjustment,
+  uncappedRegion,
 } from "./image-adjustments.js";
 export type {
   ImageAdjustment,

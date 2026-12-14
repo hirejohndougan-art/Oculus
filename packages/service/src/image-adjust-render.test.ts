@@ -247,3 +247,89 @@ describe("the IIIF image service with adjustments (S-437)", () => {
     expect(content && Buffer.from(content).equals(bytes)).toBe(true);
   });
 });
+
+describe("the IIIF image service under a largest public side (T-158a)", () => {
+  let dir: string;
+  let store: FileStore;
+  let renderer: ThumbnailRenderer;
+  const org: OrganizationId = newOrganizationId();
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-cap-"));
+    store = await openFileStore({ dir });
+    renderer = createThumbnailRenderer();
+  });
+  afterAll(async () => {
+    await renderer.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const request = (region: string, size: string) => ({
+    region,
+    size,
+    rotation: "0",
+    quality: "default",
+    format: "jpg",
+  });
+
+  it(
+    "describes and renders a copy no larger than the cap, whatever region is asked for",
+    { timeout: 60_000 },
+    async () => {
+      forgetIiifMemory();
+      const bytes = makeJpeg(1300, 700);
+      async function* one(): AsyncIterable<Uint8Array> {
+        await Promise.resolve();
+        yield bytes;
+      }
+      const got = await store.receive(org, one());
+      if (!got.ok) throw new Error(got.code);
+      await store.place(got.file);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const full: IiifSource = {
+        organizationId: org,
+        sha256,
+        size: bytes.length,
+        mediaType: "image/jpeg",
+      };
+      const capped: IiifSource = { ...full, largestSide: 650 };
+
+      const info = await iiifInformation(store, capped, "https://archive.example.org/iiif/3/c1");
+      expect(info.ok && [info.value.width, info.value.height]).toEqual([650, 350]);
+      const max = await iiifImage(store, renderer, capped, request("full", "max"));
+      expect(max.ok && decodeJpeg(max.value.jpeg)).toMatchObject({ width: 650, height: 350 });
+      // Asking for the full size is asking to scale up: refused, as the spec says.
+      const bigger = await iiifImage(store, renderer, capped, request("full", "1300,"));
+      expect(bigger).toMatchObject({ ok: false, problem: "bad_request" });
+      // A tile at full detail of the copy is a quarter of the full image's detail.
+      const tile = await iiifImage(store, renderer, capped, request("0,0,325,350", "max"));
+      expect(tile.ok && decodeJpeg(tile.value.jpeg)).toMatchObject({ width: 325, height: 350 });
+      if (tile.ok) {
+        // Its right edge is the full image's middle: red about half.
+        const image = decodeJpeg(tile.value.jpeg);
+        const red = image.data[(10 * image.width + image.width - 1) * 4] ?? 0;
+        expect(red).toBeGreaterThan(100);
+        expect(red).toBeLessThan(155);
+      }
+      // Without the cap: the full size, cached apart.
+      const uncapped = await iiifInformation(store, full, "https://archive.example.org/iiif/3/c1");
+      expect(uncapped.ok && [uncapped.value.width, uncapped.value.height]).toEqual([1300, 700]);
+      // A cap that isn't one gives no image service, never the full size.
+      const bad = await iiifInformation(
+        store,
+        { ...full, largestSide: 5 },
+        "https://x.example.org/",
+      );
+      expect(bad).toMatchObject({ ok: false, problem: "unrenderable" });
+    },
+  );
+
+  it("names a capped rendering apart from a full one, and from an adjusted one", () => {
+    expect(iiifCacheKey("full/max/0/default.jpg", "cap650")).not.toBe(
+      iiifCacheKey("full/max/0/default.jpg"),
+    );
+    expect(iiifCacheKey("full/max/0/default.jpg", "a1-o2-cap650")).not.toBe(
+      iiifCacheKey("full/max/0/default.jpg", "a1-o2"),
+    );
+  });
+});
