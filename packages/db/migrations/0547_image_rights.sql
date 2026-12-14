@@ -164,7 +164,9 @@ AS $$
     '{}'::jsonb)
 $$;
 
-REVOKE ALL ON FUNCTION public.image_rights_for(uuid, uuid, uuid) FROM PUBLIC;
+-- No REVOKE from PUBLIC (train-M3-6): the function is SECURITY INVOKER, so a
+-- caller reads only the tables it may read anyway, and a revocation would be
+-- one the backup's --no-privileges restore must refuse (backup.ts, D-225).
 
 -- 0546's public_record_files, and the image rights that apply ('rights',
 -- '{}' for none): the image service caps the public's pictures, and the
