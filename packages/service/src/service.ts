@@ -6615,6 +6615,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "syncRecordContents",
         "syncApplyCopy",
         "syncLeaveSet",
+        "syncFilePlace",
       ],
     ),
     // Deaccessioning (T-146a, D-339).
