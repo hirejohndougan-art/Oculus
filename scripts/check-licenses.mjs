@@ -111,9 +111,10 @@ export function findFontFiles(root) {
 /**
  * Others' work kept in the repository: WebAssembly built from their sources
  * (S-057, D-125), and their schema files (XSD, RELAX NG, DTD, Schematron),
- * which have authors and licenses like code does (S-068, D-184).
+ * which have authors and licenses like code does (S-068, D-184), and
+ * Tesseract's trained models for the built-in OCR engine (T-117c, D-438).
  */
-export const VENDORED_EXTENSIONS = /\.(wasm|xsd|rng|rnc|dtd|sch)$/i;
+export const VENDORED_EXTENSIONS = /\.(wasm|xsd|rng|rnc|dtd|sch|traineddata)$/i;
 
 /** Every vendored file under `root`, skipping dependencies, builds and git's own files. */
 export function findVendoredFiles(root) {

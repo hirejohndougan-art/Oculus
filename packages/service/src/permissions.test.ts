@@ -1672,15 +1672,27 @@ describe("the database backs up who may grant a role (S-022)", () => {
       sql`UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${gone}::uuid`,
     );
     expect(await refusedAs({ by: gone })).toBe(byGrant);
-    // A role holding a Finances permission: only a system manager grants it
-    // (0340, D-338), never a site manager, on their own site or every site.
+    // A role holding a Finances permission: a system manager grants it, and
+    // since S-302 (0474, D-462) a site manager on their own site or every
+    // site, never on another site.
     await s.owner.execute(sql`
       INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
       VALUES (${w.a}::uuid, 'treasurer', 'Invented treasurer',
               ARRAY['donors.view', 'finances.view'], ${folks.root}::uuid)`);
-    expect(await refusedAs({ by: manager, role: "treasurer" })).toBe(byGrant);
-    expect(await refusedAs({ by: everywhere, role: "treasurer" })).toBe(byGrant);
+    expect(await refusedAs({ by: manager, role: "treasurer" })).toBe("allowed");
+    expect(await refusedAs({ by: manager, role: "treasurer", site: w.a2 })).toBe(byGrant);
+    expect(await refusedAs({ by: everywhere, role: "treasurer" })).toBe("allowed");
     expect(await refusedAs({ by: folks.root, role: "treasurer" })).toBe("allowed");
+    // Someone whose site.people comes from a custom role never grants it, even
+    // holding Finances themselves (0340, kept by 0474).
+    await s.owner.execute(sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${w.a}::uuid, 'money_coordinator', 'Invented coordinator',
+              ARRAY['records.view', 'donors.view', 'finances.view', 'site.people'],
+              ${folks.root}::uuid)`);
+    const coordinator = await personWith(w, "money-coordinator", [{ role: "money_coordinator" }]);
+    expect(await refusedAs({ by: coordinator, role: "treasurer" })).toBe(byGrant);
+    expect(await refusedAs({ by: coordinator })).toBe("allowed");
     // Fires in replica mode too.
     const [row] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM pg_catalog.pg_trigger

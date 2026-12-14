@@ -20,7 +20,10 @@
  *   longer fits, a rights value): it stays withdrawn and is counted as
  *   `blocked`, for staff to look at. A record anyone has changed since in
  *   any way (edited, moved, withdrawn, sent for review) is never touched:
- *   it is a person's to publish (D-075).
+ *   it is a person's to publish (D-075). The other sites it showed on
+ *   before the pass withdrew it (D-288's showings, kept by the database's
+ *   copy, 0493) are shown again in the same transaction (S-232, D-487); a
+ *   person's withdrawal still ends them for good.
  *
  * Each record is changed in a transaction of its own, under its row lock
  * (as an edit takes it) and then the organization's holds lock (shared, as
@@ -48,6 +51,8 @@ import {
   changedAboveSince,
   filesChangedSince,
   hasPendingChange,
+  heldShowings,
+  restoreHeldShowings,
   lockRecordState,
   lockRecordsShared,
   olderTransactionOpen,
@@ -240,6 +245,9 @@ const publishIfFree: Step = async (tx, org, id) => {
   ) {
     return { outcome: "blocked", keep: false };
   }
+  // The other sites it showed on when the pass withdrew it (S-232): read
+  // before publishing, which drops the copy the withdrawal kept.
+  const held = await heldShowings(tx, org, id);
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,
@@ -257,6 +265,7 @@ const publishIfFree: Step = async (tx, org, id) => {
     if (await changedAboveSince(tx, org, id, state.version, ACCESS_HOLDS_ACTOR)) {
       return { outcome: "blocked", keep: false };
     }
+    await restoreHeldShowings(tx, org, id, held);
     return { outcome: "published", keep: true };
   }
   return {

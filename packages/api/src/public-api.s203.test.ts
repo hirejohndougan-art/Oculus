@@ -389,6 +389,39 @@ describe("the no-results page (S-203)", () => {
     expect(r.body).toContain('href="/browse"');
   });
 
+  it("in one-request mode, scans no words for a suggestion, near subjects or decades (S-412)", async () => {
+    const once = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: {
+        NODE_ENV: "development",
+        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+        OCULUS_ADMIN_ORIGIN: ADMIN,
+        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+        OCULUS_FILES_DIR: filesDir,
+      },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      servingMode: "one-request",
+      housekeeping: false,
+    });
+    try {
+      const r = await once.inject({
+        method: "GET",
+        url: "/search?q=depto",
+        headers: { host: "127.0.0.1", accept: "text/html" },
+      });
+      expect(r.statusCode).toBe(200);
+      expect(r.body).toContain("Nothing matches “depto”");
+      expect(r.body).not.toContain("Did you mean");
+      expect(r.body).not.toContain("Browse by decade");
+      expect(r.body).toContain('href="/browse"');
+    } finally {
+      await once.close();
+    }
+  });
+
   it("counts nothing where nothing readable is shown: a record withdrawn since the last pass", async () => {
     const id = await makeAs(
       w,

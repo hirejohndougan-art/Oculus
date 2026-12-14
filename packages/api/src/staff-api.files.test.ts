@@ -646,6 +646,8 @@ describe("uploads: what is stored", () => {
       "stored_files_check_new",
       "stored_files_fixed",
       "stored_files_hold_new",
+      // 0435 (T-117e, OCR): a new stored file notes that its text is wanted.
+      "stored_files_want_text",
     ]);
     expect(triggers.every((t) => t.tgenabled === "A")).toBe(true);
   });

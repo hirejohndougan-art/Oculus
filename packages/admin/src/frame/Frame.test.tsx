@@ -337,3 +337,24 @@ describe("the settings button by the account's name (John, 2026-12-07)", () => {
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
   });
 });
+
+describe('offering "Check my setup" (T-189b)', () => {
+  it("offers the check to a system manager until the setup is finished", async () => {
+    fakeServer({ "GET /api/me": [200, { ...me([A1]), systemAdmin: true, setupUnfinished: true }] });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    expect(screen.getByText("Your system setup isn’t finished yet.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Check my setup" }).getAttribute("href")).toBe(
+      "/settings/setup",
+    );
+  });
+
+  it("says nothing once it is finished", async () => {
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true, setupUnfinished: false }],
+    });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    expect(screen.queryByText("Your system setup isn’t finished yet.")).toBeNull();
+  });
+});

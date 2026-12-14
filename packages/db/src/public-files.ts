@@ -329,3 +329,52 @@ export async function readPublicHiddenAsset(
     return typeof id === "string" && isRecordId(id) ? id : undefined;
   });
 }
+
+/**
+ * The hidden assets that stand for each of `recordIds` (S-416, 0445's
+ * `public_hidden_assets_for`): record ID to asset ID, by the rule of
+ * `readPublicHiddenAsset`, for a page of cards in one statement through
+ * the public reader, under `timeLimitMs`. At most `MAX_HIDDEN_ASSET_IDS`
+ * IDs; malformed ones are left out.
+ */
+export async function readPublicHiddenAssets(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<RecordId, RecordId>> {
+  const ids = [...new Set(recordIds.filter((id): id is RecordId => isRecordId(id)))];
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || ids.length === 0) {
+    return new Map();
+  }
+  if (ids.length > MAX_HIDDEN_ASSET_IDS) throw new RangeError("Too many records at once.");
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ record_id: string; asset_id: string }>(sql`
+      SELECT record_id::text AS record_id, asset_id::text AS asset_id
+      FROM public.public_hidden_assets_for(${organizationId}::uuid, ${siteId}::uuid,
+        ${ids}::uuid[])`);
+    const found = new Map<RecordId, RecordId>();
+    for (const row of rows) {
+      if (isRecordId(row.record_id) && isRecordId(row.asset_id)) {
+        found.set(row.record_id, row.asset_id);
+      }
+    }
+    return found;
+  });
+}
+
+/** The most record IDs `readPublicHiddenAssets` takes at once (0445 looks at 100). */
+export const MAX_HIDDEN_ASSET_IDS = 100;

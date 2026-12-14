@@ -20,6 +20,7 @@ import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api } from "../api";
+import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import {
@@ -736,6 +737,8 @@ function FieldCard(props: {
 }) {
   const { field, index, count, onChange } = props;
   const name = field.label.trim() || field.key || `Field ${String(index + 1)}`;
+  // Money, email and phone are staff only unless the field opts in (S-296, D-463).
+  const locked = STAFF_ONLY_KINDS.has(field.kind) && !field.publicOptIn;
   const keyProblem =
     field.isNew && field.key !== "" && !FIELD_KEY.test(field.key.trim())
       ? "Use 1 to 64 lower case letters, digits and underscores, starting with a letter."
@@ -802,21 +805,21 @@ function FieldCard(props: {
           ).map((k) => ({ id: k, label: KIND_NAMES[k] }))}
           onChange={(v) => {
             const kind = FIELD_KINDS.find((k) => k === v);
-            // Money, email and phone are staff only (D-335).
+            // Money, email and phone start staff only (D-335; S-296, D-463).
             if (kind !== undefined) {
-              onChange(STAFF_ONLY_KINDS.has(kind) ? { kind, visibility: "staff" } : { kind });
+              onChange(
+                STAFF_ONLY_KINDS.has(kind)
+                  ? { kind, visibility: "staff", publicOptIn: false }
+                  : { kind },
+              );
             }
           }}
         />
         <Choice
           label="Who sees it"
-          value={STAFF_ONLY_KINDS.has(field.kind) ? "staff" : field.visibility}
-          isDisabled={STAFF_ONLY_KINDS.has(field.kind)}
-          help={
-            STAFF_ONLY_KINDS.has(field.kind)
-              ? "Money, email addresses and phone numbers are always staff only."
-              : undefined
-          }
+          value={locked ? "staff" : field.visibility}
+          isDisabled={locked}
+          help={locked ? t("templates.public_opt_in.locked") : undefined}
           options={[
             { id: "staff", label: "Staff only" },
             { id: "public", label: "Public, once published" },
@@ -908,6 +911,20 @@ function FieldCard(props: {
                 ? "Visitors can sort search results by this date, oldest or newest first."
                 : "Visitors can sort search results by this value, lowest or highest first."
               : "Only a public field can be offered as a sort."}
+          </p>
+        </div>
+      ) : null}
+      {STAFF_ONLY_KINDS.has(field.kind) ? (
+        <div className={styles.checks}>
+          <Check
+            label={t("templates.public_opt_in.label")}
+            isSelected={field.publicOptIn}
+            onChange={(v) => {
+              onChange(v ? { publicOptIn: true } : { publicOptIn: false, visibility: "staff" });
+            }}
+          />
+          <p className={records.meta}>
+            {field.publicOptIn ? t("templates.public_opt_in.on") : t("templates.public_opt_in.off")}
           </p>
         </div>
       ) : null}

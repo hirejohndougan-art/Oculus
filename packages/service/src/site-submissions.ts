@@ -84,14 +84,15 @@ export interface SubmissionOperations {
    * Takes what a visitor sent through the form on one of the site's live
    * pages (the public host only, as `PUBLIC_FORM_ACTOR`). `sealNonce`, the
    * form's seal's nonce, is spent in the same transaction (S-399, D-400):
-   * a seal spent already is refused as `seal_spent`, storing nothing.
+   * a seal spent already is refused as `seal_spent`, storing nothing. It is
+   * required (S-413): without one the post is `invalid_seal`.
    */
   receivePublicSubmission(
     context: unknown,
     siteId: unknown,
     pageId: unknown,
     answers: unknown,
-    sealNonce?: unknown,
+    sealNonce: unknown,
   ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
   /** The site's submissions, newest first, for its managers. */
   listPublicSubmissions(
@@ -198,13 +199,12 @@ export function submissionOperations(run: Runner, clock: () => Date): Submission
         }
         // The seal, spent with what it carried (S-399, D-400): a second post of
         // it, from this process or another, stores nothing.
-        if (sealNonce !== undefined) {
-          if (typeof sealNonce !== "string" || !/^[0-9a-f]{32}$/.test(sealNonce)) {
-            return refusal(["seal"], "invalid_seal", "This form's seal isn't one.");
-          }
-          if (!(await spendFormSeal(tx, who.organizationId, "site_form", sealNonce))) {
-            return refusal(["seal"], "seal_spent", "This form has been sent already.");
-          }
+        // Required (S-413, from D-400's review): no post is stored unsealed.
+        if (typeof sealNonce !== "string" || !/^[0-9a-f]{32}$/.test(sealNonce)) {
+          return refusal(["seal"], "invalid_seal", "This form's seal isn't one.");
+        }
+        if (!(await spendFormSeal(tx, who.organizationId, "site_form", sealNonce))) {
+          return refusal(["seal"], "seal_spent", "This form has been sent already.");
         }
         const id = newRecordId();
         const done = await insertSubmission(tx, {

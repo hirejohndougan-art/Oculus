@@ -59,6 +59,7 @@ import {
   SiteRapidEntry,
   SiteReview,
   SiteShared,
+  SiteShowings,
   SiteSharedItem,
 } from "./frame/SiteHome";
 import { AccessionList } from "./accessions/AccessionList";
@@ -99,8 +100,10 @@ import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
+import { PortalSettings } from "./settings/PortalSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PreservationFormats } from "./settings/Preservation";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -123,6 +126,7 @@ import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
 import { LanguageScreen } from "./frame/Language";
+import { SystemSetup } from "./settings/SystemSetup";
 
 /**
  * What to do when the server says the session has ended (`401
@@ -250,6 +254,8 @@ export const ROUTES: RouteObject[] = [
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
+          // Records shown across the organization's sites (S-231, D-288).
+          { path: "sites/:siteId/showings", element: <SiteShowings /> },
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
@@ -361,9 +367,13 @@ export const ROUTES: RouteObject[] = [
               { path: "problems", element: <SystemProblems /> },
               // What this host lets Oculus do (T-111c).
               { path: "health", element: <SystemHealth /> },
+              // "Check my setup" (T-189, D-407).
+              { path: "setup", element: <SystemSetup /> },
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },
+              // Which sites are in the install's portal (T-161b, D-489).
+              { path: "portal", element: <PortalSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
@@ -372,6 +382,8 @@ export const ROUTES: RouteObject[] = [
               { path: "updates", element: <Updates /> },
               // Clean up removed files (S-052).
               { path: "removed-files", element: <FileCleanup /> },
+              // File formats (T-144b1).
+              { path: "preservation", element: <PreservationFormats /> },
               { path: "backups", element: <Backups /> },
             ],
           },

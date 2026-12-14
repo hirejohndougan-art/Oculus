@@ -102,6 +102,9 @@ const HANDLER_HEADERS: ReadonlyMap<string, (value: string) => boolean> = new Map
   // The Claude connector's 401 (T-128, D-240; RFC 6750 §3, RFC 9728 §5.1):
   // `Bearer` and quoted parameters without quotes or backslashes inside.
   ["www-authenticate", (v: string) => BEARER_CHALLENGE.test(v)],
+  // A public site's sitemap the web server may keep (S-440b, S-258's mark):
+  // only ever "1"; the front takes it off and never sends it on.
+  ["x-oculus-card-copy", (v: string) => v === "1"],
 ]);
 
 /** The header names `header()` accepts, lowercase. */
