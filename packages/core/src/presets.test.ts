@@ -70,7 +70,7 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the seven presets, DACS first", () => {
+  it("lists the eight presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
@@ -78,6 +78,7 @@ describe("standard presets", () => {
       "isaar-cpf-agent",
       "place-authority",
       "spectrum-object",
+      "library-book",
       "dublin-core-digital-asset",
     ]);
   });
@@ -181,7 +182,10 @@ describe("standard presets", () => {
   it("can be used side by side by one organization (distinct keys; one preset per kind but archival units)", () => {
     const keys = new Set(STANDARD_PRESETS.map((p) => p.key));
     expect(keys.size).toBe(STANDARD_PRESETS.length);
-    const kinds = STANDARD_PRESETS.flatMap((p) => p.appliesTo).filter((k) => k !== "archival_unit");
+    // T-149 (D-472): the library book is a second choice for objects, beside Spectrum.
+    const kinds = STANDARD_PRESETS.filter((p) => p.key !== "library-book")
+      .flatMap((p) => p.appliesTo)
+      .filter((k) => k !== "archival_unit");
     expect(new Set(kinds).size).toBe(kinds.length);
     expect(ISADG_ARCHIVAL_UNIT_PRESET.appliesTo).toEqual(["archival_unit"]);
     expect(RAD_ARCHIVAL_UNIT_PRESET.appliesTo).toEqual(["archival_unit"]);
@@ -374,7 +378,15 @@ describe("visibility", () => {
     // An organization's mandates or "sources of authority" (ISAAR 5.2.6,
     // T-138b1) are the law or charter it acts under, not a source of
     // information: public, as researchers need them.
-    const allowed = new Set(["access_conditions", "repository", RIGHTS_FIELD_KEY, "mandates"]);
+    // A library book's shelf location is where a reader finds it on the open
+    // shelves, which the public pages show by design (T-149, D-472).
+    const allowed = new Set([
+      "access_conditions",
+      "repository",
+      RIGHTS_FIELD_KEY,
+      "mandates",
+      "shelf_location",
+    ]);
     let checked = 0;
     for (const preset of STANDARD_PRESETS) {
       for (const f of preset.fields) {
