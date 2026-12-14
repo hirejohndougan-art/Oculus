@@ -8,9 +8,17 @@
  * (the background run, which opens it with the secret key); every list a
  * person reads names its last four characters at most.
  */
-import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import {
+  isOrganizationId,
+  isRecordId,
+  validateControlledTerm,
+  type ControlledTerm,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql, type Sql } from "./sql.js";
+import { termKey } from "./vocabularies.js";
 
 // The writer's grants for these tables are written in roles.ts (S-362).
 
@@ -394,4 +402,218 @@ export async function listSyncConflicts(
     ORDER BY found_at, record_id
     LIMIT ${MAX_SYNC_CONFLICTS_KEPT}::integer`);
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/** A copy left part-way while its files arrive (T-162c4a, D-490, 0496). */
+export interface SyncPartialCopy {
+  readonly id: RecordId;
+  /** Which side received the copy. */
+  readonly side: "here" | "there";
+  /** The receiver's content hash after the part-way copy. */
+  readonly hash: string;
+}
+
+/** The link's copies left part-way. */
+export async function readSyncPartials(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+): Promise<readonly SyncPartialCopy[]> {
+  const rows = await db.rows<{ id: string; side: string; hash: string }>(sql`
+    SELECT record_id::text AS id, side, partial_hash AS hash FROM public.sync_partial_copies
+    WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+    ORDER BY record_id`);
+  return Object.freeze(
+    rows
+      .filter(
+        (r): r is { id: RecordId; side: "here" | "there"; hash: string } =>
+          isRecordId(r.id) && (r.side === "here" || r.side === "there"),
+      )
+      .map((r) => Object.freeze({ id: r.id, side: r.side, hash: r.hash })),
+  );
+}
+
+/**
+ * Notes copies left part-way (replacing what was noted for those records)
+ * and forgets those named in `done` (finished, or no longer to be finished).
+ */
+export async function writeSyncPartials(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+  noted: readonly SyncPartialCopy[],
+  done: readonly string[],
+): Promise<void> {
+  const gone = done.filter((id) => !noted.some((n) => n.id === id));
+  if (gone.length > 0) {
+    await db.execute(sql`
+      DELETE FROM public.sync_partial_copies
+      WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+        AND record_id = ANY(${gone}::uuid[])`);
+  }
+  if (noted.length === 0) return;
+  await db.execute(sql`
+    INSERT INTO public.sync_partial_copies (organization_id, link_id, record_id, side, partial_hash)
+    SELECT ${organizationId}::uuid, ${linkId}::uuid, e.id, e.side, e.hash
+    FROM unnest(${noted.map((n) => n.id)}::uuid[], ${noted.map((n) => n.side)}::text[],
+      ${noted.map((n) => n.hash)}::text[]) AS e(id, side, hash)
+    ON CONFLICT (organization_id, link_id, record_id) DO UPDATE
+      SET side = EXCLUDED.side, partial_hash = EXCLUDED.partial_hash,
+          noted_at = clock_timestamp()`);
+}
+
+/**
+ * The files of these records as a sync carries them (T-162c4a, D-490): per
+ * record, each file's content hash, size and name; one read. STAFF ONLY
+ * (the caller has checked the records are the key's set's).
+ */
+export async function readSyncRecordFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<
+  ReadonlyMap<
+    RecordId,
+    readonly {
+      readonly id: string;
+      readonly sha256: string;
+      readonly size: number;
+      readonly name: string;
+    }[]
+  >
+> {
+  const out = new Map<
+    RecordId,
+    { readonly id: string; readonly sha256: string; readonly size: number; readonly name: string }[]
+  >();
+  if (!isOrganizationId(organizationId)) throw new Error("not an organization ID");
+  const ids = recordIds.filter((id) => isRecordId(id));
+  if (ids.length === 0) return out;
+  const rows = await db.rows<{
+    record_id: string;
+    id: string;
+    sha256: string;
+    byte_size: number | string;
+    original_name: string;
+  }>(sql`
+    SELECT record_id::text AS record_id, id::text AS id, sha256, byte_size, original_name
+    FROM public.stored_files
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ANY(${ids}::uuid[])
+    ORDER BY record_id, sha256, id`);
+  for (const r of rows) {
+    if (!isRecordId(r.record_id)) continue;
+    const list = out.get(r.record_id) ?? [];
+    list.push(
+      Object.freeze({
+        id: r.id,
+        sha256: r.sha256,
+        size: Number(r.byte_size),
+        name: r.original_name,
+      }),
+    );
+    out.set(r.record_id, list);
+  }
+  return out;
+}
+
+/** One stored term as a sync carries it beside a record (T-162c4b, D-491). */
+export interface SyncTerm {
+  /** The stored term's permanent ID (a version 4 UUID). */
+  readonly id: string;
+  readonly term: ControlledTerm;
+}
+
+/**
+ * The organization's stored terms these records use (T-162c4b, D-491), per
+ * record, through the usage index (by term key); one read. STAFF ONLY.
+ */
+export async function readSyncRecordTerms(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<ReadonlyMap<RecordId, readonly SyncTerm[]>> {
+  const out = new Map<RecordId, SyncTerm[]>();
+  if (!isOrganizationId(organizationId)) throw new Error("not an organization ID");
+  const ids = recordIds.filter((id) => isRecordId(id));
+  if (ids.length === 0) return out;
+  const rows = await db.rows<{
+    record_id: string;
+    id: string;
+    vocabulary: string | null;
+    uri: string | null;
+    label: string;
+  }>(sql`
+    SELECT DISTINCT rt.record_id::text AS record_id, t.id::text AS id, t.vocabulary, t.uri, t.label
+    FROM public.record_terms rt
+    JOIN public.terms t ON t.organization_id = rt.organization_id AND t.term_key = rt.term_key
+    WHERE rt.organization_id = ${organizationId}::uuid AND rt.record_id = ANY(${ids}::uuid[])
+    ORDER BY 1, 2`);
+  for (const r of rows) {
+    if (!isRecordId(r.record_id)) continue;
+    const term = validateControlledTerm({
+      label: r.label,
+      ...(r.vocabulary === null ? {} : { vocabulary: r.vocabulary }),
+      ...(r.uri === null ? {} : { uri: r.uri }),
+    });
+    // A stored row that no longer validates doesn't travel.
+    if (!term.ok) continue;
+    const list = out.get(r.record_id) ?? [];
+    list.push(Object.freeze({ id: r.id, term: term.value }));
+    out.set(r.record_id, list);
+  }
+  return out;
+}
+
+/** The term keys one record uses now (its usage index). */
+export async function readRecordTermKeys(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<ReadonlySet<string>> {
+  const rows = await db.rows<{ term_key: string }>(sql`
+    SELECT DISTINCT term_key FROM public.record_terms
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return new Set(rows.map((r) => r.term_key));
+}
+
+/**
+ * Adds stored terms that arrived with a copy, each under the ID it has on
+ * the other install (T-162c4b, D-491), only where this organization has
+ * neither that ID nor that term already (a term here is never changed or
+ * renumbered by a sync). Only terms whose key is in `allowedKeys` (the ones
+ * the copied record uses) are added. Answers how many were added.
+ */
+export async function addSyncTerms(
+  db: Queryable,
+  organizationId: OrganizationId,
+  terms: readonly SyncTerm[],
+  allowedKeys: ReadonlySet<string>,
+): Promise<number> {
+  const rows: {
+    id: string;
+    vocabulary: string | null;
+    uri: string | null;
+    label: string;
+    key: string;
+  }[] = [];
+  for (const t of terms) {
+    const key = termKey(t.term);
+    if (!key.ok || !allowedKeys.has(key.value)) continue;
+    if (rows.some((r) => r.id === t.id || r.key === key.value)) continue;
+    rows.push({
+      id: t.id,
+      vocabulary: t.term.vocabulary ?? null,
+      uri: t.term.uri ?? null,
+      label: t.term.label,
+      key: key.value,
+    });
+  }
+  if (rows.length === 0) return 0;
+  return db.execute(sql`
+    INSERT INTO public.terms (organization_id, id, vocabulary, uri, label, term_key)
+    SELECT ${organizationId}::uuid, e.id, e.vocabulary, e.uri, e.label, e.key
+    FROM unnest(${rows.map((r) => r.id)}::uuid[], ${rows.map((r) => r.vocabulary)}::text[],
+      ${rows.map((r) => r.uri)}::text[], ${rows.map((r) => r.label)}::text[],
+      ${rows.map((r) => r.key)}::text[]) AS e(id, vocabulary, uri, label, key)
+    ON CONFLICT DO NOTHING`);
 }

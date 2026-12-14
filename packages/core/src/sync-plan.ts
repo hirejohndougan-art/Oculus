@@ -413,15 +413,76 @@ const LOCAL_KEYS: ReadonlySet<string> = new Set([
   "updatedAt",
 ]);
 
+/** One file of a digital asset as it travels (T-162c4a, D-490): its content hash, size and name. */
+export interface SyncFile {
+  /** SHA-256 of the bytes, lowercase hex: the file's identity on both installs. */
+  readonly sha256: string;
+  readonly size: number;
+  /** The name it was uploaded with (a rename travels as a removal and an attach). */
+  readonly name: string;
+}
+
+/** The most files one record's content lists (an asset with more doesn't travel whole). */
+export const MAX_SYNC_FILES = 1000;
+/** The longest file name that travels (as `cleanFileName` keeps them). */
+const MAX_SYNC_FILE_NAME = 255;
+
+/**
+ * A copy's `files` as plain data: a list of at most MAX_SYNC_FILES
+ * `{ sha256, size, name }`, no content twice. Undefined when anything is
+ * off (the applier refuses the copy). An absent list is an empty one.
+ */
+export function readSyncFiles(value: unknown): readonly SyncFile[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_SYNC_FILES) return undefined;
+  const out: SyncFile[] = [];
+  const seen = new Set<string>();
+  for (const item of value as unknown[]) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return undefined;
+    const keys = Object.keys(item);
+    if (keys.length !== 3 || !["sha256", "size", "name"].every((k) => Object.hasOwn(item, k))) {
+      return undefined;
+    }
+    const { sha256, size, name } = item as Record<string, unknown>;
+    if (typeof sha256 !== "string" || !HASH.test(sha256) || seen.has(sha256)) return undefined;
+    if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 1) return undefined;
+    if (
+      typeof name !== "string" ||
+      name.length === 0 ||
+      name.length > MAX_SYNC_FILE_NAME ||
+      // No control characters (C0, DEL, C1).
+      Array.from(name).some((ch) => {
+        const c = ch.codePointAt(0) ?? 0;
+        return c < 32 || c === 127 || (c >= 0x80 && c <= 0x9f);
+      })
+    ) {
+      return undefined;
+    }
+    seen.add(sha256);
+    out.push(Object.freeze({ sha256, size, name }));
+  }
+  return Object.freeze(out);
+}
+
 /**
  * What of a record travels to the other install: the record without this
- * install's organization, site and times. A copy of plain data, never the
- * caller's own objects.
+ * install's organization, site and times, and, when it has any, its files
+ * (T-162c4a, D-490) as `files`, by content hash (sorted by it), size and
+ * name: never a file's ID, uploader or time here. A copy of plain data,
+ * never the caller's own objects.
  */
-export function syncContent(record: object): Readonly<Record<string, unknown>> {
+export function syncContent(
+  record: object,
+  files: readonly SyncFile[] = [],
+): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (!LOCAL_KEYS.has(key)) out[key] = value;
+    if (!LOCAL_KEYS.has(key) && key !== "files") out[key] = value;
+  }
+  if (files.length > 0) {
+    out.files = [...files]
+      .map((f) => ({ sha256: f.sha256, size: f.size, name: f.name }))
+      .sort((a, b) => (a.sha256 < b.sha256 ? -1 : a.sha256 > b.sha256 ? 1 : 0));
   }
   return JSON.parse(JSON.stringify(out)) as Readonly<Record<string, unknown>>;
 }
@@ -440,8 +501,11 @@ export function canonicalJson(value: unknown): string {
   return text ?? "null";
 }
 
-/** The hash's format: a change to what travels or how it is written changes this. */
-export const SYNC_FORMAT = "oculus-sync-1";
+/**
+ * The hash's format: a change to what travels or how it is written changes
+ * this. 2 (T-162c4a, D-490): a digital asset's files travel in its content.
+ */
+export const SYNC_FORMAT = "oculus-sync-2";
 
 /**
  * The content hash D-359 compares: SHA-256 of the format line and the

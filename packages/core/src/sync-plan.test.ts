@@ -9,7 +9,9 @@ import {
   TOMBSTONE_HASH,
   canonicalJson,
   planSync,
+  readSyncFiles,
   syncContent,
+  SYNC_FORMAT,
   syncHash,
   type SyncPlan,
 } from "./sync-plan.js";
@@ -275,5 +277,69 @@ describe("what travels and its hash (T-162c2b1)", () => {
       '{"b":[1,{"c":"é","d":null}]}',
     );
     expect(TOMBSTONE_HASH).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("a digital asset's files in what travels (T-162c4a, D-490)", () => {
+  const a = "a".repeat(64);
+  const b = "b".repeat(64);
+  const record = { id: newRecordId(), kind: "digital_asset", title: "Invented scan" };
+
+  it("lists files sorted by content hash, and only when there are any", () => {
+    expect(SYNC_FORMAT).toBe("oculus-sync-2");
+    expect(Object.keys(syncContent(record, []))).not.toContain("files");
+    const one = syncContent(record, [
+      { sha256: b, size: 2, name: "b.png" },
+      { sha256: a, size: 1, name: "a.png" },
+    ]);
+    expect(one.files).toEqual([
+      { sha256: a, size: 1, name: "a.png" },
+      { sha256: b, size: 2, name: "b.png" },
+    ]);
+    // The same files in another order hash alike; a rename doesn't.
+    const two = syncContent(record, [
+      { sha256: a, size: 1, name: "a.png" },
+      { sha256: b, size: 2, name: "b.png" },
+    ]);
+    expect(syncHash(two)).toBe(syncHash(one));
+    expect(
+      syncHash(
+        syncContent(record, [
+          { sha256: a, size: 1, name: "renamed.png" },
+          { sha256: b, size: 2, name: "b.png" },
+        ]),
+      ),
+    ).not.toBe(syncHash(one));
+    // A record's own `files` key never travels in place of the list.
+    expect(syncContent({ ...record, files: "x" }).files).toBeUndefined();
+  });
+
+  it("reads a copy's files only as plain, bounded data", () => {
+    expect(readSyncFiles(undefined)).toEqual([]);
+    expect(readSyncFiles([{ sha256: a, size: 3, name: "a.tif" }])).toEqual([
+      { sha256: a, size: 3, name: "a.tif" },
+    ]);
+    for (const bad of [
+      "x",
+      [{ sha256: a, size: 3 }],
+      [{ sha256: a, size: 3, name: "a", extra: 1 }],
+      [{ sha256: "A".repeat(64), size: 3, name: "a" }],
+      [{ sha256: a, size: 0, name: "a" }],
+      [{ sha256: a, size: 1.5, name: "a" }],
+      [{ sha256: a, size: 1, name: "" }],
+      [{ sha256: a, size: 1, name: "a\u0000b" }],
+      [{ sha256: a, size: 1, name: "x".repeat(256) }],
+      [
+        { sha256: a, size: 1, name: "a" },
+        { sha256: a, size: 1, name: "b" },
+      ],
+      Array.from({ length: 1001 }, (_, i) => ({
+        sha256: i.toString(16).padStart(64, "0"),
+        size: 1,
+        name: "n",
+      })),
+    ]) {
+      expect(readSyncFiles(bad)).toBeUndefined();
+    }
   });
 });

@@ -252,7 +252,12 @@ import {
   releaseWhenAborted,
 } from "./download-limits.js";
 import type { SetupApiOptions } from "./setup-api.js";
-import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import {
+  MAX_UPLOAD_BYTES,
+  type OculusReply,
+  type OculusRequest,
+  type OculusRoute,
+} from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
@@ -459,6 +464,14 @@ export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records/:id" },
   { method: "GET", path: "/api/sync/contents" },
   { method: "PUT", path: "/api/sync/records/:id", machine: true },
+  // A digital asset's files, by content hash (T-162c4a, D-490).
+  { method: "GET", path: "/api/sync/records/:id/files/:sha256" },
+  {
+    method: "PUT",
+    path: "/api/sync/records/:id/files/:sha256",
+    machine: true,
+    upload: { maxBytes: MAX_UPLOAD_BYTES },
+  },
 ] as const);
 
 /** Sync keys and links to other installs (T-162c3, D-488), loaded on first use. */
@@ -3340,7 +3353,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Reading a set for sync (T-162c2b1, D-361): a sync key only.
     ...lazyRoutes(SYNC_ROUTES, async () =>
-      (await import("./sync-api.js")).syncApiRoutes({ db, service, log, limiter }),
+      (await import("./sync-api.js")).syncApiRoutes({
+        db,
+        service,
+        log,
+        limiter,
+        ...(files === undefined ? {} : { files }),
+      }),
     ),
     // Sync keys and links to other installs (T-162c3, D-488): system managers only.
     ...lazyRoutes(SYNC_LINK_ROUTES, async () =>

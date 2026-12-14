@@ -293,6 +293,9 @@ export type { PortalOperations } from "./portal-sites.js";
 export type {
   SyncApplied,
   SyncContentBatch,
+  SyncExtraFile,
+  SyncFileEntry,
+  SyncFilePlace,
   SyncListEntry,
   SyncListPage,
   SyncOperations,

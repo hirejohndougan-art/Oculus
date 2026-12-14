@@ -331,15 +331,23 @@ export {
   readSyncAgreed,
   readSyncFailures,
   readSyncLink,
+  addSyncTerms,
+  readRecordTermKeys,
+  readSyncPartials,
+  readSyncRecordFiles,
+  readSyncRecordTerms,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
+  writeSyncPartials,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
   StoredSyncConflict,
   SyncLinkDirection,
   SyncLinkRow,
+  SyncPartialCopy,
+  SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
 export { openSecret, sealSecret } from "./secret-key.js";
