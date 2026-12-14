@@ -35,7 +35,7 @@
  */
 import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Database } from "@oculus/db";
 import { imageDimensions, type FileStore } from "@oculus/service";
@@ -62,6 +62,8 @@ export const OCR_TYPES: readonly string[] = Object.freeze([
   "image/webp",
   "image/gif",
   "image/tiff",
+  // A PDF's own text first, OCR only for its pages without (T-117f, D-442).
+  "application/pdf",
 ]);
 /** The most pages one pass reads (a pass is one cron run, or one minute's timer). */
 export const OCR_PER_PASS = 4;
@@ -169,7 +171,10 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
       return mark("failed");
     }
     // A GIF's frames and a TIFF's pages are each checked on the copy (S-414).
-    const walked = want.mediaType === "image/gif" || want.mediaType === "image/tiff";
+    const walked =
+      want.mediaType === "image/gif" ||
+      want.mediaType === "image/tiff" ||
+      want.mediaType === "application/pdf";
     const size = walked ? { width: 1, height: 1 } : imageDimensions(want.mediaType, header);
     if (size === undefined) {
       return mark("unreadable");
@@ -195,6 +200,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         want.bytes,
         (page) => engine.read(env, page, languages.join("+"), { engine: which }),
         options.signal,
+        env,
       ),
     );
     if (!result.ok) {
@@ -223,7 +229,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
             text: page.text,
             source: "machine",
             languages: languages.join("+"),
-            engine: engineName,
+            engine: page.engine ?? engineName,
             confidence: page.confidence,
             public: before?.public ?? false,
             savedBy: "system:ocr",
@@ -295,8 +301,12 @@ async function readCopyPages(
   bytes: number,
   readOnePage: (path: string) => Promise<OcrResult>,
   signal: AbortSignal | undefined,
+  env: Env,
 ): Promise<OcrResult> {
   const limits = { maxSide: OCR_MAX_SIDE, maxPixels: OCR_MAX_PIXELS };
+  if (mediaType === "application/pdf") {
+    return readPdf(path, readOnePage, signal, env);
+  }
   const firstPage = (result: OcrResult): OcrResult =>
     // A single image is one page, whatever the engine says.
     result.ok ? { ok: true, pages: result.pages.filter((p) => p.page === 1).slice(0, 1) } : result;
@@ -321,6 +331,62 @@ async function readCopyPages(
     pages.push(
       Object.freeze({ page: i + 1, text: one?.text ?? "", confidence: one?.confidence ?? null }),
     );
+  }
+  return { ok: true, pages };
+}
+
+/** The most pages of a PDF read. */
+export const OCR_MAX_PDF_PAGES = 1_000;
+/** What a PDF's own text layer is recorded as having been read by. */
+export const PDF_TEXT_ENGINE = "pdf text layer";
+
+/**
+ * A PDF (T-117f, D-442): each page's own text layer, read in a worker
+ * thread; a page with none is read by OCR from its largest picture, written
+ * next to the copy. A page with neither keeps no text. Too slow or failing
+ * anywhere fails the file (tried again later); one picture the engine can't
+ * read leaves that page without text.
+ */
+async function readPdf(
+  path: string,
+  readOnePage: (path: string) => Promise<OcrResult>,
+  signal: AbortSignal | undefined,
+  env: Env,
+): Promise<OcrResult> {
+  const { readPdfPages } = await import("./pdf-pages.js");
+  const read = await readPdfPages(env, path, dirname(path), {
+    maxPages: OCR_MAX_PDF_PAGES,
+    maxSide: OCR_MAX_SIDE,
+    maxPixels: OCR_MAX_PIXELS,
+  });
+  if (!read.ok) return read;
+  const pages: OcrPage[] = [];
+  for (const page of read.pages) {
+    if (page.text !== "") {
+      pages.push(
+        Object.freeze({
+          page: page.page,
+          text: page.text,
+          confidence: null,
+          engine: PDF_TEXT_ENGINE,
+        }),
+      );
+      continue;
+    }
+    if (page.image === undefined) continue;
+    if (signal?.aborted === true) return { ok: false, code: "failed" };
+    const result = await readOnePage(page.image);
+    if (!result.ok) {
+      if (result.code === "unreadable") continue;
+      return result;
+    }
+    const one = result.pages.find((p) => p.page === 1);
+    if (one === undefined) continue;
+    pages.push(Object.freeze({ page: page.page, text: one.text, confidence: one.confidence }));
+  }
+  if (pages.length === 0 && read.pages.every((p) => p.image === undefined)) {
+    // Nothing to read: no text layer, and no picture in a form the engines read.
+    return { ok: false, code: "unreadable" };
   }
   return { ok: true, pages };
 }

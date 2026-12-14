@@ -215,6 +215,8 @@ export interface OcrPage {
   readonly text: string;
   /** The mean confidence of its words (0 to 100); null when it found none. */
   readonly confidence: number | null;
+  /** What read it, when not the pass's engine (a PDF's own text layer, T-117f). */
+  readonly engine?: string;
 }
 
 export type OcrResult =

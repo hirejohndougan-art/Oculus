@@ -523,6 +523,53 @@ describe("page images wanting their text (T-117b)", () => {
     expect(await note(file)).toBeUndefined();
   }, 60_000);
 
+  it("reads a PDF's own text first, and OCR only for its pages without (T-117f)", async () => {
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc
+      .addPage([400, 200])
+      .drawText("Invented harbor minutes, 1911", { x: 20, y: 150, size: 14, font });
+    doc
+      .addPage([520, 70])
+      .drawImage(await doc.embedPng(LEDGER), { x: 0, y: 0, width: 520, height: 70 });
+    const record = await makeAs(
+      w,
+      w.a,
+      w.a1,
+      assetDraft("An invented minute book", "application/pdf"),
+    );
+    const file = await upload(record, Buffer.from(await doc.save()), "minutes.pdf");
+    const blank = await PDFDocument.create();
+    blank.addPage([100, 100]);
+    const empty = await upload(record, Buffer.from(await blank.save()), "blank.pdf");
+    await onlyNotes(file, empty);
+    // The engine this machine has: its command, else the built-in one (T-117c).
+    const done = await readWantedTexts({ db: w.db, store, env: process.env, tempRoot });
+    expect(done).toMatchObject({ read: 1, marked: 1, available: true });
+    const pages = await w.db.rows<{
+      page: number;
+      text: string;
+      engine: string;
+      confidence: number | null;
+    }>(
+      sql`SELECT page, text, engine, confidence FROM public.file_texts
+          WHERE file_id = ${file}::uuid ORDER BY page`,
+    );
+    expect(pages.map((p) => p.page)).toEqual([1, 2]);
+    expect(pages[0]).toMatchObject({
+      text: "Invented harbor minutes, 1911",
+      engine: "pdf text layer",
+      confidence: null,
+    });
+    expect(pages[1]?.text.toLowerCase()).toContain("ferry ledger");
+    expect(pages[1]?.engine).not.toBe("pdf text layer");
+    expect(await note(file)).toBeUndefined();
+    // No text layer and no picture: nothing to read.
+    expect(await note(empty)).toMatchObject({ problem: "unreadable" });
+    await onlyNotes();
+  }, 60_000);
+
   it("keeps one note's failure from holding up the others", async () => {
     const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
     const second = await upload(ids.ledger ?? "", pngOf(56, 20, new Uint8Array([9])), "b.png");
