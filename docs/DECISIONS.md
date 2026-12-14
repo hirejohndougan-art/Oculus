@@ -4584,3 +4584,9 @@ John (2026-12-10 02:10 CT): "Go through our Library of Congress subjects and ens
 - **No data change.** Public output is made when asked, so pages, IIIF manifests, OAI-PMH (its datestamps move with the oai_dc fingerprint, D-108) and the Subjects counts (within the hour, D-106) pick it up by themselves. Headings saved without a label still show nothing in Topics and the address in Technical details: give them a label.
 - *Rejected:* every link as its label (a website's link text is not a value other systems should get in place of its address); looking labels up from id.loc.gov at output time (a network call in public output).
 
+
+## D-494: Staff batch screens use the install's call limit (S-425) (2026-12-14)
+Built by N11 (round 3). S-423 (e), on top of S-424 (D-410 amended).
+- **The preview tells the screen the limit.** `POST /api/sets/:id/batch-edit/preview` and `…/batch-state/preview` now page by the install's per-call limit (25 behind the PHP front or when unknown, 200 on a port of its own) instead of ten, stop between records when the call's time budget is spent (naming the next page from the last record read), and answer `limit`. The file, box and exhibition previews keep ten (not on the batch screens' panels).
+- **The screen sends in calls of that size.** Apply (edit and publish/withdraw) and undo go in calls of `limit` records (25 until a preview has said; never more than 200). A record a call answers `not_reached` goes again in the next call; each call's results are shown, and an edit's undo steps kept, as soon as the call returns, so a later failure loses nothing already done. A call that reaches nothing ends the loop and shows "Not reached" rather than asking for ever (the first record of a call always runs, so this isn't expected).
+- *Rejected:* the screen guessing the limit from the page's address (the server knows its serving mode); one huge call for 200 records (the time budget would answer most `not_reached`).

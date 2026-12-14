@@ -10,7 +10,13 @@ import { csrfTokenFor, type RecordId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { ASSISTANT_TOOLS, claudeContext, type ToolOutcome } from "./assistant-tools.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { applyBatchEdit, batchLimitsFor, editRecords } from "./record-batch.js";
+import {
+  applyBatchEdit,
+  batchLimitsFor,
+  editRecords,
+  previewBatchEdit,
+  previewBatchState,
+} from "./record-batch.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
@@ -216,4 +222,61 @@ describe("batch limits by host (S-424)", () => {
     const last = (mixed.ok ? (mixed.value as Record<string, unknown>[]) : [])[25];
     expect(last).toEqual({ recordId: missing, outcome: "refused", codes: ["unknown_record"] });
   });
+});
+
+describe("batch preview pages follow the install's limit (S-425)", () => {
+  const edits = [{ field: "note", op: "set", value: "Invented preview note." }];
+  const makeSet = async (name: string) => {
+    const setId = randomUUID();
+    const made = await call("port", "PUT", `/api/sets/${setId}`, {
+      name,
+      shared: false,
+      contents: { recordIds: jars.map((j) => j.id) },
+      expectedVersion: 0,
+    });
+    expect(made.status).toBe(201);
+    return setId;
+  };
+
+  it("show 25 rows behind the front and name the next page; all 30 on a port, with the limit", async () => {
+    const setId = await makeSet("Invented preview jars");
+    const shared = await call("shared", "POST", `/api/sets/${setId}/batch-edit/preview`, { edits });
+    expect(shared.status).toBe(200);
+    expect((shared.json.rows as unknown[]).length).toBe(25);
+    expect(shared.json.limit).toBe(25);
+    expect(shared.json.next).toBeDefined();
+    const rest = await call("shared", "POST", `/api/sets/${setId}/batch-edit/preview`, {
+      edits,
+      after: shared.json.next,
+    });
+    expect((rest.json.rows as unknown[]).length).toBe(5);
+    expect(rest.json.next).toBeUndefined();
+    const port = await call("port", "POST", `/api/sets/${setId}/batch-edit/preview`, { edits });
+    expect((port.json.rows as unknown[]).length).toBe(30);
+    expect(port.json.limit).toBe(200);
+    expect(port.json.next).toBeUndefined();
+    const state = await call("shared", "POST", `/api/sets/${setId}/batch-state/preview`, {
+      action: "publish",
+    });
+    expect((state.json.rows as unknown[]).length).toBe(25);
+    expect(state.json.limit).toBe(25);
+    expect(state.json.next).toBeDefined();
+  }, 120_000);
+
+  it("stop between records when the time is spent, and name the next page from the last one read", async () => {
+    const setId = await makeSet("Invented slow preview");
+    const spent = { perCall: 25, budgetMs: 0 };
+    const edit = ok(await previewBatchEdit(w.service, context(), setId, { edits }, spent));
+    expect(edit.rows.length).toBe(1);
+    expect(edit.next).toBe(edit.rows[0]?.id);
+    const state = ok(
+      await previewBatchState(w.service, context(), setId, { action: "publish" }, spent),
+    );
+    expect(state.rows.length).toBe(1);
+    expect(state.next).toBe(state.rows[0]?.id);
+    // Without limits the page is still the old ten.
+    const old = ok(await previewBatchEdit(w.service, context(), setId, { edits }));
+    expect(old.rows.length).toBe(10);
+    expect(old.limit).toBeUndefined();
+  }, 120_000);
 });

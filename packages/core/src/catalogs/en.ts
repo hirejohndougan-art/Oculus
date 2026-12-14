@@ -27,6 +27,7 @@ export const EN: MessageCatalog = Object.freeze({
   "common.staff_only": "Staff only",
   "common.required": "{label} (required)",
   "common.records": "{count, plural, =0 {No records} one {# record} other {# records}}",
+  "batch.not_reached": "Not reached (the call ran out of time)",
   "common.page_of": "Page {page, number} of {pages, number}",
   "common.saved_on": "Saved {when, date, medium}",
   // The language switcher (T-139c).
