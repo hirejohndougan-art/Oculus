@@ -580,4 +580,21 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // "Ask GitHub now" on the Updates tab (T-125a).
+  "updates.check_now.button": "Ask GitHub now",
+  "updates.check_now.asking": "Asking GitHub…",
+  "updates.check_now.when": "GitHub was asked at {time}.",
+  "updates.check_now.kept": "GitHub is asked at most once a minute, so this is the last answer.",
+  "updates.check_now.newer":
+    "GitHub has a newer version on {branch} (commit {commit}) than this site runs. The update job installs it at its next run; “Check for updates now” starts that within 5 minutes.",
+  "updates.check_now.same": "This site runs the newest version on {branch} (commit {commit}).",
+  "updates.check_now.unknown":
+    "The newest version on {branch} is commit {commit}. The update job hasn't run yet, so which version this site runs isn't known.",
+  "updates.check_now.github_unreachable": "GitHub couldn't be reached. Try again in a minute.",
+  "updates.check_now.github_rate_limited":
+    "GitHub is turning away requests from this server just now. Try again later.",
+  "updates.check_now.branch_not_found": "GitHub has no branch {branch} in the update source.",
+  "updates.check_now.bad_answer": "GitHub's answer wasn't a version. Try again later.",
+  "updates.check_now.checking":
+    "Someone else is asking GitHub right now. Ask again in a moment to see the answer.",
 });

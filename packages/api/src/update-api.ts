@@ -31,6 +31,10 @@
  * - `POST /api/system/update/git-check` (shared hosting's git pull, T-129):
  *   asks the update script to check at its next run; the status's
  *   `gitCheckRequestedAt` says when, until it has.
+ * - `POST /api/system/update/git-check-now` (T-125a, D-431): asks GitHub at
+ *   once for the newest commit on the branch the site follows (at most once
+ *   a minute for the server: a second ask gets the kept answer); answers
+ *   `{ gitCheckNow, fresh }`, and the status's `gitCheckNow` keeps it.
  * - `POST /api/system/update/download` `{ version }`: 202; the available
  *   release is downloaded and checked as an upload is (poll the status).
  * - `GET /api/system/update/notice`: `{ notice }`, the newer signed release
@@ -87,6 +91,8 @@ import {
   requestGitUpdateCheck,
 } from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
+// Types only: the module itself is loaded when first used (checkNowModule).
+import type { GitHeadSource } from "./update-git-now.js";
 /**
  * T-126's hand-over, loaded when first used: one-request mode starts every
  * request, and only the Updates tab needs it (D-273's start-up budget).
@@ -95,6 +101,8 @@ const handoff = () => import("./update-owner-handoff.js");
 /** S-330's courier, readable versions and install notice, loaded the same way. */
 const courierModule = () => import("./update-courier.js");
 const versionsModule = () => import("./update-versions.js");
+/** T-125a's "Check now", loaded the same way. */
+const checkNowModule = () => import("./update-git-now.js");
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
@@ -110,6 +118,12 @@ export interface UpdateApiOptions {
    * (`OCULUS_GIT_UPDATES_STATUS`, D-229); shown when there's no manager.
    */
   readonly gitStatusFile?: string;
+  /**
+   * Where "Check now" asks GitHub (T-125a): the update source's repository
+   * (`OCULUS_UPDATE_SOURCE`, and its token for a private fork); absent when
+   * checking is off.
+   */
+  readonly gitSource?: GitHeadSource;
   /**
    * The database owner's user name from the server's settings
    * (`OCULUS_OWNER_ROLE`, S-263): shown pre-filled on the Updates tab's
@@ -350,6 +364,11 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               options.gitStatusFile === undefined
                 ? null
                 : await readGitUpdateRequest(options.gitStatusFile),
+            // The last "Check now" (T-125a).
+            gitCheckNow:
+              options.gitStatusFile === undefined
+                ? null
+                : await (await checkNowModule()).readGitCheckNow(options.gitStatusFile),
             dbUpdate:
               options.gitStatusFile === undefined
                 ? null
@@ -397,6 +416,22 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const file = options.gitStatusFile;
         if (file === undefined) throw new Refusal(503, "update_check_off");
         return { gitCheckRequestedAt: await requestGitUpdateCheck(file, Date.now(), { backup }) };
+      }),
+    },
+    {
+      // "Check now" (T-125a, D-431): GitHub asked at once, once a minute at most.
+      method: "POST",
+      path: "/api/system/update/git-check-now",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        const file = options.gitStatusFile;
+        const source = options.gitSource;
+        if (file === undefined || source === undefined) throw new Refusal(503, "update_check_off");
+        const answer = await (await checkNowModule()).checkGitNow(file, source);
+        return { gitCheckNow: answer.check, fresh: answer.fresh };
       }),
     },
     {

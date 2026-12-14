@@ -9,6 +9,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { GitHeadSource } from "./update-git-now.js";
 import { csrfTokenFor } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -39,6 +40,9 @@ let ownerNamed: FastifyInstance;
 let ownerBad: FastifyInstance;
 /** The same, with a stand-in courier (S-330) in a folder of its own. */
 let offCourier: FastifyInstance;
+let offGitNow: FastifyInstance;
+let nowStatusFile = "";
+const githubAsked: string[] = [];
 let courierStatusFile = "";
 const STARTED = "2026-12-07T22:00:00Z";
 let courierAnswer: { state: string; reason: string | null; startedAt: string } | null = {
@@ -85,6 +89,7 @@ beforeAll(async () => {
     runningRoot?: string;
     gitStatusFile?: string;
     ownerRole?: string;
+    gitSource?: GitHeadSource;
     startCourier?: (
       file: string,
       message: { ticket: string; by: string; owner: string; password: string },
@@ -136,6 +141,33 @@ beforeAll(async () => {
       },
     }),
   });
+  // "Check now" (T-125a): GitHub is a fake that names one newer commit.
+  await mkdir(join(scratch, "now"));
+  nowStatusFile = join(scratch, "now", "oculus-update-status.json");
+  offGitNow = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile: nowStatusFile,
+      gitSource: {
+        owner: "hirejohndougan-art",
+        repo: "Oculus",
+        get: (url) => {
+          githubAsked.push(url.toString());
+          return Promise.resolve({
+            status: 200,
+            header: () => undefined,
+            body: (async function* () {
+              await Promise.resolve();
+              yield Buffer.from("e".repeat(40));
+            })(),
+            close: () => undefined,
+          });
+        },
+      },
+    }),
+  });
   const make = async (name: string, user: (typeof w)["root"]) => {
     const s = await fullSession(w.db, user, w.a);
     tokens[name] = s.token;
@@ -156,6 +188,7 @@ afterAll(async () => {
   await ownerNamed.close();
   await ownerBad.close();
   await offCourier.close();
+  await offGitNow.close();
   await w.db.close();
   await w.testDb.drop();
   await rm(home, { recursive: true, force: true });
@@ -368,6 +401,71 @@ describe("the status", () => {
       body: {},
     });
     expect(noScript.status).toBe(503);
+  });
+
+  it("checks GitHub at once with Check now, once a minute for the server (T-125a)", async () => {
+    const commit = "c".repeat(40);
+    await writeFile(
+      nowStatusFile,
+      JSON.stringify({
+        version: 1,
+        checkedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+        state: "up_to_date",
+        branch: "main",
+        running: commit,
+        latest: commit,
+        migrations: 0,
+      }),
+    );
+    const before = await call("GET", "/api/system/update", { as: "root", server: offGitNow });
+    expect(before.json.gitCheckNow).toBeNull();
+    const asked = await call("POST", "/api/system/update/git-check-now", {
+      as: "root",
+      server: offGitNow,
+      body: {},
+    });
+    expect(asked.status).toBe(200);
+    expect(asked.json).toMatchObject({
+      fresh: true,
+      gitCheckNow: { branch: "main", running: commit, latest: "e".repeat(40), newer: true },
+    });
+    const again = await call("POST", "/api/system/update/git-check-now", {
+      as: "manager",
+      server: offGitNow,
+      body: {},
+    });
+    // The site manager isn't a system manager: refused before GitHub is asked.
+    expect(again.status).toBe(403);
+    const kept = await call("POST", "/api/system/update/git-check-now", {
+      as: "root",
+      server: offGitNow,
+      body: {},
+    });
+    expect(kept.json.fresh).toBe(false);
+    expect(githubAsked).toEqual([
+      "https://api.github.com/repos/hirejohndougan-art/Oculus/commits/main",
+    ]);
+    const status = await call("GET", "/api/system/update", { as: "root", server: offGitNow });
+    expect(status.json.gitCheckNow).toEqual(asked.json.gitCheckNow);
+    for (const [server, code] of [
+      [offGit, 503],
+      [off, 503],
+    ] as const) {
+      expect(
+        (await call("POST", "/api/system/update/git-check-now", { as: "root", server, body: {} }))
+          .status,
+      ).toBe(code);
+    }
+    expect(
+      (
+        await call("POST", "/api/system/update/git-check-now", {
+          as: "root",
+          server: offGitNow,
+          body: { force: true },
+        })
+      ).status,
+      // An unknown field: the update routes' own 422, as for every body.
+    ).toBe(422);
   });
 
   it("installs a held database update from the tab: fresh entry, a ticket, the password handed over and never kept (T-126)", async () => {

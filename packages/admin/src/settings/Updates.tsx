@@ -30,6 +30,7 @@ import {
   type DbUpdate,
 } from "./UpdatesDatabase";
 import { NewVersionCard, type BackupChoice } from "./UpdatesCard";
+import { GitHubCheckNow, type GitCheckNow } from "./UpdatesCheckNow";
 
 /** One version in words (S-330): the website's and the database's. */
 export interface VersionInfo {
@@ -151,6 +152,8 @@ export interface UpdateStatus {
   readonly gitUpdates?: GitUpdates | null;
   /** "Check for updates now" pressed and not yet taken by the script (T-129). */
   readonly gitCheckRequestedAt?: string | null;
+  /** The last "Ask GitHub now" (T-125a). */
+  readonly gitCheckNow?: GitCheckNow | null;
   /** Installing a held database update from the tab (T-126): the request and the last install's progress. */
   readonly dbUpdate?: DbUpdate | null;
   /** Readable versions and what the update brings (S-330). */
@@ -173,6 +176,7 @@ function GitUpdatesPanel(props: {
   readonly requestedAt: string | null;
   readonly dbUpdate: DbUpdate | null;
   readonly versions: GitVersions | null;
+  readonly checkNow: GitCheckNow | null;
 }) {
   const { git } = props;
   // The versions file is for the commits the status names, or it is old news.
@@ -227,6 +231,7 @@ function GitUpdatesPanel(props: {
             : "The update job's status can't be read. Look at ~/oculus-update.log on the server."}
         </Note>
         {check}
+        <GitHubCheckNow last={props.checkNow} statusKey={UPDATE_KEY} />
       </>
     );
   }
@@ -368,6 +373,7 @@ function GitUpdatesPanel(props: {
       ) : (
         check
       )}
+      <GitHubCheckNow last={props.checkNow} statusKey={UPDATE_KEY} />
     </>
   );
 }
@@ -579,6 +585,7 @@ export function Updates() {
         requestedAt={s.gitCheckRequestedAt ?? null}
         dbUpdate={s.dbUpdate ?? null}
         versions={s.gitVersions ?? null}
+        checkNow={s.gitCheckNow ?? null}
       />
     );
   }
