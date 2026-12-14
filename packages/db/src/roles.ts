@@ -38,6 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import {
   HIDDEN_ASSET_TABLE_PRIVILEGES,
   IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
+  IMAGE_RIGHTS_TABLE_PRIVILEGES,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
   SIGN_IN_PICTURE_TABLE_PRIVILEGES,
 } from "./record-site-showings.js";
@@ -269,6 +270,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...HIDDEN_ASSET_TABLE_PRIVILEGES,
   // Image adjustments (S-437b, D-430): set, changed, reset; the log insert only.
   ...IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
+  // Image rights (T-158b, D-432): set, changed, cleared; the log insert only.
+  ...IMAGE_RIGHTS_TABLE_PRIVILEGES,
   // Sign-in pictures (T-124k, D-409): chosen, credit changed, taken away;
   // the log insert only.
   ...SIGN_IN_PICTURE_TABLE_PRIVILEGES,

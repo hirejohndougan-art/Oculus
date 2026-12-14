@@ -95,6 +95,8 @@ const ALL_TABLES = [
   "identifier_types",
   "image_adjustment_events",
   "image_adjustments",
+  "image_rights",
+  "image_rights_events",
   "intake_records",
   "intake_versions",
   "intakes",

@@ -4151,6 +4151,41 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // Image rights (T-158b, D-432): a largest public side and a watermark,
+    // for a record (an item, a collection or a digital asset) or a site;
+    // the service decides who may read and change them.
+    ...(["record", "site"] as const).flatMap((kind) => {
+      const path =
+        kind === "record" ? "/api/records/:id/image-rights" : "/api/sites/:id/image-rights";
+      const target = (request: OculusRequest) =>
+        kind === "record"
+          ? { recordId: request.params.id ?? "" }
+          : { siteId: request.params.id ?? "" };
+      return [
+        {
+          method: "GET" as const,
+          path,
+          handler: signedIn("read", false, async (request, reply, { context }) => {
+            const result = await service.imageRights(context, target(request));
+            return answer(result, reply, (value) => value);
+          }),
+        },
+        {
+          method: "PUT" as const,
+          path,
+          handler: signedIn("write", true, async (request, reply, { context }) => {
+            const body = objectBody(request);
+            const extra = onlyKeys(body, ["largestSide", "watermark"], reply);
+            if (extra) return extra;
+            const result = await service.setImageRights(context, target(request), {
+              largestSide: body.largestSide ?? null,
+              watermark: body.watermark ?? null,
+            });
+            return answer(result, reply, (value) => value);
+          }),
+        },
+      ];
+    }),
     // The adjustment screen's preview (S-437c): a thumbnail of one picture
     // with the recipe given in `recipe` (JSON), before it is saved. Only for
     // someone who may adjust the asset's pictures (the service's

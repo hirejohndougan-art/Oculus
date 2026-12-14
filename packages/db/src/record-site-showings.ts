@@ -14,7 +14,9 @@ import {
   isRecordId,
   isSiteId,
   parseImageAdjustment,
+  parseImageRights,
   type ImageAdjustment,
+  type ImageRights,
   type OrganizationId,
   type RecordId,
   isUserId,
@@ -611,5 +613,129 @@ export async function writeImageAdjustment(
       (organization_id, id, record_id, file_id, recipe, actor_id)
     VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${fileId}::uuid,
             ${recipe ?? null}::jsonb, ${actor}::uuid)`);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Image rights (T-158b, D-432; migration 0451): a largest public side and a
+// watermark for a site or a record (an item, a collection or a digital
+// asset). Each change is logged in `image_rights_events`. Nothing here
+// decides who may set them: the service does, and checks the settings with
+// core's `parseImageRights` first.
+
+/** The writer's grants on 0451's tables (D-067 allow-list, roles.ts). */
+export const IMAGE_RIGHTS_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Set by INSERT … ON CONFLICT DO UPDATE, cleared by DELETE.
+    image_rights: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0451's guard).
+    image_rights_events: Object.freeze(["INSERT"]),
+  });
+
+/** What image rights are set for: a site, or a record. */
+export type ImageRightsTarget =
+  | { readonly kind: "site"; readonly id: SiteId }
+  | { readonly kind: "record"; readonly id: RecordId };
+
+/** Stored image rights, with when they were set. */
+export interface StoredImageRights {
+  readonly rights: ImageRights;
+  readonly setAt: string;
+}
+
+function targetChecked(organizationId: OrganizationId, target: ImageRightsTarget): void {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (target.kind === "site" ? !isSiteId(target.id) : !isRecordId(target.id)) {
+    throw new TypeError("not an ID");
+  }
+}
+
+/** Reads a stored row's settings, checked again; one that no longer reads sets nothing. */
+function rightsOf(largestSide: number | null, watermark: unknown): ImageRights {
+  const parsed = parseImageRights({ largestSide, watermark });
+  return parsed.ok ? parsed.value : {};
+}
+
+/** The image rights set for a site or record, or `undefined` for none. */
+export async function readImageRights(
+  db: Queryable,
+  organizationId: OrganizationId,
+  target: ImageRightsTarget,
+): Promise<StoredImageRights | undefined> {
+  targetChecked(organizationId, target);
+  const rows = await db.rows<{ largest_side: number | null; watermark: unknown; set_at: string }>(
+    sql`
+    SELECT largest_side, watermark,
+           to_char(set_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS set_at
+    FROM public.image_rights
+    WHERE organization_id = ${organizationId}::uuid AND target_kind = ${target.kind}
+      AND target_id = ${target.id}::uuid`,
+  );
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return Object.freeze({ rights: rightsOf(row.largest_side, row.watermark), setAt: row.set_at });
+}
+
+/**
+ * The image rights that apply to a record's pictures on a site (0451's
+ * `image_rights_for`: the record's own, else the record it represents, else
+ * its collections up the arrangement, else the site's); `{}` for none.
+ */
+export async function effectiveImageRights(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+): Promise<ImageRights> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    throw new TypeError("not an ID");
+  }
+  const rows = await db.rows<{ rights: unknown }>(sql`
+    SELECT public.image_rights_for(${organizationId}::uuid, ${siteId}::uuid,
+      ${recordId}::uuid) AS rights`);
+  const parsed = parseImageRights(rows[0]?.rights ?? {});
+  return parsed.ok ? parsed.value : {};
+}
+
+/**
+ * Sets a site's or record's image rights, or clears them (settings that set
+ * nothing), and logs the change; nothing happens (and nothing is logged)
+ * when they are already so. Returns whether anything changed. Run in the
+ * caller's transaction after its permission check; the settings must
+ * already be checked.
+ */
+export async function writeImageRights(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  target: ImageRightsTarget,
+  actor: UserId,
+  rights: ImageRights,
+): Promise<boolean> {
+  targetChecked(organizationId, target);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const now = (await readImageRights(tx, organizationId, target))?.rights ?? {};
+  if (JSON.stringify(now) === JSON.stringify(rights)) return false;
+  const side = rights.largestSide ?? null;
+  const watermark = rights.watermark === undefined ? null : JSON.stringify(rights.watermark);
+  if (side === null && watermark === null) {
+    await tx.execute(sql`
+      DELETE FROM public.image_rights
+      WHERE organization_id = ${organizationId}::uuid AND target_kind = ${target.kind}
+        AND target_id = ${target.id}::uuid`);
+  } else {
+    await tx.execute(sql`
+      INSERT INTO public.image_rights
+        (organization_id, target_kind, target_id, largest_side, watermark, set_by)
+      VALUES (${organizationId}::uuid, ${target.kind}, ${target.id}::uuid, ${side}::integer,
+              ${watermark}::jsonb, ${actor}::uuid)
+      ON CONFLICT (organization_id, target_kind, target_id) DO UPDATE
+        SET largest_side = EXCLUDED.largest_side, watermark = EXCLUDED.watermark,
+            set_by = EXCLUDED.set_by, set_at = clock_timestamp()`);
+  }
+  await tx.execute(sql`
+    INSERT INTO public.image_rights_events
+      (organization_id, id, target_kind, target_id, largest_side, watermark, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${target.kind}, ${target.id}::uuid,
+            ${side}::integer, ${watermark}::jsonb, ${actor}::uuid)`);
   return true;
 }

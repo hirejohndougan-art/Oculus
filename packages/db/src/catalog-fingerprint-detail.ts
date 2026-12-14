@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0450_image_adjustments.sql";
+export const CATALOG_DETAIL_MIGRATION = "0451_image_rights.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -80,6 +80,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types: "41f9ecd86b7cd970",
     image_adjustment_events: "76311efb2e4d0a65",
     image_adjustments: "c63ff0967ea0f591",
+    image_rights: "0d9d0c4c919148cd",
+    image_rights_events: "fa67ced86b8b151c",
     intake_records: "1bde6bcf38369a2a",
     intake_versions: "1d78d3ebcd35ac3e",
     intakes: "720078210a649a7e",
@@ -273,6 +275,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types: "b985f9f5312f88ee",
     image_adjustment_events: "1f4931ed89b20363",
     image_adjustments: "fceea6de6e201c21",
+    image_rights: "7db0db471f14c23a",
+    image_rights_events: "79b73fafaaf384e2",
     intake_records: "44e09892ec00c891",
     intake_versions: "e554474a79bd3124",
     intakes: "85ee1d77f6fa3dce",
@@ -464,6 +468,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types: "653794795947311b",
     image_adjustment_events: "0210d8107372211e",
     image_adjustments: "91b2f1fc36753d65",
+    image_rights: "97751acd0e7c6564",
+    image_rights_events: "a61ea1cbb6f71eb8",
     intake_records: "0378e317a4b95e12",
     intake_versions: "e63fd7e7c887c3f1",
     intakes: "577e4ac944b92215",
@@ -653,6 +659,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types: "d25241b1a7f61a20",
     image_adjustment_events: "7dda8ea66afc9b76",
     image_adjustments: "39fbfb90d1e0676d",
+    image_rights: "178597b8ea6abbf5",
+    image_rights_events: "04f8456ad3a96d7c",
     intake_records: "60603edf5b75c545",
     intake_versions: "ca7866b71b24b25a",
     intakes: "59c5aa760c9b0e66",
@@ -840,6 +848,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustment_events_append_only: "3460d2905d153cfd",
     image_adjustment_events_check_new: "cfeaaab68b011fc7",
     image_adjustments_check: "d0c62cc85dc0eb4d",
+    image_rights_check: "3b4e5329e064ad9d",
+    image_rights_events_append_only: "8a87092c2335b0ca",
+    image_rights_events_check_new: "2e2c316e40a880bf",
+    image_rights_for: "89d4bb4ec156765b",
     intakes_after: "3990f9c36b015448",
     intakes_guard: "31078ed50131e3b6",
     invitations_check_new: "0abf6a587e5d669c",
@@ -875,7 +887,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_page_texts: "5844fd4ec81b6c7c",
     public_place_points: "e5355eed834c733a",
     public_record_contents: "69f51e22c06b1906",
-    public_record_files: "789871bd2314d3f2",
+    public_record_files: "a5ee83c75752ec6a",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
     public_site_event: "68e647194e7d2fc8",
@@ -1106,6 +1118,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types: "769a4f425bf2115d",
     image_adjustment_events: "d6059c5cb241d57a",
     image_adjustments: "72a6b2c3ca8afddd",
+    image_rights: "d6380ecfac5285c9",
+    image_rights_events: "50122af3534b5a62",
     intakes: "dec0b5a812ebc174",
     invitations: "e4cc4ca8578c72f7",
     loans: "63657de961271778",

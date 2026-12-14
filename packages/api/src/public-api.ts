@@ -1119,6 +1119,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     // turned picture would be drawn stretched); drawing it adjusted there
     // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
     const adjust = where === "in-process" ? undefined : file.adjust;
+    // Under a largest public side (T-158b, D-432) the original is never
+    // shown publicly: where pictures are shown directly (the original
+    // itself), there is none until the capped copy (T-158c).
+    if (where === "in-process" && file.largestSide !== undefined) return undefined;
     const info = await iiifInformation(
       files.store,
       {
@@ -1127,6 +1131,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         size: file.size,
         mediaType: file.mediaType,
         ...(adjust === undefined ? {} : { adjust }),
+        ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
       },
       `${site.origin}${service}`,
     );
@@ -1440,6 +1445,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   size: file.size,
                   mediaType: file.mediaType,
                   ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                  // A largest public side (T-158b, D-432): the image service caps it.
+                  ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                 },
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
@@ -1479,6 +1486,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     size: file.size,
                     mediaType: file.mediaType,
                     ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                    // A largest public side (T-158b, D-432): the image service caps it.
+                    ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -2389,6 +2398,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             throw error;
           }
           const { file, owner } = found;
+          // Under a largest public side (T-158b, D-432) the original stays
+          // staff-only: no public download until the capped copy (T-158c).
+          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+            lookedUp();
+            throw NOT_FOUND();
+          }
           const checking = files.store.openContent(owner, file.sha256, file.size);
           // Settled when the check itself is, not when the wait is given up.
           checking.then(lookedUp, lookedUp);

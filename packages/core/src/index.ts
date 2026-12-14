@@ -1065,6 +1065,19 @@ export {
   parseImageAdjustment,
   uncappedRegion,
 } from "./image-adjustments.js";
+export {
+  isNoImageRights,
+  parseImageRights,
+  parseImageWatermark,
+  WATERMARK_KINDS,
+  WATERMARK_POSITIONS,
+} from "./image-rights.js";
+export type {
+  ImageRights,
+  ImageWatermark,
+  WatermarkKind,
+  WatermarkPosition,
+} from "./image-rights.js";
 export type {
   ImageAdjustment,
   ImageLevels,

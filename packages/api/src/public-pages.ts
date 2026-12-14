@@ -197,7 +197,7 @@ import {
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
-  CARD_THUMBNAIL_SIZE,
+  THUMBNAIL_BOXES,
   thumbnailAdjustKey,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
@@ -2294,6 +2294,15 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
 }
 
 /**
+ * The thumbnail a card shows under a largest public side (T-158b, D-432):
+ * the 480-pixel one, or the 160-pixel one when the cap is smaller (the
+ * smallest cap, 200, is above it), so a card never shows more than the cap.
+ */
+export function cardSizeUnder(largestSide: number | undefined): "medium" | "small" {
+  return largestSide !== undefined && largestSide < THUMBNAIL_BOXES.medium ? "small" : "medium";
+}
+
+/**
  * A public card's picture (S-194, D-270): the content's cached medium
  * thumbnail (480 pixels, M-003's cache), or `undefined`, and then the
  * original is served. Nothing is decoded here: a miss (or a placeholder
@@ -2307,17 +2316,15 @@ async function cardPicture(
     readonly mediaType: string;
     /** The file's recipe (S-437b3, D-430): the card is the adjusted picture. */
     readonly adjust?: ImageAdjustment | undefined;
+    /** A largest public side (T-158b): below the card's 480 pixels, the small one. */
+    readonly largestSide?: number | undefined;
   },
   store: FileStore,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
+  const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(
-      organizationId,
-      file.sha256,
-      CARD_THUMBNAIL_SIZE,
-      thumbnailAdjustKey(file.adjust),
-    )
+    .readThumbnail(organizationId, file.sha256, size, thumbnailAdjustKey(file.adjust))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2325,7 +2332,7 @@ async function cardPicture(
     (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
   if (!waiting) {
     await store
-      .wantThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE, {
+      .wantThumbnail(organizationId, file.sha256, size, {
         mediaType: file.mediaType,
         bytes: file.size,
         adjust: file.adjust,
@@ -6551,6 +6558,9 @@ export function publicPages(options: PublicPageOptions): {
               });
             }
           }
+          // Under a largest public side (T-158b, D-432) the original stays
+          // staff-only: a card's thumbnail or nothing.
+          if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
           const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
           if (open === undefined) {
             log({ event: "service_error", operation: "pageImage", name: "missing_copy" });

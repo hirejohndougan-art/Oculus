@@ -13,10 +13,13 @@ import {
   isNoImageAdjustment,
   isOrganizationId,
   parseImageAdjustment,
+  parseImageRights,
+  MIN_PUBLIC_SIDE,
   isRecordId,
   isSha256Hex,
   isSiteId,
   type ImageAdjustment,
+  type ImageWatermark,
   type OrganizationId,
   type RecordId,
   type SiteId,
@@ -44,6 +47,15 @@ export interface PublicFile {
    * a stored recipe that doesn't read as one (the original is shown).
    */
   readonly adjust?: ImageAdjustment;
+  /**
+   * The image rights that apply (T-158b, D-432; migration 0451): a largest
+   * public side (the original is then never served publicly) and a
+   * watermark. Absent: none (full size, no watermark), or settings that no
+   * longer read, which are read as the strictest there is (a cap of the
+   * smallest side), never as none.
+   */
+  readonly largestSide?: number;
+  readonly watermark?: ImageWatermark;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -90,6 +102,14 @@ function fileOf(value: unknown): PublicFile {
     v.adjust === null || v.adjust === undefined ? undefined : parseImageAdjustment(v.adjust);
   const adjust =
     parsed?.ok === true && !isNoImageAdjustment(parsed.value) ? parsed.value : undefined;
+  // Rights that don't read (a newer Oculus's, say) are the strictest cap,
+  // never full size by mistake.
+  const rights =
+    v.rights === undefined || v.rights === null
+      ? { ok: true as const, value: {} }
+      : parseImageRights(v.rights);
+  const largestSide = rights.ok ? rights.value.largestSide : MIN_PUBLIC_SIDE;
+  const watermark = rights.ok ? rights.value.watermark : undefined;
   return Object.freeze({
     id,
     sha256,
@@ -97,6 +117,8 @@ function fileOf(value: unknown): PublicFile {
     mediaType,
     scan,
     ...(adjust === undefined ? {} : { adjust }),
+    ...(largestSide === undefined ? {} : { largestSide }),
+    ...(watermark === undefined ? {} : { watermark }),
   });
 }
 
