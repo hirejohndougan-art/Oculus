@@ -464,7 +464,7 @@ describe("file problems and tablet mode in the template's language (T-089)", () 
         payload: new URLSearchParams(good(sealOf(form.body))).toString(),
       });
       expect(sent.statusCode, sent.body).toBe(200);
-      expect(sent.body).toContain('<html lang="es">');
+      expect(sent.body).toMatch(/<html\s+lang="es"\s+dir="ltr"\s*>/);
       expect(sent.body).toContain("Por favor, devuelva esta tableta a un miembro del personal.");
       expect(sent.body).not.toContain("Invented Ada Example");
       expect(sent.body).not.toContain("Guarde esta referencia");

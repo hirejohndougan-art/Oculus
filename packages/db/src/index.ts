@@ -138,6 +138,7 @@ export {
   MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
+  searchPortal,
   searchShownOnSite,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,
@@ -153,6 +154,7 @@ export {
 } from "./public-search.js";
 export type {
   FacetCount,
+  PortalCandidate,
   PublicSearchDocument,
   PublicSearchFilters,
   SearchFacets,
@@ -842,6 +844,8 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-189b (D-534): whether the organization's setup is finished (the rest in on-demand.ts).
+export { organizationSetupUnfinished } from "./organization-time-zone.js";
 // T-034f (D-123): candidates for the access-holds pass.
 export {
   MAX_HOLD_CANDIDATES,
@@ -849,6 +853,7 @@ export {
   hasPendingChange,
   olderTransactionOpen,
   filesChangedSince,
+  heldAmong,
   lockRecordState,
   organizationDay,
   organizationIds,
@@ -1142,10 +1147,13 @@ export {
   SHOWING_HOME_SITE,
   SHOWING_NOT_PUBLISHED,
   deleteShowing,
+  heldShowings,
   insertShowing,
+  restoreHeldShowings,
   showingsOfRecord,
   showingsOfSite,
   sitesOfOrganization,
+  type HeldShowing,
   type SiteShowingEntry,
   type StoredShowing,
 } from "./record-site-showings.js";

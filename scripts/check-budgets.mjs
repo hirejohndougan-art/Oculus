@@ -46,7 +46,14 @@ export const BUDGETS = {
   // Raised to 640 KB (N13, 2026-12-14, D-515): with its parts through T-131r
   // the builder is a 40 KB chunk (its words in it, so the first download
   // went down by 5 KB), and the budget sums every chunk (602 KB measured).
-  adminJsGzipBytes: 640 * 1024,
+  // (Those raises counted every chunk; since S-546 the lazy builder chunk is
+  // no longer counted, so main's first-load budget below applies.)
+  // Counts the first load only (John, 2026-12-14 15:45 CT, S-546): what a
+  // browser downloads before the first screen (index.html's scripts and
+  // everything they import statically). A screen loaded with import() is
+  // fetched only when it is opened and is no longer counted; the total is
+  // still printed.
+  adminJsGzipBytes: 570 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
@@ -57,7 +64,8 @@ export const BUDGETS = {
 /** Packages that must be loaded only when used, never at start-up. */
 // nodemailer: only a request that sends mail needs it (S-188e, D-313).
 // saxes: only an EAD, EAC-CPF or MARCXML read needs it (S-268, D-377).
-export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer", "saxes"];
+// bidi-js: only a PDF with right-to-left letters needs it (S-127a, D-536).
+export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer", "saxes", "bidi-js"];
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
@@ -80,6 +88,40 @@ export function adminBundle(root) {
   }
   return sizes;
 }
+
+/**
+ * The admin's first load: the scripts index.html names (module scripts and
+ * modulepreload links) and every chunk they import statically, gzipped.
+ * `import()` chunks are fetched when a screen opens and aren't counted.
+ * Without a built index.html, every chunk counts (as before S-546).
+ */
+export function adminFirstLoad(root) {
+  const dist = join(root, "packages", "admin", "dist");
+  const html = join(dist, "index.html");
+  if (!existsSync(html)) return { js: adminBundle(root).js, files: undefined };
+  const text = readFileSync(html, "utf8");
+  const queue = [];
+  for (const m of text.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+\.js)"[^>]*>/g)) {
+    queue.push(join(dist, m[1].replace(/^\.?\//, "").replace(/^.*?assets\//, "assets/")));
+  }
+  const seen = new Set();
+  let js = 0;
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    const body = readFileSync(file);
+    if (!ICON_DRAWINGS.test(basename(file))) js += gzipSync(body, { level: 9 }).length;
+    for (const match of body.toString("utf8").matchAll(BUNDLED_STATIC)) {
+      if (match[1].startsWith(".")) queue.push(resolve(dirname(file), match[1]));
+    }
+  }
+  return { js, files: seen.size };
+}
+
+// The same in Vite's minified chunks (`import{a as b}from"./c.js"`), where
+// "from" has no space before it. `import("./x.js")` still never matches.
+const BUNDLED_STATIC = /(?:^|[\n;}])\s*(?:import|export)\s*(?:[^'";()]*?from\s*)?["']([^"']+)["']/g;
 
 // Static imports and re-exports only: `import("x")` is loaded when used.
 const STATIC = /(?:^|[\n;])\s*(?:import|export)\s*(?:[^'";]*?\sfrom\s*)?["']([^"']+)["']/g;
@@ -122,12 +164,13 @@ export function checkBudgets(root, budgets = BUDGETS) {
   const problems = [];
   const facts = [];
   const bundle = adminBundle(root);
+  const first = adminFirstLoad(root);
   facts.push(
-    `admin bundle: ${String(Math.round(bundle.js / 1024))} KB of JavaScript and ${String(Math.round(bundle.css / 1024))} KB of CSS, gzipped (budgets ${String(budgets.adminJsGzipBytes / 1024)} KB and ${String(budgets.adminCssGzipBytes / 1024)} KB)`,
+    `admin first load: ${String(Math.round(first.js / 1024))} KB of JavaScript gzipped (budget ${String(budgets.adminJsGzipBytes / 1024)} KB); every chunk together: ${String(Math.round(bundle.js / 1024))} KB; CSS ${String(Math.round(bundle.css / 1024))} KB (budget ${String(budgets.adminCssGzipBytes / 1024)} KB)`,
   );
-  if (bundle.js > budgets.adminJsGzipBytes) {
+  if (first.js > budgets.adminJsGzipBytes) {
     problems.push(
-      `The admin's JavaScript is ${String(Math.round(bundle.js / 1024))} KB gzipped, over its budget of ${String(budgets.adminJsGzipBytes / 1024)} KB: load the new screens with import() (code splitting), or raise the budget in scripts/check-budgets.mjs with a reason in the commit.`,
+      `The admin's first load is ${String(Math.round(first.js / 1024))} KB of JavaScript gzipped, over its budget of ${String(budgets.adminJsGzipBytes / 1024)} KB: load the new screens with import() so they download when opened (S-546).`,
     );
   }
   facts.push(

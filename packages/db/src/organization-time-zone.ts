@@ -85,3 +85,17 @@ export async function writeOrganizationTimeZone(
   const now = await readOrganizationTimeZone(db, organizationId);
   return now === undefined ? refuse() : { ok: true, value: now };
 }
+
+/**
+ * Whether the organization's system setup is still to finish (false for an unknown
+ * one): the admin offers "Check my setup" until it is (T-189b, D-534; 0528).
+ */
+export async function organizationSetupUnfinished(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<boolean> {
+  const [row] = await db.rows<{ unfinished: boolean }>(sql`
+    SELECT setup_finished_at IS NULL AS unfinished
+    FROM public.organizations WHERE id = ${organizationId}::uuid`);
+  return row?.unfinished ?? false;
+}

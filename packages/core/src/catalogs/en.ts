@@ -29,6 +29,69 @@ export const EN: MessageCatalog = Object.freeze({
   "common.records": "{count, plural, =0 {No records} one {# record} other {# records}}",
   "common.page_of": "Page {page, number} of {pages, number}",
   "common.saved_on": "Saved {when, date, medium}",
+  // File formats (T-144b1, D-543): Settings › File formats.
+  "preservation.formats.tab": "File formats",
+  "preservation.formats.title": "File formats",
+  "preservation.formats.lead":
+    "The format of every stored file, identified in the background from its bytes, with its PRONOM identifier where it has one. A format at risk is one to watch: it may need a preservation copy in an open format later. These are tools toward NDSA Levels 2 to 3 (v2.1); they don't certify anything.",
+  "preservation.formats.not_permitted": "Only system managers can see file formats.",
+  "preservation.formats.unreadable": "The file formats couldn't be read: {problem}",
+  "preservation.formats.waiting":
+    "{count, plural, =0 {Every stored file has been identified.} one {# stored file is not identified yet: the background job reads it soon, after its virus scan if scanning is on.} other {# stored files are not identified yet: the background job reads them soon, after their virus scan if scanning is on.}}",
+  "preservation.formats.last": "Last identified {when, date, medium}.",
+  "preservation.formats.never": "Nothing has been identified yet.",
+  "preservation.formats.empty": "No stored file has been identified yet.",
+  "preservation.formats.caption": "Stored files by format",
+  "preservation.formats.col.format": "Format",
+  "preservation.formats.col.puid": "PRONOM ID",
+  "preservation.formats.col.risk": "Risk",
+  "preservation.formats.col.files": "Files",
+  "preservation.formats.col.size": "Size",
+  "preservation.formats.col.file": "File",
+  "preservation.formats.no_puid": "none",
+  "preservation.formats.held_by": "{count, plural, one {in # file} other {in # files}}",
+  "preservation.formats.risk.preferred": "Preferred",
+  "preservation.formats.risk.acceptable": "Acceptable",
+  "preservation.formats.risk.at_risk": "At risk",
+  "preservation.formats.risk.unidentified": "Format not identified",
+  "preservation.formats.at_risk_title": "Files at risk or not identified",
+  "preservation.formats.at_risk_none": "No file is at risk or unidentified.",
+  "preservation.formats.at_risk_more": "Only the first {count, number} are listed.",
+  "preservation.formats.again": "Identify all again",
+  "preservation.formats.again_help":
+    "After a format identifier such as Siegfried is installed on the server, the background job can read every file again.",
+  "preservation.formats.again_done":
+    "{count, plural, =0 {Nothing to identify again.} one {# file will be identified again by the background job.} other {# files will be identified again by the background job.}}",
+  // Fixity checks (T-144b2, D-544): Settings › Fixity checks.
+  "preservation.fixity.tab": "Fixity checks",
+  "preservation.fixity.title": "Fixity checks",
+  "preservation.fixity.lead":
+    "The background job reads every stored file again and compares it with the checksum (SHA-256) made when it was uploaded, a little at a time, aiming to check each file at least every {days, number} days. A file that changed, went missing or couldn't be read is listed here and on the Problems list; Oculus never changes or replaces it. These are tools toward NDSA Levels 2 to 3 (v2.1); they don't certify anything.",
+  "preservation.fixity.not_permitted": "Only system managers can see fixity checks.",
+  "preservation.fixity.unreadable": "The fixity checks couldn't be read: {problem}",
+  "preservation.fixity.failing":
+    "{count, plural, one {# stored file failed its last check.} other {# stored files failed their last check.}}",
+  "preservation.fixity.overdue":
+    "{count, plural, one {# stored file hasn't been found unchanged in the last {days, number} days.} other {# stored files haven't been found unchanged in the last {days, number} days.}} The background job may need more time: check that cron runs.",
+  "preservation.fixity.contents":
+    "{count, plural, =0 {No files are stored.} one {# stored file (each file's bytes counted once).} other {# stored files (each file's bytes counted once).}}",
+  "preservation.fixity.current":
+    "{count, plural, one {# found unchanged in the last {days, number} days, or uploaded since.} other {# found unchanged in the last {days, number} days, or uploaded since.}}",
+  "preservation.fixity.never_checked":
+    "{count, plural, one {# not checked since its upload yet.} other {# not checked since their upload yet.}}",
+  "preservation.fixity.last": "Last checked {when, date, medium}.",
+  "preservation.fixity.never": "Nothing has been checked yet.",
+  "preservation.fixity.failing_title": "Files that failed their last check",
+  "preservation.fixity.failing_none": "No file failed its last check.",
+  "preservation.fixity.failing_more": "Only the {count, number} most recent are listed.",
+  "preservation.fixity.row":
+    "{failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}} (checked {when, date, medium}; last found unchanged {ok, date, medium})",
+  "preservation.fixity.other_file":
+    "A file kept outside the records (an accession file, a site logo or picture, a deed form file or an EAD original; its checksum starts {content})",
+  "preservation.fixity.failures": "{count, plural, other {(failed # checks)}}",
+  "preservation.fixity.held_by": "{count, plural, one {in # file} other {in # files}}",
+  "preservation.fixity.repair_help":
+    "Put the file back from a backup you know is good; attaching the same file to another record also replaces a copy that has changed. A failed file is checked again each week.",
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
@@ -358,6 +421,101 @@ export const EN: MessageCatalog = Object.freeze({
   // A unit with very many parts (S-315).
   "collections.sorted_by_title":
     "This unit has very many parts, so they are in title order, not identifier order.",
+  // "Check my setup" (T-189, D-407).
+  "setup.title": "Check my setup",
+  "setup.menu": "Check my setup",
+  "setup.step": "Step {step, number} of {steps, number}",
+  "setup.welcome_title": "Welcome to Oculus",
+  "setup.welcome_lead":
+    "This checks that Oculus is set up well on this server, one thing at a time, and says plainly what to change. Server settings stay in the server’s settings: nothing secret is typed here.",
+  "setup.start": "Start",
+  "setup.next": "Next",
+  "setup.back": "Back",
+  "setup.passed": "Passed",
+  "setup.warning": "Warning",
+  "setup.failed": "Failed",
+  "setup.fix": "Fix: {fix}",
+  "setup.org_title": "Your organization",
+  "setup.org_name": "Name: {name}",
+  "setup.org_time_zone": "Time zone: {zone}",
+  "setup.org_time_zone_unset": "No time zone is chosen yet, so days are counted in UTC.",
+  "setup.org_time_zone_fix": "Choose it under System settings › Time zone.",
+  "setup.org_more":
+    "The address and contact email are kept with the organization; come back to this check any time to change them.",
+  "setup.org_address": "Postal address",
+  "setup.org_address_help": "Up to 8 lines. Leave it empty to take it away.",
+  "setup.org_address_missing": "No postal address is kept yet.",
+  "setup.org_email": "Contact email",
+  "setup.org_email_help":
+    "Where the public and other organizations can write to you, such as info@example.org.",
+  "setup.org_email_missing": "No contact email is kept yet.",
+  "setup.org_save": "Save the address and email",
+  "setup.org_saved": "Saved.",
+  "setup.server_title": "What is set on the server",
+  "setup.server_lead":
+    "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.checking": "Checking…",
+  "setup.secret_key": "The secret key",
+  "setup.secret_key_ok":
+    "OCULUS_SECRET_KEY is set. Keep a copy somewhere safe away from the server, such as a password manager: without it, backups of sealed settings can’t be read.",
+  "setup.secret_key_missing":
+    "OCULUS_SECRET_KEY isn’t set in the server’s settings. Set it as the install guide says, keep a copy somewhere safe, and restart Oculus.",
+  "setup.old_key": "An old secret key",
+  "setup.old_key_set":
+    "OCULUS_SECRET_KEY_PREVIOUS is still set. Run npm run reseal-secrets on the server, then remove it.",
+  "setup.public_reader": "The public reader",
+  "setup.public_reader_ok":
+    "The public sites read the database through their own read-only connection.",
+  "setup.public_reader_missing":
+    "OCULUS_PUBLIC_DATABASE_URL isn’t set, so the public sites can’t be shown. Make the reader with grant-cli --reader, set the address, and restart Oculus.",
+  "setup.email": "Email",
+  "setup.email_ok": "Mail is set up. Send yourself a test message to be sure it arrives.",
+  "setup.email_missing":
+    "Mail isn’t set up, so sign-in codes, invitations and resets can’t be emailed. Set the OCULUS_SMTP_ settings (or an email service) and OCULUS_MAIL_FROM, and restart Oculus.",
+  "setup.email_send": "Send me a test message",
+  "setup.email_sent": "Sent. Check your inbox (and spam folder) in a minute.",
+  "setup.host_checks": "What this host lets Oculus do",
+  "setup.backups_reminder":
+    "Backups: the host check above says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
+  "setup.sites_title": "Public addresses",
+  "setup.sites_lead": "Every site needs a public address, or visitors can’t see its pages.",
+  "setup.site_ok": "{site}: {address}",
+  "setup.site_missing": "{site} has no public address yet.",
+  "setup.site_fix":
+    "Give it one under System settings › Sites, or in the server’s settings (OCULUS_PUBLIC_SITES, or OCULUS_PATH_SITES on shared hosting).",
+  "setup.no_sites": "There are no sites yet.",
+  "setup.sign_in_title": "Sign-in rules",
+  "setup.sign_in_lead":
+    "Choose whether everyone or only managers use two-step sign-in, and how long an unused session lasts.",
+  "setup.sign_in_link": "Open the sign-in rules",
+  "setup.sign_in_methods": "How people sign in",
+  "setup.sign_in_two_step": "Everyone signs in with a password and a second step.",
+  "setup.sign_in_password_alone":
+    "People who haven’t set up a second step may sign in with the password alone.",
+  "setup.sign_in_password_fix": "Untick “Password only” in the sign-in rules.",
+  "setup.sign_in_idle": "An unused session ends after",
+  "setup.sign_in_absolute": "Every session ends after",
+  "setup.sign_in_minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+  "setup.managers_title": "A second system manager",
+  "setup.managers_ok":
+    "{count, plural, one {# system manager} other {# system managers}}: if one leaves, another can still manage Oculus.",
+  "setup.managers_one":
+    "You are the only system manager. Make a second one, so the organization isn’t locked out if one person leaves.",
+  "setup.managers_link": "Open People",
+  "setup.updates_title": "Updates",
+  "setup.updates_lead":
+    "How new versions of Oculus arrive on this server, and whether they install by themselves.",
+  "setup.updates_link": "Open Updates",
+  "setup.finish_title": "Done checking",
+  "setup.finish_ok": "Everything checked passed.",
+  "setup.finish_problems":
+    "{count, plural, one {# thing needs} other {# things need}} attention: see the steps marked Failed or Warning.",
+  "setup.first_site": "Set up your first site",
+  "setup.again": "Check again",
+  "setup.finish_button": "Finish setup",
+  "setup.finished_on": "Setup was finished on {when}.",
+  "setup.offer": "Your system setup isn’t finished yet.",
+  "setup.offer_link": "Check my setup",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
@@ -498,6 +656,7 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.code.cancel": "Cancel and sign in again",
   "frame.nav.items": "Item records",
   "frame.nav.shared": "Shared with this site",
+  "frame.nav.showings": "Shown across sites",
   "frame.nav.collections": "Collections",
   "frame.nav.authorities": "Authorities",
   "frame.nav.reports": "Reports",
@@ -695,4 +854,71 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // A site's records shown on its organization's other sites, and theirs shown here (S-231, D-288).
+  "showings.title": "Shown across sites",
+  "showings.lead":
+    "Published records of this organization can show on more than one of its sites. Here are {site}'s records shown on other sites, and other sites' records shown on {site}.",
+  "showings.loading": "Loading the records shown across sites…",
+  "showings.not_available":
+    "Only people who manage or publish the whole of this site, and can see its whole catalog, see these lists.",
+  "showings.load_failed": "The lists couldn't be loaded. {problem}",
+  "showings.load_again": "Load the lists again",
+  "showings.here.title": "Shown here from other sites",
+  "showings.here.lead":
+    "These records belong to other sites. {site}'s visitors see them as their home site's visitors do. Stopping one takes it off this site only.",
+  "showings.here.none": "No other site's records are shown on this site.",
+  "showings.here.caption": "Other sites' records shown on this site",
+  "showings.elsewhere.title": "This site's records shown elsewhere",
+  "showings.elsewhere.lead":
+    "Their publishers chose to show them on other sites too. To change where one shows, open it and use Show on these sites.",
+  "showings.elsewhere.none": "None of this site's records are shown on other sites.",
+  "showings.elsewhere.caption": "This site's records shown on other sites",
+  "showings.column.title": "Title",
+  "showings.column.home": "Home site",
+  "showings.column.on": "Shown on",
+  "showings.column.since": "Since",
+  "showings.column.actions": "Actions",
+  "showings.more":
+    "Only the newest {count} of each list are shown. Open a record to see every site it shows on.",
+  "showings.stop": "Stop showing {title}",
+  "showings.confirm.title": "Stop showing this record here?",
+  "showings.confirm.body":
+    "{title} stops showing on {site}. Its home site, {home}, keeps it; its publishers can show it here again.",
+  "showings.confirm.yes": "Stop showing",
+  "showings.stopped": "{title} no longer shows on this site.",
+  "showings.already_gone": "That record wasn't shown here any more.",
+  // The install's portal page (T-161b, D-489).
+  "public.portal.title": "Search every collection",
+  "public.portal.title_page": "Search every collection, page {page}",
+  "public.portal.lead":
+    "Published records from the organizations on this portal. Each result opens on its own organization's site.",
+  "public.portal.label": "Search all the collections",
+  "public.portal.none": "Nothing found. Try other words.",
+  "public.portal.no_more": "There are no more results.",
+  "public.portal.untitled": "Untitled",
+  "public.portal.held_by": "{site}, {organization}",
+  "public.portal.previous": "Previous results",
+  "public.portal.next": "More results",
+  // System settings › Portal (T-161b, D-489).
+  "settings.tab.portal": "Portal",
+  "portal.settings.title": "Portal",
+  "portal.settings.lead":
+    "If this install serves a portal for several organizations, it searches the published records of the sites put in it here, names this organization and the site beside each, and links each record to its own site. Only what the site already shows the public is ever listed.",
+  "portal.settings.reauth": "To change which sites are in the portal",
+  "portal.settings.loading": "Loading the sites…",
+  "portal.settings.load_failed": "The sites couldn't be loaded. {problem}",
+  "portal.settings.caption": "This organization's sites and the portal",
+  "portal.settings.column.site": "Site",
+  "portal.settings.column.state": "In the portal",
+  "portal.settings.column.actions": "Actions",
+  "portal.settings.in": "Yes, since {since}",
+  "portal.settings.out": "No",
+  "portal.settings.join": "Put {site} in the portal",
+  "portal.settings.leave": "Take {site} out of the portal",
+  "portal.settings.confirm.title": "Put this site in the portal?",
+  "portal.settings.confirm.body":
+    "The portal will search {site}'s published records and show this organization's and the site's names beside them. You can take it out at any time.",
+  "portal.settings.confirm.yes": "Put it in",
+  "portal.settings.joined": "{site} is in the portal.",
+  "portal.settings.left": "{site} is no longer in the portal.",
 });

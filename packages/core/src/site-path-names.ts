@@ -79,6 +79,22 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // Settings › Relationships (T-155b2, D-318).
   "relationship-types",
   "updates",
+  // Admin routes added on main and in round 3 (train M3, 2026-12-14): the
+  // reading room (T-145), intakes and exits, the language screen, "Lost your
+  // code?" (S-422), system setup (T-189), the portal (T-161) and digital
+  // preservation (T-144b1); fixity checks (T-144b2, train-M3-4).
+  "checkouts",
+  "copies",
+  "exits",
+  "fixity",
+  "intakes",
+  "language",
+  "lost-code",
+  "portal",
+  "preservation",
+  "reading-room",
+  "researchers",
+  "setup",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */

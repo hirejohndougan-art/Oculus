@@ -47,7 +47,8 @@ export type MailKind =
   | "membership_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
-  | "system_manager_notice";
+  | "system_manager_notice"
+  | "setup_test";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -959,6 +960,37 @@ export function renderSystemManagerNotice(
       {
         text: "If you didn't expect this, check it with the other system managers, and cancel an open request from the person's page in People.",
       },
+      { link: `${origin}/sign-in` },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderSetupTest` needs (T-189, D-407). */
+export interface SetupTestMailInput {
+  /** The system manager who asked, their own address. */
+  readonly email: string;
+  /** When they asked, ISO 8601 UTC. */
+  readonly at: string;
+}
+
+/**
+ * "Check my setup"'s test message (T-189, D-407): sent only to the system
+ * manager who asked, fixed words only, so it carries nothing anyone typed.
+ */
+export function renderSetupTest(input: SetupTestMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.at);
+  return build(
+    "setup_test",
+    to,
+    "Oculus can send email",
+    [
+      {
+        text: `You asked Oculus to send this test message at ${expiryText(at)}, from "Check my setup". It arrived, so Oculus can send sign-in codes, invitations, password resets and notices.`,
+      },
+      { text: "If you didn't ask for it, tell the other system managers." },
       { link: `${origin}/sign-in` },
     ],
     [],

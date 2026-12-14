@@ -92,6 +92,7 @@ import {
   readOrganization,
   readSiteProtection,
   reauthenticate,
+  organizationSetupUnfinished,
   readPendingSession,
   readSignedInPerson,
   savePersonLanguage,
@@ -1435,8 +1436,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           (await redacted("accountEnrolmentLinkRequired", () =>
             accountEnrolmentLinkRequired(db, session.userId),
           ));
+        // T-189b (D-534): system managers are offered "Check my setup" until
+        // one of them finishes it.
+        const setupUnfinished =
+          session.systemAdmin &&
+          (await redacted("organizationSetupUnfinished", () =>
+            organizationSetupUnfinished(db, session.organizationId),
+          ));
         return {
           ...sessionView(session, token),
+          setupUnfinished,
           displayName: person.displayName,
           email: person.email,
           // Their own language in the admin, or null to follow the browser (T-139a4, D-406).

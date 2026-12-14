@@ -90,6 +90,60 @@
       "licenseFile": "NotoSans-OFL.txt",
       "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
       "sha256": "43f3d814c58cf51ac77a618e9f7334fcd24ac72b54a860f986f4a9468e3a5316"
+    },
+    "noto-sans-hebrew-400-normal.woff": {
+      "family": "Noto Sans Hebrew",
+      "weight": 400,
+      "subset": "hebrew",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansHebrew-OFL.txt",
+      "source": "npm @fontsource/noto-sans-hebrew 5.3.1 (files/noto-sans-hebrew-hebrew-400-normal.woff), from notofonts/hebrew, unmodified (renamed)",
+      "sha256": "50e545f6b9e4300a49ecf975baf4b1316e41ff287f1ceaf90861f9e0206185cf"
+    },
+    "noto-sans-hebrew-700-normal.woff": {
+      "family": "Noto Sans Hebrew",
+      "weight": 700,
+      "subset": "hebrew",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansHebrew-OFL.txt",
+      "source": "npm @fontsource/noto-sans-hebrew 5.3.1 (files/noto-sans-hebrew-hebrew-700-normal.woff), from notofonts/hebrew, unmodified (renamed)",
+      "sha256": "95d923b1beb08c835b1338d70b4fc9f53306476bfd3ec6718b79ace7c8f578e0"
+    },
+    "noto-sans-thai-400-normal.woff": {
+      "family": "Noto Sans Thai",
+      "weight": 400,
+      "subset": "thai",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansThai-OFL.txt",
+      "source": "npm @fontsource/noto-sans-thai 5.3.1 (files/noto-sans-thai-thai-400-normal.woff), from notofonts/thai, unmodified (renamed)",
+      "sha256": "e601a5a91e1b567fb0648ff598923aea68502b048d9e8ee995033f12a373eb09"
+    },
+    "noto-sans-thai-700-normal.woff": {
+      "family": "Noto Sans Thai",
+      "weight": 700,
+      "subset": "thai",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansThai-OFL.txt",
+      "source": "npm @fontsource/noto-sans-thai 5.3.1 (files/noto-sans-thai-thai-700-normal.woff), from notofonts/thai, unmodified (renamed)",
+      "sha256": "fb4f163023f0564a0bd869a24d07d9fa27f52c9f443e88c599b1c4fc49d8e7cd"
+    },
+    "noto-sans-arabic-400-normal.woff": {
+      "family": "Noto Sans Arabic",
+      "weight": 400,
+      "subset": "arabic",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansArabic-OFL.txt",
+      "source": "npm @fontsource/noto-sans-arabic 5.3.1 (files/noto-sans-arabic-arabic-400-normal.woff), from notofonts/arabic, unmodified (renamed)",
+      "sha256": "6d47c7e4dfc76e221d078945ef2bbf47b047f1b316cf87c7663086639814c763"
+    },
+    "noto-sans-arabic-700-normal.woff": {
+      "family": "Noto Sans Arabic",
+      "weight": 700,
+      "subset": "arabic",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansArabic-OFL.txt",
+      "source": "npm @fontsource/noto-sans-arabic 5.3.1 (files/noto-sans-arabic-arabic-700-normal.woff), from notofonts/arabic, unmodified (renamed)",
+      "sha256": "b7f9f2d066a6185cdf05ff5427956ffb414c571df32ee947be8b8f592e143952"
     }
   }
 }
