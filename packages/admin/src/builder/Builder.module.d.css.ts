@@ -17,7 +17,10 @@ declare const styles: {
   readonly dropping: string;
   readonly elementActions: string;
   readonly elementPanel: string;
+  readonly fakeLink: string;
+  readonly fakeSearch: string;
   readonly fields: string;
+  readonly figure: string;
   readonly heading: string;
   readonly headingSmall: string;
   readonly hidden: string;
@@ -41,6 +44,7 @@ declare const styles: {
   readonly paletteSearch: string;
   readonly panelTitle: string;
   readonly panes: string;
+  readonly picture: string;
   readonly placeholder: string;
   readonly resize: string;
   readonly section: string;
@@ -53,6 +57,8 @@ declare const styles: {
   readonly tabList: string;
   readonly tabPanel: string;
   readonly tabs: string;
+  readonly tile: string;
+  readonly tiles: string;
   readonly topActions: string;
   readonly topBar: string;
   readonly topTitle: string;

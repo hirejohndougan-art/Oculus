@@ -905,4 +905,23 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.starter.donate.heading": "Offer us something for the collection",
   "builder.starter.donate.text":
     "Tell us what you have and how you came to have it. We'll be in touch.",
+  "builder.widget_default.richtext": "Your words here.",
+  "builder.richtext.label": "Words",
+  "builder.richtext.help":
+    "A blank line starts a new paragraph. Lines starting “- ” are a list, “1. ” a numbered list. **Bold**, *italic*, and links as [words](where): / for the home page, /address for one of the site's pages, https://…, record:<ID> or search:<words>. A backslash before * [ ] keeps it as it is.",
+  "builder.richtext.nested_link": "A link can't hold another link.",
+  "builder.richtext.link_where":
+    "A link is [words](where): its words, then where it goes in brackets.",
+  "builder.richtext.link_unknown":
+    "“{target}” isn't somewhere a link can go: / , /address of one of the site's pages, https://…, record:<ID> or search:<words>.",
+  "builder.richtext.link_words": "A link needs words to read.",
+  "builder.richtext.unclosed": "A * or ** isn't closed.",
+  "builder.richtext.empty": "Write something to show.",
+  "builder.canvas.no_picture": "A picture, once one is chosen",
+  "builder.canvas.search": "Search the collection",
+  "builder.canvas.places":
+    "{count, plural, =0 {A map} one {A map of # place} other {A map of # places}}",
+  "builder.canvas.form_contact": "Contact form",
+  "builder.canvas.form_research_request": "Research request form",
+  "builder.canvas.form_donation_offer": "Donation offer form",
 });

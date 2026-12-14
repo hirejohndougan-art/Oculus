@@ -73,10 +73,9 @@ export function freshId(taken: ReadonlySet<string>, random: () => number = crypt
 }
 
 /**
- * The widgets the Add panel offers in this part, in its order: the simple
- * editor's blocks (whose Content tab is the Pages tab's own fields). The
- * formatted text, global block and the new widgets follow in T-131m and
- * T-131n.
+ * The widgets the Add panel offers, in its order: the simple editor's
+ * blocks (whose Content tab is the Pages tab's own fields), formatted text
+ * and a global block (T-131m); the new widgets follow in T-131n.
  */
 export const ADDABLE_WIDGETS = Object.freeze([
   "heading",
@@ -97,6 +96,8 @@ export const ADDABLE_WIDGETS = Object.freeze([
   "departures",
   "postcard",
   "map",
+  "richtext",
+  "global",
 ] as const satisfies readonly WidgetType[]);
 export type AddableWidget = (typeof ADDABLE_WIDGETS)[number];
 
@@ -140,6 +141,12 @@ export function newWidgetSettings(widget: AddableWidget): Readonly<Record<string
       return { places: [{ recordId: "" }] };
     case "postcard":
       return { recordId: "", description: "" };
+    case "richtext":
+      return {
+        content: [{ type: "paragraph", runs: [{ text: t("builder.widget_default.richtext") }] }],
+      };
+    case "global":
+      return { globalId: "" };
   }
 }
 

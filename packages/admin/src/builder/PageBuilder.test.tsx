@@ -506,6 +506,61 @@ describe("the page builder (T-131g)", () => {
     });
   });
 
+  it("writes formatted text with marks, never markup, and draws every widget (T-131m)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const canvas = await screen.findByRole("region", { name: /^The page/ });
+    await userEvent.click(screen.getByRole("button", { name: "Add Formatted text" }));
+    const words = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /^Words/ });
+    await userEvent.clear(words);
+    // Pasted: typing treats [ as a key name.
+    await userEvent.paste("Open **daily** <b>[[see](/hours)");
+    expect(screen.getByText("A link can't hold another link.")).toBeTruthy();
+    await userEvent.clear(words);
+    await userEvent.paste("Open **daily** <b> [hours](/hours)");
+    expect(within(canvas).getByText("daily").tagName).toBe("STRONG");
+    expect(within(canvas).getByText("hours").closest("span")?.className).toMatch(/fakeLink/);
+    expect(canvas.querySelector("b")).toBeNull();
+    for (const name of [
+      "Add Item grid",
+      "Add Map",
+      "Add A record's image",
+      "Add Form",
+      "Add Search box",
+    ]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+    }
+    expect(within(canvas).getByText("Contact form")).toBeTruthy();
+    expect(within(canvas).getByText("A picture, once one is chosen")).toBeTruthy();
+    expect(within(canvas).getByText("Search the collection")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    const widgets = page?.layout.sections[0]?.children[0]?.children ?? [];
+    expect(widgets[1]).toMatchObject({
+      widget: "richtext",
+      settings: {
+        content: [
+          {
+            type: "paragraph",
+            runs: [
+              { text: "Open " },
+              { text: "daily", bold: true },
+              { text: " <b> " },
+              { text: "hours", link: { type: "page", pageId: OTHER.id } },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {
     const posts: Sent[] = [];
     server({

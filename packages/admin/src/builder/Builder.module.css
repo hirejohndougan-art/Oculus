@@ -465,3 +465,37 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+  gap: 6px;
+}
+.tile {
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
+  background: var(--placeholder-fill);
+}
+.figure {
+  margin: 0;
+}
+.picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  padding: 8px;
+  border-radius: var(--radius-control);
+  background: var(--placeholder-fill);
+  color: var(--placeholder-text);
+  text-align: center;
+}
+.fakeLink {
+  text-decoration: underline;
+}
+.fakeSearch {
+  padding: 6px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  color: var(--text-muted);
+}

@@ -89,7 +89,7 @@ import {
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
-import { Choice } from "../records/controls";
+import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settingsStyles from "../settings/Settings.module.css";
@@ -119,6 +119,7 @@ import type {
 } from "../sitedesign/types";
 import styles from "./Builder.module.css";
 import { Library } from "./Library";
+import { richToText, textToRich, type RichBlock, type RichRun } from "./richtext";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
@@ -1188,25 +1189,37 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
   const { node } = props;
   const s = node.settings;
   const textOf = (v: unknown) => (typeof v === "string" ? v : "");
+  const countOf = (v: unknown, fallback: number) =>
+    typeof v === "number" && Number.isInteger(v) ? Math.min(Math.max(v, 1), 12) : fallback;
+  const empty = <span className={styles.placeholder}>{t("builder.canvas.no_words")}</span>;
+  const heading = textOf(s.heading);
+  const titled = (body: ReactNode) => (
+    <div className={styles.widgetBox}>
+      <span className={styles.widgetKind}>
+        {heading === "" ? widgetName(node.widget) : heading}
+      </span>
+      {body}
+    </div>
+  );
+  const tiles = (n: number) => (
+    <div className={styles.tiles} aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className={styles.tile} />
+      ))}
+    </div>
+  );
   switch (node.widget) {
     case "heading": {
       const words = textOf(s.text);
-      const empty = words.trim() === "";
       return (
         <p className={s.level === 3 ? styles.headingSmall : styles.heading}>
-          {empty ? (
-            <span className={styles.placeholder}>{t("builder.canvas.no_words")}</span>
-          ) : (
-            words
-          )}
+          {words.trim() === "" ? empty : words}
         </p>
       );
     }
     case "text": {
       const paragraphs = Array.isArray(s.paragraphs) ? s.paragraphs.map(textOf) : [];
-      if (paragraphs.every((p) => p.trim() === "")) {
-        return <p className={styles.placeholder}>{t("builder.canvas.no_words")}</p>;
-      }
+      if (paragraphs.every((p) => p.trim() === "")) return <p>{empty}</p>;
       return (
         <>
           {paragraphs.map((p, i) => (
@@ -1215,12 +1228,42 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
         </>
       );
     }
+    case "richtext": {
+      const blocks = Array.isArray(s.content) ? (s.content as readonly RichBlock[]) : [];
+      return (
+        <>
+          {blocks.map((block, i) =>
+            block.type === "paragraph" ? (
+              <p key={i}>
+                <Runs runs={block.runs} />
+              </p>
+            ) : block.ordered ? (
+              <ol key={i}>
+                {block.items.map((item, j) => (
+                  <li key={j}>
+                    <Runs runs={item} />
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <ul key={i}>
+                {block.items.map((item, j) => (
+                  <li key={j}>
+                    <Runs runs={item} />
+                  </li>
+                ))}
+              </ul>
+            ),
+          )}
+        </>
+      );
+    }
     case "links": {
       const items = Array.isArray(s.items) ? s.items : [];
       return (
         <ul className={styles.links}>
           {items.map((item, i) => (
-            <li key={i}>
+            <li key={i} className={styles.fakeLink}>
               {textOf((item as Record<string, unknown> | null)?.label) ||
                 t("builder.canvas.no_words")}
             </li>
@@ -1228,16 +1271,66 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
         </ul>
       );
     }
-    default: {
-      const description = textOf(s.description) || textOf(s.heading) || textOf(s.label);
+    case "image":
+    case "media":
+    case "featured":
+    case "postcard": {
+      const description = textOf(s.description);
+      const caption = textOf(s.caption) || textOf(s.message);
       return (
-        <div className={styles.widgetBox}>
-          <span className={styles.widgetKind}>{widgetName(node.widget)}</span>
-          {description === "" ? null : <span>{description}</span>}
-        </div>
+        <figure className={styles.figure}>
+          <span className={styles.picture}>
+            {description === "" ? t("builder.canvas.no_picture") : description}
+          </span>
+          {caption === "" ? null : <figcaption>{caption}</figcaption>}
+        </figure>
       );
     }
+    case "search":
+      return (
+        <div className={styles.fakeSearch}>
+          <span>{textOf(s.label) || t("builder.canvas.search")}</span>
+        </div>
+      );
+    case "items":
+    case "recent":
+    case "departures":
+      return titled(tiles(countOf(s.count, 6)));
+    case "filmstrip":
+      return titled(tiles(Array.isArray(s.frames) ? Math.min(s.frames.length, 12) || 1 : 3));
+    case "map":
+      return titled(
+        <span className={styles.picture}>
+          {t("builder.canvas.places", { count: Array.isArray(s.places) ? s.places.length : 0 })}
+        </span>,
+      );
+    case "form":
+      return titled(
+        <>
+          {textOf(s.intro) === "" ? null : <span>{textOf(s.intro)}</span>}
+          <span className={styles.fakeSearch}>
+            {t(`builder.canvas.form_${textOf(s.kind) || "contact"}`)}
+          </span>
+        </>,
+      );
+    default:
+      return titled(null);
   }
+}
+
+/** Formatted text's runs on the canvas: bold, italic and links drawn as such, every word as text. */
+function Runs(props: { readonly runs: readonly RichRun[] }) {
+  return (
+    <>
+      {props.runs.map((run, i) => {
+        let words: ReactNode = run.text;
+        if (run.italic === true) words = <em>{words}</em>;
+        if (run.bold === true) words = <strong>{words}</strong>;
+        if (run.link !== undefined) words = <span className={styles.fakeLink}>{words}</span>;
+        return <span key={i}>{words}</span>;
+      })}
+    </>
+  );
 }
 
 // ---------------------------------------------------------------- actions (T-131i)
@@ -1573,7 +1666,7 @@ function ElementPanel(props: {
 }
 
 /** The widgets whose Content tab is the Pages tab's own block fields. */
-const BLOCK_WIDGETS = new Set<string>([...ADDABLE_WIDGETS, "global"]);
+const BLOCK_WIDGETS = new Set<string>(ADDABLE_WIDGETS.filter((w) => w !== "richtext"));
 
 function ContentTab(props: {
   readonly siteId: string;
@@ -1601,6 +1694,9 @@ function ContentTab(props: {
     case "box":
       return <BoxFields box={node} device={props.device} onChange={props.onChange} />;
     case "widget":
+      if (node.widget === "richtext") {
+        return <RichTextFields widget={node} pages={props.pages} onChange={props.onChange} />;
+      }
       if (!BLOCK_WIDGETS.has(node.widget)) {
         return <p className={records.meta}>{t("builder.content.later")}</p>;
       }
@@ -1636,6 +1732,44 @@ function WidgetFields(props: {
           );
           // Typing into the fields is one step for Undo, until something else changes.
           props.onChange((old) => ({ ...(old as WidgetNode), settings }), `content:${widget.id}`);
+        }}
+      />
+    </div>
+  );
+}
+
+/** The formatted text widget's words, typed with a few marks (builder/richtext.ts). */
+function RichTextFields(props: {
+  readonly widget: WidgetNode;
+  readonly pages: readonly SitePage[];
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode, key?: string) => void;
+}) {
+  const { widget } = props;
+  const content = Array.isArray(widget.settings.content)
+    ? (widget.settings.content as readonly RichBlock[])
+    : [];
+  const [text, setText] = useState(() => richToText(content, props.pages));
+  const [problem, setProblem] = useState<string>();
+  return (
+    <div className={styles.fields}>
+      <TextInput
+        label={t("builder.richtext.label")}
+        multiline
+        value={text}
+        help={t("builder.richtext.help")}
+        errors={problem === undefined ? undefined : [problem]}
+        onChange={(next) => {
+          setText(next);
+          const read = textToRich(next, props.pages);
+          if (!read.ok) {
+            setProblem(read.message);
+            return;
+          }
+          setProblem(undefined);
+          props.onChange(
+            (old) => ({ ...(old as WidgetNode), settings: { content: read.value } }),
+            `content:${widget.id}`,
+          );
         }}
       />
     </div>
