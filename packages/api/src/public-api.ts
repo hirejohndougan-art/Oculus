@@ -157,6 +157,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
+import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
@@ -324,6 +325,12 @@ export interface PublicApiOptions {
   readonly slowReads?: SlowReads;
   /** Server-built pages for requests that ask for a page (T-080b); left out, JSON only. */
   readonly pages?: PublicPageHooks;
+  /**
+   * Where public finding aid PDFs are kept on disk (S-353, D-480): a folder
+   * of the server's own, under the files folder, made when first written
+   * (`pdf-cache.ts`). Left out, they are kept in memory only.
+   */
+  readonly pdfCacheDir?: string;
   /**
    * Published files (T-058a, D-131): the files folder, and the virus
    * scanner's limit when scanning is on (undefined: off). Left out, no
@@ -1783,6 +1790,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   // download, never rendered.
   if (staffDb !== undefined) {
     const made = new FindingAidPdfCache();
+    // Kept on disk too, so one-request mode (no memory between requests) and
+    // a restart don't draw a large collection again (S-353, D-480).
+    // Loaded on the first download, not at start-up (the one-request start-up
+    // budget): pdf-cache.ts is a dynamic import.
+    let diskCache: DiskPdfCache | undefined;
+    const openDisk = async (): Promise<DiskPdfCache | undefined> => {
+      if (options.pdfCacheDir === undefined) return undefined;
+      if (diskCache === undefined) {
+        const { DiskPdfCache: Disk } = await import("./pdf-cache.js");
+        diskCache = new Disk(options.pdfCacheDir);
+      }
+      return diskCache;
+    };
     eadRoutes.push({
       method: "GET",
       path: "/records/:id/finding-aid.pdf",
@@ -1826,6 +1846,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               .update(JSON.stringify(read.value.findingAid))
               .digest("hex");
             pdf = made.get(key);
+            const onDisk = pdf === undefined ? await openDisk() : undefined;
+            if (pdf === undefined && onDisk !== undefined) {
+              pdf = await onDisk.get(key);
+              if (pdf !== undefined) made.set(key, pdf);
+            }
             if (pdf === undefined) {
               pdf = (
                 await findingAidPdf({
@@ -1837,7 +1862,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ).pdf;
               // As the EAD download: nothing past its byte limit (D-358 bounds it well below).
               if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
-              else made.set(key, pdf);
+              else {
+                made.set(key, pdf);
+                await (await openDisk())?.set(key, pdf);
+              }
             }
           }
         } catch (error) {

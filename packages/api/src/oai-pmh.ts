@@ -7,7 +7,10 @@
  * the site's top-level archival units, `collection:<record ID>`; every
  * shown record's header names the set the background pass last placed it
  * in, once that collection is checked to be a set now, and a set's list
- * gives a deleted header to a record that left it (S-299, D-345). On any other
+ * gives a deleted header to a record that stopped being shown while in it
+ * (S-299, D-345; not one that only moved to another set, S-323, D-479). A
+ * record type the site shows records of is a set too, `type:<key>`, named by
+ * its label (S-298, D-478). On any other
  * host it is the unknown path's 404. It is mounted only when
  * `OCULUS_OAI_ADMIN_EMAIL` names the address Identify must give.
  *
@@ -55,7 +58,10 @@ import { isRecordId } from "@oculus/core";
 import {
   isDatabaseTimeout,
   isOaiCollection,
+  isOaiTypeKey,
   listOaiCollections,
+  listOaiTypes,
+  oaiTypeMembers,
   listPublishedForOai,
   oaiRepository,
   oaiStoredStamp,
@@ -364,6 +370,20 @@ interface Cursor {
   readonly after: OaiCandidate;
   /** The collection a set's list is of (S-281). */
   readonly collection?: string;
+  /** The record type a type set's list is of (S-298). */
+  readonly recordType?: string;
+}
+
+/** A set's spec for a record type (S-298, D-478): `type:<record type key>`. */
+function typeSpecFor(key: string): string {
+  return `type:${key}`;
+}
+
+/** The record type a set spec names, or undefined (not one of ours). */
+function typeOf(spec: string): string | undefined {
+  if (!spec.startsWith("type:")) return undefined;
+  const key = spec.slice("type:".length);
+  return isOaiTypeKey(key) ? key : undefined;
 }
 
 /** A set's spec for a collection (S-281, D-336): `collection:<record ID>`. */
@@ -398,6 +418,7 @@ class TokenSeal {
         cursor.after.stamp,
         cursor.after.id,
         cursor.collection ?? "",
+        cursor.recordType ?? "",
       ],
       site,
     );
@@ -411,7 +432,15 @@ class TokenSeal {
   openSets(token: string, site: string): string {
     const plain = this.openParts(token, site);
     const [kind, after] = plain;
-    if (plain.length !== 2 || kind !== "sets" || after === undefined || !isRecordId(after)) {
+    if (plain.length !== 2 || kind !== "sets" || after === undefined) {
+      return fail("badResumptionToken");
+    }
+    // A collection's record ID (the collections come first), or `type:<key>`
+    // (S-298): the last type a page named, empty before the first.
+    if (
+      !isRecordId(after) &&
+      !(after.startsWith("type:") && (after === "type:" || typeOf(after) !== undefined))
+    ) {
       return fail("badResumptionToken");
     }
     return after;
@@ -453,8 +482,9 @@ class TokenSeal {
 
   open(token: string, site: string): Cursor {
     const plain = this.openParts(token, site);
-    if (plain.length !== 6 || plain[0] !== "list") return fail("badResumptionToken");
-    const [, from, before, stamp, id, collection] = plain as [
+    if (plain.length !== 7 || plain[0] !== "list") return fail("badResumptionToken");
+    const [, from, before, stamp, id, collection, recordType] = plain as [
+      string,
       string,
       string,
       string,
@@ -471,7 +501,8 @@ class TokenSeal {
       (before !== "" && !stampOk(before)) ||
       !stampOk(stamp) ||
       !isRecordId(id) ||
-      (collection !== "" && !isRecordId(collection))
+      (collection !== "" && !isRecordId(collection)) ||
+      (recordType !== "" && (!isOaiTypeKey(recordType) || collection !== ""))
     ) {
       return fail("badResumptionToken");
     }
@@ -479,6 +510,7 @@ class TokenSeal {
       window: { ...(from === "" ? {} : { from }), ...(before === "" ? {} : { before }) },
       after: { stamp, id },
       ...(collection === "" ? {} : { collection }),
+      ...(recordType === "" ? {} : { recordType }),
     };
   }
 }
@@ -647,8 +679,11 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     stamp: string,
     deleted = false,
     collection?: string,
+    recordType?: string,
   ): string {
-    const set = collection === undefined ? "" : element("setSpec", setSpecFor(collection));
+    const set =
+      (collection === undefined ? "" : element("setSpec", setSpecFor(collection))) +
+      (recordType === undefined ? "" : element("setSpec", typeSpecFor(recordType)));
     return `<header${deleted ? ' status="deleted"' : ""}>${element("identifier", identifierFor(host, id))}${element("datestamp", secondsOf(stamp))}${set}</header>`;
   }
 
@@ -794,11 +829,30 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     return [
       "<GetRecord>",
       "<record>",
-      header(host, id, stamp, false, set),
+      header(host, id, stamp, false, set, stored?.recordType),
       metadata(output.oaiDcXml),
       "</record>",
       "</GetRecord>",
     ].join("\n");
+  }
+
+  /**
+   * Whether the site shows a record of this type that public output reads
+   * (S-298): the first few stored members, each read through the public
+   * reader.
+   */
+  async function typeShown(site: PublicSite, key: string, requestEnd: number): Promise<boolean> {
+    const members = await oaiTypeMembers(options.db, site.organizationId, site.siteId, key, {
+      limit: OAI_PROBE_TRIES,
+      ...staffRead,
+    });
+    for (const id of members) {
+      const capMs = requestEnd - Date.now();
+      if (capMs < 1) return false;
+      // A read that runs out of time is the request's 503 busy, as a collection's check is.
+      if ((await publicRecord(site, id, capMs, true)) !== undefined) return true;
+    }
+    return false;
   }
 
   async function list(
@@ -807,7 +861,12 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     verb: "ListIdentifiers" | "ListRecords",
     args: Record<string, string>,
   ): Promise<string> {
-    let cursor: { window: Window; after?: OaiCandidate; collection?: string };
+    let cursor: {
+      window: Window;
+      after?: OaiCandidate;
+      collection?: string;
+      recordType?: string;
+    };
     const token = args.resumptionToken;
     if (token !== undefined) {
       // resumptionToken is exclusive (OAI-PMH §3.5).
@@ -818,17 +877,25 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       if (args.metadataPrefix !== OAI_DC_PREFIX) return fail("cannotDisseminateFormat");
       const window = windowOf(args.from, args.until);
       let collection: string | undefined;
+      let recordType: string | undefined;
       if (args.set !== undefined) {
         // A set is a collection the site shows now (S-281): shown when the
         // pass last ran, and read again through the public reader, so a set
         // of a collection public output holds back lists nothing (as an
         // unknown set), and says nothing of where its records sit.
-        collection = collectionOf(args.set);
-        if (collection === undefined) return fail("noRecordsMatch");
+        // Or a record type the site shows records of (S-298, D-478).
+        recordType = typeOf(args.set);
+        collection = recordType === undefined ? collectionOf(args.set) : undefined;
+        if (collection === undefined && recordType === undefined) return fail("noRecordsMatch");
       }
-      cursor = { window, ...(collection === undefined ? {} : { collection }) };
+      cursor = {
+        window,
+        ...(collection === undefined ? {} : { collection }),
+        ...(recordType === undefined ? {} : { recordType }),
+      };
     }
     const collection = cursor.collection;
+    const listType = cursor.recordType;
     // In real time, as the server's reply time is (S-043b).
     const requestEnd = Date.now() + requestBudgetMs;
     if (collection !== undefined) {
@@ -844,6 +911,14 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           staffRead,
         )) && (await publicRecord(site, collection, requestEnd - Date.now())) !== undefined;
       if (!shownSet) {
+        if (token === undefined) return fail("noRecordsMatch");
+        return [`<${verb}>`, "<resumptionToken/>", `</${verb}>`].join("\n");
+      }
+    }
+    if (listType !== undefined) {
+      // Checked on every page, as a collection is: a type none of whose
+      // records public output shows now lists nothing, and is no set.
+      if (!(await typeShown(site, listType, requestEnd))) {
         if (token === undefined) return fail("noRecordsMatch");
         return [`<${verb}>`, "<resumptionToken/>", `</${verb}>`].join("\n");
       }
@@ -875,6 +950,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           ...cursor.window,
           ...(after === undefined ? {} : { after }),
           ...(collection === undefined ? {} : { collection }),
+          ...(listType === undefined ? {} : { recordType: listType }),
           limit: want,
           timeLimitMs: Math.max(
             1,
@@ -907,7 +983,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           // (OAI-PMH §2.5.1); nothing to read.
           scanned += 1;
           after = candidate;
-          const gone = header(host, candidate.id, candidate.stamp, true, collection);
+          const gone = header(host, candidate.id, candidate.stamp, true, collection, listType);
           shown.push(verb === "ListIdentifiers" ? gone : `<record>\n${gone}\n</record>`);
           continue;
         }
@@ -992,7 +1068,16 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           (await setNow(site, candidate.collection, sets, requestEnd - Date.now()))
             ? candidate.collection
             : undefined);
-        const head = header(host, candidate.id, candidate.stamp, false, spec);
+        // The type's set is named too, in the whole list and in its own
+        // (a shown record's type has a record public output shows: this one).
+        const head = header(
+          host,
+          candidate.id,
+          candidate.stamp,
+          false,
+          listType === undefined ? spec : undefined,
+          listType ?? (collection === undefined ? candidate.recordType : undefined),
+        );
         shown.push(
           verb === "ListIdentifiers"
             ? head
@@ -1008,7 +1093,12 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       resumption = element(
         "resumptionToken",
         tokens.seal(
-          { window: cursor.window, after, ...(collection === undefined ? {} : { collection }) },
+          {
+            window: cursor.window,
+            after,
+            ...(collection === undefined ? {} : { collection }),
+            ...(listType === undefined ? {} : { recordType: listType }),
+          },
           `${site.organizationId}:${site.siteId}`,
         ),
       );
@@ -1030,9 +1120,13 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
   async function listSets(site: PublicSite, args: Record<string, string>): Promise<string> {
     const token = args.resumptionToken;
     const seal = `${site.organizationId}:${site.siteId}`;
-    let after = token === undefined ? undefined : tokens.openSets(token, seal);
+    const opened = token === undefined ? undefined : tokens.openSets(token, seal);
+    // The collections come first, then the record types (S-298): a token's
+    // `type:<key>` says the collections are done.
+    const inTypes = opened?.startsWith("type:") === true;
+    let after = inTypes ? undefined : opened;
     const sets: string[] = [];
-    let exhausted = false;
+    let exhausted = inTypes;
     const deadline = clock() + pageTimeLimitMs;
     const requestEnd = Date.now() + requestBudgetMs;
     let read = 0;
@@ -1115,10 +1209,81 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         sets.push(`<set>${element("setSpec", setSpecFor(id))}${element("setName", title)}</set>`);
       }
     }
-    if (sets.length === 0 && exhausted && token === undefined) return fail("noSetHierarchy");
+    // The record types (S-298, D-478): `type:<key>`, named by the type's label,
+    // only types a record of which public output shows now.
+    let moreTypes = false;
+    let lastType = inTypes ? opened.slice("type:".length) : "";
+    if (exhausted) {
+      let typeAfter: string | undefined = lastType === "" ? undefined : lastType;
+      let typesDone = false;
+      while (!typesDone && !moreTypes && read < OAI_MAX_SCAN) {
+        if (read > 0 && (clock() >= deadline || requestEnd - Date.now() < 1)) {
+          moreTypes = true;
+          break;
+        }
+        const leftMs = Math.floor(
+          Math.min(
+            staffRead.timeLimitMs ?? OAI_LIST_SETS_READ_MS,
+            read === 0 ? OAI_LIST_SETS_READ_MS : deadline - clock(),
+            requestEnd - Date.now(),
+          ),
+        );
+        if (leftMs < 1) {
+          moreTypes = true;
+          break;
+        }
+        let types: { key: string; label: string }[];
+        try {
+          types = await listOaiTypes(options.db, site.organizationId, site.siteId, {
+            ...(typeAfter === undefined ? {} : { after: typeAfter }),
+            limit: 10,
+            timeLimitMs: leftMs,
+          });
+        } catch (thrown) {
+          if (read === 0 && sets.length === 0) throw thrown;
+          if (!isDatabaseTimeout(thrown)) throw thrown;
+          moreTypes = true;
+          break;
+        }
+        if (types.length < 10) typesDone = true;
+        for (const type of types) {
+          if (read > 0 && (clock() >= deadline || requestEnd - Date.now() < 1)) {
+            moreTypes = true;
+            break;
+          }
+          read += 1;
+          let shownType: boolean;
+          try {
+            shownType = await typeShown(site, type.key, requestEnd);
+          } catch (thrown) {
+            if (!isDatabaseTimeout(thrown)) throw thrown;
+            // The first read of the page running out of time is busy; a later
+            // one ends the page before this type, which is read first next time.
+            if (sets.length === 0 && read === 1) throw thrown;
+            moreTypes = true;
+            break;
+          }
+          typeAfter = type.key;
+          if (!shownType) continue;
+          if (sets.length >= OAI_SETS_PAGE) {
+            moreTypes = true;
+            break;
+          }
+          sets.push(
+            `<set>${element("setSpec", typeSpecFor(type.key))}${element("setName", type.label)}</set>`,
+          );
+          lastType = type.key;
+        }
+      }
+    }
+    if (sets.length === 0 && exhausted && !moreTypes && token === undefined) {
+      return fail("noSetHierarchy");
+    }
     let resumption = "";
     if (!exhausted && after !== undefined) {
       resumption = element("resumptionToken", tokens.sealSets(after, seal));
+    } else if (moreTypes) {
+      resumption = element("resumptionToken", tokens.sealSets(`type:${lastType}`, seal));
     } else if (token !== undefined) {
       resumption = "<resumptionToken/>";
     }
