@@ -220,6 +220,14 @@ const COVERED = [
   // the subject `pack` (no organization): its checks are widened, never
   // narrowed, so every stored event keeps.
   "0516_packs.sql",
+  // 0493 (S-232, N10) adds record_site_showings.home_site_id, filled from each
+  // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
+  // the seed (0039) has no showings, as the table came with 0298.
+  "0493_showings_kept_across_holds.sql",
+  // 0528 (T-189b, N16) adds the organization's contact details and setup
+  // marks to organizations, NULL for every stored row, with checks that
+  // pass NULL: the seed's organizations keep.
+  "0528_organization_setup.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

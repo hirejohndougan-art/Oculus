@@ -36,6 +36,7 @@
       "@oculus/core/builder": ["../core/src/builder-layout.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
       "@oculus/core/i18n": ["../core/src/i18n.ts"],
+      "@oculus/core/file-formats": ["../core/src/file-formats.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],

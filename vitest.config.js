@@ -27,6 +27,10 @@ export default defineConfig({
       "@oculus/core/sync-plan": fileURLToPath(
         new URL("./packages/core/src/sync-plan.ts", import.meta.url),
       ),
+      // Format identification (T-144b1, D-543): loaded only by the background job.
+      "@oculus/core/file-formats": fileURLToPath(
+        new URL("./packages/core/src/file-formats.ts", import.meta.url),
+      ),
       "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
       // Collection assessments (T-134, D-405): loaded only with their routes.
       "@oculus/core/assessments": fileURLToPath(

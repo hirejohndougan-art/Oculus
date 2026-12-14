@@ -15,17 +15,18 @@ import type { ReportResult } from "@oculus/core";
 import { PDFDocument } from "pdf-lib";
 import {
   BODY,
+  facesFor,
+  finishFonts,
+  finishTags,
   INK,
   MARGIN,
   PAGE_WIDTH,
+  runsOf,
   SECTION,
   SMALL,
   TITLE,
-  Writer,
-  facesFor,
-  finishTags,
-  runsOf,
   widthOf,
+  Writer,
 } from "./deed-pdf.js";
 
 /** The most rows a PDF draws (the CSV has them all, up to the report's own limit). */
@@ -155,6 +156,7 @@ export async function reportPdf(input: ReportPdfInput): Promise<ReportPdf> {
     }, page);
   });
   finishTags(w);
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return { pdf, pages: total, rows: rows.length };
 }

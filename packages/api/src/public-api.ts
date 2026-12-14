@@ -288,6 +288,12 @@ export interface PublicApiOptions {
   readonly staffDb?: Database;
   /** The public hosts and their sites, resolved at startup (`checkPublicSites`). */
   readonly sites: readonly PublicSite[];
+  /**
+   * The install's portal site (T-161, D-489; `OCULUS_PORTAL_SITE`): only its
+   * host answers `GET /portal.json`, which searches the sites organizations
+   * put in the portal. Left out, no host does.
+   */
+  readonly portalSiteId?: string;
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
@@ -1951,6 +1957,40 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   return [
     ...iiifRoutes,
     ...eadRoutes,
+    {
+      // The install's portal (T-161, D-489): on the portal site's host only,
+      // the published records of the sites organizations put in it, each
+      // read through the public reader for its own site, linking there and
+      // naming its organization and site. Candidates come from the public
+      // search index on the staff connection (D-095), as a site's search.
+      method: "GET",
+      path: "/portal.json",
+      handler: async (request) => {
+        const site = siteFor(request);
+        const staffDb = options.staffDb;
+        if (options.portalSiteId === undefined || site.siteId !== options.portalSiteId) {
+          throw NOT_FOUND();
+        }
+        if (staffDb === undefined) throw NOT_FOUND();
+        const { portalQuery, readPortal } = await import("./public-portal.js");
+        const asked = portalQuery(request.query.q, request.query.page);
+        if (asked === undefined) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        try {
+          const found = await readPortal(
+            { reader: options.db, staffDb, sites: options.sites, ...timeLimit },
+            asked.q,
+            asked.page,
+          );
+          return { q: asked.q, page: asked.page, results: found.results, more: found.more };
+        } catch (error) {
+          if (error instanceof Refusal) throw error;
+          throw fault("searchPortal", error);
+        } finally {
+          slots.give();
+        }
+      },
+    },
     {
       method: "GET",
       path: "/records/:id",

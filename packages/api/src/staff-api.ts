@@ -90,7 +90,14 @@
  * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
  * scanning_off`, `409 not_quarantined` also when no stored file names it,
  * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
- * it).
+ * it). Digital preservation (T-144b1, D-543): system managers read `GET
+ * /api/system/preservation/formats` (counts by format and risk class, the
+ * contents waiting, and the contents at risk or not identified by name) and
+ * ask for every content to be identified again with `POST
+ * /api/system/preservation/formats/identify-again` (`{ asked }`); the
+ * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
+ * (counts of contents checked within the cycle, never checked, overdue and
+ * failing, and the failing contents by name).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -220,6 +227,7 @@ import {
   SITE_MEDIA_MAX_BYTES,
   type FullSession,
   type Queryable,
+  type SecretKeyring,
 } from "@oculus/db";
 import {
   contextFromSession,
@@ -243,6 +251,7 @@ import {
   StreamCounter,
   releaseWhenAborted,
 } from "./download-limits.js";
+import type { SetupApiOptions } from "./setup-api.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -330,6 +339,14 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** "Check my setup"'s routes (T-189, D-407), their module loaded on first use. */
+export const SETUP_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/setup" },
+  { method: "POST", path: "/api/system/setup/test-email" },
+  { method: "PUT", path: "/api/system/setup/organization" },
+  { method: "POST", path: "/api/system/setup/finish" },
+] as const);
+
 /** Collection assessments' routes (T-134, D-405), their module loaded on first use. */
 export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/assessments" },
@@ -414,6 +431,23 @@ export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records/:id" },
   { method: "GET", path: "/api/sync/contents" },
   { method: "PUT", path: "/api/sync/records/:id", machine: true },
+] as const);
+
+/** Sync keys and links to other installs (T-162c3, D-488), loaded on first use. */
+export const SYNC_LINK_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/sync-keys" },
+  { method: "POST", path: "/api/system/sync-keys" },
+  { method: "POST", path: "/api/system/sync-keys/:id/revoke" },
+  { method: "GET", path: "/api/system/sync-links" },
+  { method: "POST", path: "/api/system/sync-links" },
+  { method: "POST", path: "/api/system/sync-links/:id" },
+  { method: "POST", path: "/api/system/sync-links/:id/remove" },
+] as const);
+
+/** Which of an organization's sites are in the install's portal (T-161, D-489), loaded on first use. */
+export const PORTAL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/portal" },
+  { method: "POST", path: "/api/system/portal/sites/:id" },
 ] as const);
 
 /** The API key routes (T-162b1, D-350), loaded on first use. */
@@ -566,6 +600,14 @@ export interface StaffApiOptions {
   readonly editor?: EditorPassOptions;
   /** The Claude connection (T-107a, D-210): the keyring that seals its key. */
   readonly assistant?: AssistantApiOptions;
+  /**
+   * Syncs with other installs (T-162c3, D-488): the keyring that seals the
+   * other install's key, and the settings naming the hosts a run may reach.
+   */
+  readonly syncLinks?: {
+    readonly keyring?: SecretKeyring;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  };
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
   /** The Claude connector (T-128, D-240): the admin's origin and Oculus's version. */
@@ -583,6 +625,8 @@ export interface StaffApiOptions {
    * nobody a way to set up).
    */
   readonly mailAvailable?: boolean;
+  /** What "Check my setup" may say about the server's settings (T-189, D-407). */
+  readonly setup?: SetupApiOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -3281,6 +3325,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(SYNC_ROUTES, async () =>
       (await import("./sync-api.js")).syncApiRoutes({ db, service, log, limiter }),
     ),
+    // Sync keys and links to other installs (T-162c3, D-488): system managers only.
+    ...lazyRoutes(SYNC_LINK_ROUTES, async () =>
+      (await import("./sync-links-api.js")).syncLinkApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.syncLinks?.keyring === undefined ? {} : { keyring: options.syncLinks.keyring }),
+        ...(options.syncLinks?.env === undefined ? {} : { env: options.syncLinks.env }),
+      }),
+    ),
+    // The install's portal (T-161, D-489): system managers only.
+    ...lazyRoutes(PORTAL_ROUTES, async () =>
+      (await import("./portal-api.js")).portalApiRoutes({ service, log, signedIn }),
+    ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>
       (await import("./api-keys-api.js")).apiKeyApiRoutes({ service, log, signedIn }),
@@ -3308,6 +3366,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         servingMode: options.toolSetting?.servingMode,
+      }),
+    ),
+    // "Check my setup" (T-189, D-407).
+    ...lazyRoutes(SETUP_ROUTES, async () =>
+      (await import("./setup-api.js")).setupApiRoutes(options.setup ?? {}, {
+        db,
+        service,
+        log,
+        signedIn,
       }),
     ),
     // Collection assessments (T-134, D-405).
@@ -3909,6 +3976,36 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;
         }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Digital preservation (T-144b1, D-543): the Formats report, and asking
+    // for every content to be identified again. System managers only (the
+    // service refuses everyone else).
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.formatReport(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/fixity",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.fixityReport(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/formats/identify-again",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.identifyFormatsAgain(context);
         return answer(result, reply, (value) => value);
       }),
     },
