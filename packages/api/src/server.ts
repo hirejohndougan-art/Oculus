@@ -293,7 +293,7 @@ export interface PublicGateRequest {
 /** A gate's answer: a page (pages.ts) or a JSON body with its status. */
 export type PublicGateAnswer =
   | { readonly page: PageReply }
-  | { readonly status: 403 | 503; readonly json: { readonly error: string } };
+  | { readonly status: 403 | 429 | 503; readonly json: { readonly error: string } };
 
 function chooseTimeouts(overrides: Partial<ServerTimeouts> = {}): ServerTimeouts {
   const result = { ...SERVER_TIMEOUTS };

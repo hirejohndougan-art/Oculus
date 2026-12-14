@@ -9,17 +9,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { csrfTokenFor, newSiteId } from "@oculus/core";
+import { csrfTokenFor, newRecordId, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   insertTemplateVersion,
   openDatabase,
+  publicTermCountsForStaff,
   queueScan,
   recordScanResult,
   releaseQuarantine,
   sql,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -354,6 +356,98 @@ describe("the site's stylesheet and logo", () => {
     // At the cap: refused before anything is read. Under it: on to the copy (missing here).
     expect(await ask(0)).toBe("too_many_downloads");
     expect(await ask(1)).toBe("unavailable");
+  });
+
+  it("lets the web server keep the sitemap with the cards only for a site open to everyone (S-440b)", async () => {
+    const sitemapOf = async (accessDb?: Database) => {
+      const route = publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        cardCopies: true,
+        ...(accessDb === undefined ? {} : { accessDb }),
+      }).routes.find((r) => r.path === "/sitemap.txt");
+      const headers: Record<string, string> = {};
+      const reply = {
+        header(name: string, value: string) {
+          headers[name] = value;
+          return reply;
+        },
+        type() {
+          return reply;
+        },
+        status() {
+          return reply;
+        },
+      };
+      const body = await route?.handler(
+        { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9", params: {}, query: {} } as never,
+        reply as never,
+      );
+      return { body, copy: headers["x-oculus-card-copy"] };
+    };
+    expect(await sitemapOf()).toEqual({ body: `${PUBLIC}/\n`, copy: "1" });
+    expect((await sitemapOf(w.db)).copy).toBe("1");
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const now = ok(await w.service.readSitePublicAccess(as, w.a1)).version;
+    const locked = ok(
+      await w.service.setSitePublicAccess(as, w.a1, "restricted", { expectedVersion: now }),
+    ).version;
+    try {
+      expect((await sitemapOf(w.db)).copy).toBeUndefined();
+    } finally {
+      ok(await w.service.setSitePublicAccess(as, w.a1, "open", { expectedVersion: locked }));
+    }
+  });
+
+  it("caps the site's own image streams one client address may have open (S-412)", async () => {
+    const routesWith = (perClient: number) =>
+      publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        files: {
+          store: { openContent: () => Promise.resolve(undefined) } as never,
+          imageStreams: { perClient },
+        },
+      }).routes;
+    const ask = async (perClient: number, path: string, params: Record<string, string>) => {
+      const route = routesWith(perClient).find((r) => r.path === path);
+      try {
+        await route?.handler(
+          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9", params, query: {} } as never,
+          {} as never,
+        );
+        return "sent";
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    const media = ["/site/media/:mediaId", { mediaId: newRecordId() }] as const;
+    const image = [
+      "/site/images/:recordId/:fileId",
+      { recordId: newRecordId(), fileId: newRecordId() },
+    ] as const;
+    // At the cap: refused before anything is read. Under it: on to the read
+    // (nothing there), and the stream given back each time.
+    for (const [path, params] of [media, image]) {
+      expect(await ask(0, path, params)).toBe("too_many_downloads");
+      expect(await ask(1, path, params)).toBe("not_found");
+    }
+    const routes = routesWith(1);
+    const twice = routes.find((r) => r.path === media[0]);
+    for (let n = 0; n < 2; n++) {
+      await expect(
+        twice?.handler(
+          {
+            protocol: "http",
+            host: "127.0.0.1",
+            ip: "203.0.113.9",
+            params: media[1],
+            query: {},
+          } as never,
+          {} as never,
+        ),
+      ).rejects.toMatchObject({ code: "not_found" });
+    }
   });
 
   it("is read through a public reader that still holds no table privilege", async () => {
@@ -741,6 +835,37 @@ describe("an archival unit's contents", () => {
     // A file has no contents section.
     const file = await get(`/records/${ids.f1 ?? ""}`, BROWSER);
     expect(file.body).not.toContain("item-contents");
+  });
+
+  it("searches within one collection: every public record below a unit, from its page (S-433)", async () => {
+    const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: `${PUBLIC}/records/`,
+      terms: ["subject"],
+    });
+    if (!counted.ok) throw new Error("not counted");
+    // The file two levels down holds the fonds and its series as collections;
+    // the unpublished series lends nothing to the file under it.
+    expect(counted.value.searchDocuments.get(ids.f1 ?? "")?.collections).toEqual([
+      "Invented series A",
+      "Invented family fonds",
+    ]);
+    expect(counted.value.searchDocuments.get(ids.f2 ?? "")?.collections).toEqual([
+      "Invented family fonds",
+    ]);
+    await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+    // The fonds's page: a search box narrowed to it.
+    const page = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(page.body).toContain('class="page-search unit-search"');
+    expect(page.body).toContain("Search this collection");
+    expect(page.body).toContain('name="collection" value="Invented family fonds"');
+    // Its search finds what is below it, and nothing unpublished.
+    const found = await get("/search?q=&collection=Invented+family+fonds", BROWSER);
+    expect(found.statusCode).toBe(200);
+    expect(found.body).toContain("Invented series A");
+    expect(found.body).toContain("Invented file A1");
+    expect(found.body).not.toContain("Invented secret series");
+    // A file's page has no contents, so no box.
+    expect((await get(`/records/${ids.f1 ?? ""}`, BROWSER)).body).not.toContain("unit-search");
   });
 
   it("answers nothing through the reader for a unit that isn't public here", async () => {
@@ -1196,13 +1321,37 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
       "text/plain; charset=utf-8",
       `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.txt\n`,
     ]);
-    // The sitemap: the home page (this server counts no records, so no records).
+    // The sitemap (S-440): the home page, then the records the background
+    // pass stamped as shown (as Browse lists them, kept in the database),
+    // by ID, each still public now: one withdrawn since leaves at once.
+    const shown = (await makeObject(w, w.a, w.a1, "An invented sitemap lantern")).id;
+    await publishAs(w, w.a, shown);
+    const gone = (await makeObject(w, w.a, w.a1, "An invented withdrawn sitemap lantern")).id;
+    await publishAs(w, w.a, gone);
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [shown, "c".repeat(64)],
+        [gone, "d".repeat(64)],
+      ]),
+    );
+    const before2 = await get("/sitemap.txt");
+    expect(before2.body.split("\n")).toContain(`${PUBLIC}/records/${gone}`);
+    const now = ok(await w.service.readRecord(as, gone as never));
+    ok(await w.service.withdraw(as, gone as never, { expectedVersion: now.version }));
     const sitemap = await get("/sitemap.txt");
     expect([sitemap.statusCode, sitemap.headers["content-type"]]).toEqual([
       200,
       "text/plain; charset=utf-8",
     ]);
-    expect(sitemap.body).toBe(`${PUBLIC}/\n`);
+    const lines = sitemap.body.split("\n");
+    expect(lines[0]).toBe(`${PUBLIC}/`);
+    expect(lines).toContain(`${PUBLIC}/records/${shown}`);
+    expect(lines).not.toContain(`${PUBLIC}/records/${gone}`);
+    const listed = lines.filter((l) => l.startsWith(`${PUBLIC}/records/`));
+    expect(listed).toEqual([...listed].sort());
     expect((await get("/sitemap.txt", undefined, "localhost")).statusCode).toBe(404);
     expect((await get("/robots.txt", undefined, "localhost")).statusCode).toBe(404);
     const page = await get("/no-such-page", BROWSER);
@@ -1416,11 +1565,13 @@ describe("the public pages' limit", () => {
       const page = await ask("/no-such-page", BROWSER);
       expect(page.body.startsWith("<!doctype html>")).toBe(true);
       expect((await ask("/site.css")).statusCode).toBe(200);
-      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
+      // Past it: record reads and the stylesheet are braked, and so is any
+      // other path: since S-412 the gate looks at the limit before it reads
+      // the site's access (it was the plain 404 page before, after that read).
       expect((await ask(missing)).statusCode).toBe(429);
       expect((await ask("/site.css")).statusCode).toBe(429);
       const after = await ask("/no-such-page", BROWSER);
-      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+      expect([after.statusCode, after.json()]).toEqual([429, { error: "rate_limited" }]);
     }
   });
 });

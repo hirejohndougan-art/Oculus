@@ -338,6 +338,13 @@ export function publicSearchDocument(
      * the site serves (the caller's, through `public_page_texts`).
      */
     readonly pageText?: string;
+    /**
+     * S-433: the titles of the units above it that the site shows (its
+     * fonds, series, file; nearest first), so `/search?collection=` finds
+     * everything within one collection. Added to its collections after its
+     * own `isPartOf`.
+     */
+    readonly ancestors?: readonly string[];
   } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
@@ -369,7 +376,7 @@ export function publicSearchDocument(
     subjects: Object.freeze(facetValues(of("subject"))),
     decades: Object.freeze([...decades].slice(0, MAX_FACET_VALUES).sort((a, b) => a - b)),
     places: Object.freeze(facetValues([...of("spatial"), ...of("coverage")])),
-    collections: Object.freeze(facetValues(of("isPartOf"))),
+    collections: Object.freeze(facetValues([...of("isPartOf"), ...(options.ancestors ?? [])])),
     hasImage: options.hasImage === true,
     ...(sortTitle === undefined ? {} : { sortTitle }),
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),

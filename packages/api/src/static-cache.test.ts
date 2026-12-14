@@ -178,3 +178,35 @@ describe("public cards' copies (S-258)", () => {
     }
   });
 });
+
+describe("a path site's sitemap kept with the cards (S-440b)", () => {
+  const marked = { "x-oculus-card-copy": "1" };
+  it("marks only the sitemap the route offered, at its own address", () => {
+    expect(ok("/sitemap.txt", { headers: marked })).toBe("sitemap");
+    expect(ok("/sitemap.txt")).toBeUndefined();
+    expect(ok("/sitemap.txt?x=1", { headers: marked })).toBeUndefined();
+    expect(ok("/robots.txt", { headers: marked })).toBeUndefined();
+    expect(ok("/sitemap.txt", { headers: marked, status: 503 })).toBeUndefined();
+    expect(ok("/sitemap.txt", { headers: { ...marked, "set-cookie": "a=b" } })).toBeUndefined();
+  });
+
+  it("is deleted with the old cards in the cron run, and taken away with every card", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s440b-"));
+    try {
+      const card = join(web, "oculus-cache", "archives", "card");
+      mkdirSync(card, { recursive: true });
+      const sitemap = join(card, "sitemap.txt");
+      writeFileSync(sitemap, "https://example.invalid/archives/\n");
+      expect(removeOldCardCopies(web)).toBe(0);
+      const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+      utimesSync(sitemap, hourAgo, hourAgo);
+      expect(removeOldCardCopies(web)).toBe(1);
+      expect(existsSync(sitemap)).toBe(false);
+      writeFileSync(sitemap, "x");
+      expect(clearCardCopies(web)).toBe(1);
+      expect(existsSync(sitemap)).toBe(false);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+});

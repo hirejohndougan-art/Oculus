@@ -562,6 +562,47 @@ export async function listShownOnSite(
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
 }
 
+/** The most record addresses one sitemap lists (sitemaps.org: 50,000 a file). */
+export const MAX_SITEMAP_RECORDS = 50_000;
+
+/**
+ * The records a site's sitemap lists (S-440, D-169): those the background
+ * pass stamped as shown on the site (`oai_datestamps`, not deleted: what
+ * Browse lists, kept in the database, so one-request mode has it too) that
+ * are still public on it now (`record_public_on_site`), so a withdrawn or
+ * moved record leaves at once, before the next pass. IDs only, by ID, at
+ * most `limit` (to `MAX_SITEMAP_RECORDS`). One statement under
+ * `timeLimitMs`, in a read-only transaction.
+ */
+export async function listSitemapRecords(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limit = options.limit ?? MAX_SITEMAP_RECORDS;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITEMAP_RECORDS) bad();
+  const timeLimitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT d.record_id::text AS id
+      FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+        AND public.record_public_on_site(r, d.site_id)
+      ORDER BY d.record_id
+      LIMIT ${limit}`);
+    return rows.map((row) => row.id).filter((id) => isRecordId(id));
+  });
+}
+
 /** The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g). */
 function kindsFilter(kinds: readonly string[] | undefined) {
   if (kinds === undefined) return sql``;
