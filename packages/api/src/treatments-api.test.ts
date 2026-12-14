@@ -210,6 +210,11 @@ describe("conservation treatments over HTTP (T-170a)", () => {
       expectedVersion: 1,
     });
     expect(saved.status).toBe(200);
+    const policyVersions = await call("GET", `/api/insurance-policies/${id}/history`, "root");
+    expect((policyVersions.json.versions as unknown[]).length).toBe(2);
+    expect((await call("GET", `/api/insurance-policies/${id}/history`, "cataloger")).status).toBe(
+      404,
+    );
     expect(
       (
         await call("PUT", `/api/insurance-policies/${id}`, "cataloger", {

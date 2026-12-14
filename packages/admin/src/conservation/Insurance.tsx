@@ -382,9 +382,43 @@ export function PolicyLines(props: { readonly policy: Policy }) {
   );
 }
 
+/** A policy's saved versions (T-170d3), oldest first. */
+function PolicyHistory(props: { readonly policyId: string }) {
+  const history = useQuery({
+    queryKey: [...POLICIES_KEY, "history", props.policyId],
+    queryFn: () =>
+      api<{ versions: readonly (PolicyView & { readonly savedAt: string })[]; hidden: number }>(
+        `/api/insurance-policies/${enc(props.policyId)}/history`,
+      ),
+    retry: false,
+  });
+  if (history.data === undefined) return null;
+  return (
+    <>
+      <ol aria-label={t("insurance.policy.history")}>
+        {history.data.versions.map((v) => (
+          <li key={v.version}>
+            {t("insurance.policy.version", {
+              version: v.version,
+              when: v.savedAt.slice(0, 10),
+              ends: v.policy.endsOn,
+            })}
+          </li>
+        ))}
+      </ol>
+      {history.data.hidden === 0 ? null : (
+        <p className={styles.meta}>
+          {t("insurance.policy.versions_hidden", { count: history.data.hidden })}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Policies() {
   const [due, setDue] = useState(false);
   const [editing, setEditing] = useState<PolicyView | "new" | undefined>();
+  const [shown, setShown] = useState<string>();
   const list = useQuery({
     queryKey: [...POLICIES_KEY, due],
     queryFn: () =>
@@ -429,7 +463,18 @@ function Policies() {
                 }}
               >
                 {t("insurance.policy.change_named", { number: v.policy.policyNumber })}
+              </Button>{" "}
+              <Button
+                variant="link"
+                onPress={() => {
+                  setShown(shown === v.policy.id ? undefined : v.policy.id);
+                }}
+              >
+                {shown === v.policy.id
+                  ? t("insurance.policy.hide_history", { number: v.policy.policyNumber })
+                  : t("insurance.policy.show_history", { number: v.policy.policyNumber })}
               </Button>
+              {shown === v.policy.id ? <PolicyHistory policyId={v.policy.id} /> : null}
             </li>
           ))}
         </ul>

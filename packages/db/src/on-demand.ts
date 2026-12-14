@@ -258,6 +258,7 @@ export {
   insertValuation,
   readPolicies,
   readPolicy,
+  readPolicyHistory,
   readRecordSites,
   readLoanRecordIds,
   readCurrentValuations,

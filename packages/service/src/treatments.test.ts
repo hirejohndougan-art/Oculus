@@ -520,6 +520,17 @@ describe("conservation treatments (T-170a)", () => {
       }),
     );
     expect(renewed.version).toBe(2);
+    // Its history (T-170d3): both versions, oldest first; out of sight, unknown.
+    const history = ok(await service.policyHistory(mgr, made.policy.id));
+    expect(history.versions.map((v) => [v.version, v.policy.endsOn])).toEqual([
+      [1, "2026-12-31"],
+      [2, "2027-12-31"],
+    ]);
+    expect(history.hidden).toBe(0);
+    expect(codes(await service.policyHistory(at(w.org, w.cataloger), made.policy.id))).toEqual([
+      "unknown_policy",
+    ]);
+    expect(codes(await service.policyHistory(mgr, both.policy.id))).toEqual(["unknown_policy"]);
     expect(
       codes(await service.savePolicy(mgr, made.policy.id, policy(), { expectedVersion: 1 })),
     ).toEqual(["version_conflict"]);

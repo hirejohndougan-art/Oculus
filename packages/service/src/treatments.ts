@@ -78,6 +78,7 @@ import {
   readOpenExhibitionObjects,
   readPolicies,
   readPolicy,
+  readPolicyHistory,
   MAX_VALUED_RECORDS,
   readRecordSites,
   readRecordTreatments,
@@ -157,6 +158,15 @@ export interface TreatmentOperations {
    * the whole catalog of every named record's home site; ending soonest first.
    */
   listPolicies(context: unknown, options?: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
+  /**
+   * A policy's saved versions, oldest first (T-170d3): for someone who may
+   * read it now; a version naming records (or loans) the person holds no
+   * Finances for is left out and counted in `hidden`.
+   */
+  policyHistory(
+    context: unknown,
+    policyId: unknown,
+  ): Promise<ServiceResult<{ readonly versions: readonly PolicyView[]; readonly hidden: number }>>;
   /** Policies the person may read that end within `withinDays` (0 to 366) of today: due for renewal. */
   policiesDue(context: unknown, withinDays: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
   /**
@@ -507,6 +517,37 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
             more,
           }),
         };
+      });
+    },
+
+    policyHistory(context, policyId) {
+      return run("policyHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!isRecordId(policyId)) return UNKNOWN_POLICY();
+        const newest = await readPolicy(tx, org, policyId);
+        const now = newest === undefined ? undefined : policyView(newest);
+        if (
+          now === undefined ||
+          !(await coversPolicy(tx, org, access.value, now.policy, "finances.view"))
+        ) {
+          return UNKNOWN_POLICY();
+        }
+        const versions: PolicyView[] = [];
+        let hidden = 0;
+        for (const stored of await readPolicyHistory(tx, org, policyId)) {
+          const view = policyView(stored);
+          if (
+            view !== undefined &&
+            (await coversPolicy(tx, org, access.value, view.policy, "finances.view"))
+          ) {
+            versions.push(view);
+          } else {
+            hidden += 1;
+          }
+        }
+        return { ok: true, value: Object.freeze({ versions: Object.freeze(versions), hidden }) };
       });
     },
 

@@ -51,4 +51,16 @@ describe("nextTreatment", () => {
     expect(body).not.toHaveProperty("id");
     expect(body).not.toHaveProperty("proposedBy");
   });
+
+  it("sends the photographs chosen on the form (T-170d3)", () => {
+    const after = ["77777777-7777-4777-8777-777777777777"];
+    const body = nextTreatment(
+      STORED,
+      { ...workForm(STORED), beforePhotos: [], afterPhotos: after },
+      "approved",
+      { withCost: true },
+    );
+    expect(body.beforePhotos).toBeUndefined();
+    expect(body.afterPhotos).toEqual(after);
+  });
 });

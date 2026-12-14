@@ -18,6 +18,7 @@ import { Button, Note } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
 import styles from "../records/Records.module.css";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Choice, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
 
@@ -113,6 +114,9 @@ export interface WorkForm {
   readonly amount: string;
   readonly currency: string;
   readonly note: string;
+  /** Digital asset records: photographs before and after (T-170d3). */
+  readonly beforePhotos: readonly string[];
+  readonly afterPhotos: readonly string[];
 }
 
 export function workForm(tr: Treatment): WorkForm {
@@ -126,6 +130,8 @@ export function workForm(tr: Treatment): WorkForm {
     amount: tr.cost?.amount ?? "",
     currency: tr.cost?.currency ?? "USD",
     note: tr.note ?? "",
+    beforePhotos: tr.beforePhotos ?? [],
+    afterPhotos: tr.afterPhotos ?? [],
   };
 }
 
@@ -150,9 +156,19 @@ export function nextTreatment(
   };
   const approval = extra.approval ?? before.approval;
   if (approval !== undefined) out.approval = approval;
-  if (before.beforePhotos !== undefined) out.beforePhotos = before.beforePhotos;
-  if (before.afterPhotos !== undefined) out.afterPhotos = before.afterPhotos;
-  const put = (key: keyof WorkForm) => {
+  // The photographs chosen on the form (T-170d3); none chosen, none sent.
+  if (form.beforePhotos.length > 0) out.beforePhotos = [...form.beforePhotos];
+  if (form.afterPhotos.length > 0) out.afterPhotos = [...form.afterPhotos];
+  const put = (
+    key:
+      | "conservator"
+      | "startedOn"
+      | "completedOn"
+      | "materials"
+      | "methods"
+      | "recommendations"
+      | "note",
+  ) => {
     const v = form[key].trim();
     if (v !== "") out[key] = v;
   };
@@ -217,13 +233,88 @@ function TreatmentDetails(props: { readonly view: TreatmentView }) {
   );
 }
 
+interface Scan {
+  readonly id: string;
+  readonly title: string;
+  readonly mediaType?: string;
+}
+
+/** The record's pictures to choose before and after photographs from (T-170d3). */
+function PhotoChoice(props: {
+  readonly recordId: string;
+  readonly siteId: string;
+  readonly form: WorkForm;
+  readonly set: (patch: Partial<WorkForm>) => void;
+}) {
+  const scans = useQuery({
+    queryKey: ["record", props.recordId, "scans"],
+    queryFn: () =>
+      api<{ scans: readonly Scan[] }>(`/api/records/${enc(props.recordId)}/scans`, {
+        site: props.siteId,
+      }),
+    retry: false,
+  });
+  const pictures = (scans.data?.scans ?? []).filter(
+    (s) => s.mediaType === undefined || s.mediaType.startsWith("image/"),
+  );
+  if (pictures.length === 0) {
+    return <p className={styles.meta}>{t("conservation.photos.none")}</p>;
+  }
+  const side = (key: "beforePhotos" | "afterPhotos", label: string) => (
+    <div role="group" aria-label={label}>
+      <p className={styles.meta}>{label}</p>
+      {pictures.map((p) => {
+        const on = props.form[key].includes(p.id);
+        return (
+          <CheckboxField
+            key={p.id}
+            isSelected={on}
+            onChange={(v) => {
+              props.set({
+                [key]: v ? [...props.form[key], p.id] : props.form[key].filter((x) => x !== p.id),
+              });
+            }}
+          >
+            <CheckboxButton>
+              <span aria-hidden="true">{on ? "☑ " : "☐ "}</span>
+              {p.title}
+            </CheckboxButton>
+          </CheckboxField>
+        );
+      })}
+    </div>
+  );
+  return (
+    <>
+      {side("beforePhotos", t("conservation.photos.before"))}
+      {side("afterPhotos", t("conservation.photos.after"))}
+    </>
+  );
+}
+
 function WorkFields(props: {
   readonly form: WorkForm;
   readonly set: (patch: Partial<WorkForm>) => void;
   readonly withCost: boolean;
+  readonly recordId: string;
+  readonly siteId: string | undefined;
 }) {
   const { form, set } = props;
-  const text = (key: keyof WorkForm, label: string, max: number, multiline = false) => (
+  const text = (
+    key:
+      | "conservator"
+      | "startedOn"
+      | "completedOn"
+      | "materials"
+      | "methods"
+      | "recommendations"
+      | "amount"
+      | "currency"
+      | "note",
+    label: string,
+    max: number,
+    multiline = false,
+  ) => (
     <TextInput
       label={label}
       value={form[key]}
@@ -249,6 +340,9 @@ function WorkFields(props: {
         </>
       ) : null}
       {text("note", t("conservation.treatment.note"), MAX_NOTE, true)}
+      {props.siteId === undefined ? null : (
+        <PhotoChoice recordId={props.recordId} siteId={props.siteId} form={form} set={set} />
+      )}
     </>
   );
 }
@@ -284,6 +378,7 @@ function TreatmentActions(props: {
   readonly canEdit: boolean;
   readonly canPublish: boolean;
   readonly userId: string | undefined;
+  readonly siteId: string | undefined;
 }) {
   const queries = useQueryClient();
   const tr = props.view.treatment;
@@ -353,6 +448,8 @@ function TreatmentActions(props: {
           <WorkFields
             form={form}
             withCost={withCost}
+            recordId={tr.recordId}
+            siteId={props.siteId}
             set={(patch) => {
               setForm({ ...form, ...patch });
             }}
@@ -472,6 +569,8 @@ export function RecordTreatments(props: {
   readonly canEdit: boolean;
   readonly canPublish: boolean;
   readonly userId?: string | undefined;
+  /** The working site, for the record's pictures (T-170d3). */
+  readonly siteId?: string | undefined;
 }) {
   const list = useQuery({
     queryKey: treatmentsKey(props.recordId),
@@ -501,6 +600,7 @@ export function RecordTreatments(props: {
                 canEdit={props.canEdit}
                 canPublish={props.canPublish}
                 userId={props.userId}
+                siteId={props.siteId}
               />
             </li>
           ))}
@@ -755,6 +855,7 @@ export function RecordConservation(props: {
   readonly canEdit: boolean;
   readonly canPublish: boolean;
   readonly userId?: string | undefined;
+  readonly siteId?: string | undefined;
 }) {
   return (
     <>
@@ -763,6 +864,7 @@ export function RecordConservation(props: {
         canEdit={props.canEdit}
         canPublish={props.canPublish}
         userId={props.userId}
+        siteId={props.siteId}
       />
       <RecordValuations recordId={props.recordId} canEdit={props.canEdit} />
       <RecordPolicies recordId={props.recordId} />

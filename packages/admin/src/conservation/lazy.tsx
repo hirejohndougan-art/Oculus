@@ -31,6 +31,7 @@ export function RecordConservationLazy(props: {
   readonly canEdit: boolean;
   readonly canPublish: boolean;
   readonly userId?: string | undefined;
+  readonly siteId?: string | undefined;
 }) {
   return (
     <Suspense fallback={null}>

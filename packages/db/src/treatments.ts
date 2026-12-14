@@ -227,6 +227,22 @@ export async function insertPolicyVersion(
   }
 }
 
+/** A policy's saved versions, oldest first (the newest `MAX_TREATMENT_VERSIONS`), T-170d3. */
+export async function readPolicyHistory(
+  db: Queryable,
+  organizationId: OrganizationId,
+  policyId: string,
+): Promise<readonly StoredTreatment[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(policyId)) return Object.freeze([]);
+  const rows = await db.rows<Row>(sql`
+    SELECT * FROM (
+      SELECT ${COLUMNS} FROM public.insurance_policies
+      WHERE organization_id = ${organizationId}::uuid AND id = ${policyId}::uuid
+      ORDER BY version DESC LIMIT ${MAX_TREATMENT_VERSIONS}::integer) newest
+    ORDER BY version`);
+  return Object.freeze(rows.map(stored));
+}
+
 /** A policy's newest version, or undefined. */
 export async function readPolicy(
   db: Queryable,

@@ -704,4 +704,15 @@ export const EN: MessageCatalog = Object.freeze({
   "insurance.policy.save": "Save the policy",
   "insurance.policy.names":
     "Names {records, plural, =0 {no objects} one {# object or unit} other {# objects and units}} and {loans, plural, =0 {no loans} one {# loan} other {# loans}}.",
+  // Treatment photographs and a policy's history (T-170d3).
+  "conservation.photos.none":
+    "No pictures of this record to choose as before and after photographs.",
+  "conservation.photos.before": "Photographs before treatment",
+  "conservation.photos.after": "Photographs after treatment",
+  "insurance.policy.history": "Saved versions",
+  "insurance.policy.show_history": "Show the versions of {number}",
+  "insurance.policy.hide_history": "Hide the versions of {number}",
+  "insurance.policy.version": "Version {version}, saved {when}: ends {ends}",
+  "insurance.policy.versions_hidden":
+    "{count, plural, one {# earlier version names} other {# earlier versions name}} records you hold no Finances for.",
 });

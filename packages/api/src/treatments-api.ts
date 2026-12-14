@@ -24,6 +24,8 @@
  * - `POST /api/insurance-policies` `{ policy }`; `PUT
  *   /api/insurance-policies/:id` `{ policy, expectedVersion }`. A policy
  *   may name `loanIds` (T-170c2a, D-469); `?loanId=` lists those naming one.
+ * - `GET /api/insurance-policies/:id/history` (T-170d3): `{ versions,
+ *   hidden }`, oldest first, each version the person holds Finances for.
  * - `GET /api/value-at-risk?by=location|exhibition` (T-170c2a): the current
  *   valuations summed by storage place or by open exhibition, for the sites
  *   the person holds Finances for.
@@ -266,6 +268,18 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.savePolicy(context, request.params.id ?? "", body.policy, {
           expectedVersion: body.expectedVersion,
         });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/insurance-policies/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.policyHistory(context, request.params.id ?? "");
         if (!result.ok) {
           missing(result);
           return refused(result, reply, log);

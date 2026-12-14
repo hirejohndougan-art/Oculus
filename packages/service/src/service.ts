@@ -6588,6 +6588,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addValuation",
         "listPolicies",
         "policiesDue",
+        "policyHistory",
         "savePolicy",
         "valueAtRisk",
       ],

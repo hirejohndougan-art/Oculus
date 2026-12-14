@@ -350,6 +350,7 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/insurance-policies" },
   { method: "POST", path: "/api/insurance-policies" },
   { method: "PUT", path: "/api/insurance-policies/:id" },
+  { method: "GET", path: "/api/insurance-policies/:id/history" },
   { method: "GET", path: "/api/value-at-risk" },
 ] as const);
 

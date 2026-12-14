@@ -1391,6 +1391,7 @@ function Editor(props: EditorProps) {
             canEdit={can.edit}
             canPublish={can.publish}
             userId={props.userId}
+            siteId={props.siteId}
           />
         ) : null}
 
