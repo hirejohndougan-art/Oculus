@@ -153,6 +153,7 @@ import {
   type Picture,
   type StyleTheme,
   type WidgetNode,
+  MAX_PAGE_PICTURES,
 } from "@oculus/core";
 import {
   countSearch,
@@ -1117,7 +1118,7 @@ export function siteCss(look: Look): string {
     // The phone menu (S-437): below 48rem the main menu folds behind a
     // "Menu" button beside the site's name and opens as a list.
     ".menu-toggle,.menu-button{display:none}",
-    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
+    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.site-header .nav-always .site-nav{display:block}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
     // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
     ...searchAndItemCss({
       color: (v) => color(v),
@@ -1151,6 +1152,15 @@ function nav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtm
       ${links.map((l) => ("children" in l ? dropDownHtml(l) : html`<li><a href="${l.href}">${l.label}</a></li>`))}
     </ul>
   </nav>`;
+}
+
+/**
+ * A menu with no Menu button of its own (T-131t review): kept shown on
+ * phones, where the header hides the menu its button opens.
+ */
+function shownNav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
+  const drawn = nav(name, links);
+  return drawn === "" ? "" : html`<div class="nav-always">${drawn}</div>`;
 }
 
 /**
@@ -1277,8 +1287,13 @@ export function layout(
   // A header or footer built in the page builder (T-131p, D-514): each
   // widget drawn here, from the site's own name, logo and menus.
   const built = look.headerFooter?.built;
-  let mainMenuDrawn = false;
-  const drawBuilt = (widget: WidgetNode): readonly (SafeHtml | string)[] => {
+  // The phone's Menu button (its ID is the page's one) belongs to the
+  // header's first main menu; a header not built draws its own.
+  let mainMenuDrawn = built?.header === undefined;
+  const drawBuilt = (
+    widget: WidgetNode,
+    part: "header" | "footer",
+  ): readonly (SafeHtml | string)[] => {
     const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
     const records = built?.records ?? new Set<string>();
     const addresses = built?.addresses ?? {};
@@ -1286,13 +1301,13 @@ export function layout(
       case "logo":
         return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
       case "menu": {
-        if (block.menu === "footer") return [nav("Footer", look.menus?.footer)];
+        // A menu with no Menu button of its own is always shown, phones included.
+        if (block.menu === "footer") return [shownNav("Footer", look.menus?.footer)];
         const links =
           look.menus === undefined || look.menus.main.length === 0
             ? DEFAULT_MAIN_MENU
             : look.menus.main;
-        // The phone's Menu button belongs to the first main menu only (its ID is the page's one).
-        if (mainMenuDrawn) return [nav("Main", links)];
+        if (mainMenuDrawn || part === "footer") return [shownNav("Main", links)];
         mainMenuDrawn = true;
         return [
           html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
@@ -1387,7 +1402,7 @@ export function layout(
                   ${blocksHtml(look.headerFooter?.header)}
                 </header>`
               : html`<header class="site-header site-header-built" role="banner">
-                  ${builderLayoutHtml(built.header, drawBuilt)}
+                  ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
                 </header>`
           }
           <main id="main" tabindex="-1">${page.main}</main>
@@ -1396,7 +1411,7 @@ export function layout(
               built?.footer === undefined
                 ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
                 : html`<div class="site-footer-built">
-                    ${builderLayoutHtml(built.footer, drawBuilt)}
+                    ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                   </div>`
             }
             ${nav("Legal", look.legal)}
@@ -1411,8 +1426,12 @@ export function layout(
 /** A stored file's ID (as T-058a's download route checks it). */
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The most image blocks' records read for one page (T-084d4). */
-export const MAX_PAGE_IMAGES = 20;
+/**
+ * The most image blocks' records (and site images) read for one page
+ * (T-084d4): core's cap on a builder page's pictures (T-131t review), so a
+ * gallery and a banner on one page all show.
+ */
+export const MAX_PAGE_IMAGES = MAX_PAGE_PICTURES;
 
 /** An image block's picture: the record's file to show (T-084d4). */
 export interface PageImage {
@@ -1819,7 +1838,9 @@ export function builderBlockHtml(
         ${
           block.transcript === undefined
             ? ""
-            : html`<p>${link("Captions and transcript", block.transcript, "transcript")}</p>`
+            : html`<p>
+                ${link(pt(language, "public.builder.transcript"), block.transcript, "transcript")}
+              </p>`
         }
       </section>`;
     case "accordion":

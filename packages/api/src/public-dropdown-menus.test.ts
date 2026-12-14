@@ -52,7 +52,12 @@ describe("drop-down menus on the public pages", () => {
     expect(main[2]).toEqual({ label: "Visit", href: "/our-story" });
   });
 
-  const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", menus: { main, footer: [] } };
+  const look: Look = {
+    ...DEFAULT_LOOK,
+    siteName: "Invented Archive",
+    logo: undefined,
+    menus: { main, footer: [] },
+  };
   const page = layout(look, { title: "Home", main: html`<p>Welcome</p>` }).toString();
 
   it("draws a drop-down as a details with escaped words and no script", () => {

@@ -1771,6 +1771,69 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     });
   });
 
+  // T-131t review: a built header or footer is held to the same checks as a builder page.
+  it("refuse a built header whose words can't be read, or that uses a value outside the theme", async () => {
+    await ready();
+    const w = await world();
+    const header = (style: Record<string, string>) => ({
+      header: {
+        blocks: [],
+        layout: {
+          sections: [
+            {
+              id: "sec001",
+              kind: "section",
+              children: [
+                {
+                  id: "col001",
+                  kind: "column",
+                  span: { desktop: 12 },
+                  children: [
+                    {
+                      id: "wid001",
+                      kind: "widget",
+                      widget: "text",
+                      settings: { paragraphs: ["Open on Saturdays."] },
+                      style: { desktop: style },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as_(w, w.manager),
+        w.site,
+        header({ color: "#777777", background: "#ffffff" }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const locked = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(
+      locked.ok ? [] : locked.issues.map((i) => [i.code, i.path.slice(0, 3).join("/")]),
+    ).toEqual([
+      ["advanced_design_off", "headerFooter/header/layout"],
+      ["advanced_design_off", "headerFooter/header/layout"],
+    ]);
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as_(w, w.manager),
+        w.site,
+        header({ color: "page", background: "page" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    const unreadable = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(unreadable.ok ? [] : unreadable.issues.map((i) => i.code)).toContain(
+      "builder_text_contrast",
+    );
+  });
+
   // T-131c2, D-247: revisions of builder pages, kept at publish and restored into the draft.
   it("keep a revision of each changed builder page, compared and restored into the draft", async () => {
     await ready();

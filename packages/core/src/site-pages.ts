@@ -115,6 +115,7 @@ import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
   builderBlockLinks,
   builderBlockMediaIds,
+  builderBlockPictures,
   builderBlockRecordIds,
   checkBuilderBlock,
   isBuilderBlockType,
@@ -125,6 +126,12 @@ import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-m
 
 export const MAX_PAGES = 50;
 export const MAX_PAGE_BLOCKS = 50;
+/**
+ * The most records' pictures, and the most site images, one builder page
+ * shows (T-131t review): the public host reads this many of each for a page,
+ * so a builder page may not ask for more and lose some without a word.
+ */
+export const MAX_PAGE_PICTURES = 40;
 export const MAX_PAGE_TITLE = 120;
 export const MAX_PAGE_ADDRESS = 100;
 export const MAX_PAGE_SEGMENTS = 4;
@@ -1235,6 +1242,32 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           ),
         );
         return;
+      }
+      if (page.layout !== undefined) {
+        const records = new Set<string>();
+        const media = new Set<string>();
+        for (const block of pageBlocks(page)) {
+          if (block.type === "image" || block.type === "featured" || block.type === "postcard") {
+            records.add(block.recordId);
+          }
+          if (block.type === "media") media.add(block.mediaId);
+          if (isBuilderBlockType(block.type)) {
+            for (const p of builderBlockPictures(block as BuilderBlock)) {
+              if ("recordId" in p) records.add(p.recordId);
+            }
+            for (const id of builderBlockMediaIds(block as BuilderBlock)) media.add(id);
+          }
+        }
+        if (records.size > MAX_PAGE_PICTURES || media.size > MAX_PAGE_PICTURES) {
+          issues.push(
+            issue(
+              ["pages", i, "layout"],
+              "too_many_pictures",
+              `A page shows at most ${String(MAX_PAGE_PICTURES)} records' pictures and ${String(MAX_PAGE_PICTURES)} site images.`,
+            ),
+          );
+          return;
+        }
       }
       ids.add(page.id);
       addresses.add(page.address);

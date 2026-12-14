@@ -1455,6 +1455,23 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (draft.part === "header_footer") {
             const result = await checkHeaderFooter(tx, who.organizationId, draft.document);
             if (!result.ok) return result;
+            // A built header or footer is held to Advanced design as pages are (T-131t review).
+            const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
+            if (advanced?.enabled !== true) {
+              const outside = (["header", "footer"] as const).flatMap((part) => {
+                const built = result.headerFooter[part].layout;
+                return built === undefined
+                  ? []
+                  : customValuePaths(built).map((path) =>
+                      issue(
+                        ["headerFooter", part, "layout", ...path],
+                        "advanced_design_off",
+                        `The site's ${part} uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
+                      ),
+                    );
+              });
+              if (outside.length > 0) return { ok: false, issues: outside };
+            }
             const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId, {
               lock: true,
             });

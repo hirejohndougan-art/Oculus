@@ -618,6 +618,24 @@ export function checkDesignAccessibility(
         key: `headerFooter/${part}/layout/${widgets[w]?.id ?? String(w)}`,
       })),
     );
+    // Its colours and sizes, as a page's are (T-131t review), on the header's or footer's own ground.
+    if (design.theme !== undefined) {
+      for (const f of checkLayoutAccessibility({
+        layout: built,
+        colors: design.theme.colors,
+        baseSize: design.theme.baseSize,
+        advancedDesign: design.advancedDesign === true,
+        path: ["headerFooter", part, "layout"],
+        key: `headerFooter/${part}/layout`,
+        where: hfNames[part],
+        ground:
+          part === "header"
+            ? { background: "headerBackground", text: "headerText", heading: "headerTitle" }
+            : { background: "footerBackground", text: "footerText", heading: "footerText" },
+      })) {
+        out.add(f.severity, f.code, f.path, f.key, f.message);
+      }
+    }
   }
   const serious = out.list.filter((f) => f.severity === "serious");
   const minor = out.list.filter((f) => f.severity === "minor");

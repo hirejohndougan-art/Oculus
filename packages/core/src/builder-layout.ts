@@ -406,6 +406,8 @@ export type BlockCheck = (
 
 interface Walk {
   readonly checkBlock: BlockCheck;
+  /** Whether global widgets may be placed (a page's layout; not a header's or footer's). */
+  readonly globals: boolean;
   readonly ids: Set<string>;
   nodes: number;
   overflow: boolean;
@@ -535,6 +537,10 @@ function checkWidget(
     return undefined;
   }
   let checked: Readonly<Record<string, unknown>> | undefined;
+  if (widget === "global" && !walk.globals) {
+    issues.push(issue([...path, "widget"], "not_here", "A global block can't be placed here."));
+    return undefined;
+  }
   if (widget === "global") {
     only(settings, ["globalId"], [...path, "settings"], issues, "global widget");
     if (!isRecordId(settings.globalId)) {
@@ -779,6 +785,7 @@ export function checkLayout(
   path: (string | number)[],
   issues: Issue[],
   checkBlock: BlockCheck,
+  options: { readonly globals?: boolean } = {},
 ): PageLayout | undefined {
   if (!isPlainObject(value)) {
     issues.push(issue(path, "not_an_object", "A layout is { sections }."));
@@ -796,7 +803,13 @@ export function checkLayout(
     );
     return undefined;
   }
-  const walk: Walk = { checkBlock, ids: new Set(), nodes: 0, overflow: false };
+  const walk: Walk = {
+    checkBlock,
+    globals: options.globals ?? true,
+    ids: new Set(),
+    nodes: 0,
+    overflow: false,
+  };
   const before = issues.length;
   const sections: SectionNode[] = [];
   list.forEach((s: unknown, i) => {

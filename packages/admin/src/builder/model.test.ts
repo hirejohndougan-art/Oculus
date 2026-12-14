@@ -191,6 +191,45 @@ describe("columns", () => {
     expect(layoutIds(four).size).toBe(6);
     expect(withColumnCount(LAYOUT, "nosuchsect", 2).ok).toBe(false);
   });
+
+  it("refuses a merge past a column's limit, and keeps the tablet's and phone's widths", () => {
+    const filled = (prefix: string) =>
+      Array.from({ length: 30 }, (_, i) => ({
+        id: `${prefix}${String(i).padStart(4, "0")}`,
+        kind: "widget" as const,
+        widget: "text" as const,
+        settings: { text: "x" },
+      }));
+    const two: PageLayout = {
+      sections: [
+        {
+          id: "sectionz01",
+          kind: "section",
+          children: [
+            {
+              id: "columnz001",
+              kind: "column",
+              span: { desktop: 6, tablet: 12 },
+              children: filled("wa"),
+            },
+            {
+              id: "columnz002",
+              kind: "column",
+              span: { desktop: 6, phone: 12 },
+              children: filled("wb"),
+            },
+          ],
+        },
+      ],
+    };
+    expect(withColumnCount(two, "sectionz01", 1).ok).toBe(false);
+    const three = ok(withColumnCount(two, "sectionz01", 3));
+    expect(three.sections[0]?.children.map((c) => c.span)).toEqual([
+      { desktop: 4, tablet: 12 },
+      { desktop: 4, phone: 12 },
+      { desktop: 4 },
+    ]);
+  });
 });
 
 describe("names and paths", () => {

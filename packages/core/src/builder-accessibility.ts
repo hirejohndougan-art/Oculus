@@ -55,9 +55,13 @@ const LINK_WIDGETS: ReadonlySet<WidgetType> = new Set([
   "postcard",
   "map",
   "collections",
+  // Links in formatted text, a video's transcript link and a menu (T-131t review).
+  "richtext",
+  "video",
+  "menu",
 ]);
 /** Widgets that draw a box to type in. */
-const INPUT_WIDGETS: ReadonlySet<WidgetType> = new Set(["search", "form"]);
+const INPUT_WIDGETS: ReadonlySet<WidgetType> = new Set(["search", "form", "sitesearch"]);
 
 export interface LayoutForAccessibility {
   readonly layout: PageLayout;
@@ -72,6 +76,16 @@ export interface LayoutForAccessibility {
   readonly key: string;
   /** Names the page in messages, e.g. `Page "Visit"`. */
   readonly where: string;
+  /**
+   * The colours the layout stands on when it sets none: the page's (`page`
+   * and `text`, headings `heading`) by default; a built header or footer
+   * stands on its own (T-131t review).
+   */
+  readonly ground?: {
+    readonly background: ThemeColorRole;
+    readonly text: ThemeColorRole;
+    readonly heading: ThemeColorRole;
+  };
 }
 
 /** How a finding names the device it is on: nothing for the desktop (it holds on smaller ones unless they change it). */
@@ -169,8 +183,11 @@ export function checkLayoutAccessibility(
         };
         const ownBackground = nearest("background");
         const ownColor = nearest("color");
-        const background = colorValue(ownBackground, colors) ?? colors.page;
-        const fallbackRole: ThemeColorRole = HEADING_WIDGETS.has(node.widget) ? "heading" : "text";
+        const ground = input.ground ?? { background: "page", text: "text", heading: "heading" };
+        const background = colorValue(ownBackground, colors) ?? colors[ground.background];
+        const fallbackRole: ThemeColorRole = HEADING_WIDGETS.has(node.widget)
+          ? ground.heading
+          : ground.text;
         const color = colorValue(ownColor, colors) ?? colors[fallbackRole];
         const size = sizePx(nearest("size") ?? "md", input.baseSize) ?? input.baseSize;
         const bold = nearest("weight") === "bold" || HEADING_WIDGETS.has(node.widget);

@@ -22,6 +22,7 @@ import {
   SIZE_SCALE,
   SIZE_STEPS,
   SPACE_SCALE,
+  MAX_CHILDREN,
   SPACE_STEPS,
   SPAN_TOTAL,
   WEIGHTS,
@@ -541,6 +542,10 @@ export function withColumnCount(layout: PageLayout, sectionId: string, count: nu
   const ids = new Set(layoutIds(layout));
   const kept = section.children.slice(0, spans.length);
   const extra = section.children.slice(spans.length).flatMap((c) => c.children);
+  const last = kept[spans.length - 1];
+  if (last !== undefined && last.children.length + extra.length > MAX_CHILDREN) {
+    return { ok: false, code: "too_many", message: t("builder.problem.no_room") };
+  }
   const columns = spans.map((span, i) => {
     const old = kept[i];
     if (old === undefined) {
@@ -549,7 +554,12 @@ export function withColumnCount(layout: PageLayout, sectionId: string, count: nu
       return { id, kind: "column" as const, span: { desktop: span }, children: [] };
     }
     const children = i === spans.length - 1 ? [...old.children, ...extra] : old.children;
-    return { ...old, span: { desktop: span }, children };
+    // The tablet's and phone's own widths stay (T-131t review); the desktop's share the row.
+    return {
+      ...old,
+      span: spans.length === 1 ? { desktop: span } : { ...old.span, desktop: span },
+      children,
+    };
   });
   return {
     ok: true,
@@ -670,7 +680,10 @@ function evened(layout: PageLayout, sectionIds: readonly string[]): PageLayout {
       const spans = evenSpans(s.children.length);
       return {
         ...s,
-        children: s.children.map((c, i) => ({ ...c, span: { desktop: spans[i] ?? SPAN_TOTAL } })),
+        children: s.children.map((c, i) => ({
+          ...c,
+          span: { ...c.span, desktop: spans[i] ?? SPAN_TOTAL },
+        })),
       };
     }),
   };

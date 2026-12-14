@@ -333,7 +333,15 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
             ),
           );
         }
-        const layout = checkLayout(value.layout, [part, "layout"], issues, checkHeaderFooterWidget);
+        const layout = checkLayout(
+          value.layout,
+          [part, "layout"],
+          issues,
+          checkHeaderFooterWidget,
+          {
+            globals: false,
+          },
+        );
         if (layout !== undefined && layout.sections.length > MAX_HEADER_FOOTER_SECTIONS) {
           issues.push(
             issue(
