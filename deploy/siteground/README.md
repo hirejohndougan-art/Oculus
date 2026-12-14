@@ -14,7 +14,7 @@ request at a time** instead: a PHP file receives each web request, starts
 - `index.php`: the front controller; goes in the subdomain's `public_html`.
 - `htaccess.txt`: copy to `public_html/.htaccess`.
 - `oculus.env.example`: copy to `~/oculus.env` (outside `public_html`), fill in, `chmod 600`.
-- `packages/api/src/cgi.ts`: the one-request entry point.
+- `packages/api/src/cgi.ts`: the one-request entry point. `npm run build` also writes `packages/api/dist/cgi.bundle.js` (scripts/bundle-cgi.mjs: the whole server in one file, with a source map), which index.php starts when it is there and no older than cgi.js, because most of a Node start is finding and compiling about 320 module files (S-268, D-495); `OCULUS_CGI_BUNDLE='off'` in oculus.env goes back to cgi.js. A server build made on the host (`npm run build:server`) writes no bundle and so uses cgi.js.
 - `packages/api/src/cgi-cron.ts`: the background jobs, run from cron.
 - `packages/api/src/with-env.ts`: runs a command with `~/oculus.env`'s values.
 
