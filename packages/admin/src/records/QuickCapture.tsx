@@ -23,6 +23,7 @@ import { newDraft, recordDraft, recordPath, type ListedRecord } from "./model";
 import type { FieldDefinition, FieldTemplate } from "./model";
 import { useRecord, useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** The kinds a quick field may be: one line or a few of plain text. */
 const QUICK_KINDS = new Set(["text", "long_text", "date"]);
@@ -82,7 +83,7 @@ function Chosen(props: {
   const record = useRecord(props.siteId, props.recordId);
   if (record.data === undefined) {
     return record.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.records.quick_capture.loading")}</p>
     ) : (
       <Note tone="amber">{problemText(record.error)}</Note>
     );
@@ -96,17 +97,17 @@ function Chosen(props: {
         {path === undefined ? null : (
           <>
             {" · "}
-            <TextLink href={path}>Open the full record</TextLink>
+            <TextLink href={path}>{t("admin.records.quick_capture.open_the_full_record")}</TextLink>
           </>
         )}
       </p>
       {r.kind !== "object" && r.kind !== "archival_unit" ? (
-        <Note tone="amber">
-          Photos are added here to items and archival units only. Open the record to add its files.
-        </Note>
+        <Note tone="amber">{t("admin.records.quick_capture.photos_are_added_here_to")}</Note>
       ) : (
         <>
-          {can.edit ? null : <Note tone="amber">You may not add photos to this record.</Note>}
+          {can.edit ? null : (
+            <Note tone="amber">{t("admin.records.quick_capture.you_may_not_add_photos")}</Note>
+          )}
           <ItemFiles
             siteId={props.siteId}
             recordId={r.id}
@@ -285,7 +286,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
     <div>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Quick capture</h1>
+          <h1 className={styles.pageTitle}>{t("admin.records.quick_capture.quick_capture")}</h1>
           <p className={styles.lead}>
             Photos and a few details from the stacks, for {props.siteName}. Everything you add here
             starts as a draft.
@@ -295,7 +296,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
 
       <section className={styles.panel} aria-labelledby="find-title">
         <h2 id="find-title" className={styles.sectionTitle}>
-          Add photos to a record
+          {t("admin.records.quick_capture.add_photos_to_a_record")}
         </h2>
         <form
           onSubmit={(event) => {
@@ -304,20 +305,22 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
           }}
         >
           <TextInput
-            label="ID number or title"
+            label={t("admin.records.quick_capture.id_number_or_title")}
             value={find}
             onChange={setFind}
             maxLength={200}
             name="find"
           />
           <Button type="submit" variant="secondary" isDisabled={busy || find.trim() === ""}>
-            Find
+            {t("admin.records.quick_capture.find")}
           </Button>
         </form>
         {found === undefined ? null : found.length === 0 ? (
-          <p className={styles.meta}>Nothing found. Try another number, or start a new draft.</p>
+          <p className={styles.meta}>
+            {t("admin.records.quick_capture.nothing_found_try_another_number")}
+          </p>
         ) : (
-          <ul aria-label="Records found">
+          <ul aria-label={t("admin.records.quick_capture.records_found")}>
             {found.map((r) => (
               <li key={r.recordId}>
                 <Button
@@ -347,7 +350,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
             </p>
             {queuedDraft.templateKey === undefined ? (
               <Note tone="amber">
-                No template allows scans and recordings, so photos can&apos;t be added yet.
+                {t("admin.records.quick_capture.no_template_allows_scans_and")}
               </Note>
             ) : (
               <FileTrigger
@@ -366,7 +369,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
                 }}
               >
                 <Button variant="primary" isDisabled={busy}>
-                  Take photos
+                  {t("admin.records.quick_capture.take_photos")}
                 </Button>
               </FileTrigger>
             )}
@@ -376,23 +379,23 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
 
       <section className={styles.panel} aria-labelledby="new-title">
         <h2 id="new-title" className={styles.sectionTitle}>
-          Start a new draft
+          {t("admin.records.quick_capture.start_a_new_draft")}
         </h2>
         {abilities.data !== undefined && creatable.length === 0 ? (
-          <p className={styles.meta}>You may not add records on this site.</p>
+          <p className={styles.meta}>{t("admin.records.quick_capture.you_may_not_add_records")}</p>
         ) : (
           <>
             <Choice
-              label="What is it?"
+              label={t("admin.records.quick_capture.what_is_it")}
               value={typeKey}
               onChange={setTypeKey}
               options={creatable.map((t) => ({ id: t.key, label: t.label }))}
-              placeholder="Choose a record type"
+              placeholder={t("admin.records.quick_capture.choose_a_record_type")}
             />
             {type === undefined ? null : (
               <>
                 <TextInput
-                  label="Title"
+                  label={t("admin.records.quick_capture.title")}
                   value={title}
                   onChange={setTitle}
                   maxLength={500}
@@ -415,7 +418,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
                   isDisabled={busy || title.trim() === "" || template === undefined}
                   onPress={() => void create()}
                 >
-                  Save the draft
+                  {t("admin.records.quick_capture.save_the_draft")}
                 </Button>
               </>
             )}

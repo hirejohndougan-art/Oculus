@@ -12,12 +12,17 @@
  *    (mirrored left to right). Every rotate and flip a person can ask for
  *    is one of these eight (`applyImageSteps`), so a recipe never piles up
  *    steps.
- * 2. **Crop:** a rectangle in the turned image's pixels.
- * 3. **Tone:** greyscale, then levels (black point, white point, gamma),
+ * 2. **Straighten** (S-437d): a turn of up to 10° clockwise (`angle`,
+ *    negative anticlockwise) about the turned image's centre, cut to the
+ *    largest upright rectangle inside it (`straightenedSize`).
+ * 3. **Crop:** a rectangle in the straightened image's pixels.
+ * 4. **Tone:** greyscale, then levels (black point, white point, gamma),
  *    brightness, contrast, and invert (for scanned negatives), as one
  *    table per channel (`imageToneTable`).
  *
- * Straightening by a small angle is not here yet (S-437d).
+ * Where no
+ * adjusted rendering can be made, a page draws the original adjusted with
+ * SVG (`adjustedDrawing`, S-437b4).
  *
  * Nothing here reads pixels: the decoder process applies the orientation
  * and tone to what it renders, and the service maps a requested region of
@@ -47,7 +52,12 @@ export interface ImageAdjustment {
   readonly turns: 0 | 1 | 2 | 3;
   /** Mirrored left to right, after turning. */
   readonly flip: boolean;
-  /** The part kept, in the turned image's pixels; absent: all of it. */
+  /**
+   * Straightened by this many degrees clockwise (S-437d), -10 to 10, after
+   * turning and mirroring; absent: not straightened.
+   */
+  readonly angle?: number;
+  /** The part kept, in the straightened (else turned) image's pixels; absent: all of it. */
   readonly crop?: PixelRect;
   /** -100 to 100; 0 changes nothing. */
   readonly brightness: number;
@@ -90,9 +100,13 @@ const isNumberIn = (v: unknown, min: number, max: number): v is number =>
 /** A number rounded to at most two decimals (so a recipe's key is stable). */
 const two = (n: number): number => Math.round(n * 100) / 100;
 
+/** The most a picture may be straightened, in degrees either way (S-437d). */
+export const MAX_STRAIGHTEN_DEGREES = 10;
+
 const KEYS = new Set([
   "turns",
   "flip",
+  "angle",
   "crop",
   "brightness",
   "contrast",
@@ -139,6 +153,15 @@ export function parseImageAdjustment(value: unknown): Validated<ImageAdjustment>
   };
   const brightness = amount("brightness");
   const contrast = amount("contrast");
+  const angleValue = value.angle ?? 0;
+  let angle = 0;
+  if (!isNumberIn(angleValue, -MAX_STRAIGHTEN_DEGREES, MAX_STRAIGHTEN_DEGREES)) {
+    issues.push(
+      issue(["angle"], "bad_angle", "Straightening is a number of degrees from -10 to 10."),
+    );
+  } else {
+    angle = two(angleValue);
+  }
   let crop: PixelRect | undefined;
   if (value.crop !== undefined) {
     const c = value.crop;
@@ -187,6 +210,7 @@ export function parseImageAdjustment(value: unknown): Validated<ImageAdjustment>
     value: normalImageAdjustment({
       turns: turns as 0 | 1 | 2 | 3,
       flip,
+      ...(angle === 0 ? {} : { angle }),
       ...(crop === undefined ? {} : { crop }),
       brightness,
       contrast,
@@ -199,16 +223,21 @@ export function parseImageAdjustment(value: unknown): Validated<ImageAdjustment>
 
 /** The recipe with levels that change nothing left out, frozen. */
 function normalImageAdjustment(
-  a: Omit<ImageAdjustment, "crop"> & { readonly crop?: PixelRect | undefined },
+  a: Omit<ImageAdjustment, "crop" | "angle"> & {
+    readonly crop?: PixelRect | undefined;
+    readonly angle?: number | undefined;
+  },
 ): ImageAdjustment {
   const levels =
     a.levels !== undefined &&
     (a.levels.black !== 0 || a.levels.white !== 255 || a.levels.gamma !== 1)
       ? Object.freeze({ ...a.levels })
       : undefined;
+  const angle = a.angle === undefined || a.angle === 0 ? undefined : two(a.angle);
   return Object.freeze({
     turns: a.turns,
     flip: a.flip,
+    ...(angle === undefined || angle === 0 ? {} : { angle }),
     ...(a.crop === undefined ? {} : { crop: Object.freeze({ ...a.crop }) }),
     brightness: a.brightness,
     contrast: a.contrast,
@@ -238,6 +267,7 @@ export function hasImageTone(a: ImageAdjustment): boolean {
 export function imageAdjustmentKey(a: ImageAdjustment): string {
   const parts: string[] = [];
   if (a.turns !== 0 || a.flip) parts.push(`o${String(a.turns)}${a.flip ? "f" : ""}`);
+  if (a.angle !== undefined && a.angle !== 0) parts.push(`s${String(a.angle)}`);
   if (a.crop !== undefined) {
     const c = a.crop;
     parts.push(`c${String(c.x)}_${String(c.y)}_${String(c.width)}_${String(c.height)}`);
@@ -291,15 +321,48 @@ export function applyImageSteps(
   let turns: number = a.turns;
   let flip = a.flip;
   for (const step of steps) ({ turns, flip } = stepOrientation(turns, flip, step));
-  const next = { ...a, turns: turns as 0 | 1 | 2 | 3, flip };
+  // Straightening turns with the picture; a mirror makes it the other way (S-437d).
+  const angle = a.angle === undefined ? undefined : flip !== a.flip ? -a.angle : a.angle;
+  const next = { ...a, turns: turns as 0 | 1 | 2 | 3, flip, angle };
   if (a.crop === undefined || steps.length === 0) return normalImageAdjustment(next);
   if (size === undefined) {
     return normalImageAdjustment({ ...next, crop: undefined });
   }
-  // The crop in the original's pixels stays the same part of the picture.
-  const inSource = orientRect(a.crop, orientedSize(a, size), inverse(a));
-  const crop = orientRect(inSource, size, next);
+  // The crop stays the same part of the picture: taken back to the
+  // straightened original's pixels (the straightened picture turns and
+  // mirrors as a whole), then turned again.
+  const plain = straightenedSize(size, a.angle ?? 0);
+  const inSource = orientRect(a.crop, orientedSize(a, plain), inverse(a));
+  const crop = orientRect(inSource, plain, next);
   return normalImageAdjustment({ ...next, crop });
+}
+
+/**
+ * The largest upright rectangle inside a `size` picture turned by `angle`
+ * degrees about its centre (S-437d), in whole pixels (at least 1 × 1), and
+ * centred where the picture's centre is; `size` itself for no angle. The
+ * same for `angle` and `-angle`, and its sides swap when `size`'s do.
+ */
+export function straightenedSize(size: ImageSize, angle: number): ImageSize {
+  if (angle === 0) return size;
+  const { width: w, height: h } = size;
+  const sin = Math.abs(Math.sin((angle * Math.PI) / 180));
+  const cos = Math.abs(Math.cos((angle * Math.PI) / 180));
+  const long = Math.max(w, h);
+  const short = Math.min(w, h);
+  let wr: number;
+  let hr: number;
+  if (short <= 2 * sin * cos * long) {
+    // Thin: the rectangle touches both long sides at their middle.
+    const x = 0.5 * short;
+    [wr, hr] = w >= h ? [x / sin, x / cos] : [x / cos, x / sin];
+  } else {
+    const cos2 = cos * cos - sin * sin;
+    [wr, hr] = [(w * cos - h * sin) / cos2, (h * cos - w * sin) / cos2];
+  }
+  // A hair under, so rounding never takes in a corner of the background.
+  const floor = (v: number): number => Math.max(1, Math.floor(v + 1e-9));
+  return { width: Math.min(w, floor(wr)), height: Math.min(h, floor(hr)) };
 }
 
 /** The size after turning (before cropping). */
@@ -351,7 +414,7 @@ function orientRect(
  * crop doesn't fit inside the turned image (a recipe for another file).
  */
 export function adjustedImageSize(a: ImageAdjustment, size: ImageSize): ImageSize | undefined {
-  const turned = orientedSize(a, size);
+  const turned = straightenedSize(orientedSize(a, size), a.angle ?? 0);
   if (a.crop === undefined) return turned;
   const c = a.crop;
   if (c.x + c.width > turned.width || c.y + c.height > turned.height) return undefined;
@@ -363,6 +426,22 @@ export interface ImageSourceRegion {
   /** The region of the original, in its pixels. */
   readonly region: PixelRect;
   /** The size to render it at, before turning (sides swapped for an odd turn). */
+  readonly width: number;
+  readonly height: number;
+  /**
+   * For a straightened recipe (S-437d): after turning, the rendering is
+   * turned by `angle` degrees clockwise about (`x`, `y`) (in its pixels,
+   * once turned), and the `width` × `height` box centred there is the
+   * asked-for region (`ImagePostSteps.straighten`).
+   */
+  readonly straighten?: ImageStraighten;
+}
+
+/** The straightening the decoder does to one rendering (S-437d). */
+export interface ImageStraighten {
+  readonly angle: number;
+  readonly x: number;
+  readonly y: number;
   readonly width: number;
   readonly height: number;
 }
@@ -391,17 +470,72 @@ export function imageSourceRegion(
   ) {
     return undefined;
   }
-  const inTurned = {
+  const turned = orientedSize(a, size);
+  const swap = a.turns % 2 === 1;
+  const inStraightened = {
     ...region,
     x: region.x + (a.crop?.x ?? 0),
     y: region.y + (a.crop?.y ?? 0),
   };
-  const source = orientRect(inTurned, orientedSize(a, size), inverse(a));
-  const swap = a.turns % 2 === 1;
+  const angle = a.angle ?? 0;
+  if (angle === 0) {
+    const source = orientRect(inStraightened, turned, inverse(a));
+    return {
+      region: source,
+      width: swap ? height : width,
+      height: swap ? width : height,
+    };
+  }
+  // Straightened (S-437d): the region's corners turned back by the angle
+  // about the centres (the straightened picture's centre is the turned
+  // picture's), and the upright box around them, kept inside the picture,
+  // is what is rendered; the decoder turns that and cuts the region out.
+  const straight = straightenedSize(turned, angle);
+  const rad = (angle * Math.PI) / 180;
+  const sin = Math.sin(rad);
+  const cos = Math.cos(rad);
+  const back = (px: number, py: number): { x: number; y: number } => {
+    const dx = px - straight.width / 2;
+    const dy = py - straight.height / 2;
+    return {
+      x: turned.width / 2 + dx * cos + dy * sin,
+      y: turned.height / 2 - dx * sin + dy * cos,
+    };
+  };
+  const r = inStraightened;
+  const corners = [
+    back(r.x, r.y),
+    back(r.x + r.width, r.y),
+    back(r.x, r.y + r.height),
+    back(r.x + r.width, r.y + r.height),
+  ];
+  const left = Math.max(0, Math.floor(Math.min(...corners.map((c) => c.x))));
+  const top = Math.max(0, Math.floor(Math.min(...corners.map((c) => c.y))));
+  const right = Math.min(turned.width, Math.ceil(Math.max(...corners.map((c) => c.x))));
+  const bottom = Math.min(turned.height, Math.ceil(Math.max(...corners.map((c) => c.y))));
+  const box = {
+    x: left,
+    y: top,
+    width: Math.max(1, right - left),
+    height: Math.max(1, bottom - top),
+  };
+  // The rendering's scale: the asked-for size over the region's.
+  const sx = width / r.width;
+  const sy = height / r.height;
+  const boxWidth = Math.max(1, Math.round(box.width * sx));
+  const boxHeight = Math.max(1, Math.round(box.height * sy));
+  const centre = back(r.x + r.width / 2, r.y + r.height / 2);
   return {
-    region: source,
-    width: swap ? height : width,
-    height: swap ? width : height,
+    region: orientRect(box, turned, inverse(a)),
+    width: swap ? boxHeight : boxWidth,
+    height: swap ? boxWidth : boxHeight,
+    straighten: {
+      angle,
+      x: (centre.x - box.x) * (boxWidth / box.width),
+      y: (centre.y - box.y) * (boxHeight / box.height),
+      width,
+      height,
+    },
   };
 }
 
@@ -435,6 +569,8 @@ export function imageToneTable(a: ImageAdjustment): Uint8Array | undefined {
 export interface ImagePostSteps {
   readonly turns: 0 | 1 | 2 | 3;
   readonly flip: boolean;
+  /** After turning, for a straightened recipe's rendering (S-437d, `imageSourceRegion`). */
+  readonly straighten?: ImageStraighten;
   readonly greyscale: boolean;
   /** 256 values, or absent for no tone change. */
   readonly tone?: readonly number[];
@@ -450,6 +586,96 @@ export function imagePostSteps(a: ImageAdjustment): ImagePostSteps | undefined {
     greyscale: a.greyscale,
     ...(table === undefined ? {} : { tone: Array.from(table) }),
   };
+}
+
+/**
+ * How a page draws the original file adjusted, where no adjusted rendering
+ * can be made (S-437b4: a shared host, where pictures are shown directly):
+ * the original as an SVG `<image>` of its own size, placed with `transform`
+ * (an SVG `matrix`, the turn and mirror), seen through `viewBox` (the
+ * crop, in the turned picture's pixels), coloured by an SVG filter
+ * (`greyscale`, then `tone` as one `feFunc` table for red, green and blue).
+ * SVG attributes, not inline styles, so it needs no change to a page's
+ * content security policy.
+ */
+export interface AdjustedDrawing {
+  /** The adjusted picture's size (`adjustedImageSize`). */
+  readonly width: number;
+  readonly height: number;
+  /** `x y width height`, for the `<svg>`'s `viewBox`. */
+  readonly viewBox: string;
+  /** `matrix(a b c d e f)`, for the `<image>`; `""` when it isn't turned or mirrored. */
+  readonly transform: string;
+  readonly greyscale: boolean;
+  /** 256 numbers from 0 to 1, for `tableValues`; absent for no tone change. */
+  readonly tone?: string;
+}
+
+/**
+ * The drawing of an original of `size` with recipe `a` (see
+ * `AdjustedDrawing`); `undefined` when the crop doesn't fit the picture.
+ */
+export function adjustedDrawing(a: ImageAdjustment, size: ImageSize): AdjustedDrawing | undefined {
+  const adjusted = adjustedImageSize(a, size);
+  if (adjusted === undefined) return undefined;
+  const { width: w, height: h } = size;
+  // Where a point of the original goes when turned (continuous
+  // coordinates, so a quarter turn takes (x, y) of w × h to (h - y, x)).
+  type Matrix = [number, number, number, number, number, number];
+  const turned: Matrix =
+    a.turns === 0
+      ? [1, 0, 0, 1, 0, 0]
+      : a.turns === 1
+        ? [0, 1, -1, 0, h, 0]
+        : a.turns === 2
+          ? [-1, 0, 0, -1, w, h]
+          : [0, -1, 1, 0, 0, w];
+  let [ma, mc, me] = [turned[0], turned[2], turned[4]];
+  const [mb, md, mf] = [turned[1], turned[3], turned[5]];
+  if (a.flip) {
+    // Mirrored in the turned picture: x becomes its width less x.
+    const tw = orientedSize(a, size).width;
+    [ma, mc, me] = [-ma, -mc, tw - me];
+  }
+  let [na, nb, nc, nd, ne, nf] = [ma, mb, mc, md, me, mf];
+  const turnedSize = orientedSize(a, size);
+  const straight = straightenedSize(turnedSize, a.angle ?? 0);
+  if (a.angle !== undefined && a.angle !== 0) {
+    // Then straightened (S-437d): turned by the angle about the turned
+    // picture's centre, which becomes the straightened picture's centre.
+    const rad = (a.angle * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const tx = straight.width / 2 - (cos * turnedSize.width) / 2 + (sin * turnedSize.height) / 2;
+    const ty = straight.height / 2 - (sin * turnedSize.width) / 2 - (cos * turnedSize.height) / 2;
+    [na, nb, nc, nd, ne, nf] = [
+      cos * ma - sin * mb,
+      sin * ma + cos * mb,
+      cos * mc - sin * md,
+      sin * mc + cos * md,
+      cos * me - sin * mf + tx,
+      sin * me + cos * mf + ty,
+    ];
+  }
+  const identity = na === 1 && nb === 0 && nc === 0 && nd === 1 && ne === 0 && nf === 0;
+  const n = (v: number): string => {
+    const r = Math.round(v * 1e6) / 1e6;
+    return String(r === 0 ? 0 : r);
+  };
+  const crop = a.crop ?? { x: 0, y: 0, ...straight };
+  const table = imageToneTable(a);
+  return Object.freeze({
+    width: adjusted.width,
+    height: adjusted.height,
+    viewBox: `${String(crop.x)} ${String(crop.y)} ${String(crop.width)} ${String(crop.height)}`,
+    transform: identity ? "" : `matrix(${[na, nb, nc, nd, ne, nf].map(n).join(" ")})`,
+    greyscale: a.greyscale,
+    ...(table === undefined
+      ? {}
+      : {
+          tone: Array.from(table, (v) => String(Math.round((v / 255) * 1000) / 1000)).join(" "),
+        }),
+  });
 }
 
 /** The smallest largest side a site may set for its public images (T-158a). */

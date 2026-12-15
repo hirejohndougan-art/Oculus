@@ -21,6 +21,7 @@ import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { issuesOf } from "./templateForm";
+import { t } from "../i18n";
 
 /** What `GET` and `PUT /api/organization/ead-settings` answer. */
 interface StoredEadSettings {
@@ -104,7 +105,11 @@ export function EadSettings() {
     refetchOnWindowFocus: false,
   });
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.ead_settings.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   return (
     <EadSettingsForm
@@ -168,85 +173,84 @@ function EadSettingsForm(props: {
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="ead-settings" noValidate>
         <h2 id="ead-settings" className={records.sectionTitle}>
-          Finding aids (EAD)
+          {t("admin.settings.ead_settings.finding_aids_ead")}
         </h2>
         <p className={records.meta}>For {me.organizationName} only.</p>
         <p className={records.lead}>
-          Every finding aid downloaded as EAD, by staff or from a public site, says who made it.
-          Aggregators such as TARO ask for the two codes. Every box is optional: leave one empty to
-          leave it out of the files.
+          {t("admin.settings.ead_settings.every_finding_aid_downloaded_as")}
         </p>
         {day === undefined ? null : <p className={records.meta}>Last changed on {day}.</p>}
         <div className={records.grid}>
           <TextInput
-            label="Agency code"
+            label={t("admin.settings.ead_settings.agency_code")}
             value={draft.agencyCode}
             onChange={set("agencyCode")}
             maxLength={40}
             errors={errors("agencyCode")}
-            help="Your organization's ISO 15511 code (ISIL), such as US-TxAuHRH: a country or other prefix, a hyphen, then up to 11 letters, digits, colons or hyphens. In the United States it is US- and your MARC organization code from the Library of Congress."
+            help={t("admin.settings.ead_settings.your_organization_s_iso_15511")}
           />
           <TextInput
-            label="Country code"
+            label={t("admin.settings.ead_settings.country_code")}
             value={draft.countryCode}
             onChange={set("countryCode")}
             maxLength={10}
             errors={errors("countryCode")}
-            help="Two capital letters (ISO 3166-1), such as US."
+            help={t("admin.settings.ead_settings.two_capital_letters_iso_3166")}
           />
           <TextInput
-            label="Organization's name in finding aids"
+            label={t("admin.settings.ead_settings.organization_s_name_in_finding")}
             value={draft.agencyName}
             onChange={set("agencyName")}
             maxLength={200}
             errors={errors("agencyName")}
-            help="The name of the organization that publishes the finding aids, as the files should give it. Up to 200 characters."
+            help={t("admin.settings.ead_settings.the_name_of_the_organization")}
           />
         </div>
         <fieldset className={records.fieldset}>
-          <legend className={records.legend}>Language of your descriptions</legend>
+          <legend className={records.legend}>
+            {t("admin.settings.ead_settings.language_of_your_descriptions")}
+          </legend>
           <p className={records.meta}>
-            The language the finding aids themselves are written in, not the language of the
-            materials.
+            {t("admin.settings.ead_settings.the_language_the_finding_aids")}
           </p>
           <div className={records.grid}>
             <TextInput
-              label="Language"
+              label={t("admin.settings.ead_settings.language")}
               value={draft["descriptionLanguage.label"]}
               onChange={set("descriptionLanguage.label")}
               maxLength={200}
               errors={errors("descriptionLanguage.label")}
-              help="In words, such as English. Needed if you give either code."
+              help={t("admin.settings.ead_settings.in_words_such_as_english")}
             />
             <TextInput
-              label="Language code"
+              label={t("admin.settings.ead_settings.language_code")}
               value={draft["descriptionLanguage.code"]}
               onChange={set("descriptionLanguage.code")}
               maxLength={10}
               errors={errors("descriptionLanguage.code")}
-              help="Three lowercase letters (ISO 639-2), such as eng for English or spa for Spanish."
+              help={t("admin.settings.ead_settings.three_lowercase_letters_iso_639")}
             />
             <TextInput
-              label="Script code"
+              label={t("admin.settings.ead_settings.script_code")}
               value={draft["descriptionLanguage.scriptCode"]}
               onChange={set("descriptionLanguage.scriptCode")}
               maxLength={10}
               errors={errors("descriptionLanguage.scriptCode")}
-              help="Four letters, the first a capital (ISO 15924), such as Latn for the Latin alphabet."
+              help={t("admin.settings.ead_settings.four_letters_the_first_a")}
             />
           </div>
         </fieldset>
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed these settings while you were editing.{" "}
+              {t("admin.settings.ead_settings.someone_else_changed_these_settings")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   void queries.invalidateQueries({ queryKey: EAD_SETTINGS_KEY });
                 }}
               >
-                Load their version
+                {t("admin.settings.ead_settings.load_their_version")}
               </Button>
             </Note>
           </div>
@@ -255,12 +259,14 @@ function EadSettingsForm(props: {
         )}
         <div aria-live="polite">
           {saved ? (
-            <Note tone="green">Saved. Finding aids downloaded from now on use these.</Note>
+            <Note tone="green">
+              {t("admin.settings.ead_settings.saved_finding_aids_downloaded_from")}
+            </Note>
           ) : null}
         </div>
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
-            Save finding aid settings
+            {t("admin.settings.ead_settings.save_finding_aid_settings")}
           </Button>
         </div>
       </form>

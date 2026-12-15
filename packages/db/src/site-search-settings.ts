@@ -112,3 +112,21 @@ export async function readPublicSiteSearch(
   );
   return row?.settings ?? undefined;
 }
+
+/**
+ * The websites a site lets frame its embed pages (T-167, D-493), as the
+ * public host reads them, through the public reader's function (D-080):
+ * the stored list, `[]` when none. Unchecked: the caller checks each entry
+ * with core's `embedOriginOf`.
+ */
+export async function readPublicSiteEmbedOrigins(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<unknown> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return [];
+  const [row] = await db.rows<{ origins: unknown }>(
+    sql`SELECT public.public_site_embed_origins(${organizationId}::uuid, ${siteId}::uuid) AS origins`,
+  );
+  return row?.origins ?? [];
+}

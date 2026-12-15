@@ -17,6 +17,7 @@ import { Note } from "../components/ui";
 import settings from "../settings/Settings.module.css";
 import { issuesIn, whenText } from "../records/model";
 import styles from "../records/Records.module.css";
+import { t } from "../i18n";
 
 interface SiteChoice {
   readonly siteId: string;
@@ -110,26 +111,27 @@ export function SiteShowingsPanel(props: {
   return (
     <section className={styles.panel} aria-labelledby="site-showings-title">
       <h2 id="site-showings-title" className={styles.sectionTitle}>
-        Show on these sites
+        {t("admin.shares.site_showings_panel.show_on_these_sites")}
       </h2>
       <p className={styles.meta}>
-        A published record always shows on its home site. Tick other sites of this organization to
-        show it there too, as the public sees it here: never staff-only fields. Unpublishing it
-        takes it off every site.
+        {t("admin.shares.site_showings_panel.a_published_record_always_shows")}
       </p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
       </div>
       {sites.isPending ? (
-        <p role="status">Loading the sites it shows on…</p>
+        <p role="status">{t("admin.shares.site_showings_panel.loading_the_sites_it_shows")}</p>
       ) : sites.isError ? (
         <Note tone="amber" alert>
           The list of sites couldn't be loaded. {problemText(sites.error)}
         </Note>
       ) : !sites.data.published ? (
-        <p>Only a published record is shown on other sites. Publish it first.</p>
+        <p>{t("admin.shares.site_showings_panel.only_a_published_record_is")}</p>
       ) : (
-        <ul className={styles.versions} aria-label="Sites this record shows on">
+        <ul
+          className={styles.versions}
+          aria-label={t("admin.shares.site_showings_panel.sites_this_record_shows_on")}
+        >
           {sites.data.sites.map((site) => (
             <li key={site.siteId} className={styles.version}>
               <CheckboxField
@@ -140,7 +142,7 @@ export function SiteShowingsPanel(props: {
                 <CheckboxButton className={settings.check}>
                   <span className={settings.box} aria-hidden="true" />
                   {site.name}
-                  {site.home ? " (home site, always shown)" : ""}
+                  {site.home ? t("admin.shares.site_showings_panel.home_site_always_shown") : ""}
                 </CheckboxButton>
               </CheckboxField>
               {site.shownAt === null ? null : <span>Shown since {whenText(site.shownAt)}</span>}

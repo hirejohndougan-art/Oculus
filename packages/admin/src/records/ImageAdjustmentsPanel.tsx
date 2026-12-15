@@ -54,6 +54,7 @@ export function recipeJson(a: ImageAdjustment): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (a.turns !== 0) out.turns = a.turns;
   if (a.flip) out.flip = true;
+  if (a.angle !== undefined && a.angle !== 0) out.angle = a.angle;
   if (a.crop !== undefined) out.crop = { ...a.crop };
   if (a.greyscale) out.greyscale = true;
   if (a.levels !== undefined) out.levels = { ...a.levels };
@@ -191,7 +192,7 @@ export function ImageAdjustmentsPanel(props: {
   const changed = imageAdjustmentKey(draft) !== imageAdjustmentKey(saved);
   const checked = parseImageAdjustment(recipeJson(draft));
   const crop = draft.crop;
-  const set = (change: Partial<Omit<ImageAdjustment, "crop" | "levels">>) => {
+  const set = (change: Partial<Omit<ImageAdjustment, "crop" | "levels" | "angle">>) => {
     setDraft({ ...draft, ...change });
   };
   /** The crop set, or taken off (no key left behind). */
@@ -199,6 +200,7 @@ export function ImageAdjustmentsPanel(props: {
     const rest: ImageAdjustment = {
       turns: draft.turns,
       flip: draft.flip,
+      ...(draft.angle === undefined ? {} : { angle: draft.angle }),
       brightness: draft.brightness,
       contrast: draft.contrast,
       invert: draft.invert,
@@ -212,6 +214,7 @@ export function ImageAdjustmentsPanel(props: {
     const rest: ImageAdjustment = {
       turns: draft.turns,
       flip: draft.flip,
+      ...(draft.angle === undefined ? {} : { angle: draft.angle }),
       brightness: draft.brightness,
       contrast: draft.contrast,
       invert: draft.invert,
@@ -278,6 +281,30 @@ export function ImageAdjustmentsPanel(props: {
             ))}
           </div>
           {crop !== undefined ? <p className={styles.meta}>{t("adjust.crop_turn_note")}</p> : null}
+          <div className={styles.adjustRow} role="group" aria-label={t("adjust.straighten_group")}>
+            <NumberField
+              label={t("adjust.straighten")}
+              value={draft.angle ?? 0}
+              min={-10}
+              max={10}
+              step={0.1}
+              disabled={busy}
+              onChange={(angle) => {
+                // A straightened picture is cut again: its crop is taken off (S-437d).
+                const rounded = Math.round(angle * 100) / 100;
+                const rest: ImageAdjustment = {
+                  turns: draft.turns,
+                  flip: draft.flip,
+                  brightness: draft.brightness,
+                  contrast: draft.contrast,
+                  invert: draft.invert,
+                  greyscale: draft.greyscale,
+                  ...(draft.levels === undefined ? {} : { levels: draft.levels }),
+                };
+                setDraft(rounded === 0 ? rest : { ...rest, angle: rounded });
+              }}
+            />
+          </div>
           <div className={styles.adjustRow} role="group" aria-label={t("adjust.tone_group")}>
             <CheckboxField
               isSelected={draft.greyscale}

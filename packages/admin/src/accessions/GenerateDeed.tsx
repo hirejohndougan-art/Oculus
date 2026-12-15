@@ -47,6 +47,7 @@ import {
   deedHistoryKey,
   updateAccession,
 } from "./queries";
+import { t } from "../i18n";
 
 /** Where the paper form of `templateId`, filled from `accessionId`, downloads from. */
 export function paperFormUrl(templateId: string, accessionId: string): string {
@@ -83,8 +84,10 @@ export function PaperWarning(props: { readonly check: PaperCheck }) {
   return (
     <Note tone="amber">
       This paper form isn&apos;t faithful: its font ({fontName}) can&apos;t print{" "}
-      {replaced === 1 ? "1 character" : `${String(replaced)} characters`}, which show as “?”:{" "}
-      {listed}
+      {replaced === 1
+        ? t("admin.accessions.generate_deed.1_character")
+        : `${String(replaced)} characters`}
+      , which show as “?”: {listed}
       {more}. Write them in by hand before it is signed, or send a donor link instead.
     </Note>
   );
@@ -220,18 +223,16 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
       <h2 className={styles.panelTitle} id={titleId}>
-        Generate a deed
+        {t("admin.accessions.generate_deed.generate_a_deed")}
       </h2>
       {templates.isPending ? (
-        <p role="status">Loading the deed templates…</p>
+        <p role="status">{t("admin.accessions.generate_deed.loading_the_deed_templates")}</p>
       ) : templates.isError ? (
         <Note tone="amber">
           The deed templates couldn&apos;t be loaded. {linkProblem(templates.error)}
         </Note>
       ) : approved.length === 0 ? (
-        <Note tone="blue">
-          There is no approved deed of gift template yet. Approve one under Deed templates first.
-        </Note>
+        <Note tone="blue">{t("admin.accessions.generate_deed.there_is_no_approved_deed")}</Note>
       ) : (
         <>
           <p className={styles.help}>
@@ -241,7 +242,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
           </p>
           <div className={styles.grid}>
             <label className={styles.label}>
-              Deed template
+              {t("admin.accessions.generate_deed.deed_template")}
               <select
                 className={styles.select}
                 name="templateId"
@@ -262,8 +263,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
           {check.data === undefined ? null : <PaperWarning check={check.data} />}
           {check.isError ? (
             <Note tone="blue">
-              Oculus couldn&apos;t check whether this paper form prints every letter. Look over the
-              downloaded form before it is signed.
+              {t("admin.accessions.generate_deed.oculus_couldn_t_check_whether")}
             </Note>
           ) : null}
           <div className={styles.actions}>
@@ -274,10 +274,10 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 void downloadPaper();
               }}
             >
-              Download the paper form (PDF)
+              {t("admin.accessions.generate_deed.download_the_paper_form_pdf")}
             </Button>
             <span role="status" className={styles.help}>
-              {downloading ? "Preparing the paper form…" : ""}
+              {downloading ? t("admin.accessions.generate_deed.preparing_the_paper_form") : ""}
             </span>
           </div>
           {paperRefused === undefined ? null : (
@@ -285,10 +285,12 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
               {paperRefused}
             </Note>
           )}
-          <h3 className={records.sectionTitle}>Or a link to sign online</h3>
+          <h3 className={records.sectionTitle}>
+            {t("admin.accessions.generate_deed.or_a_link_to_sign")}
+          </h3>
           <div className={styles.grid}>
             <label className={styles.label}>
-              Site the form opens on
+              {t("admin.accessions.generate_deed.site_the_form_opens_on")}
               <select
                 className={styles.select}
                 name="siteId"
@@ -305,7 +307,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
               </select>
             </label>
             <label className={styles.label}>
-              Days it stays open
+              {t("admin.accessions.generate_deed.days_it_stays_open")}
               <input
                 className={styles.input}
                 name="days"
@@ -319,7 +321,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
               />
             </label>
             <label className={styles.label}>
-              Email it to the donor (optional)
+              {t("admin.accessions.generate_deed.email_it_to_the_donor")}
               <input
                 className={styles.input}
                 name="emailTo"
@@ -344,7 +346,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 void makeLink();
               }}
             >
-              Make a donor link
+              {t("admin.accessions.generate_deed.make_a_donor_link")}
             </Button>
           </div>
         </>
@@ -358,8 +360,8 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
         <div role="status">
           <Note tone="green">
             {made.emailed
-              ? "The link was made and emailed to the donor. Mark the deed as sent below."
-              : "The link was made. This is the only time its address is shown: copy it now."}
+              ? t("admin.accessions.generate_deed.the_link_was_made_and")
+              : t("admin.accessions.generate_deed.the_link_was_made_this")}
           </Note>
           <p className={styles.muted}>
             <code>{address}</code>
@@ -371,7 +373,9 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 void copy(address);
               }}
             >
-              {copied ? "Copied" : "Copy the link"}
+              {copied
+                ? t("admin.accessions.generate_deed.copied")
+                : t("admin.accessions.generate_deed.copy_the_link")}
             </Button>
             {made.url === undefined ? null : (
               <a
@@ -380,14 +384,13 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 target="_blank"
                 rel="noreferrer noopener"
               >
-                Open on this tablet
+                {t("admin.accessions.generate_deed.open_on_this_tablet")}
               </a>
             )}
           </div>
           {made.url === undefined ? (
             <p className={styles.help}>
-              This site has no public address set here yet, so only the path is shown. Ask your
-              administrator to add the site&apos;s public address.
+              {t("admin.accessions.generate_deed.this_site_has_no_public")}
             </p>
           ) : null}
         </div>
@@ -466,19 +469,21 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
       {deedHolds(a.deedStatus) ? (
         <section className={styles.panel} aria-labelledby={titleId}>
           <h2 className={styles.panelTitle} id={titleId}>
-            Mark the deed
+            {t("admin.accessions.generate_deed.mark_the_deed")}
           </h2>
           {a.deedStatus === "missing" ? (
             <div className={styles.actions}>
               <Button variant="secondary" isDisabled={busy} onPress={() => void mark("sent")}>
-                Mark as sent
+                {t("admin.accessions.generate_deed.mark_as_sent")}
               </Button>
-              <span className={styles.help}>Once the donor has the link or the paper form.</span>
+              <span className={styles.help}>
+                {t("admin.accessions.generate_deed.once_the_donor_has_the")}
+              </span>
             </div>
           ) : null}
           <div className={styles.grid}>
             <label className={styles.label} htmlFor={dayId}>
-              Signed on
+              {t("admin.accessions.generate_deed.signed_on")}
               <input
                 id={dayId}
                 className={styles.input}
@@ -494,7 +499,7 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
               />
             </label>
             <span className={styles.help} id={helpId}>
-              The day the donor signed. Leave it empty if you don&apos;t know.
+              {t("admin.accessions.generate_deed.the_day_the_donor_signed")}
             </span>
           </div>
           <div className={styles.actions}>
@@ -503,13 +508,13 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
               isDisabled={busy || badDay}
               onPress={() => void mark("signed")}
             >
-              Mark as signed
+              {t("admin.accessions.generate_deed.mark_as_signed")}
             </Button>
           </div>
           {badDay ? (
             <div id={errorId}>
               <Note tone="amber" alert>
-                The signing day can&apos;t be after today.
+                {t("admin.accessions.generate_deed.the_signing_day_can_t")}
               </Note>
             </div>
           ) : null}

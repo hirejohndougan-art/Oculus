@@ -15,6 +15,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { dayText } from "./model";
+import { t } from "../i18n";
 
 interface Money {
   readonly amount: string;
@@ -195,22 +196,24 @@ export function Giving(props: { readonly agentId: string }) {
 
   return (
     <>
-      <Section id="giving-memberships" title="Memberships">
+      <Section id="giving-memberships" title={t("admin.accessions.giving.memberships")}>
         {memberships.data === undefined ? (
           <p role="status">
-            {memberships.isError ? "This couldn't be loaded. Try again later." : "Loading…"}
+            {memberships.isError
+              ? t("admin.accessions.giving.this_couldn_t_be_loaded")
+              : t("admin.accessions.giving.loading")}
           </p>
         ) : memberships.data === null ? (
-          <p className={styles.meta}>Memberships aren&apos;t yours to see here.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.memberships_aren_t_yours_to")}</p>
         ) : memberships.data.memberships.length === 0 ? (
-          <p className={styles.meta}>No memberships yet.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.no_memberships_yet")}</p>
         ) : (
           <ul>
             {memberships.data.memberships.map(({ membership: m }) => (
               <li key={m.id}>
                 {levelLabel(m.levelKey)} · joined {dayText(m.joinedOn)}
                 {m.expiresOn === undefined
-                  ? " · never expires"
+                  ? t("admin.accessions.giving.never_expires")
                   : ` · expires ${dayText(m.expiresOn)}`}{" "}
                 · {m.status}
               </li>
@@ -226,28 +229,32 @@ export function Giving(props: { readonly agentId: string }) {
         )}
       </Section>
 
-      <Section id="giving-gifts" title="Gifts">
+      <Section id="giving-gifts" title={t("admin.accessions.giving.gifts")}>
         {gifts.data === undefined ? (
           <p role="status">
-            {gifts.isError ? "This couldn't be loaded. Try again later." : "Loading…"}
+            {gifts.isError
+              ? t("admin.accessions.giving.this_couldn_t_be_loaded")
+              : t("admin.accessions.giving.loading")}
           </p>
         ) : gifts.data === null ? (
-          <p className={styles.meta}>Gifts aren&apos;t yours to see here.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.gifts_aren_t_yours_to")}</p>
         ) : gifts.data.gifts.length === 0 ? (
-          <p className={styles.meta}>No gifts recorded yet.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.no_gifts_recorded_yet")}</p>
         ) : (
           <ul>
             {gifts.data.gifts.map(({ gift: g }) => (
               <li key={g.id}>
                 {dayText(g.receivedOn)} ·{" "}
-                {g.amount === undefined ? "Amount hidden" : moneyText(g.amount)} ·{" "}
-                {METHOD_WORDS[g.method] ?? g.method}
+                {g.amount === undefined
+                  ? t("admin.accessions.giving.amount_hidden")
+                  : moneyText(g.amount)}{" "}
+                · {METHOD_WORDS[g.method] ?? g.method}
                 {g.fundKey === undefined ? "" : ` · ${fundLabel(g.fundKey)}`}
                 {g.acknowledgedOn === undefined
-                  ? " · not yet thanked"
+                  ? t("admin.accessions.giving.not_yet_thanked")
                   : ` · thanked ${dayText(g.acknowledgedOn)}`}
-                {g.anonymous === true ? " · anonymous" : ""}
-                {g.voided === true ? " · voided" : ""}
+                {g.anonymous === true ? t("admin.accessions.giving.anonymous") : ""}
+                {g.voided === true ? t("admin.accessions.giving.voided") : ""}
                 {g.voided === true ? null : (
                   <>
                     {" · "}
@@ -269,23 +276,28 @@ export function Giving(props: { readonly agentId: string }) {
         )}
       </Section>
 
-      <Section id="giving-pledges" title="Pledges">
+      <Section id="giving-pledges" title={t("admin.accessions.giving.pledges")}>
         {pledges.data === undefined ? (
           <p role="status">
-            {pledges.isError ? "This couldn't be loaded. Try again later." : "Loading…"}
+            {pledges.isError
+              ? t("admin.accessions.giving.this_couldn_t_be_loaded")
+              : t("admin.accessions.giving.loading")}
           </p>
         ) : pledges.data === null ? (
-          <p className={styles.meta}>Pledges aren&apos;t yours to see here.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.pledges_aren_t_yours_to")}</p>
         ) : pledges.data.pledges.length === 0 ? (
-          <p className={styles.meta}>No pledges.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.no_pledges")}</p>
         ) : (
           <ul>
             {pledges.data.pledges.map(({ pledge: p, standing }) => (
               <li key={p.id}>
                 {dayText(p.pledgedOn)} ·{" "}
-                {p.total === undefined ? "Amount hidden" : moneyText(p.total)} ·{" "}
+                {p.total === undefined
+                  ? t("admin.accessions.giving.amount_hidden")
+                  : moneyText(p.total)}{" "}
+                ·{" "}
                 {p.installments === 1
-                  ? "at once"
+                  ? t("admin.accessions.giving.at_once")
                   : `${String(p.installments)} payments, ${p.schedule}`}{" "}
                 · {p.status}
                 {standing === undefined
@@ -301,18 +313,20 @@ export function Giving(props: { readonly agentId: string }) {
         )}
       </Section>
 
-      <Section id="giving-volunteer" title="Volunteering">
+      <Section id="giving-volunteer" title={t("admin.accessions.giving.volunteering")}>
         {volunteer.data === undefined ? (
           <p role="status">
-            {volunteer.isError ? "This couldn't be loaded. Try again later." : "Loading…"}
+            {volunteer.isError
+              ? t("admin.accessions.giving.this_couldn_t_be_loaded")
+              : t("admin.accessions.giving.loading")}
           </p>
         ) : volunteer.data === null ? (
-          <p className={styles.meta}>Volunteering isn&apos;t yours to see here.</p>
+          <p className={styles.meta}>{t("admin.accessions.giving.volunteering_isn_t_yours_to")}</p>
         ) : (
           <>
             <p>
               {volunteer.data.profile === undefined
-                ? "Not recorded as a volunteer."
+                ? t("admin.accessions.giving.not_recorded_as_a_volunteer")
                 : `${volunteer.data.profile.volunteer.status === "active" ? "Active" : "Inactive"} volunteer${
                     volunteer.data.profile.volunteer.skills.length === 0
                       ? ""
@@ -325,7 +339,7 @@ export function Giving(props: { readonly agentId: string }) {
                 {volunteer.data.hours.slice(0, 20).map(({ entry: e }) => (
                   <li key={e.id}>
                     {dayText(e.workedOn)} · {String(e.hours)} h · {e.task}
-                    {e.voided === true ? " · voided" : ""}
+                    {e.voided === true ? t("admin.accessions.giving.voided") : ""}
                   </li>
                 ))}
               </ul>
@@ -349,11 +363,13 @@ function AddMembership(props: {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
   if (props.levels.length === 0) {
-    return <p className={styles.meta}>No membership levels are set up yet (System settings).</p>;
+    return (
+      <p className={styles.meta}>{t("admin.accessions.giving.no_membership_levels_are_set")}</p>
+    );
   }
   return (
     <form
-      aria-label="Add a membership"
+      aria-label={t("admin.accessions.giving.add_a_membership")}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -384,7 +400,7 @@ function AddMembership(props: {
     >
       <div className={styles.grid}>
         <Choice
-          label="Level"
+          label={t("admin.accessions.giving.level")}
           value={levelKey}
           onChange={setLevelKey}
           options={[
@@ -392,16 +408,20 @@ function AddMembership(props: {
             ...props.levels.map((l) => ({ id: l.level.key, label: l.level.label })),
           ]}
         />
-        <TextInput label="Joined (YYYY-MM-DD)" value={joinedOn} onChange={setJoinedOn} />
         <TextInput
-          label="Expires (YYYY-MM-DD, optional)"
+          label={t("admin.accessions.giving.joined_yyyy_mm_dd")}
+          value={joinedOn}
+          onChange={setJoinedOn}
+        />
+        <TextInput
+          label={t("admin.accessions.giving.expires_yyyy_mm_dd_optional")}
           value={expiresOn}
           onChange={setExpiresOn}
         />
       </div>
       <div className={styles.actions}>
         <Button type="submit" variant="secondary" isDisabled={busy || levelKey === ""}>
-          Add membership
+          {t("admin.accessions.giving.add_membership")}
         </Button>
       </div>
       <Outcome outcome={outcome} />
@@ -423,7 +443,7 @@ function AddGift(props: {
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
   return (
     <form
-      aria-label="Record a gift"
+      aria-label={t("admin.accessions.giving.record_a_gift")}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -451,21 +471,32 @@ function AddGift(props: {
           });
       }}
     >
-      <p className={styles.meta}>
-        Never type a card or account number: Oculus records payments, it takes none.
-      </p>
+      <p className={styles.meta}>{t("admin.accessions.giving.never_type_a_card_or")}</p>
       <div className={styles.grid}>
-        <TextInput label="Received (YYYY-MM-DD)" value={receivedOn} onChange={setReceivedOn} />
-        <TextInput label="Amount" value={amount} onChange={setAmount} />
-        <TextInput label="Currency" value={currency} onChange={setCurrency} maxLength={3} />
+        <TextInput
+          label={t("admin.accessions.giving.received_yyyy_mm_dd")}
+          value={receivedOn}
+          onChange={setReceivedOn}
+        />
+        <TextInput
+          label={t("admin.accessions.giving.amount")}
+          value={amount}
+          onChange={setAmount}
+        />
+        <TextInput
+          label={t("admin.accessions.giving.currency")}
+          value={currency}
+          onChange={setCurrency}
+          maxLength={3}
+        />
         <Choice
-          label="How it was paid"
+          label={t("admin.accessions.giving.how_it_was_paid")}
           value={method}
           onChange={setMethod}
           options={Object.entries(METHOD_WORDS).map(([id, label]) => ({ id, label }))}
         />
         <Choice
-          label="Fund"
+          label={t("admin.accessions.giving.fund")}
           value={fundKey}
           onChange={setFundKey}
           options={[
@@ -476,7 +507,7 @@ function AddGift(props: {
       </div>
       <div className={styles.actions}>
         <Button type="submit" variant="secondary" isDisabled={busy}>
-          Record gift
+          {t("admin.accessions.giving.record_gift")}
         </Button>
       </div>
       <Outcome outcome={outcome} />
@@ -492,7 +523,7 @@ function AddHours(props: { readonly agentId: string; readonly onSaved: () => voi
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
   return (
     <form
-      aria-label="Log volunteer hours"
+      aria-label={t("admin.accessions.giving.log_volunteer_hours")}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -521,13 +552,17 @@ function AddHours(props: { readonly agentId: string; readonly onSaved: () => voi
       }}
     >
       <div className={styles.grid}>
-        <TextInput label="Day (YYYY-MM-DD)" value={workedOn} onChange={setWorkedOn} />
-        <TextInput label="Hours" value={hours} onChange={setHours} />
-        <TextInput label="Task" value={task} onChange={setTask} />
+        <TextInput
+          label={t("admin.accessions.giving.day_yyyy_mm_dd")}
+          value={workedOn}
+          onChange={setWorkedOn}
+        />
+        <TextInput label={t("admin.accessions.giving.hours")} value={hours} onChange={setHours} />
+        <TextInput label={t("admin.accessions.giving.task")} value={task} onChange={setTask} />
       </div>
       <div className={styles.actions}>
         <Button type="submit" variant="secondary" isDisabled={busy}>
-          Log hours
+          {t("admin.accessions.giving.log_hours")}
         </Button>
       </div>
       <Outcome outcome={outcome} />

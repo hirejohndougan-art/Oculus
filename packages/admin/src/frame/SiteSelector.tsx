@@ -17,6 +17,7 @@ import {
 } from "react-aria-components";
 import type { SiteChoice } from "../types";
 import styles from "./Frame.module.css";
+import { t } from "../i18n";
 
 export function SiteSelector(props: {
   readonly sites: readonly SiteChoice[];
@@ -34,14 +35,14 @@ export function SiteSelector(props: {
     <Select
       className={styles.selector}
       value={props.current ?? null}
-      placeholder="Choose a site"
+      placeholder={t("admin.frame.site_selector.choose_a_site")}
       isDisabled={props.isDisabled ?? false}
       onChange={(key) => {
         const site = props.sites.find((s) => s.siteId === key);
         if (site !== undefined) props.onChoose(site);
       }}
     >
-      <Label className={styles.selectorLabel}>Site</Label>
+      <Label className={styles.selectorLabel}>{t("admin.frame.site_selector.site")}</Label>
       <AriaButton className={styles.selectorButton}>
         <SelectValue />
         <span aria-hidden="true">▾</span>

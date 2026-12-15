@@ -21,3 +21,12 @@ export async function loadCatalog(language: string): Promise<MessageCatalog | un
   if (primary === "es") return (await import("./es.js")).ES;
   return undefined;
 }
+
+/**
+ * The admin screens' English words (en-admin.ts), as a chunk of their own
+ * (D-450): the admin loads them before its first screen, and they are not
+ * part of its first load.
+ */
+export async function loadEnglishAdmin(): Promise<MessageCatalog> {
+  return (await import("./en-admin.js")).EN_ADMIN;
+}

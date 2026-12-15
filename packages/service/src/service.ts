@@ -205,6 +205,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { SyncKeyOperations } from "./sync-keys.js";
 import type { SyncLinkOperations } from "./sync-links.js";
+import type { SyncConflictOperations } from "./sync-conflicts.js";
 import type { PortalOperations } from "./portal-sites.js";
 import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
@@ -214,8 +215,11 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
+import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
+import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
@@ -232,6 +236,7 @@ import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
 import type { PreservationOperations } from "./preservation.js";
+import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -958,13 +963,17 @@ export interface RecordService
     ImageAdjustmentOperations,
     ImageRightsOperations,
     SignInPictureOperations,
+    SignInProviderOperations,
     CulturalProtocolOperations,
+    CulturalLabelOperations,
     TranscriptionOperations,
+    ItemMessageOperations,
     SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
     SyncLinkOperations,
+    SyncConflictOperations,
     PortalOperations,
     SyncOperations,
     DeaccessionOperations,
@@ -982,6 +991,7 @@ export interface RecordService
     RecordingTrackOperations,
     FileTextOperations,
     PreservationOperations,
+    PreservationCopyOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6684,6 +6694,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionTables",
       ],
     ),
+    // Messages from the public about an item (T-196a).
+    ...onDemand<ItemMessageOperations>(
+      async () => (await import("./item-messages.js")).itemMessageOperations(run, clock),
+      [
+        "itemMessageTarget",
+        "receiveItemMessage",
+        "listItemMessages",
+        "readItemMessage",
+        "updateItemMessage",
+        "deleteItemMessage",
+        "itemMessageCount",
+        "itemMessageAccess",
+        "listItemMessageReaders",
+        "addItemMessageReader",
+        "removeItemMessageReader",
+        "itemMessageAlertSetting",
+        "setItemMessageAlertSetting",
+      ],
+    ),
     // Visitor groups and cultural protocols (T-172a, D-502).
     ...onDemand<CulturalProtocolOperations>(
       async () =>
@@ -6709,10 +6738,31 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "setRecordProtocol",
       ],
     ),
+    // TK and BC Labels and Notices on records (T-173a).
+    ...onDemand<CulturalLabelOperations>(
+      async () =>
+        (await import("./cultural-labels.js")).culturalLabelOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      ["recordLabels", "setRecordLabels", "recordLabelHistory"],
+    ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
       ["listSignInPictures", "setSignInPicture", "removeSignInPicture"],
+    ),
+    // Single sign-on providers (T-156a, D-417).
+    ...onDemand<SignInProviderOperations>(
+      async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
+      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
@@ -6742,6 +6792,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<SyncLinkOperations>(
       async () => (await import("./sync-links.js")).syncLinkOperations(run),
       ["listSyncLinks", "makeSyncLink", "changeSyncLink", "removeSyncLink"],
+    ),
+    // Sync conflicts shown to a person and settled by one (T-162d, D-492).
+    ...onDemand<SyncConflictOperations>(
+      async () => (await import("./sync-conflicts.js")).syncConflictOperations(run),
+      ["listSyncConflicts", "readSyncConflict", "settleSyncConflict", "retrySyncCopy"],
     ),
     // The install's portal: which sites an organization puts in it (T-161, D-489).
     ...onDemand<PortalOperations>(
@@ -6922,6 +6977,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
       ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+    ),
+    // Preservation copies (T-144b4, D-546): the background pass, and a file's copy.
+    ...onDemand<PreservationCopyOperations>(
+      async () =>
+        (await import("./preservation-copies.js")).preservationCopyOperations(
+          db,
+          run,
+          (tx, who, recordId, rowLock, all, any) =>
+            mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+          options.files,
+          scanQueue,
+          fileWarning,
+        ),
+      ["makePreservationCopies", "preservationCopy", "preservationCopyContent"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

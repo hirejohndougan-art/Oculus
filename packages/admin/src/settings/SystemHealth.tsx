@@ -14,6 +14,7 @@ import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
 import { Problems as Refusals } from "./Settings";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 export type HostStatus = "ok" | "fallback" | "warning" | "stop";
 
@@ -96,12 +97,10 @@ export function SystemHealth() {
   return (
     <section className={records.panel} aria-labelledby="health-title" aria-busy={busy}>
       <h2 id="health-title" className={records.sectionTitle}>
-        Health
+        {t("admin.settings.system_health.health")}
       </h2>
       <p className={records.lead}>
-        What this server lets Oculus do. Oculus tries each thing for real and says which way it
-        works here, what is missing and how to fix it. Nothing is changed, and no setting&apos;s
-        value is shown.
+        {t("admin.settings.system_health.what_this_server_lets_oculus")}
       </p>
       <div className={records.actions}>
         <Button
@@ -111,7 +110,9 @@ export function SystemHealth() {
             check.mutate();
           }}
         >
-          {busy ? "Checking…" : "Check now"}
+          {busy
+            ? t("admin.settings.system_health.checking")
+            : t("admin.settings.system_health.check_now")}
         </Button>
         {last === undefined ? null : (
           <span className={records.lead}>
@@ -122,7 +123,7 @@ export function SystemHealth() {
       <Refusals error={check.error} />
       {saved.data === undefined || (none && checks.length === 0) ? (
         saved.error === null && check.error === null ? (
-          <p role="status">Checking… this can take up to half a minute.</p>
+          <p role="status">{t("admin.settings.system_health.checking_this_can_take_up")}</p>
         ) : (
           <Refusals error={saved.error} />
         )
@@ -133,7 +134,10 @@ export function SystemHealth() {
               <Note tone={summary.tone}>{summary.text}</Note>
             </div>
           )}
-          <ul className={styles.fieldList} aria-label="Each feature">
+          <ul
+            className={styles.fieldList}
+            aria-label={t("admin.settings.system_health.each_feature")}
+          >
             {probes.map((p) => (
               <li key={p.feature + p.label}>
                 <h3 className={records.sectionTitle}>{p.label}</h3>
@@ -144,13 +148,18 @@ export function SystemHealth() {
                 </Note>
                 {p.previous === undefined ? null : (
                   <p>
-                    <strong>Changed</strong> {new Date(p.previous.at).toLocaleDateString()}: it was
-                    &ldquo;{STATUS[p.previous.status].word}&rdquo;, using {p.previous.using}.
+                    <strong>{t("admin.settings.system_health.changed")}</strong>{" "}
+                    {new Date(p.previous.at).toLocaleDateString()}: it was &ldquo;
+                    {STATUS[p.previous.status].word}&rdquo;, using {p.previous.using}.
                   </p>
                 )}
                 {p.fix === undefined || p.status === "ok" ? null : (
                   <p>
-                    <strong>{p.status === "fallback" ? "To do better: " : "How to fix: "}</strong>
+                    <strong>
+                      {p.status === "fallback"
+                        ? t("admin.settings.system_health.to_do_better")
+                        : t("admin.settings.system_health.how_to_fix")}
+                    </strong>
                     {p.fix}
                   </p>
                 )}

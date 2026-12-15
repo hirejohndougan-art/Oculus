@@ -111,6 +111,8 @@ import {
   unlockSite,
   type Database,
   type EmailCodeDelivery,
+  type LostCodeLinkDelivery,
+  type LostCodeResetDelivery,
   type FullSession,
   type PasswordChangedDelivery,
   type TwoStepChangedDelivery,
@@ -122,6 +124,7 @@ import type { FileStore, RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { publicOriginKey } from "./public-sites.js";
+import type { ProviderRouteDeps, ProviderSignInOptions } from "./provider-sign-in.js";
 import {
   DEFAULT_RATE_LIMITS,
   RATE_WINDOW_MS,
@@ -189,6 +192,12 @@ export interface SignInApiOptions {
    * code. Not awaited; optional (no mail, no notice).
    */
   readonly deliverTwoStepChanged?: TwoStepChangedDelivery;
+  /**
+   * Signing in with the organization's own accounts (T-156a, D-417): the
+   * admin's own origin for the callback address. Absent (and always on the
+   * desktop), no provider is offered.
+   */
+  readonly providerSignIn?: ProviderSignInOptions;
   /** Where fixed-shape log records go; default: one JSON line on standard error. */
   readonly log?: (record: ApiLogRecord) => void;
   /**
@@ -206,6 +215,15 @@ export interface SignInApiOptions {
    * choose emailed codes and none are sent.
    */
   readonly deliverTwoStepCode?: EmailCodeDelivery;
+  /**
+   * "Lost your code?" (S-422, D-414; the mailer's `deliverLostCodeLink`):
+   * the single-use link that starts two-step sign-in over. Offered only
+   * with it and `mailAvailable`; otherwise the code screen says to use a
+   * recovery code or ask a system manager.
+   */
+  readonly deliverLostCodeLink?: LostCodeLinkDelivery;
+  /** The notices after a reset by link (the mailer's `deliverLostCodeReset`). Optional. */
+  readonly deliverLostCodeReset?: LostCodeResetDelivery;
   /**
    * Whether email really goes out (`Mailer.realSender`: SMTP or an email
    * service over HTTPS, not the development sender, which only logs; D-280). Emailed codes need it (D-215): while it is
@@ -326,6 +344,8 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   // authenticator asked for an emailed code; the code couldn't be sent.
   method_not_allowed: [409, "method_not_allowed"],
   not_by_email: [409, "not_by_email"],
+  // S-422 (D-414): every reason a "Lost your code?" link can't be used.
+  link_not_valid: [403, "link_not_valid"],
   // T-105b (D-216): a code is needed (not a desktop install, or a set-up in use).
   code_required: [409, "code_required"],
   delivery_failed: [503, "mail_failed"],
@@ -462,6 +482,30 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   // Emailed codes only when a sender exists and mail really goes out.
   const deliverCode = options.mailAvailable === true ? options.deliverTwoStepCode : undefined;
   const mailAvailable = deliverCode !== undefined;
+  for (const name of ["deliverLostCodeLink", "deliverLostCodeReset"] as const) {
+    if (options[name] !== undefined && typeof options[name] !== "function") {
+      throw new TypeError(`${name} is a function.`);
+    }
+  }
+  // S-422 (D-414): the reset link likewise, only when mail really goes out.
+  const deliverLostCode = options.mailAvailable === true ? options.deliverLostCodeLink : undefined;
+  const notifyLostCode = options.deliverLostCodeReset ?? (() => Promise.resolve());
+
+  /**
+   * Whether the screen of a waiting sign-in offers "Lost your code?" (S-422):
+   * mail goes out, the code (or a reset's set-up code) is what is asked
+   * for, and the database says the setting is on and there is a set-up.
+   */
+  async function lostCodeOffered(
+    token: string,
+    view: { readonly next: string },
+    linkRequired: boolean,
+  ): Promise<boolean> {
+    if (deliverLostCode === undefined) return false;
+    if (view.next !== "code" && !(view.next === "set_up" && linkRequired)) return false;
+    const { lostCodeLinkOffered } = await import("@oculus/db/on-demand");
+    return lostCodeLinkOffered(db, token, { onError: onError("lostCodeLinkOffered") });
+  }
   const log = options.log ?? defaultLog;
   const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
@@ -538,6 +582,23 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     if (networkKey !== undefined && !limiter.take(networkKey, "credentialsNetwork")) {
       throw new RateLimited();
     }
+  }
+
+  /**
+   * The sign-in pictures' own per-address limit (S-421): signed-out reads,
+   * kept apart from the sign-in posts' `credentials` bucket, counted in the
+   * database in one-request mode as those are.
+   */
+  async function limitPictures(source: string): Promise<void> {
+    const key = `address:${throttleSourceKey(source)}`;
+    const shared = options.sharedCounts;
+    if (shared !== undefined) {
+      if (!(await shared.take("signInPictures", key, limits.signInPictures, RATE_WINDOW_MS))) {
+        throw new RateLimited();
+      }
+      return;
+    }
+    if (!limiter.take(key, "signInPictures")) throw new RateLimited();
   }
 
   /** The cookie's token; on a post, its CSRF token must come with it (before the database). */
@@ -739,10 +800,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           if (!state.ok) throw fixedAnswer(state.code);
         }
         reply.setCookie(OCULUS_COOKIES.session, started.token);
+        const view = twoStepView(state);
         return {
           expiresAt: state.expiresAt,
           setUpLinkRequired: state.enrolmentTokenRequired,
-          ...twoStepView(state),
+          ...view,
+          lostCode: await lostCodeOffered(started.token, view, state.enrolmentTokenRequired),
           csrfToken: csrfTokenFor(started.token) ?? null,
         };
       },
@@ -755,12 +818,58 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const token = cookieToken(request, false);
         const state = await pendingSignInState(db, token, { onError: onError("pendingState") });
         if (!state.ok) throw fixedAnswer(state.code);
+        const view = twoStepView(state);
         return {
           expiresAt: state.expiresAt,
           setUpLinkRequired: state.enrolmentTokenRequired,
-          ...twoStepView(state),
+          ...view,
+          lostCode: await lostCodeOffered(token, view, state.enrolmentTokenRequired),
           csrfToken: csrfTokenFor(token) ?? null,
         };
+      },
+    },
+    {
+      // S-422 (D-414): "Lost your code?" from a sign-in waiting for its
+      // second step. The link goes to the account's own address only; the
+      // reply is the same whether or not one went (too soon, too many, the
+      // setting off, nothing to reset).
+      method: "POST",
+      path: "/api/sign-in/lost-code",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        textBody(request, []);
+        await limitAddress(source);
+        if (deliverLostCode === undefined) throw fixedAnswer("method_not_allowed");
+        const { requestLostCodeLink } = await import("@oculus/db/on-demand");
+        const asked = await requestLostCodeLink(db, token, deliverLostCode, {
+          onError: onError("requestLostCodeLink"),
+        });
+        if (!asked.ok) return secondStepRefusal(reply, token, asked);
+        return { asked: true };
+      },
+    },
+    {
+      // S-422 (D-414): the link opened, in the browser whose sign-in waits
+      // for its second step: the set-up is revoked and a new one starts,
+      // presenting the link's own token as the set-up code. One answer for
+      // every reason a link can't be used.
+      method: "POST",
+      path: "/api/sign-in/lost-code/use",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        const body = textBody(request, ["link"]);
+        await limitAddress(source);
+        if (body.link === undefined) throw new Refusal(400, "bad_body");
+        const { useLostCodeLink } = await import("@oculus/db/on-demand");
+        const used = await useLostCodeLink(db, token, body.link, notifyLostCode, {
+          onError: onError("useLostCodeLink"),
+        });
+        if (!used.ok) return secondStepRefusal(reply, token, used);
+        return { setUpBy: used.setUpBy };
       },
     },
     {
@@ -1129,9 +1238,10 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     {
       method: "GET",
       path: "/api/sign-in-pictures",
-      handler: async () => {
+      handler: async (request) => {
         const pictureOptions = options.signInPictures;
         if (pictureOptions === undefined) return { pictures: [] };
+        await limitPictures(sourceOf(request));
         try {
           const { shownSignInPictures } = await import("./sign-in-pictures.js");
           return { pictures: await shownSignInPictures(db, pictureOptions) };
@@ -1148,6 +1258,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request) => {
         const pictureOptions = options.signInPictures;
         if (pictureOptions === undefined) throw new Refusal(404, "not_found");
+        await limitPictures(sourceOf(request));
         const { signInPictureReply } = await import("./sign-in-pictures.js");
         const reply = await signInPictureReply(db, pictureOptions, {
           recordId: request.params.recordId ?? "",
@@ -1635,6 +1746,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         throw fixedAnswer(codes[0] ?? "internal_error");
       },
     },
+    // Signing in with the organization's own accounts (T-156a, D-417).
+    ...lazyProviderRoutes({
+      db,
+      keys,
+      options: options.desktop === true ? undefined : options.providerSignIn,
+      sourceOf,
+      limitAddress,
+      log,
+      onError,
+      emptyBody: (request) => {
+        textBody(request, []);
+      },
+    }),
   ];
   return routes.map((route) => {
     const handler = route.handler;
@@ -1651,4 +1775,43 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       }),
     };
   });
+}
+
+/**
+ * T-156a's routes as stand-ins whose handlers load provider-sign-in.ts (and
+ * openid-connect.ts with it) on first use, so one-request start-up never
+ * loads them (S-188's module budget, D-273). Each entry repeats its route's
+ * method, path and body kind; provider-sign-in.test.ts checks they match.
+ */
+export const PROVIDER_ROUTE_SHAPES: readonly Pick<
+  OculusRoute,
+  "method" | "path" | "credentials"
+>[] = [
+  { method: "GET", path: "/api/sign-in/providers" },
+  { method: "POST", path: "/api/sign-in/providers/:id/start", credentials: true },
+  { method: "GET", path: "/api/sign-in/provider/callback" },
+];
+
+function lazyProviderRoutes(deps: ProviderRouteDeps): OculusRoute[] {
+  let loaded: Promise<OculusRoute[]> | undefined;
+  function routes(): Promise<OculusRoute[]> {
+    loaded ??= import("./provider-sign-in.js").then(
+      (module) => module.providerSignInRoutes(deps),
+      (error: unknown) => {
+        loaded = undefined;
+        throw error;
+      },
+    );
+    return loaded;
+  }
+  return PROVIDER_ROUTE_SHAPES.map((shape) => ({
+    ...shape,
+    handler: async (request, reply) => {
+      const route = (await routes()).find(
+        (r) => r.method === shape.method && r.path === shape.path,
+      );
+      if (route === undefined) throw new Refusal(404, "not_found");
+      return route.handler(request, reply);
+    },
+  }));
 }

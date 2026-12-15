@@ -5,7 +5,9 @@
  * for it (attached, scanned for viruses, format identified, fixity
  * checked…), newest first, with a download of the same history as PREMIS
  * 3.0 XML. The routes are `/api/records/:id/files/:fileId/history` and
- * `…/premis.xml`; the server decides who may see them.
+ * `…/premis.xml`; the server decides who may see them. A file whose format
+ * was at risk may have a preservation copy (T-144b4, D-546), a baseline
+ * TIFF, downloaded from `…/preservation-copy`.
  *
  * It never says a file is "preserved" or "safe" (D-542): only what was
  * checked, and when. Loaded only when a file's history is opened (its own
@@ -16,7 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
-import type { StoredFileEntry } from "./FilesPanel";
+import { sizeText, type StoredFileEntry } from "./FilesPanel";
 import { whenText } from "./model";
 import styles from "./Records.module.css";
 
@@ -56,6 +58,14 @@ export interface FileHistoryReply {
     readonly outcome: string;
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
+  } | null;
+  /** The baseline TIFF made from it (T-144b4, D-546), if one was. */
+  readonly preservationCopy?: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly width: number;
+    readonly height: number;
+    readonly madeAt: string;
   } | null;
   readonly events: readonly HistoryEventEntry[];
   readonly more: boolean;
@@ -169,6 +179,23 @@ export function PreservationPanel(props: {
             <li>
               {t("preservation.history.checksum")} <code>{h.file.sha256}</code>
             </li>
+            {h.preservationCopy === undefined || h.preservationCopy === null ? null : (
+              <li>
+                {t("preservation.history.copy", {
+                  width: h.preservationCopy.width,
+                  height: h.preservationCopy.height,
+                  size: sizeText(h.preservationCopy.size),
+                  when: new Date(h.preservationCopy.madeAt),
+                })}{" "}
+                <a
+                  className={styles.downloadLink}
+                  href={`${base(recordId, file.id)}/preservation-copy`}
+                  download
+                >
+                  {t("preservation.history.copy_download")}
+                </a>
+              </li>
+            )}
           </ul>
           {h.fixity !== null && h.fixity.outcome !== "ok" ? (
             <Note tone="amber">{t("preservation.fixity.repair_help")}</Note>

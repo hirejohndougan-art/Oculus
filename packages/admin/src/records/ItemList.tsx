@@ -21,6 +21,7 @@ import { saveSet, setsKey } from "../sets/queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { ArtifactIcon } from "../icons/ArtifactIcon";
 import { artifactIconFor, isArtifactIconId } from "../icons/artifact-icons";
+import { t } from "../i18n";
 
 const START: ListParams = { q: "", state: "", type: "", sort: "updated", after: undefined };
 
@@ -77,8 +78,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         <div>
           <h1 className={styles.pageTitle}>{props.siteName}</h1>
           <p className={styles.lead}>
-            Item records: every photo, letter, map, recording and object on this site. Search them,
-            or narrow the list by status and type.
+            {t("admin.records.item_list.item_records_every_photo_letter")}
           </p>
         </div>
         {canCreate ? (
@@ -94,7 +94,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                 className={`${ui.button} ${ui.secondary}`}
                 href={`/sites/${siteId}/batch-upload`}
               >
-                Add many files
+                {t("admin.records.item_list.add_many_files")}
               </AriaLink>
             ) : null}
           </div>
@@ -103,18 +103,23 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
 
       {typeof notice === "string" ? <Note tone="green">{notice}</Note> : null}
 
-      <form className={styles.filters} onSubmit={search} role="search" aria-label="Item records">
+      <form
+        className={styles.filters}
+        onSubmit={search}
+        role="search"
+        aria-label={t("admin.records.item_list.item_records")}
+      >
         <div className={styles.search}>
           <TextInput
             className={styles.searchField}
-            label="Search this site's records"
-            help="Words from titles and fields, or an ID number."
+            label={t("admin.records.item_list.search_this_site_s_records")}
+            help={t("admin.records.item_list.words_from_titles_and_fields")}
             value={words}
             onChange={setWords}
             name="q"
           />
           <Button variant="dark" type="submit">
-            Search
+            {t("admin.records.item_list.search")}
           </Button>
           {searching ? (
             <Button
@@ -124,12 +129,12 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                 filter({ q: "" });
               }}
             >
-              Clear search
+              {t("admin.records.item_list.clear_search")}
             </Button>
           ) : null}
         </div>
         <Choice
-          label="Status"
+          label={t("admin.records.item_list.status")}
           value={params.state}
           onChange={(state) => {
             filter({ state });
@@ -140,7 +145,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           ]}
         />
         <Choice
-          label="Record type"
+          label={t("admin.records.item_list.record_type")}
           value={params.type}
           onChange={(type) => {
             filter({ type });
@@ -151,10 +156,10 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           ]}
         />
         <Choice
-          label="Order"
+          label={t("admin.records.item_list.order")}
           value={searching ? "best" : params.sort}
           isDisabled={searching}
-          help={searching ? "Search results come best match first." : undefined}
+          help={searching ? t("admin.records.item_list.search_results_come_best_match") : undefined}
           onChange={(sort) => {
             filter({ sort: sort === "title" ? "title" : "updated" });
           }}
@@ -171,7 +176,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
 
       <div aria-live="polite" aria-busy={items.isFetching}>
         {items.isPending ? (
-          <p role="status">Loading records…</p>
+          <p role="status">{t("admin.records.item_list.loading_records")}</p>
         ) : items.isError ? (
           <div className={styles.actions}>
             <Note tone="amber" alert>
@@ -183,7 +188,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                 void items.refetch();
               }}
             >
-              Load the records again
+              {t("admin.records.item_list.load_the_records_again")}
             </Button>
           </div>
         ) : records.length === 0 ? (
@@ -196,26 +201,31 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               }
             />
             {filtered ? (
-              <p>No records match. Try other words, or clear the filters.</p>
+              <p>{t("admin.records.item_list.no_records_match_try_other")}</p>
             ) : (
-              <p>This site has no records yet.</p>
+              <p>{t("admin.records.item_list.this_site_has_no_records")}</p>
             )}
             {canCreate && !filtered ? (
-              <TextLink href={`/sites/${siteId}/records/new`}>Catalog the first item</TextLink>
+              <TextLink href={`/sites/${siteId}/records/new`}>
+                {t("admin.records.item_list.catalog_the_first_item")}
+              </TextLink>
             ) : null}
           </div>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                {searching ? "Search results" : "Records"}, page {String(pages.length)}
+                {searching
+                  ? t("admin.records.item_list.search_results")
+                  : t("admin.records.item_list.records")}
+                , page {String(pages.length)}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Kind and type</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Last changed</th>
+                  <th scope="col">{t("admin.records.item_list.title")}</th>
+                  <th scope="col">{t("admin.records.item_list.kind_and_type")}</th>
+                  <th scope="col">{t("admin.records.item_list.status")}</th>
+                  <th scope="col">{t("admin.records.item_list.last_changed")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -257,7 +267,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
       {records.length > 0 ? (
         <form
           className={styles.filters}
-          aria-label="Keep as a set"
+          aria-label={t("admin.records.item_list.keep_as_a_set")}
           onSubmit={(event) => {
             event.preventDefault();
             setSetProblem(undefined);
@@ -277,20 +287,20 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           }}
         >
           <TextInput
-            label="Keep the records on this page as a set, named"
+            label={t("admin.records.item_list.keep_the_records_on_this")}
             value={setName}
             onChange={setSetName}
             maxLength={200}
           />
           <Button type="submit" variant="secondary" isDisabled={setName.trim() === ""}>
-            Keep as a set
+            {t("admin.records.item_list.keep_as_a_set")}
           </Button>
           {setProblem === undefined ? null : <Note tone="amber">{setProblem}</Note>}
         </form>
       ) : null}
 
       {pages.length > 1 || (items.data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={t("admin.records.item_list.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -299,7 +309,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               update({ ...params, after: back.at(-1) }, back);
             }}
           >
-            Previous page
+            {t("admin.records.item_list.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -310,7 +320,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               update({ ...params, after: next }, [...pages, next]);
             }}
           >
-            Next page
+            {t("admin.records.item_list.next_page")}
           </Button>
         </nav>
       ) : null}

@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newOrganizationId, type OrganizationId } from "@oculus/core";
-import { openFileStore, type FileStore } from "./file-store.js";
-import { THUMBNAIL_RETRY_MS } from "./files.js";
-import { makeJpeg } from "./images.fixtures.js";
+import { openFileStore, thumbnailAdjustKeyOf, type FileStore } from "./file-store.js";
+import { cappedCopySide, cappedCopySize, THUMBNAIL_RETRY_MS } from "./files.js";
+import { decodeJpeg, makeJpeg } from "./images.fixtures.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 import { CARD_THUMBNAIL_SIZE, makeWantedThumbnails } from "./wanted-thumbnails.js";
 import { createInProcessRenderer } from "./thumbnails-in-process.js";
@@ -177,6 +177,104 @@ describe("the background pass (S-194, D-270)", () => {
     const cached = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
     expect(cached).toBeInstanceOf(Uint8Array);
     expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("makes a capped public copy fitted to its cap, kept apart from the thumbnails (T-158c)", async () => {
+    const c = await stored(makeJpeg(1300, 700));
+    const size = cappedCopySize(650);
+    expect(cappedCopySide(size)).toBe(650);
+    for (const other of ["cap1", "cap99999", "capx", "medium"]) {
+      expect(cappedCopySide(other)).toBeUndefined();
+    }
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(false);
+    await store.wantThumbnail(org, c.sha256, size, { mediaType: "image/jpeg", bytes: c.size });
+    expect(await store.wantedThumbnails(org, 100)).toContainEqual(
+      expect.objectContaining({ sha256: c.sha256, size }),
+    );
+    const renderer = createInProcessRenderer();
+    try {
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+    } finally {
+      await renderer.close();
+    }
+    const copy = await store.readThumbnail(org, c.sha256, size);
+    if (!(copy instanceof Uint8Array)) throw new Error("no copy");
+    const picture = decodeJpeg(copy);
+    expect([picture.width, picture.height]).toEqual([650, 350]);
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(true);
+    // Not the card's thumbnail: nothing cached at that size for this content.
+    expect(await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE)).toBeUndefined();
+    // A size that is neither a word nor a cap is refused before any path is touched.
+    await expect(store.readThumbnail(org, c.sha256, "cap12")).rejects.toThrow(TypeError);
+    await expect(store.readThumbnail(org, c.sha256, "cap650x")).rejects.toThrow(TypeError);
+  });
+
+  it("makes a watermarked card, named apart from the plain one, from a note that carries the mark (T-158d2)", async () => {
+    const c = await stored(makeJpeg(900, 600));
+    const mark = {
+      text: "Invented Harbour Society",
+      mark: { kind: "name", position: "center", opacity: 100 },
+    } as const;
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size,
+      mark,
+    });
+    await want(c);
+    const notes = (await store.wantedThumbnails(org, 100)).filter((w) => w.sha256 === c.sha256);
+    expect(notes).toHaveLength(2);
+    expect(notes.find((w) => w.mark !== undefined)?.mark).toEqual(mark);
+    const renderer = createInProcessRenderer();
+    try {
+      await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    } finally {
+      await renderer.close();
+    }
+    const markedKey = await thumbnailAdjustKeyOf(undefined, mark);
+    expect(markedKey).toMatch(/^k[0-9a-f]{24}$/);
+    const plain = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
+    const marked = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, markedKey);
+    if (!(plain instanceof Uint8Array) || !(marked instanceof Uint8Array)) {
+      throw new Error("not made");
+    }
+    expect(Buffer.from(marked).equals(Buffer.from(plain))).toBe(false);
+    const a = decodeJpeg(plain);
+    const b = decodeJpeg(marked);
+    expect([b.width, b.height]).toEqual([a.width, a.height]);
+    // Another text or strength is another name.
+    expect(await thumbnailAdjustKeyOf(undefined, { ...mark, text: "Other Society" })).not.toBe(
+      markedKey,
+    );
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("drops a note whose watermark line isn't one of ours (T-158d2)", async () => {
+    const c = await stored(makeJpeg(31, 29));
+    const mark = {
+      text: "Invented Society",
+      mark: { kind: "name", position: "top_left", opacity: 40 },
+    } as const;
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size,
+      mark,
+    });
+    const key = await thumbnailAdjustKeyOf(undefined, mark);
+    const path = join(
+      dir,
+      org,
+      "thumbnails",
+      "wanted",
+      c.sha256.slice(0, 2),
+      `${c.sha256}.${CARD_THUMBNAIL_SIZE}.${key}.want`,
+    );
+    writeFileSync(
+      path,
+      `image/jpeg\n${String(c.size)}\n0\n\n${JSON.stringify({ ...mark, text: "Someone else" })}\n`,
+    );
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+    expect(() => statSync(path)).toThrow();
   });
 
   it("caches the staff route's markers: none for a refusal, not here, and a timeout", async () => {

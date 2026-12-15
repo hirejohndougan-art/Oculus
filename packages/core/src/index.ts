@@ -493,6 +493,7 @@ export type {
   BookPlaceKey,
   PublishOptions,
   PublicOutput,
+  PublicLinkRelation,
   DublinCoreValues,
 } from "./public-output.js";
 
@@ -869,6 +870,7 @@ export {
   SECOND_STEP_METHODS,
   SYSTEM_SETTING_BOUNDS,
   allowedSecondStepMethods,
+  lostCodeByEmailOf,
   mapTilesOf,
   secondStepMethodsOf,
   signInMethodsOf,
@@ -1307,6 +1309,8 @@ export {
 export type { SiteRedirect } from "./site-redirects.js";
 export {
   validateSiteSearchSettings,
+  embedOriginOf,
+  MAX_EMBED_ORIGINS,
   faviconProblem,
   FAVICON_MAX_BYTES,
   FAVICON_MAX_SIDE,

@@ -60,6 +60,10 @@
       "types": "./dist/transcriptions.d.ts",
       "import": "./dist/transcriptions.js"
     },
+    "./cultural-labels": {
+      "types": "./dist/cultural-labels.d.ts",
+      "import": "./dist/cultural-labels.js"
+    },
     "./cultural-protocols": {
       "types": "./dist/cultural-protocols.d.ts",
       "import": "./dist/cultural-protocols.js"
@@ -108,6 +112,10 @@
       "types": "./dist/image-rights.d.ts",
       "import": "./dist/image-rights.js"
     },
+    "./watermark": {
+      "types": "./dist/watermark.d.ts",
+      "import": "./dist/watermark.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"
@@ -123,6 +131,10 @@
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
+    },
+    "./item-messages": {
+      "types": "./dist/item-messages.d.ts",
+      "import": "./dist/item-messages.js"
     },
     "./packs": {
       "types": "./dist/packs.d.ts",

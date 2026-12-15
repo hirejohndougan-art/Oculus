@@ -2819,8 +2819,183 @@ export async function renderThumbnail(
 export interface PostSteps {
   readonly turns: number;
   readonly flip: boolean;
+  /**
+   * Straightening (S-437d, core's `imageSourceRegion`): after turning, the
+   * rendering turned `angle` degrees clockwise about (`x`, `y`), and the
+   * `width` × `height` box centred there kept.
+   */
+  readonly straighten?: StraightenStep;
   readonly greyscale: boolean;
   readonly tone?: readonly number[];
+  /** A watermark drawn last, in the finished rendering's pixels (T-158d). */
+  readonly mark?: MarkStep;
+}
+
+/**
+ * A watermark's part on one rendering (T-158d, core's `watermarkStep`):
+ * rows of cells (`w` white, `s` dark shadow, `.` nothing), the first
+ * cell's top left corner and one cell's size in the rendering's pixels,
+ * and the opacity.
+ */
+export interface MarkStep {
+  readonly cells: readonly string[];
+  readonly x: number;
+  readonly y: number;
+  readonly dotX: number;
+  readonly dotY: number;
+  readonly opacity: number;
+}
+
+export interface StraightenStep {
+  readonly angle: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A job's straightening checked here; anything else is `bad_adjustment`. */
+function checkStraighten(value: unknown): StraightenStep | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null) throw new ImageRefused("bad_adjustment");
+  const v = value as Record<string, unknown>;
+  const finite = (n: unknown, min: number, max: number): n is number =>
+    typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
+  const whole = (n: unknown): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= 100_000;
+  if (
+    !finite(v.angle, -10, 10) ||
+    !finite(v.x, -1e6, 1e6) ||
+    !finite(v.y, -1e6, 1e6) ||
+    !whole(v.width) ||
+    !whole(v.height)
+  ) {
+    throw new ImageRefused("bad_adjustment");
+  }
+  return { angle: v.angle, x: v.x, y: v.y, width: v.width, height: v.height };
+}
+
+/**
+ * The rendering straightened (S-437d): each pixel of the kept box read
+ * from the turned rendering with bilinear sampling (an edge pixel where it
+ * falls just outside, by rounding). The box is no larger than the job's
+ * own output limits, as the service asks for it.
+ */
+export function straighten(image: Rgba, step: StraightenStep): Rgba {
+  const { width: ow, height: oh } = step;
+  if (ow * oh > image.width * image.height * 4 + 4) throw new ImageRefused("bad_adjustment");
+  const rad = (step.angle * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const src = image.data;
+  const w = image.width;
+  const h = image.height;
+  const data = new Uint8Array(ow * oh * 4);
+  for (let j = 0; j < oh; j++) {
+    const dy = j + 0.5 - oh / 2;
+    for (let i = 0; i < ow; i++) {
+      const dx = i + 0.5 - ow / 2;
+      // Back through the turn: the kept box is the rendering turned by the angle.
+      const sx = Math.min(w - 1, Math.max(0, step.x + dx * cos + dy * sin - 0.5));
+      const sy = Math.min(h - 1, Math.max(0, step.y - dx * sin + dy * cos - 0.5));
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      const x1 = Math.min(w - 1, x0 + 1);
+      const y1 = Math.min(h - 1, y0 + 1);
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const to = (j * ow + i) * 4;
+      for (let c = 0; c < 4; c++) {
+        const a = src[(y0 * w + x0) * 4 + c] ?? 0;
+        const b = src[(y0 * w + x1) * 4 + c] ?? 0;
+        const d = src[(y1 * w + x0) * 4 + c] ?? 0;
+        const e = src[(y1 * w + x1) * 4 + c] ?? 0;
+        data[to + c] = Math.round(
+          (a * (1 - fx) + b * fx) * (1 - fy) + (d * (1 - fx) + e * fx) * fy,
+        );
+      }
+    }
+  }
+  return { width: ow, height: oh, data };
+}
+
+/**
+ * The most rows and columns of watermark cells a job may carry: a name's
+ * 8 rows, or a logo's (core's `logoCells`, at most 48 rows and 192
+ * columns and their shadow, T-158d2b2b).
+ */
+const MAX_MARK_ROWS = 64;
+const MAX_MARK_COLUMNS = 512;
+
+/** A job's watermark checked here; anything else is `bad_adjustment`. */
+function checkMark(mark: unknown): MarkStep | undefined {
+  if (mark === undefined) return undefined;
+  if (typeof mark !== "object" || mark === null) throw new ImageRefused("bad_adjustment");
+  const m = mark as Record<string, unknown>;
+  const cells = m.cells;
+  const finite = (v: unknown, min: number, max: number): v is number =>
+    typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+  const width = Array.isArray(cells) && typeof cells[0] === "string" ? cells[0].length : 0;
+  if (
+    !Array.isArray(cells) ||
+    cells.length < 1 ||
+    cells.length > MAX_MARK_ROWS ||
+    width < 1 ||
+    width > MAX_MARK_COLUMNS ||
+    !cells.every(
+      (row) => typeof row === "string" && row.length === width && /^[ws.]+$/.test(row),
+    ) ||
+    !finite(m.x, -1e7, 1e7) ||
+    !finite(m.y, -1e7, 1e7) ||
+    !finite(m.dotX, 1e-6, 1e7) ||
+    !finite(m.dotY, 1e-6, 1e7) ||
+    !finite(m.opacity, 0.1, 1)
+  ) {
+    throw new ImageRefused("bad_adjustment");
+  }
+  return {
+    cells: cells as string[],
+    x: m.x,
+    y: m.y,
+    dotX: m.dotX,
+    dotY: m.dotY,
+    opacity: m.opacity,
+  };
+}
+
+/**
+ * Draws a watermark on a rendering in place (T-158d): each pixel whose
+ * centre falls in a `w` cell is blended towards white, in an `s` cell
+ * towards black (the shadow a little lighter), at the opacity. Only the
+ * pixels under the watermark are visited.
+ */
+export function drawMark(image: Rgba, mark: MarkStep): void {
+  const rows = mark.cells.length;
+  const cols = mark.cells[0]?.length ?? 0;
+  const x0 = Math.max(0, Math.floor(mark.x));
+  const y0 = Math.max(0, Math.floor(mark.y));
+  const x1 = Math.min(image.width, Math.ceil(mark.x + mark.dotX * cols));
+  const y1 = Math.min(image.height, Math.ceil(mark.y + mark.dotY * rows));
+  const d = image.data;
+  const white = mark.opacity;
+  const dark = mark.opacity * 0.6;
+  for (let py = y0; py < y1; py++) {
+    const v = Math.floor((py + 0.5 - mark.y) / mark.dotY);
+    const row = mark.cells[v];
+    if (row === undefined) continue;
+    for (let px = x0; px < x1; px++) {
+      const u = Math.floor((px + 0.5 - mark.x) / mark.dotX);
+      const cell = row[u];
+      if (cell !== "w" && cell !== "s") continue;
+      const toward = cell === "w" ? 255 : 0;
+      const a = cell === "w" ? white : dark;
+      const i = (py * image.width + px) * 4;
+      for (let c = 0; c < 3; c++) {
+        const was = d[i + c] ?? 0;
+        d[i + c] = Math.round(was + (toward - was) * a);
+      }
+    }
+  }
 }
 
 /** The job's post steps checked here, whatever the caller checked; anything else is `bad_adjustment`. */
@@ -2842,16 +3017,20 @@ export function checkPostSteps(post: unknown): PostSteps | undefined {
   ) {
     throw new ImageRefused("bad_adjustment");
   }
+  const mark = checkMark(p.mark);
+  const straightening = checkStraighten(p.straighten);
   return {
     turns: p.turns,
     flip: p.flip,
+    ...(straightening === undefined ? {} : { straighten: straightening }),
     greyscale: p.greyscale,
     ...(tone === undefined ? {} : { tone: tone as number[] }),
+    ...(mark === undefined ? {} : { mark }),
   };
 }
 
 /**
- * The rendering turned, mirrored and toned (S-437). Memory: one more copy
+ * The rendering turned, mirrored, toned and watermarked (S-437, T-158d). Memory: one more copy
  * of the rendering (at most `REGION_OUTPUT_LIMITS`, or a thumbnail), only
  * when it is turned or mirrored; tone is changed in place.
  */
@@ -2899,6 +3078,7 @@ export function applyPostSteps(image: Rgba, post: PostSteps | undefined): Rgba {
     }
     out = { width: ow, height: oh, data };
   }
+  if (post.straighten !== undefined) out = straighten(out, post.straighten);
   const tone = post.tone;
   if (post.greyscale || tone !== undefined) {
     const d = out.data;
@@ -2920,6 +3100,8 @@ export function applyPostSteps(image: Rgba, post: PostSteps | undefined): Rgba {
       d[i + 2] = b;
     }
   }
+  // Drawn in place, as the tone is: the rendering is the job's own.
+  if (post.mark !== undefined) drawMark(out, post.mark);
   return out;
 }
 

@@ -23,6 +23,7 @@ import type {
   SiteFieldDisplay,
   SiteFieldDisplayView,
 } from "./types";
+import { t } from "../i18n";
 
 export function siteFieldDisplayKey(siteId: string) {
   return ["site", siteId, "field-display"] as const;
@@ -55,7 +56,7 @@ export function FieldDisplay(props: {
   });
   if (live.data === undefined) {
     return live.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.field_display.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(live.error)}
@@ -130,15 +131,11 @@ function Form(props: {
   return (
     <form className={records.panel} aria-labelledby="fields-title" onSubmit={submit}>
       <h2 id="fields-title" className={records.sectionTitle}>
-        Fields shown
+        {t("admin.sitedesign.field_display.fields_shown")}
       </h2>
-      <p className={records.meta}>
-        Turn a field off to leave it out of this site&apos;s public pages and the data they send.
-        Staff-only fields are never shown and aren&apos;t listed here; the rights statement always
-        shows.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.field_display.turn_a_field_off_to")}</p>
       {shown.length === 0 ? (
-        <Note tone="blue">No template has a public field yet.</Note>
+        <Note tone="blue">{t("admin.sitedesign.field_display.no_template_has_a_public")}</Note>
       ) : (
         shown.map((template) => (
           <fieldset key={template.key} className={records.fieldset}>
@@ -166,12 +163,12 @@ function Form(props: {
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Fields saved in the draft. Publish to show the change.</Note>
+          <Note tone="green">{t("admin.sitedesign.field_display.fields_saved_in_the_draft")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending || shown.length === 0}>
-          Save fields shown
+          {t("admin.sitedesign.field_display.save_fields_shown")}
         </Button>
       </div>
     </form>

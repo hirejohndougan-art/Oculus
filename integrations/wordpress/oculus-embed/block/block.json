@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "oculus/collection",
+  "title": "Oculus collection",
+  "category": "embed",
+  "icon": "archive",
+  "description": "Your Oculus collection's search, newest records, one collection or one item, in a frame from the Oculus site.",
+  "keywords": ["oculus", "collection", "archive", "museum"],
+  "textdomain": "oculus-embed",
+  "attributes": {
+    "show": { "type": "string", "enum": ["search", "browse", "set", "item"], "default": "search" },
+    "collection": { "type": "string", "default": "" },
+    "item": { "type": "string", "default": "" },
+    "height": { "type": "string", "default": "" },
+    "title": { "type": "string", "default": "" },
+    "site": { "type": "string", "default": "" }
+  },
+  "supports": { "html": false, "align": ["wide", "full"] },
+  "editorScript": "file:./editor.js"
+}

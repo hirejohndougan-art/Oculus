@@ -19,6 +19,7 @@ import records from "../records/Records.module.css";
 import { useOutletContext } from "react-router";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
+import { t } from "../i18n";
 
 /** What `GET` and `PUT /api/organization/approval-step` answer. */
 interface ApprovalStep {
@@ -60,31 +61,32 @@ export function PublishingSettings() {
   });
   const reauth = useReauthenticated("To change the review step");
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.publishing.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   const { required, changedAt } = read.data;
   const day = changedAt === null ? undefined : dayOf(changedAt);
   return (
     <section className={records.panel} aria-labelledby="review-step">
       <h2 id="review-step" className={records.sectionTitle}>
-        Review before publishing
+        {t("admin.settings.publishing.review_before_publishing")}
       </h2>
       <p className={records.meta}>For {me.organizationName} only.</p>
       {required ? (
-        <Note tone="green">
-          The review step is on. A record is published only after it has been marked ready for
-          review, and changes to published records wait for approval.
-        </Note>
+        <Note tone="green">{t("admin.settings.publishing.the_review_step_is_on")}</Note>
       ) : (
-        <Note tone="blue">
-          The review step is off. Anyone who may publish can publish a record straight from a draft.
-        </Note>
+        <Note tone="blue">{t("admin.settings.publishing.the_review_step_is_off")}</Note>
       )}
       {day === undefined ? null : <p className={records.meta}>Last changed on {day}.</p>}
       <div aria-live="polite">
         {changedTo === undefined ? null : (
           <Note tone="green">
-            {changedTo ? "The review step is now on." : "The review step is now off."}
+            {changedTo
+              ? t("admin.settings.publishing.the_review_step_is_now")
+              : t("admin.settings.publishing.the_review_step_is_now_2")}
           </Note>
         )}
       </div>
@@ -98,12 +100,18 @@ export function PublishingSettings() {
             setTarget(!required);
           }}
         >
-          {required ? "Turn the review step off" : "Turn the review step on"}
+          {required
+            ? t("admin.settings.publishing.turn_the_review_step_off")
+            : t("admin.settings.publishing.turn_the_review_step_on")}
         </Button>
       </div>
       <ConfirmPanel
         isOpen={target !== undefined}
-        title={target === true ? "Turn the review step on?" : "Turn the review step off?"}
+        title={
+          target === true
+            ? t("admin.settings.publishing.turn_the_review_step_on_2")
+            : t("admin.settings.publishing.turn_the_review_step_off_2")
+        }
         confirmLabel={target === true ? "Turn it on" : "Turn it off"}
         busy={change.isPending}
         onCancel={() => {
@@ -121,16 +129,9 @@ export function PublishingSettings() {
         }}
       >
         {target !== true ? (
-          <p>
-            Records can then be published straight from a draft again. Records and changes already
-            waiting for review stay as they are until someone publishes or approves them.
-          </p>
+          <p>{t("admin.settings.publishing.records_can_then_be_published")}</p>
         ) : (
-          <p>
-            From then on a record must be marked ready for review before it is published, and
-            changes to published records wait for approval. Records that are already published stay
-            published.
-          </p>
+          <p>{t("admin.settings.publishing.from_then_on_a_record")}</p>
         )}
       </ConfirmPanel>
       {reauth.form}

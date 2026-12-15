@@ -15,6 +15,7 @@ import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 /**
  * Files added to a record after it was sent for review aren't held for
@@ -42,20 +43,17 @@ export function ReviewQueue(props: {
   return (
     <>
       <div>
-        <h1 className={styles.pageTitle}>Waiting for review</h1>
+        <h1 className={styles.pageTitle}>{t("admin.records.review_queue.waiting_for_review")}</h1>
         <p className={styles.lead}>
-          Records someone has sent for review. Open one, check it, then publish it or return it to
-          draft.
+          {t("admin.records.review_queue.records_someone_has_sent_for")}
         </p>
       </div>
       <div aria-live="polite" aria-busy={queue.isFetching}>
         {queue.isPending ? (
-          <p role="status">Loading the records waiting for review…</p>
+          <p role="status">{t("admin.records.review_queue.loading_the_records_waiting_for")}</p>
         ) : queue.isError ? (
           queue.error instanceof ApiError && queue.error.status === 403 ? (
-            <Note tone="blue">
-              Only people who may publish see this list. Your records are under Item records.
-            </Note>
+            <Note tone="blue">{t("admin.records.review_queue.only_people_who_may_publish")}</Note>
           ) : (
             <div className={styles.actions}>
               <Note tone="amber" alert>
@@ -67,14 +65,14 @@ export function ReviewQueue(props: {
                   void queue.refetch();
                 }}
               >
-                Load the list again
+                {t("admin.records.review_queue.load_the_list_again")}
               </Button>
             </div>
           )
         ) : records.length === 0 ? (
           <div className={styles.empty}>
             <EmptyPicture icons={["magnifier", "catalog-card", "rubber-stamp"]} />
-            <p>Nothing is waiting for review.</p>
+            <p>{t("admin.records.review_queue.nothing_is_waiting_for_review")}</p>
           </div>
         ) : (
           <div className={styles.tableWrap}>
@@ -82,10 +80,10 @@ export function ReviewQueue(props: {
               <caption>Records waiting for review, page {String(pages.length)}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col">Site</th>
-                  <th scope="col">Last changed</th>
+                  <th scope="col">{t("admin.records.review_queue.title")}</th>
+                  <th scope="col">{t("admin.records.review_queue.kind")}</th>
+                  <th scope="col">{t("admin.records.review_queue.site")}</th>
+                  <th scope="col">{t("admin.records.review_queue.last_changed")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -111,7 +109,7 @@ export function ReviewQueue(props: {
         )}
       </div>
       {pages.length > 1 || (queue.data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={t("admin.records.review_queue.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -119,7 +117,7 @@ export function ReviewQueue(props: {
               setPages(pages.slice(0, -1));
             }}
           >
-            Previous page
+            {t("admin.records.review_queue.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -129,7 +127,7 @@ export function ReviewQueue(props: {
               if (next !== undefined) setPages([...pages, next]);
             }}
           >
-            Next page
+            {t("admin.records.review_queue.next_page")}
           </Button>
         </nav>
       ) : null}

@@ -7,6 +7,7 @@ import { ApiError, problemText } from "../api";
 import { Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { DONOR_ONLY } from "./AccessionList";
+import { t } from "../i18n";
 
 /** A screen's title with the reason it can't be shown. */
 export function Refused(props: { readonly title: string; readonly error: unknown }) {
@@ -23,5 +24,5 @@ export function Refused(props: { readonly title: string; readonly error: unknown
 }
 
 export function Loading(): ReactNode {
-  return <p role="status">Loading…</p>;
+  return <p role="status">{t("admin.accessions.refusal.loading")}</p>;
 }

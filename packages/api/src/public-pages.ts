@@ -171,10 +171,13 @@ import {
   isDecade,
   isFacetValue,
   readPublicRecord,
+  readPublicSiteEmbedOrigins,
   readPublicRecordContents,
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
+  readPublicRelationLabels,
+  type PublicRelationLabels,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
   listSitemapRecords,
@@ -191,6 +194,9 @@ import {
   listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
+  listShownBooks,
+  countShownBooks,
+  MAX_BOOK_SEARCH,
   MAX_SHOWN_OFFSET,
   readPublicAccess,
   unlockSiteForVisitor,
@@ -225,6 +231,7 @@ import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
   THUMBNAIL_BOXES,
   thumbnailAdjustKeyOf,
+  type ThumbnailMark,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -254,6 +261,8 @@ import {
   problemWords,
   type DeedFormWords,
 } from "./deed-form-words.js";
+import type { ItemMessageRequest } from "./item-message-page.js";
+import type { ShownBook } from "./public-books.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
@@ -280,6 +289,7 @@ import {
   type PublicImageService,
   type PublicItemView,
   type PublicPageHooks,
+  watermarkTextOf,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
 import { dateWords, loadPublicWords, pageDirection, pt, typeWords } from "./public-words.js";
@@ -323,6 +333,8 @@ import {
   itemTabs,
   IN_PERSON_STYLE,
   inPersonHtml,
+  relationKey,
+  type ItemRelations,
 } from "./public-item-parts.js";
 import {
   MAX_CHIP_COUNTS,
@@ -997,6 +1009,8 @@ export function siteCss(look: Look): string {
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    // A picture drawn adjusted (S-437b4) is sized as the picture is.
+    ".zoom-stage>svg.zoom-picture{display:block;max-width:100%;height:auto}.gallery-thumbs svg{width:auto;height:3rem;max-width:6rem}",
     // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
     `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
     `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
@@ -1025,6 +1039,8 @@ export function siteCss(look: Look): string {
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
     `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
+    // An embed page (T-167, D-493): the site's look in another website's frame, no header or footer.
+    `body.embed{margin:0;padding:${unit(1)}}body.embed main{max-width:none;margin:0;padding:0}.embed-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin-bottom:${unit(1)}}.embed-item{display:grid;gap:${unit(1)};grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.embed-item img{max-width:100%;height:auto}.embed-from{margin-top:${unit(1)};font-size:0.9em}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
     ".zoom-view.zoomed{touch-action:none}",
     `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
@@ -1079,6 +1095,12 @@ export function siteCss(look: Look): string {
     `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
     `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
     ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // The item message form's choices (T-196a), and its link on an item's page.
+    `.site-form fieldset{border:0;padding:0}.site-form legend{font-weight:700;margin-bottom:${unit(0.25)}}.site-form .choice{display:block;font-weight:400;margin:${unit(0.25)} 0}`,
+    `.item-message-link{margin:${unit(1.5)} 0}`,
+    // A site's Books page (T-149e2): the search box, then one card a book.
+    `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
+    `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
     // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
     `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
     `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
@@ -1512,6 +1534,22 @@ export interface CollectionCard {
 export const COLLECTION_CARD_DESCRIPTION_LENGTH = 220;
 
 /**
+ * A collection card's "View collection" link, on one line as the page's
+ * other links are (its words in the page's language, T-139a3).
+ */
+function collectionViewLink(language: string | undefined, id: string, title: string): SafeHtml {
+  const named = pt(language, "public.collection.view_named", { title });
+  const view = pt(language, "public.collection.view");
+  return html`<a href="/records/${id}" aria-label="${named}">${view}</a>`;
+}
+
+/** An exhibit page's "Previous: …" link, on one line (T-139a3). */
+function previousLink(language: string | undefined, address: string, title: string): SafeHtml {
+  const words = pt(language, "public.exhibit.previous", { title });
+  return html`<a href="${address}" rel="prev">${words}</a>`;
+}
+
+/**
  * The Collections block (S-370): the site's collections as cards, each with
  * its picture (or the archive icon), its title linking to it, its
  * description shortened, and a View link. Nothing when the site has none.
@@ -1519,6 +1557,7 @@ export const COLLECTION_CARD_DESCRIPTION_LENGTH = 220;
 export function collectionCardsHtml(
   heading: string | undefined,
   cards: readonly CollectionCard[] | undefined,
+  language?: string,
 ): SafeHtml | "" {
   if (cards === undefined || cards.length === 0) return "";
   return html`<section class="page-collections">
@@ -1550,9 +1589,7 @@ export function collectionCardsHtml(
             <div class="collection-card-body">
               <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
               ${c.description === undefined ? "" : html`<p>${c.description}</p>`}
-              <p class="collection-card-view">
-                <a href="/records/${c.id}" aria-label="View ${c.title}">View collection</a>
-              </p>
+              <p class="collection-card-view">${collectionViewLink(language, c.id, c.title)}</p>
             </div>
           </li>`,
       )}
@@ -1576,6 +1613,7 @@ function mapBlockHtml(
   records: ReadonlySet<string>,
   map: PageMap | undefined,
   index: number,
+  language?: string,
 ): SafeHtml | string {
   if (map === undefined) return "";
   const shown = block.places.flatMap(({ recordId }) => {
@@ -1636,7 +1674,7 @@ function mapBlockHtml(
       picture === "" || tiles === null
         ? ""
         : html`<p class="muted map-credit">
-            Map:
+            ${pt(language, "public.map.credit")}
             ${
               tiles.attributionUrl === undefined
                 ? tiles.attribution
@@ -2048,7 +2086,7 @@ export function sitePage(
             <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
             <button type="submit">${pt(look.language, "public.search.submit")}</button>
           </form>
-          ${advancedPanel({}, undefined, {})}`;
+          ${advancedPanel({}, undefined, {}, false, undefined, look.language)}`;
       }
       case "featured": {
         // Shown only while the record is public on the site (D-080).
@@ -2080,7 +2118,7 @@ export function sitePage(
         return html`<section class="page-recent">
           <h2>${block.heading ?? "Recent additions"}</h2>
           ${homeCards(entries)}
-          <p><a href="/browse">Browse the whole collection</a></p>
+          <p><a href="/browse">${pt(look.language, "public.block.browse_all")}</a></p>
         </section>`;
       }
       case "random": {
@@ -2106,13 +2144,13 @@ export function sitePage(
               (p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`,
             )}
           </ul>
-          ${unit.contents.next ? html`<p><a href="${href}">See everything in ${unit.title}</a></p>` : ""}
+          ${unit.contents.next ? html`<p><a href="${href}">${pt(look.language, "public.block.see_all_in", { title: unit.title })}</a></p>` : ""}
         </section>`;
       }
       case "decades":
         return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
       case "collections":
-        return collectionCardsHtml(block.heading, collections.collectionCards);
+        return collectionCardsHtml(block.heading, collections.collectionCards, look.language);
       case "filmstrip": {
         // The chosen records public here that have an image, in a row.
         const shown = block.frames.flatMap((f) => {
@@ -2145,9 +2183,9 @@ export function sitePage(
           <table class="departures">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Record</th>
-                <th scope="col">Type</th>
+                <th scope="col">${pt(look.language, "public.block.date")}</th>
+                <th scope="col">${pt(look.language, "public.block.record")}</th>
+                <th scope="col">${pt(look.language, "public.block.type")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2188,7 +2226,7 @@ export function sitePage(
         </figure>`;
       }
       case "map":
-        return mapBlockHtml(block, records, collections.map, index);
+        return mapBlockHtml(block, records, collections.map, index, look.language);
       case "tree": {
         const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
         if (unit === undefined || unit.contents.parts.length === 0) return "";
@@ -2240,10 +2278,7 @@ export function sitePage(
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
           ${shown.map(drawNext)}
-          <p class="popup-note muted">
-            Closing this box saves one small cookie in your browser, so it doesn't come back. The
-            cookie holds only which boxes you closed, and is used for nothing else.
-          </p>
+          <p class="popup-note muted">${pt(look.language, "public.popup.cookie")}</p>
           <form method="post" action="${POPUP_CLOSE_PATH}">
             <input type="hidden" name="popup" value="${page.popup.globalId}" />
             <input type="hidden" name="return" value="${page.address}" />
@@ -2258,7 +2293,7 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(page, found);
+  const exhibit = exhibitHtml(page, found, look.language);
   return pageReply(
     status,
     layout(look, {
@@ -2316,6 +2351,7 @@ function dayWords(day: string): string {
 function exhibitHtml(
   page: SitePage,
   found: PublicSitePage,
+  language?: string,
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
   const none = { top: "", bottom: "" };
   if (found.exhibit === undefined) return none;
@@ -2347,7 +2383,7 @@ function exhibitHtml(
         pages.length === 0
           ? ""
           : html`<nav class="exhibit-menu" aria-label="${label}">
-              <h2>In this exhibit</h2>
+              <h2>${pt(language, "public.exhibit.contents")}</h2>
               <ol>
                 ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
               </ol>
@@ -2358,18 +2394,15 @@ function exhibitHtml(
   if (at === -1) return none;
   const before = at === 0 ? cover : pages[at - 1];
   const after = pages[at + 1];
+  // Built here so Prettier can't wrap the template and add spaces to the line.
+  const partOf = pt(language, "public.exhibit.part_of");
+  const pageOf = pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length });
+  const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
-    top: html`<p class="exhibit-of">
-      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
-      ${pages.length}
-    </p>`,
+    top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
     bottom: html`<nav class="exhibit-pager" aria-label="${label}">
-      ${
-        before === undefined
-          ? ""
-          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
-      }
-      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+      ${before === undefined ? "" : previousLink(language, before.address, before.title)}
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">${pt(language, "public.exhibit.next", { title: after.title })}</a>`}
     </nav>`,
   };
 }
@@ -2700,7 +2733,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       }
       <button type="submit">${pt(look.language, "public.search.submit")}</button>
     </form>
-    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades)}
+    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language)}
     ${
       tries.length === 0
         ? ""
@@ -2855,11 +2888,13 @@ async function cardPicture(
     readonly largestSide?: number | undefined;
   },
   store: FileStore,
+  /** A watermark (T-158d2): the card is the marked picture. */
+  mark?: ThumbnailMark,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
   const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust, mark))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2871,6 +2906,7 @@ async function cardPicture(
         mediaType: file.mediaType,
         bytes: file.size,
         adjust: file.adjust,
+        mark,
       })
       .catch(() => undefined);
   }
@@ -3119,15 +3155,15 @@ function contentsHtml(
                   ${
                     contents.previous
                       ? html`<a href="/records/${recordId}?page=${contents.page - 1}" rel="prev"
-                          >Previous page</a
+                          >${pt(look.language, "public.pager.previous_page")}</a
                         >`
                       : ""
                   }
-                  <span>Page ${contents.page}</span>
+                  <span>${pt(look.language, "public.pager.page", { page: contents.page })}</span>
                   ${
                     contents.next
                       ? html`<a href="/records/${recordId}?page=${contents.page + 1}" rel="next"
-                          >Next page</a
+                          >${pt(look.language, "public.pager.next_page")}</a
                         >`
                       : ""
                   }
@@ -3144,35 +3180,51 @@ function contentsHtml(
 export interface EntityNaming {
   /** "person", "organization", "family" or "place". */
   readonly noun: string;
-  readonly records: readonly ContentsPart[];
+  readonly records: readonly NamingPart[];
   readonly page: number;
   readonly previous: boolean;
   readonly next: boolean;
 }
 
-function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
+/**
+ * One record that names a person, group or place, with the inverse labels
+ * of the relationship types its public links to it name (T-155b3b, D-524):
+ * "photographed by" on the photographer's page.
+ */
+export interface NamingPart extends ContentsPart {
+  readonly relations?: readonly string[];
+}
+
+function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">Records that name this ${naming.noun}</h2>
+    <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
     <ul class="contents">
-      ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+      ${naming.records.map((p) =>
+        p.relations === undefined || p.relations.length === 0
+          ? html`<li><a href="/records/${p.id}">${p.title}</a></li>`
+          : html`<li>
+              <span class="relation">${p.relations.join(", ")}:</span>
+              <a href="/records/${p.id}">${p.title}</a>
+            </li>`,
+      )}
     </ul>
-    ${naming.records.length === 0 ? html`<p class="muted">No more records.</p>` : ""}
+    ${naming.records.length === 0 ? html`<p class="muted">${pt(language, "public.naming.none_more")}</p>` : ""}
     ${
       naming.previous || naming.next
         ? html`<nav aria-label="Pages of the records" class="pager">
             ${
               naming.previous
                 ? html`<a href="/records/${recordId}?page=${naming.page - 1}" rel="prev"
-                    >Previous page</a
+                    >${pt(language, "public.pager.previous_page")}</a
                   >`
                 : ""
             }
-            <span>Page ${naming.page}</span>
+            <span>${pt(language, "public.pager.page", { page: naming.page })}</span>
             ${
               naming.next
                 ? html`<a href="/records/${recordId}?page=${naming.page + 1}" rel="next"
-                    >Next page</a
+                    >${pt(language, "public.pager.next_page")}</a
                   >`
                 : ""
             }
@@ -3190,68 +3242,6 @@ function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
 function shownValues(term: string, values: unknown, address: string): unknown {
   if (term !== "identifier" || !Array.isArray(values)) return values;
   return (values as unknown[]).filter((v) => v !== address);
-}
-
-/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
-export interface ItemTags {
-  /** Public tags on the record's photos (0550's `public_photo_tags`). */
-  readonly tags: readonly PublicPhotoTag[];
-  /** For a person, family or organization: the public photos they are tagged in. */
-  readonly photosOf?: readonly PublicTaggedPhoto[];
-}
-
-/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
-function tagName(language: string | undefined, tag: PublicPhotoTag): string {
-  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
-}
-
-/**
- * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
- * reader gives them, with the person's page linked when the tag names one
- * public on the site, the name typed, or "Unidentified" and its note. Each
- * item carries its file and box for `/site/tags.js` to outline; without the
- * script the list shows the same names and links. Tags on a file the page
- * doesn't show as a picture (a PDF's pages) are listed without a box.
- */
-function photoTagsHtml(
-  language: string | undefined,
-  view: PublicItemView,
-  tags: readonly PublicPhotoTag[],
-): SafeHtml | "" {
-  if (tags.length === 0) return "";
-  const pictures = shownPictures(view).map((p) => p.file.id);
-  const files = new Set(tags.map((t) => t.fileId));
-  const several = files.size > 1;
-  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
-    <h2 id="item-photo-tags">
-      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
-    </h2>
-    <ul>
-      ${tags.map((tag) => {
-        const n = pictures.indexOf(tag.fileId);
-        const boxed = n >= 0 && tag.page === undefined;
-        const name = tagName(language, tag);
-        const where =
-          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
-        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
-        // Built as data, so the page's own words stay in the catalogs.
-        const attributes: Record<string, string> = boxed
-          ? {
-              "data-file": tag.fileId,
-              "data-box": box,
-              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
-            }
-          : {};
-        return html`<li
-          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
-        >
-          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
-          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
-          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
-        </li>`;
-      })}
-    </ul>
-  </section>`;
 }
 
 /** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
@@ -3377,6 +3367,68 @@ export function exhibitionHistoryHtml(
   </section>`;
 }
 
+/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
+export interface ItemTags {
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
+  readonly tags: readonly PublicPhotoTag[];
+  /** For a person, family or organization: the public photos they are tagged in. */
+  readonly photosOf?: readonly PublicTaggedPhoto[];
+}
+
+/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
+function tagName(language: string | undefined, tag: PublicPhotoTag): string {
+  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
+}
+
+/**
+ * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
+ * reader gives them, with the person's page linked when the tag names one
+ * public on the site, the name typed, or "Unidentified" and its note. Each
+ * item carries its file and box for `/site/tags.js` to outline; without the
+ * script the list shows the same names and links. Tags on a file the page
+ * doesn't show as a picture (a PDF's pages) are listed without a box.
+ */
+function photoTagsHtml(
+  language: string | undefined,
+  view: PublicItemView,
+  tags: readonly PublicPhotoTag[],
+): SafeHtml | "" {
+  if (tags.length === 0) return "";
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const files = new Set(tags.map((t) => t.fileId));
+  const several = files.size > 1;
+  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
+    <h2 id="item-photo-tags">
+      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
+    </h2>
+    <ul>
+      ${tags.map((tag) => {
+        const n = pictures.indexOf(tag.fileId);
+        const boxed = n >= 0 && tag.page === undefined;
+        const name = tagName(language, tag);
+        const where =
+          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
+        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
+        // Built as data, so the page's own words stay in the catalogs.
+        const attributes: Record<string, string> = boxed
+          ? {
+              "data-file": tag.fileId,
+              "data-box": box,
+              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
+            }
+          : {};
+        return html`<li
+          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+        >
+          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
+          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
+          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 /** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
 const BOOK_PLACE_LABELS = [
   ["lc_call_number", "public.books.lc_call_number"],
@@ -3446,6 +3498,8 @@ export function itemPage(
   exhibitions: readonly ExhibitionShown[] = [],
   /** Its recordings the page plays (T-141e1), the site's own items only. */
   recordings: readonly RecordingShown[] = [],
+  /** `messages`: the "Do you know more about this item? · Report a problem" link (T-196a). */
+  extras?: { readonly messages?: boolean },
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3481,10 +3535,26 @@ export function itemPage(
   const kind = itemKind(dc);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
+  // Its public links' relationship labels (T-155b3b, D-524).
+  const relations: ItemRelations | undefined =
+    view.relations === undefined || view.relations.length === 0
+      ? undefined
+      : new Map(
+          view.relations.flatMap((r) => {
+            if (r.term !== "identifier") return [[relationKey(r.term, r.index), r.label] as const];
+            // The page's own address is taken out of Identifier (shownValues),
+            // so a value's place there moves up by each address before it.
+            const ids = view.dublinCore.identifier ?? [];
+            if (ids[r.index] === view.id) return [];
+            const before = ids.slice(0, r.index).filter((v) => v === view.id).length;
+            return [[relationKey(r.term, r.index - before), r.label] as const];
+          }),
+        );
   // Both tabs' panels are drawn; the one not asked for is hidden until the
   // script switches to it (John, 2026-12-07).
   const details = detailsPanel({
     dc,
+    ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
     siteName: look.siteName,
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
@@ -3501,8 +3571,9 @@ export function itemPage(
     marcLabel: pt(look.language, "public.item.marc"),
     // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
     printLabel: pt(look.language, "public.item.print_finding_aid"),
+    language: look.language,
   });
-  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -3523,17 +3594,18 @@ export function itemPage(
               view.sharedFrom === undefined
                 ? ""
                 : html`<p class="muted">
-                    Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
+                    ${pt(look.language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
                   </p>`
             }
             ${
               view.partOf === undefined
                 ? ""
                 : html`<p class="part-of">
-                    Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
+                    ${pt(look.language, "public.item.part_of")}
+                    <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)} ${bookPlaceHtml(look.language, view)}
+            ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
           </div>
         </div>
@@ -3567,12 +3639,13 @@ export function itemPage(
               ${details}
             </section>
           </div>
-          ${itemAside(dc, contact)}
+          ${itemAside(dc, contact, look.language)}
         </div>
-        ${pageTextsHtml(view)}
+        ${pageTextsHtml(view, look.language)}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
-        ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
         ${
           tagged !== undefined && tagged.tags.length > 0
             ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
@@ -3591,30 +3664,44 @@ export function itemPage(
 }
 
 /**
+ * "Do you know more about this item? · Report a problem" (T-196a): one link
+ * to the form, which works with scripts off.
+ */
+function messageLinkHtml(language: string | undefined, recordId: string): SafeHtml {
+  return html`<p class="item-message-link">
+    <a href="/site/messages/${recordId}"
+      >${pt(language, "public.message.link_more")} ·
+      ${pt(language, "public.message.link_problem")}</a
+    >
+  </p>`;
+}
+
+/**
  * "Text of this page" (T-117e, D-402): the text of the shown files' pages
  * staff published, each marked "Read by machine; may contain mistakes"
  * while no person has checked it. Plain text, escaped; paragraphs and lines
  * as the text has them.
  */
-function pageTextsHtml(view: PublicItemView): SafeHtml | "" {
+function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
   const texts = (view.pageTexts ?? []).filter((t) => t.text.trim() !== "");
   if (texts.length === 0) return "";
   const fileNumber = new Map(view.files.map((f, n) => [f.id, n + 1]));
   const several = texts.length > 1;
   return html`<section class="page-texts panel" aria-labelledby="item-page-text">
-    <h2 id="item-page-text">${several ? "Text of these pages" : "Text of this page"}</h2>
+    <h2 id="item-page-text">
+      ${pt(language, several ? "public.item.text_pages" : "public.item.text_page")}
+    </h2>
     ${texts.map(
       (t) =>
         html`<section class="page-text">
           ${
             several
               ? html`<h3>
-                  File
-                  ${String(fileNumber.get(t.fileId) ?? 1)}${t.page > 1 ? `, page ${String(t.page)}` : ""}
+                  ${pt(language, t.page > 1 ? "public.item.file_page" : "public.item.file", { file: fileNumber.get(t.fileId) ?? 1, page: t.page })}
                 </h3>`
               : ""
           }
-          ${t.machine ? html`<p class="muted">Read by machine; may contain mistakes.</p>` : ""}
+          ${t.machine ? html`<p class="muted">${pt(language, "public.item.machine_read")}</p>` : ""}
           ${t.text
             .split(/\n{2,}/)
             .filter((p) => p.trim() !== "")
@@ -3654,6 +3741,102 @@ function pictureSize(image: PublicImageService): { width: number; height: number
     (z) => z.width <= PAGE_PICTURE_SIDE && z.height <= PAGE_PICTURE_SIDE,
   );
   return fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
+}
+
+/**
+ * A picture shown directly with a recipe (S-437b4): the original drawn
+ * turned, mirrored, cropped and toned by SVG attributes (no inline styles,
+ * which the public pages' policy refuses), at `width` × `height`. `id`
+ * names its filter, so it must be unique on the page.
+ */
+function drawnPicture(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  original: { readonly width: number; readonly height: number },
+  url: string,
+  options: {
+    readonly id: string;
+    readonly className: string;
+    readonly alt: string;
+    readonly width: number;
+    readonly height: number;
+    readonly marked?: PublicImageService["marked"];
+  },
+): SafeHtml {
+  const filtered = drawn.greyscale || drawn.tone !== undefined;
+  const table = { type: "table", tableValues: drawn.tone ?? "" };
+  const filter = filtered
+    ? html`<filter ${attributes({ id: options.id, "color-interpolation-filters": "sRGB" })}
+        >${
+          drawn.greyscale
+            ? html`<feColorMatrix ${attributes({ type: "saturate", values: "0" })} />`
+            : ""
+        }${
+          drawn.tone === undefined
+            ? ""
+            : html`<feComponentTransfer
+                ><feFuncR ${attributes(table)} /><feFuncG ${attributes(table)} /><feFuncB
+                  ${attributes(table)}
+              /></feComponentTransfer>`
+        }</filter
+      >`
+    : "";
+  const svg = attributes({
+    class: `${options.className} drawn-picture`,
+    viewBox: drawn.viewBox,
+    width: options.width,
+    height: options.height,
+    preserveAspectRatio: "xMidYMid meet",
+    ...(options.alt === ""
+      ? { "aria-hidden": "true" }
+      : { role: "img", "aria-label": options.alt }),
+    focusable: "false",
+  });
+  const image = attributes({
+    href: url,
+    width: original.width,
+    height: original.height,
+    preserveAspectRatio: "none",
+    ...(drawn.transform === "" ? {} : { transform: drawn.transform }),
+    ...(filtered ? { filter: `url(#${options.id})` } : {}),
+  });
+  // A watermark (T-158d2b), drawn over the picture where it is shown directly.
+  const marked = options.marked;
+  const shadow = marked && {
+    d: marked.shadow,
+    fill: "#000",
+    "fill-opacity": Math.round(marked.opacity * 60) / 100,
+  };
+  const white = marked && { d: marked.white, fill: "#fff", "fill-opacity": marked.opacity };
+  const mark =
+    shadow === undefined || white === undefined
+      ? ""
+      : html`<path ${attributes(shadow)} /><path ${attributes(white)} />`;
+  return html`<svg ${svg}>
+    ${filter}
+    <image ${image} />
+    ${mark}
+  </svg>`;
+}
+
+/**
+ * Attributes from names and values, each value escaped as the page's
+ * template escapes it (for markup whose attributes are chosen in code).
+ */
+function attributes(pairs: Readonly<Record<string, string | number>>): SafeHtml {
+  return html`${Object.entries(pairs).map(([name, value]) => html`${name}="${value}" `)}`;
+}
+
+/** The size a drawn picture is shown at: its own, within `PAGE_PICTURE_SIDE`. */
+function drawnSize(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  side: number,
+): { width: number; height: number } {
+  const longer = Math.max(drawn.width, drawn.height);
+  if (longer <= side) return { width: drawn.width, height: drawn.height };
+  return {
+    width: Math.max(1, Math.round((drawn.width * side) / longer)),
+    height: Math.max(1, Math.round((drawn.height * side) / longer)),
+  };
 }
 
 /** The pictures an item page shows (T-058d): its files with an image service, in order. */
@@ -3776,12 +3959,22 @@ function picturesOf(
         <ul class="gallery-thumbs">
           ${shown.map(({ file, image }, n) => {
             const small = image.sizes[0] ?? { width: 1, height: 1 };
+            const label = pt(language, "public.image.show", { n: n + 1, total: count });
+            if (image.drawn !== undefined) {
+              return html`<li>
+                <button ${attributes({ type: "button", "data-show": n, "aria-label": label })}>
+                  ${drawnPicture(image.drawn, image, file.url, {
+                    id: `drawn-${String(n + 1)}-small`,
+                    className: "gallery-thumb",
+                    alt: "",
+                    marked: image.marked,
+                    ...drawnSize(image.drawn, Math.max(small.width, small.height)),
+                  })}
+                </button>
+              </li>`;
+            }
             return html`<li>
-              <button
-                type="button"
-                data-show="${n}"
-                aria-label="${pt(language, "public.image.show", { n: n + 1, total: count })}"
-              >
+              <button type="button" data-show="${n}" aria-label="${label}">
                 <img
                   src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
                   data-original="${file.url}"
@@ -3810,7 +4003,7 @@ function picturesOf(
       return html`<figure
         class="zoom"
         id="item-image-${n + 1}"
-        data-zoom="${image.service}"
+        ${attributes(image.drawn === undefined ? { "data-zoom": image.service } : { "data-drawn": "1" })}
         data-width="${image.width}"
         data-height="${image.height}"
         data-tile="${image.tileWidth}"
@@ -3819,14 +4012,24 @@ function picturesOf(
         ${image.direct === true ? html`data-direct="1"` : ""}
       >
         <div class="zoom-stage">
-          <img
-            class="zoom-picture"
-            src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
-            ${n === 0 ? "" : html`loading="lazy"`}
-            alt="${alt}"
-            width="${size.width}"
-            height="${size.height}"
-          />
+          ${
+            image.drawn === undefined
+              ? html`<img
+                  class="zoom-picture"
+                  src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
+                  ${n === 0 ? "" : html`loading="lazy"`}
+                  alt="${alt}"
+                  width="${size.width}"
+                  height="${size.height}"
+                />`
+              : drawnPicture(image.drawn, image, file.url, {
+                  id: `drawn-${String(n + 1)}`,
+                  className: "zoom-picture",
+                  alt,
+                  marked: image.marked,
+                  ...drawnSize(image.drawn, PAGE_PICTURE_SIDE),
+                })
+          }
         </div>
         <div class="pic-bar">
           ${
@@ -4021,8 +4224,11 @@ export function browsePage(
       main: html`<h1>${listing.heading}</h1>
         <p class="muted">${listing.lead}</p>
         <nav aria-label="Records">${list}</nav>
-        ${pageNumbers(page, pages, (n) =>
-          n === 1 ? listing.path : `${listing.path}?page=${String(n)}`,
+        ${pageNumbers(
+          page,
+          pages,
+          (n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`),
+          look.language,
         )}`,
     }),
   );
@@ -4037,31 +4243,45 @@ export function pageNumbers(
   page: number,
   pages: number,
   href: (n: number) => string = (n) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`),
+  language?: string,
 ): SafeHtml {
   if (pages <= 1) return html``;
+  const pageLabel = (n: number) => pt(language, "public.pager.page", { page: n });
   const shown: (number | "gap")[] = [];
   for (let n = 1; n <= pages; n++) {
     if (n === 1 || n === pages || Math.abs(n - page) <= 2) shown.push(n);
     else if (shown[shown.length - 1] !== "gap") shown.push("gap");
   }
-  return html`<nav class="page-numbers" aria-label="Pages">
+  return html`<nav class="page-numbers" aria-label="${pt(language, "public.pager.label")}">
     <ul>
       ${
         page > 1
-          ? html`<li><a href="${href(page - 1)}" rel="prev">Previous</a></li>`
-          : html`<li><span class="pn-off" aria-hidden="true">Previous</span></li>`
+          ? html`<li>
+              <a href="${href(page - 1)}" rel="prev">${pt(language, "public.pager.previous")}</a>
+            </li>`
+          : html`<li>
+              <span class="pn-off" aria-hidden="true"
+                >${pt(language, "public.pager.previous")}</span
+              >
+            </li>`
       }
       ${shown.map((n) =>
         n === "gap"
           ? html`<li><span class="pn-gap" aria-hidden="true">…</span></li>`
           : n === page
             ? html`<li><span class="pn-here" aria-current="page">${String(n)}</span></li>`
-            : html`<li><a href="${href(n)}" aria-label="Page ${String(n)}">${String(n)}</a></li>`,
+            : html`<li>
+                <a href="${href(n)}" aria-label="${pageLabel(n)}">${String(n)}</a>
+              </li>`,
       )}
       ${
         page < pages
-          ? html`<li><a href="${href(page + 1)}" rel="next">Next</a></li>`
-          : html`<li><span class="pn-off" aria-hidden="true">Next</span></li>`
+          ? html`<li>
+              <a href="${href(page + 1)}" rel="next">${pt(language, "public.pager.next")}</a>
+            </li>`
+          : html`<li>
+              <span class="pn-off" aria-hidden="true">${pt(language, "public.pager.next")}</span>
+            </li>`
       }
     </ul>
   </nav>`;
@@ -4129,7 +4349,12 @@ const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Obje
   ranges: "Range",
 });
 
-function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
+function facetPanel(
+  query: string,
+  filters: PublicSearchFilters,
+  facets: SearchFacets,
+  language?: string,
+): SafeHtml {
   const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
     ["type", facets.types],
     ["subject", facets.subjects],
@@ -4139,8 +4364,8 @@ function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchF
     ([facet, counts]) => filters[facet] === undefined && counts.length > 0,
   );
   if (shown.length === 0) return html``;
-  return html`<nav aria-label="Narrow the results" class="facets">
-    <h2>Narrow the results</h2>
+  return html`<nav aria-label="${pt(language, "public.search.narrow")}" class="facets">
+    <h2>${pt(language, "public.search.narrow")}</h2>
     ${shown.map(
       ([facet, counts]) =>
         html`<h3>${FACET_HEADINGS[facet]}</h3>
@@ -4177,15 +4402,17 @@ function without(
   return Object.fromEntries(Object.entries(filters).filter(([key]) => key !== facet));
 }
 
-function chosenFilters(query: string, filters: PublicSearchFilters): SafeHtml {
+function chosenFilters(query: string, filters: PublicSearchFilters, language?: string): SafeHtml {
   const chosen = chosenOf(filters);
   if (chosen.length === 0) return html``;
-  return html`<ul class="chosen" aria-label="Chosen">
+  return html`<ul class="chosen" aria-label="${pt(language, "public.search.chosen")}">
     ${chosen.map(
       ([facet, value]) =>
         html`<li>
           ${FACET_HEADINGS[facet]}: ${facetLabel(facet, value)}
-          <a href="${searchHref(query, without(filters, facet))}">Remove</a>
+          <a href="${searchHref(query, without(filters, facet))}"
+            >${pt(language, "public.search.remove")}</a
+          >
         </li>`,
     )}
   </ul>`;
@@ -4236,7 +4463,7 @@ export function searchPage(
   );
   // Centered, with a wide box (S-193, John 2026-12-04), and advanced search under it.
   const form = html`<form class="site-search" action="/search" method="get" role="search">
-      <label for="q">Search the collection</label>
+      <label for="q">${pt(look.language, "public.search.label")}</label>
       <input
         id="q"
         name="q"
@@ -4245,19 +4472,24 @@ export function searchPage(
         value="${Object.keys(advanced).length > 0 ? "" : query}"
       />
       ${kept}
-      <button type="submit">Search</button>
+      <button type="submit">${pt(look.language, "public.search.submit")}</button>
     </form>
-    ${advancedPanel(filters, siteFacets, advanced, true, siteDecades)}`;
+    ${advancedPanel(filters, siteFacets, advanced, true, siteDecades, look.language)}`;
   let results: SafeHtml | string = "";
   if (outcome.kind === "too_long") {
     results = html`<p role="status">
-      That search is too long. Use at most ${MAX_PUBLIC_SEARCH_QUERY} characters.
+      ${pt(look.language, "public.search.too_long", { max: MAX_PUBLIC_SEARCH_QUERY })}
     </p>`;
   } else if (outcome.kind === "hits") {
     const { entries, page, more, facets } = outcome;
-    const heading = query === "" ? "Results" : `Results for “${query}”`;
-    results = html`<h2>${heading}${page > 1 ? html`, page ${page}` : ""}</h2>
-      ${chosenFilters(query, filters)}
+    const heading =
+      query === ""
+        ? pt(look.language, "public.search.results")
+        : pt(look.language, "public.search.results_for", { query });
+    results = html`<h2>
+        ${heading}${page > 1 ? pt(look.language, "public.search.page_suffix", { page }) : ""}
+      </h2>
+      ${chosenFilters(query, filters, look.language)}
       ${
         entries.length === 0
           ? html`<p class="muted" role="status">
@@ -4283,15 +4515,19 @@ export function searchPage(
             </p>`
           : ""
       }
-      ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets)}`;
+      ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets, look.language)}`;
   }
   const title =
-    outcome.kind !== "hits" ? "Search" : query === "" ? "Search results" : `Search: ${query}`;
+    outcome.kind !== "hits"
+      ? pt(look.language, "public.search.submit")
+      : query === ""
+        ? pt(look.language, "public.search.results_title")
+        : pt(look.language, "public.search.title_query", { query });
   return pageReply(
     200,
     layout(look, {
       title,
-      main: html`<h1>Search</h1>
+      main: html`<h1>${pt(look.language, "public.search.submit")}</h1>
         ${form} ${results}
         <p><a href="/browse">${pt(look.language, "public.search.browse_every")}</a></p>`,
     }),
@@ -4369,6 +4605,7 @@ function advancedPanel(
   advanced: AdvancedSearch,
   open = false,
   decades?: readonly FacetCount[],
+  language?: string,
 ): SafeHtml {
   // Short lists (types, decades) stay lists; one the page didn't read is
   // filled by /site/search.js when the panel opens (S-196).
@@ -4382,7 +4619,7 @@ function advancedPanel(
     html`<p class="adv-field">
       <label for="adv-${name}">${label}</label>
       <select id="adv-${name}" name="${name}" data-facet="${facet}">
-        <option value="">Any</option>
+        <option value="">${pt(language, "public.search.any")}</option>
         ${values.map(
           (v) =>
             html`<option
@@ -4396,7 +4633,7 @@ function advancedPanel(
     </p>`;
   // Subjects can run to hundreds: typed, with suggestions as you type (S-196).
   const subject = html`<p class="adv-field">
-    <label for="adv-subject">Subject</label>
+    <label for="adv-subject">${pt(language, "public.search.subject")}</label>
     <input
       id="adv-subject"
       name="subject"
@@ -4405,7 +4642,7 @@ function advancedPanel(
       data-facet="subjects"
       autocomplete="off"
       maxlength="${MAX_FACET_VALUE}"
-      placeholder="Start typing a subject"
+      placeholder="${pt(language, "public.search.subject_placeholder")}"
       value="${filters.subject ?? ""}"
     />
     <datalist id="adv-subject-list">
@@ -4417,7 +4654,7 @@ function advancedPanel(
   );
   const isOpen = open || Object.keys(advanced).length > 0;
   return html`<details id="advanced-search" class="advanced-search" ${isOpen ? html`open` : ""}>
-      <summary>Advanced search</summary>
+      <summary>${pt(language, "public.search.advanced")}</summary>
       <form action="/search" method="get" class="adv-form" data-choices="/search/choices">
         ${ADVANCED_FIELDS.map(
           ([name, label]) =>
@@ -4432,9 +4669,10 @@ function advancedPanel(
               />
             </p>`,
         )}
-        ${select("type", "types", "Type", facets?.types ?? [], (v) => typeWords(v))} ${subject}
-        ${select("decade", "decades", "Decade", decadeValues, (v) => `${v}s`)}
-        <p class="adv-go"><button type="submit">Search</button></p>
+        ${select("type", "types", pt(language, "public.search.type"), facets?.types ?? [], (v) => typeWords(v))}
+        ${subject}
+        ${select("decade", "decades", pt(language, "public.search.decade"), decadeValues, (v) => `${v}s`)}
+        <p class="adv-go"><button type="submit">${pt(language, "public.search.submit")}</button></p>
       </form>
     </details>
     <script src="/site/search.js?v=${SEARCH_VERSION}"></script>`;
@@ -4544,7 +4782,7 @@ export function passwordPage(
   let error: SafeHtml | string = "";
   if (state.kind === "wrong") {
     error = html`<p class="error" id="password-error">
-      That password isn't right. Check it and try again.
+      ${pt(look.language, "public.password.wrong")}
     </p>`;
   } else if (state.kind === "throttled") {
     const seconds = Number.isFinite(state.retryAfterSeconds)
@@ -4765,6 +5003,18 @@ export interface PublicPageOptions {
   readonly forms?: {
     readonly submit: RecordService["receivePublicSubmission"];
     readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
+  /**
+   * "Do you know more about this item? · Report a problem" (T-196a): the
+   * service's `itemMessageTarget` and `receiveItemMessage`, and the seal for
+   * its form. Left out, item pages have no such link and no form is served.
+   */
+  readonly itemMessages?: {
+    readonly seal: SubmissionSeal;
+    readonly target: RecordService["itemMessageTarget"];
+    readonly submit: RecordService["receiveItemMessage"];
     /** Milliseconds now, for the seal and the counts (tests). */
     readonly clock?: () => number;
   };
@@ -4992,6 +5242,9 @@ export function publicPages(options: PublicPageOptions): {
   const formClock = forms?.clock ?? Date.now;
   const seal = forms?.seal ?? new SubmissionSeal();
   const formCounts = new FormCounter(formClock);
+  // The item message form's own counts (T-196a), kept apart from the site forms'.
+  const messageClock = options.itemMessages?.clock ?? Date.now;
+  const messageCounts = new FormCounter(messageClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -5322,6 +5575,10 @@ export function publicPages(options: PublicPageOptions): {
   // kept a short while per site and address, so a page and its next
   // clicks ask the index once (S-188).
   const searchCache = new SearchCache(clock);
+  // Embed pages' reads (T-167, D-493): the websites a site lets frame
+  // them, and the IDs a search or browse page lists, kept a minute per site
+  // and address. Every listed record is still read again on each request.
+  const embedCache = new SearchCache(clock, 60_000, 500);
 
   /**
    * What the no-results page offers (S-203 part 6): a spelling suggestion
@@ -5911,7 +6168,7 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (naming === undefined) return undefined;
       const link = `${site.origin}/records/${recordId}`;
-      const records: ContentsPart[] = [];
+      const records: { id: string; title: string; keys: string[] }[] = [];
       for (const id of naming.records) {
         const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
           baseUrl: `${site.origin}/records/`,
@@ -5920,15 +6177,33 @@ export function publicPages(options: PublicPageOptions): {
         if (!out.ok) continue;
         const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
         if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
-        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled" });
+        // The relationship types of its public links to this record (T-155b3b):
+        // only links its public output writes, matched by this record's URL.
+        const keys = [
+          ...new Set(
+            (out.value.relations ?? []).filter((r) => r.url === link).map((r) => r.relation),
+          ),
+        ];
+        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled", keys });
       }
+      const named = records.flatMap((r) => r.keys);
+      const labels =
+        named.length === 0
+          ? new Map<string, PublicRelationLabels>()
+          : await readPublicRelationLabels(options.db, site.organizationId, named, timeLimit).catch(
+              () => new Map<string, PublicRelationLabels>(),
+            );
+      const parts: NamingPart[] = records.map(({ id, title, keys }) => {
+        const inverse = [...new Set(keys.flatMap((k) => labels.get(k)?.inverseLabel ?? []))];
+        return inverse.length === 0 ? { id, title } : { id, title, relations: inverse };
+      });
       const noun =
         naming.kind === "place"
           ? "place"
           : naming.agentType === "organization" || naming.agentType === "family"
             ? naming.agentType
             : "person";
-      return { noun, records, page, previous: page > 1, next: naming.more };
+      return { noun, records: parts, page, previous: page > 1, next: naming.more };
     } catch (error) {
       log({
         event: "service_error",
@@ -6566,6 +6841,82 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /**
+   * What every embed page starts from (T-167, D-493): the site, the embed
+   * module, the websites the site lets frame it (none: 404, so embedding
+   * is off until a manager lists one) and the parts of its look the frame
+   * uses.
+   */
+  const embedStart = async (request: OculusRequest) => {
+    const site = siteOf(request);
+    if (!wantsPage(request.headers.accept)) throw new Refusal(404, "not_found");
+    const embed = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    let stored: unknown;
+    try {
+      stored = await embedCache.get(`${site.siteId} origins`, () =>
+        readPublicSiteEmbedOrigins(options.db, site.organizationId, site.siteId),
+      );
+    } catch (error) {
+      throw failed("readPublicSiteEmbedOrigins", error);
+    } finally {
+      slots.give();
+    }
+    const origins = embed.embedOrigins(stored);
+    if (origins.length === 0) throw new Refusal(404, "not_found");
+    const kept = await read(site);
+    if (kept === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(kept, logoServed(kept), now());
+    return {
+      site,
+      embed,
+      origins,
+      look: {
+        siteName: look.siteName,
+        language: look.language,
+        stylesheet: `/site.css?v=${siteCssVersion(look)}`,
+      },
+    };
+  };
+
+  /** A card as the embed pages draw it. */
+  const embedCardOf = (card: HomeCard) => ({
+    id: card.id,
+    title: card.title,
+    ...(card.type === undefined ? {} : { type: card.type }),
+    ...(card.date === undefined ? {} : { date: card.date }),
+    ...(card.fileId === undefined ? {} : { fileId: card.fileId }),
+    ...(card.pictureOf === undefined ? {} : { pictureOf: card.pictureOf }),
+  });
+
+  /**
+   * One embed page of cards: the IDs from `list` (a page and one more,
+   * kept a minute), each read again through the public reader now, so a
+   * record withdrawn since is left out at once.
+   */
+  const embedCards = async (
+    site: PublicSite,
+    key: string,
+    list: () => Promise<readonly string[]>,
+  ) => {
+    const { EMBED_PAGE_SIZE } = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const ids = await embedCache.get(`${site.siteId} ${key}`, list);
+      const cards: HomeCard[] = [];
+      for (const id of ids.slice(0, EMBED_PAGE_SIZE)) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+      }
+      return { cards: cards.map(embedCardOf), more: ids.length > EMBED_PAGE_SIZE };
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      throw failed("embed", error);
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The form page's own wording for a template (T-089): its language's approved wording, else English. */
   const wordsFor = (template: { readonly language: string }): DeedFormWords =>
     deedFormWords(template.language, { drafts: options.deedFormDraftWording === true });
@@ -6914,6 +7265,41 @@ export function publicPages(options: PublicPageOptions): {
    * honeypot, the seal, the counts, then the service; refused, the page
    * again with what was typed and why; taken, the thank-you page.
    */
+  /** What the item message module needs for one request (T-196a); 404 when the form is off. */
+  const messageRequest = async (
+    request: OculusRequest,
+    post: boolean,
+  ): Promise<ItemMessageRequest> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), now());
+    const messages = options.itemMessages;
+    const recordId = request.params.recordId ?? "";
+    if (messages === undefined || !isRecordId(recordId)) throw new Refusal(404, "not_found");
+    const body = request.body;
+    const fields: Record<string, string> =
+      post && typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    return {
+      site,
+      look,
+      recordId,
+      client: clientKey(request.ip),
+      ...(post ? { fields } : {}),
+      messages,
+      counts: messageCounts,
+      ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
+      now: messageClock(),
+      notFound: () => notFoundPage(look),
+    };
+  };
+
   const takeForm = async (request: OculusRequest): Promise<PageReply> => {
     const site = siteOf(request);
     const stored = await read(site);
@@ -7169,6 +7555,26 @@ export function publicPages(options: PublicPageOptions): {
         form: true,
         handler: (request) => takeForm(request),
       },
+      // "Do you know more about this item? · Report a problem" (T-196a): the
+      // form for a record public on the site, drawn and taken by its own
+      // module, loaded on first use.
+      {
+        method: "GET",
+        path: "/site/messages/:recordId",
+        handler: async (request) => {
+          const r = await messageRequest(request, false);
+          return (await import("./item-message-page.js")).showItemMessage(r);
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/messages/:recordId",
+        form: true,
+        handler: async (request) => {
+          const r = await messageRequest(request, true);
+          return (await import("./item-message-page.js")).takeItemMessage(r);
+        },
+      },
       // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
       ...Object.entries(PUBLIC_ICON_FILES).map(([name, type]): OculusRoute => ({
         method: "GET",
@@ -7348,6 +7754,101 @@ export function publicPages(options: PublicPageOptions): {
         },
       })),
       {
+        // A site's library books (T-149e2): by title with where to find each,
+        // and a search by title or call number. Drawn by its own module,
+        // loaded on first use.
+        method: "GET",
+        path: "/books",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawPage = request.query.page;
+          const rawQ = request.query.q;
+          if (Array.isArray(rawPage) || Array.isArray(rawQ)) throw new Refusal(404, "not_found");
+          const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
+          const q = typeof rawQ === "string" ? rawQ.normalize("NFC").trim() : "";
+          if (
+            page === "bad" ||
+            (q !== "" && page !== 1) ||
+            q.length > MAX_BOOK_SEARCH ||
+            // eslint-disable-next-line no-control-regex
+            /[\u0000-\u001f\u007f]/.test(q)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const { bookMatches, booksPage } = await import("./public-books.js");
+          const books: ShownBook[] = [];
+          let pages = 1;
+          let more = false;
+          try {
+            // Candidates under the public read time limit, then each read
+            // through the public reader: only its public output is shown, and
+            // a search keeps only books whose public title or call number
+            // matches (a staff-only call number never finds a book).
+            const found = await listDb.transaction(async (tx) => {
+              await tx.execute(
+                sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+              );
+              if (q !== "") {
+                return listShownBooks(tx, site.organizationId, site.siteId, { limit: 100, q });
+              }
+              const total = await countShownBooks(tx, site.organizationId, site.siteId);
+              pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
+              return page <= pages
+                ? listShownBooks(tx, site.organizationId, site.siteId, {
+                    offset: (page - 1) * BROWSE_PAGE_SIZE,
+                    limit: BROWSE_PAGE_SIZE,
+                  })
+                : [];
+            });
+            for (const candidate of found) {
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const creator = dc.creator?.[0];
+              const date = dc.date?.[0];
+              const book = {
+                id: candidate.id,
+                title: dc.title?.[0] ?? "Untitled",
+                ...(creator === undefined ? {} : { creator }),
+                ...(date === undefined ? {} : { date }),
+                ...(result.value.bookPlace === undefined ? {} : { place: result.value.bookPlace }),
+              };
+              if (q !== "" && !bookMatches(book, q)) continue;
+              if (q !== "" && books.length >= BROWSE_PAGE_SIZE * 2) {
+                more = true;
+                break;
+              }
+              books.push(book);
+            }
+          } catch (error) {
+            throw failed("browse", error);
+          } finally {
+            slots.give();
+          }
+          if (page > pages) throw new Refusal(404, "not_found");
+          return booksPage(lookOf(stored, logoServed(stored), now()), books, {
+            page,
+            pages,
+            q,
+            more,
+          });
+        },
+      },
+      {
         // The install's portal (T-161b, D-489): on the portal site's host only,
         // the sites organizations put in it, read as `/portal.json` reads them.
         method: "GET",
@@ -7382,6 +7883,91 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+        },
+      },
+      // Embed pages (T-167, D-493): search, a set, the newest records and one
+      // item, framed only by the websites the site lists (404 when none).
+      {
+        method: "GET",
+        path: "/embed/search",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const search = embed.embedSearchOf(request.query);
+          if (search === undefined) throw new Refusal(404, "not_found");
+          if (!embed.embedSearchAsks(search)) {
+            return embed.embedSearchPage(look, site.origin, origins, search, undefined);
+          }
+          const filters = {
+            ...(search.collection === undefined ? {} : { collection: search.collection }),
+            ...(search.type === undefined ? {} : { type: search.type }),
+            ...(search.subject === undefined ? {} : { subject: search.subject }),
+          };
+          const key = JSON.stringify([search.q, filters, search.page]);
+          const found = await embedCards(site, `search ${key}`, () =>
+            searchShownOnSite(listDb, site.organizationId, site.siteId, search.q, {
+              limit: embed.EMBED_PAGE_SIZE + 1,
+              offset: (search.page - 1) * embed.EMBED_PAGE_SIZE,
+              filters,
+              ...timeLimit,
+            }),
+          );
+          return embed.embedSearchPage(look, site.origin, origins, search, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/browse",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const page = embed.embedPage(request.query.page);
+          if (page === undefined) throw new Refusal(404, "not_found");
+          const found = await embedCards(site, `browse ${String(page)}`, async () =>
+            (
+              await listShownOnSite(listDb, site.organizationId, site.siteId, {
+                offset: (page - 1) * embed.EMBED_PAGE_SIZE,
+                limit: embed.EMBED_PAGE_SIZE + 1,
+                skipScans: true,
+              })
+            ).map((c) => c.id),
+          );
+          return embed.embedBrowsePage(look, site.origin, origins, page, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/records/:id",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const id = request.params.id ?? "";
+          if (!isRecordId(id)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let card: HomeCard;
+          let description: string | undefined;
+          try {
+            const result = await readPublicRecord(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              id,
+              { baseUrl: `${site.origin}/records/`, ...timeLimit },
+            );
+            if (!result.ok) throw new Refusal(404, "not_found");
+            const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+            description = dc.description?.[0] ?? dc.abstract?.[0];
+            const entry = await entryOf(site, id);
+            if (entry === undefined) throw new Refusal(404, "not_found");
+            card = await cardOf(site, entry, false);
+          } catch (error) {
+            if (error instanceof Refusal) throw error;
+            throw failed("embed", error);
+          } finally {
+            slots.give();
+          }
+          return embed.embedRecordPage(look, site.origin, origins, embedCardOf(card), description);
         },
       },
       {
@@ -7907,7 +8493,14 @@ export function publicPages(options: PublicPageOptions): {
             // made in the background job, never here; until it exists, the
             // original, and a note so the job makes it.
             if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
-              const card = await cardPicture(site.organizationId, file, files.store);
+              const card = await cardPicture(
+                site.organizationId,
+                file,
+                files.store,
+                file.watermark === undefined
+                  ? undefined
+                  : { text: watermarkTextOf(site), mark: file.watermark },
+              );
               if (card !== undefined) {
                 // S-258: the web server keeps a copy only of a site open to
                 // everyone (never one behind a password or restricted).
@@ -7940,8 +8533,16 @@ export function publicPages(options: PublicPageOptions): {
               }
             }
             // Under a largest public side (T-158b, D-432) the original stays
-            // staff-only: a card's thumbnail or nothing.
-            if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
+            // staff-only, a watermarked picture (T-158d2) is never shown
+            // unmarked, and an adjusted one never as uploaded (S-437b4b): a
+            // card's thumbnail or nothing, until the background job makes it.
+            if (
+              file.largestSide !== undefined ||
+              file.watermark !== undefined ||
+              (file.adjust !== undefined && request.query.size === "card")
+            ) {
+              throw new Refusal(404, "not_found");
+            }
             const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
             if (open === undefined) {
               log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
@@ -8151,7 +8752,20 @@ export function publicPages(options: PublicPageOptions): {
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings);
+        return itemPage(
+          look,
+          view,
+          contents,
+          naming,
+          site.origin,
+          tagged,
+          exhibitions,
+          recordings,
+          {
+            // A shared item's messages belong to its home site (T-196a).
+            messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+          },
+        );
       },
       async notFound(site) {
         const stored = await read(site);

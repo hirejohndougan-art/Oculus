@@ -39,6 +39,7 @@ import {
   type CollectionListReply,
   type Level,
 } from "./queries";
+import { t } from "../i18n";
 
 /** What a new collection may be: the levels the arrangement rules put at the top (D-007). */
 const TOP_LEVELS: readonly Level[] = ["collection", "fonds"];
@@ -198,21 +199,19 @@ export function NewUnitPanel(props: {
   return (
     <Panel title={heading} busy={busy} onCancel={props.onCancel} onSubmit={() => void save()}>
       {templates.isPending ? (
-        <p role="status">Loading…</p>
+        <p role="status">{t("admin.collections.unit_panels.loading")}</p>
       ) : templates.isError ? (
         <Note tone="amber" alert>
           The templates couldn't be loaded. {problemText(templates.error)}
         </Note>
       ) : unitTemplates.length === 0 ? (
-        <Note tone="amber">
-          There is no template for archival descriptions yet. A system manager adds templates.
-        </Note>
+        <Note tone="amber">{t("admin.collections.unit_panels.there_is_no_template_for")}</Note>
       ) : allowed.length === 0 ? (
-        <Note tone="blue">An item holds nothing: add parts to a file, series or collection.</Note>
+        <Note tone="blue">{t("admin.collections.unit_panels.an_item_holds_nothing_add")}</Note>
       ) : (
         <>
           <TextInput
-            label="Title (required)"
+            label={t("admin.collections.unit_panels.title_required")}
             value={title}
             onChange={setTitle}
             name="title"
@@ -220,11 +219,11 @@ export function NewUnitPanel(props: {
             {...(titleError === undefined ? {} : { errors: [titleError] })}
           />
           <Choice
-            label="Level"
+            label={t("admin.collections.unit_panels.level")}
             value={level}
             help={
               parent === undefined
-                ? "A collection, or a fonds for everything from one source. Series, files and items go inside."
+                ? t("admin.collections.unit_panels.a_collection_or_a_fonds")
                 : `What this part is inside ${levelName(parent.level).toLowerCase()} "${parent.title}".`
             }
             onChange={setLevel}
@@ -232,16 +231,14 @@ export function NewUnitPanel(props: {
           />
           {unitTemplates.length > 1 ? (
             <Choice
-              label="Template"
+              label={t("admin.collections.unit_panels.template")}
               value={chosen?.key ?? ""}
-              help="The fields the description has."
+              help={t("admin.collections.unit_panels.the_fields_the_description_has")}
               onChange={setTemplateKey}
               options={unitTemplates.map((t) => ({ id: t.key, label: t.template.label }))}
             />
           ) : null}
-          <p className={styles.meta}>
-            It is saved as a draft and opens in the record editor, where you describe it.
-          </p>
+          <p className={styles.meta}>{t("admin.collections.unit_panels.it_is_saved_as_a")}</p>
         </>
       )}
       {problem === undefined ? null : (
@@ -255,10 +252,12 @@ export function NewUnitPanel(props: {
           type="submit"
           isDisabled={busy || chosen === undefined || allowed.length === 0}
         >
-          {parent === undefined ? "Make the collection" : "Make the part"}
+          {parent === undefined
+            ? t("admin.collections.unit_panels.make_the_collection")
+            : t("admin.collections.unit_panels.make_the_part")}
         </Button>
         <Button variant="secondary" isDisabled={busy} onPress={props.onCancel}>
-          Cancel
+          {t("admin.collections.unit_panels.cancel")}
         </Button>
       </div>
     </Panel>
@@ -355,13 +354,11 @@ export function MovePanel(props: {
       onCancel={props.onCancel}
       onSubmit={() => void move()}
     >
-      <p className={styles.meta}>
-        Choose the unit it goes in, or the top level. Everything filed in it moves with it.
-      </p>
+      <p className={styles.meta}>{t("admin.collections.unit_panels.choose_the_unit_it_goes")}</p>
       <div className={styles.search}>
         <TextInput
           className={styles.searchField}
-          label="Find a unit by title"
+          label={t("admin.collections.unit_panels.find_a_unit_by_title")}
           value={words}
           onChange={setWords}
           name="q"
@@ -373,12 +370,12 @@ export function MovePanel(props: {
             setTarget("");
           }}
         >
-          Find
+          {t("admin.collections.unit_panels.find")}
         </Button>
       </div>
       <div aria-busy={found.isFetching}>
         {found.isPending ? (
-          <p role="status">Finding units…</p>
+          <p role="status">{t("admin.collections.unit_panels.finding_units")}</p>
         ) : found.isError ? (
           <Note tone="amber" alert>
             The units couldn't be loaded. {problemText(found.error)}
@@ -390,7 +387,9 @@ export function MovePanel(props: {
                 ? `${String(choices.length)} units to choose from.`
                 : `${String(choices.length)} units match.`}
             </p>
-            <Label className={choice.label}>Where it goes</Label>
+            <Label className={choice.label}>
+              {t("admin.collections.unit_panels.where_it_goes")}
+            </Label>
             {unit.parentId === null ? null : (
               <RadioField value={TOP}>
                 <RadioButton className={choice.choice}>
@@ -416,11 +415,15 @@ export function MovePanel(props: {
             ))}
             {choices.length === 0 ? (
               <p className={styles.meta}>
-                {asked === "" ? "No other units here yet." : "No unit matches. Try other words."}
+                {asked === ""
+                  ? t("admin.collections.unit_panels.no_other_units_here_yet")
+                  : t("admin.collections.unit_panels.no_unit_matches_try_other")}
               </p>
             ) : null}
             {found.data.next === null ? null : (
-              <p className={styles.meta}>More units match: type more of the title.</p>
+              <p className={styles.meta}>
+                {t("admin.collections.unit_panels.more_units_match_type_more")}
+              </p>
             )}
           </RadioGroup>
         )}
@@ -432,10 +435,10 @@ export function MovePanel(props: {
       )}
       <div className={styles.actions}>
         <Button variant="primary" type="submit" isDisabled={busy}>
-          Move it
+          {t("admin.collections.unit_panels.move_it")}
         </Button>
         <Button variant="secondary" isDisabled={busy} onPress={props.onCancel}>
-          Cancel
+          {t("admin.collections.unit_panels.cancel")}
         </Button>
       </div>
     </Panel>

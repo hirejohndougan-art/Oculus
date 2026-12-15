@@ -125,7 +125,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Collections</h1>
+          <h1 className={styles.pageTitle}>{t("admin.collections.collections.collections")}</h1>
           <p className={styles.lead}>
             The fonds and collections of {props.siteName}, with what is filed in each. Open one to
             see its series, files and items, add parts, or move them.
@@ -140,7 +140,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
                 setOpen({ kind: "new" });
               }}
             >
-              New collection
+              {t("admin.collections.collections.new_collection")}
             </Button>
           </div>
         ) : null}
@@ -157,7 +157,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
       <form
         className={styles.filters}
         role="search"
-        aria-label="Collections"
+        aria-label={t("admin.collections.collections.collections")}
         onSubmit={(event) => {
           event.preventDefault();
           update(words, [undefined]);
@@ -166,14 +166,14 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
         <div className={styles.search}>
           <TextInput
             className={styles.searchField}
-            label="Search by title"
-            help="Words of the title, in any order."
+            label={t("admin.collections.collections.search_by_title")}
+            help={t("admin.collections.collections.words_of_the_title_in")}
             value={words}
             onChange={setWords}
             name="q"
           />
           <Button variant="dark" type="submit">
-            Search
+            {t("admin.collections.collections.search")}
           </Button>
           {q.trim() === "" ? null : (
             <Button
@@ -183,7 +183,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
                 update("", [undefined]);
               }}
             >
-              Clear search
+              {t("admin.collections.collections.clear_search")}
             </Button>
           )}
         </div>
@@ -191,7 +191,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
 
       <div aria-live="polite" aria-busy={list.isFetching}>
         {list.isPending ? (
-          <p role="status">Loading collections…</p>
+          <p role="status">{t("admin.collections.collections.loading_collections")}</p>
         ) : list.isError ? (
           <div className={styles.actions}>
             <Note tone="amber" alert>
@@ -203,7 +203,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
                 void list.refetch();
               }}
             >
-              Load them again
+              {t("admin.collections.collections.load_them_again")}
             </Button>
           </div>
         ) : collections.length === 0 ? (
@@ -211,11 +211,11 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
             <EmptyPicture icons={["archive-box", "folder", "catalog-card"]} />
             {q.trim() === "" ? (
               <p>
-                This site has no collections yet.
-                {canMake ? " Make one with New collection, or import a finding aid." : ""}
+                {t("admin.collections.collections.this_site_has_no_collections")}
+                {canMake ? t("admin.collections.collections.make_one_with_new_collection") : ""}
               </p>
             ) : (
-              <p>None match. Try other words.</p>
+              <p>{t("admin.collections.collections.none_match_try_other_words")}</p>
             )}
           </div>
         ) : (
@@ -224,11 +224,11 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
               <caption>Collections, page {String(pages.length)}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Level</th>
-                  <th scope="col">Identifier</th>
-                  <th scope="col">Below it</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">{t("admin.collections.collections.title")}</th>
+                  <th scope="col">{t("admin.collections.collections.level")}</th>
+                  <th scope="col">{t("admin.collections.collections.identifier")}</th>
+                  <th scope="col">{t("admin.collections.collections.below_it")}</th>
+                  <th scope="col">{t("admin.collections.collections.status")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -240,7 +240,13 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
                         {href === undefined ? c.title : <TextLink href={href}>{c.title}</TextLink>}
                       </td>
                       <td>{levelName(c.level)}</td>
-                      <td>{c.identifier ?? <span className={styles.meta}>None</span>}</td>
+                      <td>
+                        {c.identifier ?? (
+                          <span className={styles.meta}>
+                            {t("admin.collections.collections.none")}
+                          </span>
+                        )}
+                      </td>
                       <td>{belowText(c)}</td>
                       <td>
                         <StatePill state={c.state} />
@@ -255,7 +261,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
       </div>
 
       {pages.length > 1 || (data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={t("admin.collections.collections.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -263,7 +269,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
               update(q, pages.slice(0, -1));
             }}
           >
-            Previous page
+            {t("admin.collections.collections.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -273,7 +279,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
               if (next !== undefined) update(q, [...pages, next]);
             }}
           >
-            Next page
+            {t("admin.collections.collections.next_page")}
           </Button>
         </nav>
       ) : null}
@@ -347,16 +353,21 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
     setExpanded(new Set());
   }
 
-  if (reply.isPending) return <p role="status">Loading the collection…</p>;
+  if (reply.isPending)
+    return <p role="status">{t("admin.collections.collections.loading_the_collection")}</p>;
   if (reply.isError) {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
     return (
       <>
         <TextLink href={`/sites/${siteId}/collections`}>← Collections</TextLink>
-        <h1 className={styles.pageTitle}>{missing ? "Unit not found" : "Collection"}</h1>
+        <h1 className={styles.pageTitle}>
+          {missing
+            ? t("admin.collections.collections.unit_not_found")
+            : t("admin.collections.collections.collection")}
+        </h1>
         <Note tone="amber" alert>
           {missing
-            ? "There is no such archival unit on this site, or it isn't one you can see."
+            ? t("admin.collections.collections.there_is_no_such_archival")
             : `This collection couldn't be loaded. ${problemText(reply.error)}`}
         </Note>
       </>
@@ -382,7 +393,9 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
           }}
         >
           <TreeItemContent>
-            <span className={tree.more}>These parts couldn't be loaded. Press to try again.</span>
+            <span className={tree.more}>
+              {t("admin.collections.collections.these_parts_couldn_t_be")}
+            </span>
           </TreeItemContent>
         </TreeItem>
       );
@@ -392,7 +405,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
         <TreeItem id={`${WAIT}${unitId}`} textValue="Loading" isDisabled>
           <TreeItemContent>
             <span className={tree.more} role="status">
-              Loading…
+              {t("admin.collections.collections.loading")}
             </span>
           </TreeItemContent>
         </TreeItem>
@@ -408,7 +421,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
         }}
       >
         <TreeItemContent>
-          <span className={tree.more}>Show more parts</span>
+          <span className={tree.more}>{t("admin.collections.collections.show_more_parts")}</span>
         </TreeItemContent>
       </TreeItem>
     );
@@ -458,7 +471,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                         setOpen({ kind: "new", parent: part });
                       }}
                     >
-                      Add a part
+                      {t("admin.collections.collections.add_a_part")}
                     </Button>
                   )}
                   {canMove ? (
@@ -470,7 +483,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                         setOpen({ kind: "move", unit: part });
                       }}
                     >
-                      Move
+                      {t("admin.collections.collections.move")}
                     </Button>
                   ) : null}
                 </span>
@@ -499,8 +512,10 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
   return (
     <>
       <div>
-        <nav aria-label="Where it is" className={tree.path}>
-          <TextLink href={`/sites/${siteId}/collections`}>Collections</TextLink>
+        <nav aria-label={t("admin.collections.collections.where_it_is")} className={tree.path}>
+          <TextLink href={`/sites/${siteId}/collections`}>
+            {t("admin.collections.collections.collections")}
+          </TextLink>
           {path.map((step) => {
             const href = collectionPath(siteId, step.recordId);
             return (
@@ -519,7 +534,11 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
             </p>
           </div>
           <div className={styles.actions}>
-            {editor === undefined ? null : <TextLink href={editor}>Open in the editor</TextLink>}
+            {editor === undefined ? null : (
+              <TextLink href={editor}>
+                {t("admin.collections.collections.open_in_the_editor")}
+              </TextLink>
+            )}
             {canMake && unit.level !== "item" ? (
               <Button
                 variant="primary"
@@ -529,7 +548,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                   setOpen({ kind: "new", parent: unit });
                 }}
               >
-                Add a part
+                {t("admin.collections.collections.add_a_part")}
               </Button>
             ) : null}
             {canMove ? (
@@ -541,7 +560,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                   setOpen({ kind: "move", unit });
                 }}
               >
-                Move
+                {t("admin.collections.collections.move")}
               </Button>
             ) : null}
           </div>
@@ -582,18 +601,19 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
 
       <section aria-labelledby="parts-heading" className={styles.panel}>
         <h2 id="parts-heading" className={styles.sectionTitle}>
-          Parts
+          {t("admin.collections.collections.parts")}
         </h2>
         {rootParts.length === 0 ? (
           <p className={styles.meta}>
-            Nothing is filed in it yet.
-            {canMake && unit.level !== "item" ? " Add a part to start its arrangement." : ""}
+            {t("admin.collections.collections.nothing_is_filed_in_it")}
+            {canMake && unit.level !== "item"
+              ? t("admin.collections.collections.add_a_part_to_start")
+              : ""}
           </p>
         ) : (
           <>
             <p className={styles.meta}>
-              Up and Down move between parts. Right opens a part, and then moves to its buttons;
-              Left closes it. Enter opens it in the editor.
+              {t("admin.collections.collections.up_and_down_move_between")}
               {reply.data.sortedBy === "title" ? ` ${t("collections.sorted_by_title")}` : ""}
             </p>
             <Tree

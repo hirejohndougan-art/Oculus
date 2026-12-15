@@ -239,6 +239,18 @@ const COVERED = [
   // the subject `pack` (no organization): its checks are widened, never
   // narrowed, so every stored event keeps.
   "0563_packs.sql",
+  // 0567 (S-422, N1; built as 0438, renumbered by train-M3-9) lets second_step_enrolment_tokens.created_by_pass be
+  // NULL and adds created_by_link, NULL, with a check that exactly one is
+  // set: every stored token was made by a pass, so every row passes it.
+  "0567_lost_code_by_email.sql",
+  // 0568 (S-410, N1; built as 0439, renumbered by train-M3-9) re-hashes second_step_enrolment_tokens.token_hash
+  // (SHA-256 of the stored hash) and swaps the always-NULL `presented` column
+  // for an always-NULL `presented_proof`: every stored row passes.
+  "0568_enrolment_token_proof.sql",
+  // 0570 (T-196a, N8; built as 0482, renumbered by train-M3-9) rewrites spent_form_seals' form check with
+  // `item_message`, wider: every seal the narrower check let in passes. The
+  // table is 0434's, after the seed's schema, so the seed holds none.
+  "0570_item_messages.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

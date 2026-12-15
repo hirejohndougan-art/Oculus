@@ -81,10 +81,23 @@ function parse(source: string): readonly Part[] {
         }
         const next = source[i + 1];
         if (next === "{" || next === "}" || (inPlural && next === "#")) {
-          const end = source.indexOf("'", i + 1);
-          if (end < 0) throw new Unreadable();
-          text += source.slice(i + 1, end);
-          i = end + 1;
+          // The quoted span runs to the next single apostrophe; `''` inside it
+          // is an apostrophe, as in `'{it''s}'` (S-397).
+          let j = i + 1;
+          let quoted = "";
+          for (;;) {
+            const end = source.indexOf("'", j);
+            if (end < 0) throw new Unreadable();
+            quoted += source.slice(j, end);
+            if (source[end + 1] === "'") {
+              quoted += "'";
+              j = end + 2;
+              continue;
+            }
+            i = end + 1;
+            break;
+          }
+          text += quoted;
           continue;
         }
         text += c;
@@ -213,6 +226,29 @@ function valueOf(values: MessageValues, name: string): MessageValue {
 /** A date-only value (`2026-12-08`) is that day wherever the reader is. */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * `Intl` formatters kept by language and style (S-397): making one costs
+ * far more than using it, and a public page formats many values a request.
+ */
+const NUMBER_FORMATS = new Map<string, Intl.NumberFormat>();
+const PLURAL_RULES = new Map<string, Intl.PluralRules>();
+const DATE_FORMATS = new Map<string, Intl.DateTimeFormat>();
+const CACHE_LIMIT = 200;
+
+function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
+  const found = cache.get(key);
+  if (found !== undefined) return found;
+  // Languages come from a short list, but a bad one must not grow this forever.
+  if (cache.size >= CACHE_LIMIT) cache.clear();
+  const made = make();
+  cache.set(key, made);
+  return made;
+}
+
+function numberText(language: string, n: number): string {
+  return cached(NUMBER_FORMATS, language, () => new Intl.NumberFormat(language)).format(n);
+}
+
 function dateText(language: string, value: MessageValue, style: DateStyle): string {
   const dateOnly = typeof value === "string" && DATE_ONLY.test(value);
   const d =
@@ -222,10 +258,15 @@ function dateText(language: string, value: MessageValue, style: DateStyle): stri
         ? new Date(dateOnly ? `${value}T00:00:00Z` : value)
         : undefined;
   if (d === undefined || Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat(language, {
-    dateStyle: style,
-    ...(dateOnly ? { timeZone: "UTC" } : {}),
-  }).format(d);
+  return cached(
+    DATE_FORMATS,
+    `${language}|${style}|${dateOnly ? "utc" : ""}`,
+    () =>
+      new Intl.DateTimeFormat(language, {
+        dateStyle: style,
+        ...(dateOnly ? { timeZone: "UTC" } : {}),
+      }),
+  ).format(d);
 }
 
 function render(
@@ -241,7 +282,7 @@ function render(
         out += p.s;
         break;
       case "hash":
-        out += hash === undefined ? "#" : new Intl.NumberFormat(language).format(hash);
+        out += hash === undefined ? "#" : numberText(language, hash);
         break;
       case "arg": {
         const v = valueOf(values, p.name);
@@ -251,7 +292,7 @@ function render(
       }
       case "number": {
         const n = numberOf(valueOf(values, p.name));
-        out += n === undefined ? "" : new Intl.NumberFormat(language).format(n);
+        out += n === undefined ? "" : numberText(language, n);
         break;
       }
       case "date":
@@ -260,7 +301,10 @@ function render(
       case "plural": {
         const n = numberOf(valueOf(values, p.name));
         const exact = n === undefined ? undefined : p.cases.get(`=${String(n)}`);
-        const category = n === undefined ? "other" : new Intl.PluralRules(language).select(n);
+        const category =
+          n === undefined
+            ? "other"
+            : cached(PLURAL_RULES, language, () => new Intl.PluralRules(language)).select(n);
         const chosen = exact ?? p.cases.get(category) ?? p.cases.get("other") ?? [];
         out += render(chosen, language, values, n);
         break;

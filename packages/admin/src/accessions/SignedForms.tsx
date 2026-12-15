@@ -25,6 +25,7 @@ import {
   type SubmissionView,
 } from "./signed-forms";
 import styles from "./Links.module.css";
+import { t } from "../i18n";
 
 export const SUBMISSIONS_KEY = ["deed-submissions"] as const;
 const submissionKey = (id: string) => ["deed-submission", id] as const;
@@ -54,7 +55,8 @@ export function SignedForms() {
     queryKey: SUBMISSIONS_KEY,
     queryFn: () => api<{ submissions: SubmissionSummary[] }>("/api/deed-submissions"),
   });
-  if (list.error !== null) return <Refused title="Signed forms" error={list.error} />;
+  if (list.error !== null)
+    return <Refused title={t("admin.accessions.signed_forms.signed_forms")} error={list.error} />;
   if (list.data === undefined) return <Loading />;
   const all = list.data.submissions;
   const waiting = all.filter((s) => s.state === "waiting_review");
@@ -64,9 +66,9 @@ export function SignedForms() {
       <caption className={styles.muted}>{caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Donor</th>
-          <th scope="col">Signed</th>
-          <th scope="col">State</th>
+          <th scope="col">{t("admin.accessions.signed_forms.donor")}</th>
+          <th scope="col">{t("admin.accessions.signed_forms.signed")}</th>
+          <th scope="col">{t("admin.accessions.signed_forms.state")}</th>
         </tr>
       </thead>
       <tbody>
@@ -74,7 +76,9 @@ export function SignedForms() {
           <tr key={s.id}>
             <td>
               <TextLink href={`/signed-forms/${s.id}`}>
-                {s.donorName === "" ? "(no name given)" : s.donorName}
+                {s.donorName === ""
+                  ? t("admin.accessions.signed_forms.no_name_given")
+                  : s.donorName}
               </TextLink>
             </td>
             <td>{when(s.signedAt)}</td>
@@ -90,20 +94,19 @@ export function SignedForms() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Signed forms</h1>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.signed_forms.signed_forms")}</h1>
           <p className={frame.lead}>
-            Deeds of gift donors signed online. Review each one with the accession it belongs to;
-            its signed PDF is then kept with that accession.
+            {t("admin.accessions.signed_forms.deeds_of_gift_donors_signed")}
           </p>
         </div>
       </div>
       {waiting.length === 0 ? (
-        <Note tone="green">No signed forms are waiting for review.</Note>
+        <Note tone="green">{t("admin.accessions.signed_forms.no_signed_forms_are_waiting")}</Note>
       ) : (
         <>
           <Note tone="amber">
             {waiting.length === 1
-              ? "1 signed form is waiting for review."
+              ? t("admin.accessions.signed_forms.1_signed_form_is_waiting")
               : `${String(waiting.length)} signed forms are waiting for review.`}
           </Note>
           {table(waiting, "Waiting for review")}
@@ -138,12 +141,14 @@ function FilingNote(props: { readonly filing: Filing; readonly accessionId: stri
     return (
       <Note tone="green">
         {props.filing.created
-          ? "The signed PDF is now kept with the accession."
-          : "The signed PDF was already kept with the accession."}
+          ? t("admin.accessions.signed_forms.the_signed_pdf_is_now")
+          : t("admin.accessions.signed_forms.the_signed_pdf_was_already")}
         {props.accessionId === null ? null : (
           <>
             {" "}
-            <TextLink href={`/accessions/${props.accessionId}`}>Open the accession</TextLink>
+            <TextLink href={`/accessions/${props.accessionId}`}>
+              {t("admin.accessions.signed_forms.open_the_accession")}
+            </TextLink>
           </>
         )}
       </Note>
@@ -187,14 +192,11 @@ function Review(props: {
   return (
     <section className={styles.panel} aria-labelledby="review-title">
       <h2 className={styles.panelTitle} id="review-title">
-        Review
+        {t("admin.accessions.signed_forms.review")}
       </h2>
-      <p className={styles.help}>
-        Check the answers and the signature, then choose the accession these materials came in with.
-        A review is final.
-      </p>
+      <p className={styles.help}>{t("admin.accessions.signed_forms.check_the_answers_and_the")}</p>
       <label className={styles.label}>
-        Accession
+        {t("admin.accessions.signed_forms.accession")}
         <select
           className={styles.select}
           name="accessionId"
@@ -203,7 +205,7 @@ function Review(props: {
             setAccessionId(event.target.value);
           }}
         >
-          <option value="">Choose an accession</option>
+          <option value="">{t("admin.accessions.signed_forms.choose_an_accession")}</option>
           {accessions.map((v) => (
             <option key={v.accession.id} value={v.accession.id}>
               {`${v.accession.number.value}: ${v.accession.sourceAgent.label}`}
@@ -212,21 +214,23 @@ function Review(props: {
         </select>
       </label>
       {register.pages.error === null ? null : (
-        <span className={styles.help}>The accessions can&apos;t be listed right now.</span>
+        <span className={styles.help}>
+          {t("admin.accessions.signed_forms.the_accessions_can_t_be")}
+        </span>
       )}
       <div className={styles.actions}>
         <Button
           isDisabled={busy || accessionId === ""}
           onPress={() => void review({ state: "reviewed", accessionId })}
         >
-          Mark reviewed
+          {t("admin.accessions.signed_forms.mark_reviewed")}
         </Button>
         <Button
           variant="secondary"
           isDisabled={busy}
           onPress={() => void review({ state: "rejected" })}
         >
-          Reject
+          {t("admin.accessions.signed_forms.reject")}
         </Button>
       </div>
       {problem === undefined ? null : (
@@ -259,7 +263,7 @@ function FileAgain(props: { readonly id: string; readonly onFiled: (filing: Fili
   return (
     <>
       <Button variant="secondary" isDisabled={busy} onPress={() => void file()}>
-        File the PDF on the accession
+        {t("admin.accessions.signed_forms.file_the_pdf_on_the")}
       </Button>
       {problem === undefined ? null : (
         <Note tone="amber" alert>
@@ -281,7 +285,8 @@ export function SignedForm() {
       ),
   });
   const [filing, setFiling] = useState<Filing>();
-  if (read.error !== null) return <Refused title="Signed form" error={read.error} />;
+  if (read.error !== null)
+    return <Refused title={t("admin.accessions.signed_forms.signed_form")} error={read.error} />;
   if (read.data === undefined) return <Loading />;
   const v = read.data.submission;
   const sections = answeredSections(v);
@@ -294,31 +299,38 @@ export function SignedForm() {
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>
-            {v.donorName === "" ? "Signed form" : `Signed form: ${v.donorName}`}
+            {v.donorName === ""
+              ? t("admin.accessions.signed_forms.signed_form")
+              : `Signed form: ${v.donorName}`}
           </h1>
           <p className={frame.lead}>
-            {v.template === null ? "A deed of gift" : v.template.title}
+            {v.template === null
+              ? t("admin.accessions.signed_forms.a_deed_of_gift")
+              : v.template.title}
             {`, signed ${when(v.signedAt)}. `}
             <StatePill state={v.state} />
           </p>
         </div>
-        <TextLink href="/signed-forms">All signed forms</TextLink>
+        <TextLink href="/signed-forms">
+          {t("admin.accessions.signed_forms.all_signed_forms")}
+        </TextLink>
       </div>
       {v.digestMatches ? (
         <a className={records.downloadLink} href={pdfUrl(v.id)} download>
-          Download the signed PDF
+          {t("admin.accessions.signed_forms.download_the_signed_pdf")}
         </a>
       ) : (
         <Note tone="amber" alert>
-          This record no longer matches what the donor signed: it was changed after signing. No copy
-          is made of it. Tell whoever runs the server.
+          {t("admin.accessions.signed_forms.this_record_no_longer_matches")}
         </Note>
       )}
       {filing === undefined ? null : <FilingNote filing={filing} accessionId={v.accessionId} />}
       {v.state === "waiting_review" ? <Review view={v} onDone={onDone} /> : null}
       {v.state === "reviewed" && v.accessionId !== null ? (
         <p>
-          <TextLink href={`/accessions/${v.accessionId}`}>Open the accession</TextLink>
+          <TextLink href={`/accessions/${v.accessionId}`}>
+            {t("admin.accessions.signed_forms.open_the_accession")}
+          </TextLink>
           {filing?.ok === true ? null : (
             <>
               {" "}
@@ -342,34 +354,36 @@ export function SignedForm() {
       ))}
       <section className={styles.panel} aria-labelledby="proof-title">
         <h2 className={styles.panelTitle} id="proof-title">
-          Proof of signing
+          {t("admin.accessions.signed_forms.proof_of_signing")}
         </h2>
         <dl className={styles.list}>
           <div className={styles.listItem}>
-            <dt>Agreed to sign electronically</dt>
+            <dt>{t("admin.accessions.signed_forms.agreed_to_sign_electronically")}</dt>
             <dd>{v.consentText}</dd>
           </div>
           <div className={styles.listItem}>
-            <dt>Received</dt>
+            <dt>{t("admin.accessions.signed_forms.received")}</dt>
             <dd>{when(v.signedAt)}</dd>
           </div>
           <div className={styles.listItem}>
-            <dt>From address</dt>
-            <dd>{v.clientAddress ?? "Not recorded"}</dd>
+            <dt>{t("admin.accessions.signed_forms.from_address")}</dt>
+            <dd>{v.clientAddress ?? t("admin.accessions.signed_forms.not_recorded")}</dd>
           </div>
           <div className={styles.listItem}>
-            <dt>Browser</dt>
-            <dd>{v.userAgent ?? "Not recorded"}</dd>
+            <dt>{t("admin.accessions.signed_forms.browser")}</dt>
+            <dd>{v.userAgent ?? t("admin.accessions.signed_forms.not_recorded")}</dd>
           </div>
           <div className={styles.listItem}>
-            <dt>Digest (SHA-256)</dt>
+            <dt>{t("admin.accessions.signed_forms.digest_sha_256")}</dt>
             <dd>
               <code>{v.digest}</code>{" "}
-              {v.digestMatches ? "Matches the record." : "Doesn't match the record."}
+              {v.digestMatches
+                ? t("admin.accessions.signed_forms.matches_the_record")
+                : t("admin.accessions.signed_forms.doesn_t_match_the_record")}
             </dd>
           </div>
           <div className={styles.listItem}>
-            <dt>Form version</dt>
+            <dt>{t("admin.accessions.signed_forms.form_version")}</dt>
             <dd>{String(v.templateVersion)}</dd>
           </div>
         </dl>

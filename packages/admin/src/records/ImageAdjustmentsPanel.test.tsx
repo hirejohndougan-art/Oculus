@@ -110,6 +110,9 @@ describe("ImageAdjustmentsPanel", () => {
     expect(
       recipeJson({ ...none, flip: true, crop: { x: 1, y: 2, width: 3, height: 4 }, contrast: 5 }),
     ).toEqual({ flip: true, crop: { x: 1, y: 2, width: 3, height: 4 }, contrast: 5 });
+    // Straightening (S-437d) is sent when it is set.
+    expect(recipeJson({ ...none, angle: -2.5 })).toEqual({ angle: -2.5 });
+    expect(recipeJson({ ...none, angle: 0 })).toEqual({});
     expect(previewUrl(ASSET, F1, { ...none, turns: 1 })).toBe(
       `${PATH}/${F1}/preview?size=medium&recipe=${encodeURIComponent('{"turns":1}')}`,
     );

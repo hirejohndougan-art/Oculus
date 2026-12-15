@@ -11,6 +11,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { deleteWizardDraft, listWizardDrafts } from "./drafts";
 import { WIZARDS, wizardEntry } from "./registry";
+import { t } from "../i18n";
 
 function when(stamp: string): string {
   const d = new Date(stamp);
@@ -32,7 +33,7 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
       <div className={styles.header}>
         <div>
           <TextLink href={`/sites/${siteId}`}>← Item records</TextLink>
-          <h1 className={styles.pageTitle}>Wizards</h1>
+          <h1 className={styles.pageTitle}>{t("admin.wizard.unfinished_wizards.wizards")}</h1>
           <p className={styles.lead}>
             Guided, one question at a time, for {props.siteName}. Every answer is saved as you go,
             so you can stop and pick it up here later. Only you see your unfinished wizards.
@@ -42,7 +43,7 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
       {WIZARDS.length === 0 ? null : (
         <section className={styles.panel} aria-labelledby="wizards-start">
           <h2 id="wizards-start" className={styles.sectionTitle}>
-            Start one
+            {t("admin.wizard.unfinished_wizards.start_one")}
           </h2>
           <ul>
             {WIZARDS.map((w) => (
@@ -55,16 +56,18 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
       )}
       <section className={styles.panel} aria-labelledby="wizards-unfinished">
         <h2 id="wizards-unfinished" className={styles.sectionTitle}>
-          Unfinished wizards
+          {t("admin.wizard.unfinished_wizards.unfinished_wizards")}
         </h2>
         {drafts.isPending ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.wizard.unfinished_wizards.loading")}</p>
         ) : drafts.isError ? (
           <Note tone="amber">{problemText(drafts.error)}</Note>
         ) : drafts.data.drafts.length === 0 ? (
-          <p className={styles.meta}>None. Wizards you stop before saving are kept here.</p>
+          <p className={styles.meta}>
+            {t("admin.wizard.unfinished_wizards.none_wizards_you_stop_before")}
+          </p>
         ) : (
-          <ul aria-label="Unfinished wizards">
+          <ul aria-label={t("admin.wizard.unfinished_wizards.unfinished_wizards")}>
             {drafts.data.drafts.map((d) => {
               const w = wizardEntry(d.wizard);
               return (
@@ -94,7 +97,7 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
                         });
                     }}
                   >
-                    Delete
+                    {t("admin.wizard.unfinished_wizards.delete")}
                   </Button>
                 </li>
               );

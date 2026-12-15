@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { type RightsChoice, rightsChoice } from "./rightsChoices";
 import styles from "./RightsGuide.module.css";
+import { t } from "../i18n";
 
 export interface RightsChoicesState {
   readonly hidden: readonly string[];
@@ -60,7 +61,7 @@ export function RightsGuide(props: { readonly choices: readonly RightsChoice[] }
   const groups = ["RightsStatements.org", "Creative Commons"] as const;
   return (
     <details className={styles.guide}>
-      <summary>What do these mean?</summary>
+      <summary>{t("admin.records.rights_guide.what_do_these_mean")}</summary>
       {groups.map((group) => {
         const inGroup = props.choices.filter((c) => c.group === group);
         if (inGroup.length === 0) return null;

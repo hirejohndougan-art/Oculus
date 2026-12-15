@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui";
 import type { StoredFileEntry } from "./FilesPanel";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** The URL of one of the asset's files: its bytes (`content`), inline view or thumbnail. */
 export function fileUrl(
@@ -125,7 +126,7 @@ export function FileViewer(props: Props) {
             go(at - 1);
           }}
         >
-          Previous image
+          {t("admin.records.file_viewer.previous_image")}
         </Button>
         <Button
           variant="secondary"
@@ -133,13 +134,13 @@ export function FileViewer(props: Props) {
             go(at + 1);
           }}
         >
-          Next image
+          {t("admin.records.file_viewer.next_image")}
         </Button>
         <a className={styles.downloadLink} href={fileUrl(recordId, current.id, "content")} download>
           Download {current.name}
         </a>
         <Button variant="dark" onPress={props.onClose}>
-          Close preview
+          {t("admin.records.file_viewer.close_preview")}
         </Button>
       </div>
     </section>

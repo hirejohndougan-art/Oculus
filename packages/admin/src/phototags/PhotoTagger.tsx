@@ -49,6 +49,8 @@ interface Props {
   readonly title: string;
   /** Whether the person may edit the record (the server checks each tag's asset again). */
   readonly canEdit: boolean;
+  /** The message from the public open beside it (T-196c4): tags saved name it in their log. */
+  readonly fromMessage?: { readonly siteId: string; readonly messageId: string } | undefined;
 }
 
 /** A tag's name as staff read it. */
@@ -117,6 +119,7 @@ function TagForm(props: {
   readonly onChange: (editing: Editing) => void;
   readonly onDone: () => void;
   readonly onSaved: () => Promise<void>;
+  readonly fromMessage?: Props["fromMessage"];
 }) {
   const e = props.editing;
   const [busy, setBusy] = useState(false);
@@ -154,7 +157,11 @@ function TagForm(props: {
     try {
       await api(`/api/photo-tags/${encodeURIComponent(e.tag?.id ?? newTagId())}`, {
         method: "PUT",
-        body: { tag, expectedVersion: e.tag?.version ?? 0 },
+        body: {
+          tag,
+          expectedVersion: e.tag?.version ?? 0,
+          ...(props.fromMessage === undefined ? {} : { fromMessage: props.fromMessage }),
+        },
         site: props.siteId,
       });
       await props.onSaved();
@@ -479,6 +486,7 @@ export function PhotoTagger(props: Props) {
             setEditing(undefined);
           }}
           onSaved={refresh}
+          fromMessage={props.fromMessage}
         />
       )}
       {problem === undefined ? null : (
@@ -499,6 +507,7 @@ export function PhotoTagger(props: Props) {
                   who: h.actorName ?? t("stages.someone"),
                   when: whenText(h.occurredAt),
                 })}
+                {typeof h.tag.itemMessage === "string" ? ` · ${t("phototags.from_message")}` : ""}
               </li>
             ))}
           </ul>

@@ -20,6 +20,7 @@ import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
+import { t } from "../i18n";
 
 /** What `GET` and `PUT /api/organization/time-zone` answer. */
 interface OrganizationTimeZone {
@@ -93,7 +94,11 @@ export function TimeZoneSettings() {
   const reauth = useReauthenticated("To change the time zone");
   const form = useRef<HTMLFormElement>(null);
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.time_zone.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   const { timeZone, today } = read.data;
   const day = dayInWords(today);
@@ -137,7 +142,7 @@ export function TimeZoneSettings() {
     <>
       <section className={records.panel} aria-labelledby="time-zone">
         <h2 id="time-zone" className={records.sectionTitle}>
-          Time zone
+          {t("admin.settings.time_zone.time_zone")}
         </h2>
         <p className={records.meta}>For {me.organizationName} only.</p>
         {day === undefined ? (
@@ -152,7 +157,7 @@ export function TimeZoneSettings() {
           </Note>
         )}
         <p className={records.meta}>
-          An access restriction that ends on a date ends when that day begins in this time zone.
+          {t("admin.settings.time_zone.an_access_restriction_that_ends")}
         </p>
         <div aria-live="polite">
           {changedTo === undefined ? null : (
@@ -167,17 +172,17 @@ export function TimeZoneSettings() {
         aria-labelledby="time-zone-change"
       >
         <h2 id="time-zone-change" className={records.sectionTitle}>
-          Change the time zone
+          {t("admin.settings.time_zone.change_the_time_zone")}
         </h2>
         <Field
-          label="New time zone"
+          label={t("admin.settings.time_zone.new_time_zone")}
           name="timeZone"
           value={typed}
           onChange={(value) => {
             setTyped(value);
             setProblem(undefined);
           }}
-          help="An area and a place, such as America/Chicago, America/New_York or Europe/London, or UTC."
+          help={t("admin.settings.time_zone.an_area_and_a_place")}
           error={problem}
           maxLength={64}
           autoComplete="off"
@@ -185,7 +190,7 @@ export function TimeZoneSettings() {
         <Problems error={change.error} />
         <div className={records.actions}>
           <Button type="submit" variant="secondary" isDisabled={busy}>
-            Change the time zone
+            {t("admin.settings.time_zone.change_the_time_zone")}
           </Button>
           {here === undefined || here === timeZone ? null : (
             <Button
