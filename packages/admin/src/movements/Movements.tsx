@@ -166,9 +166,7 @@ function failure(error: unknown) {
   const forbidden = error instanceof ApiError && error.status === 403;
   return (
     <Note tone="amber" alert>
-      {forbidden
-        ? "You may not see this: it needs Donor relations on the site."
-        : problemText(error)}
+      {forbidden ? t("admin.movements.movements.you_may_not_see_this") : problemText(error)}
     </Note>
   );
 }
@@ -213,10 +211,10 @@ export function MovementList(props: { readonly kind: MovementKind }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Number</th>
-                <th scope="col">Day</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Status</th>
+                <th scope="col">{t("admin.movements.movements.number")}</th>
+                <th scope="col">{t("admin.movements.movements.day")}</th>
+                <th scope="col">{t("admin.movements.movements.reason")}</th>
+                <th scope="col">{t("admin.movements.movements.status")}</th>
               </tr>
             </thead>
             <tbody>
@@ -229,7 +227,7 @@ export function MovementList(props: { readonly kind: MovementKind }) {
                   <td>{label(c.reasons, m.reason)}</td>
                   <td>
                     {label(c.statuses, m.status)}
-                    {overdue ? " (overdue)" : ""}
+                    {overdue ? t("admin.movements.movements.overdue") : ""}
                   </td>
                 </tr>
               ))}
@@ -365,7 +363,11 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
     return (
       <>
         <Heading kind={kind} />
-        {read.error === null ? <p role="status">Loading…</p> : failure(read.error)}
+        {read.error === null ? (
+          <p role="status">{t("admin.movements.movements.loading")}</p>
+        ) : (
+          failure(read.error)
+        )}
       </>
     );
   }
@@ -595,7 +597,7 @@ function MovementForm(props: {
         {save.error === null ? null : failure(save.error)}
         {stored === undefined ? (
           <Choice
-            label="Site"
+            label={t("admin.movements.movements.site")}
             value={draft.siteId}
             options={props.sites.map((s) => ({ id: s.siteId, label: s.siteName }))}
             onChange={(siteId) => {
@@ -606,10 +608,10 @@ function MovementForm(props: {
         ) : null}
         {text("number", kind === "intake" ? "Entry number" : "Exit number")}
         {accessioned ? (
-          <p className={styles.meta}>Accessioned: it stays so.</p>
+          <p className={styles.meta}>{t("admin.movements.movements.accessioned_it_stays_so")}</p>
         ) : (
           <Choice
-            label="Status"
+            label={t("admin.movements.movements.status")}
             value={draft.status}
             options={c.statuses.map(([k, v]) => ({ id: k, label: v }))}
             onChange={(status) => {
@@ -620,7 +622,7 @@ function MovementForm(props: {
         {text("day", kind === "intake" ? "Day it arrived" : "Day planned", day)}
         {kind === "exit" ? text("exitedOn", "Day it left", day) : null}
         <Choice
-          label="Reason"
+          label={t("admin.movements.movements.reason")}
           value={draft.reason}
           options={c.reasons.map(([k, v]) => ({ id: k, label: v }))}
           onChange={(reason) => {
@@ -628,7 +630,7 @@ function MovementForm(props: {
           }}
         />
         <Choice
-          label="How"
+          label={t("admin.movements.movements.how")}
           value={draft.method}
           options={[
             { id: "", label: "Not recorded" },
@@ -669,7 +671,9 @@ function MovementForm(props: {
         {kind === "exit" ? text("authorisedOn", "Day it was authorised", day) : null}
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>
-            {kind === "intake" ? "What came in" : "What leaves"}
+            {kind === "intake"
+              ? t("admin.movements.movements.what_came_in")
+              : t("admin.movements.movements.what_leaves")}
           </legend>
           {draft.objects.map((o, i) => (
             <div key={i} className={styles.actions}>
@@ -727,7 +731,7 @@ function MovementForm(props: {
                   set({ objects: draft.objects.filter((_, j) => j !== i) });
                 }}
               >
-                Remove
+                {t("admin.movements.movements.remove")}
               </Button>
             </div>
           ))}
@@ -737,7 +741,7 @@ function MovementForm(props: {
               set({ objects: [...draft.objects, { description: "" }] });
             }}
           >
-            Add an object
+            {t("admin.movements.movements.add_an_object")}
           </Button>
         </fieldset>
         {text("returnBy", kind === "intake" ? "Agreed return day" : "Expected back by", day)}
@@ -752,10 +756,14 @@ function MovementForm(props: {
             variant="primary"
             isDisabled={save.isPending || draft.number.trim() === ""}
           >
-            {stored === undefined ? `Enter ${c.title.toLowerCase()}` : "Save"}
+            {stored === undefined
+              ? `Enter ${c.title.toLowerCase()}`
+              : t("admin.movements.movements.save")}
           </Button>
           {stored === undefined ? null : (
-            <TextLink href={`${c.route}/${stored.movement.id}/receipt`}>Print receipt</TextLink>
+            <TextLink href={`${c.route}/${stored.movement.id}/receipt`}>
+              {t("admin.movements.movements.print_receipt")}
+            </TextLink>
           )}
         </div>
       </form>
@@ -763,11 +771,10 @@ function MovementForm(props: {
       {kind === "intake" && stored?.movement.status === "open" ? (
         <section className={styles.panel} aria-labelledby="accession-title">
           <h2 id="accession-title" className={styles.sectionTitle}>
-            Accession this
+            {t("admin.movements.movements.accession_this")}
           </h2>
           <p className={styles.meta}>
-            Makes an accession from this intake, with its owner and objects, and marks the intake
-            accessioned. Save any change above first.
+            {t("admin.movements.movements.makes_an_accession_from_this")}
           </p>
           {accession.error === null ? null : failure(accession.error)}
           <Button
@@ -777,12 +784,12 @@ function MovementForm(props: {
               setAccessioning((on) => !on);
             }}
           >
-            Accession this
+            {t("admin.movements.movements.accession_this")}
           </Button>
           {accessioning ? (
             <div className={styles.actions}>
               <TextInput
-                label="Accession number"
+                label={t("admin.movements.movements.accession_number")}
                 value={accessionNumber}
                 maxLength={200}
                 onChange={setAccessionNumber}
@@ -794,7 +801,7 @@ function MovementForm(props: {
                   accession.mutate();
                 }}
               >
-                Make the accession
+                {t("admin.movements.movements.make_the_accession")}
               </Button>
             </div>
           ) : null}
@@ -802,7 +809,9 @@ function MovementForm(props: {
       ) : null}
       {stored?.movement.accessionId === undefined ? null : (
         <p>
-          <TextLink href={`/accessions/${stored.movement.accessionId}`}>See its accession</TextLink>
+          <TextLink href={`/accessions/${stored.movement.accessionId}`}>
+            {t("admin.movements.movements.see_its_accession")}
+          </TextLink>
         </p>
       )}
     </>
@@ -824,7 +833,11 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
     return (
       <>
         {back}
-        {read.error === null ? <p role="status">Loading…</p> : failure(read.error)}
+        {read.error === null ? (
+          <p role="status">{t("admin.movements.movements.loading")}</p>
+        ) : (
+          failure(read.error)
+        )}
       </>
     );
   }
@@ -859,13 +872,15 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
               window.print();
             }}
           >
-            Print the receipt
+            {t("admin.movements.movements.print_the_receipt")}
           </Button>
         </div>
       </div>
       <div className={print.sheet}>
         <h1 className={print.sheetTitle}>
-          {kind === "intake" ? "Receipt for objects received" : "Receipt for objects released"}
+          {kind === "intake"
+            ? t("admin.movements.movements.receipt_for_objects_received")
+            : t("admin.movements.movements.receipt_for_objects_released")}
         </h1>
         <p className={print.sheetMeta}>{me.organizationName}</p>
         <table className={print.register}>
@@ -880,12 +895,12 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
               ))}
           </tbody>
         </table>
-        <table className={print.register} aria-label="Objects">
+        <table className={print.register} aria-label={t("admin.movements.movements.objects")}>
           <thead>
             <tr>
-              <th scope="col">Object</th>
-              <th scope="col">Number</th>
-              <th scope="col">Condition</th>
+              <th scope="col">{t("admin.movements.movements.object")}</th>
+              <th scope="col">{t("admin.movements.movements.number")}</th>
+              <th scope="col">{t("admin.movements.movements.condition")}</th>
             </tr>
           </thead>
           <tbody>
@@ -900,8 +915,8 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
         </table>
         <p className={print.signature}>
           {kind === "intake"
-            ? "Signed for the owner: ______________________   Date: ____________"
-            : "Signed by the recipient: ______________________   Date: ____________"}
+            ? t("admin.movements.movements.signed_for_the_owner_date")
+            : t("admin.movements.movements.signed_by_the_recipient_date")}
         </p>
         <p className={print.signature}>
           {`Signed for ${me.organizationName}: ______________________   Date: ____________`}

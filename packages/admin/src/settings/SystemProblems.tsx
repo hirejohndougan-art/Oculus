@@ -15,6 +15,7 @@ import records from "../records/Records.module.css";
 import { openClaude } from "../assistant/ClaudePanel";
 import { Problems as Refusals } from "./Settings";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 interface Problem {
   readonly id: string;
@@ -72,11 +73,10 @@ export function SystemProblems() {
   return (
     <section className={records.panel} aria-labelledby="problems-title">
       <h2 id="problems-title" className={records.sectionTitle}>
-        Problems
+        {t("admin.settings.system_problems.problems")}
       </h2>
       <p className={records.lead}>
-        Errors and failed checks Oculus noticed in itself. They hold only where something went wrong
-        and in which part of the code, never records, people or what anyone typed.
+        {t("admin.settings.system_problems.errors_and_failed_checks_oculus")}
       </p>
       <div className={records.actions}>
         <Button
@@ -86,10 +86,10 @@ export function SystemProblems() {
             checks.mutate();
           }}
         >
-          Run the checks now
+          {t("admin.settings.system_problems.run_the_checks_now")}
         </Button>
         <Choice
-          label="Show"
+          label={t("admin.settings.system_problems.show")}
           value={filter}
           options={[
             { id: "", label: "All but ignored" },
@@ -100,7 +100,7 @@ export function SystemProblems() {
         />
       </div>
       {checks.data === undefined ? null : (
-        <ul aria-label="Check results">
+        <ul aria-label={t("admin.settings.system_problems.check_results")}>
           {checks.data.checks.map((c) => (
             <li key={c.check}>
               <Note tone={c.ok ? "green" : "amber"}>
@@ -113,12 +113,12 @@ export function SystemProblems() {
       <Refusals error={checks.error} />
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.settings.system_problems.loading")}</p>
         ) : (
           <Refusals error={list.error} />
         )
       ) : list.data.problems.length === 0 ? (
-        <Note tone="green">No problems recorded.</Note>
+        <Note tone="green">{t("admin.settings.system_problems.no_problems_recorded")}</Note>
       ) : (
         <ul className={styles.fieldList}>
           {list.data.problems.map((p) => (
@@ -170,7 +170,7 @@ function ProblemCard(props: { readonly problem: Problem }) {
         </span>
         <span className={styles.muted}>
           {SOURCES[problem.source] ?? problem.source} · {problem.occurrences} time
-          {problem.occurrences === 1 ? "" : "s"} · last{" "}
+          {problem.occurrences === 1 ? "" : t("admin.settings.system_problems.s")} · last{" "}
           {new Date(problem.lastSeen).toLocaleString()} · {problem.state}
         </span>
       </div>
@@ -181,7 +181,9 @@ function ProblemCard(props: { readonly problem: Problem }) {
           setOpen((o) => !o);
         }}
       >
-        {open ? "Hide details" : "Details"}
+        {open
+          ? t("admin.settings.system_problems.hide_details")
+          : t("admin.settings.system_problems.details")}
       </Button>
       {open ? (
         <div>
@@ -190,7 +192,7 @@ function ProblemCard(props: { readonly problem: Problem }) {
             {problem.errorCode === null ? "" : ` Code ${problem.errorCode}.`}
           </p>
           {problem.frames.length === 0 ? null : (
-            <ul aria-label="Code locations">
+            <ul aria-label={t("admin.settings.system_problems.code_locations")}>
               {problem.frames.map((f) => (
                 <li key={f}>
                   <code>{f}</code>
@@ -199,9 +201,14 @@ function ProblemCard(props: { readonly problem: Problem }) {
             </ul>
           )}
           <div className={records.grid}>
-            <Choice label="State" value={state} options={STATES} onChange={setState} />
+            <Choice
+              label={t("admin.settings.system_problems.state")}
+              value={state}
+              options={STATES}
+              onChange={setState}
+            />
             <label className={records.legend}>
-              Note
+              {t("admin.settings.system_problems.note")}
               <textarea
                 className={records.textarea}
                 value={note}
@@ -221,7 +228,7 @@ function ProblemCard(props: { readonly problem: Problem }) {
                 save.mutate();
               }}
             >
-              Save
+              {t("admin.settings.system_problems.save")}
             </Button>
             <Button
               variant="secondary"
@@ -230,11 +237,11 @@ function ProblemCard(props: { readonly problem: Problem }) {
                 diagnose.mutate();
               }}
             >
-              Ask Claude to diagnose
+              {t("admin.settings.system_problems.ask_claude_to_diagnose")}
             </Button>
             {report.data === undefined ? null : (
               <a href={report.data.report.url} target="_blank" rel="noopener noreferrer">
-                Report to Oculus developers (opens GitHub; you review it before sending)
+                {t("admin.settings.system_problems.report_to_oculus_developers_opens")}
               </a>
             )}
           </div>

@@ -21,6 +21,7 @@ import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
 import { useRecordHeads } from "../storage/queries";
+import { t } from "../i18n";
 
 export const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
   processed: "Processed",
@@ -150,9 +151,9 @@ function AddEvent(props: {
 
   return (
     <fieldset className={styles.fieldset}>
-      <legend className={styles.legend}>Add an event</legend>
+      <legend className={styles.legend}>{t("admin.events.record_events.add_an_event")}</legend>
       <Choice
-        label="What happened"
+        label={t("admin.events.record_events.what_happened")}
         value={form.type}
         options={Object.entries(EVENT_TYPE_LABELS).map(([id, label]) => ({ id, label }))}
         onChange={(type) => {
@@ -162,39 +163,39 @@ function AddEvent(props: {
       />
       {form.type === "other" ? (
         <TextInput
-          label="Name for it"
+          label={t("admin.events.record_events.name_for_it")}
           value={form.label}
           onChange={(label) => {
             set({ label });
           }}
           maxLength={MAX_LINE}
-          help='For example "Pest inspection".'
+          help={t("admin.events.record_events.for_example_pest_inspection")}
           isRequired
         />
       ) : null}
       <TextInput
-        label="Day it happened"
+        label={t("admin.events.record_events.day_it_happened")}
         value={form.on}
         onChange={(on) => {
           set({ on });
         }}
         maxLength={10}
-        help="YYYY-MM-DD, not after today."
+        help={t("admin.events.record_events.yyyy_mm_dd_not_after")}
         isRequired
       />
       {form.agentId === "" ? (
         <>
           <TextInput
-            label="Who did it (in words)"
+            label={t("admin.events.record_events.who_did_it_in_words")}
             value={form.by}
             onChange={(by) => {
               set({ by });
             }}
             maxLength={MAX_LINE}
-            help="Or find a person or organization in the catalog below."
+            help={t("admin.events.record_events.or_find_a_person_or")}
           />
           <CatalogPicker
-            label="Find who did it in the catalog"
+            label={t("admin.events.record_events.find_who_did_it_in")}
             want="agent"
             verb="Choose"
             onChoose={(hit) => {
@@ -213,21 +214,21 @@ function AddEvent(props: {
               set({ agentId: "" });
             }}
           >
-            Change
+            {t("admin.events.record_events.change")}
           </Button>
         </p>
       )}
       <TextInput
-        label="Outcome"
+        label={t("admin.events.record_events.outcome")}
         value={form.outcome}
         onChange={(outcome) => {
           set({ outcome });
         }}
         maxLength={MAX_LINE}
-        help="One line, for example “Moved to 3 acid-free boxes”."
+        help={t("admin.events.record_events.one_line_for_example_moved")}
       />
       <TextInput
-        label="Note"
+        label={t("admin.events.record_events.note")}
         value={form.note}
         onChange={(note) => {
           set({ note });
@@ -237,7 +238,7 @@ function AddEvent(props: {
       />
       {props.events.length === 0 ? null : (
         <Choice
-          label="Puts right an earlier event"
+          label={t("admin.events.record_events.puts_right_an_earlier_event")}
           value={form.corrects}
           options={[
             { id: "", label: "No, a new event" },
@@ -249,12 +250,12 @@ function AddEvent(props: {
           onChange={(corrects) => {
             set({ corrects });
           }}
-          help="Events are never changed. To put one right, add the right event here and name the one it corrects."
+          help={t("admin.events.record_events.events_are_never_changed_to")}
         />
       )}
       <div className={styles.actions}>
         <Button variant="primary" onPress={() => void save()} isDisabled={busy || !ready}>
-          Add the event
+          {t("admin.events.record_events.add_the_event")}
         </Button>
         <Button
           variant="secondary"
@@ -263,7 +264,7 @@ function AddEvent(props: {
           }}
           isDisabled={busy}
         >
-          Cancel
+          {t("admin.events.record_events.cancel")}
         </Button>
       </div>
       {problem === null ? null : (
@@ -315,16 +316,13 @@ export function RecordEvents(props: {
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.sectionTitle}>
-        Events
+        {t("admin.events.record_events.events")}
       </h2>
-      <p className={styles.meta}>
-        What was done to it and when: processing, rehousing, digitizing, conservation and more.
-        Staff only.
-      </p>
+      <p className={styles.meta}>{t("admin.events.record_events.what_was_done_to_it")}</p>
       {events.length === 0 ? (
-        <p className={styles.meta}>No events recorded yet.</p>
+        <p className={styles.meta}>{t("admin.events.record_events.no_events_recorded_yet")}</p>
       ) : (
-        <ul aria-label="Events">
+        <ul aria-label={t("admin.events.record_events.events")}>
           {events.map((v) => {
             const e = v.event;
             const target = e.corrects === undefined ? undefined : byId.get(e.corrects);
@@ -346,14 +344,16 @@ export function RecordEvents(props: {
                 {e.note === undefined ? null : <div>{e.note}</div>}
                 <div className={styles.meta}>
                   Written down {v.recordedAt.slice(0, 10)}
-                  {props.userId !== undefined && v.recordedBy === props.userId ? " by you" : ""}
+                  {props.userId !== undefined && v.recordedBy === props.userId
+                    ? t("admin.events.record_events.by_you")
+                    : ""}
                 </div>
               </li>
             );
           })}
         </ul>
       )}
-      {added ? <p role="status">Event added.</p> : null}
+      {added ? <p role="status">{t("admin.events.record_events.event_added")}</p> : null}
       {!props.canAdd ? null : adding ? (
         <AddEvent
           recordId={props.recordId}
@@ -371,7 +371,7 @@ export function RecordEvents(props: {
             setAdding(true);
           }}
         >
-          Add an event
+          {t("admin.events.record_events.add_an_event")}
         </Button>
       )}
     </section>

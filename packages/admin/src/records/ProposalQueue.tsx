@@ -35,6 +35,7 @@ import {
 } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 /** Why a decision was refused, in words. */
 function decisionProblem(error: unknown): string {
@@ -92,18 +93,15 @@ function ProposalDifferences(props: {
   const numbers = data === undefined ? undefined : proposedNumbers(data.change.request.options);
   const gone = comparison.error instanceof ApiError && comparison.error.status === 404;
   return comparison.isPending ? (
-    <p>Loading the change…</p>
+    <p>{t("admin.records.proposal_queue.loading_the_change")}</p>
   ) : comparison.isError ? (
     <Note tone="amber">
       {gone
-        ? "The change or its record can't be read any more: it was decided, or the record was moved or deleted."
+        ? t("admin.records.proposal_queue.the_change_or_its_record")
         : `The change couldn't be loaded. ${problemText(comparison.error)}`}
     </Note>
   ) : data === undefined || differences === undefined ? (
-    <Note tone="amber">
-      This change can't be shown: what was proposed isn't a record. Reject it, and ask for it to be
-      proposed again.
-    </Note>
+    <Note tone="amber">{t("admin.records.proposal_queue.this_change_can_t_be")}</Note>
   ) : (
     <>
       {data.now.version === data.change.baseVersion ? null : (
@@ -115,24 +113,32 @@ function ProposalDifferences(props: {
         </Note>
       )}
       {differences.length === 0 ? (
-        <p>The proposed fields are the same as the record's now.</p>
+        <p>{t("admin.records.proposal_queue.the_proposed_fields_are_the")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <caption>What the change of {props.title} would change</caption>
             <thead>
               <tr>
-                <th scope="col">Field</th>
-                <th scope="col">Now</th>
-                <th scope="col">Proposed</th>
+                <th scope="col">{t("admin.records.proposal_queue.field")}</th>
+                <th scope="col">{t("admin.records.proposal_queue.now")}</th>
+                <th scope="col">{t("admin.records.proposal_queue.proposed")}</th>
               </tr>
             </thead>
             <tbody>
               {differences.map((d) => (
                 <tr key={d.name}>
                   <td>{differenceLabel(d.name, template)}</td>
-                  <td>{d.change === "added" ? "(none)" : valueText(d.before)}</td>
-                  <td>{d.change === "removed" ? "(none)" : valueText(d.after)}</td>
+                  <td>
+                    {d.change === "added"
+                      ? t("admin.records.proposal_queue.none")
+                      : valueText(d.before)}
+                  </td>
+                  <td>
+                    {d.change === "removed"
+                      ? t("admin.records.proposal_queue.none")
+                      : valueText(d.after)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -142,10 +148,10 @@ function ProposalDifferences(props: {
       {numbers === undefined ? null : (
         <div>
           <p className={styles.lead}>
-            The change also sets the record's ID numbers to these, in place of the ones it has now:
+            {t("admin.records.proposal_queue.the_change_also_sets_the")}
           </p>
           {numbers.length === 0 ? (
-            <p>No ID numbers at all.</p>
+            <p>{t("admin.records.proposal_queue.no_id_numbers_at_all")}</p>
           ) : (
             <ul>
               {numbers.map((line, index) => (
@@ -175,7 +181,9 @@ function ProposalChanges(props: {
           setOpen(!open);
         }}
       >
-        {open ? "Hide what this change does" : "Show what this change does"}
+        {open
+          ? t("admin.records.proposal_queue.hide_what_this_change_does")
+          : t("admin.records.proposal_queue.show_what_this_change_does")}
       </Button>
       {/* Always here, so what arrives in it is announced (not `role="status"`: the section's one status is its notice). */}
       <div aria-live="polite" className={styles.proposalChanges}>
@@ -274,7 +282,7 @@ function ProposalRow(props: {
         >
           <Field
             name={`reason-${change.id}`}
-            label="Your reason (optional)"
+            label={t("admin.records.proposal_queue.your_reason_optional")}
             value={reason}
             onChange={setReason}
             maxLength={2000}
@@ -287,7 +295,7 @@ function ProposalRow(props: {
                 void decide("approve");
               }}
             >
-              Approve
+              {t("admin.records.proposal_queue.approve")}
             </Button>
             <Button
               variant="secondary"
@@ -296,16 +304,20 @@ function ProposalRow(props: {
                 void decide("reject");
               }}
             >
-              Reject
+              {t("admin.records.proposal_queue.reject")}
             </Button>
           </div>
         </div>
       ) : (
-        <p className={styles.lead}>Someone who may publish on this site approves or rejects it.</p>
+        <p className={styles.lead}>
+          {t("admin.records.proposal_queue.someone_who_may_publish_on")}
+        </p>
       )}
       {props.mine ? (
         <div className={styles.actions} role="group" aria-label={`Your change of ${title}`}>
-          <p className={styles.lead}>You proposed this change.</p>
+          <p className={styles.lead}>
+            {t("admin.records.proposal_queue.you_proposed_this_change")}
+          </p>
           <Button
             variant="secondary"
             isDisabled={busy}
@@ -313,7 +325,7 @@ function ProposalRow(props: {
               void withdraw();
             }}
           >
-            Withdraw my change
+            {t("admin.records.proposal_queue.withdraw_my_change")}
           </Button>
         </div>
       ) : null}
@@ -373,15 +385,14 @@ export function ProposalQueue(props: { readonly siteId: string }) {
   return (
     <section aria-labelledby="proposals-heading" aria-busy={proposals.isFetching}>
       <h2 id="proposals-heading" className={styles.sectionTitle} tabIndex={-1} ref={heading}>
-        Changes waiting for approval
+        {t("admin.records.proposal_queue.changes_waiting_for_approval")}
       </h2>
       <div role="status">{notice === undefined ? null : <Note tone="green">{notice}</Note>}</div>
       <p className={styles.lead}>
-        Edits of published records, held until someone who may publish approves them. Approving
-        publishes the change; rejecting keeps the record as it is.
+        {t("admin.records.proposal_queue.edits_of_published_records_held")}
       </p>
       {proposals.isPending ? (
-        <p role="status">Loading the changes waiting for approval…</p>
+        <p role="status">{t("admin.records.proposal_queue.loading_the_changes_waiting_for")}</p>
       ) : proposals.isError ? (
         <div className={styles.actions}>
           <Note tone="amber" alert>
@@ -393,7 +404,7 @@ export function ProposalQueue(props: { readonly siteId: string }) {
               void proposals.refetch();
             }}
           >
-            Load the changes again
+            {t("admin.records.proposal_queue.load_the_changes_again")}
           </Button>
         </div>
       ) : here.length === 0 ? (
@@ -401,8 +412,8 @@ export function ProposalQueue(props: { readonly siteId: string }) {
           <EmptyPicture icons={["rubber-stamp", "catalog-card", "fountain-pen"]} />
           <p>
             {more
-              ? "None of the changes read so far are of this site's records."
-              : "No changes are waiting for approval."}
+              ? t("admin.records.proposal_queue.none_of_the_changes_read")
+              : t("admin.records.proposal_queue.no_changes_are_waiting_for")}
           </p>
         </div>
       ) : (
@@ -426,7 +437,9 @@ export function ProposalQueue(props: { readonly siteId: string }) {
       )}
       {more && !proposals.isPending && !proposals.isError ? (
         <div className={styles.actions}>
-          <p className={styles.lead}>More changes are waiting than are shown here.</p>
+          <p className={styles.lead}>
+            {t("admin.records.proposal_queue.more_changes_are_waiting_than")}
+          </p>
           <Button
             variant="secondary"
             isDisabled={proposals.isFetchingNextPage}
@@ -434,7 +447,7 @@ export function ProposalQueue(props: { readonly siteId: string }) {
               void showMore();
             }}
           >
-            Show more changes
+            {t("admin.records.proposal_queue.show_more_changes")}
           </Button>
         </div>
       ) : null}

@@ -28,6 +28,7 @@ import {
   type LocationFields,
   type StorageView,
 } from "./queries";
+import { t } from "../i18n";
 
 /** Hands the text to the browser as a file to save. */
 function download(text: string, name: string) {
@@ -75,14 +76,12 @@ export function BoxesScreen() {
   return (
     <>
       <p>
-        <TextLink href="/storage">Back to storage</TextLink>
+        <TextLink href="/storage">{t("admin.storage.boxes.back_to_storage")}</TextLink>
       </p>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>All containers</h1>
-          <p className={frame.lead}>
-            Change many boxes at once, merge one box into another, or download the list.
-          </p>
+          <h1 className={frame.pageTitle}>{t("admin.storage.boxes.all_containers")}</h1>
+          <p className={frame.lead}>{t("admin.storage.boxes.change_many_boxes_at_once")}</p>
         </div>
       </div>
       {storage.error === null ? null : (
@@ -94,7 +93,7 @@ export function BoxesScreen() {
       )}
       {view === undefined ? (
         storage.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.storage.boxes.loading")}</p>
         ) : null
       ) : (
         <Boxes view={view} />
@@ -199,7 +198,7 @@ function Boxes(props: { readonly view: StorageView }) {
   return (
     <>
       {rows.length === 0 ? (
-        <p className={styles.empty}>No containers yet. Add them on the Storage screen.</p>
+        <p className={styles.empty}>{t("admin.storage.boxes.no_containers_yet_add_them")}</p>
       ) : (
         <>
           <div className={styles.actions}>
@@ -209,22 +208,24 @@ function Boxes(props: { readonly view: StorageView }) {
                 download(boxCsv(rows), "containers.csv");
               }}
             >
-              Download the list (CSV)
+              {t("admin.storage.boxes.download_the_list_csv")}
             </Button>
           </div>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <caption className="visually-hidden">All containers</caption>
+              <caption className="visually-hidden">
+                {t("admin.storage.boxes.all_containers")}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">
-                    <span className="visually-hidden">Pick</span>
+                    <span className="visually-hidden">{t("admin.storage.boxes.pick")}</span>
                   </th>
-                  <th scope="col">Container</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Indicator</th>
-                  <th scope="col">Barcode</th>
-                  <th scope="col">Profile</th>
+                  <th scope="col">{t("admin.storage.boxes.container")}</th>
+                  <th scope="col">{t("admin.storage.boxes.type")}</th>
+                  <th scope="col">{t("admin.storage.boxes.indicator")}</th>
+                  <th scope="col">{t("admin.storage.boxes.barcode")}</th>
+                  <th scope="col">{t("admin.storage.boxes.profile")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -253,10 +254,11 @@ function Boxes(props: { readonly view: StorageView }) {
           </div>
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>
-              Change the {picked.size} picked container{picked.size === 1 ? "" : "s"}
+              Change the {picked.size} picked container
+              {picked.size === 1 ? "" : t("admin.storage.boxes.s")}
             </legend>
             <Choice
-              label="What to change"
+              label={t("admin.storage.boxes.what_to_change")}
               value={change}
               options={[
                 { id: "profile", label: "Their container profile" },
@@ -269,7 +271,7 @@ function Boxes(props: { readonly view: StorageView }) {
             />
             {change === "profile" ? (
               <Choice
-                label="Container profile"
+                label={t("admin.storage.boxes.container_profile")}
                 value={profileId}
                 options={[
                   { id: "", label: "None" },
@@ -282,42 +284,59 @@ function Boxes(props: { readonly view: StorageView }) {
               />
             ) : change === "place" ? (
               <Choice
-                label="Move them to"
+                label={t("admin.storage.boxes.move_them_to")}
                 value={placeId}
                 options={places.map((p) => ({ id: p.id, label: pathOf(view, p.id) }))}
                 onChange={setPlaceId}
-                help="Everything in them moves with them."
+                help={t("admin.storage.boxes.everything_in_them_moves_with")}
               />
             ) : (
-              <TextInput label="Container type" value={type} onChange={setType} maxLength={60} />
+              <TextInput
+                label={t("admin.storage.boxes.container_type")}
+                value={type}
+                onChange={setType}
+                maxLength={60}
+              />
             )}
             <div className={styles.actions}>
               <Button variant="primary" onPress={() => void apply()} isDisabled={busy}>
-                Change them
+                {t("admin.storage.boxes.change_them")}
               </Button>
             </div>
           </fieldset>
           <LabelPrinter
             title={`Print labels for the ${String(picked.size)} picked container${picked.size === 1 ? "" : "s"}`}
-            help="Each one's name, where it is, its container profile and its barcode."
+            help={t("admin.storage.boxes.each_one_s_name_where")}
             locationIds={rows.filter((r) => picked.has(r.location.id)).map((r) => r.location.id)}
             recordIds={[]}
             fileName="container labels"
           />
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Merge one container into another</legend>
-            <Choice label="Empty this one" value={from} options={options} onChange={setFrom} />
-            <Choice label="Into this one" value={into} options={options} onChange={setInto} />
+            <legend className={styles.legend}>
+              {t("admin.storage.boxes.merge_one_container_into_another")}
+            </legend>
+            <Choice
+              label={t("admin.storage.boxes.empty_this_one")}
+              value={from}
+              options={options}
+              onChange={setFrom}
+            />
+            <Choice
+              label={t("admin.storage.boxes.into_this_one")}
+              value={into}
+              options={options}
+              onChange={setInto}
+            />
             <TextInput
-              label="Day of the merge"
+              label={t("admin.storage.boxes.day_of_the_merge")}
               value={movedOn}
               onChange={setMovedOn}
               maxLength={10}
-              help="YYYY-MM-DD. Its records keep their folders; the emptied box stays, so their history stays complete."
+              help={t("admin.storage.boxes.yyyy_mm_dd_its_records")}
             />
             <div className={styles.actions}>
               <Button variant="primary" onPress={() => void merge()} isDisabled={busy}>
-                Merge
+                {t("admin.storage.boxes.merge")}
               </Button>
             </div>
           </fieldset>

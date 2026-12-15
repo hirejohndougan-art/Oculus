@@ -26,6 +26,7 @@ import {
 } from "./queries";
 import { useMorePages } from "./paging";
 import { ShowMore } from "./ShowMore";
+import { t } from "../i18n";
 
 /** A record kind in words; only the admin's own labels, never a prototype key. */
 function kindText(kind: string): string {
@@ -62,11 +63,13 @@ function SharedTable(props: {
         <caption>{props.caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Title</th>
-            <th scope="col">Kind</th>
-            <th scope="col">From</th>
-            <th scope="col">Offered</th>
-            {props.actions === undefined ? null : <th scope="col">Actions</th>}
+            <th scope="col">{t("admin.shares.shared_with_site.title")}</th>
+            <th scope="col">{t("admin.shares.shared_with_site.kind")}</th>
+            <th scope="col">{t("admin.shares.shared_with_site.from")}</th>
+            <th scope="col">{t("admin.shares.shared_with_site.offered")}</th>
+            {props.actions === undefined ? null : (
+              <th scope="col">{t("admin.shares.shared_with_site.actions")}</th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -80,8 +83,7 @@ function SharedTable(props: {
                       {itemTitle(share)}
                       <br />
                       <span className={styles.meta}>
-                        Its home site doesn't show it publicly now, so this site doesn't either. You
-                        can still remove it.
+                        {t("admin.shares.shared_with_site.its_home_site_doesn_t")}
                       </span>
                     </>
                   ) : href === undefined ? (
@@ -90,8 +92,16 @@ function SharedTable(props: {
                     <TextLink href={href}>{share.item.title}</TextLink>
                   )}
                 </td>
-                <td>{share.item === null ? "Not shown" : kindText(share.item.kind)}</td>
-                <td>{share.item === null ? "Not shown" : homeText(share.item)}</td>
+                <td>
+                  {share.item === null
+                    ? t("admin.shares.shared_with_site.not_shown")
+                    : kindText(share.item.kind)}
+                </td>
+                <td>
+                  {share.item === null
+                    ? t("admin.shares.shared_with_site.not_shown")
+                    : homeText(share.item)}
+                </td>
                 <td>{whenText(share.offeredAt)}</td>
                 {props.actions === undefined ? null : (
                   <td className={styles.actions}>{props.actions(share)}</td>
@@ -167,14 +177,14 @@ export function SharedWithSite(props: {
         The list couldn't be loaded. {problemText(error)}
       </Note>
       <Button variant="secondary" onPress={retry}>
-        Load the list again
+        {t("admin.shares.shared_with_site.load_the_list_again")}
       </Button>
     </div>
   );
 
   let body: ReactNode;
   if (offers.isPending) {
-    body = <p role="status">Loading the items shared with this site…</p>;
+    body = <p role="status">{t("admin.shares.shared_with_site.loading_the_items_shared_with")}</p>;
   } else if (offers.isSuccess) {
     const waiting = offeredPages.rows;
     const accepted = acceptedPages.rows;
@@ -186,16 +196,14 @@ export function SharedWithSite(props: {
         </Note>
         <section className={styles.panel} aria-labelledby="offers-title">
           <h2 id="offers-title" className={styles.sectionTitle}>
-            Waiting for your answer
+            {t("admin.shares.shared_with_site.waiting_for_your_answer")}
           </h2>
           {waiting.length === 0 ? (
-            <p>No offers are waiting.</p>
+            <p>{t("admin.shares.shared_with_site.no_offers_are_waiting")}</p>
           ) : (
             <>
               <p className={styles.meta}>
-                An accepted item shows on this site what its home site shows, now and later: a
-                change or a file its home site adds afterwards appears here too, without asking
-                again.
+                {t("admin.shares.shared_with_site.an_accepted_item_shows_on")}
               </p>
               <SharedTable
                 siteId={props.siteId}
@@ -226,10 +234,10 @@ export function SharedWithSite(props: {
         </section>
         <section className={styles.panel} aria-labelledby="accepted-title">
           <h2 id="accepted-title" className={styles.sectionTitle}>
-            Shared with this site
+            {t("admin.shares.shared_with_site.shared_with_this_site")}
           </h2>
           {accepted.length === 0 ? (
-            <p>Nothing is shared with this site yet.</p>
+            <p>{t("admin.shares.shared_with_site.nothing_is_shared_with_this")}</p>
           ) : (
             <SharedTable
               siteId={props.siteId}
@@ -257,20 +265,18 @@ export function SharedWithSite(props: {
   } else if (!notManager) {
     body = loadFailed(offers.error, () => void offers.refetch());
   } else if (items.isPending) {
-    body = <p role="status">Loading the items shared with this site…</p>;
+    body = <p role="status">{t("admin.shares.shared_with_site.loading_the_items_shared_with")}</p>;
   } else if (items.isError) {
     body =
       items.error instanceof ApiError && items.error.status === 403 ? (
-        <Note tone="blue">
-          Only people who can see the whole of this site's catalog see the items shared with it.
-        </Note>
+        <Note tone="blue">{t("admin.shares.shared_with_site.only_people_who_can_see")}</Note>
       ) : (
         loadFailed(items.error, () => void items.refetch())
       );
   } else {
     body =
       itemPages.rows.length === 0 ? (
-        <p>Nothing is shared with this site yet.</p>
+        <p>{t("admin.shares.shared_with_site.nothing_is_shared_with_this")}</p>
       ) : (
         <>
           <SharedTable
@@ -286,7 +292,9 @@ export function SharedWithSite(props: {
   return (
     <>
       <div>
-        <h1 className={styles.pageTitle}>Shared with this site</h1>
+        <h1 className={styles.pageTitle}>
+          {t("admin.shares.shared_with_site.shared_with_this_site")}
+        </h1>
         <p className={styles.lead}>
           Items other sites have shared with {props.siteName}. They stay their home site's: you see
           what its public pages show, read-only.
@@ -298,7 +306,7 @@ export function SharedWithSite(props: {
       <ConfirmPanel
         key={removing?.id ?? "closed"}
         isOpen={removing !== undefined}
-        title="Remove this item from the site?"
+        title={t("admin.shares.shared_with_site.remove_this_item_from_the")}
         confirmLabel="Remove"
         danger
         busy={busy}
@@ -322,16 +330,21 @@ export function SharedWithSite(props: {
 /** `/sites/:siteId/shared/:shareId`: one shared item, read-only. */
 export function SharedItemScreen(props: { readonly siteId: string; readonly shareId: string }) {
   const share = useSharedItem(props.siteId, props.shareId);
-  const back = <TextLink href={`/sites/${props.siteId}/shared`}>Back to shared items</TextLink>;
-  if (share.isPending) return <p role="status">Loading the shared item…</p>;
+  const back = (
+    <TextLink href={`/sites/${props.siteId}/shared`}>
+      {t("admin.shares.shared_with_site.back_to_shared_items")}
+    </TextLink>
+  );
+  if (share.isPending)
+    return <p role="status">{t("admin.shares.shared_with_site.loading_the_shared_item")}</p>;
   if (share.isError) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Shared item not found</h1>
+        <h1 className={styles.pageTitle}>
+          {t("admin.shares.shared_with_site.shared_item_not_found")}
+        </h1>
         {share.error instanceof ApiError && share.error.status === 404 ? (
-          <Note tone="amber">
-            There is no such shared item, or it isn't shared with this site any more.
-          </Note>
+          <Note tone="amber">{t("admin.shares.shared_with_site.there_is_no_such_shared")}</Note>
         ) : (
           <Note tone="amber" alert>
             The item couldn't be loaded. {problemText(share.error)}
@@ -345,10 +358,10 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
   if (share.data.targetSiteId !== props.siteId || share.data.state !== "accepted") {
     return (
       <>
-        <h1 className={styles.pageTitle}>Shared item not found</h1>
-        <Note tone="amber">
-          There is no such shared item, or it isn't shared with this site any more.
-        </Note>
+        <h1 className={styles.pageTitle}>
+          {t("admin.shares.shared_with_site.shared_item_not_found")}
+        </h1>
+        <Note tone="amber">{t("admin.shares.shared_with_site.there_is_no_such_shared")}</Note>
         {back}
       </>
     );
@@ -357,8 +370,10 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
   if (item === null) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Shared item not found</h1>
-        <p>There is no such shared item, or it isn't shared with this site any more.</p>
+        <h1 className={styles.pageTitle}>
+          {t("admin.shares.shared_with_site.shared_item_not_found")}
+        </h1>
+        <p>{t("admin.shares.shared_with_site.there_is_no_such_shared")}</p>
         {back}
       </>
     );
@@ -372,11 +387,9 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
           {kindText(item.kind)} shared by {homeText(item)}.
         </p>
       </div>
-      <Note tone="blue">
-        Read-only: this is what its home site's public pages show. Only its home site can change it.
-      </Note>
+      <Note tone="blue">{t("admin.shares.shared_with_site.read_only_this_is_what")}</Note>
       {fields.length === 0 ? (
-        <p>Its public pages show no other fields.</p>
+        <p>{t("admin.shares.shared_with_site.its_public_pages_show_no")}</p>
       ) : (
         <dl className={styles.grid}>
           {fields.map(([key, value]) => (

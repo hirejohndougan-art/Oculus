@@ -41,6 +41,7 @@ import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
 import { AdvancedDesignSection } from "./AdvancedDesignSection";
 import styles from "../settings/Settings.module.css";
+import { t } from "../i18n";
 
 /** Picture size and watermark (T-158b2): its own chunk, loaded with Site settings' page. */
 const ImageRightsPanel = lazy(() =>
@@ -96,8 +97,7 @@ export function SiteSettings() {
         Site settings{site === undefined ? "" : `: ${site.siteName}`}
       </h1>
       <p className={records.lead}>
-        Settings for this site alone. Changing them asks for your password again if you signed in a
-        while ago.
+        {t("admin.sitesettings.site_settings.settings_for_this_site_alone")}
       </p>
     </div>
   );
@@ -105,9 +105,7 @@ export function SiteSettings() {
     return (
       <>
         {heading}
-        <Note tone="blue">
-          Only this site&apos;s managers and system managers can change its settings.
-        </Note>
+        <Note tone="blue">{t("admin.sitesettings.site_settings.only_this_site_s_managers")}</Note>
       </>
     );
   }
@@ -119,7 +117,7 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? (
         state.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.sitesettings.site_settings.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(state.error)}
@@ -199,7 +197,7 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
   return (
     <form className={records.panel} onSubmit={submit} aria-labelledby="footer-credit-title">
       <h2 id="footer-credit-title" className={records.sectionTitle}>
-        Footer
+        {t("admin.sitesettings.site_settings.footer")}
       </h2>
       <label className={styles.check}>
         <input
@@ -225,7 +223,9 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Saved. Visitors see the change at once.</Note>
+          <Note tone="green">
+            {t("admin.sitesettings.site_settings.saved_visitors_see_the_change")}
+          </Note>
         </div>
       ) : null}
       <div className={records.actions}>
@@ -234,7 +234,7 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
           variant="primary"
           isDisabled={save.isPending || shown === current.shown}
         >
-          Save footer
+          {t("admin.sitesettings.site_settings.save_footer")}
         </Button>
       </div>
     </form>
@@ -304,10 +304,12 @@ function PublicAccessFields(props: {
   return (
     <form className={records.panel} onSubmit={props.onSubmit} aria-labelledby="public-access-title">
       <h2 id="public-access-title" className={records.sectionTitle}>
-        Who can see the public site
+        {t("admin.sitesettings.site_settings.who_can_see_the_public")}
       </h2>
       <fieldset className={records.fieldset}>
-        <legend className={records.legend}>Public access</legend>
+        <legend className={records.legend}>
+          {t("admin.sitesettings.site_settings.public_access")}
+        </legend>
         {CHOICES.map((c) => (
           <label key={c.id} className={styles.check}>
             <input
@@ -331,15 +333,14 @@ function PublicAccessFields(props: {
         ))}
       </fieldset>
       {choice === "password" && !current.passwordSet ? (
-        <Note tone="amber">
-          This site has no password yet, so visitors will find it closed. A system manager sets the
-          password in System settings, Sites.
-        </Note>
+        <Note tone="amber">{t("admin.sitesettings.site_settings.this_site_has_no_password")}</Note>
       ) : null}
       <Problems error={props.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Saved. Visitors see the change at once.</Note>
+          <Note tone="green">
+            {t("admin.sitesettings.site_settings.saved_visitors_see_the_change")}
+          </Note>
         </div>
       ) : null}
       <div className={records.actions}>
@@ -348,7 +349,7 @@ function PublicAccessFields(props: {
           variant="primary"
           isDisabled={props.pending || choice === current.access}
         >
-          Save
+          {t("admin.sitesettings.site_settings.save")}
         </Button>
       </div>
     </form>

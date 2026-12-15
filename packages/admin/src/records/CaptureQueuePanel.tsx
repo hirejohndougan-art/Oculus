@@ -7,6 +7,7 @@ import { Button, Note } from "../components/ui";
 import type { QueueEntry } from "./captureQueue";
 import type { CaptureQueue } from "./useCaptureQueue";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 function what(entry: QueueEntry): string {
   if (entry.kind === "draft") return `New draft: ${entry.title}`;
@@ -31,31 +32,31 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
   return (
     <section className={styles.panel} aria-labelledby="queue-title">
       <h2 id="queue-title" className={styles.sectionTitle}>
-        Waiting on this phone
+        {t("admin.records.capture_queue_panel.waiting_on_this_phone")}
       </h2>
       <p className={styles.meta} role="status">
         {waiting === 0
-          ? "Nothing waits to be sent."
+          ? t("admin.records.capture_queue_panel.nothing_waits_to_be_sent")
           : `${String(waiting)} ${waiting === 1 ? "thing waits" : "things wait"} to be sent.`}
         {queue.offline && waiting > 0
-          ? " The server can't be reached just now: they are sent when the signal is back."
+          ? t("admin.records.capture_queue_panel.the_server_can_t_be")
           : ""}
       </p>
-      <Note tone="blue">
-        These are kept only in this browser until the server has them. Signing out deletes anything
-        not yet sent, and anything still here after 7 days.
-      </Note>
-      <ul className={styles.uploads} aria-label="Waiting to be sent">
+      <Note tone="blue">{t("admin.records.capture_queue_panel.these_are_kept_only_in")}</Note>
+      <ul
+        className={styles.uploads}
+        aria-label={t("admin.records.capture_queue_panel.waiting_to_be_sent")}
+      >
         {queue.entries.map((e) => (
           <li key={e.key} className={styles.upload}>
             <span className={styles.uploadName}>
               {what(e)}
-              {e.siteId === queue.siteId ? "" : " (another site)"}
+              {e.siteId === queue.siteId ? "" : t("admin.records.capture_queue_panel.another_site")}
             </span>
             <span className={styles.meta}>{stateText(e, queue)}</span>
             {e.state === "refused" ? (
               <Button variant="secondary" onPress={() => void queue.retry(e.key)}>
-                Try again
+                {t("admin.records.capture_queue_panel.try_again")}
               </Button>
             ) : null}
             <Button variant="link" onPress={() => void queue.discard(e.key)}>
@@ -70,7 +71,7 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
           isDisabled={queue.sending || waiting === 0}
           onPress={() => void queue.send()}
         >
-          Send now
+          {t("admin.records.capture_queue_panel.send_now")}
         </Button>
       </div>
     </section>

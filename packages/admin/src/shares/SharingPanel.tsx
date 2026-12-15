@@ -156,12 +156,10 @@ export function SharingPanel(props: {
   return (
     <section className={styles.panel} aria-labelledby="sharing-title">
       <h2 id="sharing-title" className={styles.sectionTitle}>
-        Sharing with other sites
+        {t("admin.shares.sharing_panel.sharing_with_other_sites")}
       </h2>
       <p className={styles.meta}>
-        Another site, of this organization or another one, can show this record read-only once its
-        manager accepts. It sees only what the public site shows: never staff-only fields, notes or
-        history.
+        {t("admin.shares.sharing_panel.another_site_of_this_organization")}
       </p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -169,7 +167,7 @@ export function SharingPanel(props: {
       <ConfirmPanel
         key={withdrawing?.id ?? "closed"}
         isOpen={withdrawing !== undefined}
-        title="Stop sharing with that site?"
+        title={t("admin.shares.sharing_panel.stop_sharing_with_that_site")}
         confirmLabel="Withdraw"
         danger
         busy={busy}
@@ -186,7 +184,7 @@ export function SharingPanel(props: {
         </p>
       </ConfirmPanel>
       {shares.isPending ? (
-        <p role="status">Loading the sites it is shared with…</p>
+        <p role="status">{t("admin.shares.sharing_panel.loading_the_sites_it_is")}</p>
       ) : shares.isError ? (
         <Note tone="amber" alert>
           The sharing list couldn't be loaded. {problemText(shares.error)}
@@ -194,11 +192,14 @@ export function SharingPanel(props: {
       ) : live.length === 0 ? (
         <p>
           {pages.next === null
-            ? "It isn't offered or shared to any other site."
-            : "None of the shares shown so far are open. Show more to see older ones."}
+            ? t("admin.shares.sharing_panel.it_isn_t_offered_or")
+            : t("admin.shares.sharing_panel.none_of_the_shares_shown")}
         </p>
       ) : (
-        <ul className={styles.versions} aria-label="Sites it is offered or shared to">
+        <ul
+          className={styles.versions}
+          aria-label={t("admin.shares.sharing_panel.sites_it_is_offered_or")}
+        >
           {live.map((share) => (
             <li key={share.id} className={styles.version}>
               <span className={styles.versionTitle}>{where(share)}</span>
@@ -224,7 +225,7 @@ export function SharingPanel(props: {
         <details className={styles.details}>
           <summary>
             Earlier shares ({String(ended.length)}
-            {pages.next === null ? "" : " shown so far"})
+            {pages.next === null ? "" : t("admin.shares.sharing_panel.shown_so_far")})
           </summary>
           <ul>
             {ended.map((share) => (
@@ -249,14 +250,11 @@ export function SharingPanel(props: {
           }}
         >
           <h3 id="offer-title" className={styles.legend}>
-            Offer to another site
+            {t("admin.shares.sharing_panel.offer_to_another_site")}
           </h3>
-          <p className={styles.meta}>
-            Ask the other site's manager for their site ID and organization ID. They find both on
-            their site's "Shared with this site" page.
-          </p>
+          <p className={styles.meta}>{t("admin.shares.sharing_panel.ask_the_other_site_s")}</p>
           <Field
-            label="Organization ID"
+            label={t("admin.shares.sharing_panel.organization_id")}
             name="targetOrganizationId"
             value={organizationId}
             onChange={setOrganizationId}
@@ -264,7 +262,7 @@ export function SharingPanel(props: {
             error={errors.organization}
           />
           <Field
-            label="Site ID"
+            label={t("admin.shares.sharing_panel.site_id")}
             name="targetSiteId"
             value={siteId}
             onChange={setSiteId}
@@ -284,12 +282,12 @@ export function SharingPanel(props: {
           <p className={styles.meta}>{t("shares.offer.shown_while_locked_help")}</p>
           <div>
             <Button variant="secondary" type="submit" isDisabled={busy}>
-              Offer this record
+              {t("admin.shares.sharing_panel.offer_this_record")}
             </Button>
           </div>
         </form>
       ) : (
-        <p className={styles.meta}>Only a published record can be offered to another site.</p>
+        <p className={styles.meta}>{t("admin.shares.sharing_panel.only_a_published_record_can")}</p>
       )}
     </section>
   );

@@ -3,6 +3,7 @@
 //
 //   node scripts/translations.mjs export es > es.json   (English with Spanish so far)
 //   node scripts/translations.mjs check es.json         (what passes, what is refused)
+//   node scripts/translations.mjs diff es.json          (what the file would add or change)
 //
 // Nothing is installed: a reviewer reads what passes, and only a change in
 // the repository (packages/core/src/catalogs/) ships it.
@@ -10,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const core = new globalThis.URL("../packages/core/dist/i18n.js", import.meta.url);
-const { EN, exportTranslations, importTranslations, loadCatalog } = await import(core.href);
+const { EN, exportTranslations, importTranslations, loadCatalog, translationChanges } =
+  await import(core.href);
 
 const [command, argument] = process.argv.slice(2);
 if (command === "export" && argument !== undefined) {
@@ -24,7 +26,28 @@ if (command === "export" && argument !== undefined) {
     );
   }
   process.exit(result.ok && result.problems.length === 0 ? 0 : 1);
+} else if (command === "diff" && argument !== undefined) {
+  const result = importTranslations(readFileSync(argument, "utf8"), EN);
+  if (!result.ok) {
+    for (const problem of result.problems) console.error(problem);
+    process.exit(1);
+  }
+  const changes = translationChanges(
+    EN,
+    (await loadCatalog(result.language)) ?? {},
+    result.catalog,
+  );
+  for (const c of changes) {
+    console.log(
+      `${c.key}\n  English: ${c.english}\n  Now:     ${c.before ?? "(none)"}\n  Proposed: ${c.after}\n`,
+    );
+  }
+  console.log(
+    `${result.language}: ${String(changes.length)} messages would change; ${String(result.problems.length)} refused.`,
+  );
 } else {
-  console.error(`Usage: node ${fileURLToPath(import.meta.url)} export <language> | check <file>`);
+  console.error(
+    `Usage: node ${fileURLToPath(import.meta.url)} export <language> | check <file> | diff <file>`,
+  );
   process.exit(2);
 }

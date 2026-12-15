@@ -324,7 +324,7 @@ export function Frame() {
       <nav
         id="oculus-nav"
         className={styles.sidebar}
-        aria-label="Oculus"
+        aria-label={t("admin.frame.frame.oculus")}
         data-open={navOpen ? "true" : "false"}
         onClick={(e) => {
           // Any link chosen, even the page already shown, closes the drawer.

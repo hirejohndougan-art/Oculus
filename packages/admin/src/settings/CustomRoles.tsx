@@ -37,6 +37,7 @@ import { PERMISSION_NAMES, ROLE_NAMES } from "../people/types";
 import { Problems, type SettingsContext } from "./Settings";
 import { issuesOf, type Issue } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /**
  * The permissions a custom role may hold, in core's order
@@ -149,28 +150,29 @@ export function CustomRoleList() {
             Custom roles of {me.organizationName}
           </h2>
           <p className={records.meta}>
-            Besides the built-in roles, an organization can have its own: a name and the permissions
-            it gives on a site. Site managers grant them like any other role.
+            {t("admin.settings.custom_roles.besides_the_built_in_roles")}
           </p>
         </div>
         <TextLink href="/settings/new-role">+ New custom role</TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.settings.custom_roles.loading")}</p>
         ) : (
           <Problems error={list.error} />
         )
       ) : list.data.length === 0 ? (
-        <p className={records.meta}>This organization has no roles of its own yet.</p>
+        <p className={records.meta}>
+          {t("admin.settings.custom_roles.this_organization_has_no_roles")}
+        </p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
             <thead>
               <tr>
-                <th scope="col">Role</th>
-                <th scope="col">Permissions</th>
-                <th scope="col">People</th>
+                <th scope="col">{t("admin.settings.custom_roles.role")}</th>
+                <th scope="col">{t("admin.settings.custom_roles.permissions")}</th>
+                <th scope="col">{t("admin.settings.custom_roles.people")}</th>
               </tr>
             </thead>
             <tbody>
@@ -185,7 +187,9 @@ export function CustomRoleList() {
                     <div className={styles.muted}>{r.key}</div>
                   </td>
                   <td>{permissionsText(r.permissions)}</td>
-                  <td>{r.grants === 0 ? "Nobody" : String(r.grants)}</td>
+                  <td>
+                    {r.grants === 0 ? t("admin.settings.custom_roles.nobody") : String(r.grants)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -211,12 +215,18 @@ export function CustomRoleScreen(props: { readonly isNew?: boolean }) {
     return (
       <Note tone="amber">
         There is no role with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/roles">Back to the custom roles</TextLink>
+        <TextLink href="/settings/roles">
+          {t("admin.settings.custom_roles.back_to_the_custom_roles")}
+        </TextLink>
       </Note>
     );
   }
   if (stored === undefined || list.data === undefined) {
-    return list.error === null ? <p role="status">Loading…</p> : <Problems error={list.error} />;
+    return list.error === null ? (
+      <p role="status">{t("admin.settings.custom_roles.loading")}</p>
+    ) : (
+      <Problems error={list.error} />
+    );
   }
   return (
     <>
@@ -265,7 +275,7 @@ function Asked(props: { readonly asked: RoleConfirmation; readonly verb: string 
     <>
       {asked.permissions.length === 0 ? null : (
         <>
-          <p>This gives people more than before:</p>
+          <p>{t("admin.settings.custom_roles.this_gives_people_more_than")}</p>
           <ul>
             {asked.permissions.map((p) => (
               <li key={p.permission}>
@@ -278,8 +288,10 @@ function Asked(props: { readonly asked: RoleConfirmation; readonly verb: string 
       {asked.grants === 0 ? null : (
         <>
           <p>
-            {asked.grants === 1 ? "1 grant" : `${String(asked.grants)} grants`} of this role{" "}
-            {props.verb}:
+            {asked.grants === 1
+              ? t("admin.settings.custom_roles.1_grant")
+              : `${String(asked.grants)} grants`}{" "}
+            of this role {props.verb}:
           </p>
           <ul>
             {asked.people.map((line, i) => (
@@ -378,17 +390,23 @@ function RoleForm(props: {
   const missing = label.trim() === "" || permissions.length === 0 || !ROLE_KEY.test(key);
 
   return (
-    <form className={records.layout} onSubmit={submit} aria-label="Role">
+    <form
+      className={records.layout}
+      onSubmit={submit}
+      aria-label={t("admin.settings.custom_roles.role")}
+    >
       <div className={records.panel}>
         <div>
           <h2 className={records.sectionTitle}>
-            {stored === undefined ? "New role" : label.trim() || stored.key}
+            {stored === undefined
+              ? t("admin.settings.custom_roles.new_role")
+              : label.trim() || stored.key}
           </h2>
           {stored === undefined ? null : (
             <p className={records.meta}>
               Key {stored.key} ·{" "}
               {stored.grants === 0
-                ? "nobody holds it"
+                ? t("admin.settings.custom_roles.nobody_holds_it")
                 : `${String(stored.grants)} grant${stored.grants === 1 ? "" : "s"}`}
             </p>
           )}
@@ -396,7 +414,7 @@ function RoleForm(props: {
         <div className={records.grid}>
           {stored === undefined ? (
             <TextInput
-              label="Key"
+              label={t("admin.settings.custom_roles.key")}
               value={newKey}
               isReadOnly={save.isPending}
               onChange={(v) => {
@@ -406,12 +424,12 @@ function RoleForm(props: {
               }}
               isRequired
               maxLength={40}
-              help="Grants and the change log name the role by this. It can't change later."
+              help={t("admin.settings.custom_roles.grants_and_the_change_log")}
               errors={keyProblem === undefined ? undefined : [keyProblem]}
             />
           ) : null}
           <TextInput
-            label="Name"
+            label={t("admin.settings.custom_roles.name")}
             value={label}
             isReadOnly={save.isPending}
             onChange={(v) => {
@@ -421,10 +439,10 @@ function RoleForm(props: {
             }}
             isRequired
             maxLength={100}
-            help="What staff see, such as Volunteer cataloger."
+            help={t("admin.settings.custom_roles.what_staff_see_such_as")}
           />
           <TextInput
-            label="Description"
+            label={t("admin.settings.custom_roles.description")}
             value={description}
             isReadOnly={save.isPending}
             onChange={(v) => {
@@ -433,11 +451,13 @@ function RoleForm(props: {
               });
             }}
             maxLength={500}
-            help="Optional. Who the role is for."
+            help={t("admin.settings.custom_roles.optional_who_the_role_is")}
           />
         </div>
         <fieldset className={records.fieldset}>
-          <legend className={records.legend}>Permissions on the site where it is granted</legend>
+          <legend className={records.legend}>
+            {t("admin.settings.custom_roles.permissions_on_the_site_where")}
+          </legend>
           <div className={styles.checks}>
             {ROLE_PERMISSIONS.map((p) => (
               <Check
@@ -454,26 +474,25 @@ function RoleForm(props: {
             ))}
           </div>
           <p className={records.meta}>
-            Adding, editing, deleting, publishing and seeing old versions also need “See records”,
-            and editing donor details needs “See donor details”. A role that manages the site's
-            people may give only roles that manage no one and hold nothing its holder lacks, on
-            whole sites (S-067). A role can't change system settings.
+            {t("admin.settings.custom_roles.adding_editing_deleting_publishing_and")}
           </p>
         </fieldset>
         <div aria-live="polite">
-          {props.justSaved === true && !edited ? <Note tone="green">Saved.</Note> : null}
+          {props.justSaved === true && !edited ? (
+            <Note tone="green">{t("admin.settings.custom_roles.saved")}</Note>
+          ) : null}
         </div>
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed this role while you were editing.{" "}
+              {t("admin.settings.custom_roles.someone_else_changed_this_role")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   void queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
                 }}
               >
-                Show the latest version
+                {t("admin.settings.custom_roles.show_the_latest_version")}
               </Button>{" "}
               (your changes here are dropped).
             </Note>
@@ -486,13 +505,15 @@ function RoleForm(props: {
             type="submit"
             isDisabled={save.isPending || confirming || missing || reauth.form !== null}
           >
-            {stored === undefined ? "Make the role" : "Save"}
+            {stored === undefined
+              ? t("admin.settings.custom_roles.make_the_role")
+              : t("admin.settings.custom_roles.save")}
           </Button>
         </div>
       </div>
       <ConfirmPanel
         isOpen={asked !== undefined}
-        title="Save this role?"
+        title={t("admin.settings.custom_roles.save_this_role")}
         confirmLabel="Save it"
         busy={save.isPending}
         onCancel={() => {
@@ -572,18 +593,17 @@ function DeleteRole(props: {
   return (
     <section className={records.panel} aria-labelledby="delete-role">
       <h2 id="delete-role" className={records.sectionTitle}>
-        Delete this role
+        {t("admin.settings.custom_roles.delete_this_role")}
       </h2>
       {needsTarget ? (
         <>
           <p className={records.meta}>
-            People hold this role. Choose the role they get instead; each grant moves on the same
-            site, and the change log records it.
+            {t("admin.settings.custom_roles.people_hold_this_role_choose")}
           </p>
           <Choice
-            label="Move its holders to"
+            label={t("admin.settings.custom_roles.move_its_holders_to")}
             value={moveTo}
-            placeholder="Choose a role"
+            placeholder={t("admin.settings.custom_roles.choose_a_role")}
             options={targets}
             isDisabled={remove.isPending}
             onChange={(v) => {
@@ -594,7 +614,7 @@ function DeleteRole(props: {
           />
         </>
       ) : (
-        <p className={records.meta}>Nobody holds this role.</p>
+        <p className={records.meta}>{t("admin.settings.custom_roles.nobody_holds_this_role")}</p>
       )}
       {asked === undefined ? <Problems error={remove.error} /> : null}
       <div className={records.actions}>
@@ -605,7 +625,7 @@ function DeleteRole(props: {
             setOpen(true);
           }}
         >
-          Delete the role
+          {t("admin.settings.custom_roles.delete_the_role")}
         </Button>
       </div>
       <ConfirmPanel
@@ -648,7 +668,7 @@ function DeleteRole(props: {
             )}
           </>
         ) : (
-          <p>The role is deleted. This can't be undone.</p>
+          <p>{t("admin.settings.custom_roles.the_role_is_deleted_this")}</p>
         )}
       </ConfirmPanel>
       {reauth.form}

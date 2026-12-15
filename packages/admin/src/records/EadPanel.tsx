@@ -5,6 +5,7 @@
  * origin); staff-only values are in the file, marked audience="internal".
  */
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** The staff export's address for a version. */
 export function eadUrl(recordId: string, version: "ead2002" | "ead3"): string {
@@ -25,23 +26,22 @@ export function EadPanel(props: { recordId: string }) {
   return (
     <section className={styles.panel} aria-labelledby="ead-title">
       <h2 id="ead-title" className={styles.sectionTitle}>
-        Finding aid (EAD)
+        {t("admin.records.ead_panel.finding_aid_ead")}
       </h2>
       <p className={styles.meta}>
-        Download this unit and everything below it as an EAD finding aid. Staff-only fields are
-        included and marked as staff-only, so don't publish this file as it is.
+        {t("admin.records.ead_panel.download_this_unit_and_everything")}
       </p>
       <p>
         <a className={styles.downloadLink} href={eadUrl(props.recordId, "ead2002")} download>
-          Download EAD 2002 (for TARO)
+          {t("admin.records.ead_panel.download_ead_2002_for_taro")}
         </a>
         {" · "}
         <a className={styles.downloadLink} href={eadUrl(props.recordId, "ead3")} download>
-          Download EAD3
+          {t("admin.records.ead_panel.download_ead3")}
         </a>
         {" · "}
         <a className={styles.downloadLink} href={findingAidPdfUrl(props.recordId)} download>
-          Download a printable PDF
+          {t("admin.records.ead_panel.download_a_printable_pdf")}
         </a>
       </p>
       <p className={styles.meta}>
@@ -50,11 +50,11 @@ export function EadPanel(props: { recordId: string }) {
       </p>
       <p>
         <a className={styles.downloadLink} href={marcUrl(props.recordId, "marcxml")} download>
-          Download MARCXML
+          {t("admin.records.ead_panel.download_marcxml")}
         </a>
         {" · "}
         <a className={styles.downloadLink} href={marcUrl(props.recordId, "mrc")} download>
-          Download MARC (.mrc)
+          {t("admin.records.ead_panel.download_marc_mrc")}
         </a>
       </p>
     </section>

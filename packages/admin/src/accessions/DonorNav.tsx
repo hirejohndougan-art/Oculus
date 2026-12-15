@@ -9,54 +9,57 @@ import { NavLink } from "react-router";
 import styles from "../frame/Frame.module.css";
 import { useAccessionPages } from "./queries";
 import { NavIcon } from "../icons/NavIcon";
+import { t } from "../i18n";
 
 export function DonorNav() {
   const pages = useAccessionPages();
   if (pages.data === undefined) return null;
   return (
     <div className={styles.navGroup}>
-      <span className={styles.selectorLabel}>Donor relations</span>
-      <ul className={styles.navList} aria-label="Donor relations">
+      <span className={styles.selectorLabel}>
+        {t("admin.accessions.donor_nav.donor_relations")}
+      </span>
+      <ul className={styles.navList} aria-label={t("admin.accessions.donor_nav.donor_relations")}>
         <li>
           <NavLink className={styles.navLink} to="/accessions">
             <NavIcon id="accession-tag" />
-            Accessions
+            {t("admin.accessions.donor_nav.accessions")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/intakes">
             <NavIcon id="archive-box" />
-            Intake
+            {t("admin.accessions.donor_nav.intake")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/exits">
             <NavIcon id="steamer-trunk" />
-            Object exit
+            {t("admin.accessions.donor_nav.object_exit")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/deeds">
             <NavIcon id="deed" />
-            Deeds
+            {t("admin.accessions.donor_nav.deeds")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/donors">
             <NavIcon id="ribbon-badge" />
-            Donors
+            {t("admin.accessions.donor_nav.donors")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/donor-links">
             <NavIcon id="key-ring" />
-            Donor links
+            {t("admin.accessions.donor_nav.donor_links")}
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/signed-forms">
             <NavIcon id="fountain-pen" />
-            Signed forms
+            {t("admin.accessions.donor_nav.signed_forms")}
           </NavLink>
         </li>
       </ul>

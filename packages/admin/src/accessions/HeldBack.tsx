@@ -12,6 +12,7 @@ import { Button, Note } from "../components/ui";
 import styles from "../records/Records.module.css";
 import type { AccessionLink } from "./model";
 import { withdrawRecord } from "./queries";
+import { t } from "../i18n";
 
 type Outcome =
   | { readonly state: "busy" }
@@ -81,17 +82,32 @@ export function HeldBack(props: {
     <section ref={ref} tabIndex={-1} className={styles.confirm} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.sectionTitle}>
         {count === 1
-          ? "1 published record is held back now"
+          ? t("admin.accessions.held_back.1_published_record_is_held")
           : `${String(count)} published records are held back now`}
       </h2>
       <p>
-        This accession now holds {count === 1 ? "this record" : "these records"} back from the
-        public: the public sites stop showing {count === 1 ? "it" : "them"}, but{" "}
-        {count === 1 ? "it is" : "they are"} still marked published. You can withdraw{" "}
-        {count === 1 ? "it" : "them"} to mark {count === 1 ? "it" : "them"} unpublished too, or
-        leave {count === 1 ? "it" : "them"} as {count === 1 ? "it is" : "they are"}.
+        This accession now holds{" "}
+        {count === 1
+          ? t("admin.accessions.held_back.this_record")
+          : t("admin.accessions.held_back.these_records")}{" "}
+        back from the public: the public sites stop showing{" "}
+        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")},
+        but{" "}
+        {count === 1
+          ? t("admin.accessions.held_back.it_is")
+          : t("admin.accessions.held_back.they_are")}{" "}
+        still marked published. You can withdraw{" "}
+        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")} to
+        mark{" "}
+        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")}{" "}
+        unpublished too, or leave{" "}
+        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")} as{" "}
+        {count === 1
+          ? t("admin.accessions.held_back.it_is")
+          : t("admin.accessions.held_back.they_are")}
+        .
       </p>
-      <ul aria-label="Records held back">
+      <ul aria-label={t("admin.accessions.held_back.records_held_back")}>
         {props.recordIds.map((id) => {
           const outcome = outcomes[id];
           return (
@@ -127,7 +143,7 @@ export function HeldBack(props: {
         </div>
       ) : null}
       <p role="status" className={styles.meta}>
-        {busy ? "Withdrawing…" : ""}
+        {busy ? t("admin.accessions.held_back.withdrawing") : ""}
       </p>
     </section>
   );

@@ -23,6 +23,7 @@ import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../settings/Settings.module.css";
+import { t } from "../i18n";
 
 type Access = "read" | "build" | "full";
 
@@ -141,9 +142,10 @@ export function ConnectClaude() {
   if (requestId === "") {
     return (
       <div>
-        <h1 className={frame.pageTitle}>Connect Claude</h1>
+        <h1 className={frame.pageTitle}>{t("admin.assistant.connections.connect_claude")}</h1>
         <Note tone="amber">
-          {PROBLEMS[problem ?? ""] ?? "There is no connection request here."}
+          {PROBLEMS[problem ?? ""] ??
+            t("admin.assistant.connections.there_is_no_connection_request")}
         </Note>
       </div>
     );
@@ -151,13 +153,13 @@ export function ConnectClaude() {
   if (read.data === undefined) {
     return (
       <div>
-        <h1 className={frame.pageTitle}>Connect Claude</h1>
+        <h1 className={frame.pageTitle}>{t("admin.assistant.connections.connect_claude")}</h1>
         {read.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.assistant.connections.loading")}</p>
         ) : (
           <Note tone="amber">
             {read.error instanceof ApiError && read.error.status === 404
-              ? "This request has expired or was already answered. Start again from Claude."
+              ? t("admin.assistant.connections.this_request_has_expired_or")
               : problemText(read.error)}
           </Note>
         )}
@@ -170,7 +172,9 @@ export function ConnectClaude() {
   return (
     <>
       <div>
-        <h1 className={frame.pageTitle}>Connect Claude to Oculus</h1>
+        <h1 className={frame.pageTitle}>
+          {t("admin.assistant.connections.connect_claude_to_oculus")}
+        </h1>
         <p className={frame.lead}>
           <strong>{r.clientName}</strong> wants to work in Oculus as you. When you allow it, you go
           back to <strong>{r.returnsTo}</strong>.
@@ -178,24 +182,18 @@ export function ConnectClaude() {
       </div>
       <section className={records.panel} aria-labelledby="connect-access">
         <h2 id="connect-access" className={records.sectionTitle}>
-          What Claude may do
+          {t("admin.assistant.connections.what_claude_may_do")}
         </h2>
         {off ? (
-          <Note tone="amber">
-            The Claude connector is off for this organization. Ask a system manager to turn it on in
-            System settings › Claude.
-          </Note>
+          <Note tone="amber">{t("admin.assistant.connections.the_claude_connector_is_off")}</Note>
         ) : noLevel ? (
-          <Note tone="amber">
-            You don&apos;t have a Claude level yet. Ask a system manager to give you one in System
-            settings › Claude.
-          </Note>
+          <Note tone="amber">{t("admin.assistant.connections.you_don_t_have_a")}</Note>
         ) : (
           <>
             <p className={records.lead}>
-              Claude can never do more than you can, and never more than your Claude level allows:{" "}
-              {levelText(r.level)}. Sites with a site password stay locked to it. Everything it does
-              is in the Claude action log.
+              {t("admin.assistant.connections.claude_can_never_do_more")} {levelText(r.level)}.
+              Sites with a site password stay locked to it. Everything it does is in the Claude
+              action log.
             </p>
             <RadioGroup
               value={access}
@@ -204,7 +202,9 @@ export function ConnectClaude() {
               }}
               className={styles.fieldList}
             >
-              <Label className={records.sectionTitle}>Access</Label>
+              <Label className={records.sectionTitle}>
+                {t("admin.assistant.connections.access")}
+              </Label>
               {ACCESS_CHOICES.map((c) => (
                 <RadioField key={c.id} value={c.id}>
                   <RadioButton className={styles.check}>
@@ -238,7 +238,7 @@ export function ConnectClaude() {
                   .catch(() => undefined);
               }}
             >
-              Allow
+              {t("admin.assistant.connections.allow")}
             </Button>
           )}
           <Button
@@ -248,10 +248,12 @@ export function ConnectClaude() {
               decide.mutate(false);
             }}
           >
-            Cancel
+            {t("admin.assistant.connections.cancel")}
           </Button>
         </div>
-        {leaving ? <p role="status">Going back to Claude…</p> : null}
+        {leaving ? (
+          <p role="status">{t("admin.assistant.connections.going_back_to_claude")}</p>
+        ) : null}
       </section>
       {reauth.form}
     </>
@@ -278,23 +280,24 @@ export function ConnectionsList(props: { readonly everyone?: boolean }) {
   });
   if (read.data === undefined) {
     return read.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.assistant.connections.loading")}</p>
     ) : (
       <Note tone="amber">{problemText(read.error)}</Note>
     );
   }
-  if (read.data.connections.length === 0) return <p>No connections.</p>;
+  if (read.data.connections.length === 0)
+    return <p>{t("admin.assistant.connections.no_connections")}</p>;
   return (
     <>
       <table className={records.table}>
         <thead>
           <tr>
-            {everyone ? <th scope="col">Person</th> : null}
-            <th scope="col">App</th>
-            <th scope="col">Access</th>
-            <th scope="col">Connected</th>
-            <th scope="col">Last used</th>
-            <th scope="col" aria-label="Disconnect" />
+            {everyone ? <th scope="col">{t("admin.assistant.connections.person")}</th> : null}
+            <th scope="col">{t("admin.assistant.connections.app")}</th>
+            <th scope="col">{t("admin.assistant.connections.access")}</th>
+            <th scope="col">{t("admin.assistant.connections.connected")}</th>
+            <th scope="col">{t("admin.assistant.connections.last_used")}</th>
+            <th scope="col" aria-label={t("admin.assistant.connections.disconnect")} />
           </tr>
         </thead>
         <tbody>
@@ -304,7 +307,11 @@ export function ConnectionsList(props: { readonly everyone?: boolean }) {
               <td>{c.clientName}</td>
               <td>{ACCESS_CHOICES.find((a) => a.id === c.access)?.label ?? c.access}</td>
               <td>{new Date(c.createdAt).toLocaleString()}</td>
-              <td>{c.lastUsedAt === null ? "never" : new Date(c.lastUsedAt).toLocaleString()}</td>
+              <td>
+                {c.lastUsedAt === null
+                  ? t("admin.assistant.connections.never")
+                  : new Date(c.lastUsedAt).toLocaleString()}
+              </td>
               <td>
                 {c.endedAt === null ? (
                   <Button
@@ -314,7 +321,7 @@ export function ConnectionsList(props: { readonly everyone?: boolean }) {
                       end.mutate(c.id);
                     }}
                   >
-                    Disconnect
+                    {t("admin.assistant.connections.disconnect")}
                   </Button>
                 ) : (
                   `Ended ${new Date(c.endedAt).toLocaleDateString()}`
@@ -334,13 +341,15 @@ export function MyConnections() {
   return (
     <>
       <div>
-        <h1 className={frame.pageTitle}>Claude connections</h1>
+        <h1 className={frame.pageTitle}>{t("admin.assistant.connections.claude_connections")}</h1>
         <p className={frame.lead}>
-          Claude apps you connected to Oculus with &quot;Sign in with Oculus&quot;. Disconnect one
-          and it stops working at once; connect again from Claude to use it again.
+          {t("admin.assistant.connections.claude_apps_you_connected_to")}
         </p>
       </div>
-      <section className={records.panel} aria-label="Your connections">
+      <section
+        className={records.panel}
+        aria-label={t("admin.assistant.connections.your_connections")}
+      >
         <ConnectionsList />
       </section>
     </>

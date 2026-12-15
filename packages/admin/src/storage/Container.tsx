@@ -25,6 +25,7 @@ import {
   useRecordHeads,
 } from "./queries";
 import { TargetAssessments } from "../assessments/Assessments";
+import { t } from "../i18n";
 
 export const containerPath = (id: string): string => `/storage/locations/${encodeURIComponent(id)}`;
 
@@ -59,20 +60,20 @@ export function BarcodeFinder() {
       className={styles.filters}
       onSubmit={(e) => void find(e)}
       role="search"
-      aria-label="Find a container"
+      aria-label={t("admin.storage.container.find_a_container")}
     >
       <div className={styles.search}>
         <TextInput
           className={styles.searchField}
-          label="Find a container by barcode"
-          help="Scan the label, or type the code and press Enter."
+          label={t("admin.storage.container.find_a_container_by_barcode")}
+          help={t("admin.storage.container.scan_the_label_or_type")}
           value={code}
           onChange={setCode}
           maxLength={64}
           name="barcode"
         />
         <Button variant="dark" type="submit" isDisabled={busy}>
-          Find
+          {t("admin.storage.container.find")}
         </Button>
       </div>
       {problem === null ? null : (
@@ -98,20 +99,20 @@ export function ContainerScreen() {
   return (
     <>
       <p>
-        <TextLink href="/storage">Back to storage</TextLink>
+        <TextLink href="/storage">{t("admin.storage.container.back_to_storage")}</TextLink>
       </p>
       {contents.error === null ? null : (
         <Note tone="amber" alert>
           {contents.error instanceof ApiError && contents.error.status === 403
             ? STORAGE_NOT_PERMITTED
             : contents.error instanceof ApiError && contents.error.status === 404
-              ? "There is no such place."
+              ? t("admin.storage.container.there_is_no_such_place")
               : problemText(contents.error)}
         </Note>
       )}
       {data === undefined ? (
         contents.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.storage.container.loading")}</p>
         ) : null
       ) : (
         <>
@@ -144,7 +145,7 @@ export function ContainerScreen() {
           </dl>
           {data.inside.length === 0 ? null : (
             <>
-              <h2 className={styles.sectionTitle}>Inside it</h2>
+              <h2 className={styles.sectionTitle}>{t("admin.storage.container.inside_it")}</h2>
               <ul className={styles.parts}>
                 {data.inside.map((i) => (
                   <li key={i.location.id}>
@@ -154,10 +155,10 @@ export function ContainerScreen() {
               </ul>
             </>
           )}
-          <h2 className={styles.sectionTitle}>Records in it</h2>
+          <h2 className={styles.sectionTitle}>{t("admin.storage.container.records_in_it")}</h2>
           {data.inside.length === 0 ? null : (
             <Choice
-              label="Show"
+              label={t("admin.storage.container.show")}
               value={within ? "within" : "here"}
               options={[
                 { id: "here", label: "Only what sits directly in it" },
@@ -169,16 +170,16 @@ export function ContainerScreen() {
             />
           )}
           {data.records.length === 0 ? (
-            <p className={styles.empty}>No records you can see are here.</p>
+            <p className={styles.empty}>{t("admin.storage.container.no_records_you_can_see")}</p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <caption className="visually-hidden">Records in {data.location.name}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Record</th>
-                    <th scope="col">Folder or position</th>
-                    {within ? <th scope="col">Where</th> : null}
+                    <th scope="col">{t("admin.storage.container.record")}</th>
+                    <th scope="col">{t("admin.storage.container.folder_or_position")}</th>
+                    {within ? <th scope="col">{t("admin.storage.container.where")}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -208,16 +209,16 @@ export function ContainerScreen() {
             <TargetAssessments target={{ containerId: data.location.id }} canAdd />
           ) : null}
           <LabelPrinter
-            title="Print a label for this place"
-            help="Its name, where it is, its container profile and its barcode."
+            title={t("admin.storage.container.print_a_label_for_this")}
+            help={t("admin.storage.container.its_name_where_it_is")}
             locationIds={[data.location.id]}
             recordIds={[]}
             fileName={`label ${data.location.name}`}
           />
           {data.records.length === 0 ? null : (
             <LabelPrinter
-              title="Print labels for the records listed above"
-              help="Each record's ID number (also as a barcode), its title and where it belongs."
+              title={t("admin.storage.container.print_labels_for_the_records")}
+              help={t("admin.storage.container.each_record_s_id_number")}
               locationIds={[]}
               recordIds={data.records.map((r) => r.recordId)}
               fileName={`labels ${data.location.name}`}

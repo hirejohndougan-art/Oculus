@@ -45,6 +45,7 @@ import {
   type SiteHeaderFooterView,
   type SitePage,
 } from "./types";
+import { t } from "../i18n";
 
 const PARTS = ["header", "footer"] as const;
 type Part = (typeof PARTS)[number];
@@ -129,7 +130,7 @@ export function HeadersFootersTab(props: {
   });
   if (props.draft === null && live.data === undefined) {
     return live.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.headers_footers_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(live.error)}
@@ -219,20 +220,21 @@ function Form(props: {
   return (
     <form className={records.panel} aria-labelledby="hf-title" onSubmit={submit}>
       <h2 id="hf-title" className={records.sectionTitle}>
-        Headers and Footers
+        {t("admin.sitedesign.headers_footers_tab.headers_and_footers")}
       </h2>
       <p className={records.meta}>
-        This site has one header and one footer, shown on every public page. A record shows in a
-        link only while it is public on this site.
+        {t("admin.sitedesign.headers_footers_tab.this_site_has_one_header")}
       </p>
       <fieldset className={styles.menu}>
-        <legend className={records.sectionTitle}>Notice</legend>
+        <legend className={records.sectionTitle}>
+          {t("admin.sitedesign.headers_footers_tab.notice")}
+        </legend>
         <p className={records.meta}>
           A short notice shown above the header on every public page from its start until its end,
           such as a closure. Times are in {timeZoneName()}. Leave all three empty for no notice.
         </p>
         <Field
-          label="Notice text"
+          label={t("admin.sitedesign.headers_footers_tab.notice_text")}
           name="notice-text"
           value={notice.text}
           maxLength={MAX_NOTICE_TEXT}
@@ -243,7 +245,7 @@ function Form(props: {
         />
         <div className={settings.row}>
           <Field
-            label="Starts"
+            label={t("admin.sitedesign.headers_footers_tab.starts")}
             name="notice-starts"
             type="datetime-local"
             value={notice.start}
@@ -253,7 +255,7 @@ function Form(props: {
             }}
           />
           <Field
-            label="Ends"
+            label={t("admin.sitedesign.headers_footers_tab.ends")}
             name="notice-ends"
             type="datetime-local"
             value={notice.end}
@@ -268,29 +270,32 @@ function Form(props: {
         )}
       </fieldset>
       <fieldset className={styles.menu}>
-        <legend className={records.sectionTitle}>Item page tabs</legend>
+        <legend className={records.sectionTitle}>
+          {t("admin.sitedesign.headers_footers_tab.item_page_tabs")}
+        </legend>
         <p className={records.meta}>
           The names of the two tabs on each item's page. Leave a box empty for the usual name. In
-          the first, {"{type}"} stands for the item's type, such as photograph or letter.
+          the first, {t("admin.sitedesign.headers_footers_tab.type")} stands for the item's type,
+          such as photograph or letter.
         </p>
         <div className={settings.row}>
           <Field
-            label="First tab"
+            label={t("admin.sitedesign.headers_footers_tab.first_tab")}
             name="tab-about"
             value={tabs.about}
             maxLength={MAX_ITEM_TAB_LABEL}
-            help="Usually: About this {type}"
+            help={t("admin.sitedesign.headers_footers_tab.usually_about_this_type")}
             onChange={(about) => {
               setSaved(false);
               setTabs((old) => ({ ...old, about }));
             }}
           />
           <Field
-            label="Second tab"
+            label={t("admin.sitedesign.headers_footers_tab.second_tab")}
             name="tab-details"
             value={tabs.details}
             maxLength={MAX_ITEM_TAB_LABEL}
-            help="Usually: Technical details"
+            help={t("admin.sitedesign.headers_footers_tab.usually_technical_details")}
             onChange={(details) => {
               setSaved(false);
               setTabs((old) => ({ ...old, details }));
@@ -322,7 +327,7 @@ function Form(props: {
                   {part === "header" ? t("builder.hf.open_header") : t("builder.hf.open_footer")}
                 </TextLink>
               </p>
-              {rows[part].length === 0 ? <p className={records.meta}>No blocks yet.</p> : null}
+              {rows[part].length === 0 ? <p className={records.meta}>{t("admin.sitedesign.headers_footers_tab.no_blocks_yet")}</p> : null}
               <ol className={styles.menuList}>
                 {rows[part].map((block, b) => {
                   const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);
@@ -350,7 +355,7 @@ function Form(props: {
                             change(part, (list) => swap(list, b, -1));
                           }}
                         >
-                          Move up
+                          {t("admin.sitedesign.headers_footers_tab.move_up")}
                         </Button>
                         <Button
                           variant="secondary"
@@ -359,7 +364,7 @@ function Form(props: {
                             change(part, (list) => swap(list, b, 1));
                           }}
                         >
-                          Move down
+                          {t("admin.sitedesign.headers_footers_tab.move_down")}
                         </Button>
                         <Button
                           variant="secondary"
@@ -367,7 +372,7 @@ function Form(props: {
                             change(part, (list) => list.filter((x) => x.key !== block.key));
                           }}
                         >
-                          Remove
+                          {t("admin.sitedesign.headers_footers_tab.remove")}
                         </Button>
                       </div>
                       {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
@@ -392,7 +397,9 @@ function Form(props: {
                     change(part, (list) => [...list, emptyBlock(adding[part])]);
                   }}
                 >
-                  {part === "header" ? "Add to the header" : "Add to the footer"}
+                  {part === "header"
+                    ? t("admin.sitedesign.headers_footers_tab.add_to_the_header")
+                    : t("admin.sitedesign.headers_footers_tab.add_to_the_footer")}
                 </Button>
               </div>
             </>
@@ -402,12 +409,14 @@ function Form(props: {
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Header and footer saved in the draft. Publish to show them.</Note>
+          <Note tone="green">
+            {t("admin.sitedesign.headers_footers_tab.header_and_footer_saved_in")}
+          </Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save header and footer
+          {t("admin.sitedesign.headers_footers_tab.save_header_and_footer")}
         </Button>
       </div>
     </form>

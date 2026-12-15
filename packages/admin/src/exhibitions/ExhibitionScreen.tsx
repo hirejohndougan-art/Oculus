@@ -31,6 +31,7 @@ import {
   type ExhibitedObject,
   type ExhibitionView,
 } from "./queries";
+import { t } from "../i18n";
 
 type Text = Record<
   | "number"
@@ -224,22 +225,26 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>
-            {view === undefined ? "New exhibition" : view.exhibition.title}
+            {view === undefined
+              ? t("admin.exhibitions.exhibition_screen.new_exhibition")
+              : view.exhibition.title}
           </h1>
           <p className={styles.lead}>
             {view === undefined
-              ? "An exhibition in the building or at another venue, and the objects it shows."
+              ? t("admin.exhibitions.exhibition_screen.an_exhibition_in_the_building")
               : `${view.exhibition.number} · version ${String(view.version)}`}
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href="/exhibitions">Back to exhibitions</TextLink>
+          <TextLink href="/exhibitions">
+            {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
+          </TextLink>
         </div>
       </div>
 
       {view !== undefined && view.overlaps.length > 0 ? (
         <Note tone="amber">
-          Also shown at the same time in:{" "}
+          {t("admin.exhibitions.exhibition_screen.also_shown_at_the_same")}{" "}
           {view.overlaps.map((o) => `${nameOf(o.recordId)} in ${o.title} (${o.number})`).join("; ")}
           .
         </Note>
@@ -247,43 +252,65 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
 
       <div className={styles.grid}>
         <TextInput
-          label="Exhibition number"
+          label={t("admin.exhibitions.exhibition_screen.exhibition_number")}
           value={text.number}
           onChange={set("number")}
           isRequired
         />
-        <TextInput label="Title" value={text.title} onChange={set("title")} isRequired />
+        <TextInput
+          label={t("admin.exhibitions.exhibition_screen.title")}
+          value={text.title}
+          onChange={set("title")}
+          isRequired
+        />
         <Choice
-          label="Type"
+          label={t("admin.exhibitions.exhibition_screen.type")}
           value={text.type}
           onChange={set("type")}
           options={EXHIBITION_TYPES.map((t) => ({ id: t, label: TYPE_LABELS[t] ?? t }))}
         />
         <Choice
-          label="Status"
+          label={t("admin.exhibitions.exhibition_screen.status")}
           value={text.status}
           onChange={set("status")}
           options={EXHIBITION_STATUSES.map((t) => ({ id: t, label: STATUS_LABELS[t] ?? t }))}
         />
         <TextInput
-          label="Venue"
-          help="Leave empty for your own building."
+          label={t("admin.exhibitions.exhibition_screen.venue")}
+          help={t("admin.exhibitions.exhibition_screen.leave_empty_for_your_own")}
           value={text.venue}
           onChange={set("venue")}
         />
-        <TextInput label="Gallery" value={text.gallery} onChange={set("gallery")} />
-        <TextInput label="Opens (YYYY-MM-DD)" value={text.opensOn} onChange={set("opensOn")} />
-        <TextInput label="Closes (YYYY-MM-DD)" value={text.closesOn} onChange={set("closesOn")} />
         <TextInput
-          label="Online exhibit"
-          help="A page on your sites (/exhibits/railroads) or a web address."
+          label={t("admin.exhibitions.exhibition_screen.gallery")}
+          value={text.gallery}
+          onChange={set("gallery")}
+        />
+        <TextInput
+          label={t("admin.exhibitions.exhibition_screen.opens_yyyy_mm_dd")}
+          value={text.opensOn}
+          onChange={set("opensOn")}
+        />
+        <TextInput
+          label={t("admin.exhibitions.exhibition_screen.closes_yyyy_mm_dd")}
+          value={text.closesOn}
+          onChange={set("closesOn")}
+        />
+        <TextInput
+          label={t("admin.exhibitions.exhibition_screen.online_exhibit")}
+          help={t("admin.exhibitions.exhibition_screen.a_page_on_your_sites")}
           value={text.onlineExhibit}
           onChange={set("onlineExhibit")}
         />
-        <TextInput label="Notes" value={text.notes} onChange={set("notes")} multiline />
+        <TextInput
+          label={t("admin.exhibitions.exhibition_screen.notes")}
+          value={text.notes}
+          onChange={set("notes")}
+          multiline
+        />
         {places.length === 0 ? null : (
           <Choice
-            label="Where the objects go when installed"
+            label={t("admin.exhibitions.exhibition_screen.where_the_objects_go_when")}
             value={text.locationId}
             onChange={set("locationId")}
             options={[
@@ -295,8 +322,10 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       </div>
 
       <section aria-labelledby="curators-heading">
-        <h2 id="curators-heading">Curators</h2>
-        {curators.length === 0 ? <p>None listed.</p> : null}
+        <h2 id="curators-heading">{t("admin.exhibitions.exhibition_screen.curators")}</h2>
+        {curators.length === 0 ? (
+          <p>{t("admin.exhibitions.exhibition_screen.none_listed")}</p>
+        ) : null}
         <ul>
           {curators.map((id) => (
             <li key={id}>
@@ -313,7 +342,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           ))}
         </ul>
         <CatalogPicker
-          label="Find a curator in the catalog"
+          label={t("admin.exhibitions.exhibition_screen.find_a_curator_in_the")}
           want="agent"
           verb="Add"
           onChoose={(hit) => {
@@ -325,8 +354,8 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       </section>
 
       <section aria-labelledby="objects-heading">
-        <h2 id="objects-heading">Objects shown</h2>
-        {objects.length === 0 ? <p>None yet.</p> : null}
+        <h2 id="objects-heading">{t("admin.exhibitions.exhibition_screen.objects_shown")}</h2>
+        {objects.length === 0 ? <p>{t("admin.exhibitions.exhibition_screen.none_yet")}</p> : null}
         {objects.map((o, i) => (
           <fieldset key={o.recordId} className={styles.fieldset}>
             <legend className={styles.legend}>{nameOf(o.recordId)}</legend>
@@ -353,7 +382,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           </fieldset>
         ))}
         <CatalogPicker
-          label="Find an object in the catalog"
+          label={t("admin.exhibitions.exhibition_screen.find_an_object_in_the")}
           want="record"
           verb="Add"
           onChoose={(hit) => {
@@ -384,7 +413,11 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
             void save();
           }}
         >
-          {busy ? "Saving…" : view === undefined ? "Make the exhibition" : "Save"}
+          {busy
+            ? t("admin.exhibitions.exhibition_screen.saving")
+            : view === undefined
+              ? t("admin.exhibitions.exhibition_screen.make_the_exhibition")
+              : t("admin.exhibitions.exhibition_screen.save")}
         </Button>
         {view?.exhibition.status === "planned" && view.exhibition.locationId !== undefined ? (
           <Button
@@ -394,7 +427,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
               void move("install");
             }}
           >
-            Install: move the objects there
+            {t("admin.exhibitions.exhibition_screen.install_move_the_objects_there")}
           </Button>
         ) : null}
         {view?.exhibition.status === "installed" ? (
@@ -405,7 +438,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
               void move("close");
             }}
           >
-            Close: move the objects back
+            {t("admin.exhibitions.exhibition_screen.close_move_the_objects_back")}
           </Button>
         ) : null}
       </div>
@@ -435,15 +468,20 @@ export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
   if (!valid || read.isError) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Exhibition not found</h1>
+        <h1 className={styles.pageTitle}>
+          {t("admin.exhibitions.exhibition_screen.exhibition_not_found")}
+        </h1>
         <Note tone="amber">
-          There is no such exhibition, or it names a record you can&apos;t open.
+          {t("admin.exhibitions.exhibition_screen.there_is_no_such_exhibition")}
           {read.isError ? ` ${problemText(read.error)}` : ""}
         </Note>
-        <TextLink href="/exhibitions">Back to exhibitions</TextLink>
+        <TextLink href="/exhibitions">
+          {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
+        </TextLink>
       </>
     );
   }
-  if (read.isPending) return <p role="status">Loading…</p>;
+  if (read.isPending)
+    return <p role="status">{t("admin.exhibitions.exhibition_screen.loading")}</p>;
   return <Form key={read.data.exhibition.id} view={read.data} />;
 }

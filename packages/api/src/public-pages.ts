@@ -1523,6 +1523,7 @@ export const COLLECTION_CARD_DESCRIPTION_LENGTH = 220;
 export function collectionCardsHtml(
   heading: string | undefined,
   cards: readonly CollectionCard[] | undefined,
+  language?: string,
 ): SafeHtml | "" {
   if (cards === undefined || cards.length === 0) return "";
   return html`<section class="page-collections">
@@ -1555,7 +1556,11 @@ export function collectionCardsHtml(
               <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
               ${c.description === undefined ? "" : html`<p>${c.description}</p>`}
               <p class="collection-card-view">
-                <a href="/records/${c.id}" aria-label="View ${c.title}">View collection</a>
+                <a
+                  href="/records/${c.id}"
+                  aria-label="${pt(language, "public.collection.view_named", { title: c.title })}"
+                  >${pt(language, "public.collection.view")}</a
+                >
               </p>
             </div>
           </li>`,
@@ -1580,6 +1585,7 @@ function mapBlockHtml(
   records: ReadonlySet<string>,
   map: PageMap | undefined,
   index: number,
+  language?: string,
 ): SafeHtml | string {
   if (map === undefined) return "";
   const shown = block.places.flatMap(({ recordId }) => {
@@ -1640,7 +1646,7 @@ function mapBlockHtml(
       picture === "" || tiles === null
         ? ""
         : html`<p class="muted map-credit">
-            Map:
+            ${pt(language, "public.map.credit")}
             ${
               tiles.attributionUrl === undefined
                 ? tiles.attribution
@@ -2052,7 +2058,7 @@ export function sitePage(
             <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
             <button type="submit">${pt(look.language, "public.search.submit")}</button>
           </form>
-          ${advancedPanel({}, undefined, {})}`;
+          ${advancedPanel({}, undefined, {}, false, undefined, look.language)}`;
       }
       case "featured": {
         // Shown only while the record is public on the site (D-080).
@@ -2084,7 +2090,7 @@ export function sitePage(
         return html`<section class="page-recent">
           <h2>${block.heading ?? "Recent additions"}</h2>
           ${homeCards(entries)}
-          <p><a href="/browse">Browse the whole collection</a></p>
+          <p><a href="/browse">${pt(look.language, "public.block.browse_all")}</a></p>
         </section>`;
       }
       case "random": {
@@ -2110,13 +2116,13 @@ export function sitePage(
               (p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`,
             )}
           </ul>
-          ${unit.contents.next ? html`<p><a href="${href}">See everything in ${unit.title}</a></p>` : ""}
+          ${unit.contents.next ? html`<p><a href="${href}">${pt(look.language, "public.block.see_all_in", { title: unit.title })}</a></p>` : ""}
         </section>`;
       }
       case "decades":
         return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
       case "collections":
-        return collectionCardsHtml(block.heading, collections.collectionCards);
+        return collectionCardsHtml(block.heading, collections.collectionCards, look.language);
       case "filmstrip": {
         // The chosen records public here that have an image, in a row.
         const shown = block.frames.flatMap((f) => {
@@ -2149,9 +2155,9 @@ export function sitePage(
           <table class="departures">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Record</th>
-                <th scope="col">Type</th>
+                <th scope="col">${pt(look.language, "public.block.date")}</th>
+                <th scope="col">${pt(look.language, "public.block.record")}</th>
+                <th scope="col">${pt(look.language, "public.block.type")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2192,7 +2198,7 @@ export function sitePage(
         </figure>`;
       }
       case "map":
-        return mapBlockHtml(block, records, collections.map, index);
+        return mapBlockHtml(block, records, collections.map, index, look.language);
       case "tree": {
         const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
         if (unit === undefined || unit.contents.parts.length === 0) return "";
@@ -2244,10 +2250,7 @@ export function sitePage(
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
           ${shown.map(drawNext)}
-          <p class="popup-note muted">
-            Closing this box saves one small cookie in your browser, so it doesn't come back. The
-            cookie holds only which boxes you closed, and is used for nothing else.
-          </p>
+          <p class="popup-note muted">${pt(look.language, "public.popup.cookie")}</p>
           <form method="post" action="${POPUP_CLOSE_PATH}">
             <input type="hidden" name="popup" value="${page.popup.globalId}" />
             <input type="hidden" name="return" value="${page.address}" />
@@ -2262,7 +2265,7 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(page, found);
+  const exhibit = exhibitHtml(page, found, look.language);
   return pageReply(
     status,
     layout(look, {
@@ -2320,6 +2323,7 @@ function dayWords(day: string): string {
 function exhibitHtml(
   page: SitePage,
   found: PublicSitePage,
+  language?: string,
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
   const none = { top: "", bottom: "" };
   if (found.exhibit === undefined) return none;
@@ -2351,7 +2355,7 @@ function exhibitHtml(
         pages.length === 0
           ? ""
           : html`<nav class="exhibit-menu" aria-label="${label}">
-              <h2>In this exhibit</h2>
+              <h2>${pt(language, "public.exhibit.contents")}</h2>
               <ol>
                 ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
               </ol>
@@ -2362,18 +2366,21 @@ function exhibitHtml(
   if (at === -1) return none;
   const before = at === 0 ? cover : pages[at - 1];
   const after = pages[at + 1];
+  // Built here so Prettier can't wrap the template and add spaces to the line.
+  const partOf = pt(language, "public.exhibit.part_of");
+  const pageOf = pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length });
+  const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
-    top: html`<p class="exhibit-of">
-      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
-      ${pages.length}
-    </p>`,
+    top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
     bottom: html`<nav class="exhibit-pager" aria-label="${label}">
       ${
         before === undefined
           ? ""
-          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
+          : html`<a href="${before.address}" rel="prev"
+              >${pt(language, "public.exhibit.previous", { title: before.title })}</a
+            >`
       }
-      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">${pt(language, "public.exhibit.next", { title: after.title })}</a>`}
     </nav>`,
   };
 }
@@ -2704,7 +2711,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       }
       <button type="submit">${pt(look.language, "public.search.submit")}</button>
     </form>
-    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades)}
+    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language)}
     ${
       tries.length === 0
         ? ""
@@ -3126,15 +3133,15 @@ function contentsHtml(
                   ${
                     contents.previous
                       ? html`<a href="/records/${recordId}?page=${contents.page - 1}" rel="prev"
-                          >Previous page</a
+                          >${pt(look.language, "public.pager.previous_page")}</a
                         >`
                       : ""
                   }
-                  <span>Page ${contents.page}</span>
+                  <span>${pt(look.language, "public.pager.page", { page: contents.page })}</span>
                   ${
                     contents.next
                       ? html`<a href="/records/${recordId}?page=${contents.page + 1}" rel="next"
-                          >Next page</a
+                          >${pt(look.language, "public.pager.next_page")}</a
                         >`
                       : ""
                   }
@@ -3157,29 +3164,29 @@ export interface EntityNaming {
   readonly next: boolean;
 }
 
-function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
+function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">Records that name this ${naming.noun}</h2>
+    <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
     <ul class="contents">
       ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
     </ul>
-    ${naming.records.length === 0 ? html`<p class="muted">No more records.</p>` : ""}
+    ${naming.records.length === 0 ? html`<p class="muted">${pt(language, "public.naming.none_more")}</p>` : ""}
     ${
       naming.previous || naming.next
         ? html`<nav aria-label="Pages of the records" class="pager">
             ${
               naming.previous
                 ? html`<a href="/records/${recordId}?page=${naming.page - 1}" rel="prev"
-                    >Previous page</a
+                    >${pt(language, "public.pager.previous_page")}</a
                   >`
                 : ""
             }
-            <span>Page ${naming.page}</span>
+            <span>${pt(language, "public.pager.page", { page: naming.page })}</span>
             ${
               naming.next
                 ? html`<a href="/records/${recordId}?page=${naming.page + 1}" rel="next"
-                    >Next page</a
+                    >${pt(language, "public.pager.next_page")}</a
                   >`
                 : ""
             }
@@ -3508,8 +3515,9 @@ export function itemPage(
     marcLabel: pt(look.language, "public.item.marc"),
     // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
     printLabel: pt(look.language, "public.item.print_finding_aid"),
+    language: look.language,
   });
-  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const about = html`${aboutPanel(dc, noun, contact, look.language)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -3530,17 +3538,18 @@ export function itemPage(
               view.sharedFrom === undefined
                 ? ""
                 : html`<p class="muted">
-                    Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
+                    ${pt(look.language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
                   </p>`
             }
             ${
               view.partOf === undefined
                 ? ""
                 : html`<p class="part-of">
-                    Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
+                    ${pt(look.language, "public.item.part_of")}
+                    <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)} ${bookPlaceHtml(look.language, view)}
+            ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
           </div>
         </div>
@@ -3574,11 +3583,11 @@ export function itemPage(
               ${details}
             </section>
           </div>
-          ${itemAside(dc, contact)}
+          ${itemAside(dc, contact, look.language)}
         </div>
-        ${pageTextsHtml(view)}
+        ${pageTextsHtml(view, look.language)}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
-        ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
         ${
           tagged !== undefined && tagged.tags.length > 0
@@ -3603,25 +3612,26 @@ export function itemPage(
  * while no person has checked it. Plain text, escaped; paragraphs and lines
  * as the text has them.
  */
-function pageTextsHtml(view: PublicItemView): SafeHtml | "" {
+function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
   const texts = (view.pageTexts ?? []).filter((t) => t.text.trim() !== "");
   if (texts.length === 0) return "";
   const fileNumber = new Map(view.files.map((f, n) => [f.id, n + 1]));
   const several = texts.length > 1;
   return html`<section class="page-texts panel" aria-labelledby="item-page-text">
-    <h2 id="item-page-text">${several ? "Text of these pages" : "Text of this page"}</h2>
+    <h2 id="item-page-text">
+      ${pt(language, several ? "public.item.text_pages" : "public.item.text_page")}
+    </h2>
     ${texts.map(
       (t) =>
         html`<section class="page-text">
           ${
             several
               ? html`<h3>
-                  File
-                  ${String(fileNumber.get(t.fileId) ?? 1)}${t.page > 1 ? `, page ${String(t.page)}` : ""}
+                  ${pt(language, t.page > 1 ? "public.item.file_page" : "public.item.file", { file: fileNumber.get(t.fileId) ?? 1, page: t.page })}
                 </h3>`
               : ""
           }
-          ${t.machine ? html`<p class="muted">Read by machine; may contain mistakes.</p>` : ""}
+          ${t.machine ? html`<p class="muted">${pt(language, "public.item.machine_read")}</p>` : ""}
           ${t.text
             .split(/\n{2,}/)
             .filter((p) => p.trim() !== "")
@@ -4144,8 +4154,11 @@ export function browsePage(
       main: html`<h1>${listing.heading}</h1>
         <p class="muted">${listing.lead}</p>
         <nav aria-label="Records">${list}</nav>
-        ${pageNumbers(page, pages, (n) =>
-          n === 1 ? listing.path : `${listing.path}?page=${String(n)}`,
+        ${pageNumbers(
+          page,
+          pages,
+          (n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`),
+          look.language,
         )}`,
     }),
   );
@@ -4160,31 +4173,45 @@ export function pageNumbers(
   page: number,
   pages: number,
   href: (n: number) => string = (n) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`),
+  language?: string,
 ): SafeHtml {
   if (pages <= 1) return html``;
+  const pageLabel = (n: number) => pt(language, "public.pager.page", { page: n });
   const shown: (number | "gap")[] = [];
   for (let n = 1; n <= pages; n++) {
     if (n === 1 || n === pages || Math.abs(n - page) <= 2) shown.push(n);
     else if (shown[shown.length - 1] !== "gap") shown.push("gap");
   }
-  return html`<nav class="page-numbers" aria-label="Pages">
+  return html`<nav class="page-numbers" aria-label="${pt(language, "public.pager.label")}">
     <ul>
       ${
         page > 1
-          ? html`<li><a href="${href(page - 1)}" rel="prev">Previous</a></li>`
-          : html`<li><span class="pn-off" aria-hidden="true">Previous</span></li>`
+          ? html`<li>
+              <a href="${href(page - 1)}" rel="prev">${pt(language, "public.pager.previous")}</a>
+            </li>`
+          : html`<li>
+              <span class="pn-off" aria-hidden="true"
+                >${pt(language, "public.pager.previous")}</span
+              >
+            </li>`
       }
       ${shown.map((n) =>
         n === "gap"
           ? html`<li><span class="pn-gap" aria-hidden="true">…</span></li>`
           : n === page
             ? html`<li><span class="pn-here" aria-current="page">${String(n)}</span></li>`
-            : html`<li><a href="${href(n)}" aria-label="Page ${String(n)}">${String(n)}</a></li>`,
+            : html`<li>
+                <a href="${href(n)}" aria-label="${pageLabel(n)}">${String(n)}</a>
+              </li>`,
       )}
       ${
         page < pages
-          ? html`<li><a href="${href(page + 1)}" rel="next">Next</a></li>`
-          : html`<li><span class="pn-off" aria-hidden="true">Next</span></li>`
+          ? html`<li>
+              <a href="${href(page + 1)}" rel="next">${pt(language, "public.pager.next")}</a>
+            </li>`
+          : html`<li>
+              <span class="pn-off" aria-hidden="true">${pt(language, "public.pager.next")}</span>
+            </li>`
       }
     </ul>
   </nav>`;
@@ -4252,7 +4279,12 @@ const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Obje
   ranges: "Range",
 });
 
-function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
+function facetPanel(
+  query: string,
+  filters: PublicSearchFilters,
+  facets: SearchFacets,
+  language?: string,
+): SafeHtml {
   const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
     ["type", facets.types],
     ["subject", facets.subjects],
@@ -4262,8 +4294,8 @@ function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchF
     ([facet, counts]) => filters[facet] === undefined && counts.length > 0,
   );
   if (shown.length === 0) return html``;
-  return html`<nav aria-label="Narrow the results" class="facets">
-    <h2>Narrow the results</h2>
+  return html`<nav aria-label="${pt(language, "public.search.narrow")}" class="facets">
+    <h2>${pt(language, "public.search.narrow")}</h2>
     ${shown.map(
       ([facet, counts]) =>
         html`<h3>${FACET_HEADINGS[facet]}</h3>
@@ -4300,15 +4332,17 @@ function without(
   return Object.fromEntries(Object.entries(filters).filter(([key]) => key !== facet));
 }
 
-function chosenFilters(query: string, filters: PublicSearchFilters): SafeHtml {
+function chosenFilters(query: string, filters: PublicSearchFilters, language?: string): SafeHtml {
   const chosen = chosenOf(filters);
   if (chosen.length === 0) return html``;
-  return html`<ul class="chosen" aria-label="Chosen">
+  return html`<ul class="chosen" aria-label="${pt(language, "public.search.chosen")}">
     ${chosen.map(
       ([facet, value]) =>
         html`<li>
           ${FACET_HEADINGS[facet]}: ${facetLabel(facet, value)}
-          <a href="${searchHref(query, without(filters, facet))}">Remove</a>
+          <a href="${searchHref(query, without(filters, facet))}"
+            >${pt(language, "public.search.remove")}</a
+          >
         </li>`,
     )}
   </ul>`;
@@ -4359,7 +4393,7 @@ export function searchPage(
   );
   // Centered, with a wide box (S-193, John 2026-12-04), and advanced search under it.
   const form = html`<form class="site-search" action="/search" method="get" role="search">
-      <label for="q">Search the collection</label>
+      <label for="q">${pt(look.language, "public.search.label")}</label>
       <input
         id="q"
         name="q"
@@ -4368,19 +4402,24 @@ export function searchPage(
         value="${Object.keys(advanced).length > 0 ? "" : query}"
       />
       ${kept}
-      <button type="submit">Search</button>
+      <button type="submit">${pt(look.language, "public.search.submit")}</button>
     </form>
-    ${advancedPanel(filters, siteFacets, advanced, true, siteDecades)}`;
+    ${advancedPanel(filters, siteFacets, advanced, true, siteDecades, look.language)}`;
   let results: SafeHtml | string = "";
   if (outcome.kind === "too_long") {
     results = html`<p role="status">
-      That search is too long. Use at most ${MAX_PUBLIC_SEARCH_QUERY} characters.
+      ${pt(look.language, "public.search.too_long", { max: MAX_PUBLIC_SEARCH_QUERY })}
     </p>`;
   } else if (outcome.kind === "hits") {
     const { entries, page, more, facets } = outcome;
-    const heading = query === "" ? "Results" : `Results for “${query}”`;
-    results = html`<h2>${heading}${page > 1 ? html`, page ${page}` : ""}</h2>
-      ${chosenFilters(query, filters)}
+    const heading =
+      query === ""
+        ? pt(look.language, "public.search.results")
+        : pt(look.language, "public.search.results_for", { query });
+    results = html`<h2>
+        ${heading}${page > 1 ? pt(look.language, "public.search.page_suffix", { page }) : ""}
+      </h2>
+      ${chosenFilters(query, filters, look.language)}
       ${
         entries.length === 0
           ? html`<p class="muted" role="status">
@@ -4406,15 +4445,19 @@ export function searchPage(
             </p>`
           : ""
       }
-      ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets)}`;
+      ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets, look.language)}`;
   }
   const title =
-    outcome.kind !== "hits" ? "Search" : query === "" ? "Search results" : `Search: ${query}`;
+    outcome.kind !== "hits"
+      ? pt(look.language, "public.search.submit")
+      : query === ""
+        ? pt(look.language, "public.search.results_title")
+        : pt(look.language, "public.search.title_query", { query });
   return pageReply(
     200,
     layout(look, {
       title,
-      main: html`<h1>Search</h1>
+      main: html`<h1>${pt(look.language, "public.search.submit")}</h1>
         ${form} ${results}
         <p><a href="/browse">${pt(look.language, "public.search.browse_every")}</a></p>`,
     }),
@@ -4492,6 +4535,7 @@ function advancedPanel(
   advanced: AdvancedSearch,
   open = false,
   decades?: readonly FacetCount[],
+  language?: string,
 ): SafeHtml {
   // Short lists (types, decades) stay lists; one the page didn't read is
   // filled by /site/search.js when the panel opens (S-196).
@@ -4505,7 +4549,7 @@ function advancedPanel(
     html`<p class="adv-field">
       <label for="adv-${name}">${label}</label>
       <select id="adv-${name}" name="${name}" data-facet="${facet}">
-        <option value="">Any</option>
+        <option value="">${pt(language, "public.search.any")}</option>
         ${values.map(
           (v) =>
             html`<option
@@ -4519,7 +4563,7 @@ function advancedPanel(
     </p>`;
   // Subjects can run to hundreds: typed, with suggestions as you type (S-196).
   const subject = html`<p class="adv-field">
-    <label for="adv-subject">Subject</label>
+    <label for="adv-subject">${pt(language, "public.search.subject")}</label>
     <input
       id="adv-subject"
       name="subject"
@@ -4528,7 +4572,7 @@ function advancedPanel(
       data-facet="subjects"
       autocomplete="off"
       maxlength="${MAX_FACET_VALUE}"
-      placeholder="Start typing a subject"
+      placeholder="${pt(language, "public.search.subject_placeholder")}"
       value="${filters.subject ?? ""}"
     />
     <datalist id="adv-subject-list">
@@ -4540,7 +4584,7 @@ function advancedPanel(
   );
   const isOpen = open || Object.keys(advanced).length > 0;
   return html`<details id="advanced-search" class="advanced-search" ${isOpen ? html`open` : ""}>
-      <summary>Advanced search</summary>
+      <summary>${pt(language, "public.search.advanced")}</summary>
       <form action="/search" method="get" class="adv-form" data-choices="/search/choices">
         ${ADVANCED_FIELDS.map(
           ([name, label]) =>
@@ -4555,9 +4599,10 @@ function advancedPanel(
               />
             </p>`,
         )}
-        ${select("type", "types", "Type", facets?.types ?? [], (v) => typeWords(v))} ${subject}
-        ${select("decade", "decades", "Decade", decadeValues, (v) => `${v}s`)}
-        <p class="adv-go"><button type="submit">Search</button></p>
+        ${select("type", "types", pt(language, "public.search.type"), facets?.types ?? [], (v) => typeWords(v))}
+        ${subject}
+        ${select("decade", "decades", pt(language, "public.search.decade"), decadeValues, (v) => `${v}s`)}
+        <p class="adv-go"><button type="submit">${pt(language, "public.search.submit")}</button></p>
       </form>
     </details>
     <script src="/site/search.js?v=${SEARCH_VERSION}"></script>`;
@@ -4667,7 +4712,7 @@ export function passwordPage(
   let error: SafeHtml | string = "";
   if (state.kind === "wrong") {
     error = html`<p class="error" id="password-error">
-      That password isn't right. Check it and try again.
+      ${pt(look.language, "public.password.wrong")}
     </p>`;
   } else if (state.kind === "throttled") {
     const seconds = Number.isFinite(state.retryAfterSeconds)

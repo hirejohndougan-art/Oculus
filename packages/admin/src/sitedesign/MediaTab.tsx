@@ -19,6 +19,7 @@ import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import type { SiteMedia } from "./types";
+import { t } from "../i18n";
 
 export function siteMediaKey(siteId: string) {
   return ["site", siteId, "media"] as const;
@@ -77,16 +78,16 @@ export function MediaTab(props: { readonly siteId: string }) {
     <>
       <section className={records.panel} aria-labelledby="media-add-title">
         <h2 id="media-add-title" className={records.sectionTitle}>
-          Add an image
+          {t("admin.sitedesign.media_tab.add_an_image")}
         </h2>
-        <p className={records.meta}>
-          Images for this site&apos;s own pages, such as banners: PNG, JPEG or WebP, up to 5 MB.
-          Describe each in words for people who can&apos;t see it. Images are added and removed at
-          once; they aren&apos;t part of the draft.
-        </p>
-        <form className={styles.logoForm} onSubmit={submit} aria-label="A new image">
+        <p className={records.meta}>{t("admin.sitedesign.media_tab.images_for_this_site_s")}</p>
+        <form
+          className={styles.logoForm}
+          onSubmit={submit}
+          aria-label={t("admin.sitedesign.media_tab.a_new_image")}
+        >
           <label className={styles.fileLabel}>
-            Image
+            {t("admin.sitedesign.media_tab.image")}
             <input
               key={inputKey}
               type="file"
@@ -98,7 +99,7 @@ export function MediaTab(props: { readonly siteId: string }) {
             />
           </label>
           <TextInput
-            label="What the image shows, in words"
+            label={t("admin.sitedesign.media_tab.what_the_image_shows_in")}
             value={description}
             onChange={setDescription}
             maxLength={250}
@@ -110,7 +111,9 @@ export function MediaTab(props: { readonly siteId: string }) {
               variant="primary"
               isDisabled={upload.isPending || file === undefined || description.trim() === ""}
             >
-              {upload.isPending ? "Adding…" : "Add image"}
+              {upload.isPending
+                ? t("admin.sitedesign.media_tab.adding")
+                : t("admin.sitedesign.media_tab.add_image")}
             </Button>
           </div>
         </form>
@@ -123,18 +126,18 @@ export function MediaTab(props: { readonly siteId: string }) {
       </section>
       <section className={records.panel} aria-labelledby="media-list-title">
         <h2 id="media-list-title" className={records.sectionTitle}>
-          This site&apos;s images
+          {t("admin.sitedesign.media_tab.this_site_s_images")}
         </h2>
         {media.data === undefined ? (
           media.error === null ? (
-            <p role="status">Loading…</p>
+            <p role="status">{t("admin.sitedesign.media_tab.loading")}</p>
           ) : (
             <Note tone="amber" alert>
               {problemText(media.error)}
             </Note>
           )
         ) : media.data.length === 0 ? (
-          <p className={records.meta}>No images yet.</p>
+          <p className={records.meta}>{t("admin.sitedesign.media_tab.no_images_yet")}</p>
         ) : (
           <ul className={styles.mediaList}>
             {media.data.map((item) => (
@@ -190,21 +193,21 @@ function MediaItem(props: {
       ) : (
         <p className={records.meta}>
           {item.scan === "infected"
-            ? "This image failed the virus check and isn't shown."
-            : "This image is being checked for viruses."}
+            ? t("admin.sitedesign.media_tab.this_image_failed_the_virus")
+            : t("admin.sitedesign.media_tab.this_image_is_being_checked")}
         </p>
       )}
       <div className={styles.mediaDetails}>
         <p className={records.meta}>
-          {KIND[item.mediaType] ?? "Image"}, {item.width} × {item.height} pixels,{" "}
-          {sizeText(item.size)}
+          {KIND[item.mediaType] ?? t("admin.sitedesign.media_tab.image")}, {item.width} ×{" "}
+          {item.height} pixels, {sizeText(item.size)}
         </p>
         {newDescription === undefined ? (
           <>
             <p>{item.description}</p>
             {confirmRemove ? (
               <div className={settings.row}>
-                <span>Remove this image? Pages that show it will stop showing it.</span>
+                <span>{t("admin.sitedesign.media_tab.remove_this_image_pages_that")}</span>
                 <Button
                   variant="primary"
                   isDisabled={remove.isPending}
@@ -212,7 +215,7 @@ function MediaItem(props: {
                     remove.mutate();
                   }}
                 >
-                  Remove it
+                  {t("admin.sitedesign.media_tab.remove_it")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -220,7 +223,7 @@ function MediaItem(props: {
                     setConfirmRemove(false);
                   }}
                 >
-                  Keep it
+                  {t("admin.sitedesign.media_tab.keep_it")}
                 </Button>
               </div>
             ) : (
@@ -232,7 +235,7 @@ function MediaItem(props: {
                     setDone(undefined);
                   }}
                 >
-                  Change description
+                  {t("admin.sitedesign.media_tab.change_description")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -241,7 +244,7 @@ function MediaItem(props: {
                     setDone(undefined);
                   }}
                 >
-                  Remove
+                  {t("admin.sitedesign.media_tab.remove")}
                 </Button>
               </div>
             )}
@@ -256,14 +259,14 @@ function MediaItem(props: {
           >
             <TextInput
               className={settings.grow}
-              label="The image's description"
+              label={t("admin.sitedesign.media_tab.the_image_s_description")}
               value={newDescription}
               onChange={setNewDescription}
               maxLength={250}
               isRequired
             />
             <Button type="submit" variant="primary" isDisabled={describe.isPending}>
-              Save description
+              {t("admin.sitedesign.media_tab.save_description")}
             </Button>
             <Button
               variant="secondary"
@@ -271,7 +274,7 @@ function MediaItem(props: {
                 setNewDescription(undefined);
               }}
             >
-              Cancel
+              {t("admin.sitedesign.media_tab.cancel")}
             </Button>
           </form>
         )}

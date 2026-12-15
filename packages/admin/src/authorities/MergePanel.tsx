@@ -11,6 +11,7 @@ import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { authoritiesUrl, type AuthorityListReply, type ListedAuthority } from "./queries";
+import { t } from "../i18n";
 
 interface MergeReply {
   readonly mergeId: string;
@@ -50,11 +51,11 @@ export function MergePanel(props: {
   if (done !== undefined) {
     return (
       <section aria-labelledby="merge-heading">
-        <h2 id="merge-heading">Merged</h2>
+        <h2 id="merge-heading">{t("admin.authorities.merge_panel.merged")}</h2>
         <Note tone="blue">
           {done.title} was merged into this one
           {done.merge.moved === 1
-            ? ": 1 record's link moved."
+            ? t("admin.authorities.merge_panel.1_record_s_link_moved")
             : `: ${String(done.merge.moved)} records' links moved.`}{" "}
           It stays as an unused record; delete it when you are sure.
         </Note>
@@ -77,7 +78,7 @@ export function MergePanel(props: {
             });
           }}
         >
-          Undo the merge
+          {t("admin.authorities.merge_panel.undo_the_merge")}
         </Button>
       </section>
     );
@@ -90,17 +91,14 @@ export function MergePanel(props: {
           setOpen(true);
         }}
       >
-        Merge a duplicate into this one
+        {t("admin.authorities.merge_panel.merge_a_duplicate_into_this")}
       </Button>
     );
   }
   return (
     <section aria-labelledby="merge-heading">
-      <h2 id="merge-heading">Merge a duplicate into this one</h2>
-      <p className={styles.meta}>
-        Every record that links to the duplicate will link to this one instead, and its names are
-        kept here as variant names. You can undo it while those records haven't changed again.
-      </p>
+      <h2 id="merge-heading">{t("admin.authorities.merge_panel.merge_a_duplicate_into_this")}</h2>
+      <p className={styles.meta}>{t("admin.authorities.merge_panel.every_record_that_links_to")}</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -117,19 +115,19 @@ export function MergePanel(props: {
         }}
       >
         <TextInput
-          label="Find the duplicate by name"
+          label={t("admin.authorities.merge_panel.find_the_duplicate_by_name")}
           value={words}
           onChange={setWords}
           maxLength={200}
         />
         <Button type="submit" variant="secondary" isDisabled={busy || words.trim() === ""}>
-          Find
+          {t("admin.authorities.merge_panel.find")}
         </Button>
       </form>
       {found === undefined ? null : found.length === 0 ? (
-        <p role="status">No other record of this kind has that name here.</p>
+        <p role="status">{t("admin.authorities.merge_panel.no_other_record_of_this")}</p>
       ) : (
-        <ul aria-label="Possible duplicates">
+        <ul aria-label={t("admin.authorities.merge_panel.possible_duplicates")}>
           {found.map((a) => (
             <li key={a.recordId}>
               <Button
@@ -146,7 +144,7 @@ export function MergePanel(props: {
         </ul>
       )}
       {chosen === undefined ? null : (
-        <div role="group" aria-label="Confirm the merge">
+        <div role="group" aria-label={t("admin.authorities.merge_panel.confirm_the_merge")}>
           <p>
             Merge <strong>{chosen.title}</strong> into <strong>{authority.title}</strong>?
           </p>
@@ -174,7 +172,7 @@ export function MergePanel(props: {
               });
             }}
           >
-            Merge
+            {t("admin.authorities.merge_panel.merge")}
           </Button>{" "}
           <Button
             variant="link"
@@ -182,7 +180,7 @@ export function MergePanel(props: {
               setChosen(undefined);
             }}
           >
-            Cancel
+            {t("admin.authorities.merge_panel.cancel")}
           </Button>
         </div>
       )}

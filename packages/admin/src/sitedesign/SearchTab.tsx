@@ -111,7 +111,7 @@ export function SearchTab(props: { readonly siteId: string }) {
   });
   if (current.data === undefined) {
     return current.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.search_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(current.error)}
@@ -173,13 +173,11 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
   return (
     <form className={records.panel} aria-labelledby="search-title" onSubmit={submit}>
       <h2 id="search-title" className={records.sectionTitle}>
-        Search and sharing
+        {t("admin.sitedesign.search_tab.search_and_sharing")}
       </h2>
-      <p className={records.meta}>
-        These take effect as soon as you save them: they aren&apos;t part of the design draft.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.search_tab.these_take_effect_as_soon")}</p>
       <Choice
-        label="Search engines"
+        label={t("admin.sitedesign.search_tab.search_engines")}
         value={indexing}
         options={INDEXING_CHOICES}
         errors={reasonsAt(save.error, ["indexing"])}
@@ -189,15 +187,11 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         }}
       />
       {indexing === "ask_not" ? (
-        <Note tone="blue">
-          This asks search engines not to list the site. It doesn&apos;t hide it: anyone with its
-          address can still open it. To keep the site from the public, change its public access
-          instead.
-        </Note>
+        <Note tone="blue">{t("admin.sitedesign.search_tab.this_asks_search_engines_not")}</Note>
       ) : null}
       <TextInput
-        label="Description"
-        help="One line about the site, shown when its pages are listed by a search engine or shared. Plain text; leave it empty for none."
+        label={t("admin.sitedesign.search_tab.description")}
+        help={t("admin.sitedesign.search_tab.one_line_about_the_site")}
         value={description}
         maxLength={MAX_SITE_DESCRIPTION}
         errors={reasonsAt(save.error, ["description"])}
@@ -239,12 +233,12 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Saved. The public site uses these now.</Note>
+          <Note tone="green">{t("admin.sitedesign.search_tab.saved_the_public_site_uses")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save search and sharing
+          {t("admin.sitedesign.search_tab.save_search_and_sharing")}
         </Button>
       </div>
     </form>

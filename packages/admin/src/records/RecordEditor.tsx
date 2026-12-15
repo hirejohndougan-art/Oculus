@@ -96,6 +96,7 @@ import {
   useTemplates,
 } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
 const ImageAdjustmentsPanel = lazy(() =>
@@ -147,19 +148,25 @@ export function RecordScreen(props: {
   );
 
   if (record.isPending || templates.isPending) {
-    return <p role="status">Loading the record…</p>;
+    return <p role="status">{t("admin.records.record_editor.loading_the_record")}</p>;
   }
   if (record.isError) {
     const missing = record.error instanceof ApiError && record.error.status === 404;
     return (
       <>
-        <h1 className={styles.pageTitle}>{missing ? "Record not found" : "Record not loaded"}</h1>
+        <h1 className={styles.pageTitle}>
+          {missing
+            ? t("admin.records.record_editor.record_not_found")
+            : t("admin.records.record_editor.record_not_loaded")}
+        </h1>
         <Note tone="amber" alert>
           {missing
-            ? "There is no such record, or it isn't one you can open."
+            ? t("admin.records.record_editor.there_is_no_such_record")
             : `The record couldn't be loaded. ${problemText(record.error)}`}
         </Note>
-        <TextLink href={`/sites/${props.siteId}`}>Back to item records</TextLink>
+        <TextLink href={`/sites/${props.siteId}`}>
+          {t("admin.records.record_editor.back_to_item_records")}
+        </TextLink>
       </>
     );
   }
@@ -197,10 +204,11 @@ function ElsewhereNote(props: {
   const home = me.data?.sites.find((s) => s.siteId === props.recordSiteId);
   return (
     <Note tone="blue">
-      This record lives on {home === undefined ? "another site" : home.siteName}.{" "}
+      This record lives on{" "}
+      {home === undefined ? t("admin.records.record_editor.another_site") : home.siteName}.{" "}
       {home === undefined ? null : (
         <TextLink href={`/sites/${home.siteId}/records/${encodeURIComponent(props.recordId)}`}>
-          Open it there
+          {t("admin.records.record_editor.open_it_there")}
         </TextLink>
       )}
     </Note>
@@ -272,7 +280,8 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
     void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location, navigate]);
 
-  if (abilities.isPending || templates.isPending) return <p role="status">Loading…</p>;
+  if (abilities.isPending || templates.isPending)
+    return <p role="status">{t("admin.records.record_editor.loading")}</p>;
   if (abilities.isError || templates.isError) {
     return (
       <Note tone="amber" alert>
@@ -286,8 +295,8 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   if (kinds.length === 0) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Catalog an item</h1>
-        <Note tone="blue">Your role on this site doesn't include making records.</Note>
+        <h1 className={styles.pageTitle}>{t("admin.records.record_editor.catalog_an_item")}</h1>
+        <Note tone="blue">{t("admin.records.record_editor.your_role_on_this_site")}</Note>
       </>
     );
   }
@@ -330,9 +339,9 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
     <>
       <div>
         <TextLink href={`/sites/${props.siteId}`}>← Item records</TextLink>
-        <h1 className={styles.pageTitle}>Catalog an item</h1>
+        <h1 className={styles.pageTitle}>{t("admin.records.record_editor.catalog_an_item")}</h1>
         <p className={styles.lead}>
-          Choose what you are cataloging. The form then asks for what that kind of record needs.
+          {t("admin.records.record_editor.choose_what_you_are_cataloging")}
         </p>
       </div>
       <form
@@ -347,7 +356,7 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
         }}
       >
         <Choice
-          label="Kind of record"
+          label={t("admin.records.record_editor.kind_of_record")}
           value={kind}
           isRequired
           onChange={(k) => {
@@ -359,9 +368,9 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
         />
         {kindTypes.length === 0 ? null : (
           <Choice
-            label="Record type"
+            label={t("admin.records.record_editor.record_type")}
             value={typeKey}
-            help="Optional: your organization's own types, such as Photograph or Oral history."
+            help={t("admin.records.record_editor.optional_your_organization_s_own")}
             onChange={(t) => {
               setTypeKey(t);
               setTemplateKey("");
@@ -373,21 +382,19 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
           />
         )}
         {kind === "" ? null : kindTemplates.length === 0 ? (
-          <Note tone="amber">
-            There is no template for this kind of record yet. A system manager adds templates.
-          </Note>
+          <Note tone="amber">{t("admin.records.record_editor.there_is_no_template_for")}</Note>
         ) : (
           <Choice
-            label="Template"
+            label={t("admin.records.record_editor.template")}
             value={chosenTemplate?.key ?? ""}
-            help="The fields the record has."
+            help={t("admin.records.record_editor.the_fields_the_record_has")}
             onChange={setTemplateKey}
             options={kindTemplates.map((t) => ({ id: t.key, label: t.template.label }))}
           />
         )}
         <div>
           <Button variant="primary" type="submit" isDisabled={chosenTemplate === undefined}>
-            Start cataloging
+            {t("admin.records.record_editor.start_cataloging")}
           </Button>
         </div>
       </form>
@@ -846,7 +853,11 @@ function Editor(props: EditorProps) {
           </p>
         </div>
         {moves.length === 0 ? null : (
-          <div className={styles.actions} role="group" aria-label="Status">
+          <div
+            className={styles.actions}
+            role="group"
+            aria-label={t("admin.records.record_editor.status")}
+          >
             {moves.map((m) => (
               <Button
                 key={m}
@@ -861,7 +872,9 @@ function Editor(props: EditorProps) {
         )}
       </div>
       {moves.length > 0 && dirty ? (
-        <p className={styles.meta}>Save or discard your changes before changing the status.</p>
+        <p className={styles.meta}>
+          {t("admin.records.record_editor.save_or_discard_your_changes")}
+        </p>
       ) : null}
       {reply === undefined ? null : (
         <ElsewhereNote
@@ -881,7 +894,7 @@ function Editor(props: EditorProps) {
       ) : null}
       <ConfirmPanel
         isOpen={askStaffOnly}
-        title="Publish a unit that was marked staff-only?"
+        title={t("admin.records.record_editor.publish_a_unit_that_was")}
         confirmLabel="I have read it. Publish"
         cancelLabel="Don't publish"
         busy={busy}
@@ -893,11 +906,7 @@ function Editor(props: EditorProps) {
           void move("publish", true);
         }}
       >
-        <p>
-          The finding aid this unit was imported from marked it staff-only. Its title, dates, names,
-          identifiers and links are in ordinary fields, so publishing puts them on the public site.
-          Your confirmation is kept in the record's history with your name.
-        </p>
+        <p>{t("admin.records.record_editor.the_finding_aid_this_unit")}</p>
       </ConfirmPanel>
       <ConfirmPanel
         isOpen={askNoCaptions.length > 0}
@@ -924,8 +933,8 @@ function Editor(props: EditorProps) {
       {unmapped && (state === "published" || can.publish) ? (
         <Note tone="amber">
           {state === "published"
-            ? "This record is published, but no public site shows it yet: its template has no Dublin Core mapping that fits it."
-            : "If you publish this record, no public site will show it yet: its template has no Dublin Core mapping that fits it."}{" "}
+            ? t("admin.records.record_editor.this_record_is_published_but")
+            : t("admin.records.record_editor.if_you_publish_this_record")}{" "}
           Someone who may change templates can fix this under Settings, Templates.
         </Note>
       ) : null}
@@ -950,7 +959,7 @@ function Editor(props: EditorProps) {
         const leave = (
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
-            title="Leave without saving?"
+            title={t("admin.records.record_editor.leave_without_saving")}
             confirmLabel="Leave and discard my changes"
             cancelLabel="Stay on this record"
             danger
@@ -961,14 +970,14 @@ function Editor(props: EditorProps) {
               blocker.proceed?.();
             }}
           >
-            <p>You have changes to this record that are not saved.</p>
+            <p>{t("admin.records.record_editor.you_have_changes_to_this")}</p>
           </ConfirmPanel>
         );
         return promptPlace === null ? leave : createPortal(leave, promptPlace);
       })()}
       <ConfirmPanel
         isOpen={propose !== undefined}
-        title="Propose this change for review?"
+        title={t("admin.records.record_editor.propose_this_change_for_review")}
         confirmLabel="Propose this change"
         cancelLabel="Not now"
         busy={busy}
@@ -979,21 +988,16 @@ function Editor(props: EditorProps) {
           void proposeNow();
         }}
       >
-        <p>
-          This record is published, and this organization reviews changes before they reach the
-          public site. Your change was not saved. Propose it, and someone who may publish here
-          approves or rejects it; until then the published record stays as it is and your changes
-          stay on this screen.
-        </p>
+        <p>{t("admin.records.record_editor.this_record_is_published_and")}</p>
         <TextInput
-          label="Why this change is needed (optional)"
+          label={t("admin.records.record_editor.why_this_change_is_needed")}
           value={propose?.reason ?? ""}
           onChange={(reason) => {
             setPropose({ reason });
           }}
           multiline
           maxLength={2000}
-          help="The reviewer sees this with your change."
+          help={t("admin.records.record_editor.the_reviewer_sees_this_with")}
         />
         {propose?.problem === undefined ? null : (
           <Note tone="amber" alert>
@@ -1010,7 +1014,7 @@ function Editor(props: EditorProps) {
           </Note>
           <div className={styles.actions}>
             <Button variant="dark" onPress={() => void reload()}>
-              Reload the latest version
+              {t("admin.records.record_editor.reload_the_latest_version")}
             </Button>
             <Button
               variant="secondary"
@@ -1018,26 +1022,27 @@ function Editor(props: EditorProps) {
                 setConflict(undefined);
               }}
             >
-              Keep my changes on screen
+              {t("admin.records.record_editor.keep_my_changes_on_screen")}
             </Button>
           </div>
           <p className={styles.meta}>
-            Reloading discards your changes. To keep them, copy them first, reload, then make them
-            again.
+            {t("admin.records.record_editor.reloading_discards_your_changes_to")}
           </p>
         </div>
       )}
 
       {props.templateMissing ? (
-        <Note tone="amber">
-          This record's template can't be read, so its fields can't be edited here.
-        </Note>
+        <Note tone="amber">{t("admin.records.record_editor.this_record_s_template_can")}</Note>
       ) : null}
 
       <div className={reply !== undefined && can.history ? styles.layout : undefined}>
-        <form className={styles.panel} onSubmit={(e) => void save(e)} aria-label="Record">
+        <form
+          className={styles.panel}
+          onSubmit={(e) => void save(e)}
+          aria-label={t("admin.records.record_editor.record")}
+        >
           {readOnly ? (
-            <Note tone="blue">You can read this record. Your role doesn't include editing it.</Note>
+            <Note tone="blue">{t("admin.records.record_editor.you_can_read_this_record")}</Note>
           ) : null}
           {formProblems.length === 0 ? null : (
             <ul className={styles.issues} role="alert">
@@ -1049,7 +1054,7 @@ function Editor(props: EditorProps) {
           <div className={styles.grid}>
             <TextInput
               className={styles.wide}
-              label="Title (required)"
+              label={t("admin.records.record_editor.title_required")}
               value={draft.title}
               isRequired
               isReadOnly={readOnly}
@@ -1064,7 +1069,7 @@ function Editor(props: EditorProps) {
             />
             {typeOptions.length === 0 && draft.recordTypeKey === "" ? null : (
               <Choice
-                label="Record type"
+                label={t("admin.records.record_editor.record_type")}
                 value={draft.recordTypeKey}
                 isDisabled={readOnly}
                 errors={shownErrors("recordTypeKey")}
@@ -1085,10 +1090,10 @@ function Editor(props: EditorProps) {
             {draft.kind === "archival_unit" ? (
               <>
                 <Choice
-                  label="Level (required)"
+                  label={t("admin.records.record_editor.level_required")}
                   value={draft.level}
                   isDisabled={readOnly}
-                  help="Fonds holds everything from one source; series, collection, file and item sit below."
+                  help={t("admin.records.record_editor.fonds_holds_everything_from_one")}
                   errors={shownErrors("level")}
                   onChange={(v) => {
                     update({ level: v });
@@ -1100,8 +1105,8 @@ function Editor(props: EditorProps) {
                   }))}
                 />
                 <TextInput
-                  label="Filed under (record ID)"
-                  help="The ID of the unit this one sits in. Leave empty for a fonds."
+                  label={t("admin.records.record_editor.filed_under_record_id")}
+                  help={t("admin.records.record_editor.the_id_of_the_unit")}
                   value={draft.parentId}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1116,8 +1121,8 @@ function Editor(props: EditorProps) {
             ) : null}
             {draft.kind === "object" ? (
               <TextInput
-                label="Filed in collection (record ID)"
-                help="The ID of the one collection, series, file or fonds this item belongs to. Leave empty if it is in none. The Collections screen and batch filing file items too."
+                label={t("admin.records.record_editor.filed_in_collection_record_id")}
+                help={t("admin.records.record_editor.the_id_of_the_one")}
                 value={draft.parentId}
                 isReadOnly={readOnly}
                 onChange={(v) => {
@@ -1132,8 +1137,8 @@ function Editor(props: EditorProps) {
             {draft.kind === "digital_asset" ? (
               <>
                 <TextInput
-                  label="File type (required)"
-                  help="The media type, such as image/tiff or audio/wav."
+                  label={t("admin.records.record_editor.file_type_required")}
+                  help={t("admin.records.record_editor.the_media_type_such_as")}
                   value={draft.mediaType}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1145,8 +1150,8 @@ function Editor(props: EditorProps) {
                   errors={shownErrors("mediaType")}
                 />
                 <TextInput
-                  label="Scan of (record ID)"
-                  help="The ID of the record this file is a scan or recording of, if any."
+                  label={t("admin.records.record_editor.scan_of_record_id")}
+                  help={t("admin.records.record_editor.the_id_of_the_record")}
                   value={draft.represents}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1159,14 +1164,14 @@ function Editor(props: EditorProps) {
                 />
                 {/^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
                   <TextLink href={`/sites/${props.siteId}/records/${draft.represents.trim()}`}>
-                    Open the item this is a scan of
+                    {t("admin.records.record_editor.open_the_item_this_is")}
                   </TextLink>
                 ) : null}
               </>
             ) : null}
             {draft.kind === "agent" ? (
               <Choice
-                label="Person, family or organization"
+                label={t("admin.records.record_editor.person_family_or_organization")}
                 value={draft.agentType}
                 isDisabled={readOnly}
                 errors={shownErrors("agentType")}
@@ -1192,8 +1197,8 @@ function Editor(props: EditorProps) {
             {draft.kind === "place" ? (
               <>
                 <TextInput
-                  label="Latitude"
-                  help="Decimal degrees, such as 29.46."
+                  label={t("admin.records.record_editor.latitude")}
+                  help={t("admin.records.record_editor.decimal_degrees_such_as_29")}
                   value={draft.lat}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1205,8 +1210,8 @@ function Editor(props: EditorProps) {
                   errors={shownErrors("coordinates")}
                 />
                 <TextInput
-                  label="Longitude"
-                  help="Decimal degrees, such as -95.05."
+                  label={t("admin.records.record_editor.longitude")}
+                  help={t("admin.records.record_editor.decimal_degrees_such_as_95")}
                   value={draft.lng}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1231,7 +1236,9 @@ function Editor(props: EditorProps) {
                     setAllFields((all) => !all);
                   }}
                 >
-                  {allFields ? `Show the ${screen.label} form` : "Show all fields"}
+                  {allFields
+                    ? `Show the ${screen.label} form`
+                    : t("admin.records.record_editor.show_all_fields")}
                 </Button>
               </div>
             ) : null}
@@ -1273,17 +1280,16 @@ function Editor(props: EditorProps) {
             <>
               {state === "published" ? (
                 <Note tone="amber">
-                  This record is published. When you save, your changes appear on the public site
-                  straight away.
+                  {t("admin.records.record_editor.this_record_is_published_when")}
                 </Note>
               ) : null}
               <div className={styles.actions}>
                 <Button variant="primary" type="submit" isDisabled={busy || (!dirty && !creating)}>
                   {creating
-                    ? "Save as a draft"
+                    ? t("admin.records.record_editor.save_as_a_draft")
                     : state === "published"
-                      ? "Save and update the public site"
-                      : "Save changes"}
+                      ? t("admin.records.record_editor.save_and_update_the_public")
+                      : t("admin.records.record_editor.save_changes")}
                 </Button>
                 {dirty ? (
                   <Button
@@ -1296,10 +1302,12 @@ function Editor(props: EditorProps) {
                       setShowAll(false);
                     }}
                   >
-                    Discard changes
+                    {t("admin.records.record_editor.discard_changes")}
                   </Button>
                 ) : null}
-                {busy ? <span role="status">Working…</span> : null}
+                {busy ? (
+                  <span role="status">{t("admin.records.record_editor.working")}</span>
+                ) : null}
               </div>
             </>
           )}
@@ -1313,10 +1321,10 @@ function Editor(props: EditorProps) {
                   void duplicate();
                 }}
               >
-                Duplicate this record
+                {t("admin.records.record_editor.duplicate_this_record")}
               </Button>
               <span className={styles.meta}>
-                A new draft with the same fields, without identifiers or files.
+                {t("admin.records.record_editor.a_new_draft_with_the")}
               </span>
             </div>
           ) : null}
@@ -1329,16 +1337,18 @@ function Editor(props: EditorProps) {
                   setAskDelete(true);
                 }}
               >
-                Delete this record
+                {t("admin.records.record_editor.delete_this_record")}
               </Button>
               {state === "published" ? (
-                <span className={styles.meta}>A published record must be unpublished first.</span>
+                <span className={styles.meta}>
+                  {t("admin.records.record_editor.a_published_record_must_be")}
+                </span>
               ) : null}
             </div>
           ) : null}
           <ConfirmPanel
             isOpen={askDelete}
-            title="Delete this record?"
+            title={t("admin.records.record_editor.delete_this_record_2")}
             confirmLabel="Delete the record"
             danger
             busy={busy}
@@ -1347,10 +1357,7 @@ function Editor(props: EditorProps) {
             }}
             onConfirm={() => void remove()}
           >
-            <p>
-              It disappears from the catalog. Its history is kept, but only a system manager can see
-              it.
-            </p>
+            <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
           </ConfirmPanel>
         </form>
 
@@ -1445,7 +1452,7 @@ function Editor(props: EditorProps) {
         {reply?.record.kind === "archival_unit" && can.edit ? (
           <p>
             <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
-              Add many records below this one
+              {t("admin.records.record_editor.add_many_records_below_this")}
             </TextLink>
           </p>
         ) : null}

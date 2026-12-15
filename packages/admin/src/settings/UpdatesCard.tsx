@@ -20,6 +20,7 @@ import {
 import { when } from "../people/types";
 import styles from "./UpdatesCard.module.css";
 import type { GitVersions } from "./Updates";
+import { t } from "../i18n";
 
 /** What the person chose at Install. */
 export interface BackupChoice {
@@ -76,7 +77,7 @@ export function NewVersionCard(props: {
         </span>
         <div>
           <h3 id="new-version-title" className={styles.title}>
-            A new version is ready
+            {t("admin.settings.updates_card.a_new_version_is_ready")}
           </h3>
           <p className={styles.summary}>
             {v === null ? (
@@ -101,14 +102,16 @@ export function NewVersionCard(props: {
             setAsking(true);
           }}
         >
-          {props.installing ? "Installing…" : "Install update"}
+          {props.installing
+            ? t("admin.settings.updates_card.installing")
+            : t("admin.settings.updates_card.install_update")}
         </AriaButton>
         {v === null || v.changes.length === 0 ? null : <WhatsNew versions={v} />}
       </div>
       <p className={styles.note}>
         {props.migrations === 0
-          ? "Install asks whether to back up the database first, then installs. The site stays up while it works."
-          : "Install asks whether to back up the database first, then for the database owner's password. The site stays up while it works."}
+          ? t("admin.settings.updates_card.install_asks_whether_to_back")
+          : t("admin.settings.updates_card.install_asks_whether_to_back_2")}
       </p>
       <BackupQuestion
         isOpen={asking}
@@ -131,7 +134,9 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
   const count = v.changes.length + v.more;
   return (
     <DialogTrigger>
-      <AriaButton className={styles.secondary}>See what&apos;s new</AriaButton>
+      <AriaButton className={styles.secondary}>
+        {t("admin.settings.updates_card.see_what_s_new")}
+      </AriaButton>
       <ModalOverlay className={styles.overlay} isDismissable>
         <Modal className={styles.modal}>
           <Dialog className={styles.dialog}>
@@ -139,9 +144,13 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
               <>
                 <div className={styles.dialogHead}>
                   <Heading slot="title" className={styles.dialogTitle}>
-                    What this update brings
+                    {t("admin.settings.updates_card.what_this_update_brings")}
                   </Heading>
-                  <AriaButton className={styles.close} aria-label="Close" onPress={close}>
+                  <AriaButton
+                    className={styles.close}
+                    aria-label={t("admin.settings.updates_card.close")}
+                    onPress={close}
+                  >
                     <svg
                       width="18"
                       height="18"
@@ -160,11 +169,15 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                   Version {v.latest.version} (commit <code>{v.latest.commit.slice(0, 8)}</code>) ·{" "}
                   {plural(count, "improvement or fix", "improvements and fixes")}
                   {v.databaseChanges === 0
-                    ? " · no database changes"
+                    ? t("admin.settings.updates_card.no_database_changes")
                     : ` · ${plural(v.databaseChanges, "database change", "database changes")}`}
                 </p>
                 {/* Scrolls inside the dialog, however long (John, 2026-12-07). */}
-                <div className={styles.scroll} tabIndex={0} aria-label="The changes">
+                <div
+                  className={styles.scroll}
+                  tabIndex={0}
+                  aria-label={t("admin.settings.updates_card.the_changes")}
+                >
                   <ul className={styles.changes}>
                     {v.changes.map((c) => (
                       <li key={c.id}>
@@ -178,7 +191,7 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                 </div>
                 <div className={styles.footer}>
                   <AriaButton className={styles.secondary} onPress={close}>
-                    Close
+                    {t("admin.settings.updates_card.close")}
                   </AriaButton>
                 </div>
               </>
@@ -212,10 +225,12 @@ function BackupQuestion(props: {
       <Modal className={styles.modal}>
         <Dialog className={styles.dialog}>
           <Heading slot="title" className={styles.dialogTitle}>
-            Back up the database first?
+            {t("admin.settings.updates_card.back_up_the_database_first")}
           </Heading>
           <fieldset className={styles.choice}>
-            <legend className="visually-hidden">Back up the database first?</legend>
+            <legend className="visually-hidden">
+              {t("admin.settings.updates_card.back_up_the_database_first")}
+            </legend>
             <label className={styles.radio} data-selected={answer === "yes" ? "" : undefined}>
               <input
                 type="radio"
@@ -227,9 +242,9 @@ function BackupQuestion(props: {
                 }}
               />
               <span>
-                <strong>Yes, back up first</strong> (recommended). Oculus saves a copy of the
-                database in the server&apos;s backups folder before anything changes; if the backup
-                can&apos;t be made, nothing changes.
+                <strong>{t("admin.settings.updates_card.yes_back_up_first")}</strong> (recommended).
+                Oculus saves a copy of the database in the server&apos;s backups folder before
+                anything changes; if the backup can&apos;t be made, nothing changes.
               </span>
             </label>
             <label className={styles.radio} data-selected={answer === "no" ? "" : undefined}>
@@ -243,10 +258,10 @@ function BackupQuestion(props: {
                 }}
               />
               <span>
-                <strong>No, install without a backup.</strong>{" "}
+                <strong>{t("admin.settings.updates_card.no_install_without_a_backup")}</strong>{" "}
                 {props.migrations > 0
-                  ? "This update changes the database, so only if you made a backup with your host just now."
-                  : "This update doesn't change the database."}
+                  ? t("admin.settings.updates_card.this_update_changes_the_database")
+                  : t("admin.settings.updates_card.this_update_doesn_t_change")}
               </span>
             </label>
           </fieldset>
@@ -259,15 +274,12 @@ function BackupQuestion(props: {
                   setHostBackup(event.target.checked);
                 }}
               />
-              <span>
-                I made a backup with my host just now (SiteGround: Site Tools › Security › Backups ›
-                Create).
-              </span>
+              <span>{t("admin.settings.updates_card.i_made_a_backup_with")}</span>
             </label>
           ) : null}
           <div className={styles.footer}>
             <AriaButton className={styles.secondary} onPress={props.onCancel}>
-              Cancel
+              {t("admin.settings.updates_card.cancel")}
             </AriaButton>
             <AriaButton
               className={styles.install}
@@ -279,7 +291,7 @@ function BackupQuestion(props: {
                 });
               }}
             >
-              Continue
+              {t("admin.settings.updates_card.continue")}
             </AriaButton>
           </div>
         </Dialog>

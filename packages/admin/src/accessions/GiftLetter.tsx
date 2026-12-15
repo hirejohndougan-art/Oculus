@@ -23,6 +23,7 @@ import { dayText } from "./model";
 import print from "./Printouts.module.css";
 import { paragraphs, type LetterDraft } from "./printoutData";
 import { readContact, useDonors } from "./queries";
+import { t } from "../i18n";
 
 interface GiftRow {
   readonly gift: {
@@ -100,23 +101,24 @@ export function GiftLetter() {
     return (
       <>
         {back}
-        <h1 className={frame.pageTitle}>Gift letter</h1>
+        <h1 className={frame.pageTitle}>{t("admin.accessions.gift_letter.gift_letter")}</h1>
         <Note tone="amber">
           {gifts.error instanceof ApiError && gifts.error.status === 404
-            ? "This donor doesn't exist, or you can't see them."
+            ? t("admin.accessions.gift_letter.this_donor_doesn_t_exist")
             : problemText(gifts.error)}
         </Note>
       </>
     );
   }
-  if (gifts.data === undefined || contact.data === undefined) return <p role="status">Loading…</p>;
+  if (gifts.data === undefined || contact.data === undefined)
+    return <p role="status">{t("admin.accessions.gift_letter.loading")}</p>;
   const gift = gifts.data.gifts.find((g) => g.gift.id === giftId)?.gift;
   if (gift === undefined) {
     return (
       <>
         {back}
-        <h1 className={frame.pageTitle}>No such gift</h1>
-        <p>This gift doesn&apos;t exist, or you can&apos;t see it.</p>
+        <h1 className={frame.pageTitle}>{t("admin.accessions.gift_letter.no_such_gift")}</h1>
+        <p>{t("admin.accessions.gift_letter.this_gift_doesn_t_exist")}</p>
       </>
     );
   }
@@ -137,32 +139,25 @@ export function GiftLetter() {
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
           {back}
-          <h1 className={frame.pageTitle}>Gift letter</h1>
-          <p className={frame.lead}>
-            A thank-you letter and receipt for this gift. Check the receipt&apos;s wording against
-            your own tax rules, change any of it, then print it or save it as a PDF from the print
-            window. Oculus doesn&apos;t keep the letter.
-          </p>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.gift_letter.gift_letter")}</h1>
+          <p className={frame.lead}>{t("admin.accessions.gift_letter.a_thank_you_letter_and")}</p>
         </div>
       </div>
       {gift.amount === undefined ? (
         <div className={print.screenOnly}>
-          <Note tone="amber">
-            The amount isn&apos;t shown to you (it needs the Finances permission), so the letter
-            leaves it out. Type it in below if it belongs there.
-          </Note>
+          <Note tone="amber">{t("admin.accessions.gift_letter.the_amount_isn_t_shown")}</Note>
         </div>
       ) : null}
       <div className={`${print.controls} ${print.screenOnly}`}>
         <TextInput
-          label="Date"
+          label={t("admin.accessions.gift_letter.date")}
           value={letter.date}
           onChange={(v) => {
             set({ date: v });
           }}
         />
         <TextInput
-          label="Name and address"
+          label={t("admin.accessions.gift_letter.name_and_address")}
           multiline
           value={letter.address}
           onChange={(v) => {
@@ -171,7 +166,7 @@ export function GiftLetter() {
         />
         <TextInput
           className={print.wide}
-          label="Greeting"
+          label={t("admin.accessions.gift_letter.greeting")}
           value={letter.salutation}
           onChange={(v) => {
             set({ salutation: v });
@@ -179,30 +174,30 @@ export function GiftLetter() {
         />
         <TextInput
           className={print.wide}
-          label="Letter"
+          label={t("admin.accessions.gift_letter.letter")}
           multiline
           value={letter.body}
           onChange={(v) => {
             set({ body: v });
           }}
-          help="Leave an empty line between paragraphs."
+          help={t("admin.accessions.gift_letter.leave_an_empty_line_between")}
         />
         <TextInput
-          label="Closing"
+          label={t("admin.accessions.gift_letter.closing")}
           value={letter.closing}
           onChange={(v) => {
             set({ closing: v });
           }}
         />
         <TextInput
-          label="Signed by"
+          label={t("admin.accessions.gift_letter.signed_by")}
           value={letter.signer}
           onChange={(v) => {
             set({ signer: v });
           }}
         />
         <TextInput
-          label="Their title"
+          label={t("admin.accessions.gift_letter.their_title")}
           value={letter.signerTitle}
           onChange={(v) => {
             set({ signerTitle: v });
@@ -215,7 +210,7 @@ export function GiftLetter() {
               window.print();
             }}
           >
-            Print the letter
+            {t("admin.accessions.gift_letter.print_the_letter")}
           </Button>
           <Button
             variant="secondary"
@@ -224,11 +219,14 @@ export function GiftLetter() {
               setDraft(undefined);
             }}
           >
-            Start again
+            {t("admin.accessions.gift_letter.start_again")}
           </Button>
         </div>
       </div>
-      <section className={`${print.sheet} ${print.letter}`} aria-label="The letter as it prints">
+      <section
+        className={`${print.sheet} ${print.letter}`}
+        aria-label={t("admin.accessions.gift_letter.the_letter_as_it_prints")}
+      >
         <p className={print.letterhead}>{me.organizationName}</p>
         <p>{letter.date}</p>
         <p className={print.lines}>{letter.address}</p>

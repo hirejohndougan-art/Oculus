@@ -165,14 +165,14 @@ export function SetUpFromAccount(props: {
   if (recoveryCodes !== undefined) {
     return (
       <Screen
-        title="Save your recovery codes"
+        title={t("admin.screens.set_up_from_account.save_your_recovery_codes")}
         intro="Two-step sign-in is set up, and you were signed out everywhere else. If you lose your phone or can't get your email, each of these codes lets you sign in once instead. They are shown only now."
       >
-        <Note tone="amber">
-          Write these down or print them, and keep them somewhere safe, away from your password.
-          Oculus can't show them again.
-        </Note>
-        <ol className={styles.codes} aria-label="Recovery codes">
+        <Note tone="amber">{t("admin.screens.set_up_from_account.write_these_down_or_print")}</Note>
+        <ol
+          className={styles.codes}
+          aria-label={t("admin.screens.set_up_from_account.recovery_codes")}
+        >
           {recoveryCodes.map((c) => (
             <li key={c}>
               <code>{c}</code>
@@ -187,7 +187,7 @@ export function SetUpFromAccount(props: {
         </CheckboxField>
         <div>
           <Button variant="primary" isDisabled={!saved} onPress={() => void finish()}>
-            Continue to Oculus
+            {t("admin.screens.set_up_from_account.continue_to_oculus")}
           </Button>
         </div>
       </Screen>
@@ -198,7 +198,11 @@ export function SetUpFromAccount(props: {
     const byApp = started.method === "authenticator";
     return (
       <Screen
-        title={byApp ? "Scan the code with your app" : "Check your email"}
+        title={
+          byApp
+            ? t("admin.screens.set_up_from_account.scan_the_code_with_your")
+            : t("admin.screens.set_up_from_account.check_your_email")
+        }
         intro={
           byApp
             ? "Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows."
@@ -210,11 +214,13 @@ export function SetUpFromAccount(props: {
             <div className={styles.qr}>
               <QrCode
                 value={started.otpauthUri}
-                label="QR code to add Oculus to your authenticator app"
+                label={t("admin.screens.set_up_from_account.qr_code_to_add_oculus")}
               />
             </div>
             <div>
-              <p className={styles.keyLabel}>Can't scan it? Type this key into the app instead:</p>
+              <p className={styles.keyLabel}>
+                {t("admin.screens.set_up_from_account.can_t_scan_it_type")}
+              </p>
               <p className={styles.key}>
                 <code>{groupedKey(started.secret)}</code>
               </p>
@@ -223,7 +229,11 @@ export function SetUpFromAccount(props: {
         ) : null}
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
           <Field
-            label={byApp ? "6-digit code from the app" : "6-digit code from your email"}
+            label={
+              byApp
+                ? t("admin.screens.set_up_from_account.6_digit_code_from_the")
+                : t("admin.screens.set_up_from_account.6_digit_code_from_your")
+            }
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -235,13 +245,15 @@ export function SetUpFromAccount(props: {
           {problemNote}
           <div>
             <Button type="submit" isDisabled={busy}>
-              {busy ? "Checking…" : "Confirm"}
+              {busy
+                ? t("admin.screens.set_up_from_account.checking")
+                : t("admin.screens.set_up_from_account.confirm")}
             </Button>
           </div>
           {byApp ? null : (
             <div className={authStyles.row}>
               <Button variant="link" onPress={() => void start("email")}>
-                Send a new code
+                {t("admin.screens.set_up_from_account.send_a_new_code")}
               </Button>
             </div>
           )}
@@ -251,7 +263,7 @@ export function SetUpFromAccount(props: {
   }
 
   return (
-    <Screen title="Set up two-step sign-in" intro={INTRO}>
+    <Screen title={t("admin.screens.set_up_from_account.set_up_two_step_sign")} intro={INTRO}>
       {reauth !== undefined ? (
         <Reauth
           what="To set up two-step sign-in"
@@ -271,14 +283,16 @@ export function SetUpFromAccount(props: {
               }}
               isRequired
             >
-              <Label className={picker.label}>How would you like to get your codes?</Label>
+              <Label className={picker.label}>
+                {t("admin.screens.set_up_from_account.how_would_you_like_to")}
+              </Label>
               {props.methods.map((m) => (
                 <RadioField key={m} value={m}>
                   <RadioButton className={picker.choice}>
                     <span className={picker.dot} aria-hidden="true" />
                     {m === "authenticator"
-                      ? "An authenticator app on my phone (safer)"
-                      : "A code emailed to me each time"}
+                      ? t("admin.screens.set_up_from_account.an_authenticator_app_on_my")
+                      : t("admin.screens.set_up_from_account.a_code_emailed_to_me")}
                   </RadioButton>
                 </RadioField>
               ))}
@@ -305,7 +319,9 @@ export function SetUpFromAccount(props: {
                 if (method !== undefined) void start(method);
               }}
             >
-              {busy ? "Starting…" : "Start setting up"}
+              {busy
+                ? t("admin.screens.set_up_from_account.starting")
+                : t("admin.screens.set_up_from_account.start_setting_up")}
             </Button>
           </div>
         </div>

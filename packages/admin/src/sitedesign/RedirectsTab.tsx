@@ -20,6 +20,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "./SiteDesign.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 export interface SiteRedirect {
   readonly from: string;
@@ -115,38 +116,40 @@ export function RedirectsTab(props: { readonly siteId: string }) {
   return (
     <section className={records.panel} aria-labelledby="redirects-title">
       <h2 id="redirects-title" className={records.sectionTitle}>
-        Redirects from old links
+        {t("admin.sitedesign.redirects_tab.redirects_from_old_links")}
       </h2>
       <p className={records.meta}>
-        When someone follows an old link to this site, such as one from your old Omeka S archive,
-        and there is no page there any more, send them to the new address instead. A redirect works
-        as soon as you save it: it isn&apos;t part of the design draft.
+        {t("admin.sitedesign.redirects_tab.when_someone_follows_an_old")}
       </p>
 
       <form className={styles.redirectForm} onSubmit={submit} aria-labelledby="redirect-form-title">
         <h3 id="redirect-form-title" className={records.sectionTitle}>
-          {changing === undefined ? "Add a redirect" : `Change where ${changing} goes`}
+          {changing === undefined
+            ? t("admin.sitedesign.redirects_tab.add_a_redirect")
+            : `Change where ${changing} goes`}
         </h3>
         {changing === undefined ? (
           <TextInput
-            label="Old link"
+            label={t("admin.sitedesign.redirects_tab.old_link")}
             value={from}
             onChange={setFrom}
             isRequired
-            help="A path on this site's address, such as /s/archive/item/123. You can paste the whole old address."
+            help={t("admin.sitedesign.redirects_tab.a_path_on_this_site")}
           />
         ) : null}
         <TextInput
-          label="New address"
+          label={t("admin.sitedesign.redirects_tab.new_address")}
           value={to}
           onChange={setTo}
           isRequired
-          help="A path on this site, such as /pages/about or /search?q=mill. Never another website."
+          help={t("admin.sitedesign.redirects_tab.a_path_on_this_site_2")}
         />
         <Problems error={save.error} />
         <div className={records.actions}>
           <Button variant="primary" type="submit" isDisabled={save.isPending}>
-            {changing === undefined ? "Add redirect" : "Save change"}
+            {changing === undefined
+              ? t("admin.sitedesign.redirects_tab.add_redirect")
+              : t("admin.sitedesign.redirects_tab.save_change")}
           </Button>
           {changing === undefined ? null : (
             <Button
@@ -157,7 +160,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
                 save.reset();
               }}
             >
-              Cancel
+              {t("admin.sitedesign.redirects_tab.cancel")}
             </Button>
           )}
         </div>
@@ -179,7 +182,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
           if (removing !== undefined) remove.mutate(removing);
         }}
       >
-        <p>Old links to it will show &quot;Page not found&quot; again.</p>
+        <p>{t("admin.sitedesign.redirects_tab.old_links_to_it_will")}</p>
       </ConfirmPanel>
 
       {list.error !== null ? (
@@ -187,26 +190,31 @@ export function RedirectsTab(props: { readonly siteId: string }) {
           {problemText(list.error)}
         </Note>
       ) : list.data === undefined ? (
-        <p role="status">Loading…</p>
+        <p role="status">{t("admin.sitedesign.redirects_tab.loading")}</p>
       ) : rows.length === 0 ? (
         <>
           <EmptyPicture icons={["compass", "bookmark", "letter-rack"]} />
-          <p className={records.empty}>No redirects yet.</p>
+          <p className={records.empty}>{t("admin.sitedesign.redirects_tab.no_redirects_yet")}</p>
         </>
       ) : (
         <>
           <div className={records.tableWrap}>
             <table className={records.table}>
               <caption>
-                {total === 1 ? "1 redirect" : `${total.toLocaleString()} redirects`}, by old link
+                {total === 1
+                  ? t("admin.sitedesign.redirects_tab.1_redirect")
+                  : `${total.toLocaleString()} redirects`}
+                , by old link
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Old link</th>
-                  <th scope="col">Goes to</th>
-                  <th scope="col">Changed</th>
+                  <th scope="col">{t("admin.sitedesign.redirects_tab.old_link")}</th>
+                  <th scope="col">{t("admin.sitedesign.redirects_tab.goes_to")}</th>
+                  <th scope="col">{t("admin.sitedesign.redirects_tab.changed")}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">
+                      {t("admin.sitedesign.redirects_tab.actions")}
+                    </span>
                   </th>
                 </tr>
               </thead>
@@ -253,7 +261,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
                 isDisabled={list.isFetchingNextPage}
                 onPress={() => void list.fetchNextPage()}
               >
-                Show more redirects
+                {t("admin.sitedesign.redirects_tab.show_more_redirects")}
               </Button>
             </div>
           ) : null}

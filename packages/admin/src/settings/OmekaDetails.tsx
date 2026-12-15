@@ -37,6 +37,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { TEMPLATE_KEY, issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /** The most records one move names (the server's `MAX_OMEKA_MOVE_RECORDS`). */
 export const OMEKA_MOVE_LIMIT = 100;
@@ -190,7 +191,11 @@ export function OmekaDetailsScreen() {
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
-  const back = <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>;
+  const back = (
+    <TextLink href={`/settings/templates/${key}`}>
+      {t("admin.settings.omeka_details.back_to_the_template")}
+    </TextLink>
+  );
   const refusedWith =
     plan.error instanceof ApiError ? issuesOf(plan.error.body).map((i) => i.code) : [];
   if (
@@ -201,7 +206,9 @@ export function OmekaDetailsScreen() {
     return (
       <Note tone="amber">
         There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">Back to the templates</TextLink>
+        <TextLink href="/settings/templates">
+          {t("admin.settings.omeka_details.back_to_the_templates")}
+        </TextLink>
       </Note>
     );
   }
@@ -217,7 +224,11 @@ export function OmekaDetailsScreen() {
     );
   }
   if (plan.data === undefined) {
-    return plan.error === null ? <p role="status">Loading…</p> : <Problems error={plan.error} />;
+    return plan.error === null ? (
+      <p role="status">{t("admin.settings.omeka_details.loading")}</p>
+    ) : (
+      <Problems error={plan.error} />
+    );
   }
   return (
     <MoveForm
@@ -350,13 +361,7 @@ function MoveForm(props: {
             <TextLink href={`/settings/templates/${key}`}>← Back to the template</TextLink>
             <h2 className={records.sectionTitle}>Omeka details for {key}</h2>
             <p className={records.meta}>
-              Items copied from Omeka kept some details in their staff notes: the item&apos;s
-              number, type, format, language, publisher, places, time period, rights holder and
-              subject headings. Moving them adds public fields for these to the template and moves
-              each line naming one of them out of the notes into its field. Every other line of the
-              notes stays where it is and stays staff-only, the rights lines among them. A line
-              whose values the public field already holds leaves the notes too. Each record keeps
-              its earlier versions in its history.
+              {t("admin.settings.omeka_details.items_copied_from_omeka_kept")}
             </p>
             <p className={records.meta}>
               Template version {plan.templateVersion} · notes field {plan.notesField}
@@ -367,10 +372,9 @@ function MoveForm(props: {
           {conflict ? (
             <div role="alert">
               <Note tone="amber">
-                The template or a record was changed after this plan was made, so nothing more was
-                moved.{" "}
+                {t("admin.settings.omeka_details.the_template_or_a_record")}{" "}
                 <Button variant="link" onPress={planAgain}>
-                  Plan again
+                  {t("admin.settings.omeka_details.plan_again")}
                 </Button>
               </Note>
             </div>
@@ -390,36 +394,36 @@ function MoveForm(props: {
           )}
 
           {nothing ? (
-            <Note tone="blue">
-              Nothing to move: no record of this template names an Omeka detail in its staff notes,
-              and the template has every field already.
-            </Note>
+            <Note tone="blue">{t("admin.settings.omeka_details.nothing_to_move_no_record")}</Note>
           ) : (
             <section aria-labelledby="omeka-template">
               <h3 id="omeka-template" className={records.sectionTitle}>
-                The template
+                {t("admin.settings.omeka_details.the_template")}
               </h3>
               <dl>
-                <FieldList title="Public fields to add" keys={plan.fieldsToAdd} />
                 <FieldList
-                  title="Dublin Core terms to add (fields no record holds a value in yet)"
+                  title={t("admin.settings.omeka_details.public_fields_to_add")}
+                  keys={plan.fieldsToAdd}
+                />
+                <FieldList
+                  title={t("admin.settings.omeka_details.dublin_core_terms_to_add")}
                   keys={plan.mappingToAdd.map((e) => e.field)}
                 />
                 <FieldList
-                  title="Left alone: a field of that name is staff-only or of another kind"
+                  title={t("admin.settings.omeka_details.left_alone_a_field_of")}
                   keys={plan.fieldsInTheWay}
                 />
                 <FieldList
-                  title="Public but not in Dublin Core yet: map them yourself in Dublin Core settings"
+                  title={t("admin.settings.omeka_details.public_but_not_in_dublin")}
                   keys={plan.unmappedFields}
                 />
               </dl>
               {plan.mappingStored ? null : (
                 <Note tone="amber">
-                  This template has no Dublin Core mapping yet, so its records aren&apos;t shown on
-                  any public site. The move adds no Dublin Core terms; set up the mapping first if
-                  you want them.{" "}
-                  <TextLink href={`/settings/templates/${key}/dublin-core`}>Dublin Core</TextLink>
+                  {t("admin.settings.omeka_details.this_template_has_no_dublin")}{" "}
+                  <TextLink href={`/settings/templates/${key}/dublin-core`}>
+                    {t("admin.settings.omeka_details.dublin_core")}
+                  </TextLink>
                 </Note>
               )}
             </section>
@@ -434,7 +438,10 @@ function MoveForm(props: {
               don&apos;t mention Omeka are not ticked: their labels may mean something else, so read
               their values first. {selected.size} of {movableCount} ticked.
             </p>
-            <ol className={styles.fieldList} aria-label="Records whose notes name Omeka details">
+            <ol
+              className={styles.fieldList}
+              aria-label={t("admin.settings.omeka_details.records_whose_notes_name_omeka")}
+            >
               {plan.records.map((r) => (
                 <RecordPlan
                   key={r.recordId}
@@ -455,11 +462,9 @@ function MoveForm(props: {
         )}
 
         <div className={records.panel}>
-          <h3 className={records.sectionTitle}>Move</h3>
+          <h3 className={records.sectionTitle}>{t("admin.settings.omeka_details.move")}</h3>
           <p className={records.meta}>
-            Published records show the moved values on the public sites once saved. If your
-            organization reviews changes, a published record&apos;s move waits for a reviewer
-            instead.
+            {t("admin.settings.omeka_details.published_records_show_the_moved")}
           </p>
           <div className={records.actions}>
             <Button
@@ -477,14 +482,16 @@ function MoveForm(props: {
               }}
             >
               {body.records.length === 0
-                ? "Add the fields only"
+                ? t("admin.settings.omeka_details.add_the_fields_only")
                 : `Move the details of ${String(body.records.length)} ${body.records.length === 1 ? "record" : "records"}`}
             </Button>
-            <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>
+            <TextLink href={`/settings/templates/${key}`}>
+              {t("admin.settings.omeka_details.back_to_the_template")}
+            </TextLink>
           </div>
           <ConfirmPanel
             isOpen={asking}
-            title="Move the Omeka details?"
+            title={t("admin.settings.omeka_details.move_the_omeka_details")}
             confirmLabel="Move them"
             busy={busy}
             onConfirm={() => {
@@ -498,10 +505,10 @@ function MoveForm(props: {
           >
             <p>
               {plan.fieldsToAdd.length === 0
-                ? "The template has every field already."
+                ? t("admin.settings.omeka_details.the_template_has_every_field")
                 : `The template gains ${String(plan.fieldsToAdd.length)} public ${plan.fieldsToAdd.length === 1 ? "field" : "fields"}: ${plan.fieldsToAdd.map(fieldName).join(", ")}.`}{" "}
               {body.records.length === 0
-                ? "No record is moved."
+                ? t("admin.settings.omeka_details.no_record_is_moved")
                 : `${String(body.records.length)} ${body.records.length === 1 ? "record moves" : "records move"} the values listed, as the plan shows them now; anything changed since is left alone.`}
             </p>
             {plan.mappingToAdd.length === 0 ? null : (
@@ -511,7 +518,7 @@ function MoveForm(props: {
               </p>
             )}
             {body.records.length === 0 ? null : (
-              <ul aria-label="Records to move">
+              <ul aria-label={t("admin.settings.omeka_details.records_to_move")}>
                 {plan.records
                   .filter((r) => body.records.some((b) => b.recordId === r.recordId))
                   .map((r) => (
@@ -545,17 +552,15 @@ function RecordPlan(props: {
           onChange={props.onChange}
         />
         {r.waitingForReview ? (
-          <p className={records.meta}>
-            A change of it already waits for review, so it is left alone until that is decided.
-          </p>
+          <p className={records.meta}>{t("admin.settings.omeka_details.a_change_of_it_already")}</p>
         ) : null}
         {r.mentionsOmeka ? null : (
           <p className={records.meta}>
-            Its notes don&apos;t mention Omeka: check these are Omeka details before ticking it.
+            {t("admin.settings.omeka_details.its_notes_don_t_mention")}
           </p>
         )}
         {r.moves.length === 0 ? null : (
-          <dl aria-label="Moves to public fields">
+          <dl aria-label={t("admin.settings.omeka_details.moves_to_public_fields")}>
             {r.moves.map((m) => (
               <div key={m.field}>
                 <dt>{fieldName(m.field)}</dt>
@@ -565,7 +570,7 @@ function RecordPlan(props: {
           </dl>
         )}
         {r.kept.length === 0 ? null : (
-          <ul aria-label="Stays in the staff notes">
+          <ul aria-label={t("admin.settings.omeka_details.stays_in_the_staff_notes")}>
             {r.kept.map((k) => (
               <li key={`${String(k.line)}-${k.field}`}>
                 Line {k.line} ({fieldName(k.field)}) stays in the staff notes:{" "}
@@ -575,11 +580,12 @@ function RecordPlan(props: {
           </ul>
         )}
         {!r.changes ? (
-          <p className={records.meta}>Nothing of it would move.</p>
+          <p className={records.meta}>
+            {t("admin.settings.omeka_details.nothing_of_it_would_move")}
+          </p>
         ) : r.moves.length === 0 ? (
           <p className={records.meta}>
-            Its notes repeat values its public fields already hold: those lines leave the notes, and
-            nothing new is shown.
+            {t("admin.settings.omeka_details.its_notes_repeat_values_its")}
           </p>
         ) : null}
       </div>
@@ -595,7 +601,7 @@ function MovedNote(props: { readonly moved: OmekaMoved }) {
   );
   return (
     <Note tone="green">
-      Done.
+      {t("admin.settings.omeka_details.done")}
       {moved.fieldsAdded.length === 0
         ? ""
         : ` Fields added: ${moved.fieldsAdded.map(fieldName).join(", ")}.`}

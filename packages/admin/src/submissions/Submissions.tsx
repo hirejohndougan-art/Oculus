@@ -116,8 +116,7 @@ export function SiteSubmissions() {
         Public submissions{site === undefined ? "" : `: ${site.siteName}`}
       </h1>
       <p className={records.lead}>
-        What visitors sent through the forms on this site&apos;s pages. Their names, addresses and
-        messages are personal: they are shown only here, to the site&apos;s managers.
+        {t("admin.submissions.submissions.what_visitors_sent_through_the")}
       </p>
     </div>
   );
@@ -125,16 +124,14 @@ export function SiteSubmissions() {
     return (
       <>
         {heading}
-        <Note tone="blue">
-          Only this site&apos;s managers and system managers can read its submissions.
-        </Note>
+        <Note tone="blue">{t("admin.submissions.submissions.only_this_site_s_managers")}</Note>
       </>
     );
   }
   return (
     <>
       {heading}
-      <div role="group" aria-label="Which submissions">
+      <div role="group" aria-label={t("admin.submissions.submissions.which_submissions")}>
         <ul className={styles.filters}>
           {FILTERS.map((f) => (
             <li key={f.status}>
@@ -158,7 +155,7 @@ export function SiteSubmissions() {
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.submissions.submissions.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(list.error)}
@@ -169,8 +166,8 @@ export function SiteSubmissions() {
           <EmptyPicture icons={["mailbox", "envelope", "postcard"]} />
           <p className={records.meta}>
             {status === "new"
-              ? "Nothing new. Submissions arrive here when visitors send a form."
-              : "None here."}
+              ? t("admin.submissions.submissions.nothing_new_submissions_arrive_here")
+              : t("admin.submissions.submissions.none_here")}
           </p>
         </>
       ) : (
@@ -225,15 +222,19 @@ function SubmissionCard(props: {
       </h2>
       <p className={records.meta}>Received {whenText(submission.receivedAt)}</p>
       {answers === undefined ? (
-        <Note tone="amber">
-          This submission can&apos;t be shown: what was stored no longer passes the check.
-        </Note>
+        <Note tone="amber">{t("admin.submissions.submissions.this_submission_can_t_be")}</Note>
       ) : (
         <dl className={styles.answers}>
           {["name", "email", "phone"].map((key) =>
             answers[key] === undefined ? null : (
               <div key={key} className={styles.answer}>
-                <dt>{key === "name" ? "Name" : key === "email" ? "Email" : "Phone"}</dt>
+                <dt>
+                  {key === "name"
+                    ? t("admin.submissions.submissions.name")
+                    : key === "email"
+                      ? t("admin.submissions.submissions.email")
+                      : t("admin.submissions.submissions.phone")}
+                </dt>
                 <dd>{answers[key]}</dd>
               </div>
             ),
@@ -258,7 +259,7 @@ function SubmissionCard(props: {
               mark.mutate("read");
             }}
           >
-            Mark as read
+            {t("admin.submissions.submissions.mark_as_read")}
           </Button>
         ) : null}
         {submission.status !== "archived" ? (
@@ -270,7 +271,7 @@ function SubmissionCard(props: {
               mark.mutate("archived");
             }}
           >
-            Archive
+            {t("admin.submissions.submissions.archive")}
           </Button>
         ) : null}
         {submission.status !== "new" ? (
@@ -282,7 +283,7 @@ function SubmissionCard(props: {
               mark.mutate("new");
             }}
           >
-            Mark as new
+            {t("admin.submissions.submissions.mark_as_new")}
           </Button>
         ) : null}
         {submission.kind === "research_request" && answers !== undefined && !toReadingRoom ? (
