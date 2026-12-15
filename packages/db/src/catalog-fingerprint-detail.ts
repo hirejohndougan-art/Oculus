@@ -4,8 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0565_file_preservation_events.sql";
-export const CATALOG_DETAIL_MIGRATION = "0558_policy_reminders.sql";
+export const CATALOG_DETAIL_MIGRATION = "0572_cultural_labels.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1230,11 +1229,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_picture_events_append_only: "f07e90f12a0633a0",
     sign_in_picture_events_check_new: "f003211d320635f4",
     sign_in_pictures_check: "1a01b2acafb42e53",
+    sign_in_provider_states_guard: "65993e68a53304fd",
     site_advanced_design_events_append_only: "9e81e3557dfd523d",
     site_advanced_design_events_check_new: "dd042cde512f04a6",
     site_advanced_designs_step: "a7aedfb7876ed579",
     site_builder_templates_fixed: "9f67d773ff123a96",
-    sign_in_provider_states_guard: "65993e68a53304fd",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",
     site_design_publications_check_new: "bb22dd9c19453ff3",
@@ -1430,11 +1429,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions: "56f1a081dab3388d",
     sign_in_picture_events: "d8a9a2d2d6565096",
     sign_in_pictures: "9d1e1326393440d7",
+    sign_in_provider_events: "8201895c7b4e8f65",
+    sign_in_provider_states: "1c5c1fe1b4cb7583",
     site_advanced_design_events: "64b65594fd3a6ac8",
     site_advanced_designs: "bf0b09ba083c61b3",
     site_builder_templates: "e96703bb091dd04e",
-    sign_in_provider_events: "8201895c7b4e8f65",
-    sign_in_provider_states: "1c5c1fe1b4cb7583",
     site_design_drafts: "9fc50b7dbf85dff5",
     site_design_publications: "c5b58fa2ecfcf6dd",
     site_events: "cc416b1d9704a32b",

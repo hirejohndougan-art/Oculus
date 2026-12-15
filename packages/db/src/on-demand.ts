@@ -325,7 +325,6 @@ export {
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
-export type { StoredTreatment, StoredValuation } from "./treatments.js";
 // The page builder's saved templates (T-131l) and its pages' revisions
 // (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
 export {

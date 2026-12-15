@@ -87,7 +87,6 @@ import {
   type SitePages,
   type SitePagesView,
 } from "./types";
-import { t } from "../i18n";
 
 export type BlockType = SitePageBlock["type"];
 

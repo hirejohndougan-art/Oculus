@@ -8526,10 +8526,20 @@ export function publicPages(options: PublicPageOptions): {
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings, {
-          // A shared item's messages belong to its home site (T-196a).
-          messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
-        });
+        return itemPage(
+          look,
+          view,
+          contents,
+          naming,
+          site.origin,
+          tagged,
+          exhibitions,
+          recordings,
+          {
+            // A shared item's messages belong to its home site (T-196a).
+            messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+          },
+        );
       },
       async notFound(site) {
         const stored = await read(site);

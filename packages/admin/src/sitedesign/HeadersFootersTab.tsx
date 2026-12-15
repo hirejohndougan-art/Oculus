@@ -45,7 +45,6 @@ import {
   type SiteHeaderFooterView,
   type SitePage,
 } from "./types";
-import { t } from "../i18n";
 
 const PARTS = ["header", "footer"] as const;
 type Part = (typeof PARTS)[number];
@@ -327,7 +326,11 @@ function Form(props: {
                   {part === "header" ? t("builder.hf.open_header") : t("builder.hf.open_footer")}
                 </TextLink>
               </p>
-              {rows[part].length === 0 ? <p className={records.meta}>{t("admin.sitedesign.headers_footers_tab.no_blocks_yet")}</p> : null}
+              {rows[part].length === 0 ? (
+                <p className={records.meta}>
+                  {t("admin.sitedesign.headers_footers_tab.no_blocks_yet")}
+                </p>
+              ) : null}
               <ol className={styles.menuList}>
                 {rows[part].map((block, b) => {
                   const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);

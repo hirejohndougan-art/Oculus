@@ -265,7 +265,10 @@ export function Wizard<A>(props: WizardProps<A>) {
         {(saved.madeWhat ?? props.madeWhat) === ""
           ? ""
           : ` as ${saved.madeWhat ?? props.madeWhat ?? "a draft record"}`}
-        . {saved.href === undefined ? null : <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>}
+        .{" "}
+        {saved.href === undefined ? null : (
+          <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>
+        )}
       </Note>
     );
 

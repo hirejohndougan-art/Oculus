@@ -97,7 +97,6 @@ import {
   useTemplates,
 } from "./queries";
 import styles from "./Records.module.css";
-import { t } from "../i18n";
 
 /** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
 const ImageAdjustmentsPanel = lazy(() =>
