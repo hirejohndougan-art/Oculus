@@ -23,6 +23,19 @@ import {
  */
 const CATALOGS: Record<string, MessageCatalog> = { en: EN };
 
+/** English, with the words a lazily loaded screen added (`addEnglishWords`). */
+let english: MessageCatalog = EN;
+
+/**
+ * Adds English words a screen loaded with its own chunk (the page builder's,
+ * D-515), so `t()` finds them; other languages fall back to them as to any
+ * English word. Keys already there are kept.
+ */
+export function addEnglishWords(words: MessageCatalog): void {
+  english = Object.freeze({ ...words, ...english });
+  CATALOGS.en = english;
+}
+
 /**
  * Loads the catalog of a language other than English (a separate chunk),
  * so `t()` can show it. Languages whose catalog is still a draft aren't
@@ -44,8 +57,8 @@ export function adminLanguage(): string {
 export function t(key: string, values?: MessageValues): string {
   const language = adminLanguage();
   const own = (tag: string) => (Object.hasOwn(CATALOGS, tag) ? CATALOGS[tag] : undefined);
-  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? EN;
-  return translate(key, language, catalog, EN, values);
+  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? english;
+  return translate(key, language, catalog, english, values);
 }
 
 /** The languages a person may choose for the admin (those with a catalog). */

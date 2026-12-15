@@ -841,6 +841,9 @@ export const EN: MessageCatalog = Object.freeze({
   "public.part.shown": "{shown, plural, one {First part shown} other {First # parts shown}}",
   "public.part.cut": "Not every part is shown here.",
   "public.close": "Close",
+  // The page builder's video widget (T-131n).
+  "public.builder.play_video": "Play the video: {title}",
+  "public.builder.transcript": "Captions and transcript",
   "public.image.previous": "Previous image",
   "public.image.next": "Next image",
   "public.image.zoom": "Zoom",
@@ -906,6 +909,61 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // A site's Advanced design for the page builder (T-131f, D-247).
+  "advanced_design.title": "Advanced design",
+  "advanced_design.help":
+    "Lets this site's pages use colours, sizes and spacing outside its theme in the page builder. Off, every choice comes from the theme and pages that fail accessibility checks can't be published.",
+  "advanced_design.on_locked": "On for this site. Only a system manager can turn it off.",
+  "advanced_design.off_locked": "Off for this site. Only a system manager can turn it on.",
+  "advanced_design.turn_on": "Turn on Advanced design for this site",
+  "advanced_design.warning":
+    "Choices outside the theme can make pages hard or impossible to use for people with disabilities, and leave the site out of step with the ADA. The builder warns about each one, but won't stop it. Turn it on only if someone will check every warning.",
+  "advanced_design.understood": "I understand, and someone will check every warning",
+  "advanced_design.turning_off":
+    "Pages keep their custom values, but a page holding one can't be published until each is replaced with one of the theme's values. The builder lists them.",
+  "advanced_design.saved": "Saved.",
+  "advanced_design.save": "Save Advanced design",
+  // The page builder's words used outside it (T-131g, T-131p, T-131q); the rest are en-builder.ts.
+  "builder.pages.builder_page": "This page is built in the page builder.",
+  "builder.pages.open": "Open it in the builder",
+  "builder.pages.open_in_builder": "Open in the page builder",
+  // The switch-over (T-131u, D-247).
+  "builder.pages.switch_all_lead":
+    "{count, plural, one {# page still uses the simple editor.} other {# pages still use the simple editor.}} Switching moves each into the page builder, drawn the same; save, then publish, to keep it.",
+  "builder.pages.switch_all": "Switch every page to the page builder",
+  "builder.pages.switched_all":
+    "Every page is now in the page builder. Save pages, then publish, to keep the switch.",
+  // The simple block editor retired from Site Design (T-131u2, D-247).
+  "builder.pages.simple_page":
+    "This page still uses the simple editor ({count, plural, one {# block} other {# blocks}}), which is retired. Switch it to the page builder, drawn the same, to change what it shows.",
+  "builder.pages.switch_page": "Switch this page to the page builder",
+  "builder.pages.save_first": "Save pages first, then open it in the builder.",
+  "builder.pages.fix_in_builder":
+    "Something on this page needs fixing: open it in the builder, where each problem is shown on its element.",
+  "builder.hf.built": "This is built in the page builder.",
+  "builder.hf.open_header": "Build the header in the page builder",
+  "builder.hf.open_footer": "Build the footer in the page builder",
+  "builder.hf.open_built_header": "Open the header in the builder",
+  "builder.hf.open_built_footer": "Open the footer in the builder",
+  // The main menu's drop-downs (T-131v, D-516).
+  "menus.heading_only": "Only a heading for its drop-down (no link of its own)",
+  "menus.heading_label": "Heading",
+  "menus.indent": "Into the drop-down above",
+  "menus.indent_label": "Put {name} into the drop-down of the item above",
+  "menus.outdent": "Out of the drop-down",
+  "menus.outdent_label": "Take {name} out of the drop-down",
+  "menus.remove": "Remove",
+  "menus.remove_label": "Remove {name}",
+  "menus.move_up": "Move up",
+  "menus.move_down": "Move down",
+  "menus.item_n": "Link {n}",
+  "menus.drop_down_of": "The drop-down of {name}",
+  "menus.sub_item": "{name} › {child}",
+  "menus.add_sub": "Add a link to the drop-down of {name}",
+  "menus.order": "The main menu's order",
+  "menus.order_help":
+    "Drag an item by its handle before, after or onto another (into its drop-down), or press Enter on the handle and use the arrow keys. A drop-down holds links only, one level deep.",
+  "menus.drag": "Move {name}",
   // "Ask GitHub now" on the Updates tab (T-125a).
   // A largest public side and a watermark (T-158b2, D-432, D-436).
   "image_rights.title": "Picture size and watermark",

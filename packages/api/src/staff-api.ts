@@ -1111,6 +1111,10 @@ export function refused(
         (i.code === "unknown_template" && onPath(i, "key")) ||
         // Another organization's accession and a missing one alike (T-066a).
         (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
+        // A builder page's revision that isn't there (T-131c2).
+        (i.code === "unknown_revision" && onPath(i, "revision")) ||
+        // A builder library template that isn't the site's (T-131l).
+        (i.code === "unknown_template" && onPath(i, "templateId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
         // Contact details not there, or for an agent out of the person's

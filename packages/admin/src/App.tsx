@@ -92,7 +92,8 @@ import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
-import { SiteDesign } from "./sitedesign/SiteDesign";
+import { HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
+import { SiteDesignLazy } from "./sitedesign/lazy";
 import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
@@ -270,10 +271,17 @@ export const ROUTES: RouteObject[] = [
           // Records shown across the organization's sites (S-231, D-288).
           { path: "sites/:siteId/showings", element: <SiteShowings /> },
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
-          { path: "sites/:siteId/design", element: <SiteDesign /> },
-          { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          { path: "sites/:siteId/design", element: <SiteDesignLazy /> },
+          { path: "sites/:siteId/design/:tab", element: <SiteDesignLazy /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          // The page builder for one page (T-131g, D-247).
+          { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
+          // The site's header or footer in the builder (T-131p, D-514).
+          {
+            path: "sites/:siteId/design/headers-footers/:part/builder",
+            element: <HeaderFooterBuilderLazy />,
+          },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
