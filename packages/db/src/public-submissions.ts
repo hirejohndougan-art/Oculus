@@ -88,7 +88,7 @@ export async function lockSiteSubmissions(
 }
 
 /** Which public form a seal was spent on (migration 0434). */
-export type SealForm = "site_form" | "deed_form";
+export type SealForm = "site_form" | "deed_form" | "item_message";
 
 /** A seal's key as 0434 stores it: a site form's nonce, or the deed form's form key. */
 export function isSealKey(value: unknown): value is string {

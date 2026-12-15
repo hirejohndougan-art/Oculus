@@ -113,6 +113,7 @@ const ALL_TABLES = [
   "intake_versions",
   "intakes",
   "invitations",
+  "item_messages",
   "loan_records",
   "loan_versions",
   "loans",

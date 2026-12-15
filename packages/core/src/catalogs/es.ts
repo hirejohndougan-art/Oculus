@@ -275,4 +275,45 @@ export const ES: MessageCatalog = Object.freeze({
   "public.books.local_call_number": "Signatura",
   "public.books.copy_number": "Ejemplar",
   "public.books.shelf_location": "Estante",
+  "public.message.link_more": "¿Sabe algo más sobre este objeto?",
+  "public.message.link_problem": "Informar de un problema",
+  "public.message.title": "¿Sabe algo más sobre este objeto?",
+  "public.message.about": "Sobre: {title}",
+  "public.message.intro":
+    "Envíe a las personas que cuidan esta colección lo que sabe, o avíseles de un problema. Puede que se pongan en contacto con usted. Su nombre y sus datos de contacto nunca se publican.",
+  "public.message.kind": "¿De qué trata su mensaje?",
+  "public.message.kind.know_more":
+    "Sé algo más sobre esto (un nombre, una fecha, un lugar o una historia)",
+  "public.message.kind.wrong": "Algo no es correcto (una corrección)",
+  "public.message.kind.broken": "Una imagen o un enlace roto",
+  "public.message.kind.harmful": "Contenido dañino u ofensivo",
+  "public.message.kind.privacy":
+    "Una solicitud de privacidad o de retirada (por ejemplo, una persona viva o un titular de derechos)",
+  "public.message.name": "Su nombre",
+  "public.message.email": "Su correo electrónico",
+  "public.message.phone": "Su teléfono",
+  "public.message.message": "Su mensaje",
+  "public.message.how_known": "¿Cómo lo sabe?",
+  "public.message.required": "(obligatorio)",
+  "public.message.optional": "(opcional)",
+  "public.message.send": "Enviar",
+  "public.message.problem.kind": "Elija de qué trata su mensaje.",
+  "public.message.problem.name": "Escriba su nombre en una sola línea.",
+  "public.message.problem.email": "Escriba un correo electrónico como nombre@ejemplo.org.",
+  "public.message.problem.phone": "Un teléfono solo lleva cifras, espacios y + ( ) - .",
+  "public.message.problem.message": "Escriba su mensaje: como máximo 5.000 caracteres.",
+  "public.message.problem.how_known": "Como máximo 2.000 caracteres.",
+  "public.message.problem.again": "No se pudo enviar este mensaje. Inténtelo de nuevo.",
+  "public.message.problem.too_soon": "Revise lo que ha escrito y vuelva a enviarlo.",
+  "public.message.problem.expired":
+    "Este formulario se abrió hace demasiado tiempo. Revíselo y vuelva a enviarlo.",
+  "public.message.problem.too_many":
+    "Se han enviado demasiados mensajes desde aquí. Inténtelo más tarde o póngase en contacto con {site} de otra forma.",
+  "public.message.problem.site_full":
+    "{site} ha recibido hoy todos los mensajes que puede aceptar. Inténtelo mañana.",
+  "public.message.sent_title": "Gracias",
+  "public.message.sent":
+    "Su mensaje ha llegado a {site}. Puede que le escriban a la dirección que nos dio.",
+  "public.message.already": "Este mensaje ya se envió. No hace falta enviarlo otra vez.",
+  "public.message.back": "Volver a {title}",
 });

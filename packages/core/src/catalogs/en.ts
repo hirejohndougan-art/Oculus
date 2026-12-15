@@ -1075,6 +1075,47 @@ export const EN: MessageCatalog = Object.freeze({
   "public.books.local_call_number": "Call number",
   "public.books.copy_number": "Copy",
   "public.books.shelf_location": "Shelf",
+  // "Do you know more about this item? · Report a problem" (T-196a).
+  "public.message.link_more": "Do you know more about this item?",
+  "public.message.link_problem": "Report a problem",
+  "public.message.title": "Do you know more about this item?",
+  "public.message.about": "About: {title}",
+  "public.message.intro":
+    "Send the people who look after this collection what you know, or tell them about a problem. They may contact you about it. Your name and contact details are never published.",
+  "public.message.kind": "What is your message about?",
+  "public.message.kind.know_more": "I know more about this (a name, date, place or story)",
+  "public.message.kind.wrong": "Something is wrong (a correction)",
+  "public.message.kind.broken": "A broken image or link",
+  "public.message.kind.harmful": "Harmful or offensive content",
+  "public.message.kind.privacy":
+    "A privacy or takedown request (for example, a living person or a rights holder)",
+  "public.message.name": "Your name",
+  "public.message.email": "Your email address",
+  "public.message.phone": "Your phone number",
+  "public.message.message": "Your message",
+  "public.message.how_known": "How do you know this?",
+  "public.message.required": "(required)",
+  "public.message.optional": "(optional)",
+  "public.message.send": "Send",
+  "public.message.problem.kind": "Choose what your message is about.",
+  "public.message.problem.name": "Give your name, on one line.",
+  "public.message.problem.email": "Give an email address such as name@example.org.",
+  "public.message.problem.phone": "A phone number is digits, spaces and + ( ) - . only.",
+  "public.message.problem.message": "Write your message: at most 5,000 characters.",
+  "public.message.problem.how_known": "At most 2,000 characters.",
+  "public.message.problem.again": "This message couldn't be sent. Try again.",
+  "public.message.problem.too_soon": "Please check what you've written, then send it again.",
+  "public.message.problem.expired":
+    "This form was opened too long ago. Check it and send it again.",
+  "public.message.problem.too_many":
+    "Too many messages have been sent from here. Please try again later, or contact {site} another way.",
+  "public.message.problem.site_full":
+    "{site} has had as many messages as it can take today. Please try again tomorrow.",
+  "public.message.sent_title": "Thank you",
+  "public.message.sent":
+    "Your message has reached {site}. They may contact you at the address you gave.",
+  "public.message.already": "This message was already sent. There's no need to send it again.",
+  "public.message.back": "Back to {title}",
   // People tagged in a photo, in the admin (T-195c, D-475).
   "phototags.title": "People in the photos",
   "phototags.lead":

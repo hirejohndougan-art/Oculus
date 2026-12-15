@@ -216,6 +216,10 @@ const COVERED = [
   // 0457 (S-415, N4) adds file_text_wanted.claimed_until, NULL (unclaimed)
   // for every stored note, with no check, and a partial index: notes keep.
   "0457_file_text_claims.sql",
+  // 0482 (T-196a, N8) rewrites spent_form_seals' form check with
+  // `item_message`, wider: every seal the narrower check let in passes. The
+  // table is 0434's, after the seed's schema, so the seed holds none.
+  "0482_item_messages.sql",
   // 0493 (S-232, N10) adds record_site_showings.home_site_id, filled from each
   // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
   // the seed (0039) has no showings, as the table came with 0298.

@@ -103,6 +103,10 @@
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
+    },
+    "./item-messages": {
+      "types": "./dist/item-messages.d.ts",
+      "import": "./dist/item-messages.js"
     }
   },
   "scripts": {

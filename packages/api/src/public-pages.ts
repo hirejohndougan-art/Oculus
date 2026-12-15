@@ -234,6 +234,7 @@ import {
   problemWords,
   type DeedFormWords,
 } from "./deed-form-words.js";
+import type { ItemMessageRequest } from "./item-message-page.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
@@ -963,6 +964,9 @@ export function siteCss(look: Look): string {
     `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
     `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
     ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // The item message form's choices (T-196a), and its link on an item's page.
+    `.site-form fieldset{border:0;padding:0}.site-form legend{font-weight:700;margin-bottom:${unit(0.25)}}.site-form .choice{display:block;font-weight:400;margin:${unit(0.25)} 0}`,
+    `.item-message-link{margin:${unit(1.5)} 0}`,
     // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
     `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
     `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
@@ -2809,6 +2813,8 @@ export function itemPage(
   origin?: string,
   /** The people tagged in its photos, and the photos a person is tagged in (T-195b). */
   tagged?: ItemTags,
+  /** `messages`: the "Do you know more about this item? · Report a problem" link (T-196a). */
+  extras?: { readonly messages?: boolean },
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -2931,6 +2937,7 @@ export function itemPage(
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
         ${
           tagged !== undefined && tagged.tags.length > 0
             ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
@@ -2946,6 +2953,19 @@ export function itemPage(
     }),
     { script: hasScript },
   );
+}
+
+/**
+ * "Do you know more about this item? · Report a problem" (T-196a): one link
+ * to the form, which works with scripts off.
+ */
+function messageLinkHtml(language: string | undefined, recordId: string): SafeHtml {
+  return html`<p class="item-message-link">
+    <a href="/site/messages/${recordId}"
+      >${pt(language, "public.message.link_more")} ·
+      ${pt(language, "public.message.link_problem")}</a
+    >
+  </p>`;
 }
 
 /**
@@ -4119,6 +4139,18 @@ export interface PublicPageOptions {
     readonly clock?: () => number;
   };
   /**
+   * "Do you know more about this item? · Report a problem" (T-196a): the
+   * service's `itemMessageTarget` and `receiveItemMessage`, and the seal for
+   * its form. Left out, item pages have no such link and no form is served.
+   */
+  readonly itemMessages?: {
+    readonly seal: SubmissionSeal;
+    readonly target: RecordService["itemMessageTarget"];
+    readonly submit: RecordService["receiveItemMessage"];
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -4342,6 +4374,9 @@ export function publicPages(options: PublicPageOptions): {
   const formClock = forms?.clock ?? Date.now;
   const seal = forms?.seal ?? new SubmissionSeal();
   const formCounts = new FormCounter(formClock);
+  // The item message form's own counts (T-196a), kept apart from the site forms'.
+  const messageClock = options.itemMessages?.clock ?? Date.now;
+  const messageCounts = new FormCounter(messageClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -6060,6 +6095,41 @@ export function publicPages(options: PublicPageOptions): {
    * honeypot, the seal, the counts, then the service; refused, the page
    * again with what was typed and why; taken, the thank-you page.
    */
+  /** What the item message module needs for one request (T-196a); 404 when the form is off. */
+  const messageRequest = async (
+    request: OculusRequest,
+    post: boolean,
+  ): Promise<ItemMessageRequest> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), now());
+    const messages = options.itemMessages;
+    const recordId = request.params.recordId ?? "";
+    if (messages === undefined || !isRecordId(recordId)) throw new Refusal(404, "not_found");
+    const body = request.body;
+    const fields: Record<string, string> =
+      post && typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    return {
+      site,
+      look,
+      recordId,
+      client: clientKey(request.ip),
+      ...(post ? { fields } : {}),
+      messages,
+      counts: messageCounts,
+      ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
+      now: messageClock(),
+      notFound: () => notFoundPage(look),
+    };
+  };
+
   const takeForm = async (request: OculusRequest): Promise<PageReply> => {
     const site = siteOf(request);
     const stored = await read(site);
@@ -6314,6 +6384,26 @@ export function publicPages(options: PublicPageOptions): {
         path: "/site/forms/:pageId",
         form: true,
         handler: (request) => takeForm(request),
+      },
+      // "Do you know more about this item? · Report a problem" (T-196a): the
+      // form for a record public on the site, drawn and taken by its own
+      // module, loaded on first use.
+      {
+        method: "GET",
+        path: "/site/messages/:recordId",
+        handler: async (request) => {
+          const r = await messageRequest(request, false);
+          return (await import("./item-message-page.js")).showItemMessage(r);
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/messages/:recordId",
+        form: true,
+        handler: async (request) => {
+          const r = await messageRequest(request, true);
+          return (await import("./item-message-page.js")).takeItemMessage(r);
+        },
       },
       // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
       ...Object.entries(PUBLIC_ICON_FILES).map(([name, type]): OculusRoute => ({
@@ -7261,7 +7351,10 @@ export function publicPages(options: PublicPageOptions): {
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged);
+        return itemPage(look, view, contents, naming, site.origin, tagged, {
+          // A shared item's messages belong to its home site (T-196a).
+          messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+        });
       },
       async notFound(site) {
         const stored = await read(site);
