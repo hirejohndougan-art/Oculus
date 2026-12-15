@@ -16,6 +16,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
@@ -34,7 +35,6 @@ import {
   type WizardPosition,
   type WizardStep,
 } from "./model";
-import { t } from "../i18n";
 
 /** The ID of each step's question, which takes the focus when the step changes. */
 const QUESTION_ID = "wizard-question";
@@ -50,6 +50,8 @@ export interface PossibleDuplicate {
 export interface SavedRecord {
   readonly title: string;
   readonly href?: string;
+  /** Overrides the wizard's `madeWhat` for this save ("a record waiting for approval"). */
+  readonly madeWhat?: string;
 }
 
 export interface WizardProps<A> {
@@ -85,6 +87,12 @@ export interface WizardProps<A> {
   readonly madeWhat?: string;
   /** The save button's words; default "Save as a draft record". */
   readonly saveLabel?: string;
+  /**
+   * Offer a second way to finish (T-180): save, then send for approval, with
+   * these words on the button. It runs through the same routes as the full form.
+   */
+  readonly approvalLabel?: string;
+  readonly saveForApproval?: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
@@ -225,11 +233,14 @@ export function Wizard<A>(props: WizardProps<A>) {
   const step = steps.find((s) => s.key === position.step);
   const progress = progressOf(steps, position.step);
 
-  async function finish(startNext: boolean) {
+  async function finish(startNext: boolean, forApproval = false) {
     setBusy(true);
     setProblem(undefined);
     try {
-      const record = await props.save(answers, position.notSure);
+      const record =
+        forApproval && props.saveForApproval !== undefined
+          ? await props.saveForApproval(answers, position.notSure)
+          : await props.save(answers, position.notSure);
       await keeper?.discard().catch(() => undefined);
       if (startNext) {
         setAnswers(props.initial);
@@ -251,10 +262,10 @@ export function Wizard<A>(props: WizardProps<A>) {
     saved === undefined ? null : (
       <Note tone="green">
         Saved {saved.title}
-        {props.madeWhat === "" ? "" : ` as ${props.madeWhat ?? "a draft record"}`}.{" "}
-        {saved.href === undefined ? null : (
-          <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>
-        )}
+        {(saved.madeWhat ?? props.madeWhat) === ""
+          ? ""
+          : ` as ${saved.madeWhat ?? props.madeWhat ?? "a draft record"}`}
+        . {saved.href === undefined ? null : <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>}
       </Note>
     );
 
@@ -326,7 +337,7 @@ export function Wizard<A>(props: WizardProps<A>) {
               setReturnToReview(true);
               go(key);
             }}
-            finish={(startNext) => void finish(startNext)}
+            finish={(startNext, forApproval) => void finish(startNext, forApproval)}
             back={() => {
               const before = previousStep(steps, REVIEW_STEP);
               if (before !== undefined) go(before);
@@ -416,7 +427,7 @@ function Review<A>(
     readonly setNotDuplicate: (value: boolean) => void;
     readonly busy: boolean;
     readonly edit: (key: string) => void;
-    readonly finish: (startNext: boolean) => void;
+    readonly finish: (startNext: boolean, forApproval?: boolean) => void;
     readonly back: () => void;
   },
 ) {
@@ -506,6 +517,17 @@ function Review<A>(
         >
           {props.saveLabel ?? t("admin.wizard.wizard.save_as_a_draft_record")}
         </Button>
+        {props.saveForApproval === undefined ? null : (
+          <Button
+            variant="secondary"
+            isDisabled={blocked}
+            onPress={() => {
+              props.finish(false, true);
+            }}
+          >
+            {props.approvalLabel ?? t("wizard.send_for_approval")}
+          </Button>
+        )}
         {props.nextLabel === undefined ? null : (
           <Button
             variant="secondary"

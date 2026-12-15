@@ -25,12 +25,12 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Field, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import card from "./UpdatesCard.module.css";
 import { when } from "../people/types";
-import { t } from "../i18n";
 
 export interface DbUpdateProgress {
   readonly at: string;
@@ -58,6 +58,8 @@ export interface DbUpdateProgress {
   readonly heartbeatAt?: string | null;
   /** A run that keeps a heartbeat hasn't given one for 90 seconds (the server decides). */
   readonly quiet?: boolean;
+  /** T-125b: none for 5 minutes: it stopped partway and the site stays on its version. */
+  readonly stopped?: boolean;
 }
 
 /** The courier holding the owner's password until the job listens (S-330). */
@@ -262,9 +264,11 @@ export function LiveProgress(props: {
         })}
       </ol>
       <p className={card.note}>
-        {p.quiet === true
-          ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
-          : t("admin.settings.updates_database.you_can_leave_this_page")}
+        {p.stopped === true
+          ? t("updates.stopped")
+          : p.quiet === true
+            ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
+            : t("admin.settings.updates_database.you_can_leave_this_page")}
       </p>
     </section>
   );

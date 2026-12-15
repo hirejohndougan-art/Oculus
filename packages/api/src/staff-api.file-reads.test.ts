@@ -1016,6 +1016,51 @@ describe("thumbnails", () => {
     expect(existsSync(join(folder, `${sha(body)}.${THUMB}`))).toBe(true);
   }, 60_000);
 
+  it("makes an adjusted file's thumbnail turned, under the recipe's name (S-437b3)", async () => {
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented photograph scanned sideways"));
+    const body = makeJpeg(120, 60);
+    const id = await add(asset, body, "sideways.jpg");
+    const adjusting = createService(w.db, { files: store, thumbnails: renderer });
+    const context = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    const plain = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(plain.status).toBe(200);
+    expect(decodeJpeg(plain.body)).toMatchObject({ width: 120, height: 60 });
+    const set = await adjusting.setImageAdjustments(context, asset, {
+      fileId: id,
+      adjust: { turns: 1 },
+    });
+    expect(set.ok).toBe(true);
+    const turned = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(turned.status).toBe(200);
+    expect(decodeJpeg(turned.body)).toMatchObject({ width: 60, height: 120 });
+    const folder = join(filesDir, w.a, "thumbnails", "small", sha(body).slice(0, 2));
+    const names = readdirSync(folder).filter((n) => n.startsWith(sha(body)));
+    expect(names).toContain(`${sha(body)}.${THUMB}`);
+    expect(names.some((n) => /^[0-9a-f]{64}\.k[0-9a-f]{24}\./.test(n))).toBe(true);
+    // Reset: the plain thumbnail again, from the cache.
+    expect(
+      (await adjusting.setImageAdjustments(context, asset, { fileId: id, reset: true })).ok,
+    ).toBe(true);
+    const back = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(decodeJpeg(back.body)).toMatchObject({ width: 120, height: 60 });
+
+    // The screen's preview of a recipe not yet saved (S-437c).
+    const preview = (recipe: string, as: "cataloger" | "reader" = "cataloger") =>
+      send(
+        `/api/records/${asset}/image-adjustments/${id}/preview?recipe=${encodeURIComponent(recipe)}`,
+        { as },
+      );
+    const shown = await preview('{"turns":3,"crop":{"x":0,"y":0,"width":60,"height":60}}');
+    expect(shown.status).toBe(200);
+    expect(decodeJpeg(shown.body)).toMatchObject({ width: 60, height: 60 });
+    expect((await preview('{"turns":5}')).status).toBe(422);
+    expect((await preview("not json")).status).toBe(400);
+    expect((await preview('{"turns":1}', "reader")).status).toBe(403);
+    // Nothing was saved by previewing.
+    const still = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(decodeJpeg(still.body)).toMatchObject({ width: 120, height: 60 });
+  }, 60_000);
+
   it("makes none of active types or anything else", async () => {
     for (const kind of Object.keys(ACTIVE)) {
       const r = await send(fileUrl(ids.a1 ?? "", fileIds[kind] ?? "", "thumbnail"), {

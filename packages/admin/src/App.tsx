@@ -42,6 +42,9 @@ import {
   SiteReports,
   SiteSets,
   SiteSet,
+  SiteWorkStages,
+  SitePhotoTagging,
+  SiteBookImport,
   SiteQuickCapture,
   SiteMoveByScanning,
   SiteAuthority,
@@ -51,6 +54,7 @@ import {
   SiteAddPerson,
   SiteAddItem,
   SiteAddLoan,
+  SiteAddBorrow,
   SiteAddTeamMember,
   SiteEadImport,
   SiteSpreadsheetImport,
@@ -84,6 +88,7 @@ import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
+import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -94,6 +99,7 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { OmekaImportLazy } from "./settings/OmekaImportLazy";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
@@ -102,6 +108,7 @@ import { ApiKeys } from "./settings/ApiKeys";
 import { PortalSettings } from "./settings/PortalSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
@@ -116,6 +123,7 @@ import { StarterLinksScreen } from "./settings/StarterLinks";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { RelationshipTypes } from "./settings/RelationshipTypes";
+import { StageSets } from "./stages/StageSets";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
@@ -236,6 +244,12 @@ export const ROUTES: RouteObject[] = [
           // Saved sets and working on them together (T-147d).
           { path: "sites/:siteId/sets", element: <SiteSets /> },
           { path: "sites/:siteId/sets/:setId", element: <SiteSet /> },
+          // Working stages: counts and "Waiting for me" (T-193b).
+          { path: "sites/:siteId/work-stages", element: <SiteWorkStages /> },
+          // Tagging work lists (T-195c2).
+          { path: "sites/:siteId/photo-tagging", element: <SitePhotoTagging /> },
+          // MARC import of books (T-149c).
+          { path: "sites/:siteId/import-books", element: <SiteBookImport /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
@@ -246,6 +260,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/wizards/add-person", element: <SiteAddPerson /> },
           { path: "sites/:siteId/wizards/add-item", element: <SiteAddItem /> },
           { path: "sites/:siteId/wizards/add-loan", element: <SiteAddLoan /> },
+          { path: "sites/:siteId/wizards/add-borrow", element: <SiteAddBorrow /> },
           { path: "sites/:siteId/wizards/add-team-member", element: <SiteAddTeamMember /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
@@ -272,6 +287,8 @@ export const ROUTES: RouteObject[] = [
           { path: "donors", element: <Donors /> },
           // Levels, funds, campaigns and hours by year (T-142f2).
           { path: "donors/giving", element: <GivingSetup /> },
+          // Insurance policies and value at risk (T-170d2).
+          { path: "donors/insurance", element: <InsuranceLazy /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
           // A thank-you and receipt letter for one gift (T-142g1).
           { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
@@ -348,6 +365,8 @@ export const ROUTES: RouteObject[] = [
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
               // Relationship types (T-155b2, D-318).
               { path: "relationship-types", element: <RelationshipTypes /> },
+              // Working stages (T-193b, D-470).
+              { path: "work-stages", element: <StageSets /> },
               // The organization's own roles (T-041g1).
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },
@@ -382,7 +401,11 @@ export const ROUTES: RouteObject[] = [
               { path: "removed-files", element: <FileCleanup /> },
               // File formats (T-144b1).
               { path: "preservation", element: <PreservationFormats /> },
+              // Fixity checks (T-144b2).
+              { path: "fixity", element: <PreservationFixity /> },
               { path: "backups", element: <Backups /> },
+              // Import from Omeka S (T-099c, D-528).
+              { path: "omeka-import", element: <OmekaImportLazy /> },
             ],
           },
         ],

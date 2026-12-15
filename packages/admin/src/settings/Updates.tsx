@@ -19,6 +19,7 @@
 import { useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
@@ -30,7 +31,7 @@ import {
   type DbUpdate,
 } from "./UpdatesDatabase";
 import { NewVersionCard, type BackupChoice } from "./UpdatesCard";
-import { t } from "../i18n";
+import { GitHubCheckNow, type GitCheckNow } from "./UpdatesCheckNow";
 
 /** One version in words (S-330): the website's and the database's. */
 export interface VersionInfo {
@@ -152,6 +153,8 @@ export interface UpdateStatus {
   readonly gitUpdates?: GitUpdates | null;
   /** "Check for updates now" pressed and not yet taken by the script (T-129). */
   readonly gitCheckRequestedAt?: string | null;
+  /** The last "Ask GitHub now" (T-125a). */
+  readonly gitCheckNow?: GitCheckNow | null;
   /** Installing a held database update from the tab (T-126): the request and the last install's progress. */
   readonly dbUpdate?: DbUpdate | null;
   /** Readable versions and what the update brings (S-330). */
@@ -174,6 +177,7 @@ function GitUpdatesPanel(props: {
   readonly requestedAt: string | null;
   readonly dbUpdate: DbUpdate | null;
   readonly versions: GitVersions | null;
+  readonly checkNow: GitCheckNow | null;
 }) {
   const { git } = props;
   // The versions file is for the commits the status names, or it is old news.
@@ -228,6 +232,7 @@ function GitUpdatesPanel(props: {
             : t("admin.settings.updates.the_update_job_s_status")}
         </Note>
         {check}
+        <GitHubCheckNow last={props.checkNow} statusKey={UPDATE_KEY} />
       </>
     );
   }
@@ -358,6 +363,7 @@ function GitUpdatesPanel(props: {
       ) : (
         check
       )}
+      <GitHubCheckNow last={props.checkNow} statusKey={UPDATE_KEY} />
     </>
   );
 }
@@ -407,11 +413,17 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
   const queries = useQueryClient();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Started at once on the server (T-125b), not left for cron.
+  const [startedNow, setStartedNow] = useState(false);
   async function ask() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api("/api/system/update/git-check", { method: "POST", body: {} });
+      const asked = await api<{ readonly startedNow?: boolean }>("/api/system/update/git-check", {
+        method: "POST",
+        body: {},
+      });
+      setStartedNow(asked.startedNow === true);
       await queries.invalidateQueries({ queryKey: UPDATE_KEY });
     } catch (error) {
       setProblem(problemText(error));
@@ -431,6 +443,8 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
             ? t("admin.settings.updates.update")
             : t("admin.settings.updates.check_for_updates_now")}
         </Button>
+      ) : startedNow ? (
+        <Note tone="blue">{t("updates.started_now")}</Note>
       ) : (
         <Note tone="blue">
           {props.update === true
@@ -574,6 +588,7 @@ export function Updates() {
         requestedAt={s.gitCheckRequestedAt ?? null}
         dbUpdate={s.dbUpdate ?? null}
         versions={s.gitVersions ?? null}
+        checkNow={s.gitCheckNow ?? null}
       />
     );
   }

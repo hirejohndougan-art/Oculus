@@ -1593,13 +1593,14 @@ export async function publicRecordIn(
       "No Dublin Core mapping is given for this record's template.",
     );
   }
+  let hidden: string[] = [];
   if (options.siteFieldToggles !== false) {
     // T-082b (D-164, D-026): the fields this site hides for the template are
     // never read, so they are in no form of the output. Same snapshot.
     const [toggled] = await tx.rows<{ hidden: unknown }>(sql`
       SELECT public.public_site_hidden_fields(${organizationId}::uuid, ${siteId}::uuid,
                                               ${record.templateKey}) AS hidden`);
-    const hidden = Array.isArray(toggled?.hidden)
+    hidden = Array.isArray(toggled?.hidden)
       ? (toggled.hidden as unknown[]).filter((k): k is string => typeof k === "string")
       : [];
     mapping = withoutHiddenFields(mapping, hidden);
@@ -1612,6 +1613,8 @@ export async function publicRecordIn(
     checkers: s.checkers,
     identifiers: s.identifiers,
     accessions: s.accessions,
+    // A book's "Where to find it" (T-149e) leaves the hidden fields out too.
+    hiddenFields: hidden,
   });
   if (!output.ok) return output;
   return {

@@ -156,3 +156,154 @@ export async function readPublicRecordsNaming(
     });
   });
 }
+
+/** A tag as the public sites get it (0550's `public_photo_tags`, T-195). */
+export interface PublicPhotoTag {
+  readonly id: string;
+  readonly assetId: string;
+  readonly fileId: string;
+  readonly page?: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly personId?: string;
+  readonly personTitle?: string;
+  readonly name?: string;
+  readonly unidentified?: true;
+  readonly note?: string;
+}
+
+/** One public photo a person is tagged in (0550's `public_photos_of_person`, T-195). */
+export interface PublicTaggedPhoto {
+  readonly tagId: string;
+  readonly assetId: string;
+  readonly assetTitle: string;
+  readonly itemId?: string;
+  readonly fileId: string;
+  readonly page?: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** The most tags a public page or manifest reads for one record. */
+export const MAX_PUBLIC_PHOTO_TAGS = 1_000;
+
+function timeLimitOf(timeLimitMs: number | undefined): number {
+  const ms = timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (!Number.isInteger(ms) || ms < 1 || ms > MAX_PUBLIC_READ_TIME_LIMIT_MS) {
+    throw new RangeError("Not a time limit.");
+  }
+  return ms;
+}
+
+const isFraction = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 1;
+
+function boxOk(v: Record<string, unknown>): boolean {
+  return (
+    isFraction(v.x) &&
+    isFraction(v.y) &&
+    isFraction(v.w) &&
+    isFraction(v.h) &&
+    (v.page === undefined || (Number.isInteger(v.page) && (v.page as number) >= 1))
+  );
+}
+
+/**
+ * The public tags on the photos of `recordId` (itself a digital asset, or
+ * the record its assets show) on a site, through the public reader only
+ * (T-195b; 0550's `public_photo_tags`: not staff-only, on public files of
+ * public assets, naming only agents public on the site), at most
+ * `MAX_PUBLIC_PHOTO_TAGS`. Rows of an unexpected shape are left out.
+ */
+export async function readPublicPhotoTags(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly PublicPhotoTag[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return Object.freeze([]);
+  }
+  const timeLimitMs = timeLimitOf(options.timeLimitMs);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ tags: unknown }>(sql`
+      SELECT public.public_photo_tags(${organizationId}::uuid, ${siteId}::uuid,
+        ${recordId}::uuid) AS tags`);
+    const tags = rows[0]?.tags;
+    if (!Array.isArray(tags)) return Object.freeze([]);
+    const out: PublicPhotoTag[] = [];
+    for (const raw of tags as unknown[]) {
+      if (out.length >= MAX_PUBLIC_PHOTO_TAGS) break;
+      if (typeof raw !== "object" || raw === null) continue;
+      const t = raw as Record<string, unknown>;
+      if (
+        typeof t.id !== "string" ||
+        !isRecordId(t.assetId) ||
+        !isRecordId(t.fileId) ||
+        !boxOk(t)
+      ) {
+        continue;
+      }
+      out.push(Object.freeze(t as unknown as PublicPhotoTag));
+    }
+    return Object.freeze(out);
+  });
+}
+
+/**
+ * One page of the public photos agent `personId` is tagged in on a site
+ * (T-195b; 0550's `public_photos_of_person`, at most 100 a page), through
+ * the public reader only. Empty when the agent isn't public on the site.
+ */
+export async function readPublicPhotosOfPerson(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  personId: RecordId,
+  options: { readonly offset: number; readonly limit: number; readonly timeLimitMs?: number },
+): Promise<readonly PublicTaggedPhoto[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(personId)) {
+    return Object.freeze([]);
+  }
+  const { offset, limit } = options;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    throw new RangeError("Not an offset.");
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new RangeError("Not a page size.");
+  }
+  const timeLimitMs = timeLimitOf(options.timeLimitMs);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ photos: unknown }>(sql`
+      SELECT public.public_photos_of_person(${organizationId}::uuid, ${siteId}::uuid,
+        ${personId}::uuid, ${limit}::integer, ${offset}::integer) AS photos`);
+    const photos = rows[0]?.photos;
+    if (!Array.isArray(photos)) return Object.freeze([]);
+    return Object.freeze(
+      (photos as unknown[]).filter((raw): raw is PublicTaggedPhoto => {
+        if (typeof raw !== "object" || raw === null) return false;
+        const p = raw as Record<string, unknown>;
+        return (
+          typeof p.tagId === "string" &&
+          isRecordId(p.assetId) &&
+          typeof p.assetTitle === "string" &&
+          (p.itemId === undefined || isRecordId(p.itemId)) &&
+          isRecordId(p.fileId) &&
+          boxOk(p)
+        );
+      }),
+    );
+  });
+}

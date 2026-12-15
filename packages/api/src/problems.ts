@@ -173,12 +173,17 @@ export function bugReportLink(problem: Problem): {
     `- Where: ${problem.source} / ${problem.place}`,
     `- Error: ${problem.errorName ?? "-"}${problem.errorCode === null ? "" : ` (${problem.errorCode})`}`,
     `- Happened: ${String(problem.occurrences)} times, first ${problem.firstSeen}, last ${problem.lastSeen}`,
-    ...(problem.source === "check"
+    ...(problem.source === "check" && problem.place.startsWith("fixity: ")
       ? [
           "",
-          "A failed check: what Oculus found and how to fix it are on System settings › Health (not copied here, since they can name the host).",
+          "A fixity check (T-144b2): which stored files failed or are overdue, and when each was last found unchanged, are on Settings › Fixity checks of the organization named. A failed check is usually about the stored copies (the disk, a backup restore, a move), not a bug in Oculus.",
         ]
-      : []),
+      : problem.source === "check"
+        ? [
+            "",
+            "A failed check: what Oculus found and how to fix it are on System settings › Health (not copied here, since they can name the host).",
+          ]
+        : []),
     "",
     "Code locations:",
     ...(problem.frames.length === 0

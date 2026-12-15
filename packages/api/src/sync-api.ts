@@ -19,18 +19,29 @@
  *   no Origin, no cookies, `machine`). `{ id, applied, version, hash }`; a
  *   deletion of a published record is withdrawn here, as staff withdraw.
  *   A record of that ID already here (`create`) is `409 record_exists`; a
- *   version changed here meanwhile `409 version_conflict`.
+ *   version changed here meanwhile `409 version_conflict`. The reply also
+ *   lists `missingFiles`: the copy's files this install lacks, which the
+ *   pusher sends next (T-162c4a, D-490).
+ * - `GET /api/sync/records/:id/files/:sha256` (T-162c4a): the bytes of the
+ *   set's record's file of that content, as a download; `404` when it has
+ *   none (or it can't be read now: quarantined, its copy missing).
+ * - `PUT /api/sync/records/:id/files/:sha256` (T-162c4a), the bytes as the
+ *   body (`application/octet-stream`), the name in `X-Oculus-File-Name`
+ *   (percent-encoded UTF-8): attached to the set's record by the ordinary
+ *   attach, scanned as any upload; bytes of another SHA-256 are refused
+ *   (`409 hash_differs`). `{ id, version, hash }`.
  */
 import { createHash } from "node:crypto";
 import type { OrganizationId } from "@oculus/core";
 import type { Queryable } from "@oculus/db";
 import { readSyncKeyByHash } from "@oculus/db/on-demand";
-import type { RecordService } from "@oculus/service";
+import type { FileStore, RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import { fileReply } from "./file-replies.js";
 import type { SessionRateLimiter } from "./rate-limit.js";
-import type { OculusRequest, OculusRoute } from "./routes.js";
-import { refused, type ApiLogRecord } from "./staff-api.js";
-import { applySyncCopyHere } from "./sync-apply.js";
+import { MAX_UPLOAD_BYTES, type OculusRequest, type OculusRoute } from "./routes.js";
+import { refused, uploadName, type ApiLogRecord } from "./staff-api.js";
+import { applySyncCopyHere, attachSyncFile } from "./sync-apply.js";
 
 /** The header a sync key comes in. */
 export const SYNC_KEY_HEADER = "x-oculus-sync-key";
@@ -41,10 +52,14 @@ interface Shared {
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly limiter: SessionRateLimiter;
+  /** The files folder (T-162c4a); without one, files neither go nor come. */
+  readonly files?: FileStore;
 }
 
+const SHA256 = /^[0-9a-f]{64}$/;
+
 export function syncApiRoutes(shared: Shared): OculusRoute[] {
-  const { db, service, log, limiter } = shared;
+  const { db, service, log, limiter, files } = shared;
 
   /** The key's context and set, or 401. */
   async function keyed(request: OculusRequest): Promise<{
@@ -113,6 +128,86 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return result.value;
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/sync/records/:id/files/:sha256",
+      handler: async (request, reply) => {
+        const { context, setId } = await keyed(request);
+        const sha256 = request.params.sha256 ?? "";
+        if (!SHA256.test(sha256)) throw new Refusal(404, "not_found");
+        const place = await service.syncFilePlace(context, setId, request.params.id ?? "", sha256);
+        if (!place.ok) {
+          denied(place);
+          if (
+            place.issues.some((i) => i.code === "unknown_record" || i.code === "deleted_record")
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          return refused(place, reply, log);
+        }
+        if (place.value.fileId === null) throw new Refusal(404, "not_found");
+        const content = await service.fileContent(
+          context,
+          place.value.id,
+          place.value.fileId,
+          "download",
+        );
+        // Quarantined, its copy missing, or no files folder: not to be had now.
+        if (!content.ok) throw new Refusal(404, "not_found");
+        const { file, open } = content.value;
+        return fileReply({
+          body: open,
+          size: file.size,
+          mediaType: file.mediaType,
+          fileName: file.name,
+          disposition: "attachment",
+        });
+      },
+    },
+    {
+      method: "PUT",
+      path: "/api/sync/records/:id/files/:sha256",
+      machine: true,
+      upload: { maxBytes: MAX_UPLOAD_BYTES },
+      handler: async (request, reply) => {
+        const { context, setId } = await keyed(request);
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        const sha256 = request.params.sha256 ?? "";
+        if (!SHA256.test(sha256)) throw new Refusal(404, "not_found");
+        const size = upload.declaredBytes;
+        if (size === undefined) throw new Refusal(411, "length_required");
+        if (size === 0) throw new Refusal(400, "empty_file");
+        const name = uploadName(request);
+        const id = request.params.id ?? "";
+        const result = await attachSyncFile(
+          service,
+          files,
+          context,
+          setId,
+          id,
+          { sha256, size, name },
+          upload.chunks(),
+          request.signal,
+        );
+        if (!result.ok) {
+          denied(result);
+          const codes = new Set(result.issues.map((i) => i.code));
+          if (codes.has("unknown_record") || codes.has("deleted_record")) {
+            throw new Refusal(404, "not_found");
+          }
+          if (codes.has("hash_differs")) throw new Refusal(409, "hash_differs");
+          if (codes.has("version_conflict")) throw new Refusal(409, "version_conflict");
+          if (codes.has("files_unavailable")) throw new Refusal(503, "files_unavailable");
+          for (const code of ["quota_exceeded", "file_too_large", "too_large_to_scan"]) {
+            if (codes.has(code)) throw new Refusal(413, code);
+          }
+          if (codes.has("disk_full")) throw new Refusal(507, "disk_full");
+          return refused(result, reply, log);
+        }
+        return { id, ...result.value };
       },
     },
     {

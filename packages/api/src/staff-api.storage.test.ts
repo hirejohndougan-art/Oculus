@@ -82,7 +82,7 @@ beforeAll(async () => {
       service,
       log: () => undefined,
       toolSetting: { publicOrigin: () => "https://archive.example.org" },
-      rateLimits: { write: 10_000, read: 10_000 },
+      rateLimits: { write: 10_000, read: 10_000, ead: 10_000 },
     }),
   });
   for (const [name, user, org] of [
@@ -364,6 +364,32 @@ describe("storage over the staff API (T-133b)", () => {
       body: { labels: { ...labels, qr: "yes" } },
     });
     expect(badQr.status).toBe(422);
+    // Exhibit labels and object tags (T-166): the same records, another layout.
+    for (const layout of ["exhibit", "tag"]) {
+      const printed = await send("/api/storage/labels", {
+        as: "reader",
+        method: "POST",
+        body: {
+          labels: {
+            ...labels,
+            locationIds: [],
+            recordIds: [at("letters")],
+            layout,
+            qr: true,
+            creditLine: true,
+          },
+        },
+      });
+      expect([layout, printed.status]).toEqual([layout, 200]);
+    }
+    for (const bad of [{ layout: "poster" }, { creditLine: "yes" }]) {
+      const refusedLayout = await send("/api/storage/labels", {
+        as: "reader",
+        method: "POST",
+        body: { labels: { ...labels, recordIds: [at("letters")], ...bad } },
+      });
+      expect([bad, refusedLayout.status]).toEqual([bad, 422]);
+    }
     // The far site's clock is out of the reader's sight: like a missing record.
     const far = await send("/api/storage/labels", {
       as: "reader",

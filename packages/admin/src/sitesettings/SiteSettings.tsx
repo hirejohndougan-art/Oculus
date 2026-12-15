@@ -18,12 +18,16 @@
  * And "Rights choices" (T-112, D-223): which rights statements and licenses
  * the site's editors are offered (RightsChoicesSection.tsx).
  *
+ * "Visitor groups" and "Cultural protocols" (T-172d, D-507) are built in
+ * CulturalProtocolsSection.tsx but not shown yet, so the admin stays within
+ * its budget (D-508, S-508).
+ *
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
  * (it changes only one line of the footer).
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
-import { useState, type SubmitEvent } from "react";
+import { Suspense, lazy, useState, type SubmitEvent } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -35,6 +39,11 @@ import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
 import styles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+
+/** Picture size and watermark (T-158b2): its own chunk, loaded with Site settings' page. */
+const ImageRightsPanel = lazy(() =>
+  import("../records/ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
+);
 
 type Access = "open" | "password" | "restricted";
 
@@ -116,6 +125,12 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
+      {/* Picture size and watermark (T-158b2, D-436). */}
+      {state.data === undefined ? null : (
+        <Suspense fallback={null}>
+          <ImageRightsPanel siteId={siteId} target={{ siteId }} />
+        </Suspense>
+      )}
     </>
   );
 }

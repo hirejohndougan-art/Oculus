@@ -725,3 +725,87 @@ describe("no image service where images are made in process (S-172, D-251)", () 
     }
   });
 });
+
+describe("an adjusted image on a public host (S-437b2, D-430)", () => {
+  it(
+    "shows the turned picture through the image service, and the original as the download",
+    { timeout: 60_000 },
+    async () => {
+      const record = await makeAs(w, w.a, w.a1, asset("An invented scan, scanned on its side"));
+      const original = makeJpeg(1300, 700);
+      const file = await upload(record, original, "side.jpg");
+      await publishAs(w, w.a, record);
+      ok(
+        await w.service.setImageAdjustments(
+          { organizationId: w.a, actor: actorOf(w.root) },
+          record,
+          { all: true, steps: ["rotate_right"] },
+        ),
+      );
+      const info = await get(`${base(record, file)}/info.json`);
+      expect(info.statusCode, info.body).toBe(200);
+      const read = info.json<Record<string, unknown>>();
+      expect([read.width, read.height]).toEqual([700, 1300]);
+      const full = await get(`${base(record, file)}/full/!200,200/0/default.jpg`);
+      expect(full.statusCode).toBe(200);
+      const picture = decodeJpeg(full.rawPayload);
+      expect([picture.width, picture.height]).toEqual([107, 200]);
+      // The original's bottom left (no red, all green) is the top left now.
+      expect(picture.data[0] ?? 0).toBeLessThan(128);
+      expect(picture.data[1] ?? 0).toBeGreaterThan(128);
+      // The download is the master, as uploaded.
+      const download = await get(`/records/${record}/files/${file}`);
+      expect(download.statusCode).toBe(200);
+      expect(Buffer.from(download.rawPayload).equals(original)).toBe(true);
+      // Reset: the original's size again (a new recipe key, nothing stale).
+      ok(
+        await w.service.setImageAdjustments(
+          { organizationId: w.a, actor: actorOf(w.root) },
+          record,
+          { all: true, reset: true },
+        ),
+      );
+      const again = (await get(`${base(record, file)}/info.json`)).json<Record<string, unknown>>();
+      expect([again.width, again.height]).toEqual([1300, 700]);
+    },
+  );
+});
+
+describe("a largest public side on a public host (T-158b, D-432)", () => {
+  it(
+    "shows the picture no larger than the cap, and keeps the original staff-only",
+    { timeout: 60_000 },
+    async () => {
+      const record = await makeAs(w, w.a, w.a1, asset("An invented scan under a cap"));
+      const original = makeJpeg(1300, 700);
+      const file = await upload(record, original, "capped.jpg");
+      await publishAs(w, w.a, record);
+      const root = { organizationId: w.a, actor: actorOf(w.root) };
+      ok(await w.service.setImageRights(root, { recordId: record }, { largestSide: 650 }));
+      const info = await get(`${base(record, file)}/info.json`);
+      expect(info.statusCode, info.body).toBe(200);
+      const read = info.json<Record<string, unknown>>();
+      expect([read.width, read.height]).toEqual([650, 350]);
+      const full = await get(`${base(record, file)}/full/max/0/default.jpg`);
+      expect(full.statusCode).toBe(200);
+      const picture = decodeJpeg(full.rawPayload);
+      expect([picture.width, picture.height]).toEqual([650, 350]);
+      // The original isn't downloaded publicly under a cap (T-158c makes a copy).
+      expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(404);
+      // Cleared: full size and the original's download again.
+      ok(
+        await w.service.setImageRights(
+          root,
+          { recordId: record },
+          {
+            largestSide: null,
+            watermark: null,
+          },
+        ),
+      );
+      const again = (await get(`${base(record, file)}/info.json`)).json<Record<string, unknown>>();
+      expect([again.width, again.height]).toEqual([1300, 700]);
+      expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(200);
+    },
+  );
+});

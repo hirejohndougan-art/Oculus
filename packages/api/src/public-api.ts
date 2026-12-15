@@ -103,6 +103,7 @@ import {
   writeEad,
   type MarcFileFormat,
   withEadSettings,
+  type BookPlaceKey,
   type DublinCoreValues,
   type RecordId,
   agentToEacCpf,
@@ -119,6 +120,7 @@ import {
   listScanCandidates,
   readPublicHiddenAsset,
   readPublicPageTexts,
+  readPublicPhotoTags,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -126,6 +128,7 @@ import {
   type Database,
   type PublicFile,
   type PublicPageText,
+  type PublicPhotoTag,
   type SharedHome,
   readEadSettings,
   readPublicAgent,
@@ -154,6 +157,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
+import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
@@ -232,6 +236,11 @@ export interface PublicItemView {
    * "Available to view in person".
    */
   readonly inPerson?: boolean;
+  /**
+   * A book's "Where to find it" (T-149e): its public call numbers, copy and
+   * shelf, from the public output (minus the fields the site hides).
+   */
+  readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -316,6 +325,12 @@ export interface PublicApiOptions {
   readonly slowReads?: SlowReads;
   /** Server-built pages for requests that ask for a page (T-080b); left out, JSON only. */
   readonly pages?: PublicPageHooks;
+  /**
+   * Where public finding aid PDFs are kept on disk (S-353, D-480): a folder
+   * of the server's own, under the files folder, made when first written
+   * (`pdf-cache.ts`). Left out, they are kept in memory only.
+   */
+  readonly pdfCacheDir?: string;
   /**
    * Published files (T-058a, D-131): the files folder, and the virus
    * scanner's limit when scanning is on (undefined: off). Left out, no
@@ -1147,6 +1162,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   ): Promise<PublicImageService | undefined> => {
     if (files?.iiif === undefined || !THUMBNAIL_TYPES.has(file.mediaType)) return undefined;
     const service = `/records/${id}/files/${file.id}/iiif`;
+    const where = await files.iiif.where?.().catch(() => undefined);
+    // Made in process (a shared host): the page shows the original file
+    // itself, so its size is the original's, never the adjusted one's (a
+    // turned picture would be drawn stretched); drawing it adjusted there
+    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
+    const adjust = where === "in-process" ? undefined : file.adjust;
+    // Under a largest public side (T-158b, D-432) the original is never
+    // shown publicly: where pictures are shown directly (the original
+    // itself), there is none until the capped copy (T-158c).
+    if (where === "in-process" && file.largestSide !== undefined) return undefined;
     const info = await iiifInformation(
       files.store,
       {
@@ -1154,13 +1179,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         sha256: file.sha256,
         size: file.size,
         mediaType: file.mediaType,
+        ...(adjust === undefined ? {} : { adjust }),
+        ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
       },
       `${site.origin}${service}`,
     );
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
-    const where = await files.iiif.where?.().catch(() => undefined);
     return {
       service,
       width: info.value.width,
@@ -1506,6 +1532,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   sha256: file.sha256,
                   size: file.size,
                   mediaType: file.mediaType,
+                  ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                  // A largest public side (T-158b, D-432): the image service caps it.
+                  ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                 },
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
@@ -1544,6 +1573,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     sha256: file.sha256,
                     size: file.size,
                     mediaType: file.mediaType,
+                    ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                    // A largest public side (T-158b, D-432): the image service caps it.
+                    ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -1758,6 +1790,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   // download, never rendered.
   if (staffDb !== undefined) {
     const made = new FindingAidPdfCache();
+    // Kept on disk too, so one-request mode (no memory between requests) and
+    // a restart don't draw a large collection again (S-353, D-480).
+    // Loaded on the first download, not at start-up (the one-request start-up
+    // budget): pdf-cache.ts is a dynamic import.
+    let diskCache: DiskPdfCache | undefined;
+    const openDisk = async (): Promise<DiskPdfCache | undefined> => {
+      if (options.pdfCacheDir === undefined) return undefined;
+      if (diskCache === undefined) {
+        const { DiskPdfCache: Disk } = await import("./pdf-cache.js");
+        diskCache = new Disk(options.pdfCacheDir);
+      }
+      return diskCache;
+    };
     eadRoutes.push({
       method: "GET",
       path: "/records/:id/finding-aid.pdf",
@@ -1801,6 +1846,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               .update(JSON.stringify(read.value.findingAid))
               .digest("hex");
             pdf = made.get(key);
+            const onDisk = pdf === undefined ? await openDisk() : undefined;
+            if (pdf === undefined && onDisk !== undefined) {
+              pdf = await onDisk.get(key);
+              if (pdf !== undefined) made.set(key, pdf);
+            }
             if (pdf === undefined) {
               pdf = (
                 await findingAidPdf({
@@ -1812,7 +1862,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ).pdf;
               // As the EAD download: nothing past its byte limit (D-358 bounds it well below).
               if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
-              else made.set(key, pdf);
+              else {
+                made.set(key, pdf);
+                await (await openDisk())?.set(key, pdf);
+              }
             }
           }
         } catch (error) {
@@ -1957,6 +2010,22 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   return [
     ...iiifRoutes,
     ...eadRoutes,
+    {
+      // The short, permanent address a label's QR code holds (T-166, D-498):
+      // to the record's page, which answers 404 for anything not public
+      // (D-133), so the redirect says nothing of whether a record exists.
+      method: "GET",
+      path: "/r/:id",
+      handler: pageOr404((request, reply) => {
+        siteFor(request);
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        // 302, not 301: the address a record's page lives at may change; this one doesn't.
+        reply.status(302);
+        reply.header("location", `/records/${id}`);
+        return Promise.resolve({ location: `/records/${id}` });
+      }),
+    },
     {
       // The install's portal (T-161, D-489): on the portal site's host only,
       // the published records of the sites organizations put in it, each
@@ -2296,6 +2365,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(inPerson ? { inPerson } : {}),
+              ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
             });
             if (shown !== undefined) return shown;
           }
@@ -2442,6 +2512,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!slots.take()) throw new Refusal(503, "busy");
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
+        let tags: readonly PublicPhotoTag[] = [];
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2454,6 +2525,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // The people tagged in its images (T-195b): public tags only. A
+            // failed read leaves them out; the manifest is still made.
+            try {
+              tags = await readPublicPhotoTags(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                limits.limit,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPhotoTags",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2502,11 +2590,34 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
+        // The tags' pixel boxes (T-195b): loaded only when there are tags.
+        const tagPixels =
+          tags.length === 0 ? undefined : (await import("@oculus/core/photo-tags")).tagRegionPixels;
         return buildManifest({
           manifestUrl: `${site.origin}/iiif/${id}/manifest`,
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          tagPixels,
+          tags: tags
+            .filter((t) => t.page === undefined)
+            .map((t) => ({
+              id: t.id,
+              fileId: t.fileId,
+              x: t.x,
+              y: t.y,
+              w: t.w,
+              h: t.h,
+              ...(t.personTitle !== undefined
+                ? { label: t.personTitle }
+                : t.name !== undefined
+                  ? { label: t.name }
+                  : {}),
+              ...(t.personId === undefined
+                ? {}
+                : { personUrl: `${site.origin}/records/${t.personId}` }),
+              ...(t.note === undefined ? {} : { note: t.note }),
+            })),
         });
       }),
     },
@@ -2551,6 +2662,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             throw error;
           }
           const { file, owner } = found;
+          // Under a largest public side (T-158b, D-432) the original stays
+          // staff-only: no public download until the capped copy (T-158c).
+          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+            lookedUp();
+            throw NOT_FOUND();
+          }
           const checking = files.store.openContent(owner, file.sha256, file.size);
           // Settled when the check itself is, not when the wait is given up.
           checking.then(lookedUp, lookedUp);

@@ -9,6 +9,7 @@
  * to staff with Donor relations only (D-036). Below them, the donor's
  * memberships, gifts, pledges and volunteering (T-142f1, Giving.tsx).
  */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -30,7 +31,6 @@ import {
 } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { Giving } from "./Giving";
-import { t } from "../i18n";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
@@ -49,7 +49,8 @@ export function Donors() {
         <div className={styles.actions}>
           <TextLink href="/donors/giving">
             {t("admin.accessions.donors.giving_setup_and_totals")}
-          </TextLink>
+          </TextLink>{" "}
+          <TextLink href="/donors/insurance">{t("insurance.title")}</TextLink>
         </div>
       </div>
       {list.error !== null ? (

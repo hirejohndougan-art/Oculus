@@ -1,0 +1,215 @@
+/**
+ * Visitor groups and cultural protocols over HTTP (T-172d, D-507; service:
+ * cultural-protocols.ts, D-502), mounted by `staffApiRoutes` behind the same
+ * session, CSRF, origin, size, type and per-session rules as every staff
+ * route (D-079), and loaded on first use (staff-api.ts `PROTOCOL_ROUTES`).
+ * The service decides who may do what: a site the person can't manage (or
+ * another organization's, or none) answers 404, as a missing group or
+ * protocol does.
+ *
+ * - `GET /api/sites/:id/visitor-groups`: `{ groups }`.
+ * - `POST` there `{ name, kind, description? }`: makes one; `PUT
+ *   /api/sites/:id/visitor-groups/:groupId` the same body changes one;
+ *   both answer `{ groups }`. `DELETE` that address removes one no
+ *   protocol names (`group_in_use` otherwise).
+ * - `GET /api/sites/:id/cultural-protocols`: `{ protocols }` (also for the
+ *   site's records' editors and publishers, to choose from).
+ * - `POST` there `{ name, access, groupIds?, season?, description? }`, `PUT
+ *   /api/sites/:id/cultural-protocols/:protocolId`, `DELETE` that address:
+ *   as groups (`protocol_in_use` while a record is under it).
+ * - `GET /api/records/:id/cultural-protocol`: the record's protocol, when it
+ *   was put under it, and `canSet` and `canChange`.
+ * - `PUT` there `{ protocolId }` (`null` takes it off): the same reply.
+ *
+ * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
+ * markup.
+ */
+import type { RecordService } from "@oculus/service";
+import { Refusal } from "./errors.js";
+import type { RateBucket } from "./rate-limit.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+
+interface Shared {
+  readonly service: RecordService;
+  readonly log: (record: ApiLogRecord) => void;
+  readonly signedIn: (
+    bucket: RateBucket,
+    unsafe: boolean,
+    handler: Handler,
+  ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+}
+
+/**
+ * A refusal whose every issue is one of `missing` (the site, or the group or
+ * protocol the address names, not there for this person) is 404 with
+ * nothing else; any other is answered as every staff route answers it.
+ */
+function notThere(
+  result: { readonly ok: false; readonly issues: readonly { readonly code: string }[] },
+  missing: readonly string[],
+): void {
+  if (result.issues.length > 0 && result.issues.every((i) => missing.includes(i.code))) {
+    throw new Refusal(404, "not_found");
+  }
+}
+
+const SITE = ["unknown_site"] as const;
+const GROUP = ["unknown_site", "unknown_group"] as const;
+const PROTOCOL = ["unknown_site", "unknown_protocol"] as const;
+
+function noBody(request: OculusRequest): void {
+  if (request.body !== undefined) throw new Refusal(400, "bad_body");
+}
+
+export function protocolApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const site = (request: OculusRequest) => request.params.id ?? "";
+  return [
+    {
+      method: "GET",
+      path: "/api/sites/:id/visitor-groups",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listVisitorGroups(context, site(request));
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return { groups: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/visitor-groups",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const result = await service.saveVisitorGroup(context, site(request), null, body);
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { groups: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/visitor-groups/:groupId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const result = await service.saveVisitorGroup(
+          context,
+          site(request),
+          request.params.groupId ?? "",
+          body,
+        );
+        if (!result.ok) {
+          notThere(result, GROUP);
+          return refused(result, reply, log);
+        }
+        return { groups: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/visitor-groups/:groupId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        noBody(request);
+        const result = await service.removeVisitorGroup(
+          context,
+          site(request),
+          request.params.groupId ?? "",
+        );
+        if (!result.ok) {
+          notThere(result, GROUP);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/cultural-protocols",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listCulturalProtocols(context, site(request));
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return { protocols: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/cultural-protocols",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const result = await service.saveCulturalProtocol(context, site(request), null, body);
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { protocols: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/cultural-protocols/:protocolId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const result = await service.saveCulturalProtocol(
+          context,
+          site(request),
+          request.params.protocolId ?? "",
+          body,
+        );
+        if (!result.ok) {
+          notThere(result, PROTOCOL);
+          return refused(result, reply, log);
+        }
+        return { protocols: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/cultural-protocols/:protocolId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        noBody(request);
+        const result = await service.removeCulturalProtocol(
+          context,
+          site(request),
+          request.params.protocolId ?? "",
+        );
+        if (!result.ok) {
+          notThere(result, PROTOCOL);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/cultural-protocol",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordProtocol(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/cultural-protocol",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["protocolId"], reply);
+        if (extra) return extra;
+        const result = await service.setRecordProtocol(context, request.params.id ?? "", {
+          protocolId: body.protocolId,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+  ];
+}

@@ -401,8 +401,8 @@ export async function writePublicSearchDocuments(
   documents: ReadonlyMap<string, PublicSearchDocument>,
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  const ids: string[] = [];
-  const rows: PublicSearchDocument[] = [];
+  const allIds: string[] = [];
+  const allRows: PublicSearchDocument[] = [];
   for (const [id, doc] of documents) {
     if (!isRecordId(id) || typeof doc.text !== "string") bad();
     if (doc.types.length > MAX_FACET_VALUES || !doc.types.every(isFacetValue)) bad();
@@ -432,8 +432,8 @@ export async function writePublicSearchDocuments(
         if (!isSortFieldKey(key) || !Number.isSafeInteger(value)) bad();
       }
     }
-    ids.push(id);
-    rows.push(doc);
+    allIds.push(id);
+    allRows.push(doc);
   }
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -443,6 +443,11 @@ export async function writePublicSearchDocuments(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`search:${siteId}`}, 0))`,
     );
+    // A record a protocol hid since the pass's snapshot stays out (T-172b,
+    // D-506): not written, and taken out below if it is still there.
+    const hidden = await protocolHiddenAmong(tx, organizationId, allIds);
+    const ids = allIds.filter((id) => !hidden.has(id));
+    const rows = allRows.filter((_, i) => !hidden.has(allIds[i] ?? ""));
     let moved = 0;
     for (let i = 0; i < ids.length; i += WRITE_CHUNK) {
       moved += await upsert(
@@ -1093,4 +1098,30 @@ export async function searchPortal(
       LIMIT ${limit} OFFSET ${offset}`);
     return rows.map((r) => ({ organizationId: r.org, siteId: r.site, recordId: r.id }));
   });
+}
+
+/**
+ * Which of these records a protocol hides now (T-172b, D-506), read at
+ * write time by the background pass's writers: a record hidden after the
+ * pass took its snapshot is left out of what it writes back, so the pass
+ * never puts back what 0556's triggers just took out. One short probe when
+ * the organization has no protocol that can hide.
+ */
+export async function protocolHiddenAmong(
+  db: Queryable,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (ids.length === 0) return new Set();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE EXISTS (SELECT 1 FROM public.record_protocols x
+                  JOIN public.cultural_protocols c
+                    ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+                  WHERE x.organization_id = ${organizationId}::uuid
+                    AND (c.access <> 'open' OR c.season_from IS NOT NULL))
+      AND r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
+      AND public.record_protocol_hides(r)`);
+  return new Set(rows.map((r) => r.id));
 }

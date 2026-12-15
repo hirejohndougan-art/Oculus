@@ -36,7 +36,11 @@ function call(
   method: "GET" | "POST" | "PUT" | "DELETE",
   url: string,
   as: string,
-  options: { body?: Buffer | Record<string, unknown>; ifMatch?: string } = {},
+  options: {
+    body?: Buffer | Record<string, unknown>;
+    ifMatch?: string;
+    ifNoneMatch?: boolean;
+  } = {},
 ) {
   const token = tokens[as] ?? "";
   const headers: Record<string, string> = {
@@ -46,6 +50,7 @@ function call(
   };
   if (method !== "GET") headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
   if (options.ifMatch !== undefined) headers["if-match"] = options.ifMatch;
+  if (options.ifNoneMatch === true) headers["if-none-match"] = "*";
   let payload: string | Buffer | undefined;
   if (Buffer.isBuffer(options.body)) {
     headers["content-type"] = "application/octet-stream";
@@ -200,6 +205,49 @@ describe("a site's media", () => {
     for (const bad of ["not-an-id", "00000000-0000-4000-8000-000000000999"]) {
       expect((await call("GET", `${mediaUrl(w.a1)}/${bad}/content`, "root")).statusCode).toBe(404);
     }
+  });
+
+  it("can be the site's own icon only when it is a fitting square of the site's own (S-161)", async () => {
+    const SQUARE = pngOf(64, 64, new Uint8Array([2]));
+    const square = (await upload(w.a1, SQUARE, "The society's emblem, square")).json<{
+      media: { id: string };
+    }>().media;
+    const wide = (await listOf(w.a1)).find((m) => m.description.startsWith("A harbour"));
+    const put = (site: string, favicon: unknown, ifMatch?: string, as = "root") =>
+      call("PUT", `/api/sites/${site}/search`, as, {
+        body: { indexing: "allow", description: "", favicon },
+        ...(ifMatch === undefined ? { ifNoneMatch: true } : { ifMatch }),
+      });
+    // Not square: refused, naming why; not one of this site's images; not an ID at all.
+    const notSquare = await put(w.a1, wide?.id);
+    expect([notSquare.statusCode, notSquare.body]).toEqual([
+      422,
+      expect.stringContaining("unfit_favicon"),
+    ]);
+    expect(notSquare.body).toContain("1600 by 400");
+    const unknown = await put(w.a1, "11111111-1111-4111-8111-111111111111");
+    expect([unknown.statusCode, unknown.body]).toEqual([
+      422,
+      expect.stringContaining("unknown_favicon"),
+    ]);
+    expect((await put(w.a1, "logo.png")).statusCode).toBe(422);
+    // Another site's image is the same as none (its ID is never confirmed).
+    expect((await put(w.a2, square.id)).body).toContain("unknown_favicon");
+    // A square one saves, and is read back.
+    const saved = await put(w.a1, square.id);
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json<{ settings: { favicon?: string } }>().settings.favicon).toBe(square.id);
+    const read = await call("GET", `/api/sites/${w.a1}/search`, "root");
+    expect(read.json<{ settings: { favicon?: string } }>().settings.favicon).toBe(square.id);
+    // Someone who can't manage the site's settings can't choose it.
+    expect((await put(w.a1, square.id, '"v1"', "cataloger")).statusCode).toBe(404);
+    // Back to none: the Oculus icon.
+    const cleared = await call("PUT", `/api/sites/${w.a1}/search`, "root", {
+      body: { indexing: "allow", description: "" },
+      ifMatch: '"v1"',
+    });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(cleared.json<{ settings: { favicon?: string } }>().settings.favicon).toBeUndefined();
   });
 
   it("is described again from the version read", async () => {

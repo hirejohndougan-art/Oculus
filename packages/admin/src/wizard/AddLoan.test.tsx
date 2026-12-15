@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
-import { decodeLoan, loanAnswerText, loanBody, LOAN_STEPS } from "./AddLoan";
+import { conditionChecks, decodeLoan, loanAnswerText, loanBody, LOAN_STEPS } from "./AddLoan";
 
 afterEach(() => {
   cleanup();
@@ -36,6 +36,7 @@ describe("Lend an item (T-184)", () => {
         },
       ],
       "GET /api/loans": () => [200, { loans: [] }],
+      [`POST /api/records/${PRINT}/condition-checks`]: () => [201, { id: "c" }],
       "POST /api/loans": () => [
         201,
         { loan: { id: LOAN, number: "2026-L-1" }, version: 1, state: {}, restricted: false },
@@ -58,6 +59,11 @@ describe("Lend an item (T-184)", () => {
     await user.type(screen.getByRole("searchbox", { name: /Find an item/ }), "Invented");
     await user.click(screen.getByRole("button", { name: /Search/ }));
     await user.click(await screen.findByRole("button", { name: /Add/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "What condition is it in before it leaves?" });
+    await user.click(screen.getByRole("button", { name: /Condition found/ }));
+    await user.click(await screen.findByRole("option", { name: "Good" }));
+    await user.type(screen.getByRole("textbox", { name: /Checked by/ }), "Invented Registrar");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "What is it worth, and who insures it?" });
     await user.type(screen.getByRole("textbox", { name: /^Value/ }), "99");
@@ -82,6 +88,14 @@ describe("Lend an item (T-184)", () => {
       status: "requested",
       purpose: "An exhibit",
       items: [{ recordId: PRINT }],
+    });
+    // The check before it leaves is recorded on the item, for this loan.
+    const check = sent.find((s) => s.path === `/api/records/${PRINT}/condition-checks`);
+    expect((check?.body as { check: Record<string, unknown> }).check).toMatchObject({
+      condition: "good",
+      checkedBy: "Invented Registrar",
+      reason: "loan_out",
+      loanId: LOAN,
     });
     // "Not sure": the value typed first isn't sent.
     expect(loan).not.toHaveProperty("valuation");
@@ -110,5 +124,30 @@ describe("Lend an item (T-184)", () => {
     const dates = LOAN_STEPS.find((s) => s.key === "dates");
     if (dates === undefined) throw new Error("no step");
     expect(loanAnswerText(dates, answers)).toBe("2026-06-01 to 2026-09-01");
+  });
+
+  it("makes a loan-out condition check for each item, and none when not sure or unanswered", () => {
+    const answers = decodeLoan({
+      condition: "fair",
+      checkedBy: " Invented Registrar ",
+      conditionNote: "A small scratch",
+      items: [
+        { recordId: PRINT, title: "Print" },
+        { recordId: BORROWER, title: "Other" },
+      ],
+    });
+    if (answers === undefined) throw new Error("expected answers");
+    const checks = conditionChecks(answers, [], LOAN, "2026-05-01");
+    expect(checks.map((c) => c.recordId)).toEqual([PRINT, BORROWER]);
+    expect(checks[0]?.check).toEqual({
+      checkedOn: "2026-05-01",
+      checkedBy: "Invented Registrar",
+      condition: "fair",
+      reason: "loan_out",
+      loanId: LOAN,
+      note: "A small scratch",
+    });
+    expect(conditionChecks(answers, ["condition"], LOAN, "2026-05-01")).toEqual([]);
+    expect(conditionChecks({ ...answers, checkedBy: "" }, [], LOAN, "2026-05-01")).toEqual([]);
   });
 });

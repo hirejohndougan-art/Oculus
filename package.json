@@ -18,7 +18,7 @@
     "lint": "node scripts/lint.mjs",
     "typecheck": "npm run typecheck --workspaces",
     "test": "vitest run",
-    "build": "npm run build -w @oculus/core && npm run build -w @oculus/db && npm run build -w @oculus/service && npm run build -w @oculus/api && npm run build -w @oculus/admin",
+    "build": "npm run build -w @oculus/core && npm run build -w @oculus/db && npm run build -w @oculus/service && npm run build -w @oculus/api && node scripts/bundle-cgi.mjs && npm run build -w @oculus/admin",
     "build:server": "npm run build -w @oculus/core && npm run build -w @oculus/db && npm run build -w @oculus/service && npm run build -w @oculus/api",
     "db:migrate": "npm run db:migrate -w @oculus/db",
     "db:backup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/backup-cli.js backup",
@@ -52,6 +52,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.10",
+    "esbuild": "0.28.2",
     "eslint": "^10.15.0",
     "jsonld": "^9.0.0",
     "prettier": "^3.10.1",

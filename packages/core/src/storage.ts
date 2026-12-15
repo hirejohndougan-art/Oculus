@@ -317,6 +317,17 @@ export const MAX_LEVEL_NAME_LENGTH = 60;
 export const MAX_LOCATION_NAME_LENGTH = 200;
 export const MAX_STORAGE_NOTE_LENGTH = 2000;
 export const MAX_CONTAINER_TYPE_LENGTH = 60;
+
+/**
+ * The condition scale (T-018; mockup record "Condition"): `good` and `fair`
+ * are fit to move unless the checker says otherwise; `needs_conservation` is
+ * not. Kept here, beside the storage notes both use, so collection
+ * assessments (T-134) can use it without importing the condition checks,
+ * which only the package index may import (loans.attacks.test.ts), and
+ * without a module of its own at one-request start-up (S-545, D-550).
+ */
+export const CONDITIONS = ["good", "fair", "needs_conservation"] as const;
+export type Condition = (typeof CONDITIONS)[number];
 export const MAX_INDICATOR_LENGTH = 60;
 export const MAX_BARCODE_LENGTH = 64;
 export const MAX_POSITION_LENGTH = 100;

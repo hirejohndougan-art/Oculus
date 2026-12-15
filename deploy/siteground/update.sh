@@ -237,14 +237,23 @@ elif [ -n "${1:-}" ]; then
 fi
 
 if ! mkdir "$LOCK" 2>/dev/null; then
-  # A lock older than two hours was left by a run that died.
-  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +120 2>/dev/null)" ]; then
+  # The lock names the run holding it (T-125b): a run started at once from
+  # the admin may be stopped with the web request that started it, and its
+  # lock is taken over as soon as its process is gone (the same account's,
+  # so kill -0 tells). A lock older than two hours was left by a run that
+  # died, whatever it names.
+  HELD_BY="$(head -c 16 "$LOCK/pid" 2>/dev/null || true)"
+  if { [[ "$HELD_BY" =~ ^[1-9][0-9]{0,9}$ ]] && ! kill -0 "$HELD_BY" 2>/dev/null; } \
+    || [ -n "$(find "$LOCK" -maxdepth 0 -mmin +120 2>/dev/null)" ]; then
+    [ -n "$HELD_BY" ] && log "The last update run ($HELD_BY) stopped partway; this run takes over."
+    rm -f "$LOCK/pid"
     rmdir "$LOCK" 2>/dev/null && mkdir "$LOCK" 2>/dev/null || exit 0
   else
     [ -n "$MIGRATE_ENV" ] && echo "Another update is running; try again in a few minutes." >&2
     exit 0
   fi
 fi
+printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || true
 # This run answers any "Check for updates now" waiting. Asked for in the
 # admin, it is a person's run (S-328): no waiting for a published build, and
 # its progress goes to the tab (S-330).
@@ -334,7 +343,7 @@ write_status() {
     fi
   fi
 }
-trap 'write_status; finish_db; rmdir "$LOCK" 2>/dev/null' EXIT
+trap 'write_status; finish_db; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null' EXIT
 
 ACTIVE="$(readlink -f "$APP" 2>/dev/null || true)"
 if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then

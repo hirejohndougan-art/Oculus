@@ -403,6 +403,18 @@ export function Frame() {
                   </NavLink>
                 </li>
                 <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/work-stages`}>
+                    <NavIcon id="ledger" />
+                    {t("frame.nav.work_stages")}
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/photo-tagging`}>
+                    <NavIcon id="photograph" />
+                    {t("frame.nav.photo_tagging")}
+                  </NavLink>
+                </li>
+                <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
                     {t("frame.nav.capture")}
@@ -437,6 +449,14 @@ export function Frame() {
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
                   <NavIcon id="archive-box" />
                   {t("sheet.nav")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-books`}>
+                  <NavIcon id="archive-box" />
+                  {t("books.import_nav")}
                 </NavLink>
               </li>
             ) : null}

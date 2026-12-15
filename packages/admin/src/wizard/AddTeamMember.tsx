@@ -23,6 +23,7 @@ import { Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
+import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Reauth } from "../people/Reauth";
 import { usePeople, useRoles, siteNames } from "../people/shared";
 import { PERMISSION_NAMES, ROLE_NAMES, type RoleEntry } from "../people/types";
@@ -38,6 +39,10 @@ export interface MemberAnswers {
   readonly userLabel: string;
   readonly job: string;
   readonly siteId: string;
+  /** "whole" (every record of the site) or "part" (one fonds, series or collection and what is filed in it). */
+  readonly reach: string;
+  readonly scopeId: string;
+  readonly scopeLabel: string;
 }
 
 const EMPTY: MemberAnswers = Object.freeze({
@@ -47,6 +52,9 @@ const EMPTY: MemberAnswers = Object.freeze({
   userLabel: "",
   job: "",
   siteId: "",
+  reach: "whole",
+  scopeId: "",
+  scopeLabel: "",
 });
 
 /** The jobs people do, in plain words, and the role each is. */
@@ -104,6 +112,13 @@ export const MEMBER_STEPS: readonly WizardStep[] = Object.freeze([
     required: true,
     allowNotSure: false,
   },
+  {
+    key: "part",
+    question: "The whole catalog, or one part of it?",
+    why: "A role can be limited to one fonds, series or collection and everything filed in it. Skip this to give the whole catalog.",
+    required: false,
+    allowNotSure: true,
+  },
 ]);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -122,6 +137,11 @@ export function decodeMember(raw: unknown): MemberAnswers | undefined {
   return out as unknown as MemberAnswers;
 }
 
+/** The part of the catalog a role is limited to: the unit chosen, or null for the whole catalog (also when "not sure"). */
+export function memberScope(a: MemberAnswers, notSure: readonly string[]): string | null {
+  return a.reach === "part" && a.scopeId !== "" && !notSure.includes("part") ? a.scopeId : null;
+}
+
 export function memberAnswerText(
   step: WizardStep,
   a: MemberAnswers,
@@ -132,6 +152,11 @@ export function memberAnswerText(
     return a.userId === "" ? "" : a.userLabel || a.userId;
   }
   if (step.key === "job") return JOBS.find((j) => j.id === a.job)?.label ?? "";
+  if (step.key === "part") {
+    return a.reach === "part" && a.scopeId !== ""
+      ? `Only ${a.scopeLabel || a.scopeId}`
+      : "The whole catalog";
+  }
   if (a.siteId === "") return "";
   return a.siteId === "*" ? "Every site" : (sites.get(a.siteId) ?? "");
 }
@@ -177,7 +202,7 @@ export function AddTeamMember(props: {
     (p) => p.nameOnly !== true && p.disabled !== true,
   );
 
-  async function save(a: MemberAnswers) {
+  async function save(a: MemberAnswers, notSure: readonly string[]) {
     const job = JOBS.find((j) => j.id === a.job);
     if (job === undefined) throw new ApiError(400, "bad_body", {});
     try {
@@ -188,12 +213,20 @@ export function AddTeamMember(props: {
         return {
           title: `the invitation to ${sent.email}. Once they have joined, give them the ${
             ROLE_NAMES[job.role] ?? job.role
-          } role from their page under People`,
+          } role${
+            memberScope(a, notSure) === null
+              ? ""
+              : ` (limited to ${a.scopeLabel || "the part you chose"})`
+          } from their page under People`,
           href: "/people",
         };
       }
       await api(`/api/people/${encodeURIComponent(a.userId)}/roles`, {
-        body: { role: job.role, siteId: a.siteId === "*" ? null : a.siteId, scope: null },
+        body: {
+          role: job.role,
+          siteId: a.siteId === "*" ? null : a.siteId,
+          scope: memberScope(a, notSure),
+        },
       });
       return {
         title: `${a.userLabel || "the person"} as ${ROLE_NAMES[job.role] ?? job.role}`,
@@ -314,6 +347,41 @@ export function AddTeamMember(props: {
                     </p>
                   </div>
                 )}
+              </>
+            );
+          }
+          if (step.key === "part") {
+            return (
+              <>
+                <Choice
+                  label={t("wizard.team.reach")}
+                  value={a.reach}
+                  onChange={(v) => {
+                    set({ ...a, reach: v === "part" ? "part" : "whole" });
+                  }}
+                  options={[
+                    { id: "whole", label: "The whole catalog" },
+                    { id: "part", label: "One part: a fonds, series or collection" },
+                  ]}
+                />
+                {a.reach === "part" ? (
+                  <>
+                    {a.scopeId === "" ? null : (
+                      <p>
+                        {t("wizard.team.limited_to")} <strong>{a.scopeLabel || a.scopeId}</strong>
+                      </p>
+                    )}
+                    <CatalogPicker
+                      label={t("wizard.team.find_part")}
+                      want="record"
+                      verb="Choose"
+                      onChoose={(hit) => {
+                        set({ ...a, scopeId: hit.recordId, scopeLabel: hit.title });
+                      }}
+                    />
+                  </>
+                ) : null}
+                {a.mode === "email" ? <p>{t("wizard.team.part_after_joining")}</p> : null}
               </>
             );
           }

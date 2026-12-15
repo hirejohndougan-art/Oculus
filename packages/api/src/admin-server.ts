@@ -78,7 +78,7 @@ import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   databaseIdentity,
   hostCheckDue,
@@ -177,7 +177,12 @@ import {
   updateKeysFromEnv,
   type UpdateManager,
 } from "./update-manager.js";
-import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import {
+  githubSourceFromEnv,
+  runningVersionOf,
+  updateCheckerFromEnv,
+  type UpdateChecker,
+} from "./update-github.js";
 import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import { runDownloadJob } from "./connector-uploads.js";
 import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
@@ -215,6 +220,17 @@ export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
  * logo or site name change shows on the public site within this long.
  * Anything else refuses to start, naming the variable.
  */
+/**
+ * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
+ * absolute path; unset or relative, the import isn't offered.
+ */
+export function omekaDirFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const dir = (env.OCULUS_OMEKA_DIR ?? "").trim();
+  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+}
+
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
   const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
   if (value === "") return PUBLIC_LOOK_CACHE_MS;
@@ -286,6 +302,8 @@ export const SYNC_EVERY_MS = 60_000;
 export const FORMAT_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
 const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up checks stored files' fixity (T-144b2): as cron does. */
+export const FIXITY_EVERY_MS = 300_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -688,6 +706,24 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
   const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
+  // Where the Updates tab's "Check now" asks GitHub (T-125a): the update
+  // source's repository, or none when checking is off. A malformed setting
+  // is the update checker's to refuse (it stops the start when it is built).
+  const gitSource = (() => {
+    if (gitStatusFile === undefined) return undefined;
+    try {
+      const settings = githubSourceFromEnv(env);
+      return settings === undefined
+        ? undefined
+        : {
+            owner: settings.owner,
+            repo: settings.repo,
+            ...(settings.token === undefined ? {} : { token: settings.token }),
+          };
+    } catch {
+      return undefined;
+    }
+  })();
   const ownerRole = env.OCULUS_OWNER_ROLE?.trim() ?? "";
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
@@ -1103,6 +1139,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 service,
                 keyring: keys,
                 env,
+                // A digital asset's files travel too (T-162c4a, D-490).
+                files,
                 signal: stop.signal,
               });
             })()
@@ -1161,6 +1199,62 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               if (timer !== undefined) clearInterval(timer);
               stop.abort();
               await running;
+            },
+          };
+        })()
+      : undefined;
+  // Scheduled fixity checks (T-144b2, D-544): each stored content read
+  // again and its SHA-256 compared, the contents due first, at most 20
+  // seconds a cron run (John's answer 4), in the background job only. A
+  // server on a port looks every five minutes, as cron does, for 5 seconds
+  // (the hash shares its event loop with visitors); the cron run does one
+  // pass. Failures go on the Problems list. Loaded only when it runs (S-188).
+  const fixityPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { checkFixity, FIXITY_PASS_ALWAYS_ON_MS } = await import("./fixity-pass.js");
+              await checkFixity({
+                db: options.db,
+                store: files,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: FIXITY_PASS_ALWAYS_ON_MS }),
+                report: (problem, times) => {
+                  for (let i = 0; i < Math.min(times, 1000); i++) problems.report(problem);
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "fixityPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, FIXITY_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              // Stops between chunks, saving how far a large copy got; a pass
+              // held by a stalled disk is not waited for past a few seconds.
+              stop.abort();
+              if (running !== undefined) {
+                let timer: NodeJS.Timeout | undefined;
+                await Promise.race([
+                  running,
+                  new Promise((resolve) => {
+                    timer = setTimeout(resolve, 5_000);
+                    timer.unref();
+                  }),
+                ]);
+                clearTimeout(timer);
+              }
             },
           };
         })()
@@ -1258,6 +1352,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         mailAvailable: realMail,
         ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
       },
+      // The Omeka S import's folder (T-099b, D-528): none, none offered.
+      omekaImport: { dir: omekaDirFrom(env) },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
@@ -1317,6 +1413,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               manager: updates,
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+              ...(gitSource === undefined ? {} : { gitSource }),
+              // "Update now" starts the job at once where the host lets it
+              // (T-125b, D-435); OCULUS_UPDATE_START_NOW=off leaves it to cron.
+              ...(gitStatusFile === undefined ||
+              (env.OCULUS_UPDATE_START_NOW ?? "on").trim() === "off"
+                ? {}
+                : {
+                    // Loaded only when "Update now" is pressed (never at start-up).
+                    startJobNow: async (file: string) =>
+                      (await import("./update-start-now.js")).startUpdateJobNow(file),
+                  }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
@@ -1444,6 +1551,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slowReads,
           // Server-built pages for requests that ask for one (T-080b, D-147).
           ...(pages === undefined ? {} : { pages: pages.hooks }),
+          // Public finding aid PDFs kept in a cache folder under the files folder (S-353, D-480).
+          pdfCacheDir: join(env[FILES_DIR_ENV] ?? "", "cache", "finding-aid-pdf"),
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,
@@ -1600,6 +1709,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await ocrPass?.stop();
         await syncPass?.stop();
         await formatPass?.stop();
+        await fixityPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

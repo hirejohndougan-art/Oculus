@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SITE_SEARCH,
   MAX_SITE_DESCRIPTION,
+  faviconProblem,
   validateSiteSearchSettings,
 } from "./site-search.js";
 
@@ -99,5 +100,31 @@ describe("categoryIcons (T-124i)", () => {
       Array.from({ length: 101 }, (_, i) => [`type${String(i)}`, "photograph"]),
     );
     expect(codes({ ...base, categoryIcons: many })).toEqual(["invalid_category_icons"]);
+  });
+});
+
+describe("a site's own icon (S-161, D-499)", () => {
+  const ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const base = { indexing: "allow", description: "" };
+
+  it("is one image ID, kept in the settings, or none", () => {
+    const r = validateSiteSearchSettings({ ...base, favicon: ID });
+    expect(r.ok && r.value.favicon).toBe(ID);
+    const none = validateSiteSearchSettings(base);
+    expect(none.ok && none.value.favicon).toBeUndefined();
+    for (const bad of ["logo.png", "", 5, null, ID.toUpperCase(), `${ID} `]) {
+      const refused = validateSiteSearchSettings({ ...base, favicon: bad });
+      expect([bad, refused.ok]).toEqual([bad, false]);
+    }
+  });
+
+  it("fits only when square, 32 to 512 pixels on a side and at most 256 KB", () => {
+    expect(faviconProblem({ width: 64, height: 64, size: 1000 })).toBeUndefined();
+    expect(faviconProblem({ width: 32, height: 32, size: 262144 })).toBeUndefined();
+    expect(faviconProblem({ width: 512, height: 512, size: 10 })).toBeUndefined();
+    expect(faviconProblem({ width: 64, height: 32, size: 10 })).toMatch(/square.*64 by 32/);
+    expect(faviconProblem({ width: 16, height: 16, size: 10 })).toMatch(/32 to 512/);
+    expect(faviconProblem({ width: 1024, height: 1024, size: 10 })).toMatch(/32 to 512/);
+    expect(faviconProblem({ width: 64, height: 64, size: 262145 })).toMatch(/256 KB/);
   });
 });

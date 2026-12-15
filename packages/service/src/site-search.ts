@@ -7,7 +7,8 @@
  * or one the person can't manage, answers `unknown_site`, like a missing
  * one.
  *
- * **What.** `{ indexing: "allow" | "ask_not", description }`, checked whole
+ * **What.** `{ indexing: "allow" | "ask_not", description, categoryIcons?,
+ * favicon? }` (the site's own icon, S-161, D-499: one of its images), checked whole
  * by core (`validateSiteSearchSettings`) before it is written and again
  * when read. Saved from the version read (0 the first time), they take
  * effect at once: they aren't part of the design draft (D-149), since
@@ -15,6 +16,7 @@
  */
 import {
   DEFAULT_SITE_SEARCH,
+  faviconProblem,
   issue,
   isSiteId,
   permits,
@@ -23,7 +25,13 @@ import {
   type SiteId,
   type SiteSearchSettings,
 } from "@oculus/core";
-import { readSiteSearch, siteOfOrganization, writeSiteSearch, type Queryable } from "@oculus/db";
+import {
+  readSiteMedia,
+  readSiteSearch,
+  siteOfOrganization,
+  writeSiteSearch,
+  type Queryable,
+} from "@oculus/db";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import { own } from "./admin.js";
@@ -128,6 +136,26 @@ export function siteSearchOperations(run: Runner): SiteSearchOperations {
               ok: false,
               issues: checked.issues.map((i) => issue(["settings", ...i.path], i.code, i.message)),
             };
+          }
+          // The site's own icon (S-161, D-499) is one of this site's images that fits.
+          if (checked.value.favicon !== undefined) {
+            const image = await readSiteMedia(
+              tx,
+              who.organizationId,
+              site.siteId,
+              checked.value.favicon,
+            );
+            if (image === undefined) {
+              return refusal(
+                ["settings", "favicon"],
+                "unknown_favicon",
+                "The icon must be one of this site's images. Add it under Media first.",
+              );
+            }
+            const problem = faviconProblem(image);
+            if (problem !== undefined) {
+              return refusal(["settings", "favicon"], "unfit_favicon", problem);
+            }
           }
           const written = await writeSiteSearch(
             tx,

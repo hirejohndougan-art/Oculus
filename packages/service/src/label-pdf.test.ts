@@ -198,3 +198,23 @@ describe("QR codes on labels (T-166)", () => {
     expect(none.labels).toBe(3);
   });
 });
+
+describe("spine labels (T-149d)", () => {
+  it("draws a call number's lines alone, with no barcode, however long a line is", async () => {
+    const stock = labelStock("avery-5160");
+    if (stock === undefined) throw new Error("no stock");
+    const sheet = await labelSheetPdf({
+      stock,
+      start: 1,
+      title: "Spine labels",
+      madeAt,
+      labels: [
+        { heading: "", lines: [], barcode: "IGNORED", spine: ["F", "394", ".G2", "S65", "1998"] },
+        { heading: "", lines: [], barcode: null, spine: ["A very long line that must be cut"] },
+        { heading: "", lines: [], barcode: null, spine: [] },
+      ],
+    });
+    expect(sheet).toMatchObject({ pages: 1, labels: 3, withoutBarcode: 0 });
+    expect(await rectangles(sheet.pdf, 0)).toEqual([]);
+  });
+});
