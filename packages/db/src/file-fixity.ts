@@ -10,7 +10,8 @@
  * **Which contents.** Every content still held by any kind of file that keeps
  * one in the store (the `fixity_contents` view, 0544: record files,
  * accession files, site logos and media, deed form files, kept EAD
- * originals), each once.
+ * originals) or by a preservation copy (T-144b4, D-546; `FIXITY_CONTENTS`),
+ * each once.
  *
  * **When a content is due.** The SHA-256 made at upload is its first check
  * (M-002), and so is each later attach of the same bytes (the store hashes
@@ -48,6 +49,38 @@ const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
 const DUE = sql`make_interval(days => ${FIXITY_DUE_DAYS})`;
 const RETRY = sql`make_interval(days => ${FIXITY_RETRY_DAYS})`;
 const CYCLE = sql`make_interval(days => ${FIXITY_CYCLE_DAYS})`;
+
+/** The holders `FIXITY_CONTENTS` adds to the view (api/stored-content-kinds.test.ts checks every holder is read). */
+export const FIXITY_HOLDERS_BESIDE_VIEW: readonly string[] = Object.freeze(["preservation_copies"]);
+
+/**
+ * Every content to check: the `fixity_contents` view (0544) and the
+ * preservation copies (T-144b4, D-546; migration 0574) that no other kind
+ * of file holds, with the same columns. Written here rather than in the
+ * view because 0574 is numbered in N17's range, below 0544, until the merge
+ * train renumbers it: a migration that sorts first can't rewrite a view
+ * made after it (D-546). A copy is held from when it was made.
+ */
+const FIXITY_CONTENTS = sql`(
+      SELECT v.organization_id, v.sha256, v.byte_size, v.stored_at, v.outcome, v.checked_at,
+             v.good_at
+      FROM public.fixity_contents v
+      UNION ALL
+      SELECT q.organization_id, q.sha256, q.byte_size, q.made_at,
+             CASE WHEN x.checked_at > q.made_at THEN x.outcome END,
+             CASE WHEN x.checked_at > q.made_at THEN x.checked_at END,
+             greatest(x.last_ok_at, q.made_at)
+      FROM public.preservation_copies q
+      LEFT JOIN public.file_fixity x
+        ON x.organization_id = q.organization_id AND x.sha256 = q.sha256
+       AND x.location = 'primary'
+      WHERE q.source_sha256 = (SELECT min(q2.source_sha256) FROM public.preservation_copies q2
+                               WHERE q2.organization_id = q.organization_id
+                                 AND q2.sha256 = q.sha256)
+        AND (SELECT count(*) FROM public.stored_contents s
+             WHERE s.organization_id = q.organization_id AND s.sha256 = q.sha256)
+          = (SELECT count(*) FROM public.preservation_copies q3
+             WHERE q3.organization_id = q.organization_id AND q3.sha256 = q.sha256))`;
 
 /** "Now", or the time given (tests look ahead past the cycle). */
 function asOfSql(asOf: Date | undefined) {
@@ -122,7 +155,7 @@ export async function contentsDueForFixity(
     }>(sql`
       SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size,
              p.done_bytes, p.hash_state, p.copy_stamp
-      FROM public.fixity_contents c
+      FROM ${FIXITY_CONTENTS} c
       LEFT JOIN public.file_fixity_progress p
         ON p.organization_id = c.organization_id AND p.sha256 = c.sha256
        AND p.location = 'primary'
@@ -254,7 +287,7 @@ export async function overdueFixityCount(
   const at = asOfSql(options.asOf);
   const rows = await timed(db, options.timeoutMs, (tx) =>
     tx.rows<{ n: string | number }>(sql`
-      SELECT count(*) AS n FROM public.fixity_contents c
+      SELECT count(*) AS n FROM ${FIXITY_CONTENTS} c
       WHERE coalesce(c.outcome, 'ok') = 'ok' AND c.good_at < ${at} - ${CYCLE}`),
   );
   return Number(rows[0]?.n ?? 0);
@@ -300,7 +333,7 @@ export async function fixitySummary(
            (SELECT to_char(max(checked_at) AT TIME ZONE 'UTC', ${STAMP})
             FROM public.file_fixity
             WHERE organization_id = ${organizationId}::uuid AND location = 'primary') AS last
-    FROM public.fixity_contents c
+    FROM ${FIXITY_CONTENTS} c
     WHERE c.organization_id = ${organizationId}::uuid`);
   const r = rows[0];
   return Object.freeze({
@@ -360,7 +393,7 @@ export async function failingContents(
     WITH listed AS (
       -- The 200 first, before any per-row work.
       SELECT c.organization_id, c.sha256, c.outcome, c.checked_at, c.good_at, c.byte_size
-      FROM public.fixity_contents c
+      FROM ${FIXITY_CONTENTS} c
       WHERE c.organization_id = ${organizationId}::uuid AND c.outcome <> 'ok'
       ORDER BY c.checked_at DESC, c.sha256
       LIMIT ${MAX_FIXITY_LIST})

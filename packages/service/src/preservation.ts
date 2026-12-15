@@ -20,11 +20,13 @@ import {
   failingContents,
   fixitySummary,
   formatSummary,
+  preservationCopySummary,
   requestFormatIdentification,
   type ContentAtRisk,
   type FailingContent,
   type FixitySummary,
   type FormatSummary,
+  type PreservationCopySummary,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -34,6 +36,8 @@ import type { ServiceRefusal, ServiceResult } from "./service.js";
 /** The Formats report: counts by format and risk, and the contents at risk by name. */
 export interface FormatReport extends FormatSummary {
   readonly atRisk: readonly ContentAtRisk[];
+  /** Preservation copies made, and the originals waiting by why (T-144b4, D-546). */
+  readonly copies: PreservationCopySummary;
 }
 
 /** The Fixity report: counts over the contents still stored, and the failing ones by name. */
@@ -108,7 +112,8 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
         if (!access.value.systemManager) return NOT_PERMITTED();
         const summary = await formatSummary(tx, who.organizationId);
         const atRisk = await contentsAtRisk(tx, who.organizationId);
-        return { ok: true, value: Object.freeze({ ...summary, atRisk }) };
+        const copies = await preservationCopySummary(tx, who.organizationId);
+        return { ok: true, value: Object.freeze({ ...summary, atRisk, copies }) };
       });
     },
 

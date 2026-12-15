@@ -2,6 +2,11 @@
 // picture, and its cut to each rendering. The names are invented.
 import { describe, expect, it } from "vitest";
 import {
+  LOGO_CELL_COLUMNS,
+  LOGO_CELL_ROWS,
+  logoCells,
+  logoWatermarkKey,
+  logoWatermarkLayout,
   MAX_WATERMARK_CHARACTERS,
   watermarkCells,
   watermarkKey,
@@ -110,5 +115,73 @@ describe("watermarkPaths (T-158d2b)", () => {
       white: "M15 21h4v2h-4zM21 21h2v2h-2z",
       shadow: "M17 23h4v2h-4z",
     });
+  });
+});
+
+/** An RGBA picture from rows of `#` (the colour given) and `.` (the background given). */
+function pixels(
+  rows: readonly string[],
+  ink: readonly number[],
+  paper: readonly number[],
+): { width: number; height: number; data: Uint8Array } {
+  const width = rows[0]?.length ?? 0;
+  const data = new Uint8Array(width * rows.length * 4);
+  rows.forEach((row, y) => {
+    Array.from(row).forEach((c, x) => {
+      data.set(c === "#" ? ink : paper, (y * width + x) * 4);
+    });
+  });
+  return { width, height: rows.length, data };
+}
+
+describe("logoCells, logoWatermarkLayout and logoWatermarkKey (T-158d2b2b)", () => {
+  it("draws a transparent logo's opaque pixels, cut to them, with a shadow", () => {
+    const p = pixels(["....", ".##.", ".#..", "...."], [200, 30, 30, 255], [0, 0, 0, 0]);
+    expect(logoCells(p.width, p.height, p.data)).toEqual(["ww.", "wss", ".s."]);
+  });
+
+  it("tells an opaque logo from its background by the corners' colour", () => {
+    const dark = pixels(["....", ".#.#", "..#.", "...."], [20, 20, 20, 255], [250, 250, 250, 255]);
+    // The corners are the paper, so the paper is the background.
+    expect(logoCells(dark.width, dark.height, dark.data)).toEqual(["w.w.", ".w.s", "..s."]);
+    // A picture of one colour has nothing to draw, nor has a fully clear one.
+    const flat = pixels(["##", "##"], [9, 9, 9, 255], [9, 9, 9, 255]);
+    expect(logoCells(flat.width, flat.height, flat.data)).toEqual([]);
+    const clear = pixels(["##"], [9, 9, 9, 0], [0, 0, 0, 0]);
+    expect(logoCells(clear.width, clear.height, clear.data)).toEqual([]);
+    expect(logoCells(3, 3, new Uint8Array(4))).toEqual([]);
+  });
+
+  it("keeps a large logo within the cell limits, its proportions kept", () => {
+    const width = 1000;
+    const height = 500;
+    const data = new Uint8Array(width * height * 4);
+    // A filled disc on a clear ground.
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if ((x - 500) ** 2 + (y - 250) ** 2 < 240 ** 2)
+          data.set([0, 0, 0, 255], (y * width + x) * 4);
+      }
+    }
+    const cells = logoCells(width, height, data);
+    expect(cells.length).toBeLessThanOrEqual(LOGO_CELL_ROWS + 1);
+    expect(cells[0]?.length ?? 0).toBeLessThanOrEqual(LOGO_CELL_COLUMNS + 1);
+    // The disc is about as wide as it is tall.
+    expect(Math.abs((cells[0]?.length ?? 0) - cells.length)).toBeLessThanOrEqual(2);
+  });
+
+  it("lays a logo out in a taller box than a name, and keys it apart", () => {
+    const cells = Array.from({ length: 10 }, () => "w".repeat(10));
+    const size = { width: 2000, height: 1000 };
+    const corner = logoWatermarkLayout(cells, mark, size);
+    // 12% of the height: 120 pixels for 10 rows.
+    expect(corner?.dot).toBeCloseTo(12);
+    expect(corner?.x).toBeCloseTo(2000 - 30 - 120);
+    expect(corner?.y).toBeCloseTo(1000 - 30 - 120);
+    expect(corner?.opacity).toBe(0.5);
+    expect(logoWatermarkLayout([], mark, size)).toBeUndefined();
+    const key = logoWatermarkKey(cells, mark);
+    expect(key).not.toBe(logoWatermarkKey(["w"], mark));
+    expect(key).not.toBe(watermarkKey("LOGO", mark));
   });
 });

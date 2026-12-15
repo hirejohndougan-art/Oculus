@@ -47,4 +47,18 @@ describe("the item page's Identifier (S-183)", () => {
     // The description reads in the first block (S-204).
     expect(body).toContain("A photo.");
   });
+
+  it("keeps a link's relationship label on its own value after the address is taken out (T-155b3b)", () => {
+    const linked = "https://archive.example.org/records/0b0e0c4a-2222-4222-8333-444455556666";
+    const body = itemPage(look, {
+      id,
+      recordId,
+      dublinCore: { title: ["An invented photograph"], identifier: [id, "DS24", linked] },
+      files: [],
+      tab: "details",
+      relations: [{ term: "identifier", index: 2, label: "Copy of" }],
+    }).body;
+    expect(about(body)).toMatch(/<dd>DS24<\/dd>/);
+    expect(about(body)).toMatch(/<span class="relation">Copy of:<\/span>\s*<a href="[^"]+">/);
+  });
 });

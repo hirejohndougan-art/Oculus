@@ -14,7 +14,7 @@
  *
  * STAFF ONLY.
  */
-import { isRecordId, issue, type RecordId, type SiteId } from "@oculus/core";
+import { isRecordId, isSiteId, issue, type RecordId, type SiteId } from "@oculus/core";
 import { MAX_TAGS_PER_FILE, validatePhotoTag, type TagRegion } from "@oculus/core/photo-tags";
 import type { Queryable } from "@oculus/db";
 import {
@@ -22,6 +22,7 @@ import {
   countFileTags,
   deletePhotoTag,
   insertPhotoTag,
+  itemMessageCoversAsset,
   peopleWithoutPhotos,
   photoTagHistory,
   photosWithUnidentified,
@@ -37,6 +38,7 @@ import {
 import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
+import { mayReadItemMessages } from "./item-messages.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A tag as staff see it. */
@@ -68,7 +70,13 @@ export interface PhotoTagList {
 
 export interface PhotoTagOperations {
   listPhotoTags(context: unknown, recordId: unknown): Promise<ServiceResult<PhotoTagList>>;
-  /** `{ tag, expectedVersion }`: new (`expectedVersion` 0) or the next version. */
+  /**
+   * `{ tag, expectedVersion, fromMessage? }`: new (`expectedVersion` 0) or
+   * the next version. `fromMessage` (`{ siteId, messageId }`, T-196c4): the
+   * message from the public about this asset or the record it represents
+   * that the tag came from, which the person may read; named in the change
+   * log only, never public, never the sender.
+   */
   savePhotoTag(context: unknown, id: unknown, input: unknown): Promise<ServiceResult<PhotoTagView>>;
   deletePhotoTag(
     context: unknown,
@@ -212,8 +220,25 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
         if (typeof id !== "string" || !isRecordId(id)) {
           return refusal(["id"], "invalid_id", "A tag ID is a lowercase version 4 UUID.");
         }
-        if (!hasOnly(input, ["tag", "expectedVersion"])) {
-          return refusal([], "invalid_input", "Send { tag, expectedVersion }.");
+        if (!hasOnly(input, ["tag", "expectedVersion", "fromMessage"])) {
+          return refusal([], "invalid_input", "Send { tag, expectedVersion, fromMessage? }.");
+        }
+        const from = own(input, "fromMessage");
+        const fromSite = own(from, "siteId");
+        const fromId = own(from, "messageId");
+        if (
+          from !== undefined &&
+          (!hasOnly(from, ["siteId", "messageId"]) ||
+            typeof fromSite !== "string" ||
+            !isSiteId(fromSite) ||
+            typeof fromId !== "string" ||
+            !isRecordId(fromId))
+        ) {
+          return refusal(
+            ["fromMessage"],
+            "invalid_message",
+            "Name the message as { siteId, messageId }.",
+          );
         }
         const checked = validatePhotoTag(own(input, "tag"));
         if (!checked.ok) {
@@ -271,6 +296,22 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
             );
           }
         }
+        let fromMessage: string | undefined;
+        if (from !== undefined) {
+          const site = fromSite as SiteId;
+          const message = fromId as string;
+          if (
+            !(await mayReadItemMessages(tx, org, access, site)) ||
+            !(await itemMessageCoversAsset(tx, org, site, message, file.assetId))
+          ) {
+            return refusal(
+              ["fromMessage"],
+              "unknown_message",
+              "There is no such message about this item here.",
+            );
+          }
+          fromMessage = message;
+        }
         const existing = await readPhotoTag(tx, org, id, { lock: true });
         let saved: StoredPhotoTag;
         if (existing === undefined) {
@@ -282,7 +323,15 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
               `A file holds at most ${String(MAX_TAGS_PER_FILE)} tags.`,
             );
           }
-          const made = await insertPhotoTag(tx, org, id, file.assetId, tag, access.userId);
+          const made = await insertPhotoTag(
+            tx,
+            org,
+            id,
+            file.assetId,
+            tag,
+            access.userId,
+            fromMessage,
+          );
           if (made === undefined) {
             return refusal(["expectedVersion"], "version_conflict", "The tag was saved since.");
           }
@@ -301,7 +350,16 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
               "The tag was changed since you opened it.",
             );
           }
-          saved = await updatePhotoTag(tx, org, id, file.assetId, tag, expected, access.userId);
+          saved = await updatePhotoTag(
+            tx,
+            org,
+            id,
+            file.assetId,
+            tag,
+            expected,
+            access.userId,
+            fromMessage,
+          );
         }
         const [view] = await views(tx, org, checker, [saved]);
         if (view === undefined) throw new Error("The saved tag can't be read.");

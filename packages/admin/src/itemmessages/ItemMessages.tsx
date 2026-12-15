@@ -2,8 +2,9 @@
  * `/sites/:siteId/item-messages` (T-196b; D-474's T-196 bullets): what
  * visitors sent from "Do you know more about this item? · Report a
  * problem" on the site's public pages, for the site's managers and system
- * managers (the server decides: anyone else's list is 404, and the screen
- * says so). Urgent messages (harmful content, privacy or takedown) first,
+ * managers and the people they choose (T-196c5; the server decides: anyone
+ * else's list is 404, and the screen says so). Managers alone see "Who else
+ * reads these" (`Readers.tsx`) and Delete. Urgent messages (harmful content, privacy or takedown) first,
  * then newest; by state (New, Read, Answered, Closed, or all) and, from a
  * record's page, by item (`?record=`). Each card: the kind, the item linked
  * to its record here and on the public site, the sender's details (shown
@@ -15,7 +16,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useOutletContext, useParams, useSearchParams } from "react-router";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
@@ -27,6 +28,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import { useMorePages } from "../shares/paging";
+import { AlertSetting, Readers } from "./Readers";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "../submissions/Submissions.module.css";
 
@@ -101,6 +103,14 @@ export function ItemMessages() {
   );
   const [kind, setKind] = useState<ItemMessageKind | "">("");
   const [announced, setAnnounced] = useState<string>();
+  const access = useQuery({
+    queryKey: ["site", siteId, "item-message-access"],
+    queryFn: () =>
+      api<{ read: boolean; manage: boolean }>(
+        `/api/sites/${encodeURIComponent(siteId)}/item-message-access`,
+      ),
+  });
+  const manage = access.data?.manage === true;
   const list = useQuery({
     queryKey: ["site", siteId, "item-messages", state, kind, record ?? ""],
     queryFn: () => api<ItemMessagePage>(messagesPath(siteId, state, kind, record)),
@@ -200,6 +210,7 @@ export function ItemMessages() {
                 siteId={siteId}
                 publicOrigin={site?.publicOrigin ?? null}
                 message={m}
+                manage={manage}
                 onDone={setAnnounced}
               />
             ))}
@@ -207,6 +218,12 @@ export function ItemMessages() {
           <ShowMore pages={pages} what={t("itemmessages.what")} />
         </>
       )}
+      {manage ? (
+        <>
+          <AlertSetting siteId={siteId} />
+          <Readers siteId={siteId} />
+        </>
+      ) : null}
     </>
   );
 }
@@ -215,10 +232,13 @@ function MessageCard(props: {
   readonly siteId: string;
   readonly publicOrigin: string | null;
   readonly message: ItemMessage;
+  /** The site's managers delete; the readers they chose don't. */
+  readonly manage: boolean;
   readonly onDone: (text: string | undefined) => void;
 }) {
   const { siteId, message } = props;
   const queries = useQueryClient();
+  const navigate = useNavigate();
   const setDone = props.onDone;
   const [note, setNote] = useState(message.note ?? "");
   const [asking, setAsking] = useState(false);
@@ -328,6 +348,26 @@ function MessageCard(props: {
         )}
       </dl>
       <div className={settings.row}>
+        {adminHref === undefined ? null : (
+          // The record's page with the photo tagger and this message beside it (T-196c4).
+          <TextLink href={`${adminHref}?itemMessage=${encodeURIComponent(message.id)}`}>
+            {t("itemmessages.tag_photos")}
+          </TextLink>
+        )}
+        <Button
+          variant="secondary"
+          onPress={() => {
+            // A person record through the normal steps, the sender's name filled in (T-196c4);
+            // their email and phone stay on this card for staff to copy into its contact details.
+            void navigate(`/sites/${siteId}/records/new?kind=agent`, {
+              state: { fromItemMessage: { name: message.senderName } },
+            });
+          }}
+        >
+          {t("itemmessages.contact.make")}
+        </Button>
+      </div>
+      <div className={settings.row}>
         {STATES.filter((s) => s !== message.state).map((s) => (
           <Button
             key={s}
@@ -397,7 +437,7 @@ function MessageCard(props: {
         >
           {t("itemmessages.save_note")}
         </Button>
-        {asking ? (
+        {!props.manage ? null : asking ? (
           <>
             <span role="alert">{t("itemmessages.delete_ask")}</span>
             <Button

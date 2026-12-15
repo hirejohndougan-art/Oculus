@@ -17,6 +17,7 @@ import {
   openDatabase,
   publicTermCountsForStaff,
   queueScan,
+  readPublicRelationLabels,
   recordScanResult,
   releaseQuarantine,
   sql,
@@ -1253,6 +1254,75 @@ describe("a person's, group's or place's page", () => {
     ids.table = await object("An invented table", { creator: link });
     ids.secret = await object("An invented secretly made box", { hidden_maker: link });
     ids.draft = await object("An invented draft stool", { creator: link }, false);
+    // A relationship type (T-155b3b): its labels beside a public link only.
+    ok(
+      await w.service.saveRelationshipType(
+        as,
+        "made_by",
+        { label: "Made by", inverseLabel: "Maker of", fromKinds: ["object"], toKinds: ["agent"] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveRelationshipType(
+        as,
+        "secretly_made",
+        { label: "SECRET-made", inverseLabel: "SECRET-maker-of" },
+        { expectedVersion: 0 },
+      ),
+    );
+    ids.bench = await object("An invented bench", {
+      creator: { ...link, relation: "made_by" },
+      hidden_maker: { ...link, relation: "secretly_made" },
+    });
+    ids.draftBench = await object(
+      "An invented draft bench",
+      { creator: { ...link, relation: "secretly_made" } },
+      false,
+    );
+  });
+
+  it("shows a public link's relationship labels both ways, and nothing of a hidden one (T-155b3b)", async () => {
+    const item = await get(`/records/${ids.bench ?? ""}?tab=details`, BROWSER);
+    expect(item.statusCode).toBe(200);
+    expect(item.body).toMatch(/<span class="relation">Made by:<\/span>\s*Invented Maker/);
+    expect(item.body).not.toContain("SECRET");
+    expect(item.body).not.toContain("secretly_made");
+    const maker = await get(`/records/${ids.maker ?? ""}`, BROWSER);
+    expect(maker.statusCode).toBe(200);
+    expect(maker.body).toMatch(
+      new RegExp(
+        `<span class="relation">Maker of:</span>\\s*<a href="/records/${ids.bench ?? ""}">An invented bench</a>`,
+      ),
+    );
+    // A link with no relation is listed as before; nothing of the draft or the staff-only field.
+    expect(maker.body).toContain(
+      `<li><a href="/records/${ids.chair ?? ""}">An invented chair</a></li>`,
+    );
+    expect(maker.body).not.toContain("SECRET");
+    expect(maker.body).not.toContain("draft bench");
+  });
+
+  it("gives the public reader the labels of the keys asked for only, of its organization (0573)", async () => {
+    const labels = await readPublicRelationLabels(reader, w.a, [
+      "made_by",
+      "nothing_here",
+      "Bad Key",
+    ]);
+    expect([...labels]).toEqual([["made_by", { label: "Made by", inverseLabel: "Maker of" }]]);
+    expect((await readPublicRelationLabels(reader, w.b, ["made_by"])).size).toBe(0);
+    expect((await readPublicRelationLabels(reader, w.a, [])).size).toBe(0);
+    // More than 50 keys at once: the function answers nothing at all.
+    const many = Array.from({ length: 51 }, (_, i) => `k${String(i)}`);
+    const [row] = await reader.rows<{ labels: unknown }>(
+      sql`SELECT public.public_relationship_labels(${w.a}::uuid, ${[...many, "made_by"]}::text[]) AS labels`,
+    );
+    expect(row?.labels).toEqual({});
+    // Never the type's note, kinds or version.
+    const [whole] = await reader.rows<{ labels: unknown }>(
+      sql`SELECT public.public_relationship_labels(${w.a}::uuid, ${["made_by"]}::text[]) AS labels`,
+    );
+    expect(whole?.labels).toEqual({ made_by: ["Made by", "Maker of"] });
   });
 
   it("lists the published records whose public output names it", async () => {

@@ -307,3 +307,331 @@ export async function countItemMessagesOfRecord(
       AND (${siteIds === "all"}::boolean OR site_id = ANY(${siteIds === "all" ? [] : [...siteIds]}::uuid[]))`);
   return { all: Number(row?.total ?? 0), unread: Number(row?.unread ?? 0) };
 }
+
+// ---------------------------------------------------------------------------
+// Chosen readers (T-196c5; migration 0575, built as 0483)
+
+/** A person chosen to read a site's messages, or one who may be. */
+export interface ItemMessagePerson {
+  readonly userId: UserId;
+  readonly displayName: string;
+  /** STAFF ONLY: shown to the site's managers. */
+  readonly email: string;
+}
+
+/** The people chosen to read a site's messages, by name. */
+export async function listItemMessageReaders(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly (ItemMessagePerson & { readonly addedAt: string })[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{
+    user_id: UserId;
+    display_name: string;
+    email: string;
+    added_at: string;
+  }>(sql`
+    SELECT r.user_id::text AS user_id, u.display_name, u.email,
+      to_char(r.added_at AT TIME ZONE 'UTC', ${US}) AS added_at
+    FROM public.item_message_readers r JOIN public.users u ON u.id = r.user_id
+    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
+    ORDER BY lower(u.display_name), r.user_id
+    LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        userId: r.user_id,
+        displayName: r.display_name,
+        email: r.email,
+        addedAt: r.added_at,
+      }),
+    ),
+  );
+}
+
+/**
+ * The organization's members who hold a role on the site (granted there or
+ * on every site): the people who may be chosen, by name.
+ */
+export async function itemMessageReaderCandidates(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly ItemMessagePerson[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{ user_id: UserId; display_name: string; email: string }>(sql`
+    SELECT DISTINCT u.id::text AS user_id, u.display_name, u.email, lower(u.display_name) AS k
+    FROM public.role_assignments a JOIN public.users u ON u.id = a.user_id
+    WHERE a.organization_id = ${organizationId}::uuid
+      AND (a.site_id = ${siteId}::uuid OR a.site_id IS NULL)
+    ORDER BY k, user_id
+    LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ userId: r.user_id, displayName: r.display_name, email: r.email }),
+    ),
+  );
+}
+
+/** Chooses a reader; false when they were chosen already. */
+export async function addItemMessageReader(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  userId: UserId,
+  by: UserId,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isUserId(userId) || !isUserId(by)) throw new TypeError("not an ID");
+  const rows = await tx.rows<{ user_id: string }>(sql`
+    INSERT INTO public.item_message_readers (organization_id, site_id, user_id, added_by)
+    VALUES (${organizationId}::uuid, ${siteId}::uuid, ${userId}::uuid, ${by}::uuid)
+    ON CONFLICT DO NOTHING
+    RETURNING user_id::text AS user_id`);
+  return rows.length === 1;
+}
+
+/** Removes a chosen reader; false when they weren't one. */
+export async function removeItemMessageReader(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  userId: UserId,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isUserId(userId)) return false;
+  const rows = await tx.rows<{ user_id: string }>(sql`
+    DELETE FROM public.item_message_readers
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND user_id = ${userId}::uuid
+    RETURNING user_id::text AS user_id`);
+  return rows.length === 1;
+}
+
+/** The sites whose messages the person was chosen to read. */
+export async function itemMessageReaderSites(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<readonly SiteId[]> {
+  org(organizationId);
+  if (!isUserId(userId)) return [];
+  const rows = await db.rows<{ site_id: SiteId }>(sql`
+    SELECT site_id::text AS site_id FROM public.item_message_readers
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+    ORDER BY site_id`);
+  return Object.freeze(rows.map((r) => r.site_id));
+}
+
+// ---------------------------------------------------------------------------
+// The email to the site's managers (T-196c3; migration 0576, built as 0484)
+
+/** A site's setting: whether its managers are emailed when messages arrive. */
+export interface ItemMessageAlertSetting {
+  readonly emailManagers: boolean;
+  readonly changedBy: UserId | null;
+  readonly changedAt: string | null;
+}
+
+/** The site's setting (off, never set, when it has no row). */
+export async function readItemMessageAlertSetting(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<ItemMessageAlertSetting> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const [row] = await db.rows<{ email_managers: boolean; changed_by: UserId; changed_at: string }>(
+    sql`
+    SELECT email_managers, changed_by::text AS changed_by,
+      to_char(changed_at AT TIME ZONE 'UTC', ${US}) AS changed_at
+    FROM public.item_message_alerts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`,
+  );
+  return row === undefined
+    ? Object.freeze({ emailManagers: false, changedBy: null, changedAt: null })
+    : Object.freeze({
+        emailManagers: row.email_managers,
+        changedBy: row.changed_by,
+        changedAt: row.changed_at,
+      });
+}
+
+/**
+ * Sets the site's setting, naming who. Turning it on starts what is
+ * emailed now: the messages already there are not.
+ */
+export async function saveItemMessageAlertSetting(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  emailManagers: boolean,
+  by: UserId,
+): Promise<ItemMessageAlertSetting> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isUserId(by)) throw new TypeError("not an ID");
+  await tx.execute(sql`
+    INSERT INTO public.item_message_alerts
+      (organization_id, site_id, email_managers, changed_by)
+    VALUES (${organizationId}::uuid, ${siteId}::uuid, ${emailManagers}, ${by}::uuid)
+    ON CONFLICT (organization_id, site_id) DO UPDATE SET
+      email_managers = EXCLUDED.email_managers,
+      changed_by = EXCLUDED.changed_by,
+      changed_at = clock_timestamp(),
+      notified_through = CASE
+        WHEN EXCLUDED.email_managers AND NOT item_message_alerts.email_managers
+          THEN greatest(item_message_alerts.notified_through, clock_timestamp())
+        ELSE item_message_alerts.notified_through END`);
+  return readItemMessageAlertSetting(tx, organizationId, siteId);
+}
+
+/** One site's email, due now: what arrived since the last one, never a message's text or sender. */
+export interface DueItemMessageAlert {
+  readonly organizationId: OrganizationId;
+  readonly siteId: SiteId;
+  readonly siteName: string;
+  /** The newest message counted: the job moves the site's mark to it. */
+  readonly through: string;
+  /** The mark it was read at (the job moves it only from this). */
+  readonly from: string;
+  /** How many of each kind arrived. */
+  readonly kinds: Readonly<Partial<Record<ItemMessageKind, number>>>;
+  readonly urgent: number;
+  /** The items' titles ("" for none), newest first, at most 10. */
+  readonly items: readonly string[];
+  /** How many items in all. */
+  readonly itemCount: number;
+  /** The site's managers' addresses: active users with the site manager role there, unscoped. */
+  readonly recipients: readonly string[];
+}
+
+/**
+ * The sites whose managers are due an email: the setting on, messages
+ * received after the site's mark, and one of them urgent or no email in
+ * the last `everyMs`.
+ */
+export async function dueItemMessageAlerts(
+  db: Queryable,
+  options: { readonly everyMs: number; readonly limit?: number },
+): Promise<readonly DueItemMessageAlert[]> {
+  const every = Math.max(0, Math.floor(options.everyMs));
+  const rows = await db.rows<{
+    organization_id: OrganizationId;
+    site_id: SiteId;
+    site_name: string;
+    through: string;
+    from_mark: string;
+    kinds: Record<string, string>;
+    urgent: string;
+    items: string[];
+    item_count: string;
+    recipients: string[] | null;
+  }>(sql`
+    SELECT a.organization_id::text AS organization_id, a.site_id::text AS site_id,
+      s.name AS site_name,
+      to_char(n.through AT TIME ZONE 'UTC', ${US}) AS through,
+      to_char(a.notified_through AT TIME ZONE 'UTC', ${US}) AS from_mark,
+      n.kinds, n.urgent, n.items, n.item_count,
+      (SELECT array_agg(DISTINCT u.email ORDER BY u.email)
+         FROM public.role_assignments g JOIN public.users u ON u.id = g.user_id
+         WHERE g.organization_id = a.organization_id AND g.role = 'site_manager'
+           AND (g.site_id = a.site_id OR g.site_id IS NULL) AND g.scope_record_id IS NULL
+           AND u.disabled_at IS NULL) AS recipients
+    FROM public.item_message_alerts a
+    JOIN public.sites s ON s.organization_id = a.organization_id AND s.id = a.site_id
+    CROSS JOIN LATERAL (
+      SELECT max(m.received_at) AS through,
+        count(*) FILTER (WHERE m.urgent) AS urgent,
+        (SELECT jsonb_object_agg(k.kind, k.n) FROM (
+           SELECT m2.kind, count(*) AS n FROM public.item_messages m2
+           WHERE m2.organization_id = a.organization_id AND m2.site_id = a.site_id
+             AND m2.received_at > a.notified_through
+           GROUP BY m2.kind) k) AS kinds,
+        (SELECT array_agg(coalesce(t.title, '') ORDER BY t.newest DESC) FROM (
+           SELECT r.title, max(m3.received_at) AS newest FROM public.item_messages m3
+           LEFT JOIN public.records r
+             ON r.organization_id = m3.organization_id AND r.id = m3.record_id
+           WHERE m3.organization_id = a.organization_id AND m3.site_id = a.site_id
+             AND m3.received_at > a.notified_through
+           GROUP BY m3.record_id, r.title
+           ORDER BY newest DESC LIMIT 10) t) AS items,
+        (SELECT count(DISTINCT m4.record_id) FROM public.item_messages m4
+           WHERE m4.organization_id = a.organization_id AND m4.site_id = a.site_id
+             AND m4.received_at > a.notified_through) AS item_count
+      FROM public.item_messages m
+      WHERE m.organization_id = a.organization_id AND m.site_id = a.site_id
+        AND m.received_at > a.notified_through
+    ) n
+    WHERE a.email_managers AND n.through IS NOT NULL
+      AND (n.urgent > 0 OR a.last_sent_at IS NULL
+           OR a.last_sent_at <= clock_timestamp() - make_interval(secs => ${every / 1000}))
+    ORDER BY a.organization_id, a.site_id
+    LIMIT ${Math.max(1, Math.min(options.limit ?? 100, 1000))}`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        organizationId: r.organization_id,
+        siteId: r.site_id,
+        siteName: r.site_name,
+        through: r.through,
+        from: r.from_mark,
+        kinds: Object.freeze(
+          Object.fromEntries(Object.entries(r.kinds).map(([k, n]) => [k, Number(n)])),
+        ),
+        urgent: Number(r.urgent),
+        items: Object.freeze([...r.items]),
+        itemCount: Number(r.item_count),
+        recipients: Object.freeze([...(r.recipients ?? [])]),
+      }),
+    ),
+  );
+}
+
+/**
+ * Moves the site's mark from `from` to `through` and notes the email as
+ * sent now, before it is sent; false when another process moved it first
+ * (or the setting was turned off), so this one sends nothing.
+ */
+export async function claimItemMessageAlert(
+  tx: Queryable,
+  alert: Pick<DueItemMessageAlert, "organizationId" | "siteId" | "from" | "through">,
+): Promise<boolean> {
+  org(alert.organizationId);
+  if (!isSiteId(alert.siteId)) throw new TypeError("not an ID");
+  const rows = await tx.rows<{ site_id: string }>(sql`
+    UPDATE public.item_message_alerts
+    SET notified_through = greatest(notified_through, ${alert.through}::timestamptz),
+      last_sent_at = greatest(coalesce(last_sent_at, '-infinity'), clock_timestamp())
+    WHERE organization_id = ${alert.organizationId}::uuid AND site_id = ${alert.siteId}::uuid
+      AND email_managers AND notified_through = ${alert.from}::timestamptz
+    RETURNING site_id::text AS site_id`);
+  return rows.length === 1;
+}
+
+// ---------------------------------------------------------------------------
+// The tagger beside a message (T-196c4)
+
+/**
+ * Whether the site's message is about the digital asset or the record the
+ * asset represents: a tag on that asset's file may name the message.
+ */
+export async function itemMessageCoversAsset(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  messageId: string,
+  assetId: string,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(messageId) || !isRecordId(assetId)) return false;
+  const rows = await db.rows<{ ok: boolean }>(sql`
+    SELECT true AS ok FROM public.item_messages m
+    JOIN public.records a ON a.organization_id = m.organization_id AND a.id = ${assetId}::uuid
+    WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+      AND m.id = ${messageId}::uuid
+      AND (m.record_id = a.id OR m.record_id = a.represents_id)`);
+  return rows.length === 1;
+}

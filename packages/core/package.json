@@ -132,13 +132,13 @@
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
     },
-    "./packs": {
-      "types": "./dist/packs.d.ts",
-      "import": "./dist/packs.js"
-    },
     "./item-messages": {
       "types": "./dist/item-messages.d.ts",
       "import": "./dist/item-messages.js"
+    },
+    "./packs": {
+      "types": "./dist/packs.d.ts",
+      "import": "./dist/packs.js"
     }
   },
   "scripts": {

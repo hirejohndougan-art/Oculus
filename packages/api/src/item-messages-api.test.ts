@@ -138,4 +138,29 @@ describe("item messages over HTTP (T-196a)", () => {
       ).status,
     ).toBe(404);
   });
+
+  it("lets a manager choose who else reads them (T-196c5)", async () => {
+    const readers = `/api/sites/${w.a1}/item-message-readers`;
+    const access = `/api/sites/${w.a1}/item-message-access`;
+    expect((await call("GET", access, "manager")).json).toEqual({ read: true, manage: true });
+    expect((await call("GET", access, "cataloger")).json).toEqual({ read: false, manage: false });
+    const listed = await call("GET", readers, "manager");
+    expect(listed.status).toBe(200);
+    expect(listed.json.readers).toEqual([]);
+    expect((listed.json.candidates as { userId: string }[]).map((c) => c.userId)).toContain(
+      w.cataloger,
+    );
+    expect((await call("GET", readers, "cataloger")).status).toBe(404);
+    expect((await call("PUT", `${readers}/${w.other}`, "manager")).status).toBe(422);
+    const added = await call("PUT", `${readers}/${w.cataloger}`, "manager");
+    expect(added.status).toBe(200);
+    expect((added.json.readers as { userId: string }[]).map((r) => r.userId)).toEqual([
+      w.cataloger,
+    ]);
+    expect((await call("GET", access, "cataloger")).json).toEqual({ read: true, manage: false });
+    expect((await call("GET", `/api/sites/${w.a1}/item-messages`, "cataloger")).status).toBe(200);
+    const removed = await call("DELETE", `${readers}/${w.cataloger}`, "manager");
+    expect(removed.json.readers).toEqual([]);
+    expect((await call("GET", `/api/sites/${w.a1}/item-messages`, "cataloger")).status).toBe(404);
+  });
 });

@@ -159,16 +159,44 @@ export function watermarkLayout(
   mark: ImageWatermark,
   size: ImageSize,
 ): WatermarkLayout | undefined {
-  const cells = watermarkCells(text);
+  return cellsLayout(watermarkCells(text), mark, size, false);
+}
+
+/**
+ * A logo's cells (`logoCells`) laid out on a picture of `size` (T-158d2b2b):
+ * as the name is, at a corner or the centre with the same margin, but in a
+ * taller box (at most 25% of the picture's width and 12% of its height at a
+ * corner, 40% and 25% in the centre), as a logo is rarely a long line.
+ */
+export function logoWatermarkLayout(
+  cells: readonly string[],
+  mark: ImageWatermark,
+  size: ImageSize,
+): WatermarkLayout | undefined {
+  return cellsLayout(cells, mark, size, true);
+}
+
+function cellsLayout(
+  cells: readonly string[],
+  mark: ImageWatermark,
+  size: ImageSize,
+  logo: boolean,
+): WatermarkLayout | undefined {
   const first = cells[0];
-  if (first === undefined || size.width < 1 || size.height < 1) return undefined;
+  if (first === undefined || first.length < 1 || size.width < 1 || size.height < 1) {
+    return undefined;
+  }
   const cols = first.length;
   const rows = cells.length;
   const centre = mark.position === "center";
-  const dot = Math.min(
-    ((centre ? 0.6 : 0.4) * size.width) / cols,
-    ((centre ? 0.12 : 0.08) * size.height) / rows,
-  );
+  const share = logo
+    ? centre
+      ? { w: 0.4, h: 0.25 }
+      : { w: 0.25, h: 0.12 }
+    : centre
+      ? { w: 0.6, h: 0.12 }
+      : { w: 0.4, h: 0.08 };
+  const dot = Math.min((share.w * size.width) / cols, (share.h * size.height) / rows);
   const w = dot * cols;
   const h = dot * rows;
   const margin = 0.03 * Math.min(size.width, size.height);
@@ -228,6 +256,115 @@ export function watermarkStep(
     dotY: layout.dot * sy,
     opacity: layout.opacity,
   });
+}
+
+/** The most rows and columns of cells a logo is drawn with (T-158d2b2b), before its shadow. */
+export const LOGO_CELL_ROWS = 48;
+export const LOGO_CELL_COLUMNS = 192;
+
+/**
+ * A logo as watermark cells (T-158d2b2b): its decoded pixels (RGBA, row by
+ * row, as the decoder gives them) reduced to at most `LOGO_CELL_ROWS` rows
+ * and `LOGO_CELL_COLUMNS` columns of square cells, its proportions kept. A
+ * cell is drawn (`w`) when at least half the points read in it are the
+ * logo's: opaque (alpha 128 or more) and, for a logo with no transparent
+ * pixel at all, unlike its background (the corners' colour) by more than a
+ * little. Each drawn cell casts a shadow (`s`) down and to the right, as
+ * the name's dots do, so the logo reads as a stamp on light and dark
+ * pictures alike (its colours aren't kept). Empty rows and columns around
+ * it are cut; empty when nothing is drawn or the pixels don't fit the size.
+ */
+export function logoCells(width: number, height: number, data: Uint8Array): readonly string[] {
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    data.length < width * height * 4
+  ) {
+    return [];
+  }
+  const px = (x: number, y: number, c: number): number => data[(y * width + x) * 4 + c] ?? 0;
+  let transparent = false;
+  for (let i = 3; i < width * height * 4; i += 4) {
+    if ((data[i] ?? 0) < 128) {
+      transparent = true;
+      break;
+    }
+  }
+  const corners: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [width - 1, 0],
+    [0, height - 1],
+    [width - 1, height - 1],
+  ];
+  const background = [0, 1, 2].map(
+    (c) => corners.reduce((sum, [x, y]) => sum + px(x, y, c), 0) / corners.length,
+  );
+  const isLogo = (x: number, y: number): boolean => {
+    if (px(x, y, 3) < 128) return false;
+    if (transparent) return true;
+    const distance =
+      Math.abs(px(x, y, 0) - (background[0] ?? 0)) +
+      Math.abs(px(x, y, 1) - (background[1] ?? 0)) +
+      Math.abs(px(x, y, 2) - (background[2] ?? 0));
+    return distance > 96;
+  };
+  const side = Math.max(1, width / LOGO_CELL_COLUMNS, height / LOGO_CELL_ROWS);
+  const cols = Math.max(1, Math.round(width / side));
+  const rows = Math.max(1, Math.round(height / side));
+  // At most 4 × 4 points read in a cell, so a large logo costs no more than a small one.
+  const SAMPLES = 4;
+  const dots: boolean[][] = [];
+  for (let v = 0; v < rows; v++) {
+    const line: boolean[] = [];
+    for (let u = 0; u < cols; u++) {
+      let hits = 0;
+      for (let j = 0; j < SAMPLES; j++) {
+        const y = Math.min(height - 1, Math.floor(((v + (j + 0.5) / SAMPLES) * height) / rows));
+        for (let i = 0; i < SAMPLES; i++) {
+          const x = Math.min(width - 1, Math.floor(((u + (i + 0.5) / SAMPLES) * width) / cols));
+          if (isLogo(x, y)) hits++;
+        }
+      }
+      line.push(hits * 2 >= SAMPLES * SAMPLES);
+    }
+    dots.push(line);
+  }
+  const rowUsed = dots.map((line) => line.some(Boolean));
+  const top = rowUsed.indexOf(true);
+  if (top < 0) return [];
+  const bottom = rowUsed.lastIndexOf(true);
+  let left = cols;
+  let right = -1;
+  for (const line of dots) {
+    line.forEach((d, u) => {
+      if (d) {
+        left = Math.min(left, u);
+        right = Math.max(right, u);
+      }
+    });
+  }
+  const at = (u: number, v: number): boolean =>
+    u >= left && u <= right && v >= top && v <= bottom && dots[v]?.[u] === true;
+  const out: string[] = [];
+  for (let v = top; v <= bottom + 1; v++) {
+    let line = "";
+    for (let u = left; u <= right + 1; u++) {
+      line += at(u, v) ? "w" : at(u - 1, v - 1) ? "s" : ".";
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * A stable text naming a logo watermark (T-158d2b2b) by its place, its
+ * strength and the cells it draws, for cache keys, as `watermarkKey` names
+ * the name's. Callers hash it before it goes into any name.
+ */
+export function logoWatermarkKey(cells: readonly string[], mark: ImageWatermark): string {
+  return `w1|${mark.position}|${String(mark.opacity)}|logo|${cells.join("/")}`;
 }
 
 /**

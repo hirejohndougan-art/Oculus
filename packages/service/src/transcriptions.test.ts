@@ -344,6 +344,13 @@ describe("volunteer transcription (T-140a, D-504)", () => {
     expect(managed.find((t) => t.id === first.id)?.text).toBe(
       "Dear Mother,\nThe storm has passed.",
     );
+    // The page is read through the scan its file belongs to (T-140d3).
+    expect(managed.find((t) => t.id === first.id)).toMatchObject({
+      recordId: w.letter,
+      fileRecordId: w.scan,
+      fileMediaType: "application/pdf",
+      fileName: "diary.pdf",
+    });
     // A cataloger may approve, but not make it public.
     expect(codes(await service.approveTranscription(cat, first.id, { public: true }))).toEqual([
       "not_permitted",

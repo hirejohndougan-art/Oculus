@@ -171,10 +171,13 @@ import {
   isDecade,
   isFacetValue,
   readPublicRecord,
+  readPublicSiteEmbedOrigins,
   readPublicRecordContents,
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
+  readPublicRelationLabels,
+  type PublicRelationLabels,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
   listSitemapRecords,
@@ -330,6 +333,8 @@ import {
   itemTabs,
   IN_PERSON_STYLE,
   inPersonHtml,
+  relationKey,
+  type ItemRelations,
 } from "./public-item-parts.js";
 import {
   MAX_CHIP_COUNTS,
@@ -1034,6 +1039,8 @@ export function siteCss(look: Look): string {
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
     `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
+    // An embed page (T-167, D-493): the site's look in another website's frame, no header or footer.
+    `body.embed{margin:0;padding:${unit(1)}}body.embed main{max-width:none;margin:0;padding:0}.embed-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin-bottom:${unit(1)}}.embed-item{display:grid;gap:${unit(1)};grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.embed-item img{max-width:100%;height:auto}.embed-from{margin-top:${unit(1)};font-size:0.9em}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
     ".zoom-view.zoomed{touch-action:none}",
     `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
@@ -3173,10 +3180,19 @@ function contentsHtml(
 export interface EntityNaming {
   /** "person", "organization", "family" or "place". */
   readonly noun: string;
-  readonly records: readonly ContentsPart[];
+  readonly records: readonly NamingPart[];
   readonly page: number;
   readonly previous: boolean;
   readonly next: boolean;
+}
+
+/**
+ * One record that names a person, group or place, with the inverse labels
+ * of the relationship types its public links to it name (T-155b3b, D-524):
+ * "photographed by" on the photographer's page.
+ */
+export interface NamingPart extends ContentsPart {
+  readonly relations?: readonly string[];
 }
 
 function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
@@ -3184,7 +3200,14 @@ function namingHtml(recordId: string, naming: EntityNaming, language?: string): 
   return html`<section class="panel" aria-labelledby="item-naming">
     <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
     <ul class="contents">
-      ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+      ${naming.records.map((p) =>
+        p.relations === undefined || p.relations.length === 0
+          ? html`<li><a href="/records/${p.id}">${p.title}</a></li>`
+          : html`<li>
+              <span class="relation">${p.relations.join(", ")}:</span>
+              <a href="/records/${p.id}">${p.title}</a>
+            </li>`,
+      )}
     </ul>
     ${naming.records.length === 0 ? html`<p class="muted">${pt(language, "public.naming.none_more")}</p>` : ""}
     ${
@@ -3219,68 +3242,6 @@ function namingHtml(recordId: string, naming: EntityNaming, language?: string): 
 function shownValues(term: string, values: unknown, address: string): unknown {
   if (term !== "identifier" || !Array.isArray(values)) return values;
   return (values as unknown[]).filter((v) => v !== address);
-}
-
-/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
-export interface ItemTags {
-  /** Public tags on the record's photos (0550's `public_photo_tags`). */
-  readonly tags: readonly PublicPhotoTag[];
-  /** For a person, family or organization: the public photos they are tagged in. */
-  readonly photosOf?: readonly PublicTaggedPhoto[];
-}
-
-/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
-function tagName(language: string | undefined, tag: PublicPhotoTag): string {
-  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
-}
-
-/**
- * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
- * reader gives them, with the person's page linked when the tag names one
- * public on the site, the name typed, or "Unidentified" and its note. Each
- * item carries its file and box for `/site/tags.js` to outline; without the
- * script the list shows the same names and links. Tags on a file the page
- * doesn't show as a picture (a PDF's pages) are listed without a box.
- */
-function photoTagsHtml(
-  language: string | undefined,
-  view: PublicItemView,
-  tags: readonly PublicPhotoTag[],
-): SafeHtml | "" {
-  if (tags.length === 0) return "";
-  const pictures = shownPictures(view).map((p) => p.file.id);
-  const files = new Set(tags.map((t) => t.fileId));
-  const several = files.size > 1;
-  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
-    <h2 id="item-photo-tags">
-      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
-    </h2>
-    <ul>
-      ${tags.map((tag) => {
-        const n = pictures.indexOf(tag.fileId);
-        const boxed = n >= 0 && tag.page === undefined;
-        const name = tagName(language, tag);
-        const where =
-          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
-        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
-        // Built as data, so the page's own words stay in the catalogs.
-        const attributes: Record<string, string> = boxed
-          ? {
-              "data-file": tag.fileId,
-              "data-box": box,
-              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
-            }
-          : {};
-        return html`<li
-          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
-        >
-          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
-          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
-          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
-        </li>`;
-      })}
-    </ul>
-  </section>`;
 }
 
 /** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
@@ -3406,6 +3367,68 @@ export function exhibitionHistoryHtml(
   </section>`;
 }
 
+/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
+export interface ItemTags {
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
+  readonly tags: readonly PublicPhotoTag[];
+  /** For a person, family or organization: the public photos they are tagged in. */
+  readonly photosOf?: readonly PublicTaggedPhoto[];
+}
+
+/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
+function tagName(language: string | undefined, tag: PublicPhotoTag): string {
+  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
+}
+
+/**
+ * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
+ * reader gives them, with the person's page linked when the tag names one
+ * public on the site, the name typed, or "Unidentified" and its note. Each
+ * item carries its file and box for `/site/tags.js` to outline; without the
+ * script the list shows the same names and links. Tags on a file the page
+ * doesn't show as a picture (a PDF's pages) are listed without a box.
+ */
+function photoTagsHtml(
+  language: string | undefined,
+  view: PublicItemView,
+  tags: readonly PublicPhotoTag[],
+): SafeHtml | "" {
+  if (tags.length === 0) return "";
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const files = new Set(tags.map((t) => t.fileId));
+  const several = files.size > 1;
+  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
+    <h2 id="item-photo-tags">
+      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
+    </h2>
+    <ul>
+      ${tags.map((tag) => {
+        const n = pictures.indexOf(tag.fileId);
+        const boxed = n >= 0 && tag.page === undefined;
+        const name = tagName(language, tag);
+        const where =
+          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
+        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
+        // Built as data, so the page's own words stay in the catalogs.
+        const attributes: Record<string, string> = boxed
+          ? {
+              "data-file": tag.fileId,
+              "data-box": box,
+              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
+            }
+          : {};
+        return html`<li
+          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+        >
+          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
+          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
+          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 /** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
 const BOOK_PLACE_LABELS = [
   ["lc_call_number", "public.books.lc_call_number"],
@@ -3512,10 +3535,26 @@ export function itemPage(
   const kind = itemKind(dc);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
+  // Its public links' relationship labels (T-155b3b, D-524).
+  const relations: ItemRelations | undefined =
+    view.relations === undefined || view.relations.length === 0
+      ? undefined
+      : new Map(
+          view.relations.flatMap((r) => {
+            if (r.term !== "identifier") return [[relationKey(r.term, r.index), r.label] as const];
+            // The page's own address is taken out of Identifier (shownValues),
+            // so a value's place there moves up by each address before it.
+            const ids = view.dublinCore.identifier ?? [];
+            if (ids[r.index] === view.id) return [];
+            const before = ids.slice(0, r.index).filter((v) => v === view.id).length;
+            return [[relationKey(r.term, r.index - before), r.label] as const];
+          }),
+        );
   // Both tabs' panels are drawn; the one not asked for is hidden until the
   // script switches to it (John, 2026-12-07).
   const details = detailsPanel({
     dc,
+    ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
     siteName: look.siteName,
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
@@ -3534,7 +3573,7 @@ export function itemPage(
     printLabel: pt(look.language, "public.item.print_finding_aid"),
     language: look.language,
   });
-  const about = html`${aboutPanel(dc, noun, contact, look.language)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -5536,6 +5575,10 @@ export function publicPages(options: PublicPageOptions): {
   // kept a short while per site and address, so a page and its next
   // clicks ask the index once (S-188).
   const searchCache = new SearchCache(clock);
+  // Embed pages' reads (T-167, D-493): the websites a site lets frame
+  // them, and the IDs a search or browse page lists, kept a minute per site
+  // and address. Every listed record is still read again on each request.
+  const embedCache = new SearchCache(clock, 60_000, 500);
 
   /**
    * What the no-results page offers (S-203 part 6): a spelling suggestion
@@ -6125,7 +6168,7 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (naming === undefined) return undefined;
       const link = `${site.origin}/records/${recordId}`;
-      const records: ContentsPart[] = [];
+      const records: { id: string; title: string; keys: string[] }[] = [];
       for (const id of naming.records) {
         const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
           baseUrl: `${site.origin}/records/`,
@@ -6134,15 +6177,33 @@ export function publicPages(options: PublicPageOptions): {
         if (!out.ok) continue;
         const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
         if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
-        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled" });
+        // The relationship types of its public links to this record (T-155b3b):
+        // only links its public output writes, matched by this record's URL.
+        const keys = [
+          ...new Set(
+            (out.value.relations ?? []).filter((r) => r.url === link).map((r) => r.relation),
+          ),
+        ];
+        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled", keys });
       }
+      const named = records.flatMap((r) => r.keys);
+      const labels =
+        named.length === 0
+          ? new Map<string, PublicRelationLabels>()
+          : await readPublicRelationLabels(options.db, site.organizationId, named, timeLimit).catch(
+              () => new Map<string, PublicRelationLabels>(),
+            );
+      const parts: NamingPart[] = records.map(({ id, title, keys }) => {
+        const inverse = [...new Set(keys.flatMap((k) => labels.get(k)?.inverseLabel ?? []))];
+        return inverse.length === 0 ? { id, title } : { id, title, relations: inverse };
+      });
       const noun =
         naming.kind === "place"
           ? "place"
           : naming.agentType === "organization" || naming.agentType === "family"
             ? naming.agentType
             : "person";
-      return { noun, records, page, previous: page > 1, next: naming.more };
+      return { noun, records: parts, page, previous: page > 1, next: naming.more };
     } catch (error) {
       log({
         event: "service_error",
@@ -6778,6 +6839,82 @@ export function publicPages(options: PublicPageOptions): {
     if (site === undefined) throw new Refusal(404, "not_found");
     if (!limiter.take(clientKey(request.ip), "public")) throw new Refusal(429, "rate_limited");
     return site;
+  };
+
+  /**
+   * What every embed page starts from (T-167, D-493): the site, the embed
+   * module, the websites the site lets frame it (none: 404, so embedding
+   * is off until a manager lists one) and the parts of its look the frame
+   * uses.
+   */
+  const embedStart = async (request: OculusRequest) => {
+    const site = siteOf(request);
+    if (!wantsPage(request.headers.accept)) throw new Refusal(404, "not_found");
+    const embed = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    let stored: unknown;
+    try {
+      stored = await embedCache.get(`${site.siteId} origins`, () =>
+        readPublicSiteEmbedOrigins(options.db, site.organizationId, site.siteId),
+      );
+    } catch (error) {
+      throw failed("readPublicSiteEmbedOrigins", error);
+    } finally {
+      slots.give();
+    }
+    const origins = embed.embedOrigins(stored);
+    if (origins.length === 0) throw new Refusal(404, "not_found");
+    const kept = await read(site);
+    if (kept === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(kept, logoServed(kept), now());
+    return {
+      site,
+      embed,
+      origins,
+      look: {
+        siteName: look.siteName,
+        language: look.language,
+        stylesheet: `/site.css?v=${siteCssVersion(look)}`,
+      },
+    };
+  };
+
+  /** A card as the embed pages draw it. */
+  const embedCardOf = (card: HomeCard) => ({
+    id: card.id,
+    title: card.title,
+    ...(card.type === undefined ? {} : { type: card.type }),
+    ...(card.date === undefined ? {} : { date: card.date }),
+    ...(card.fileId === undefined ? {} : { fileId: card.fileId }),
+    ...(card.pictureOf === undefined ? {} : { pictureOf: card.pictureOf }),
+  });
+
+  /**
+   * One embed page of cards: the IDs from `list` (a page and one more,
+   * kept a minute), each read again through the public reader now, so a
+   * record withdrawn since is left out at once.
+   */
+  const embedCards = async (
+    site: PublicSite,
+    key: string,
+    list: () => Promise<readonly string[]>,
+  ) => {
+    const { EMBED_PAGE_SIZE } = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const ids = await embedCache.get(`${site.siteId} ${key}`, list);
+      const cards: HomeCard[] = [];
+      for (const id of ids.slice(0, EMBED_PAGE_SIZE)) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+      }
+      return { cards: cards.map(embedCardOf), more: ids.length > EMBED_PAGE_SIZE };
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      throw failed("embed", error);
+    } finally {
+      slots.give();
+    }
   };
 
   /** The form page's own wording for a template (T-089): its language's approved wording, else English. */
@@ -7746,6 +7883,91 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+        },
+      },
+      // Embed pages (T-167, D-493): search, a set, the newest records and one
+      // item, framed only by the websites the site lists (404 when none).
+      {
+        method: "GET",
+        path: "/embed/search",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const search = embed.embedSearchOf(request.query);
+          if (search === undefined) throw new Refusal(404, "not_found");
+          if (!embed.embedSearchAsks(search)) {
+            return embed.embedSearchPage(look, site.origin, origins, search, undefined);
+          }
+          const filters = {
+            ...(search.collection === undefined ? {} : { collection: search.collection }),
+            ...(search.type === undefined ? {} : { type: search.type }),
+            ...(search.subject === undefined ? {} : { subject: search.subject }),
+          };
+          const key = JSON.stringify([search.q, filters, search.page]);
+          const found = await embedCards(site, `search ${key}`, () =>
+            searchShownOnSite(listDb, site.organizationId, site.siteId, search.q, {
+              limit: embed.EMBED_PAGE_SIZE + 1,
+              offset: (search.page - 1) * embed.EMBED_PAGE_SIZE,
+              filters,
+              ...timeLimit,
+            }),
+          );
+          return embed.embedSearchPage(look, site.origin, origins, search, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/browse",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const page = embed.embedPage(request.query.page);
+          if (page === undefined) throw new Refusal(404, "not_found");
+          const found = await embedCards(site, `browse ${String(page)}`, async () =>
+            (
+              await listShownOnSite(listDb, site.organizationId, site.siteId, {
+                offset: (page - 1) * embed.EMBED_PAGE_SIZE,
+                limit: embed.EMBED_PAGE_SIZE + 1,
+                skipScans: true,
+              })
+            ).map((c) => c.id),
+          );
+          return embed.embedBrowsePage(look, site.origin, origins, page, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/records/:id",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const id = request.params.id ?? "";
+          if (!isRecordId(id)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let card: HomeCard;
+          let description: string | undefined;
+          try {
+            const result = await readPublicRecord(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              id,
+              { baseUrl: `${site.origin}/records/`, ...timeLimit },
+            );
+            if (!result.ok) throw new Refusal(404, "not_found");
+            const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+            description = dc.description?.[0] ?? dc.abstract?.[0];
+            const entry = await entryOf(site, id);
+            if (entry === undefined) throw new Refusal(404, "not_found");
+            card = await cardOf(site, entry, false);
+          } catch (error) {
+            if (error instanceof Refusal) throw error;
+            throw failed("embed", error);
+          } finally {
+            slots.give();
+          }
+          return embed.embedRecordPage(look, site.origin, origins, embedCardOf(card), description);
         },
       },
       {
