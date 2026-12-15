@@ -500,6 +500,16 @@ export function detailsPanel(input: {
   readonly files: readonly DetailFile[];
   readonly manifest: boolean;
   readonly ead: boolean;
+  /**
+   * The words of the "Download MARC" link beside the EAD one (S-237), in the
+   * page's language; left out, no link (a unit's finding aid only).
+   */
+  readonly marcLabel?: string;
+  /**
+   * The words of "Print this finding aid" (T-152d): the unit's finding aid
+   * as a PDF (T-152b's route), in the page's language; left out, no link.
+   */
+  readonly printLabel?: string;
 }): SafeHtml {
   const { dc, recordId } = input;
   const extra: SafeHtml[] = [];
@@ -529,10 +539,22 @@ export function detailsPanel(input: {
     <p class="citation" id="citation-text">${citation}</p>
     <p data-copy="citation-text"></p>
     <h3>For other systems</h3>
+    ${
+      input.ead && input.printLabel !== undefined
+        ? html`<p class="print-finding-aid">
+            <a download href="${`/records/${recordId}/finding-aid.pdf`}">${input.printLabel}</a>
+          </p>`
+        : ""
+    }
     <ul class="format-links">
       ${input.manifest ? html`<li><a href="/iiif/${recordId}/manifest">IIIF manifest</a></li>` : ""}
       <li><a href="/records/${recordId}?format=json">JSON-LD and Dublin Core</a></li>
       ${input.ead ? html`<li><a href="/records/${recordId}/ead">EAD finding aid</a></li>` : ""}
+      ${
+        input.ead && input.marcLabel !== undefined
+          ? html`<li><a href="${`/records/${recordId}/marc`}">${input.marcLabel}</a></li>`
+          : ""
+      }
     </ul>`;
 }
 

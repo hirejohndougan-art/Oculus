@@ -302,6 +302,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_fixity: ["INSERT", "UPDATE"],
   file_fixity_failures: ["INSERT"],
   file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
+  // The preservation history (T-144b3, D-545): insert-only events.
+  file_preservation_events: ["INSERT"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
@@ -374,6 +376,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // Installed packs (T-123b, D-283): installed and installed again, never
+  // deleted by the writer yet (removal comes with S-519).
+  packs: ["INSERT", "UPDATE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,
@@ -394,6 +399,17 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_SEARCH_TABLE_PRIVILEGES,
   // "Powered by Oculus" in a site's footer (T-108, D-218): made and changed; its log insert only.
   ...SITE_FOOTER_CREDIT_TABLE_PRIVILEGES,
+  // A site's Advanced design setting (T-131f, D-247): made and changed; its log insert only.
+  // Kept here, as site-advanced-design.ts is loaded on demand (T-131t).
+  site_advanced_designs: ["INSERT", "UPDATE"],
+  site_advanced_design_events: ["INSERT"],
+  // Builder pages' revisions (T-131c2, D-247): written at publish, the oldest deleted; restores logged.
+  // Kept here, as site-page-revisions.ts is loaded on demand (T-131t).
+  site_page_revisions: ["INSERT", "DELETE"],
+  site_page_revision_events: ["INSERT"],
+  // The page builder's library (T-131l, D-511): saved and deleted, never changed.
+  // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
+  site_builder_templates: ["INSERT", "DELETE"],
   // The rights a site offers in the record editor (T-112, D-223): made and changed; its log insert only.
   ...SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
   // A site's news posts and events (T-088j1, D-176): written and deleted.

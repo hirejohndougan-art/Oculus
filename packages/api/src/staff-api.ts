@@ -97,7 +97,11 @@
  * /api/system/preservation/formats/identify-again` (`{ asked }`); the
  * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
  * (counts of contents checked within the cycle, never checked, overdue and
- * failing, and the failing contents by name).
+ * failing, and the failing contents by name). A file's preservation history
+ * (T-144b3, D-545): `GET /api/records/:id/files/:fileId/history` (its format,
+ * last fixity check and PREMIS events, newest first) and `GET
+ * /api/records/:id/files/:fileId/premis.xml` (the same as PREMIS 3.0 XML),
+ * for whoever may list the asset's files.
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -275,7 +279,8 @@ import {
   storageApiRoutes,
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
-import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import type { DirectoryReader } from "./directory.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
@@ -660,6 +665,11 @@ export interface StaffApiOptions {
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
+  /**
+   * The add-on directory of themes and packs (T-123c, D-283); left out, its
+   * routes answer `503 directory_unavailable`.
+   */
+  readonly directory?: DirectoryReader;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
@@ -1121,6 +1131,10 @@ export function refused(
         (i.code === "unknown_template" && onPath(i, "key")) ||
         // Another organization's accession and a missing one alike (T-066a).
         (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
+        // A builder page's revision that isn't there (T-131c2).
+        (i.code === "unknown_revision" && onPath(i, "revision")) ||
+        // A builder library template that isn't the site's (T-131l).
+        (i.code === "unknown_template" && onPath(i, "templateId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
         // Contact details not there, or for an agent out of the person's
@@ -1228,6 +1242,14 @@ export function refused(
       reply.status(409);
       return { error: code, issues };
     }
+  }
+  // `confirmation_required` (T-141e2, D-522): a warning to confirm with
+  // `confirm: true` (a recording without captions), one issue per file at
+  // ["files", <file ID>]. Only those: a missing `confirm` elsewhere (API and
+  // sync keys, system managers) names the field and stays a 422 (train-M3-7).
+  if (issues.some((i) => i.code === "confirmation_required" && i.path[0] === "files")) {
+    reply.status(409);
+    return { error: "confirmation_required", issues };
   }
   if (codes.has("version_conflict")) {
     reply.status(412);
@@ -1369,10 +1391,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        // `confirmStaffOnlyRead` (S-096a) and `confirm` (T-141e2): publish
+        // only; the service checks their types.
         const read = optionalBody(
           request,
-          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          move === "publish" ? ["reason", "confirmStaffOnlyRead", "confirm"] : ["reason"],
           reply,
         );
         if ("error" in read) return read;
@@ -1382,6 +1405,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(read.body.confirmStaffOnlyRead === undefined
             ? {}
             : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {
@@ -2029,6 +2053,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     })),
+    {
+      // One file's preservation history (T-144b3, D-545): its format, its
+      // last fixity check and its PREMIS events, newest first. Whoever may
+      // list the asset's files.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileHistory(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // The same history as a PREMIS 3.0 document, downloaded (T-144b3).
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/premis.xml",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileHistoryPremis(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const bytes = new TextEncoder().encode(result.value.xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.
@@ -3329,6 +3397,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // The add-on directory of themes and packs (T-123c, D-283).
+    ...directoryApiRoutes({ directory: options.directory, service, log, signedIn }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     // Collection management events (T-159a, D-331).
