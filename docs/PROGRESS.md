@@ -4,7 +4,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
-## 2026-12-15 11:00 CT · merge train M3, train-M3-12 (round 3, tenth batch)
+## 2026-12-15 10:48 CT · merge train M3, train-M3-12 (round 3, tenth batch)
 
 Merged 1 task line, builder-reviewed (Stage 2b): N17 (T-144b5, BagIt export). REVIEW-LATER.md has its line.
 - Fixed in the train: migration 0538 renumbered 0579 above main's 0577 (0578 stays N8's for T-196c2; every reference; fingerprints rewritten); on-demand.ts kept both sides (item-message alerts and bags); T-144b4's words, which N17 split between en-base and en-admin, kept once each; two gate failures from T-144b5 fixed with the tests that found them: `bag_export_entries` sorted as neither in stored-content-kinds (a bag's files live outside the store) and "bags" reserved from sites' public path names.
