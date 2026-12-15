@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 16:20 CT · merge train M3, train-M3-15 (round 3, thirteenth batch)
+
+Merged 1 task line, unreviewed (Stage 2b): N7's T-176b1 (the page a shared report's link opens; T-176b2, the links' table and route, still to build). REVIEW-LATER.md has a line for it.
+- Fixed in the train: nothing; the merge was clean, no migrations.
+- Numbers given: migration 0582 to N7 for T-176b2; D-556 and migration 0583 to N12 for T-175 (its deps are met; it waited only on numbers). SPRINT.md's next free numbers moved on (D-557, S-563, migration 0584).
+- Left out: N3 and N11 (code pushed within 20 minutes of the 15:30 CT check: N3 at 15:15, N11, Sonnet, at 15:25; for the next batch), N6, N12 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review.
+- Gate: full gate on train-M3-15 (main 05bd0029 with N7) passed: case, Prettier, ESLint (run over the same tree in parts, package by package and then the rest, because this run's machine has 7 GB and the whole-tree run was killed for memory; no rule or file left out), typecheck, 11,169 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low), licenses, baseline (raised to 11,169).
+- Note: this run had started the same batch as train-M3-14 (N17's T-144b6) at 14:17 CT, in parallel with the run that merged it at 14:57; its copy found the same three fixes and was dropped.
+
 ## 2026-12-15 14:57 CT · merge train M3, train-M3-14 (round 3, twelfth batch)
 
 Merged 1 task line (reviewed by its builder): N17 (T-144b6, two-way Archivematica; T-144b7 and the S-537 to S-540 follow-ups still open). REVIEW-LATER.md has its line.
