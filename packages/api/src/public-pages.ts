@@ -171,6 +171,7 @@ import {
   isDecade,
   isFacetValue,
   readPublicRecord,
+  readPublicSiteEmbedOrigins,
   readPublicRecordContents,
   searchShownOnSite,
   sortableFieldsOf,
@@ -1034,6 +1035,8 @@ export function siteCss(look: Look): string {
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
     `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
+    // An embed page (T-167, D-493): the site's look in another website's frame, no header or footer.
+    `body.embed{margin:0;padding:${unit(1)}}body.embed main{max-width:none;margin:0;padding:0}.embed-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin-bottom:${unit(1)}}.embed-item{display:grid;gap:${unit(1)};grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}.embed-item img{max-width:100%;height:auto}.embed-from{margin-top:${unit(1)};font-size:0.9em}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
     ".zoom-view.zoomed{touch-action:none}",
     `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
@@ -5536,6 +5539,10 @@ export function publicPages(options: PublicPageOptions): {
   // kept a short while per site and address, so a page and its next
   // clicks ask the index once (S-188).
   const searchCache = new SearchCache(clock);
+  // Embed pages' reads (T-167, D-493): the websites a site lets frame
+  // them, and the IDs a search or browse page lists, kept a minute per site
+  // and address. Every listed record is still read again on each request.
+  const embedCache = new SearchCache(clock, 60_000, 500);
 
   /**
    * What the no-results page offers (S-203 part 6): a spelling suggestion
@@ -6780,6 +6787,82 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /**
+   * What every embed page starts from (T-167, D-493): the site, the embed
+   * module, the websites the site lets frame it (none: 404, so embedding
+   * is off until a manager lists one) and the parts of its look the frame
+   * uses.
+   */
+  const embedStart = async (request: OculusRequest) => {
+    const site = siteOf(request);
+    if (!wantsPage(request.headers.accept)) throw new Refusal(404, "not_found");
+    const embed = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    let stored: unknown;
+    try {
+      stored = await embedCache.get(`${site.siteId} origins`, () =>
+        readPublicSiteEmbedOrigins(options.db, site.organizationId, site.siteId),
+      );
+    } catch (error) {
+      throw failed("readPublicSiteEmbedOrigins", error);
+    } finally {
+      slots.give();
+    }
+    const origins = embed.embedOrigins(stored);
+    if (origins.length === 0) throw new Refusal(404, "not_found");
+    const kept = await read(site);
+    if (kept === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(kept, logoServed(kept), now());
+    return {
+      site,
+      embed,
+      origins,
+      look: {
+        siteName: look.siteName,
+        language: look.language,
+        stylesheet: `/site.css?v=${siteCssVersion(look)}`,
+      },
+    };
+  };
+
+  /** A card as the embed pages draw it. */
+  const embedCardOf = (card: HomeCard) => ({
+    id: card.id,
+    title: card.title,
+    ...(card.type === undefined ? {} : { type: card.type }),
+    ...(card.date === undefined ? {} : { date: card.date }),
+    ...(card.fileId === undefined ? {} : { fileId: card.fileId }),
+    ...(card.pictureOf === undefined ? {} : { pictureOf: card.pictureOf }),
+  });
+
+  /**
+   * One embed page of cards: the IDs from `list` (a page and one more,
+   * kept a minute), each read again through the public reader now, so a
+   * record withdrawn since is left out at once.
+   */
+  const embedCards = async (
+    site: PublicSite,
+    key: string,
+    list: () => Promise<readonly string[]>,
+  ) => {
+    const { EMBED_PAGE_SIZE } = await import("./public-embed.js");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const ids = await embedCache.get(`${site.siteId} ${key}`, list);
+      const cards: HomeCard[] = [];
+      for (const id of ids.slice(0, EMBED_PAGE_SIZE)) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+      }
+      return { cards: cards.map(embedCardOf), more: ids.length > EMBED_PAGE_SIZE };
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      throw failed("embed", error);
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The form page's own wording for a template (T-089): its language's approved wording, else English. */
   const wordsFor = (template: { readonly language: string }): DeedFormWords =>
     deedFormWords(template.language, { drafts: options.deedFormDraftWording === true });
@@ -7746,6 +7829,91 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+        },
+      },
+      // Embed pages (T-167, D-493): search, a set, the newest records and one
+      // item, framed only by the websites the site lists (404 when none).
+      {
+        method: "GET",
+        path: "/embed/search",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const search = embed.embedSearchOf(request.query);
+          if (search === undefined) throw new Refusal(404, "not_found");
+          if (!embed.embedSearchAsks(search)) {
+            return embed.embedSearchPage(look, site.origin, origins, search, undefined);
+          }
+          const filters = {
+            ...(search.collection === undefined ? {} : { collection: search.collection }),
+            ...(search.type === undefined ? {} : { type: search.type }),
+            ...(search.subject === undefined ? {} : { subject: search.subject }),
+          };
+          const key = JSON.stringify([search.q, filters, search.page]);
+          const found = await embedCards(site, `search ${key}`, () =>
+            searchShownOnSite(listDb, site.organizationId, site.siteId, search.q, {
+              limit: embed.EMBED_PAGE_SIZE + 1,
+              offset: (search.page - 1) * embed.EMBED_PAGE_SIZE,
+              filters,
+              ...timeLimit,
+            }),
+          );
+          return embed.embedSearchPage(look, site.origin, origins, search, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/browse",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const page = embed.embedPage(request.query.page);
+          if (page === undefined) throw new Refusal(404, "not_found");
+          const found = await embedCards(site, `browse ${String(page)}`, async () =>
+            (
+              await listShownOnSite(listDb, site.organizationId, site.siteId, {
+                offset: (page - 1) * embed.EMBED_PAGE_SIZE,
+                limit: embed.EMBED_PAGE_SIZE + 1,
+                skipScans: true,
+              })
+            ).map((c) => c.id),
+          );
+          return embed.embedBrowsePage(look, site.origin, origins, page, found);
+        },
+      },
+      {
+        method: "GET",
+        path: "/embed/records/:id",
+        handler: async (request) => {
+          const { site, embed, origins, look } = await embedStart(request);
+          const id = request.params.id ?? "";
+          if (!isRecordId(id)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let card: HomeCard;
+          let description: string | undefined;
+          try {
+            const result = await readPublicRecord(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              id,
+              { baseUrl: `${site.origin}/records/`, ...timeLimit },
+            );
+            if (!result.ok) throw new Refusal(404, "not_found");
+            const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+            description = dc.description?.[0] ?? dc.abstract?.[0];
+            const entry = await entryOf(site, id);
+            if (entry === undefined) throw new Refusal(404, "not_found");
+            card = await cardOf(site, entry, false);
+          } catch (error) {
+            if (error instanceof Refusal) throw error;
+            throw failed("embed", error);
+          } finally {
+            slots.give();
+          }
+          return embed.embedRecordPage(look, site.origin, origins, embedCardOf(card), description);
         },
       },
       {

@@ -1108,6 +1108,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_record_files: "a5ee83c75752ec6a",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
+    public_site_embed_origins: "2758154d51e78533",
     public_site_event: "68e647194e7d2fc8",
     public_site_events: "bfdfd376b736e78f",
     public_site_footer_credit: "f1e881e2d5d64e39",

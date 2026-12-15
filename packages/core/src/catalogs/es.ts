@@ -98,6 +98,20 @@ export const ES: MessageCatalog = Object.freeze({
   "public.portal.held_by": "{site}, {organization}",
   "public.portal.previous": "Resultados anteriores",
   "public.portal.next": "Más resultados",
+  // Embed pages (T-167, D-493).
+  "public.embed.search_title": "Buscar en la colección",
+  "public.embed.search_label": "Buscar en la colección",
+  "public.embed.prompt": "Escriba una palabra o un nombre para buscar.",
+  "public.embed.none": "No se encontró nada. Pruebe con otras palabras.",
+  "public.embed.no_more": "No hay más resultados.",
+  "public.embed.empty": "Todavía no se ha publicado nada aquí.",
+  "public.embed.browse_title": "Añadidos recientemente",
+  "public.embed.untitled": "Sin título",
+  "public.embed.previous": "Anteriores",
+  "public.embed.next": "Más",
+  "public.embed.view": "Verlo en {site}",
+  "public.embed.from": "De {site}.",
+  "public.embed.new_tab": "Los enlaces se abren en su propio sitio, en una pestaña nueva.",
   // A unit's MARC record and printable finding aid (S-237, T-152d), and an
   // object's exhibition history (S-274); drafted by N14, for the review too.
   "public.item.marc": "Registro MARC (MARCXML)",

@@ -3604,6 +3604,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "search.exhibition_history": "Show the exhibitions an object was in on its public page",
   "search.exhibition_history_help":
     "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
+  // Design › Search and sharing › Show on other websites (T-167, D-493).
+  "embed.title": "Show on other websites",
+  "embed.lead":
+    "Let another website, such as your organization's WordPress site, show this site's search, newest records, a collection or one item in a frame. Only what this site already shows the public appears, and every record opens here in a new tab.",
+  "embed.origins": "Websites that may show this site",
+  "embed.origins_help":
+    "One address a line, such as https://www.example.org (https only, no page after the name). At most {max}. Save to apply.",
+  "embed.off": "No website is listed, so no other website can show this site.",
+  "embed.kind": "What to show",
+  "embed.kind.search": "Search the collection",
+  "embed.kind.browse": "Newest records",
+  "embed.kind.set": "One collection",
+  "embed.kind.item": "One item",
+  "embed.set": "The collection's name",
+  "embed.set_help": "As its records show it under Collection on the public site.",
+  "embed.item": "The item's ID",
+  "embed.item_help": "The ID at the end of the item's public address (…/records/ID).",
+  "embed.code": "Embed code",
+  "embed.code_help":
+    "Paste it into a Custom HTML block or an HTML widget on a website listed above. It works only there, after you save.",
+  "embed.code_waiting": "Fill in the box above to get the embed code.",
+  "embed.no_address":
+    "This site has no public address yet, so there's no embed code. A system manager gives it one under System settings › Sites.",
+  "embed.frame_title": "{site}'s collection",
   // A research request from the public site made into reading-room requests (T-198f).
   "research_request.open": "Make reading-room requests",
   "research_request.title": "Reading-room requests from this research request",

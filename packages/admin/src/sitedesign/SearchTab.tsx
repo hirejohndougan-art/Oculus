@@ -21,6 +21,7 @@ import { Problems } from "../settings/Settings";
 import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
 import { CategoryIcons } from "./CategoryIcons";
+import { EmbedSettings, embedLines } from "./EmbedSettings";
 import { reasonsAt } from "./links";
 import { siteMediaKey } from "./MediaTab";
 import type { SiteMedia } from "./types";
@@ -39,6 +40,8 @@ export interface SiteSearchSettings {
   readonly exhibitionHistory?: true;
   /** The ID of the site's image used as its icon (S-161); none: the Oculus icon. */
   readonly favicon?: string;
+  /** The websites that may show this site's embed pages in a frame (T-167); none: embedding off. */
+  readonly embedOrigins?: readonly string[];
 }
 
 /** Whether an image can be a site's icon: square, 32 to 512 pixels, at most 256 KB (core's `faviconProblem`; the server checks again). */
@@ -104,7 +107,12 @@ export function siteSearchKey(siteId: string) {
   return ["site", siteId, "search"] as const;
 }
 
-export function SearchTab(props: { readonly siteId: string }) {
+export function SearchTab(props: {
+  readonly siteId: string;
+  /** The site's name and public address, for the embed code (T-167). */
+  readonly siteName?: string;
+  readonly publicOrigin?: string | null | undefined;
+}) {
   const current = useQuery({
     queryKey: siteSearchKey(props.siteId),
     queryFn: () => api<SiteSearchView>(`/api/sites/${encodeURIComponent(props.siteId)}/search`),
@@ -118,10 +126,22 @@ export function SearchTab(props: { readonly siteId: string }) {
       </Note>
     );
   }
-  return <SearchForm siteId={props.siteId} start={current.data} />;
+  return (
+    <SearchForm
+      siteId={props.siteId}
+      siteName={props.siteName ?? ""}
+      publicOrigin={props.publicOrigin}
+      start={current.data}
+    />
+  );
 }
 
-function SearchForm(props: { readonly siteId: string; readonly start: SiteSearchView }) {
+function SearchForm(props: {
+  readonly siteId: string;
+  readonly siteName: string;
+  readonly publicOrigin: string | null | undefined;
+  readonly start: SiteSearchView;
+}) {
   const { siteId } = props;
   const queries = useQueryClient();
   const [version, setVersion] = useState(props.start.version);
@@ -134,6 +154,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
   const [exhibitionHistory, setExhibitionHistory] = useState(
     props.start.settings.exhibitionHistory === true,
   );
+  const [embedText, setEmbedText] = useState((props.start.settings.embedOrigins ?? []).join("\n"));
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
@@ -147,6 +168,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
+    const embedOrigins = embedLines(embedText);
     save.mutate(
       {
         indexing,
@@ -154,6 +176,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
         ...(favicon === "" ? {} : { favicon }),
         ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
+        ...(embedOrigins.length === 0 ? {} : { embedOrigins }),
       },
       {
         onSuccess: (reply) => {
@@ -164,6 +187,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
           setCategoryIcons(reply.settings.categoryIcons ?? {});
           setFavicon(reply.settings.favicon ?? "");
           setExhibitionHistory(reply.settings.exhibitionHistory === true);
+          setEmbedText((reply.settings.embedOrigins ?? []).join("\n"));
           setSaved(true);
         },
       },
@@ -230,6 +254,16 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         </CheckboxButton>
       </CheckboxField>
       <p className={records.meta}>{t("search.exhibition_history_help")}</p>
+      <EmbedSettings
+        siteName={props.siteName}
+        publicOrigin={props.publicOrigin}
+        value={embedText}
+        errors={reasonsAt(save.error, ["embedOrigins"])}
+        onChange={(text) => {
+          setSaved(false);
+          setEmbedText(text);
+        }}
+      />
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">

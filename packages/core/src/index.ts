@@ -1308,6 +1308,8 @@ export {
 export type { SiteRedirect } from "./site-redirects.js";
 export {
   validateSiteSearchSettings,
+  embedOriginOf,
+  MAX_EMBED_ORIGINS,
   faviconProblem,
   FAVICON_MAX_BYTES,
   FAVICON_MAX_SIDE,
