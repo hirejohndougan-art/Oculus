@@ -329,12 +329,16 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
     return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
   }
+  if (entry.type === "sign_in_picture") {
+    return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
+  }
   if (entry.type === "page_text") return pageTextText(entry);
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),
     });
   }
+  if (entry.type === "two_step_reset") return t("audit.two_step_reset.lost_code_link");
   if (entry.type === "image_adjustment") return imageAdjustmentText(entry);
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";

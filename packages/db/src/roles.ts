@@ -163,6 +163,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // recovery codes written (codes also used and superseded); the wrong-code
   // counters. Nothing deletes a factor, a pass or a recovery code.
   ...SECOND_FACTOR_TABLE_PRIVILEGES,
+  // S-422 (0438): reset links, made then used or superseded. Written here,
+  // not in lost-code.ts, so start-up never loads that module (S-188).
+  second_step_lost_code_links: ["INSERT", "UPDATE"],
+  // Single sign-on (T-156a, 0440): providers, started sign-ins, ties to a
+  // provider's account and their log. Here, not in sign-in-providers.ts, for
+  // the same reason.
+  sign_in_providers: ["INSERT", "UPDATE", "DELETE"],
+  sign_in_provider_states: ["INSERT", "UPDATE", "DELETE"],
+  sign_in_provider_accounts: ["INSERT"],
+  sign_in_provider_events: ["INSERT"],
   // Stored files (M-002, D-086): attached by INSERT; rows never change, and
   // `removeFile` deletes the row of a file taken off its record (its events
   // stay, append-only).

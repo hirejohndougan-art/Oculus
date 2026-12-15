@@ -408,6 +408,12 @@ export const EN: MessageCatalog = Object.freeze({
     "You may not change these pictures. On a published item, changing them also takes the right to publish it.",
   "adjust.problem.crop_set": "A cropped picture can't be turned this way. Take the crop off first.",
   // The audit trail's lines for it (T-132b).
+  "audit.two_step_reset.lost_code_link":
+    'Reset their own two-step sign-in with the "Lost your code?" link emailed to them',
+  "audit.sign_in_picture.chosen": "Chose {record} as a picture for the sign-in screens",
+  "audit.sign_in_picture.credit_changed":
+    "Changed the credit line of {record} on the sign-in screens",
+  "audit.sign_in_picture.removed": "Took {record} off the sign-in screens",
   // A file's page text in the admin (T-117d).
   "text_panel.open": "Text of {name}",
   "text_panel.title": "Text of {name}",
@@ -811,6 +817,69 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.code.use_recovery": "Use a recovery code instead",
   "auth.code.send_new": "Send a new code",
   "auth.code.cancel": "Cancel and sign in again",
+  "settings.sign_in.lost_code": "Allow resetting a lost code by email",
+  "settings.sign_in.lost_code_help":
+    "After the right password, the code screen offers \"Lost your code?\": a link to the account's own address that, opened within 30 minutes, stops the old authenticator app or emailed codes and the recovery codes and starts a new set-up. The person and the system managers are told. It needs Oculus's email to be set up.",
+  "settings.sign_in.lost_code_warning":
+    "With this on, anyone who knows a staff member's password and can read their email can get in, system managers included, and whoever holds the database's password can reset anyone's two-step sign-in (and turn this back on). Turn it off to have people use their recovery codes or ask a system manager instead.",
+  // Single sign-on (T-156b, D-417).
+  "auth.signin.provider": "Sign in with {label}",
+  "auth.signin.provider_busy": "Going to {label}…",
+  "auth.signin.or": "Or with your email address and password",
+  "auth.signin.provider_failed":
+    "That sign-in didn't work. Only people who already have an Oculus account and an authenticator app can sign in this way. Try again, or sign in with your password.",
+  "settings.providers.title": "Sign in with your organization's accounts",
+  "settings.providers.lead":
+    "Let people sign in with their Google Workspace, Microsoft Entra ID or other OpenID Connect accounts instead of their Oculus password. Oculus's own code is still asked for after it, so only people with an authenticator app can sign in this way. Accounts are still made and invited here, and matched by their email address; roles don't change.",
+  "settings.providers.callback":
+    "When you register Oculus with the provider, give this address to return to: {address}",
+  "settings.providers.none": "No providers yet.",
+  "settings.providers.on": "On",
+  "settings.providers.off": "Off",
+  "settings.providers.domains": "For {domains}",
+  "settings.providers.add": "Add a provider",
+  "settings.providers.edit": "Change",
+  "settings.providers.remove": "Remove",
+  "settings.providers.remove_confirm": "Remove {label} for good",
+  "settings.providers.cancel": "Cancel",
+  "settings.providers.save": "Save provider",
+  "settings.providers.label": "Name on the sign-in button",
+  "settings.providers.issuer": "Issuer",
+  "settings.providers.issuer_help":
+    "The provider's https address as its set-up page names it: https://accounts.google.com for Google, https://login.microsoftonline.com/<your tenant ID>/v2.0 for Microsoft.",
+  "settings.providers.client_id": "Client ID",
+  "settings.providers.secret": "Client secret",
+  "settings.providers.secret_new": "Replace the client secret",
+  "settings.providers.secret_help":
+    "At least 16 characters. Stored encrypted and never shown again.",
+  "settings.providers.secret_kept":
+    "A secret ending in {hint} is stored. Leave this empty to keep it.",
+  "settings.providers.domains_label": "Email domains",
+  "settings.providers.domains_help":
+    "Whose people may sign in this way, separated by spaces or commas, such as example.org.",
+  "settings.providers.enabled": "On: offered on the sign-in screen",
+  "settings.providers.trust": "Our organization manages the addresses this provider gives",
+  "settings.providers.trust_warning":
+    "Tick this only for a provider that sends no proof that an address was checked (Microsoft Entra ID) and only for your own tenant: anyone who can change a person's address there could then sign in as them, if they also had that person's authenticator app.",
+  "settings.providers.reauth": "To change how people sign in",
+  "settings.providers.loading": "Loading…",
+  "auth.code.lost": "Lost your code?",
+  "auth.code.lost_sent":
+    "If this account can start over by email, a link is on its way to its own address. Open it within 30 minutes. Opening it stops your old codes and recovery codes from working.",
+  "auth.code.lost_no_mail":
+    "Lost your code? Use one of your recovery codes, or ask a system manager to reset your two-step sign-in.",
+  "auth.setup.lost": "Lost the email? Send a link to start over",
+  "auth.setup.from_lost_link":
+    "Your old two-step sign-in was reset by the link from your email. Set up a new one now.",
+  "auth.lost.title": "Starting your two-step sign-in over",
+  "auth.lost.working": "Checking the link from your email…",
+  "auth.lost.sign_in_first":
+    "Sign in with your password in this browser to use the link from your email.",
+  "auth.lost.dead_title": "This link can't be used",
+  "auth.lost.dead_intro": "Two-step sign-in wasn't changed.",
+  "auth.lost.not_valid":
+    "It may have expired, been used already, or been replaced by a newer one. Sign in and ask for a new one.",
+  "auth.lost.no_link": "This page needs the link from the email.",
   "frame.nav.items": "Item records",
   "frame.nav.shared": "Shared with this site",
   "frame.nav.showings": "Shown across sites",

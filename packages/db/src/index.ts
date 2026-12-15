@@ -507,6 +507,24 @@ export type {
   EmailCodeSent,
   ConfirmedRemoval,
 } from "./second-factor.js";
+export type {
+  LostCodeLinkDelivery,
+  LostCodeLinkMessage,
+  LostCodeLinkRefused,
+  LostCodeLinkUsed,
+  LostCodeRequested,
+  LostCodeResetDelivery,
+  LostCodeResetMessage,
+} from "./lost-code.js";
+export type {
+  ListedSignInProvider,
+  OpenedSignInProvider,
+  ProviderSignInRefused,
+  ProviderWriteResult,
+  SignInProviderFields,
+  StoredSignInProvider,
+  TakenProviderSignIn,
+} from "./sign-in-providers.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,

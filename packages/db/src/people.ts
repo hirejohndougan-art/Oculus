@@ -688,6 +688,22 @@ export type AuditEntry =
     }
   | {
       /**
+       * A picture for the sign-in screens chosen, its credit line changed or
+       * taken away (S-420, D-409; 0437's log, append-only); system managers
+       * only (scope.system), as they alone choose them.
+       */
+      readonly type: "sign_in_picture";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "chosen" | "credit_changed" | "removed";
+      readonly recordId: string;
+      /** The asset's title now; null once it has been deleted. */
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A page's text added, changed, published, taken off the public side,
        * removed or removed with its file (S-394, D-440), from the page
        * texts' own log (0456); scoped like file events. Never the text.
@@ -769,6 +785,20 @@ export type AuditEntry =
       readonly fileName: string | null;
       /** Why a closed hold closed (`record_deleted`); null otherwise. */
       readonly reason: string | null;
+    }
+  | {
+      /**
+       * Someone reset their own two-step sign-in with the "Lost your code?"
+       * link emailed to them (S-422, D-414), read from the link's own row
+       * (never deleted, 0438); system managers only (scope.system), for
+       * people of this organization and system managers. Never the token.
+       */
+      readonly type: "two_step_reset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "lost_code_link";
     }
   | {
       /**
@@ -1124,10 +1154,11 @@ export interface AuditPage {
  * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
  * made or revoked, S-356; `z`: a sync key made or revoked, S-360; `w`: a site's footer credit
  * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
- * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
+ * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b;
+ * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgui][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1169,6 +1200,8 @@ interface AuditRow {
     | "page_text"
     | "api_key"
     | "sync_key"
+    | "two_step_reset"
+    | "sign_in_picture"
     | "record"
     | "people"
     | "system"
@@ -1277,6 +1310,13 @@ function auditEntryOf(
         kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
         name: text(detail.name),
         hint: text(detail.hint),
+      });
+    case "two_step_reset":
+      return Object.freeze({
+        type: "two_step_reset" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: "lost_code_link" as const,
       });
     case "api_key":
       return Object.freeze({
@@ -1400,6 +1440,17 @@ function auditEntryOf(
         fileId: text(detail.fileId) ?? "",
         fileName: text(detail.fileName),
         reason: r.reason,
+      });
+    case "sign_in_picture":
+      return Object.freeze({
+        type: "sign_in_picture" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          (["chosen", "credit_changed", "removed"] as const).find((k) => k === r.kind) ??
+          ("chosen" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
       });
     case "hidden_asset":
       return Object.freeze({
@@ -1706,6 +1757,25 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
+      -- Two-step sign-in reset by the person's own emailed link (S-422,
+      -- D-414), from the links' own rows (never deleted, 0438): for system
+      -- managers only (scope.system), for this organization's people and
+      -- system managers. Never the token or its hash.
+      SELECT 'two_step_reset', l.used_at, 'l' || l.id::text, 'user:' || l.user_id::text,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             l.id::text, 'lost_code_link', l.user_id, NULL, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.second_step_lost_code_links l
+      WHERE ${wantSystem}::boolean AND l.used_at IS NOT NULL
+        AND (EXISTS (SELECT 1 FROM public.organization_members m
+                     WHERE m.organization_id = ${organizationId}::uuid AND m.user_id = l.user_id)
+             OR EXISTS (SELECT 1 FROM public.users u WHERE u.id = l.user_id AND u.system_admin))
+        AND (${actor}::uuid IS NULL OR l.user_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR l.used_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR l.used_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- Files attached and removed (M-002), scoped like record versions.
       SELECT 'file', f.occurred_at, 'f' || f.id::text, f.actor, f.record_id::text, NULL,
              f.kind, r.title, r.kind, NULL, NULL, r.id IS NULL, f.id::text, f.kind, NULL, NULL,
@@ -1721,6 +1791,23 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Sign-in pictures chosen, their credit changed or taken away (S-420,
+      -- D-409; 0437's log): system managers only (scope.system), who alone
+      -- choose them; the asset's title as now.
+      SELECT 'sign_in_picture', e.occurred_at, 'q' || e.id::text, 'user:' || e.actor_id::text,
+             e.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             e.id::text, e.action, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      FROM public.sign_in_picture_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantSystem}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR e.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

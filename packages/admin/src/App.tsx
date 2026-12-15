@@ -3,7 +3,7 @@
  * TanStack Query for server data (4xx replies are not retried), and React
  * Aria's router link so its links navigate inside the app.
  */
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import {
   MutationCache,
   QueryCache,
@@ -212,6 +212,9 @@ function AriaLinks(props: { readonly children?: ReactNode }) {
   );
 }
 
+/** "Lost your code?" (S-422): its own chunk, loaded when the emailed link is opened. */
+const LostCode = lazy(() => import("./screens/LostCode").then((m) => ({ default: m.LostCode })));
+
 export const ROUTES: RouteObject[] = [
   {
     element: <AriaLinks />,
@@ -221,6 +224,15 @@ export const ROUTES: RouteObject[] = [
       { path: "/sign-in/set-up", element: <SetUp /> },
       { path: "/forgot", element: <ResetRequest /> },
       { path: "/reset", element: <ResetComplete /> },
+      // "Lost your code?" (S-422, D-414): the emailed link.
+      {
+        path: "/lost-code",
+        element: (
+          <Suspense fallback={null}>
+            <LostCode />
+          </Suspense>
+        ),
+      },
       { path: "/invitation", element: <AcceptInvitation /> },
       {
         path: "/",

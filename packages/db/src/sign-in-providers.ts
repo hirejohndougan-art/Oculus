@@ -1,0 +1,572 @@
+/**
+ * Single sign-on with the organization's own accounts (T-156a, D-417,
+ * migration 0440): OpenID Connect providers (Google Workspace, Microsoft
+ * Entra ID and others) standing in for the password. Oculus's own second
+ * step is still asked for afterwards, exactly as after a password.
+ *
+ * - **Providers** are the install's (people are one sign-in across every
+ *   organization). A system manager adds one with its issuer, client ID,
+ *   client secret (sealed with `OCULUS_SECRET_KEY`, never returned: only
+ *   its last four characters) and the email domains whose accounts may use
+ *   it, then turns it on. Every change is an event, without the secret.
+ * - **A sign-in with a provider** starts with `startProviderSignIn`: a row
+ *   holding the state's SHA-256, the PKCE challenge (the verifier stays in
+ *   the browser's cookie), the nonce and the callback address, good for 10
+ *   minutes. `takeProviderSignIn` uses it once, only with the same
+ *   browser's verifier, and gives what the token exchange needs.
+ *   `beginProviderSession` then, after the provider's answer was checked
+ *   (the API's part), matches the address to an **existing, active**
+ *   account (accounts are still made or invited in Oculus) within the
+ *   provider's domains, and makes a session waiting for its second step,
+ *   as `beginSession` does after a right password.
+ *
+ * Nothing here says why a sign-in with a provider was refused: every
+ * reason is one `provider_sign_in_failed`.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import {
+  clientLabel,
+  hashSessionToken,
+  newSessionId,
+  newSessionToken,
+  type UserId,
+} from "@oculus/core";
+import type { Database, Queryable } from "./client.js";
+import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
+import {
+  ISO,
+  callOptions,
+  failureFor,
+  inTransaction,
+  policyFromSettings,
+  type IssuedSession,
+  type PendingSession,
+  type SessionCallOptions,
+  type SessionFailure,
+} from "./sessions.js";
+import { sql } from "./sql.js";
+
+/** How long a started sign-in with a provider may take (0440's check). */
+export const PROVIDER_SIGN_IN_SECONDS = 10 * 60;
+
+/** The most providers one install keeps. */
+export const MAX_SIGN_IN_PROVIDERS = 20;
+
+const B64URL_43 = /^[A-Za-z0-9_-]{43}$/;
+/** An address as accounts take it, before lower-casing: visible ASCII only (no Kelvin sign). */
+const ADDRESS = /^[!-?A-~]+@[A-Za-z0-9.-]+$/;
+const SUBJECT = /^[!-~]{1,255}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A provider as system managers see it: never the secret. */
+export interface StoredSignInProvider {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: "oidc";
+  readonly issuer: string;
+  readonly clientId: string;
+  /** The secret's last four characters. */
+  readonly secretHint: string;
+  readonly emailDomains: readonly string[];
+  readonly trustUnverifiedEmail: boolean;
+  readonly enabled: boolean;
+  readonly version: number;
+  readonly changedAt: string;
+}
+
+/** What the sign-in screen shows: an enabled provider's ID and label. */
+export interface ListedSignInProvider {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** A provider with its secret opened, for the token exchange only. */
+export interface OpenedSignInProvider {
+  readonly id: string;
+  readonly issuer: string;
+  readonly clientId: string;
+  /** **Secret.** Only sent to the provider's token endpoint. */
+  readonly clientSecret: string;
+  readonly emailDomains: readonly string[];
+  readonly trustUnverifiedEmail: boolean;
+}
+
+/** What a system manager saves: everything but the secret, checked by the service. */
+export interface SignInProviderFields {
+  readonly label: string;
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly emailDomains: readonly string[];
+  readonly trustUnverifiedEmail: boolean;
+  readonly enabled: boolean;
+}
+
+interface ProviderRow {
+  id: string;
+  label: string;
+  issuer: string;
+  client_id: string;
+  client_secret_hint: string;
+  email_domains: string[];
+  trust_unverified_email: boolean;
+  enabled: boolean;
+  version: number;
+  changed_at: string;
+}
+
+const PROVIDER_COLUMNS = sql`p.id::text AS id, p.label, p.issuer, p.client_id,
+  p.client_secret_hint, p.email_domains, p.trust_unverified_email, p.enabled, p.version,
+  to_char(p.changed_at AT TIME ZONE 'UTC', ${ISO}) AS changed_at`;
+
+function stored(row: ProviderRow): StoredSignInProvider {
+  return Object.freeze({
+    id: row.id,
+    label: row.label,
+    kind: "oidc" as const,
+    issuer: row.issuer,
+    clientId: row.client_id,
+    secretHint: row.client_secret_hint,
+    emailDomains: Object.freeze([...row.email_domains]),
+    trustUnverifiedEmail: row.trust_unverified_email,
+    enabled: row.enabled,
+    version: row.version,
+    changedAt: row.changed_at,
+  });
+}
+
+/** The additional data a provider's secret is sealed with: it opens only in its own row. */
+function secretContext(providerId: string): string {
+  return `oculus sign-in provider secret ${providerId}`;
+}
+
+/** The secret's last four characters, to tell secrets apart. */
+export function providerSecretHint(secret: string): string {
+  return secret.slice(-4);
+}
+
+/** Every provider, by label (system managers). */
+export async function listSignInProviders(q: Queryable): Promise<StoredSignInProvider[]> {
+  const rows = await q.rows<ProviderRow>(sql`
+    SELECT ${PROVIDER_COLUMNS} FROM public.sign_in_providers p ORDER BY p.label, p.id`);
+  return rows.map(stored);
+}
+
+/** One provider, or `undefined`; locked FOR UPDATE when asked. */
+export async function readSignInProvider(
+  q: Queryable,
+  id: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<StoredSignInProvider | undefined> {
+  if (!UUID.test(id)) return undefined;
+  const rows = await q.rows<ProviderRow>(
+    options.lock === true
+      ? sql`SELECT ${PROVIDER_COLUMNS} FROM public.sign_in_providers p
+            WHERE p.id = ${id}::uuid FOR UPDATE`
+      : sql`SELECT ${PROVIDER_COLUMNS} FROM public.sign_in_providers p WHERE p.id = ${id}::uuid`,
+  );
+  const row = rows[0];
+  return row === undefined ? undefined : stored(row);
+}
+
+/** The providers that are on, for the sign-in screen. Never throws: none on a failure. */
+export async function enabledSignInProviders(q: Queryable): Promise<ListedSignInProvider[]> {
+  try {
+    const rows = await q.rows<{ id: string; label: string }>(sql`
+      SELECT p.id::text AS id, p.label FROM public.sign_in_providers p
+      WHERE p.enabled ORDER BY p.label, p.id`);
+    return rows.map((r) => Object.freeze({ id: r.id, label: r.label }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * An enabled provider with its secret opened, or `undefined` (unknown, off,
+ * or a secret no loaded key opens: a system manager pastes it again).
+ */
+export async function openSignInProvider(
+  q: Queryable,
+  keyring: SecretKeyring,
+  id: string,
+): Promise<OpenedSignInProvider | undefined> {
+  if (!UUID.test(id)) return undefined;
+  const rows = await q.rows<{
+    id: string;
+    issuer: string;
+    client_id: string;
+    sealed: Buffer;
+    email_domains: string[];
+    trust_unverified_email: boolean;
+  }>(sql`
+    SELECT p.id::text AS id, p.issuer, p.client_id, p.client_secret_sealed AS sealed,
+           p.email_domains, p.trust_unverified_email
+    FROM public.sign_in_providers p WHERE p.id = ${id}::uuid AND p.enabled`);
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  const opened = openSecret(keyring, row.sealed, secretContext(row.id));
+  if (opened === undefined) return undefined;
+  try {
+    return Object.freeze({
+      id: row.id,
+      issuer: row.issuer,
+      clientId: row.client_id,
+      clientSecret: opened.toString("utf8"),
+      emailDomains: Object.freeze([...row.email_domains]),
+      trustUnverifiedEmail: row.trust_unverified_email,
+    });
+  } finally {
+    opened.fill(0);
+  }
+}
+
+async function logEvent(
+  tx: Queryable,
+  providerId: string,
+  kind: "added" | "changed" | "secret_changed" | "turned_on" | "turned_off" | "removed",
+  after: StoredSignInProvider | { readonly id: string; readonly label: string },
+  changedBy: UserId,
+): Promise<void> {
+  // Never the secret, nor its hint.
+  const shown = Object.fromEntries(Object.entries(after).filter(([key]) => key !== "secretHint"));
+  await tx.execute(sql`
+    INSERT INTO public.sign_in_provider_events (provider_id, kind, after, changed_by)
+    VALUES (${providerId}::uuid, ${kind}, ${JSON.stringify(shown)}::jsonb, ${changedBy}::uuid)`);
+}
+
+export type ProviderWriteResult =
+  | { readonly ok: true; readonly provider: StoredSignInProvider }
+  | {
+      readonly ok: false;
+      readonly code: "version_conflict" | "unknown_provider" | "too_many" | "already_added";
+    };
+
+function constraintOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const { constraint } = error as { constraint?: unknown };
+  return typeof constraint === "string" ? constraint : undefined;
+}
+
+/**
+ * Adds a provider (`id` undefined; a secret required) or changes one at
+ * `expectedVersion` (the secret kept when left out). Run inside the
+ * service's transaction; logs each kind of change.
+ */
+export async function writeSignInProvider(
+  tx: Queryable,
+  input: {
+    readonly id?: string;
+    readonly fields: SignInProviderFields;
+    readonly secret?: { readonly value: string; readonly keyring: SecretKeyring };
+    readonly expectedVersion?: number;
+  },
+  changedBy: UserId,
+): Promise<ProviderWriteResult> {
+  const f = input.fields;
+  const domains = [...f.emailDomains];
+  try {
+    if (input.id === undefined) {
+      if (input.secret === undefined) throw new TypeError("A new provider needs its secret.");
+      // One at a time: the count holds while this transaction runs.
+      await tx.execute(sql`LOCK TABLE public.sign_in_providers IN SHARE ROW EXCLUSIVE MODE`);
+      const [count] = await tx.rows<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM public.sign_in_providers`,
+      );
+      if ((count?.n ?? 0) >= MAX_SIGN_IN_PROVIDERS) return { ok: false, code: "too_many" };
+      const id = randomUUID();
+      const sealed = sealSecret(
+        input.secret.keyring,
+        new TextEncoder().encode(input.secret.value),
+        secretContext(id),
+      );
+      await tx.execute(sql`
+        INSERT INTO public.sign_in_providers
+          (id, label, issuer, client_id, client_secret_sealed, client_secret_hint, email_domains,
+           trust_unverified_email, enabled, changed_by)
+        VALUES (${id}::uuid, ${f.label}, ${f.issuer}, ${f.clientId}, ${sealed},
+                ${providerSecretHint(input.secret.value)}, ${domains}::text[],
+                ${f.trustUnverifiedEmail}, ${f.enabled}, ${changedBy}::uuid)`);
+      const made = await readSignInProvider(tx, id);
+      if (made === undefined) throw new Error("The provider just added can't be read.");
+      await logEvent(tx, id, "added", made, changedBy);
+      if (made.enabled) await logEvent(tx, id, "turned_on", made, changedBy);
+      return { ok: true, provider: made };
+    }
+    const before = await readSignInProvider(tx, input.id, { lock: true });
+    if (before === undefined) return { ok: false, code: "unknown_provider" };
+    if (before.version !== input.expectedVersion) return { ok: false, code: "version_conflict" };
+    const sealed =
+      input.secret === undefined
+        ? undefined
+        : sealSecret(
+            input.secret.keyring,
+            new TextEncoder().encode(input.secret.value),
+            secretContext(before.id),
+          );
+    await tx.execute(sql`
+      UPDATE public.sign_in_providers
+      SET label = ${f.label}, issuer = ${f.issuer}, client_id = ${f.clientId},
+          email_domains = ${domains}::text[], trust_unverified_email = ${f.trustUnverifiedEmail},
+          enabled = ${f.enabled},
+          client_secret_sealed = coalesce(${sealed ?? null}::bytea, client_secret_sealed),
+          client_secret_hint = coalesce(${input.secret === undefined ? null : providerSecretHint(input.secret.value)}::text, client_secret_hint),
+          version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
+      WHERE id = ${before.id}::uuid`);
+    const after = await readSignInProvider(tx, before.id);
+    if (after === undefined) throw new Error("The provider just changed can't be read.");
+    const changed =
+      before.label !== after.label ||
+      before.issuer !== after.issuer ||
+      before.clientId !== after.clientId ||
+      before.trustUnverifiedEmail !== after.trustUnverifiedEmail ||
+      before.emailDomains.join(" ") !== after.emailDomains.join(" ");
+    if (changed) await logEvent(tx, after.id, "changed", after, changedBy);
+    if (sealed !== undefined) await logEvent(tx, after.id, "secret_changed", after, changedBy);
+    if (before.enabled !== after.enabled) {
+      await logEvent(tx, after.id, after.enabled ? "turned_on" : "turned_off", after, changedBy);
+    }
+    // A change of issuer, client or domains ends the sign-ins started under the old ones.
+    if (changed || sealed !== undefined || !after.enabled) {
+      await tx.execute(sql`
+        DELETE FROM public.sign_in_provider_states WHERE provider_id = ${after.id}::uuid`);
+    }
+    return { ok: true, provider: after };
+  } catch (error) {
+    if (constraintOf(error) === "sign_in_providers_one_per_client") {
+      return { ok: false, code: "already_added" };
+    }
+    throw error;
+  }
+}
+
+/** Removes a provider (its started sign-ins go with it); `false` if there was none. */
+export async function deleteSignInProvider(
+  tx: Queryable,
+  id: string,
+  changedBy: UserId,
+): Promise<boolean> {
+  const before = await readSignInProvider(tx, id, { lock: true });
+  if (before === undefined) return false;
+  await tx.execute(sql`DELETE FROM public.sign_in_providers WHERE id = ${before.id}::uuid`);
+  await logEvent(tx, before.id, "removed", { id: before.id, label: before.label }, changedBy);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Signing in with a provider
+
+/** base64url(SHA-256(text)): the PKCE S256 challenge of a verifier (RFC 7636 4.2). */
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier, "ascii").digest("base64url");
+}
+
+function sha256(text: string): Buffer {
+  return createHash("sha256").update(text, "utf8").digest();
+}
+
+/** One refusal for every reason a sign-in with a provider can't go on. */
+export interface ProviderSignInRefused {
+  readonly ok: false;
+  readonly code: "provider_sign_in_failed";
+  readonly message: string;
+}
+
+export const PROVIDER_SIGN_IN_FAILED: ProviderSignInRefused = Object.freeze({
+  ok: false,
+  code: "provider_sign_in_failed",
+  message: "That sign-in didn't work. Try again, or sign in with your password.",
+});
+
+/**
+ * Stores a started sign-in with an enabled provider: the state (only its
+ * SHA-256), the PKCE challenge of the browser's verifier, the nonce and
+ * the callback address. Also clears started sign-ins over a day old (a
+ * shared host may run no cleanup job). `false` for an unknown or disabled
+ * provider or malformed input.
+ */
+export async function startProviderSignIn(
+  db: Queryable,
+  input: {
+    readonly providerId: string;
+    readonly state: string;
+    readonly codeChallenge: string;
+    readonly nonce: string;
+    readonly redirectUri: string;
+  },
+): Promise<boolean> {
+  if (
+    !UUID.test(input.providerId) ||
+    !B64URL_43.test(input.state) ||
+    !B64URL_43.test(input.codeChallenge) ||
+    !B64URL_43.test(input.nonce)
+  ) {
+    return false;
+  }
+  await db.execute(sql`
+    DELETE FROM public.sign_in_provider_states
+    WHERE expires_at < clock_timestamp() - interval '1 day'`);
+  const made = await db.execute(sql`
+    INSERT INTO public.sign_in_provider_states
+      (state_hash, provider_id, code_challenge, nonce, redirect_uri, created_at, expires_at)
+    SELECT ${sha256(input.state)}, p.id, ${input.codeChallenge}, ${input.nonce},
+           ${input.redirectUri}, t, t + make_interval(secs => ${PROVIDER_SIGN_IN_SECONDS})
+    FROM public.sign_in_providers p, (SELECT clock_timestamp() AS t) c
+    WHERE p.id = ${input.providerId}::uuid AND p.enabled`);
+  return made === 1;
+}
+
+/** What the callback needs once its state was used. */
+export interface TakenProviderSignIn {
+  readonly ok: true;
+  readonly providerId: string;
+  readonly nonce: string;
+  readonly redirectUri: string;
+}
+
+/**
+ * Uses the started sign-in `state` once, with the browser's PKCE `verifier`
+ * (its challenge must be the one stored), before it runs out and while its
+ * provider is on. Every other case is `PROVIDER_SIGN_IN_FAILED`.
+ */
+export async function takeProviderSignIn(
+  db: Queryable,
+  state: unknown,
+  verifier: unknown,
+): Promise<TakenProviderSignIn | ProviderSignInRefused> {
+  if (typeof state !== "string" || !B64URL_43.test(state)) return PROVIDER_SIGN_IN_FAILED;
+  if (typeof verifier !== "string" || !B64URL_43.test(verifier)) return PROVIDER_SIGN_IN_FAILED;
+  try {
+    const rows = await db.rows<{ provider_id: string; nonce: string; redirect_uri: string }>(sql`
+      UPDATE public.sign_in_provider_states s SET used_at = clock_timestamp()
+      FROM public.sign_in_providers p
+      WHERE s.state_hash = ${sha256(state)} AND s.code_challenge = ${pkceChallenge(verifier)}
+        AND s.used_at IS NULL AND s.expires_at > clock_timestamp()
+        AND p.id = s.provider_id AND p.enabled
+      RETURNING s.provider_id::text AS provider_id, s.nonce, s.redirect_uri`);
+    const row = rows[0];
+    if (row === undefined) return PROVIDER_SIGN_IN_FAILED;
+    return {
+      ok: true,
+      providerId: row.provider_id,
+      nonce: row.nonce,
+      redirectUri: row.redirect_uri,
+    };
+  } catch (error) {
+    // Used meanwhile by another request, or run out between the read and the write.
+    if (constraintOf(error) === "sign_in_provider_states_once") return PROVIDER_SIGN_IN_FAILED;
+    throw error;
+  }
+}
+
+/** The domain of an address, lower case, or `undefined`. */
+function domainOf(email: string): string | undefined {
+  const at = email.lastIndexOf("@");
+  if (at < 1 || at === email.length - 1) return undefined;
+  return email.slice(at + 1);
+}
+
+/**
+ * After the provider's answer was checked: the address it vouched for
+ * (visible ASCII only, then lower-cased, as accounts are stored) must be in
+ * one of the provider's domains (still on) and be an existing, active
+ * account's own; that account must have an **authenticator app** in use
+ * (an emailed code could go to the very mailbox the provider controls, so
+ * it isn't a second step independent of it; D-417); and the provider's
+ * account (`subject`) must be the one this person signed in with before,
+ * or, the first time, one not yet tied to anyone (then it is tied). Then a
+ * session **waiting for its second step** is made, as after a right
+ * password (`beginSession`): 10 minutes, nothing but the second step.
+ * Every refusal is `PROVIDER_SIGN_IN_FAILED`.
+ */
+export async function beginProviderSession(
+  db: Database,
+  input: {
+    readonly providerId: string;
+    readonly email: string;
+    /** The provider's own ID of the account (`sub`). */
+    readonly subject: string;
+    readonly clientLabel?: string;
+  },
+  options: SessionCallOptions = {},
+): Promise<IssuedSession<PendingSession> | ProviderSignInRefused | SessionFailure> {
+  const call = callOptions(options);
+  if (typeof input.email !== "string" || !ADDRESS.test(input.email) || input.email.length > 254) {
+    return PROVIDER_SIGN_IN_FAILED;
+  }
+  if (typeof input.subject !== "string" || !SUBJECT.test(input.subject)) {
+    return PROVIDER_SIGN_IN_FAILED;
+  }
+  const email = input.email.toLowerCase();
+  const domain = domainOf(email);
+  if (domain === undefined || !UUID.test(input.providerId)) return PROVIDER_SIGN_IN_FAILED;
+  const label = clientLabel(input.clientLabel) ?? null;
+  const sessionId = newSessionId();
+  const token = newSessionToken();
+  try {
+    const limits = await policyFromSettings(db);
+    const made = await inTransaction(db, async (tx) => {
+      const provider = await tx.rows<{ ok: boolean }>(sql`
+        SELECT true AS ok FROM public.sign_in_providers p
+        WHERE p.id = ${input.providerId}::uuid AND p.enabled
+          AND ${domain} = ANY (p.email_domains)
+        FOR SHARE`);
+      if (provider.length !== 1) return undefined;
+      // The user row FOR SHARE, as beginSession holds it: a disable or "end
+      // all" under way finishes first.
+      const user = await tx.rows<{ id: UserId }>(sql`
+        SELECT u.id::text AS id FROM public.users u
+        WHERE u.email = ${email} AND u.disabled_at IS NULL
+        FOR SHARE`);
+      const userId = user[0]?.id;
+      if (userId === undefined) return undefined;
+      // An authenticator app in use: the second step mustn't be the provider's own mailbox.
+      const app = await tx.rows<{ ok: boolean }>(sql`
+        SELECT true AS ok FROM public.second_factors f
+        WHERE f.user_id = ${userId}::uuid AND f.kind = 'totp' AND f.state = 'active'
+        LIMIT 1`);
+      if (app.length !== 1) return undefined;
+      // The provider's account and this person: tied once, then only to each other.
+      const links = await tx.rows<{ subject: string; user_id: string }>(sql`
+        SELECT a.subject, a.user_id::text AS user_id FROM public.sign_in_provider_accounts a
+        WHERE a.provider_id = ${input.providerId}::uuid
+          AND (a.subject = ${input.subject} OR a.user_id = ${userId}::uuid)`);
+      if (links.some((l) => l.subject !== input.subject || l.user_id !== userId)) return undefined;
+      // A tie made meanwhile by another sign-in fails the insert on 0440's keys (refused).
+      if (links.length === 0) {
+        await tx.execute(sql`
+          INSERT INTO public.sign_in_provider_accounts (provider_id, subject, user_id)
+          VALUES (${input.providerId}::uuid, ${input.subject}, ${userId}::uuid)`);
+      }
+      const rows = await tx.rows<{ expires_at: string }>(sql`
+        INSERT INTO public.sessions
+          (id, token_hash, user_id, organization_id, stage, signed_in_at, created_at,
+           last_seen_at, rotated_at, password_at, idle_seconds, absolute_seconds, expires_at,
+           client_label)
+        SELECT ${sessionId}::uuid, ${hashSessionToken(token)}, ${userId}::uuid, NULL,
+               'second_step', t, t, t, t, t, ${limits.idleSeconds}, ${limits.absoluteSeconds},
+               t + interval '10 minutes', ${label}
+        FROM (SELECT clock_timestamp() AS t) c
+        RETURNING to_char(expires_at AT TIME ZONE 'UTC', ${ISO}) AS expires_at`);
+      const expiresAt = rows[0]?.expires_at;
+      return expiresAt === undefined ? undefined : { userId, expiresAt };
+    });
+    if (made === undefined) return PROVIDER_SIGN_IN_FAILED;
+    return {
+      ok: true,
+      token,
+      session: Object.freeze({
+        sessionId,
+        userId: made.userId,
+        organizationId: null,
+        expiresAt: made.expiresAt,
+      }),
+    };
+  } catch (error) {
+    // Disabled between the check and the insert (0010's guards), or the
+    // provider's account tied to someone else meanwhile: refused.
+    if (constraintOf(error)?.startsWith("sign_in_provider_accounts") === true) {
+      return PROVIDER_SIGN_IN_FAILED;
+    }
+    const failed = failureFor(error, call);
+    return failed.code === "no_session" ? PROVIDER_SIGN_IN_FAILED : failed;
+  }
+}

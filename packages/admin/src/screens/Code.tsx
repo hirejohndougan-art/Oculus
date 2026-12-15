@@ -48,6 +48,18 @@ export function Code() {
   const byEmail = pending?.method === "email";
   const emailAsked = useRef(false);
   const [emailNote, setEmailNote] = useState<string>();
+  // S-422 (D-414): "Lost your code?" emails a link that starts over.
+  const [lostNote, setLostNote] = useState<string>();
+
+  async function lostCode() {
+    setProblem(undefined);
+    try {
+      await api("/api/sign-in/lost-code", { body: {} });
+      setLostNote(t("auth.code.lost_sent"));
+    } catch (error) {
+      setProblem(sendProblem(error));
+    }
+  }
 
   async function sendCode() {
     setProblem(undefined);
@@ -280,10 +292,23 @@ export function Code() {
               {t("auth.code.send_new")}
             </Button>
           ) : null}
+          {organizations === undefined && !desktop && pending?.lostCode === true ? (
+            <Button variant="link" onPress={() => void lostCode()}>
+              {t("auth.code.lost")}
+            </Button>
+          ) : null}
           <Button variant="link" onPress={() => void cancel()}>
             {t("auth.code.cancel")}
           </Button>
         </div>
+        {lostNote === undefined ? null : <Note tone="blue">{lostNote}</Note>}
+        {organizations === undefined &&
+        !desktop &&
+        pending !== undefined &&
+        pending.lostCode !== true ? (
+          // S-422: no link while mail isn't set up or the rules say no.
+          <Note tone="blue">{t("auth.code.lost_no_mail")}</Note>
+        ) : null}
       </form>
     </AuthLayout>
   );

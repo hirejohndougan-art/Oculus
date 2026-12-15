@@ -90,5 +90,5 @@ On a person's page the system manager can also:
 
 - **Disable the account**: they are signed out everywhere and can't sign in until it is enabled again. Their roles stay.
 - **Send a password reset link** to their own email address (it works for 30 minutes).
-- **Reset two-step sign-in**, when they lost their phone and their recovery codes: they set it up again at their next sign-in.
+- **Reset two-step sign-in**, when they lost their phone and their recovery codes: they set it up again at their next sign-in. While [resetting a lost code by email](settings.md#two-step-methods) is on, they can also do this themselves from the code screen with **Lost your code?**; you get an email notice when someone does, and the audit trail shows it.
 - **Sign them out** of every session, in every organization.

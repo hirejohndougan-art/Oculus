@@ -1551,6 +1551,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(mailer === undefined ? {} : { deliverTwoStepChanged: mailer.deliverTwoStepChanged }),
       // Emailed two-step codes (T-104b, D-215): only with a real sender.
       ...(mailer === undefined ? {} : { deliverTwoStepCode: mailer.deliverTwoStepCode }),
+      // "Lost your code?" (S-422, D-414): the link, then the notices.
+      ...(mailer === undefined
+        ? {}
+        : {
+            deliverLostCodeLink: mailer.deliverLostCodeLink,
+            deliverLostCodeReset: mailer.deliverLostCodeReset,
+          }),
       mailAvailable: realMail,
       log,
       warnSharedAddress: production,
@@ -1558,6 +1565,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...(options.desktop === true ? { desktop: true } : {}),
+      // Single sign-on (T-156a, D-417): the callback is on the admin's own origin.
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { providerSignIn: { adminOrigin } }),
       // The sign-in screens' pictures from the collection (T-124k, D-409).
       signInPictures: {
         files,

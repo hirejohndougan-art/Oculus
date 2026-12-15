@@ -209,6 +209,14 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
+  // 0438 (S-422, N1) lets second_step_enrolment_tokens.created_by_pass be
+  // NULL and adds created_by_link, NULL, with a check that exactly one is
+  // set: every stored token was made by a pass, so every row passes it.
+  "0438_lost_code_by_email.sql",
+  // 0439 (S-410, N1) re-hashes second_step_enrolment_tokens.token_hash
+  // (SHA-256 of the stored hash) and swaps the always-NULL `presented` column
+  // for an always-NULL `presented_proof`: every stored row passes.
+  "0439_enrolment_token_proof.sql",
   // 0444 (S-271, N2) adds record_shares.shown_while_locked, false for every
   // stored share (as before: shown only while the home site is open), and a
   // trigger that acts on an update of it only (the upgrade makes none).

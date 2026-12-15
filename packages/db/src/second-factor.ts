@@ -521,6 +521,16 @@ export function secretContext(factorId: string, userId: UserId): string {
   return `oculus totp secret v1\u0000${factorId}\u0000${userId}`;
 }
 
+/**
+ * What a presentation of an enrolment token (a reset's set-up code, or a
+ * "Lost your code?" link's token) writes (S-410, 0439): the SHA-256 of the
+ * code, never the code. The table keeps SHA-256 of this, so the proof itself
+ * is stored nowhere.
+ */
+export function enrolmentProof(token: string): Buffer {
+  return createHash("sha256").update(token, "utf8").digest();
+}
+
 function sha256(bytes: Uint8Array): Buffer {
   return createHash("sha256").update(bytes).digest();
 }
@@ -1480,9 +1490,9 @@ export async function startEnrolment(
           // trigger then sees it presented in this transaction.
           await tx.execute(sql`
             UPDATE public.second_step_enrolment_tokens
-            SET presented = ${presented}
+            SET presented_proof = ${enrolmentProof(presented)}
             WHERE user_id = ${userId}::uuid
-              AND token_hash = sha256(convert_to(${presented}, 'UTF8'))`);
+              AND token_hash = sha256(${enrolmentProof(presented)})`);
         }
         await tx.execute(sql`
           UPDATE public.second_factors SET state = 'revoked'
@@ -1685,9 +1695,9 @@ export async function startEmailEnrolment(
       if (presented !== null && (await tokenRequired(tx, userId))) {
         await tx.execute(sql`
           UPDATE public.second_step_enrolment_tokens
-          SET presented = ${presented}
+          SET presented_proof = ${enrolmentProof(presented)}
           WHERE user_id = ${userId}::uuid
-            AND token_hash = sha256(convert_to(${presented}, 'UTF8'))`);
+            AND token_hash = sha256(${enrolmentProof(presented)})`);
       }
       await tx.execute(sql`
         UPDATE public.second_factors SET state = 'revoked'
@@ -1828,7 +1838,7 @@ async function enrolmentRefusal(
            EXISTS (
              SELECT 1 FROM public.second_step_enrolment_tokens t
              WHERE t.user_id = ${userId}::uuid
-               AND t.token_hash = sha256(convert_to(${presented ?? ""}, 'UTF8'))
+               AND t.token_hash = sha256(${enrolmentProof(presented ?? "")})
                AND t.expires_at > clock_timestamp()
                AND NOT EXISTS (SELECT 1 FROM public.second_step_enrolment_tokens n
                                WHERE n.user_id = t.user_id AND n.order_no > t.order_no)
@@ -2655,9 +2665,9 @@ async function presentToken(
   if (presented !== null && (await tokenRequired(tx, userId))) {
     await tx.execute(sql`
       UPDATE public.second_step_enrolment_tokens
-      SET presented = ${presented}
+      SET presented_proof = ${enrolmentProof(presented)}
       WHERE user_id = ${userId}::uuid
-        AND token_hash = sha256(convert_to(${presented}, 'UTF8'))`);
+        AND token_hash = sha256(${enrolmentProof(presented)})`);
   }
 }
 
@@ -3118,7 +3128,7 @@ export async function resetSecondFactor(
         const expiry = await tx.rows<{ expires_at: string }>(sql`
           INSERT INTO public.second_step_enrolment_tokens
             (user_id, token_hash, created_by_pass, created_at, expires_at)
-          VALUES (${targetUserId}::uuid, ${sha256(Buffer.from(enrolmentToken, "utf8"))},
+          VALUES (${targetUserId}::uuid, ${sha256(enrolmentProof(enrolmentToken))},
                   ${passId}::uuid, clock_timestamp(),
                   clock_timestamp() + make_interval(secs => ${ENROLMENT_TOKEN_SECONDS}))
           RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')

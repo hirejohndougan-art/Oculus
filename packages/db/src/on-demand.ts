@@ -501,3 +501,30 @@ export type {
   HistoryEventType,
   HistoryOutcome,
 } from "./file-history.js";
+// "Lost your code?" (S-422, D-414): only the two-step screens and the reset
+// link's routes need it. Its types stay in the index.
+export {
+  LOST_CODE_LINK_SECONDS,
+  LOST_CODE_SET_UP_SECONDS,
+  lostCodeLinkOffered,
+  requestLostCodeLink,
+  useLostCodeLink,
+} from "./lost-code.js";
+// Single sign-on (T-156a, D-417): only the provider routes and the Sign-in
+// providers settings need it. Its types stay in the index.
+export {
+  MAX_SIGN_IN_PROVIDERS,
+  PROVIDER_SIGN_IN_FAILED,
+  PROVIDER_SIGN_IN_SECONDS,
+  beginProviderSession,
+  deleteSignInProvider,
+  enabledSignInProviders,
+  listSignInProviders,
+  openSignInProvider,
+  pkceChallenge,
+  providerSecretHint,
+  readSignInProvider,
+  startProviderSignIn,
+  takeProviderSignIn,
+  writeSignInProvider,
+} from "./sign-in-providers.js";
