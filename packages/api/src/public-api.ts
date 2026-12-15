@@ -751,6 +751,25 @@ export function publicFileName(file: { readonly id: string; readonly mediaType: 
 }
 
 /**
+ * The text a site's watermark draws (T-158d): the site's name (read at
+ * start-up), else its host. Decision (N3, 2026-12-14): the public site's
+ * name rather than the organization's, which the public reader doesn't
+ * read; on a shared item, the showing site's name.
+ */
+export function watermarkTextOf(site: {
+  readonly siteName?: string;
+  readonly origin: string;
+}): string {
+  const name = site.siteName?.trim() ?? "";
+  if (name !== "") return name;
+  try {
+    return new URL(site.origin).host;
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Whether the public sites may send a file in this scan state: as staff
  * may read it (D-113), never pending, failed or infected.
  */
@@ -1651,6 +1670,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                     // A largest public side (T-158b, D-432): the image service caps it.
                     ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
+                    // A watermark (T-158d): the site's name, on every rendering.
+                    ...(file.watermark === undefined
+                      ? {}
+                      : { watermark: { text: watermarkTextOf(site), mark: file.watermark } }),
                   },
                   {
                     region: request.params.region ?? "",

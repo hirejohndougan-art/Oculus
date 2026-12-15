@@ -2821,6 +2821,98 @@ export interface PostSteps {
   readonly flip: boolean;
   readonly greyscale: boolean;
   readonly tone?: readonly number[];
+  /** A watermark drawn last, in the finished rendering's pixels (T-158d). */
+  readonly mark?: MarkStep;
+}
+
+/**
+ * A watermark's part on one rendering (T-158d, core's `watermarkStep`):
+ * rows of cells (`w` white, `s` dark shadow, `.` nothing), the first
+ * cell's top left corner and one cell's size in the rendering's pixels,
+ * and the opacity.
+ */
+export interface MarkStep {
+  readonly cells: readonly string[];
+  readonly x: number;
+  readonly y: number;
+  readonly dotX: number;
+  readonly dotY: number;
+  readonly opacity: number;
+}
+
+/** The most rows and columns of watermark cells a job may carry. */
+const MAX_MARK_ROWS = 16;
+const MAX_MARK_COLUMNS = 512;
+
+/** A job's watermark checked here; anything else is `bad_adjustment`. */
+function checkMark(mark: unknown): MarkStep | undefined {
+  if (mark === undefined) return undefined;
+  if (typeof mark !== "object" || mark === null) throw new ImageRefused("bad_adjustment");
+  const m = mark as Record<string, unknown>;
+  const cells = m.cells;
+  const finite = (v: unknown, min: number, max: number): v is number =>
+    typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+  const width = Array.isArray(cells) && typeof cells[0] === "string" ? cells[0].length : 0;
+  if (
+    !Array.isArray(cells) ||
+    cells.length < 1 ||
+    cells.length > MAX_MARK_ROWS ||
+    width < 1 ||
+    width > MAX_MARK_COLUMNS ||
+    !cells.every(
+      (row) => typeof row === "string" && row.length === width && /^[ws.]+$/.test(row),
+    ) ||
+    !finite(m.x, -1e7, 1e7) ||
+    !finite(m.y, -1e7, 1e7) ||
+    !finite(m.dotX, 1e-6, 1e7) ||
+    !finite(m.dotY, 1e-6, 1e7) ||
+    !finite(m.opacity, 0.1, 1)
+  ) {
+    throw new ImageRefused("bad_adjustment");
+  }
+  return {
+    cells: cells as string[],
+    x: m.x,
+    y: m.y,
+    dotX: m.dotX,
+    dotY: m.dotY,
+    opacity: m.opacity,
+  };
+}
+
+/**
+ * Draws a watermark on a rendering in place (T-158d): each pixel whose
+ * centre falls in a `w` cell is blended towards white, in an `s` cell
+ * towards black (the shadow a little lighter), at the opacity. Only the
+ * pixels under the watermark are visited.
+ */
+export function drawMark(image: Rgba, mark: MarkStep): void {
+  const rows = mark.cells.length;
+  const cols = mark.cells[0]?.length ?? 0;
+  const x0 = Math.max(0, Math.floor(mark.x));
+  const y0 = Math.max(0, Math.floor(mark.y));
+  const x1 = Math.min(image.width, Math.ceil(mark.x + mark.dotX * cols));
+  const y1 = Math.min(image.height, Math.ceil(mark.y + mark.dotY * rows));
+  const d = image.data;
+  const white = mark.opacity;
+  const dark = mark.opacity * 0.6;
+  for (let py = y0; py < y1; py++) {
+    const v = Math.floor((py + 0.5 - mark.y) / mark.dotY);
+    const row = mark.cells[v];
+    if (row === undefined) continue;
+    for (let px = x0; px < x1; px++) {
+      const u = Math.floor((px + 0.5 - mark.x) / mark.dotX);
+      const cell = row[u];
+      if (cell !== "w" && cell !== "s") continue;
+      const toward = cell === "w" ? 255 : 0;
+      const a = cell === "w" ? white : dark;
+      const i = (py * image.width + px) * 4;
+      for (let c = 0; c < 3; c++) {
+        const was = d[i + c] ?? 0;
+        d[i + c] = Math.round(was + (toward - was) * a);
+      }
+    }
+  }
 }
 
 /** The job's post steps checked here, whatever the caller checked; anything else is `bad_adjustment`. */
@@ -2842,16 +2934,18 @@ export function checkPostSteps(post: unknown): PostSteps | undefined {
   ) {
     throw new ImageRefused("bad_adjustment");
   }
+  const mark = checkMark(p.mark);
   return {
     turns: p.turns,
     flip: p.flip,
     greyscale: p.greyscale,
     ...(tone === undefined ? {} : { tone: tone as number[] }),
+    ...(mark === undefined ? {} : { mark }),
   };
 }
 
 /**
- * The rendering turned, mirrored and toned (S-437). Memory: one more copy
+ * The rendering turned, mirrored, toned and watermarked (S-437, T-158d). Memory: one more copy
  * of the rendering (at most `REGION_OUTPUT_LIMITS`, or a thumbnail), only
  * when it is turned or mirrored; tone is changed in place.
  */
@@ -2920,6 +3014,8 @@ export function applyPostSteps(image: Rgba, post: PostSteps | undefined): Rgba {
       d[i + 2] = b;
     }
   }
+  // Drawn in place, as the tone is: the rendering is the job's own.
+  if (post.mark !== undefined) drawMark(out, post.mark);
   return out;
 }
 

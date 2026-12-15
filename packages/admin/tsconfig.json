@@ -40,6 +40,7 @@
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
       "@oculus/core/i18n": ["../core/src/i18n.ts"],
       "@oculus/core/file-formats": ["../core/src/file-formats.ts"],

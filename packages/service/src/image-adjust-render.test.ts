@@ -332,3 +332,121 @@ describe("the IIIF image service under a largest public side (T-158a)", () => {
     );
   });
 });
+
+describe("the name watermark (T-158d)", () => {
+  let dir: string;
+  let store: FileStore;
+  let renderer: ThumbnailRenderer;
+  const org: OrganizationId = newOrganizationId();
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-mark-"));
+    store = await openFileStore({ dir });
+    renderer = createThumbnailRenderer();
+  });
+  afterAll(async () => {
+    await renderer.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const request = (region: string, size: string) => ({
+    region,
+    size,
+    rotation: "0",
+    quality: "default",
+    format: "jpg",
+  });
+
+  it("draws white dots and their shadow at the opacity, only where the cells are", () => {
+    const image = { width: 4, height: 2, data: new Uint8Array(4 * 2 * 4).fill(100) };
+    applyPostSteps(image, {
+      turns: 0,
+      flip: false,
+      greyscale: false,
+      mark: { cells: ["w.", ".s"], x: 0, y: 0, dotX: 2, dotY: 1, opacity: 0.5 },
+    });
+    // Cell (0, 0) covers pixels 0 and 1 of the first row: halfway to white.
+    expect(pixel(image, 0, 0)).toEqual([178, 178, 178]);
+    expect(pixel(image, 1, 0)).toEqual([178, 178, 178]);
+    expect(pixel(image, 2, 0)).toEqual([100, 100, 100]);
+    // The shadow cell (1, 1): towards black at 0.6 of the opacity.
+    expect(pixel(image, 2, 1)).toEqual([70, 70, 70]);
+    expect(pixel(image, 0, 1)).toEqual([100, 100, 100]);
+  });
+
+  it("refuses a watermark that isn't what the service sends", () => {
+    const base = { turns: 0, flip: false, greyscale: false };
+    const good = { cells: ["w."], x: 0, y: 0, dotX: 1, dotY: 1, opacity: 1 };
+    for (const mark of [
+      "w",
+      { ...good, cells: [] },
+      { ...good, cells: ["w.", "w"] },
+      { ...good, cells: ["wx"] },
+      { ...good, dotX: 0 },
+      { ...good, opacity: 2 },
+      { ...good, x: Number.NaN },
+      { ...good, cells: ["w".repeat(600)] },
+    ]) {
+      expect(() => checkPostSteps({ ...base, mark })).toThrow(ImageRefused);
+    }
+    expect(checkPostSteps({ ...base, mark: good })).toMatchObject({ mark: good });
+  });
+
+  it(
+    "marks every rendering in the same place of the whole picture, and caches it apart",
+    { timeout: 60_000 },
+    async () => {
+      forgetIiifMemory();
+      const bytes = makeJpeg(1300, 700);
+      async function* one(): AsyncIterable<Uint8Array> {
+        await Promise.resolve();
+        yield bytes;
+      }
+      const got = await store.receive(org, one());
+      if (!got.ok) throw new Error(got.code);
+      await store.place(got.file);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const plain: IiifSource = {
+        organizationId: org,
+        sha256,
+        size: bytes.length,
+        mediaType: "image/jpeg",
+      };
+      const marked: IiifSource = {
+        ...plain,
+        watermark: {
+          text: "Invented Harbour Society",
+          mark: { kind: "name", position: "center", opacity: 100 },
+        },
+      };
+      const before = await iiifImage(store, renderer, plain, request("full", "650,"));
+      const after = await iiifImage(store, renderer, marked, request("full", "650,"));
+      if (!before.ok || !after.ok) throw new Error("not rendered");
+      const a = decodeJpeg(before.value.jpeg);
+      const b = decodeJpeg(after.value.jpeg);
+      expect([b.width, b.height]).toEqual([650, 350]);
+      // Somewhere in the middle row of the mark a dot is white; the corners are untouched.
+      const whitest = (image: typeof a, y: number) => {
+        let most = 0;
+        for (let x = 0; x < image.width; x++) {
+          const [r = 0, g = 0, bl = 0] = pixel(image, x, y);
+          most = Math.max(most, Math.min(r, g, bl));
+        }
+        return most;
+      };
+      expect(whitest(b, 175)).toBeGreaterThan(whitest(a, 175) + 60);
+      expect(pixel(b, 2, 2)).toEqual(pixel(a, 2, 2));
+      expect(pixel(b, 647, 347)).toEqual(pixel(a, 647, 347));
+      // A tile away from the mark is the same as without it.
+      const tileA = await iiifImage(store, renderer, plain, request("0,0,256,128", "256,"));
+      const tileB = await iiifImage(store, renderer, marked, request("0,0,256,128", "256,"));
+      if (!tileA.ok || !tileB.ok) throw new Error("not rendered");
+      expect(Buffer.from(tileB.value.jpeg).equals(Buffer.from(tileA.value.jpeg))).toBe(true);
+      // A tile over the middle is marked.
+      const midA = await iiifImage(store, renderer, plain, request("520,300,260,100", "260,"));
+      const midB = await iiifImage(store, renderer, marked, request("520,300,260,100", "260,"));
+      if (!midA.ok || !midB.ok) throw new Error("not rendered");
+      expect(Buffer.from(midB.value.jpeg).equals(Buffer.from(midA.value.jpeg))).toBe(false);
+    },
+  );
+});

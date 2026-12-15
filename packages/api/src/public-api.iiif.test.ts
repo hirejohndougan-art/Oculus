@@ -32,7 +32,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { decodeJpeg, makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { iiifImageReply, iiifInfoReply, isFileReply, isIiifReply } from "./file-replies.js";
-import { publicApiRoutes } from "./public-api.js";
+import { publicApiRoutes, watermarkTextOf } from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -873,4 +873,42 @@ describe("a largest public side on a public host (T-158b, D-432)", () => {
       expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(200);
     },
   );
+});
+
+describe("a watermark on a public host (T-158d)", () => {
+  it(
+    "draws the site's name on the image service's renderings, never on the download",
+    { timeout: 60_000 },
+    async () => {
+      const record = await makeAs(w, w.a, w.a1, asset("An invented scan with a watermark"));
+      const original = makeJpeg(1300, 700);
+      const file = await upload(record, original, "marked.jpg");
+      await publishAs(w, w.a, record);
+      const root = { organizationId: w.a, actor: actorOf(w.root) };
+      const plain = await get(`${base(record, file)}/full/650,/0/default.jpg`);
+      expect(plain.statusCode).toBe(200);
+      ok(
+        await w.service.setImageRights(
+          root,
+          { recordId: record },
+          { watermark: { kind: "name", position: "center", opacity: 100 } },
+        ),
+      );
+      const marked = await get(`${base(record, file)}/full/650,/0/default.jpg`);
+      expect(marked.statusCode).toBe(200);
+      expect(Buffer.from(marked.rawPayload).equals(Buffer.from(plain.rawPayload))).toBe(false);
+      // The size the service describes is unchanged; the download is the master.
+      const info = (await get(`${base(record, file)}/info.json`)).json<Record<string, unknown>>();
+      expect([info.width, info.height]).toEqual([1300, 700]);
+      const download = await get(`/records/${record}/files/${file}`);
+      expect(Buffer.from(download.rawPayload).equals(original)).toBe(true);
+    },
+  );
+
+  it("takes the site's name, else its host", () => {
+    expect(watermarkTextOf({ siteName: " Invented Society ", origin: PUBLIC })).toBe(
+      "Invented Society",
+    );
+    expect(watermarkTextOf({ origin: "https://archive.example.org" })).toBe("archive.example.org");
+  });
 });

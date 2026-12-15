@@ -16,6 +16,7 @@
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/assessments": ["../core/src/assessments.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],

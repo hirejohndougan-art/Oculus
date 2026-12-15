@@ -92,6 +92,10 @@
       "types": "./dist/image-rights.d.ts",
       "import": "./dist/image-rights.js"
     },
+    "./watermark": {
+      "types": "./dist/watermark.d.ts",
+      "import": "./dist/watermark.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"

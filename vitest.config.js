@@ -24,6 +24,10 @@ export default defineConfig({
       "@oculus/core/image-rights": fileURLToPath(
         new URL("./packages/core/src/image-rights.ts", import.meta.url),
       ),
+      // The name watermark (T-158d): loaded only where a picture has one.
+      "@oculus/core/watermark": fileURLToPath(
+        new URL("./packages/core/src/watermark.ts", import.meta.url),
+      ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),
       ),
