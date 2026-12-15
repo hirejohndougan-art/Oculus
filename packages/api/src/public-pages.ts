@@ -172,6 +172,9 @@ import {
   listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
+  listShownBooks,
+  countShownBooks,
+  MAX_BOOK_SEARCH,
   MAX_SHOWN_OFFSET,
   readPublicAccess,
   unlockSiteForVisitor,
@@ -235,6 +238,7 @@ import {
   type DeedFormWords,
 } from "./deed-form-words.js";
 import type { ItemMessageRequest } from "./item-message-page.js";
+import type { ShownBook } from "./public-books.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
@@ -967,6 +971,9 @@ export function siteCss(look: Look): string {
     // The item message form's choices (T-196a), and its link on an item's page.
     `.site-form fieldset{border:0;padding:0}.site-form legend{font-weight:700;margin-bottom:${unit(0.25)}}.site-form .choice{display:block;font-weight:400;margin:${unit(0.25)} 0}`,
     `.item-message-link{margin:${unit(1.5)} 0}`,
+    // A site's Books page (T-149e2): the search box, then one card a book.
+    `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
+    `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
     // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
     `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
     `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
@@ -6557,6 +6564,101 @@ export function publicPages(options: PublicPageOptions): {
           return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
         },
       })),
+      {
+        // A site's library books (T-149e2): by title with where to find each,
+        // and a search by title or call number. Drawn by its own module,
+        // loaded on first use.
+        method: "GET",
+        path: "/books",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawPage = request.query.page;
+          const rawQ = request.query.q;
+          if (Array.isArray(rawPage) || Array.isArray(rawQ)) throw new Refusal(404, "not_found");
+          const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
+          const q = typeof rawQ === "string" ? rawQ.normalize("NFC").trim() : "";
+          if (
+            page === "bad" ||
+            (q !== "" && page !== 1) ||
+            q.length > MAX_BOOK_SEARCH ||
+            // eslint-disable-next-line no-control-regex
+            /[\u0000-\u001f\u007f]/.test(q)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const { bookMatches, booksPage } = await import("./public-books.js");
+          const books: ShownBook[] = [];
+          let pages = 1;
+          let more = false;
+          try {
+            // Candidates under the public read time limit, then each read
+            // through the public reader: only its public output is shown, and
+            // a search keeps only books whose public title or call number
+            // matches (a staff-only call number never finds a book).
+            const found = await listDb.transaction(async (tx) => {
+              await tx.execute(
+                sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+              );
+              if (q !== "") {
+                return listShownBooks(tx, site.organizationId, site.siteId, { limit: 100, q });
+              }
+              const total = await countShownBooks(tx, site.organizationId, site.siteId);
+              pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
+              return page <= pages
+                ? listShownBooks(tx, site.organizationId, site.siteId, {
+                    offset: (page - 1) * BROWSE_PAGE_SIZE,
+                    limit: BROWSE_PAGE_SIZE,
+                  })
+                : [];
+            });
+            for (const candidate of found) {
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const creator = dc.creator?.[0];
+              const date = dc.date?.[0];
+              const book = {
+                id: candidate.id,
+                title: dc.title?.[0] ?? "Untitled",
+                ...(creator === undefined ? {} : { creator }),
+                ...(date === undefined ? {} : { date }),
+                ...(result.value.bookPlace === undefined ? {} : { place: result.value.bookPlace }),
+              };
+              if (q !== "" && !bookMatches(book, q)) continue;
+              if (q !== "" && books.length >= BROWSE_PAGE_SIZE * 2) {
+                more = true;
+                break;
+              }
+              books.push(book);
+            }
+          } catch (error) {
+            throw failed("browse", error);
+          } finally {
+            slots.give();
+          }
+          if (page > pages) throw new Refusal(404, "not_found");
+          return booksPage(lookOf(stored, logoServed(stored), now()), books, {
+            page,
+            pages,
+            q,
+            more,
+          });
+        },
+      },
       {
         // The install's portal (T-161b, D-489): on the portal site's host only,
         // the sites organizations put in it, read as `/portal.json` reads them.

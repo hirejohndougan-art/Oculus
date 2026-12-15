@@ -763,6 +763,76 @@ function kindsFilter(kinds: readonly string[] | undefined) {
       AND k.kind = ANY(${[...kinds]}::text[]))`;
 }
 
+/** The template a site's public "Books" page lists (T-149e2, D-472). */
+export const BOOK_TEMPLATE_KEY = "library-book";
+/** The call number fields a "Books" search looks in (T-149e2): starts-with, ignoring case. */
+const BOOK_CALL_NUMBER_KEYS = ["local_call_number", "lc_call_number", "dewey_number"] as const;
+/** The most characters a "Books" search takes. */
+export const MAX_BOOK_SEARCH = 100;
+
+/** `%` and `_` typed into a search, matched as themselves. */
+function likeText(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
+ * The library books (T-149e2) the site shows now, as the background pass
+ * last stamped them, by title (then ID), `offset` in, at most `limit` (1 to
+ * 100). With `q`: only those whose title holds it or whose call number
+ * (local, LC or Dewey) starts with it, ignoring case. Candidates only, as
+ * `listShownOnSite`'s: a call number matched here may be staff-only, so the
+ * caller reads each through the public reader and keeps only those whose
+ * public title or call number matches.
+ */
+export async function listShownBooks(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  options: { readonly offset?: number; readonly limit: number; readonly q?: string },
+): Promise<{ readonly id: string }[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { limit } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  const offset = options.offset ?? 0;
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_SHOWN_OFFSET) bad();
+  const q = options.q;
+  if (q !== undefined && (q === "" || q.length > MAX_BOOK_SEARCH)) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id
+    FROM public.oai_datestamps d
+    JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND r.template_key = ${BOOK_TEMPLATE_KEY}
+      ${
+        q === undefined
+          ? sql``
+          : sql`AND (r.title ILIKE ${`%${likeText(q)}%`}
+              OR EXISTS (SELECT 1 FROM unnest(${[...BOOK_CALL_NUMBER_KEYS]}::text[]) AS k(key)
+                WHERE jsonb_typeof(r.fields -> k.key) = 'string'
+                  AND (r.fields ->> k.key) ILIKE ${`${likeText(q)}%`}))`
+      }
+    ORDER BY lower(r.title), r.id
+    OFFSET ${offset} LIMIT ${limit}`);
+  return rows.map((row) => ({ id: row.id }));
+}
+
+/** How many library books the site shows now (T-149e2), up to `MAX_SHOWN_OFFSET` and one more. */
+export async function countShownBooks(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const rows = await db.rows<{ n: string }>(sql`
+    SELECT count(*)::text AS n FROM (
+      SELECT 1 FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted AND r.template_key = ${BOOK_TEMPLATE_KEY}
+      LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
+  return Number(rows[0]?.n ?? "0");
+}
+
 /** The furthest `listShownOnSite` skips (S-193): 10,000 records in. */
 export const MAX_SHOWN_OFFSET = 10_000;
 
