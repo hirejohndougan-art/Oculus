@@ -202,6 +202,22 @@ export interface ItemMessageOperations {
   ): Promise<ServiceResult<ItemMessageAlertSetting>>;
 }
 
+/**
+ * Whether the person may read the site's messages: they manage it, or were
+ * chosen to read them and still hold a role there (T-196c5). For the
+ * tagger beside a message (T-196c4).
+ */
+export async function mayReadItemMessages(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  access: { readonly value: Access; readonly userId: UserId },
+  siteId: SiteId,
+): Promise<boolean> {
+  if (permits(access.value, "site.settings", { on: "site", siteId })) return true;
+  if (!access.value.grants.some((g) => g.siteId === null || g.siteId === siteId)) return false;
+  return (await itemMessageReaderSites(tx, organizationId, access.userId)).includes(siteId);
+}
+
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
   return { ok: false, issues: [issue(path, code, message)] };
 }

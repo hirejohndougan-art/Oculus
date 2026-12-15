@@ -61,7 +61,13 @@ const FILES: Reply = [
   },
 ];
 
-function show(routes: Record<string, Reply>, canEdit = true) {
+const MESSAGE = "77777777-7777-4777-8777-777777777777";
+
+function show(
+  routes: Record<string, Reply>,
+  canEdit = true,
+  fromMessage?: { siteId: string; messageId: string },
+) {
   const sent = fakeServer({ [`GET /api/records/${ASSET}/files`]: FILES, ...routes });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -72,6 +78,7 @@ function show(routes: Record<string, Reply>, canEdit = true) {
           kind="digital_asset"
           title="Invented picnic scan"
           canEdit={canEdit}
+          fromMessage={fromMessage}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -195,6 +202,49 @@ describe("PhotoTagger", () => {
     expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
       tag: { fileId: FILE, region, unidentified: true, note: "woman, far right", staffOnly: false },
       expectedVersion: 0,
+    });
+  });
+
+  it("names the message open beside it, and says so in the change log (T-196c4)", async () => {
+    vi.stubGlobal("crypto", { randomUUID: () => NEW });
+    const sent = show(
+      {
+        [`GET /api/records/${ASSET}/photo-tags`]: [
+          200,
+          {
+            tags: [],
+            history: [
+              {
+                occurredAt: "2026-12-14T10:00:00.000Z",
+                tagId: TAG1,
+                assetId: ASSET,
+                action: "added",
+                actorName: "Invented Kim",
+                tag: { itemMessage: MESSAGE },
+              },
+            ],
+          },
+        ],
+        [`PUT /api/photo-tags/${NEW}`]: [201, { tag: {} }],
+      },
+      true,
+      { siteId: SITE, messageId: MESSAGE },
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByText(/from a message from the public/)).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Tag a person" }));
+    await user.type(screen.getByRole("textbox", { name: "From the left (%)" }), "10");
+    await user.type(screen.getByRole("textbox", { name: "From the top (%)" }), "20");
+    await user.type(screen.getByRole("textbox", { name: "Width (%)" }), "30");
+    await user.type(screen.getByRole("textbox", { name: "Height (%)" }), "40");
+    await user.click(screen.getByRole("button", { name: /Who is it\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Not known yet" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")).toBeDefined();
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+      fromMessage: { siteId: SITE, messageId: MESSAGE },
     });
   });
 

@@ -161,8 +161,10 @@ export async function tagsOnRecord(
   return Object.freeze(rows.map(stored));
 }
 
-function snapshot(tag: PhotoTagInput): Record<string, unknown> {
+function snapshot(tag: PhotoTagInput, fromMessage?: string): Record<string, unknown> {
+  if (fromMessage !== undefined && !UUID.test(fromMessage)) throw new TypeError("not an ID");
   return {
+    ...(fromMessage === undefined ? {} : { itemMessage: fromMessage }),
     fileId: tag.fileId,
     ...(tag.page === undefined ? {} : { page: tag.page }),
     region: tag.region,
@@ -209,6 +211,8 @@ export async function insertPhotoTag(
   assetId: string,
   tag: PhotoTagInput,
   actorId: UserId,
+  /** The message from the public it came from (T-196c4): named in the log, never public. */
+  fromMessage?: string,
 ): Promise<StoredPhotoTag | undefined> {
   org(organizationId);
   const c = columns(tag);
@@ -229,7 +233,7 @@ export async function insertPhotoTag(
     fileId: tag.fileId,
     action: "added",
     actorId,
-    tag: snapshot(tag),
+    tag: snapshot(tag, fromMessage),
   });
   return readPhotoTag(db, organizationId, id);
 }
@@ -243,6 +247,8 @@ export async function updatePhotoTag(
   tag: PhotoTagInput,
   version: number,
   actorId: UserId,
+  /** As `insertPhotoTag`'s (T-196c4). */
+  fromMessage?: string,
 ): Promise<StoredPhotoTag> {
   org(organizationId);
   const c = columns(tag);
@@ -264,7 +270,7 @@ export async function updatePhotoTag(
     fileId: tag.fileId,
     action: "changed",
     actorId,
-    tag: snapshot(tag),
+    tag: snapshot(tag, fromMessage),
   });
   const saved = await readPhotoTag(db, organizationId, id);
   if (saved === undefined) throw new Error("The tag wasn't saved.");

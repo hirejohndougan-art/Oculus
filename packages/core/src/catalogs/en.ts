@@ -1366,6 +1366,16 @@ export const EN: MessageCatalog = Object.freeze({
   "itemmessages.hide_reason": "Unpublished while staff look into a report from the public: {kind}.",
   "itemmessages.hidden": "The item is off the public sites. Its change log says why.",
   "itemmessages.not_published": "The item isn’t published, so nothing changed.",
+  "itemmessages.tag_photos": "Tag people in its photos, with this message beside them",
+  "itemmessages.contact.make": "Make a person record for the sender",
+  "itemmessages.contact.prefilled":
+    "From a message from the public: the sender’s name, {name}, is filled in when you start. Once the record is saved, copy their email or phone from the message’s card into its contact details.",
+  "itemmessages.beside.title": "Message from {name}",
+  "itemmessages.beside.tags_name_it":
+    "Tags you add or change while it is open name this message in the tag’s change log (never public, never the sender).",
+  "itemmessages.beside.back": "Back to this item’s messages",
+  "itemmessages.beside.gone": "That message is no longer here, or isn’t about this item.",
+  "phototags.from_message": "from a message from the public",
   "itemmessages.alerts.title": "Email when messages arrive",
   "itemmessages.alerts.label": "Email this site’s managers when visitors send messages",
   "itemmessages.alerts.help":

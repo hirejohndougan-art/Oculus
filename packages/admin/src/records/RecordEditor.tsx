@@ -55,7 +55,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
 import { StagePanel } from "../stages/StagePanel";
 import { PhotoTagger } from "../phototags/PhotoTagger";
-import { ItemMessageCount } from "../itemmessages/lazy";
+import { ItemMessageBeside, ItemMessageCount } from "../itemmessages/lazy";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -73,6 +73,7 @@ import {
   offeredMoves,
   recordDraft,
   screenForRoles,
+  isRecordId,
   recordPath,
   sameDraft,
   type Draft,
@@ -215,6 +216,15 @@ function ElsewhereNote(props: {
  * The form shows them as a new, unsaved record, so the server checks them
  * at the save exactly as typed ones.
  */
+/** The sender's name handed by "Make a person record" (T-196c4), or undefined. */
+export function fromItemMessage(state: unknown): string | undefined {
+  if (typeof state !== "object" || state === null) return undefined;
+  const handed = (state as { fromItemMessage?: unknown }).fromItemMessage;
+  if (typeof handed !== "object" || handed === null) return undefined;
+  const name = (handed as { name?: unknown }).name;
+  return typeof name === "string" && name.trim() !== "" && name.length <= 200 ? name : undefined;
+}
+
 export function fromWizard(state: unknown): Draft | undefined {
   if (typeof state !== "object" || state === null) return undefined;
   const d = (state as { fromWizard?: unknown }).fromWizard;
@@ -268,8 +278,13 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   const location = useLocation();
   const navigate = useNavigate();
   const [handed] = useState(() => fromWizard(location.state));
+  // "Make a person record" from a message from the public (T-196c4): the
+  // sender's name only, taken once and cleared from the history entry.
+  const [senderName] = useState(() => fromItemMessage(location.state));
   useEffect(() => {
-    if (fromWizard(location.state) === undefined) return;
+    if (fromWizard(location.state) === undefined && fromItemMessage(location.state) === undefined) {
+      return;
+    }
     void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location, navigate]);
 
@@ -335,14 +350,21 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
         <p className={styles.lead}>
           Choose what you are cataloging. The form then asks for what that kind of record needs.
         </p>
+        {senderName === undefined ? null : (
+          <Note tone="blue">{t("itemmessages.contact.prefilled", { name: senderName })}</Note>
+        )}
       </div>
       <form
         className={styles.panel}
         onSubmit={(event) => {
           event.preventDefault();
           if (chosenTemplate === undefined) return;
+          const fresh = newDraft(kind, chosenTemplate.template, typeKey);
           setStarted({
-            draft: newDraft(kind, chosenTemplate.template, typeKey),
+            draft:
+              senderName !== undefined && kind === "agent"
+                ? { ...fresh, title: senderName }
+                : fresh,
             template: chosenTemplate.template,
           });
         }}
@@ -428,6 +450,10 @@ function Editor(props: EditorProps) {
   const { reply, template, siteId, setStatus } = props;
   const creating = reply === undefined;
   const navigate = useNavigate();
+  // A message from the public opened beside the photo tagger (T-196c4).
+  const [search] = useSearchParams();
+  const askedMessage = search.get("itemMessage") ?? "";
+  const besideMessage = isRecordId(askedMessage) ? askedMessage : undefined;
   const queries = useQueryClient();
   const approval = useApprovalStep();
   const initial = props.initial;
@@ -1505,14 +1531,26 @@ function Editor(props: EditorProps) {
         (reply.record.kind === "object" ||
           reply.record.kind === "archival_unit" ||
           reply.record.kind === "digital_asset") ? (
-          <PhotoTagger
-            key={`tags-${reply.record.id}`}
-            siteId={siteId}
-            recordId={reply.record.id}
-            kind={reply.record.kind}
-            title={reply.record.title}
-            canEdit={can.edit}
-          />
+          <>
+            {besideMessage === undefined ? null : (
+              <ItemMessageBeside
+                siteId={siteId}
+                recordId={reply.record.id}
+                messageId={besideMessage}
+              />
+            )}
+            <PhotoTagger
+              key={`tags-${reply.record.id}`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              kind={reply.record.kind}
+              title={reply.record.title}
+              canEdit={can.edit}
+              fromMessage={
+                besideMessage === undefined ? undefined : { siteId, messageId: besideMessage }
+              }
+            />
+          </>
         ) : null}
 
         {/* What visitors sent about it (T-196b): only when there is something to read. */}

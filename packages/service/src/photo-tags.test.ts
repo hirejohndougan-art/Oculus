@@ -333,6 +333,45 @@ describe("people tagged in a photo (T-195)", () => {
     ).rejects.toThrow(/never changed/);
   });
 
+  it("names the message from the public a tag came from, for those who read it (T-196c4)", async () => {
+    const w = await world();
+    const message = async (recordId: RecordId): Promise<string> => {
+      const id = newRecordId();
+      await s.owner.execute(sql`
+        INSERT INTO public.item_messages (organization_id, id, site_id, record_id, kind, urgent,
+          sender_name, sender_email, message)
+        VALUES (${w.org}::uuid, ${id}::uuid, ${w.s1}::uuid, ${recordId}::uuid, 'know_more',
+          false, 'Invented Visitor', 'visitor@example.org', 'Ada is on the left.')`);
+      return id;
+    };
+    const about = await message(w.picnic);
+    const elsewhere = await message(w.ada);
+    const save = (u: UserId, messageId: string) =>
+      service.savePhotoTag(at(w.org, u, w.s1), newRecordId(), {
+        tag: { fileId: w.fileId, region, personId: w.ada, staffOnly: false },
+        expectedVersion: 0,
+        fromMessage: { siteId: w.s1, messageId },
+      });
+    // A cataloger who doesn't read the site's messages can't name one.
+    expect(codes(await save(w.cataloger, about))).toEqual(["unknown_message"]);
+    ok(await service.addItemMessageReader(at(w.org, w.root, w.s1), w.s1, w.cataloger));
+    expect(codes(await save(w.cataloger, elsewhere))).toEqual(["unknown_message"]);
+    expect(
+      codes(
+        await service.savePhotoTag(at(w.org, w.cataloger, w.s1), newRecordId(), {
+          tag: { fileId: w.fileId, region, name: "Invented Name", staffOnly: false },
+          expectedVersion: 0,
+          fromMessage: { siteId: w.s1 },
+        }),
+      ),
+    ).toEqual(["invalid_message"]);
+    ok(await save(w.cataloger, about));
+    const listed = ok(await service.listPhotoTags(at(w.org, w.cataloger, w.s1), w.picnic));
+    expect(listed.history[0]?.tag.itemMessage).toBe(about);
+    expect(JSON.stringify(listed)).not.toContain("visitor@example.org");
+    expect(JSON.stringify(listed)).not.toContain("Invented Visitor");
+  });
+
   it("lists photos with unidentified people and people with no photo (T-195c2)", async () => {
     const w = await world();
     const root = at(w.org, w.root, w.s1);

@@ -610,3 +610,28 @@ export async function claimItemMessageAlert(
     RETURNING site_id::text AS site_id`);
   return rows.length === 1;
 }
+
+// ---------------------------------------------------------------------------
+// The tagger beside a message (T-196c4)
+
+/**
+ * Whether the site's message is about the digital asset or the record the
+ * asset represents: a tag on that asset's file may name the message.
+ */
+export async function itemMessageCoversAsset(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  messageId: string,
+  assetId: string,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(messageId) || !isRecordId(assetId)) return false;
+  const rows = await db.rows<{ ok: boolean }>(sql`
+    SELECT true AS ok FROM public.item_messages m
+    JOIN public.records a ON a.organization_id = m.organization_id AND a.id = ${assetId}::uuid
+    WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+      AND m.id = ${messageId}::uuid
+      AND (m.record_id = a.id OR m.record_id = a.represents_id)`);
+  return rows.length === 1;
+}

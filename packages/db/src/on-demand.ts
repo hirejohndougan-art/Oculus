@@ -502,6 +502,7 @@ export {
   deleteItemMessage,
   dueItemMessageAlerts,
   insertItemMessage,
+  itemMessageCoversAsset,
   itemMessageReaderCandidates,
   itemMessageReaderSites,
   itemMessageRecordTitle,

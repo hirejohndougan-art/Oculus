@@ -7,11 +7,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import {
+  MemoryRouter,
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+} from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, type Handler, type Reply } from "../testing.fixtures";
 import { ItemMessages } from "./ItemMessages";
 import { ItemMessageCount } from "./lazy";
+import { fromItemMessage } from "../records/RecordEditor";
 
 afterEach(() => {
   cleanup();
@@ -238,6 +245,63 @@ describe("ItemMessages", () => {
   });
 });
 
+describe("from a message to the tagger and a person record (T-196c4)", () => {
+  it("links to the record's tagger with the message, and starts a person record with the name", async () => {
+    const user = userEvent.setup();
+    const sent = fakeServer({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    const context = {
+      me: me([
+        {
+          siteId: SITE_1,
+          organizationId: ORG_A,
+          siteName: "Invented Archive",
+          organizationName: "Invented Society",
+          publicOrigin: null,
+        } as never,
+      ]),
+    };
+    function Started() {
+      const location = useLocation();
+      return <p>{`new ${location.search} ${JSON.stringify(location.state)}`}</p>;
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: <Outlet context={context} />,
+          children: [
+            { path: "sites/:siteId/item-messages", element: <ItemMessages /> },
+            { path: "sites/:siteId/records/new", element: <Started /> },
+          ],
+        },
+      ],
+      { initialEntries: [`/sites/${SITE_1}/item-messages`] },
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const tagLink = await screen.findByRole("link", {
+      name: "Tag people in its photos, with this message beside them",
+    });
+    expect(tagLink.getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${RECORD}?itemMessage=${M1}`,
+    );
+    await user.click(screen.getByRole("button", { name: "Make a person record for the sender" }));
+    expect(
+      await screen.findByText(`new ?kind=agent {"fromItemMessage":{"name":"Invented Visitor"}}`),
+    ).toBeTruthy();
+    // Only the name travels: never the email or phone.
+    expect(screen.queryByText(/visitor@example.org/)).toBeNull();
+    expect(sent.length).toBeGreaterThan(0);
+  });
+});
+
 describe("the email setting (T-196c3)", () => {
   it("lets a manager turn the email on", async () => {
     const user = userEvent.setup();
@@ -297,5 +361,18 @@ describe("ItemMessageCount", () => {
     count([200, { all: 0, unread: 0 }]);
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText(/from the public/)).toBeNull();
+  });
+});
+
+describe("fromItemMessage (T-196c4)", () => {
+  it("takes the sender's name only, and nothing else", () => {
+    expect(fromItemMessage({ fromItemMessage: { name: "Invented Visitor" } })).toBe(
+      "Invented Visitor",
+    );
+    expect(fromItemMessage({ fromItemMessage: { name: "" } })).toBeUndefined();
+    expect(fromItemMessage({ fromItemMessage: { name: 3 } })).toBeUndefined();
+    expect(fromItemMessage({ fromItemMessage: { name: "x".repeat(201) } })).toBeUndefined();
+    expect(fromItemMessage(null)).toBeUndefined();
+    expect(fromItemMessage({ other: true })).toBeUndefined();
   });
 });

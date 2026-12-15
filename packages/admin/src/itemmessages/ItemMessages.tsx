@@ -16,7 +16,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useOutletContext, useParams, useSearchParams } from "react-router";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
@@ -238,6 +238,7 @@ function MessageCard(props: {
 }) {
   const { siteId, message } = props;
   const queries = useQueryClient();
+  const navigate = useNavigate();
   const setDone = props.onDone;
   const [note, setNote] = useState(message.note ?? "");
   const [asking, setAsking] = useState(false);
@@ -346,6 +347,26 @@ function MessageCard(props: {
           </div>
         )}
       </dl>
+      <div className={settings.row}>
+        {adminHref === undefined ? null : (
+          // The record's page with the photo tagger and this message beside it (T-196c4).
+          <TextLink href={`${adminHref}?itemMessage=${encodeURIComponent(message.id)}`}>
+            {t("itemmessages.tag_photos")}
+          </TextLink>
+        )}
+        <Button
+          variant="secondary"
+          onPress={() => {
+            // A person record through the normal steps, the sender's name filled in (T-196c4);
+            // their email and phone stay on this card for staff to copy into its contact details.
+            void navigate(`/sites/${siteId}/records/new?kind=agent`, {
+              state: { fromItemMessage: { name: message.senderName } },
+            });
+          }}
+        >
+          {t("itemmessages.contact.make")}
+        </Button>
+      </div>
       <div className={settings.row}>
         {STATES.filter((s) => s !== message.state).map((s) => (
           <Button
