@@ -906,6 +906,7 @@ describe("upgrading a database that holds data", () => {
           // 0551 (S-298) adds the type, empty until the next pass.
           record_type_key: null,
         },
+        row: { ...r.row, collection_id: null, former_collection_id: null },
       })),
     );
     await expect(

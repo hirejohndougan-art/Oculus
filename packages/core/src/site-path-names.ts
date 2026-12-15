@@ -98,6 +98,9 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "reading-room",
   "researchers",
   "setup",
+  // System settings › Working stages (T-193b) and Import from Omeka S
+  // (T-099c), train-M3-6.
+  "work-stages",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */
