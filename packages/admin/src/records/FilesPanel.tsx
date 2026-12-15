@@ -245,9 +245,12 @@ export const PLAYABLE = new Set([
 const RecordingPlayer = lazy(() => import("./RecordingPlayer"));
 /** A file's page text (T-117d): its own chunk, loaded when opened. */
 const TextPanel = lazy(() => import("./TextPanel"));
+// A file's preservation history (T-144b3, D-545): its own chunk, loaded when opened.
+const PreservationPanel = lazy(() => import("./PreservationPanel"));
 
 const previewId = (fileId: string) => `preview-${fileId}`;
 const textButtonId = (fileId: string) => `text-of-${fileId}`;
+const historyButtonId = (fileId: string) => `history-of-${fileId}`;
 
 /** The files whose pages have text (T-117d): page images (not SVG) and PDFs. */
 export function hasPages(mediaType: string): boolean {
@@ -439,6 +442,7 @@ export function FilesPanel(props: Props) {
   const [viewing, setViewing] = useState<number>();
   /** The file whose page text is open (T-117d). */
   const [texting, setTexting] = useState<string>();
+  const [historyOf, setHistoryOf] = useState<string>();
   /** The recording being played (T-141d), and where to start: a moment's link opens it. */
   const [playing, setPlaying] = useState<{ fileId: string; t?: number } | undefined>(() => {
     const moment = momentFromHash(typeof location === "undefined" ? "" : location.hash);
@@ -587,6 +591,7 @@ export function FilesPanel(props: Props) {
   const files = list.data?.files ?? [];
   const playingFile = files.find((f) => f.id === playing?.fileId && servable(f));
   const textFile = files.find((f) => f.id === texting);
+  const historyFile = files.find((f) => f.id === historyOf);
   const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
@@ -784,6 +789,23 @@ export function FilesPanel(props: Props) {
           />
         </Suspense>
       )}
+      {historyFile === undefined ? null : (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <PreservationPanel
+            key={historyFile.id}
+            siteId={siteId}
+            recordId={recordId}
+            file={historyFile}
+            onClose={() => {
+              const id = historyFile.id;
+              setHistoryOf(undefined);
+              requestAnimationFrame(() => {
+                document.getElementById(historyButtonId(id))?.focus();
+              });
+            }}
+          />
+        </Suspense>
+      )}
       <FileViewer
         recordId={recordId}
         images={images}
@@ -935,6 +957,15 @@ export function FilesPanel(props: Props) {
                             {t("text_panel.open", { name: f.name })}
                           </Button>
                         ) : null}
+                        <Button
+                          variant="link"
+                          id={historyButtonId(f.id)}
+                          onPress={() => {
+                            setHistoryOf(f.id);
+                          }}
+                        >
+                          {t("preservation.history.open", { name: f.name })}
+                        </Button>
                         {offersRemove(props.canUpload, f.hold) ? (
                           <Button
                             variant="link"

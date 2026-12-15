@@ -116,6 +116,10 @@
       "types": "./dist/file-formats.d.ts",
       "import": "./dist/file-formats.js"
     },
+    "./premis": {
+      "types": "./dist/premis.d.ts",
+      "import": "./dist/premis.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"

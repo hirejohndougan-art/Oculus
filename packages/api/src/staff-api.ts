@@ -97,7 +97,11 @@
  * /api/system/preservation/formats/identify-again` (`{ asked }`); the
  * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
  * (counts of contents checked within the cycle, never checked, overdue and
- * failing, and the failing contents by name).
+ * failing, and the failing contents by name). A file's preservation history
+ * (T-144b3, D-545): `GET /api/records/:id/files/:fileId/history` (its format,
+ * last fixity check and PREMIS events, newest first) and `GET
+ * /api/records/:id/files/:fileId/premis.xml` (the same as PREMIS 3.0 XML),
+ * for whoever may list the asset's files.
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -2034,6 +2038,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     })),
+    {
+      // One file's preservation history (T-144b3, D-545): its format, its
+      // last fixity check and its PREMIS events, newest first. Whoever may
+      // list the asset's files.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileHistory(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // The same history as a PREMIS 3.0 document, downloaded (T-144b3).
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/premis.xml",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileHistoryPremis(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const bytes = new TextEncoder().encode(result.value.xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.

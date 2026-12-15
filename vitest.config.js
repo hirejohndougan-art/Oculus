@@ -49,6 +49,10 @@ export default defineConfig({
       "@oculus/core/file-formats": fileURLToPath(
         new URL("./packages/core/src/file-formats.ts", import.meta.url),
       ),
+      // The preservation history as PREMIS (T-144b3, D-545): loaded only with its route.
+      "@oculus/core/premis": fileURLToPath(
+        new URL("./packages/core/src/premis.ts", import.meta.url),
+      ),
       "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
       // Collection assessments (T-134, D-405): loaded only with their routes.
       "@oculus/core/assessments": fileURLToPath(
