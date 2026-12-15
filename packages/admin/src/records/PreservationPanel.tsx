@@ -59,6 +59,12 @@ export interface FileHistoryReply {
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
   } | null;
+  /** Its copy in the second storage location (T-144b7, D-549), if one was ever made. */
+  readonly secondFixity?: {
+    readonly outcome: string;
+    readonly checkedAt: string;
+    readonly lastOkAt: string | null;
+  } | null;
   /** The baseline TIFF made from it (T-144b4, D-546), if one was. */
   readonly preservationCopy?: {
     readonly sha256: string;
@@ -183,6 +189,18 @@ export function PreservationPanel(props: {
                       when: new Date(h.fixity.checkedAt),
                     })}
             </li>
+            {h.secondFixity === undefined || h.secondFixity === null ? null : (
+              <li>
+                {h.secondFixity.outcome === "ok"
+                  ? t("preservation.history.second_ok", {
+                      when: new Date(h.secondFixity.checkedAt),
+                    })
+                  : t("preservation.history.second_failed", {
+                      failure: h.secondFixity.outcome,
+                      when: new Date(h.secondFixity.checkedAt),
+                    })}
+              </li>
+            )}
             <li>
               {t("preservation.history.checksum")} <code>{h.file.sha256}</code>
             </li>

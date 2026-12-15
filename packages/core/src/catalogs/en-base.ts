@@ -559,6 +559,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.host_checks": "What this host lets Oculus do",
   "setup.backups_reminder":
     "Backups: the host check above says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
+  "setup.second_location_reminder":
+    "Keep a second copy of every stored file in another place: set a second storage location (OCULUS_SECOND_COPY_DIR, on another disk, a network share or a mounted storage bucket). Until one is set, its check above stays a warning, and so does the Problems list. With one, Oculus copies every file there, checks those copies too, and can say which copy is good when one is damaged.",
   "setup.sites_title": "Public addresses",
   "setup.sites_lead": "Every site needs a public address, or visitors can’t see its pages.",
   "setup.site_ok": "{site}: {address}",

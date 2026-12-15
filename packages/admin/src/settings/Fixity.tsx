@@ -6,6 +6,11 @@
  * everything; this screen shows its answers. It never says a file is
  * "preserved" or "safe" (D-542): only what was checked, and when. Nothing
  * here repairs a file: that is a person's job, from a copy known to be good.
+ *
+ * The second storage location (T-144b7, D-549): whether one is set (a
+ * warning until it is, John's answer 1), how many files are copied there,
+ * waiting or failing, and for each failing copy what the other copy was
+ * last found to be, so a person knows which copy is good.
  */
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -20,7 +25,12 @@ type Failure = "mismatch" | "missing" | "unreadable";
 
 interface FailingFile {
   readonly sha256: string;
+  /** Which copy failed (T-144b7); older servers send none: the files folder's. */
+  readonly location?: "primary" | "second";
   readonly outcome: Failure;
+  /** What the other copy was last found to be, or null when none is known. */
+  readonly otherOutcome?: "ok" | Failure | null;
+  readonly otherOkAt?: string | null;
   readonly checkedAt: string;
   readonly lastOkAt: string;
   readonly failures: number;
@@ -39,6 +49,18 @@ export interface FixityReport {
   readonly lastCheckedAt: string | null;
   readonly cycleDays: number;
   readonly failingFiles: readonly FailingFile[];
+  /** The second location's copies (T-144b7). */
+  readonly second?: {
+    readonly copied: number;
+    readonly waiting: number;
+    readonly failing: number;
+    readonly lastCheckedAt: string | null;
+  };
+  /** The second location as the server finds it now (never its path). */
+  readonly secondLocation?:
+    | { readonly state: "not_set" }
+    | { readonly state: "problem"; readonly problem: string }
+    | { readonly state: "ready"; readonly sameDisk: boolean };
 }
 
 /** The most files the server lists by name (MAX_FIXITY_LIST). */
@@ -106,6 +128,7 @@ export function PreservationFixity() {
           ? t("preservation.fixity.never")
           : t("preservation.fixity.last", { when: new Date(r.lastCheckedAt) })}
       </p>
+      <SecondLocation report={r} />
       <h3>{t("preservation.fixity.failing_title")}</h3>
       {r.failingFiles.length === 0 ? (
         <p>{t("preservation.fixity.failing_none")}</p>
@@ -121,7 +144,10 @@ export function PreservationFixity() {
                 f.fileName ??
                 t("preservation.fixity.other_file", { content: f.sha256.slice(0, 12) });
               return (
-                <li key={f.sha256}>
+                <li key={`${f.sha256}:${f.location ?? "primary"}`}>
+                  {r.secondLocation?.state === "ready" || f.location === "second"
+                    ? `${t("preservation.fixity.where", { location: f.location ?? "primary" })} `
+                    : ""}
                   {href === undefined ? name : <TextLink href={href}>{name}</TextLink>}
                   {": "}
                   {t("preservation.fixity.row", {
@@ -133,6 +159,16 @@ export function PreservationFixity() {
                   {f.failures > 1
                     ? ` ${t("preservation.fixity.failures", { count: f.failures })}`
                     : ""}
+                  {f.otherOutcome === undefined ||
+                  (f.otherOutcome === null && r.secondLocation?.state !== "ready")
+                    ? ""
+                    : ` ${t("preservation.fixity.other_copy", {
+                        other:
+                          f.otherOutcome === "ok" && (f.otherOkAt ?? null) === null
+                            ? "none"
+                            : (f.otherOutcome ?? "none"),
+                        ok: new Date(f.otherOkAt ?? 0),
+                      })}`}
                 </li>
               );
             })}
@@ -143,7 +179,44 @@ export function PreservationFixity() {
             </p>
           ) : null}
           <p className={styles.muted}>{t("preservation.fixity.repair_help")}</p>
+          {r.secondLocation?.state === "ready" ? (
+            <p className={styles.muted}>{t("preservation.fixity.repair_second")}</p>
+          ) : null}
         </>
+      )}
+    </>
+  );
+}
+
+/** The second storage location: set or not, usable or not, and its counts (T-144b7). */
+function SecondLocation(props: { readonly report: FixityReport }) {
+  const { secondLocation: place, second } = props.report;
+  if (place === undefined) return null;
+  return (
+    <>
+      <h3>{t("preservation.fixity.second_title")}</h3>
+      {place.state === "not_set" ? (
+        <Note tone="amber">{t("preservation.fixity.second_not_set")}</Note>
+      ) : place.state === "problem" ? (
+        <Note tone="amber" alert>
+          {t("preservation.fixity.second_problem", { problem: place.problem })}
+        </Note>
+      ) : (
+        <>
+          {place.sameDisk ? (
+            <Note tone="amber">{t("preservation.fixity.second_same_disk")}</Note>
+          ) : null}
+          <p>{t("preservation.fixity.second_ready")}</p>
+        </>
+      )}
+      {second === undefined || place.state === "not_set" ? null : (
+        <ul>
+          <li>{t("preservation.fixity.second_copied", { count: second.copied })}</li>
+          <li>{t("preservation.fixity.second_waiting", { count: second.waiting })}</li>
+          {second.failing > 0 ? (
+            <li>{t("preservation.fixity.second_failing", { count: second.failing })}</li>
+          ) : null}
+        </ul>
       )}
     </>
   );

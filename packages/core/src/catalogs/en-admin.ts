@@ -3476,6 +3476,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  // The second storage location (T-144b7, D-549).
+  "preservation.history.second_ok":
+    "Its copy in the second storage location was last checked or made, and found unchanged, {when, date, medium}.",
+  "preservation.history.second_failed":
+    "{failure, select, missing {Its copy in the second storage location was found missing {when, date, medium}; the background job copies it there again while the files folder's copy isn't failing.} mismatch {Its copy in the second storage location had changed when checked {when, date, medium}.} other {Its copy in the second storage location couldn't be read when checked {when, date, medium}.}}",
+  "preservation.fixity.second_title": "Second storage location",
+  "preservation.fixity.second_not_set":
+    "No second storage location is set, so each stored file has one copy, on this server: one failed disk could lose them all. Ask whoever runs the server to set OCULUS_SECOND_COPY_DIR to an empty folder on another disk, a network share or a storage bucket mounted as a folder. Oculus then copies every stored file there and checks those copies on the same cycle.",
+  "preservation.fixity.second_problem":
+    "A second storage location is set but can't be used, so no second copies are being made: {problem, select, folder_missing {its folder doesn't exist (if it is on another disk or a share, it may not be mounted).} folder_lost {it has lost Oculus's mark although copies are recorded there (its disk may not be mounted).} folder_not_ours {it holds other files; Oculus only fills an empty folder.} folder_shared {it is marked as another Oculus install's.} folder_same_disk {it is an empty folder on the files folder's own disk, often a disk that isn't mounted.} folder_stalled {it didn't answer in time (a network share or disk may have stopped responding).} other {its folder isn't one Oculus may use.}} System settings › Health says how to fix it.",
+  "preservation.fixity.second_same_disk":
+    "The second storage location is on the same disk as the files folder: its copies guard against a changed file, not a failed disk.",
+  "preservation.fixity.second_ready":
+    "The background job copies each stored file to the second storage location and checks those copies on the same cycle. The counts below say how far it has got.",
+  "preservation.fixity.second_copied":
+    "{count, plural, one {# file copied there and found unchanged.} other {# files copied there and found unchanged.}}",
+  "preservation.fixity.second_waiting":
+    "{count, plural, one {# file waiting to be copied.} other {# files waiting to be copied.}}",
+  "preservation.fixity.second_failing":
+    "{count, plural, one {# file whose second copy failed its last check.} other {# files whose second copy failed their last check.}}",
+  "preservation.fixity.where":
+    "{location, select, second {Second location:} other {Files folder:}}",
+  "preservation.fixity.other_copy":
+    "{other, select, ok {The other copy was last found unchanged {ok, date, medium}.} mismatch {The other copy has changed too.} missing {The other copy is missing too.} unreadable {The other copy couldn't be read either.} other {No other copy is known.}}",
+  "preservation.fixity.repair_second":
+    "When the other copy is good, copy it over the damaged one (the second location keeps the files folder's layout). Oculus never does this by itself; a second copy found missing is copied there again by the background job.",
   // BagIt bags (T-144b5, D-547): Settings › Bags.
   "preservation.bags.title": "Bags (BagIt)",
   "preservation.bags.lead":

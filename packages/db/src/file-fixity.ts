@@ -23,6 +23,17 @@
  * is seen right again, and each failure is kept (John's answer 3). A check
  * in progress is finished first.
  *
+ * **The second location** (T-144b7, D-549). When the operator names one
+ * (`OCULUS_SECOND_COPY_DIR`), the background job's copy pass puts a copy of
+ * each content there (`contentsNeedingSecondCopy`), verified as it is
+ * written, and saves it as the content's first `second` check; from then
+ * on the fixity pass checks that copy on the same cycle as the files
+ * folder's (`contentsDueForFixity` with `second`). A content whose second
+ * copy was found missing is copied again; one found changed or unreadable
+ * is left for a person (never repaired automatically). Copies of contents
+ * no longer held are removed by the copy pass (`secondCopiesToRemove`,
+ * `markSecondCopyRemoved`): a deleted file doesn't live on there.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import { isOrganizationId, type OrganizationId } from "@oculus/core";
@@ -41,6 +52,8 @@ export const MAX_FIXITY_BATCH = 500;
 export const MAX_FIXITY_LIST = 200;
 
 export type FixityOutcome = "ok" | "mismatch" | "missing" | "unreadable";
+/** Which copy a check read: the files folder's, or the second location's (T-144b7). */
+export type FixityLocation = "primary" | "second";
 export type FixityFailure = Exclude<FixityOutcome, "ok">;
 
 type Timeable = Queryable & Partial<Pick<Database, "transaction">>;
@@ -119,6 +132,8 @@ export interface ContentDueForFixity {
   readonly organizationId: OrganizationId;
   readonly sha256: string;
   readonly bytes: number;
+  /** Which copy is due: the files folder's, or the second location's. */
+  readonly location: FixityLocation;
   /** A check in progress, or null. */
   readonly progress: FixityProgress | null;
 }
@@ -129,6 +144,11 @@ export interface FixityQueryOptions {
   readonly asOf?: Date;
   /** The statement's time limit, in milliseconds. */
   readonly timeoutMs?: number;
+  /**
+   * Also the second location's copies (T-144b7): only when one is set and
+   * usable, so a pass with none never hands one out.
+   */
+  readonly second?: boolean;
 }
 
 /**
@@ -144,37 +164,62 @@ export async function contentsDueForFixity(
 ): Promise<readonly ContentDueForFixity[]> {
   const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
   const at = asOfSql(options.asOf);
+  // The second location's copies (T-144b7): each content copied there since
+  // it was last stored, on the same cycle; a copy found missing waits for
+  // the copy pass instead, which puts it back.
+  const second =
+    options.second === true
+      ? sql`
+        UNION ALL
+        SELECT c.organization_id, c.sha256, c.byte_size, 'second' AS location,
+               x.outcome, x.checked_at, coalesce(x.last_ok_at, x.checked_at) AS good_at
+        FROM c
+        JOIN public.file_fixity x
+          ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
+         AND x.location = 'second'
+        WHERE x.outcome <> 'missing'
+          AND (x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable'))`
+      : sql``;
   const rows = await timed(db, options.timeoutMs, (tx) =>
     tx.rows<{
       organization_id: string;
       sha256: string;
       byte_size: string | number;
+      location: string;
       done_bytes: string | number | null;
       hash_state: string | null;
       copy_stamp: string | null;
     }>(sql`
-      SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size,
+      WITH c AS ${FIXITY_CONTENTS}
+      SELECT d.organization_id::text AS organization_id, d.sha256, d.byte_size, d.location,
              p.done_bytes, p.hash_state, p.copy_stamp
-      FROM ${FIXITY_CONTENTS} c
+      FROM (
+        SELECT c.organization_id, c.sha256, c.byte_size, 'primary' AS location,
+               c.outcome, c.checked_at, c.good_at
+        FROM c${second}) d
       LEFT JOIN public.file_fixity_progress p
-        ON p.organization_id = c.organization_id AND p.sha256 = c.sha256
-       AND p.location = 'primary'
+        ON p.organization_id = d.organization_id AND p.sha256 = d.sha256
+       AND p.location = d.location
       WHERE p.organization_id IS NOT NULL
-         OR (coalesce(c.outcome, 'ok') = 'ok' AND c.good_at < ${at} - ${DUE})
-         OR (c.outcome <> 'ok' AND c.checked_at < ${at} - ${RETRY})
+         OR (coalesce(d.outcome, 'ok') = 'ok' AND d.good_at < ${at} - ${DUE})
+         OR (d.outcome <> 'ok' AND d.checked_at < ${at} - ${RETRY})
       ORDER BY (p.organization_id IS NULL),
-               CASE WHEN c.outcome <> 'ok' THEN c.checked_at ELSE c.good_at END,
-               c.organization_id, c.sha256
+               CASE WHEN d.outcome <> 'ok' THEN d.checked_at ELSE d.good_at END,
+               d.organization_id, d.sha256, d.location
       LIMIT ${n}`),
   );
   const out: ContentDueForFixity[] = [];
   for (const row of rows) {
     if (!isOrganizationId(row.organization_id)) continue;
+    const location: FixityLocation | undefined =
+      row.location === "primary" || row.location === "second" ? row.location : undefined;
+    if (location === undefined) continue;
     out.push(
       Object.freeze({
         organizationId: row.organization_id,
         sha256: row.sha256,
         bytes: Number(row.byte_size),
+        location,
         progress:
           row.done_bytes === null || row.hash_state === null || row.copy_stamp === null
             ? null
@@ -195,11 +240,12 @@ export async function saveFixityProgress(
   organizationId: OrganizationId,
   sha256: string,
   progress: FixityProgress,
+  location: FixityLocation = "primary",
 ): Promise<void> {
   await db.execute(sql`
     INSERT INTO public.file_fixity_progress AS p
       (organization_id, sha256, location, done_bytes, hash_state, copy_stamp)
-    VALUES (${organizationId}::uuid, ${sha256}, 'primary', ${progress.doneBytes},
+    VALUES (${organizationId}::uuid, ${sha256}, ${location}, ${progress.doneBytes},
             ${progress.hashState}, ${progress.copyStamp})
     ON CONFLICT (organization_id, sha256, location) DO UPDATE SET
       done_bytes = EXCLUDED.done_bytes, hash_state = EXCLUDED.hash_state,
@@ -211,11 +257,12 @@ export async function dropFixityProgress(
   db: Queryable,
   organizationId: OrganizationId,
   sha256: string,
+  location: FixityLocation = "primary",
 ): Promise<void> {
   await db.execute(sql`
     DELETE FROM public.file_fixity_progress
     WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
-      AND location = 'primary'`);
+      AND location = ${location}`);
 }
 
 /** Drops the checks in progress of contents no longer held (purged since). */
@@ -252,24 +299,25 @@ export async function saveFixityCheck(
   sha256: string,
   outcome: FixityOutcome,
   found?: FixityFound,
+  location: FixityLocation = "primary",
 ): Promise<void> {
   const work = async (tx: Queryable): Promise<void> => {
     await tx.execute(sql`
       INSERT INTO public.file_fixity AS x (organization_id, sha256, location, outcome)
-      VALUES (${organizationId}::uuid, ${sha256}, 'primary', ${outcome})
+      VALUES (${organizationId}::uuid, ${sha256}, ${location}, ${outcome})
       ON CONFLICT (organization_id, sha256, location) DO UPDATE SET outcome = EXCLUDED.outcome`);
     if (outcome !== "ok") {
       const mismatch = outcome === "mismatch" && found !== undefined;
       await tx.execute(sql`
         INSERT INTO public.file_fixity_failures
           (organization_id, sha256, location, outcome, found_sha256, found_bytes)
-        VALUES (${organizationId}::uuid, ${sha256}, 'primary', ${outcome},
+        VALUES (${organizationId}::uuid, ${sha256}, ${location}, ${outcome},
                 ${mismatch ? found.sha256 : null}, ${mismatch ? found.bytes : null})`);
     }
     await tx.execute(sql`
       DELETE FROM public.file_fixity_progress
       WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
-        AND location = 'primary'`);
+        AND location = ${location}`);
   };
   if (db.transaction !== undefined) await db.transaction(work);
   else await work(db);
@@ -285,12 +333,207 @@ export async function overdueFixityCount(
   options: FixityQueryOptions = {},
 ): Promise<number> {
   const at = asOfSql(options.asOf);
+  // The second location's copies too, when it is checked (T-144b7).
+  const second =
+    options.second === true
+      ? sql` + (SELECT count(*) FROM public.file_fixity x
+                WHERE x.location = 'second' AND x.outcome = 'ok'
+                  AND x.last_ok_at < ${at} - ${CYCLE}
+                  AND public.stored_content_kept(x.organization_id, x.sha256))`
+      : sql``;
   const rows = await timed(db, options.timeoutMs, (tx) =>
     tx.rows<{ n: string | number }>(sql`
-      SELECT count(*) AS n FROM ${FIXITY_CONTENTS} c
-      WHERE coalesce(c.outcome, 'ok') = 'ok' AND c.good_at < ${at} - ${CYCLE}`),
+      SELECT (SELECT count(*) FROM ${FIXITY_CONTENTS} c
+              WHERE coalesce(c.outcome, 'ok') = 'ok' AND c.good_at < ${at} - ${CYCLE})${second}
+        AS n`),
   );
   return Number(rows[0]?.n ?? 0);
+}
+
+/** A content to copy to the second location (T-144b7). */
+export interface ContentForSecondCopy {
+  readonly organizationId: OrganizationId;
+  readonly sha256: string;
+  readonly bytes: number;
+}
+
+/**
+ * The contents still held with no copy in the second location since they
+ * were last stored (never copied, copied before a later upload, or found
+ * missing there since), at most `limit`, the smallest first (one large
+ * file never holds up the rest), then the oldest. A content whose
+ * files folder copy failed its last check is left out: a copy is only made
+ * from one not known to be wrong (and is verified as it is written).
+ */
+export async function contentsNeedingSecondCopy(
+  db: Timeable,
+  limit: number,
+  options: Pick<FixityQueryOptions, "timeoutMs"> = {},
+): Promise<readonly ContentForSecondCopy[]> {
+  const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
+  const rows = await timed(db, options.timeoutMs, (tx) =>
+    tx.rows<{ organization_id: string; sha256: string; byte_size: string | number }>(sql`
+      SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size
+      FROM ${FIXITY_CONTENTS} c
+      LEFT JOIN public.file_fixity x
+        ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
+       AND x.location = 'second'
+      WHERE coalesce(c.outcome, 'ok') = 'ok'
+        AND (x.organization_id IS NULL OR x.checked_at <= c.stored_at OR x.outcome = 'missing')
+        -- A second copy found changed or unreadable is a person's to look
+        -- at: never queued again, whatever is uploaded since (no repair).
+        AND coalesce(x.outcome, 'ok') NOT IN ('mismatch', 'unreadable')
+      ORDER BY c.byte_size, c.stored_at, c.organization_id, c.sha256
+      LIMIT ${n}`),
+  );
+  const out: ContentForSecondCopy[] = [];
+  for (const row of rows) {
+    if (!isOrganizationId(row.organization_id)) continue;
+    out.push(
+      Object.freeze({
+        organizationId: row.organization_id,
+        sha256: row.sha256,
+        bytes: Number(row.byte_size),
+      }),
+    );
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * The second location's copies whose files folder copy the purge has
+ * deleted for good (its `deleted` step, after the week's grace and the day
+ * in the trash, S-052) and that no file holds, at most `limit`: the copy
+ * pass removes each and marks it removed. The second location never lets go
+ * of a file sooner than the files folder does (independent review).
+ */
+export async function secondCopiesToRemove(
+  db: Timeable,
+  limit: number,
+  options: Pick<FixityQueryOptions, "timeoutMs"> = {},
+): Promise<readonly Omit<ContentForSecondCopy, "bytes">[]> {
+  const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
+  const rows = await timed(db, options.timeoutMs, (tx) =>
+    tx.rows<{ organization_id: string; sha256: string }>(sql`
+      SELECT x.organization_id::text AS organization_id, x.sha256
+      FROM public.file_fixity x
+      WHERE x.location = 'second' AND x.outcome <> 'missing'
+        AND EXISTS (SELECT 1 FROM public.file_purge_steps p
+                    WHERE p.organization_id = x.organization_id AND p.sha256 = x.sha256
+                      AND p.kind = 'deleted' AND p.occurred_at > x.checked_at)
+        AND NOT public.stored_content_kept(x.organization_id, x.sha256)
+      ORDER BY x.checked_at, x.organization_id, x.sha256
+      LIMIT ${n}`),
+  );
+  return Object.freeze(
+    rows
+      .filter((r) => isOrganizationId(r.organization_id))
+      .map((r) =>
+        Object.freeze({ organizationId: r.organization_id as OrganizationId, sha256: r.sha256 }),
+      ),
+  );
+}
+
+/**
+ * Marks a content's second copy as gone, after the copy pass removed it (no
+ * failure row: nothing went wrong), only while no file holds the content.
+ * False when one does again (an upload since): the copy is kept.
+ */
+export async function markSecondCopyRemoved(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<boolean> {
+  const n = await db.execute(sql`
+    UPDATE public.file_fixity SET outcome = 'missing'
+    WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
+      AND location = 'second'
+      AND NOT public.stored_content_kept(${organizationId}::uuid, ${sha256})`);
+  return n > 0;
+}
+
+/**
+ * Whether any copy is recorded as in the second location now: a folder
+ * with none of Oculus's marks while some are is a disk not mounted, never
+ * an empty folder to fill again (D-549).
+ */
+export async function anySecondCopies(db: Queryable): Promise<boolean> {
+  const rows = await db.rows<{ any: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.file_fixity
+                   WHERE location = 'second' AND outcome <> 'missing') AS any`);
+  return rows[0]?.any === true;
+}
+
+/** Whether a copy of the content is recorded as in the second location (not found missing or removed since). */
+export async function secondCopyRecorded(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<boolean> {
+  const rows = await db.rows<{ any: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.file_fixity
+                   WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
+                     AND location = 'second' AND outcome <> 'missing') AS any`);
+  return rows[0]?.any === true;
+}
+
+/** Records a copy made in the second location in the content's preservation history (PREMIS "replication", D-545). */
+export async function insertReplicationEvent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  note: string,
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.file_preservation_events
+      (organization_id, sha256, event_type, outcome, agent, note)
+    VALUES (${organizationId}::uuid, ${sha256}, 'replication', 'success', 'system:second-copy',
+            ${note.slice(0, 500)})`);
+}
+
+/** The second location's totals for one organization (T-144b7). */
+export interface SecondCopySummary {
+  /** Contents with a copy there found right since they were last stored. */
+  readonly copied: number;
+  /** Contents waiting for a copy (never copied, stored again since, or found missing there), whose files folder copy isn't failing. */
+  readonly waiting: number;
+  /** Contents whose copy there was last found changed or unreadable. */
+  readonly failing: number;
+  /** When a copy there was last checked or made, or null. */
+  readonly lastCheckedAt: string | null;
+}
+
+export async function secondCopySummary(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<SecondCopySummary> {
+  const rows = await db.rows<{
+    copied: string | number;
+    waiting: string | number;
+    failing: string | number;
+    last: string | null;
+  }>(sql`
+    SELECT count(*) FILTER (WHERE x.checked_at > c.stored_at AND x.outcome = 'ok') AS copied,
+           count(*) FILTER (WHERE coalesce(c.outcome, 'ok') = 'ok'
+                              AND coalesce(x.outcome, 'ok') NOT IN ('mismatch', 'unreadable')
+                              AND (x.organization_id IS NULL OR x.checked_at <= c.stored_at
+                                   OR x.outcome = 'missing')) AS waiting,
+           count(*) FILTER (WHERE x.outcome IN ('mismatch', 'unreadable')) AS failing,
+           (SELECT to_char(max(checked_at) AT TIME ZONE 'UTC', ${STAMP})
+            FROM public.file_fixity
+            WHERE organization_id = ${organizationId}::uuid AND location = 'second') AS last
+    FROM ${FIXITY_CONTENTS} c
+    LEFT JOIN public.file_fixity x
+      ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
+     AND x.location = 'second'
+    WHERE c.organization_id = ${organizationId}::uuid`);
+  const r = rows[0];
+  return Object.freeze({
+    copied: Number(r?.copied ?? 0),
+    waiting: Number(r?.waiting ?? 0),
+    failing: Number(r?.failing ?? 0),
+    lastCheckedAt: r?.last ?? null,
+  });
 }
 
 /** The Fixity report's totals for one organization. */
@@ -347,19 +590,29 @@ export async function fixitySummary(
   });
 }
 
-/** A content whose last check failed, with one file naming it when a record holds it. */
+/** A copy whose last check failed, with one file naming it when a record holds it. */
 export interface FailingContent {
   readonly sha256: string;
+  /** Which copy failed: the files folder's, or the second location's (T-144b7). */
+  readonly location: FixityLocation;
   readonly outcome: FixityFailure;
   readonly bytes: number;
   readonly checkedAt: string;
   /** The last check, upload or attach that found it right. */
   readonly lastOkAt: string;
-  /** How many failed checks are kept for it. */
+  /** How many failed checks of this copy are kept. */
   readonly failures: number;
   /** At the last failure: the size found, and the SHA-256 when it was read whole. */
   readonly foundSha256: string | null;
   readonly foundBytes: number | null;
+  /**
+   * The other copy (T-144b7), as last checked: `ok` when it was last found
+   * right, a failure when it wasn't, null when there is none to speak of
+   * (no second location copy, or not checked since it was stored).
+   */
+  readonly otherOutcome: FixityOutcome | null;
+  /** When the other copy was last found right, or null. */
+  readonly otherOkAt: string | null;
   /** One record file holding it (the oldest), or null when only another kind of file does. */
   readonly recordId: string | null;
   /** The record's home site, or null. */
@@ -370,13 +623,18 @@ export interface FailingContent {
   readonly files: number;
 }
 
-/** The contents still held whose last check failed, most recent first, at most `MAX_FIXITY_LIST`. */
+/**
+ * The copies of contents still held whose last check failed, in the files
+ * folder or the second location, most recent first, at most
+ * `MAX_FIXITY_LIST`, each with what the other copy was last found to be.
+ */
 export async function failingContents(
   db: Queryable,
   organizationId: OrganizationId,
 ): Promise<readonly FailingContent[]> {
   const rows = await db.rows<{
     sha256: string;
+    location: FixityLocation;
     outcome: FixityFailure;
     byte_size: string | number;
     checked_at: string;
@@ -384,26 +642,51 @@ export async function failingContents(
     failures: string | number;
     found_sha256: string | null;
     found_bytes: string | number | null;
+    other_outcome: FixityOutcome | null;
+    other_ok_at: string | null;
     record_id: string | null;
     site_id: string | null;
     file_id: string | null;
     original_name: string | null;
     files: string | number;
   }>(sql`
-    WITH listed AS (
+    WITH c AS (SELECT * FROM ${FIXITY_CONTENTS} c0 WHERE c0.organization_id = ${organizationId}::uuid),
+    both_copies AS (
+      SELECT c.organization_id, c.sha256, c.byte_size, c.stored_at,
+             c.outcome AS p_outcome, c.checked_at AS p_checked_at, c.good_at AS p_good_at,
+             CASE WHEN x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable')
+                  THEN x.outcome END AS s_outcome,
+             CASE WHEN x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable')
+                  THEN x.checked_at END AS s_checked_at,
+             CASE WHEN x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable')
+                  THEN x.last_ok_at END AS s_good_at
+      FROM c
+      LEFT JOIN public.file_fixity x
+        ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
+       AND x.location = 'second'),
+    listed AS (
       -- The 200 first, before any per-row work.
-      SELECT c.organization_id, c.sha256, c.outcome, c.checked_at, c.good_at, c.byte_size
-      FROM ${FIXITY_CONTENTS} c
-      WHERE c.organization_id = ${organizationId}::uuid AND c.outcome <> 'ok'
-      ORDER BY c.checked_at DESC, c.sha256
+      SELECT * FROM (
+        SELECT b.organization_id, b.sha256, 'primary' AS location, b.p_outcome AS outcome,
+               b.p_checked_at AS checked_at, b.p_good_at AS good_at, b.byte_size,
+               b.s_outcome AS other_outcome, b.s_good_at AS other_ok_at
+        FROM both_copies b WHERE b.p_outcome <> 'ok'
+        UNION ALL
+        SELECT b.organization_id, b.sha256, 'second', b.s_outcome, b.s_checked_at,
+               coalesce(b.s_good_at, b.stored_at), b.byte_size,
+               coalesce(b.p_outcome, 'ok'), b.p_good_at
+        FROM both_copies b WHERE b.s_outcome <> 'ok') u
+      ORDER BY u.checked_at DESC, u.sha256, u.location
       LIMIT ${MAX_FIXITY_LIST})
-    SELECT x.sha256, x.outcome, x.byte_size,
+    SELECT x.sha256, x.location, x.outcome, x.byte_size,
            to_char(x.checked_at AT TIME ZONE 'UTC', ${STAMP}) AS checked_at,
            to_char(x.good_at AT TIME ZONE 'UTC', ${STAMP}) AS good_at,
            (SELECT count(*) FROM public.file_fixity_failures ff
             WHERE ff.organization_id = x.organization_id AND ff.sha256 = x.sha256
-              AND ff.location = 'primary') AS failures,
+              AND ff.location = x.location) AS failures,
            last.found_sha256, last.found_bytes,
+           x.other_outcome,
+           to_char(x.other_ok_at AT TIME ZONE 'UTC', ${STAMP}) AS other_ok_at,
            one.record_id::text AS record_id, r.site_id::text AS site_id,
            one.id::text AS file_id, one.original_name,
            (SELECT count(*) FROM public.stored_files f
@@ -416,14 +699,15 @@ export async function failingContents(
     LEFT JOIN LATERAL (
       SELECT ff.found_sha256, ff.found_bytes FROM public.file_fixity_failures ff
       WHERE ff.organization_id = x.organization_id AND ff.sha256 = x.sha256
-        AND ff.location = 'primary'
+        AND ff.location = x.location
       ORDER BY ff.id DESC LIMIT 1) last ON true
     LEFT JOIN public.records r ON r.organization_id = x.organization_id AND r.id = one.record_id
-    ORDER BY x.checked_at DESC, x.sha256`);
+    ORDER BY x.checked_at DESC, x.sha256, x.location`);
   return Object.freeze(
     rows.map((r) =>
       Object.freeze({
         sha256: r.sha256,
+        location: r.location,
         outcome: r.outcome,
         bytes: Number(r.byte_size),
         checkedAt: r.checked_at,
@@ -431,6 +715,8 @@ export async function failingContents(
         failures: Number(r.failures),
         foundSha256: r.found_sha256,
         foundBytes: r.found_bytes === null ? null : Number(r.found_bytes),
+        otherOutcome: r.other_outcome,
+        otherOkAt: r.other_ok_at,
         recordId: r.record_id,
         siteId: r.site_id,
         fileId: r.file_id,
