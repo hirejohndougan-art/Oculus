@@ -4,6 +4,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 11:00 CT · merge train M3, train-M3-12 (round 3, tenth batch)
+
+Merged 1 task line, builder-reviewed (Stage 2b): N17 (T-144b5, BagIt export). REVIEW-LATER.md has its line.
+- Fixed in the train: migration 0538 renumbered 0579 above main's 0577 (0578 stays N8's for T-196c2; every reference; fingerprints rewritten); on-demand.ts kept both sides (item-message alerts and bags); T-144b4's words, which N17 split between en-base and en-admin, kept once each; two gate failures from T-144b5 fixed with the tests that found them: `bag_export_entries` sorted as neither in stored-content-kinds (a bag's files live outside the store) and "bags" reserved from sites' public path names.
+- Left out: N7 (only its own merge of main; T-170c2b already merged by train-M3-9); N6, N11 and N16 (waiting notes only, no finished task). Sonnet review: nothing of N5, N6, N9 or N11 to review this batch.
+- Gate: full `npm run gate` on train-M3-12 (main 66c5c36c with N17) passed on the third run: case, Prettier, ESLint, typecheck, 11,073 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low: minimatch), licenses, baseline (raised to 11,073). The first run failed typecheck (duplicate words), the second the two tests above.
+- Next free migration 0580.
+
 ## 2026-12-15 08:00 CT · merge train M3, train-M3-11 (round 3, ninth batch)
 
 Merged 9 task lines, unreviewed (Stage 2b): N3 (T-158d2b2a, T-158d2b2b1), N8 (T-196c3, T-196c4, T-196c5), N9 (S-522), N10 (T-167a, T-167b; T-167 part merged, T-167c waits on John) and N12 (T-140d3, closing T-140d). REVIEW-LATER.md has a line for each.
