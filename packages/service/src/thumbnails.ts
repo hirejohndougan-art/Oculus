@@ -52,6 +52,7 @@ import {
   procMemory,
   spawnDecoder,
   type DecodeCheck,
+  type LogoPixels,
   type PostSteps,
   type RegionJob,
   type ThumbnailAnswer,
@@ -90,7 +91,10 @@ export interface ThumbnailRendererOptions {
 export type RenderResult =
   | {
       readonly ok: true;
+      /** Empty for `renderLogo`, which answers `pixels`. */
       readonly jpeg: Uint8Array;
+      /** A logo's pixels (T-158d2b2b2), from `renderLogo` only. */
+      readonly pixels?: LogoPixels;
       /** The decoder process's peak growth for this job (Linux only). */
       readonly peakBytes?: number;
     }
@@ -146,6 +150,13 @@ export interface ThumbnailRenderer {
     /** The file's adjustments, done to the rendering (S-437, D-430). */
     post?: PostSteps,
   ): Promise<RenderResult>;
+  /**
+   * Decodes a site logo for its watermark cells (T-158d2b2b2,
+   * `renderLogoPixels`), in the same decoder processes, queue, limits and
+   * memory cap; answered with `pixels` and an empty `jpeg`. Optional: a
+   * renderer without it never makes a logo's cells.
+   */
+  renderLogo?(format: string, source: ThumbnailSource): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
   /**
@@ -372,7 +383,20 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
         const peak = seen === undefined ? {} : { peakBytes: seen.peak };
         end(
           message.ok
-            ? { ok: true, jpeg: new Uint8Array(message.jpeg), ...peak }
+            ? {
+                ok: true,
+                jpeg: new Uint8Array(message.jpeg),
+                ...(message.pixels === undefined
+                  ? {}
+                  : {
+                      pixels: {
+                        width: message.pixels.width,
+                        height: message.pixels.height,
+                        data: new Uint8Array(message.pixels.data),
+                      },
+                    }),
+                ...peak,
+              }
             : { ok: false, code: message.code === TRANSIENT ? "failed" : "refused", ...peak },
         );
       },
@@ -464,6 +488,15 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
           source,
           done: resolve,
         });
+        next();
+      });
+    },
+    renderLogo(format: string, source: ThumbnailSource): Promise<RenderResult> {
+      if (closed || queue.length >= maxQueued || now() < pausedUntil) {
+        return Promise.resolve({ ok: false, code: "busy" } as const);
+      }
+      return new Promise<RenderResult>((resolve) => {
+        queue.push({ job: { id: nextId++, format, box: 0, logo: true }, source, done: resolve });
         next();
       });
     },

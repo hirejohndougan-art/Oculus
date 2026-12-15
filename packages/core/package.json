@@ -44,6 +44,10 @@
       "types": "./dist/treatments.d.ts",
       "import": "./dist/treatments.js"
     },
+    "./report-shares": {
+      "types": "./dist/report-shares.d.ts",
+      "import": "./dist/report-shares.js"
+    },
     "./omeka": {
       "types": "./dist/omeka.d.ts",
       "import": "./dist/omeka.js"
@@ -123,6 +127,10 @@
     "./file-formats": {
       "types": "./dist/file-formats.d.ts",
       "import": "./dist/file-formats.js"
+    },
+    "./bagit": {
+      "types": "./dist/bagit.d.ts",
+      "import": "./dist/bagit.js"
     },
     "./premis": {
       "types": "./dist/premis.d.ts",

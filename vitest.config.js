@@ -53,6 +53,8 @@ export default defineConfig({
       "@oculus/core/file-formats": fileURLToPath(
         new URL("./packages/core/src/file-formats.ts", import.meta.url),
       ),
+      // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
+      "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
       // The preservation history as PREMIS (T-144b3, D-545): loaded only with its route.
       "@oculus/core/premis": fileURLToPath(
         new URL("./packages/core/src/premis.ts", import.meta.url),
@@ -79,6 +81,10 @@ export default defineConfig({
       // Conservation treatments (T-170a, D-466): loaded only with their routes.
       "@oculus/core/treatments": fileURLToPath(
         new URL("./packages/core/src/treatments.ts", import.meta.url),
+      ),
+      // Reports shared outside Oculus (T-176a): loaded only by what shares them.
+      "@oculus/core/report-shares": fileURLToPath(
+        new URL("./packages/core/src/report-shares.ts", import.meta.url),
       ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
       // Unfinished wizards (T-179): loaded only with the wizard routes.
