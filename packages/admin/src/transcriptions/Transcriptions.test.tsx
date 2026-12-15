@@ -135,6 +135,62 @@ describe("Transcriptions (T-140d2)", () => {
   });
 });
 
+const SCAN = "00000000-0000-4000-8000-0000000000e2";
+
+describe("The page beside the volunteer's text (T-140d3)", () => {
+  it("shows the page image and its current text, read through the scan, and the credits", async () => {
+    const onScan = {
+      ...DIARY,
+      fileRecordId: SCAN,
+      fileMediaType: "image/jpeg",
+      fileName: "p3.jpg",
+    };
+    const sent = server({
+      [`GET ${LIST}?state=pending`]: [200, { transcriptions: [onScan, LEDGER] }],
+      [`GET /api/records/${SCAN}/files/${DIARY.fileId}/text/3`]: [
+        200,
+        { page: { text: "Dear <Mother>, the storm" } },
+      ],
+      [`GET /api/sites/${SITE_1}/transcription-credits`]: [
+        200,
+        { credits: [{ name: "Invented Volunteer", pages: 4 }] },
+      ],
+    });
+    renderAt(PAGE);
+    const card = await screen.findByRole("listitem", { name: "Invented diary of 1900, page 3" });
+    const image = within(card).getByRole("img", { name: "The page image of p3.jpg" });
+    expect(image.getAttribute("src")).toBe(`/api/records/${SCAN}/files/${DIARY.fileId}/view`);
+    const now = await within(card).findByText("Dear <Mother>, the storm");
+    expect(now.tagName).toBe("P");
+    expect(document.querySelector("mother")).toBeNull();
+    expect(within(card).getByText("What the volunteer sent")).toBeTruthy();
+    // A page with no text yet (the ledger's file text answers 404); a file
+    // that isn't an image is a link to open it.
+    const ledger = screen.getByRole("listitem", { name: "Invented mill ledger, page 1" });
+    expect(await within(ledger).findByText("This page has no text yet.")).toBeTruthy();
+    expect(within(ledger).getByRole("link", { name: /to see page 1/ })).toBeTruthy();
+    const credits = await screen.findByRole("region", { name: "Credited volunteers" });
+    expect(within(credits).getByText("Invented Volunteer: 4 pages")).toBeTruthy();
+    expect(sent.some((s) => s.path === `/api/records/${RECORD}/files/${DIARY.fileId}/text/3`)).toBe(
+      false,
+    );
+  });
+
+  it("shows neither on a page already reviewed", async () => {
+    server({
+      [`GET ${LIST}?state=pending`]: [
+        200,
+        { transcriptions: [{ ...DIARY, state: "approved", fileRecordId: SCAN }] },
+      ],
+    });
+    renderAt(PAGE);
+    const card = await screen.findByRole("listitem", { name: /Invented diary/ });
+    expect(within(card).queryByRole("img")).toBeNull();
+    expect(within(card).queryByText("Its text now")).toBeNull();
+    expect(within(card).getByText(/The storm has passed/)).toBeTruthy();
+  });
+});
+
 const opening = (open: boolean, canChange: boolean, columns: string[] | null = null) => ({
   recordId: RECORD,
   open,
