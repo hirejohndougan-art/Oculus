@@ -184,13 +184,14 @@ export async function insertItemMessage(
   return Object.freeze({ id, receivedAt: row?.received_at ?? "" });
 }
 
-/** A site's messages: urgent first, then newest; by state or record if asked. */
+/** A site's messages: urgent first, then newest; by state, kind or record if asked. */
 export async function listItemMessages(
   db: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
   options: {
     readonly state?: ItemMessageState;
+    readonly kind?: ItemMessageKind;
     readonly recordId?: RecordId;
     readonly before?: ItemMessageCursor;
     readonly limit: number;
@@ -205,6 +206,7 @@ export async function listItemMessages(
     SELECT ${COLUMNS} ${FROM}
     WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
       ${options.state === undefined ? sql`` : sql`AND m.state = ${options.state}`}
+      ${options.kind === undefined ? sql`` : sql`AND m.kind = ${options.kind}`}
       ${options.recordId === undefined ? sql`` : sql`AND m.record_id = ${options.recordId}::uuid`}
       ${
         b === undefined

@@ -1,7 +1,7 @@
 /**
  * Messages from the public about an item over HTTP (T-196a), for a site's
  * managers: `GET /api/sites/:siteId/item-messages`
- * (`?state=&record=&before=&limit=`: `{ messages, next }`, urgent first,
+ * (`?state=&kind=&record=&before=&limit=`: `{ messages, next }`, urgent first,
  * then newest; `before` is the `next` given, as JSON), `GET`, `PUT`
  * (`{ state?, note? }`) and `DELETE /api/sites/:siteId/item-messages/:id`,
  * and `GET /api/records/:id/item-messages/count` (`{ all, unread }` over the
@@ -65,11 +65,13 @@ export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:siteId/item-messages",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const state = queryText(request, "state");
+        const kind = queryText(request, "kind");
         const record = queryText(request, "record");
         const before = cursorOf(queryText(request, "before"));
         const limit = queryNumber(request, "limit", 100);
         const result = await service.listItemMessages(context, request.params.siteId ?? "", {
           ...(state === undefined ? {} : { state }),
+          ...(kind === undefined ? {} : { kind }),
           ...(record === undefined ? {} : { recordId: record }),
           ...(before === undefined ? {} : { before }),
           ...(limit === undefined ? {} : { limit }),

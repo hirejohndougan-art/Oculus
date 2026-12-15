@@ -21,7 +21,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
 import { EmptyPicture } from "../icons/EmptyPicture";
-import { TextInput } from "../records/controls";
+import { Choice, TextInput } from "../records/controls";
 import { isRecordId, recordPath } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
@@ -64,14 +64,18 @@ interface ItemMessagePage {
 const STATES: readonly ItemMessageState[] = ["new", "read", "answered", "closed"];
 const LIMIT = 25;
 
+const KINDS: readonly ItemMessageKind[] = ["know_more", "wrong", "broken", "harmful", "privacy"];
+
 function messagesPath(
   siteId: string,
   state: ItemMessageState | "all",
+  kind: ItemMessageKind | "",
   record: string | undefined,
   before?: string,
 ) {
   const query = new URLSearchParams({ limit: String(LIMIT) });
   if (state !== "all") query.set("state", state);
+  if (kind !== "") query.set("kind", kind);
   if (record !== undefined) query.set("record", record);
   if (before !== undefined) query.set("before", before);
   return `/api/sites/${encodeURIComponent(siteId)}/item-messages?${query.toString()}`;
@@ -95,10 +99,11 @@ export function ItemMessages() {
   const [state, setState] = useState<ItemMessageState | "all">(
     record === undefined ? "new" : "all",
   );
+  const [kind, setKind] = useState<ItemMessageKind | "">("");
   const [announced, setAnnounced] = useState<string>();
   const list = useQuery({
-    queryKey: ["site", siteId, "item-messages", state, record ?? ""],
-    queryFn: () => api<ItemMessagePage>(messagesPath(siteId, state, record)),
+    queryKey: ["site", siteId, "item-messages", state, kind, record ?? ""],
+    queryFn: () => api<ItemMessagePage>(messagesPath(siteId, state, kind, record)),
   });
   const page = (reply: ItemMessagePage) => ({
     shares: reply.messages,
@@ -106,7 +111,7 @@ export function ItemMessages() {
   });
   const first = list.data === undefined ? undefined : page(list.data);
   const pages = useMorePages(first, list.dataUpdatedAt, async (before) =>
-    page(await api<ItemMessagePage>(messagesPath(siteId, state, record, before))),
+    page(await api<ItemMessagePage>(messagesPath(siteId, state, kind, record, before))),
   );
   const heading = (
     <div>
@@ -156,6 +161,18 @@ export function ItemMessages() {
           ))}
         </ul>
       </div>
+      <Choice
+        label={t("itemmessages.kind_filter")}
+        value={kind}
+        options={[
+          { id: "", label: t("itemmessages.every_kind") },
+          ...KINDS.map((k) => ({ id: k, label: t(`itemmessages.kind.${k}`) })),
+        ]}
+        onChange={(value) => {
+          setKind(KINDS.find((k) => k === value) ?? "");
+          setAnnounced(undefined);
+        }}
+      />
       <div aria-live="polite">
         {announced === undefined ? null : <Note tone="green">{announced}</Note>}
       </div>
@@ -205,6 +222,7 @@ function MessageCard(props: {
   const setDone = props.onDone;
   const [note, setNote] = useState(message.note ?? "");
   const [asking, setAsking] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const path = `/api/sites/${encodeURIComponent(siteId)}/item-messages/${encodeURIComponent(message.id)}`;
   const refresh = () => queries.invalidateQueries({ queryKey: ["site", siteId, "item-messages"] });
   const change = useMutation({
@@ -229,11 +247,34 @@ function MessageCard(props: {
       await refresh();
     },
   });
+  // A report about privacy, a takedown or harmful content: the item off the
+  // public sites in one step while staff look into it (Unpublish, in the
+  // record's change log with the reason).
+  const hide = useMutation({
+    mutationFn: async () => {
+      const record = `/api/records/${encodeURIComponent(message.recordId)}`;
+      const now = await api<{ version: number; state: string }>(record);
+      if (now.state !== "published") return false;
+      await api(`${record}/withdraw`, {
+        method: "POST",
+        ifMatch: now.version,
+        body: {
+          reason: t("itemmessages.hide_reason", { kind: t(`itemmessages.kind.${message.kind}`) }),
+        },
+        site: siteId,
+      });
+      return true;
+    },
+    onSuccess: (hidden) => {
+      setHiding(false);
+      setDone(hidden ? t("itemmessages.hidden") : t("itemmessages.not_published"));
+    },
+  });
   const titleId = `item-message-${message.id}`;
   const adminHref = recordPath(siteId, message.recordId);
   const publicHref =
     props.publicOrigin === null ? undefined : `${props.publicOrigin}/records/${message.recordId}`;
-  const busy = change.isPending || remove.isPending;
+  const busy = change.isPending || remove.isPending || hide.isPending;
   const item = message.recordTitle === "" ? t("itemmessages.untitled") : message.recordTitle;
   return (
     <li className={records.panel} aria-labelledby={titleId}>
@@ -301,6 +342,43 @@ function MessageCard(props: {
           </Button>
         ))}
       </div>
+      {message.urgent ? (
+        <div className={settings.row}>
+          {hiding ? (
+            <>
+              <span role="alert">{t("itemmessages.hide_ask")}</span>
+              <Button
+                variant="primary"
+                isDisabled={busy}
+                onPress={() => {
+                  setDone(undefined);
+                  hide.mutate();
+                }}
+              >
+                {t("itemmessages.hide_yes")}
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setHiding(false);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              isDisabled={busy}
+              onPress={() => {
+                setHiding(true);
+              }}
+            >
+              {t("itemmessages.hide")}
+            </Button>
+          )}
+        </div>
+      ) : null}
       <TextInput
         label={t("itemmessages.note")}
         value={note}
@@ -353,7 +431,7 @@ function MessageCard(props: {
           </Button>
         )}
       </div>
-      <Problems error={change.error ?? remove.error} />
+      <Problems error={change.error ?? remove.error ?? hide.error} />
     </li>
   );
 }

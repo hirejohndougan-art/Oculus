@@ -106,6 +106,8 @@ describe("item messages over HTTP (T-196a)", () => {
       (await call("GET", `/api/sites/${w.a1}/item-messages?record=${unit}&state=new`, "manager"))
         .status,
     ).toBe(200);
+    const urgent = await call("GET", `/api/sites/${w.a1}/item-messages?kind=privacy`, "manager");
+    expect((urgent.json.messages as { kind: string }[]).map((m) => m.kind)).toEqual(["privacy"]);
     // A cataloger, and a site out of reach, answer as no site.
     expect((await call("GET", `/api/sites/${w.a1}/item-messages`, "cataloger")).status).toBe(404);
     expect((await call("GET", `/api/sites/${w.a2}/item-messages`, "manager")).status).toBe(404);

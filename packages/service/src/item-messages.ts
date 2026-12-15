@@ -26,6 +26,7 @@ import { isRecordId, isSiteId, issue, permits } from "@oculus/core";
 import type { Access, OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   PUBLIC_ITEM_MESSAGE_ACTOR,
+  isItemMessageKind,
   isItemMessageState,
   itemMessageUrgent,
   validateItemMessage,
@@ -105,12 +106,13 @@ export interface ItemMessageOperations {
     message: unknown,
     sealNonce: unknown,
   ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
-  /** The site's messages, urgent first, then newest, for its managers. */
+  /** The site's messages, urgent first, then newest, for its managers; by state, kind or record. */
   listItemMessages(
     context: unknown,
     siteId: unknown,
     options?: {
       readonly state?: unknown;
+      readonly kind?: unknown;
       readonly recordId?: unknown;
       readonly before?: unknown;
       readonly limit?: unknown;
@@ -255,6 +257,10 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         if (state !== undefined && !isItemMessageState(state)) {
           return refusal(["state"], "invalid_state", "A message is new, read, answered or closed.");
         }
+        const kind = own(options, "kind");
+        if (kind !== undefined && !isItemMessageKind(kind)) {
+          return refusal(["kind"], "invalid_kind", "This isn't a kind of message.");
+        }
         const recordId = own(options, "recordId");
         if (recordId !== undefined && !isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_record", "This isn't a record's ID.");
@@ -289,6 +295,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         }
         const rows = await listItemMessages(tx, who.organizationId, site.siteId, {
           ...(state === undefined ? {} : { state }),
+          ...(kind === undefined ? {} : { kind }),
           ...(recordId === undefined ? {} : { recordId }),
           ...(cursor === undefined ? {} : { before: cursor }),
           limit: limit + 1,

@@ -1166,6 +1166,15 @@ export const EN: MessageCatalog = Object.freeze({
   "itemmessages.count":
     "{all, plural, one {# message from the public} other {# messages from the public}} ({unread} new).",
   "itemmessages.read_them": "Read them",
+  "itemmessages.kind_filter": "Kind of message",
+  "itemmessages.every_kind": "Every kind",
+  "itemmessages.hide": "Take the item off the public sites",
+  "itemmessages.hide_ask":
+    "Unpublish this item now, while you look into the report? You can publish it again from its page.",
+  "itemmessages.hide_yes": "Yes, unpublish it",
+  "itemmessages.hide_reason": "Unpublished while staff look into a report from the public: {kind}.",
+  "itemmessages.hidden": "The item is off the public sites. Its change log says why.",
+  "itemmessages.not_published": "The item isn’t published, so nothing changed.",
   // People tagged in a photo, in the admin (T-195c, D-475).
   "phototags.title": "People in the photos",
   "phototags.lead":

@@ -324,6 +324,15 @@ describe("messages from the public about an item (T-196a)", () => {
     expect(codes(await service.listItemMessages(manager, w.site, { limit: 101 }))).toEqual([
       "invalid_limit",
     ]);
+    // By kind.
+    expect(
+      ok(await service.listItemMessages(manager, w.site, { kind: "privacy" })).messages.map(
+        (m) => m.kind,
+      ),
+    ).toEqual(["privacy"]);
+    expect(codes(await service.listItemMessages(manager, w.site, { kind: "gossip" }))).toEqual([
+      "invalid_kind",
+    ]);
     // By record.
     expect(
       ok(await service.listItemMessages(manager, w.site, { recordId: w.draft })).messages,

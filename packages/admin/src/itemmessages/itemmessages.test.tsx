@@ -89,9 +89,11 @@ describe("ItemMessages", () => {
         },
       ],
     });
-    expect(await screen.findByText("Privacy or takedown request")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: /Privacy or takedown request/ }),
+    ).toBeTruthy();
     expect(screen.getAllByText("Urgent")).toHaveLength(1);
-    expect(screen.getByText("Knows more about it")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Knows more about it/ })).toBeTruthy();
     const links = screen.getAllByRole("link", { name: "Invented <picnic> photograph" });
     expect(links[0]?.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD}`);
     expect(
@@ -129,6 +131,38 @@ describe("ItemMessages", () => {
     await waitFor(() => {
       expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     });
+  });
+
+  it("takes the item of an urgent report off the public sites in one step, after asking", async () => {
+    const user = userEvent.setup();
+    const sent = show({
+      [`GET ${LIST}`]: [
+        200,
+        { messages: [message({ kind: "privacy", urgent: true })], next: null },
+      ],
+      [`GET /api/records/${RECORD}`]: [200, { version: 4, state: "published" }],
+      [`POST /api/records/${RECORD}/withdraw`]: [200, { version: 5, state: "withdrawn" }],
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Take the item off the public sites" }),
+    );
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Yes, unpublish it" }));
+    expect(
+      await screen.findByText("The item is off the public sites. Its change log says why."),
+    ).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.headers["If-Match"] ?? post?.headers["if-match"]).toBe('"v4"');
+    expect(post?.body).toEqual({
+      reason:
+        "Unpublished while staff look into a report from the public: Privacy or takedown request.",
+    });
+  });
+
+  it("offers no unpublishing for a message that isn't urgent", async () => {
+    show({ [`GET ${LIST}`]: [200, { messages: [message({})], next: null }] });
+    expect(await screen.findByRole("heading", { name: /Knows more about it/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take the item off the public sites" })).toBeNull();
   });
 
   it("shows one item's messages from a record's page, and says when only managers may read", async () => {
