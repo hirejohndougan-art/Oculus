@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0585_lost_code_ends_sessions_by_time.sql";
+export const CATALOG_DETAIL_MIGRATION = "0586_transcription_purge.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -519,7 +519,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes: "81d24debf66725d3",
     transcription_openings: "7ba68fd5370e4018",
     transcription_pages: "eac641c70e3101af",
-    transcriptions: "e8de0dcd78a9c569",
+    transcriptions: "657725192107fded",
     users: "a54bd88c75f5457b",
     visitor_groups: "371cd5118afc8e83",
     volunteer_hours: "4cf7578a3a628fc2",
@@ -1370,7 +1370,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes_keep_default: "2c0067647d3a48bc",
     themes_next_revision: "aa3100f6b0621314",
     totp_step_now: "30ee786a6cf44524",
-    transcriptions_check: "d221aeae37a5bc61",
+    transcriptions_check: "13096f84375feb39",
+    transcriptions_check_delete: "09b90526aa048ba5",
     transcriptions_no_delete: "ed4c3bfa4a86164e",
     users_check_invitation: "570067a35ad63eed",
     users_end_sessions: "a1746f89c26766dd",
@@ -1558,7 +1559,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
-    transcriptions: "ca816d9027b19a2f",
+    transcriptions: "52bcbcfaafba7cc1",
     users: "0b27e0c0079eb933",
     visitor_groups: "e4a33d51491d0f47",
     volunteer_hours: "cc875f0f6279beb8",

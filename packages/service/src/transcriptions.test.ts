@@ -24,6 +24,7 @@ import {
   migrate,
   openDatabase,
   sql,
+  takeRequestCount,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -33,7 +34,11 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
-import { PUBLIC_TRANSCRIPTION_ACTOR } from "./transcriptions.js";
+import {
+  MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY,
+  PUBLIC_TRANSCRIPTION_ACTOR,
+} from "./transcriptions.js";
+import { deleteOldRejectedTranscriptions } from "@oculus/db/on-demand";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
 interface Setup {
@@ -567,5 +572,150 @@ describe("structured transcription (T-140b, D-509)", () => {
         (e: unknown) => (e as { constraint?: string }).constraint,
       );
     expect(tried).toBe("transcriptions_as_sent");
+  });
+});
+
+describe("one sender's limits, and the purge (S-507, D-562)", () => {
+  it("takes at most MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY a day from one address, by email and by client", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    // A busy volunteer's day, stored as the owner.
+    await s.owner.execute(sql`
+      INSERT INTO public.transcriptions
+        (organization_id, id, site_id, record_id, file_id, page, text, volunteer_name,
+         volunteer_email, credit)
+      SELECT ${w.org}::uuid, gen_random_uuid(), ${w.site}::uuid, ${w.letter}::uuid,
+             ${w.file}::uuid, 1 + (n % 5), 'Invented page text', 'Invented Busy Volunteer',
+             'busy@example.org', true
+      FROM generate_series(1, ${MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY}) n`);
+    expect(
+      codes(
+        await service.receiveTranscription(
+          host(w),
+          w.site,
+          w.letter,
+          w.file,
+          1,
+          page({ email: "Busy@Example.org" }),
+        ),
+      ),
+    ).toEqual(["too_many_from_sender"]);
+    // Someone else still sends.
+    ok(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()));
+    // By client address, counted in the database: a new email doesn't help.
+    const sender = "203.0.113.9";
+    for (let i = 0; i < MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY; i += 1) {
+      await takeRequestCount(
+        s.owner,
+        "transcriptionSender",
+        `${w.org}:${w.site}:${sender}`,
+        MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY,
+        86_400,
+      );
+    }
+    const refused = await service.receiveTranscription(
+      host(w),
+      w.site,
+      w.letter,
+      w.file,
+      2,
+      page({ email: "fresh@example.org" }),
+      { sender },
+    );
+    expect(codes(refused)).toEqual(["too_many_from_sender"]);
+    ok(
+      await service.receiveTranscription(
+        host(w),
+        w.site,
+        w.letter,
+        w.file,
+        2,
+        page({ email: "fresh@example.org" }),
+        { sender: "203.0.113.10" },
+      ),
+    );
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page(), {
+          sender: 7,
+        }),
+      ),
+    ).toEqual(["invalid_sender"]);
+  });
+
+  it("erases a volunteer's address at their request, keeping the text and the credit", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const cat = as_(w, w.cataloger);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const sent = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    ok(await service.approveTranscription(cat, sent.id, { public: false }));
+    ok(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page()));
+    // Only those who see addresses erase them.
+    expect(
+      codes(await service.eraseTranscriptionEmail(cat, w.site, { email: "volunteer@example.org" })),
+    ).toEqual(["not_permitted"]);
+    expect(codes(await service.eraseTranscriptionEmail(me, w.site, { email: "nope" }))).toEqual([
+      "invalid_email",
+    ]);
+    expect(
+      ok(await service.eraseTranscriptionEmail(me, w.site, { email: "Volunteer@Example.org" })),
+    ).toEqual({ erased: 2 });
+    const approved = ok(await service.listTranscriptions(me, w.site, { state: "approved" }));
+    expect(approved.map((t) => [t.volunteerEmail, t.volunteerName, t.credit])).toEqual([
+      [null, "Invented Volunteer", true],
+    ]);
+    expect(approved[0]?.text).toBe("Dear Mother,\nThe storm has passed.");
+    expect(ok(await service.transcriptionCredits(me, w.site))).toEqual([
+      { name: "Invented Volunteer", pages: 1 },
+    ]);
+    // An erased address never comes back, and nothing else changes with it.
+    await expect(
+      s.writer.execute(sql`
+        UPDATE public.transcriptions SET volunteer_email = 'volunteer@example.org'
+        WHERE organization_id = ${w.org}::uuid AND id = ${sent.id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "transcriptions_as_sent" });
+  });
+
+  it("deletes rejected sends three months after their review, and nothing else", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const cat = as_(w, w.cataloger);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const old = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    const recent = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page()),
+    );
+    const waiting = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 3, page()),
+    );
+    ok(await service.rejectTranscription(cat, old.id, {}));
+    ok(await service.rejectTranscription(cat, recent.id, {}));
+    await s.owner.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.transcriptions DISABLE TRIGGER transcriptions_check`);
+      await q.execute(sql`UPDATE public.transcriptions SET reviewed_at = reviewed_at - interval '91 days'
+        WHERE organization_id = ${w.org}::uuid AND id = ${old.id}::uuid`);
+      await q.execute(
+        sql`ALTER TABLE public.transcriptions ENABLE ALWAYS TRIGGER transcriptions_check`,
+      );
+    });
+    // The writer can't delete what the purge keeps.
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.transcriptions
+        WHERE organization_id = ${w.org}::uuid AND id = ${waiting.id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "transcriptions_kept" });
+    expect(await deleteOldRejectedTranscriptions(s.writer)).toBeGreaterThanOrEqual(1);
+    const left = await s.owner.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.transcriptions WHERE organization_id = ${w.org}::uuid
+      ORDER BY page`);
+    expect(left.map((r) => r.id)).toEqual([recent.id, waiting.id]);
   });
 });

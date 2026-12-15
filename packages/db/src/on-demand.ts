@@ -527,7 +527,11 @@ export {
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,
+  REJECTED_TRANSCRIPTION_DAYS,
   countRecentTranscriptions,
+  countSenderTranscriptions,
+  deleteOldRejectedTranscriptions,
+  eraseVolunteerEmail,
   fileOwner,
   insertTranscription,
   listApprovedTables,

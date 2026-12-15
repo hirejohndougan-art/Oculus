@@ -251,6 +251,10 @@ const COVERED = [
   // 0580 (S-298, renumbered from 0551, N9) adds oai_datestamps.record_type_key, empty for every
   // stored row (the next pass fills it): a test of its own below.
   "0580_oai_set_of_each_record_type.sql",
+  // 0586 (S-507, N18) lets transcriptions.volunteer_email be NULL (wider) and
+  // adds a delete guard: every stored row keeps. The table is 0554's, after
+  // the seed's schema, so the seed holds none.
+  "0586_transcription_purge.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

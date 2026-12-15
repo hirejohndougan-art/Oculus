@@ -22,6 +22,9 @@
  * - `GET /api/sites/:id/transcription-credits`: `{ credits }` (names and
  *   approved pages, no email addresses).
  * - `GET /api/records/:id/transcription-tables`: `{ tables }` (T-140b).
+ * - `POST /api/sites/:id/transcriptions/erase-email` `{ email }`: erases a
+ *   volunteer's email address from every page they sent on the site, at
+ *   their request (S-507; the site's managers): `{ erased }`, how many.
  *
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
  * markup.
@@ -125,6 +128,21 @@ export function transcriptionApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return { transcription: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/transcriptions/erase-email",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["email"], reply);
+        if (extra) return extra;
+        const result = await service.eraseTranscriptionEmail(context, id(request), body);
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return result.value;
       }),
     },
     {

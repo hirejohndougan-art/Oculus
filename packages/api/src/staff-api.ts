@@ -438,6 +438,7 @@ export const TRANSCRIPTION_ROUTES = Object.freeze([
   { method: "POST", path: "/api/transcriptions/:id/reject" },
   { method: "GET", path: "/api/sites/:id/transcription-credits" },
   { method: "GET", path: "/api/records/:id/transcription-tables" },
+  { method: "POST", path: "/api/sites/:id/transcriptions/erase-email" },
 ] as const);
 
 /** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */

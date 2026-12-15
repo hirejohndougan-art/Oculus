@@ -6690,6 +6690,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionOpening",
         "setTranscriptionOpening",
         "receiveTranscription",
+        "eraseTranscriptionEmail",
         "listTranscriptions",
         "approveTranscription",
         "rejectTranscription",

@@ -103,8 +103,9 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
   Object.freeze({
     // Opened by INSERT, its columns changed (0557), closed by DELETE.
     transcription_openings: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    // Sent by INSERT; only the review is set, once (0554's trigger); never deleted here.
-    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
+    // Sent by INSERT; only the review is set, once, and the address erased
+    // (0554, 0586); deleted only when rejected three months ago (S-507).
+    transcriptions: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // A page's state set and changed.
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
