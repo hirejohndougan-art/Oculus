@@ -1527,6 +1527,22 @@ export interface CollectionCard {
 export const COLLECTION_CARD_DESCRIPTION_LENGTH = 220;
 
 /**
+ * A collection card's "View collection" link, on one line as the page's
+ * other links are (its words in the page's language, T-139a3).
+ */
+function collectionViewLink(language: string | undefined, id: string, title: string): SafeHtml {
+  const named = pt(language, "public.collection.view_named", { title });
+  const view = pt(language, "public.collection.view");
+  return html`<a href="/records/${id}" aria-label="${named}">${view}</a>`;
+}
+
+/** An exhibit page's "Previous: …" link, on one line (T-139a3). */
+function previousLink(language: string | undefined, address: string, title: string): SafeHtml {
+  const words = pt(language, "public.exhibit.previous", { title });
+  return html`<a href="${address}" rel="prev">${words}</a>`;
+}
+
+/**
  * The Collections block (S-370): the site's collections as cards, each with
  * its picture (or the archive icon), its title linking to it, its
  * description shortened, and a View link. Nothing when the site has none.
@@ -1566,13 +1582,7 @@ export function collectionCardsHtml(
             <div class="collection-card-body">
               <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
               ${c.description === undefined ? "" : html`<p>${c.description}</p>`}
-              <p class="collection-card-view">
-                <a
-                  href="/records/${c.id}"
-                  aria-label="${pt(language, "public.collection.view_named", { title: c.title })}"
-                  >${pt(language, "public.collection.view")}</a
-                >
-              </p>
+              <p class="collection-card-view">${collectionViewLink(language, c.id, c.title)}</p>
             </div>
           </li>`,
       )}
@@ -2384,13 +2394,7 @@ function exhibitHtml(
   return {
     top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
     bottom: html`<nav class="exhibit-pager" aria-label="${label}">
-      ${
-        before === undefined
-          ? ""
-          : html`<a href="${before.address}" rel="prev"
-              >${pt(language, "public.exhibit.previous", { title: before.title })}</a
-            >`
-      }
+      ${before === undefined ? "" : previousLink(language, before.address, before.title)}
       ${after === undefined ? "" : html`<a href="${after.address}" rel="next">${pt(language, "public.exhibit.next", { title: after.title })}</a>`}
     </nav>`,
   };
