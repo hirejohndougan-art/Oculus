@@ -133,6 +133,7 @@ const ALL_TABLES = [
   "photo_tags",
   "pledge_versions",
   "pledges",
+  "policy_reminders",
   "portal_sites",
   "public_search_documents",
   "public_submissions",

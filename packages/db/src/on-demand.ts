@@ -296,10 +296,14 @@ export {
   MAX_POLICIES,
   MAX_RECORD_TREATMENTS,
   MAX_RECORD_VALUATIONS,
+  MAX_REMINDER_POLICIES,
   MAX_TREATMENT_VERSIONS,
   MAX_VALUED_RECORDS,
+  insertPolicyReminderBatch,
   insertPolicyVersion,
   insertTreatmentVersion,
+  lastPolicyReminders,
+  readPolicyReminderBatches,
   insertValuation,
   readPolicies,
   readPolicy,
@@ -313,7 +317,7 @@ export {
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
-export type { StoredTreatment, StoredValuation } from "./treatments.js";
+export type { PolicyReminderBatch, StoredTreatment, StoredValuation } from "./treatments.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,

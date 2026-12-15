@@ -1604,4 +1604,16 @@ export const EN: MessageCatalog = Object.freeze({
   "insurance.policy.version": "Version {version}, saved {when}: ends {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# earlier version names} other {# earlier versions name}} records you hold no Finances for.",
+  // Renewal reminders for policies, to staff (T-170c2b).
+  "insurance.remind.title": "Remind staff to renew",
+  "insurance.remind.lead":
+    "Emails each member of staff who may read these policies one message listing them: insurer, number and end day only, never the cover or what is insured. A policy is reminded again only after 7 days.",
+  "insurance.remind.note": "A note for the reminder (optional)",
+  "insurance.remind.note_help": "Plain text: who is renewing it, say. Never an account number.",
+  "insurance.remind.send":
+    "{count, plural, one {Remind staff about # policy} other {Remind staff about # policies}}",
+  "insurance.remind.sent":
+    "{sent, plural, =0 {No one was emailed} one {# person emailed} other {# people emailed}} about {reminded, plural, =0 {no policies} one {# policy} other {# policies}}; {skipped, plural, =0 {none left out} other {# left out}}.",
+  "insurance.remind.no_mail": "Not sent: Oculus has no email set up.",
+  "insurance.remind.reminded": "Staff reminded {when}",
 });

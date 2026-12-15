@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0557_transcription_tables.sql";
+export const CATALOG_DETAIL_MIGRATION = "0558_policy_reminders.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -120,6 +120,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags: "6001036e5f258af1",
     pledge_versions: "907fa701532792ce",
     pledges: "b6343bd9db65c1b4",
+    policy_reminders: "d3fbc7d9c330170b",
     portal_sites: "b30dede80b1ba029",
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
@@ -346,6 +347,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags: "417880a988fdb6d9",
     pledge_versions: "ad15a532d80da73a",
     pledges: "0ac6c165019ccc39",
+    policy_reminders: "2274d34363cd1ab3",
     portal_sites: "2c47e8df5a82aeb2",
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
@@ -569,6 +571,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags: "d83613f4bf03c9e6",
     pledge_versions: "1bc3a9a2b5444a03",
     pledges: "14feae5934156d34",
+    policy_reminders: "bf074c61f9adc90e",
     portal_sites: "a1008ff82fe54098",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
@@ -790,6 +793,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags: "63c55b58c41f324e",
     pledge_versions: "b955c7a7280f04c5",
     pledges: "f1d9a36022163260",
+    policy_reminders: "bebd9e1207760440",
     portal_sites: "5793d0db0c6ef92d",
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
@@ -1022,6 +1026,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags_check: "c7da7121142e7107",
     pledges_after: "71f592aff992ef06",
     pledges_guard: "3ab2e5b449daaf64",
+    policy_reminders_stamp: "46250cf9313dc101",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
@@ -1296,6 +1301,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tag_events: "09aea09539ec7455",
     photo_tags: "7a8adf0f93f2c356",
     pledges: "37a90b2d96c2483e",
+    policy_reminders: "a8acfcb1c4ff3a6f",
     public_submissions: "1f3dc680ea956a5f",
     reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",

@@ -280,7 +280,11 @@ import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
-import type { DeedFormLinkMailInput, MembershipReminderMailInput } from "./mail-messages.js";
+import type {
+  DeedFormLinkMailInput,
+  MembershipReminderMailInput,
+  PolicyReminderMailInput,
+} from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
@@ -415,6 +419,8 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/insurance-policies/:id" },
   { method: "GET", path: "/api/insurance-policies/:id/history" },
   { method: "GET", path: "/api/value-at-risk" },
+  { method: "GET", path: "/api/policy-reminders" },
+  { method: "POST", path: "/api/policy-reminders" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -669,6 +675,10 @@ export interface StaffApiOptions {
   /** Renewal reminders (T-142g2): the mailer's delivery, when mail is set up. */
   readonly memberships?: {
     readonly remind?: (message: MembershipReminderMailInput) => Promise<void>;
+  };
+  /** Policy renewal reminders to staff (T-170c2b): the mailer's delivery, when mail is set up. */
+  readonly insurance?: {
+    readonly remind?: (message: PolicyReminderMailInput) => Promise<void>;
   };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
@@ -3503,7 +3513,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Conservation treatments (T-170a, D-466).
     ...lazyRoutes(TREATMENT_ROUTES, async () =>
-      (await import("./treatments-api.js")).treatmentApiRoutes({ service, log, signedIn }),
+      (await import("./treatments-api.js")).treatmentApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.insurance?.remind,
+      }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>

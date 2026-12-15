@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
+import type { PolicyReminderMailInput } from "./mail-messages.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
@@ -13,6 +14,9 @@ import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 let w: World;
 let app: FastifyInstance;
+/** The same routes with mail set up: what it would have queued (T-170c2b). */
+let mailing: FastifyInstance;
+const queued: PolicyReminderMailInput[] = [];
 const tokens: Record<string, string> = {};
 let vase = "";
 
@@ -21,6 +25,20 @@ beforeAll(async () => {
   app = await buildServer({
     env: TEST_ENV,
     routes: staffApiRoutes({ db: w.db, service: w.service, log: () => undefined }),
+  });
+  mailing = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      insurance: {
+        remind: (message) => {
+          queued.push(message);
+          return Promise.resolve();
+        },
+      },
+    }),
   });
   const make = async (name: string, user: UserId, org: OrganizationId) => {
     tokens[name] = (await fullSession(w.db, user, org)).token;
@@ -62,6 +80,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close();
+  await mailing.close();
   await w.db.close();
   await w.testDb.drop();
 });
@@ -72,9 +91,10 @@ async function call(
   as: string | undefined,
   body?: unknown,
   site = w.a1,
+  server: FastifyInstance = app,
 ) {
   const token = as === undefined ? undefined : (tokens[as] ?? "");
-  const res = await app.inject({
+  const res = await server.inject({
     method,
     url,
     headers: {
@@ -235,5 +255,61 @@ describe("conservation treatments over HTTP (T-170a)", () => {
     expect((await call("GET", "/api/value-at-risk?by=shelf", "root")).status).toBe(422);
     expect((await call("GET", "/api/value-at-risk", "root")).status).toBe(400);
     expect((await call("GET", "/api/value-at-risk?by=location", "cataloger")).status).toBe(403);
+  });
+
+  it("reminds the staff who may read a policy due for renewal, once a week (T-170c2b)", async () => {
+    const soon = new Date();
+    soon.setUTCDate(soon.getUTCDate() + 20);
+    const policy = {
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: "RN-0042",
+      beginsOn: "2026-01-01",
+      endsOn: soon.toISOString().slice(0, 10),
+      cover: { amount: "5000", currency: "USD" },
+      recordIds: [vase],
+    };
+    const made = await call("POST", "/api/insurance-policies", "root", { policy });
+    expect(made.status).toBe(201);
+    const id = (made.json.policy as { id: string }).id;
+    const remind = (as: string, body: unknown, server = mailing) =>
+      call("POST", "/api/policy-reminders", as, body, w.a1, server);
+    // Without mail set up.
+    expect((await remind("root", { policyIds: [id] }, app)).status).toBe(409);
+    expect((await remind("root", { policyIds: [id], note: 7 })).status).toBe(422);
+    expect((await remind("root", { policyIds: [id], extra: true })).status).toBe(422);
+    expect((await remind("root", { policyIds: [] })).status).toBe(422);
+    // No Finances: nothing is sent, nothing recorded.
+    const refused = await remind("cataloger", { policyIds: [id] });
+    expect(refused.json).toEqual({
+      sent: 0,
+      reminded: 0,
+      skipped: [{ policyId: id, why: "not_found" }],
+    });
+    expect(queued).toEqual([]);
+    const sent = await remind("root", { policyIds: [id], note: "Renewal is with the treasurer." });
+    expect(sent.status).toBe(200);
+    expect(sent.json.reminded).toBe(1);
+    expect(sent.json.sent).toBe(queued.length);
+    expect(queued.length).toBeGreaterThan(0);
+    for (const m of queued) {
+      // Insurer, number and end day only: never the cover or what it names.
+      expect(m.policies).toEqual([
+        { insurer: "Invented Mutual", policyNumber: "RN-0042", endsOn: policy.endsOn },
+      ]);
+      expect(m.note).toBe("Renewal is with the treasurer.");
+    }
+    expect(new Set(queued.map((m) => m.email)).size).toBe(queued.length);
+    const again = await remind("root", { policyIds: [id] });
+    expect(again.json.skipped).toEqual([{ policyId: id, why: "recently_reminded" }]);
+    const batches = await call("GET", "/api/policy-reminders", "root");
+    expect(batches.status).toBe(200);
+    expect(batches.json.batches).toMatchObject([{ policies: 1, policyIds: [id] }]);
+    expect((await call("GET", "/api/policy-reminders", "cataloger")).status).toBe(403);
+    const due = await call("GET", "/api/insurance-policies?dueWithin=60", "root");
+    const listed = (due.json.policies as { policy: { id: string }; remindedAt?: string }[]).find(
+      (v) => v.policy.id === id,
+    );
+    expect(listed?.remindedAt).toBeDefined();
   });
 });

@@ -278,6 +278,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   object_valuations: ["INSERT"],
   // Insurance policies (T-170c1, D-468): each save a new version, only ever added.
   insurance_policies: ["INSERT"],
+  // Policy renewal reminders sent (T-170c2b, D-469): only ever added.
+  policy_reminders: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
