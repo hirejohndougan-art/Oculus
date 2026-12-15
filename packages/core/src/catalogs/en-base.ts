@@ -1339,6 +1339,9 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "audit.cultural_protocol.protocol_changed": "Changed the cultural protocol “{name}” on {site}",
   "audit.cultural_protocol.protocol_removed": "Removed the cultural protocol “{name}” from {site}",
   "audit.cultural_protocol.record_set": "Put {record} under the cultural protocol “{name}”",
+  "audit.record_labels.set":
+    "Set the TK and BC Labels on {record}: {count, plural, one {# Label or Notice} other {# Labels and Notices}} now",
+  "audit.record_labels.cleared": "Took every TK and BC Label and Notice off {record}",
   "audit.cultural_protocol.record_cleared": "Took {record} off the cultural protocol “{name}”",
   "submissions.draft.open": "Make a draft record",
   "submissions.draft.title": "Make a draft record from this submission",

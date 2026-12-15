@@ -386,6 +386,21 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /**
+       * A record's TK and BC Labels set (S-509): how many it carries after
+       * the change (0 when every one was taken off); its title now (null once
+       * deleted).
+       */
+      readonly type: "record_labels";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly count: number;
+    }
+  | {
       /** A site's rights choices changed (T-112): how many it now hides. */
       readonly type: "site_rights_choices";
       readonly at: string;
