@@ -128,3 +128,14 @@ describe("a site's own icon (S-161, D-499)", () => {
     expect(faviconProblem({ width: 64, height: 64, size: 262145 })).toMatch(/256 KB/);
   });
 });
+
+describe("showing exhibition history (S-274)", () => {
+  it("keeps true, leaves false out, and refuses anything else", () => {
+    const base = { indexing: "allow", description: "" };
+    const on = validateSiteSearchSettings({ ...base, exhibitionHistory: true });
+    expect(on.ok ? on.value : on.issues).toEqual({ ...base, exhibitionHistory: true });
+    const off = validateSiteSearchSettings({ ...base, exhibitionHistory: false });
+    expect(off.ok ? off.value : off.issues).toEqual(base);
+    expect(validateSiteSearchSettings({ ...base, exhibitionHistory: "yes" }).ok).toBe(false);
+  });
+});

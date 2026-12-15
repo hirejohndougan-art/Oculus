@@ -174,3 +174,65 @@ export async function deleteFileTrack(
       AND id = ${trackId}::uuid`);
   return deleted > 0;
 }
+
+/** A recording of a record that has no captions track (T-141e2): its ID and its name as given. */
+export interface RecordingWithoutCaptions {
+  readonly fileId: string;
+  readonly name: string;
+}
+
+/**
+ * The record's files of one of `mediaTypes` (the sniffed types a browser
+ * plays, the service's `PLAY_TYPES`) that have no `captions` track in any
+ * language, oldest first (T-141e2, D-027's warning at publish). At most
+ * `MAX_FILE_TRACKS`; staff data (file names), for the person publishing.
+ */
+export async function recordingsWithoutCaptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  mediaTypes: readonly string[],
+): Promise<readonly RecordingWithoutCaptions[]> {
+  if (!isRecordId(recordId) || mediaTypes.length === 0) return [];
+  const rows = await db.rows<{ id: string; original_name: string }>(sql`
+    SELECT f.id::text AS id, f.original_name FROM public.stored_files f
+    WHERE f.organization_id = ${organizationId}::uuid AND f.record_id = ${recordId}::uuid
+      AND f.media_type = ANY(${[...mediaTypes]}::text[])
+      AND NOT EXISTS (
+        SELECT 1 FROM public.recording_tracks t
+        WHERE t.organization_id = f.organization_id AND t.file_id = f.id AND t.kind = 'captions')
+    ORDER BY f.created_at, f.id
+    LIMIT ${MAX_FILE_TRACKS}`);
+  return Object.freeze(rows.map((r) => Object.freeze({ fileId: r.id, name: r.original_name })));
+}
+
+/**
+ * The most recordings one public item page plays (T-141e1): below the
+ * public downloads per address (8), so every player on a page can start.
+ */
+export const MAX_PAGE_RECORDINGS = 4;
+
+/**
+ * The tracks of some files of one record (T-141e1), by file, then kind,
+ * language and label: for the public item page's `<track>`s, read with the
+ * staff connection only after the public reader showed the record and
+ * these files (the public reader has no privilege on this table, D-363).
+ * At most `MAX_PAGE_RECORDINGS` files, `MAX_FILE_TRACKS` tracks in all.
+ */
+export async function readTracksOfFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  fileIds: readonly string[],
+): Promise<readonly StoredTrackSummary[]> {
+  const ids = fileIds.filter((id) => isRecordId(id)).slice(0, MAX_PAGE_RECORDINGS);
+  if (!isRecordId(recordId) || ids.length === 0) return [];
+  const rows = await db.rows<Row>(sql`
+    SELECT ${SUMMARY} FROM public.recording_tracks t
+    JOIN public.stored_files f ON f.organization_id = t.organization_id AND f.id = t.file_id
+    WHERE t.organization_id = ${organizationId}::uuid AND t.file_id = ANY(${ids}::uuid[])
+      AND f.record_id = ${recordId}::uuid
+    ORDER BY t.file_id, t.kind, t.language, t.label, t.id
+    LIMIT ${MAX_FILE_TRACKS}`);
+  return Object.freeze(rows.map(summary));
+}

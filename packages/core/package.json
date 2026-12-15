@@ -119,6 +119,10 @@
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
+    },
+    "./packs": {
+      "types": "./dist/packs.d.ts",
+      "import": "./dist/packs.js"
     }
   },
   "scripts": {

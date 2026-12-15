@@ -2976,3 +2976,72 @@ describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
     );
   });
 });
+
+describe("packs and the directory (T-123b, T-123c)", () => {
+  it("lists installed packs as text, opens the directory only when asked, and installs from it", async () => {
+    let installed = false;
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      "GET /api/themes/starters": [200, { starters: [] }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/packs": () =>
+        [
+          200,
+          {
+            packs: installed
+              ? [
+                  {
+                    pack: {
+                      key: "visitor-basics",
+                      name: "Visitor <basics>",
+                      version: "1.0.0",
+                      presets: [{}, {}],
+                    },
+                    revision: 1,
+                  },
+                ]
+              : [],
+          },
+        ] as Reply,
+      "GET /api/directory": () =>
+        [
+          200,
+          {
+            source: "invented-org/oculus",
+            entries: [
+              {
+                kind: "pack",
+                key: "visitor-basics",
+                name: "Visitor <basics>",
+                version: "1.0.0",
+                installed: installed ? "1.0.0" : null,
+              },
+            ],
+          },
+        ] as Reply,
+      "POST /api/directory/install": () => {
+        installed = true;
+        return [201, { pack: { name: "Visitor <basics>" }, revision: 1, warnings: [] }] as Reply;
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(
+      await screen.findByRole("heading", { name: "Packs of sections and widgets" }),
+    ).toBeTruthy();
+    expect(await screen.findByText("No packs are installed.")).toBeTruthy();
+    expect(sent.some((x) => x.path === "/api/directory")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Open the directory" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Install Visitor <basics>" }));
+    expect(await screen.findByText("Visitor <basics> is installed.")).toBeTruthy();
+    expect(sent.find((x) => x.path === "/api/directory/install")?.body).toEqual({
+      kind: "pack",
+      key: "visitor-basics",
+    });
+    expect(await screen.findByText("Version 1.0.0, 2 presets")).toBeTruthy();
+    expect(await screen.findByText("Installed, this version.")).toBeTruthy();
+  });
+});

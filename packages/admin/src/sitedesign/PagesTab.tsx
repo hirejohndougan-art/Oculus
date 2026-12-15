@@ -66,6 +66,8 @@ import {
   MAX_FORM_INTRO,
   MAX_MENU_LABEL,
   MAX_RECENT_ITEMS,
+  MAX_RANDOM_ITEMS,
+  RANDOM_KINDS,
   MAX_SEARCH_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_TITLE,
@@ -76,6 +78,7 @@ import {
   MAX_GLOBAL_BLOCKS,
   type GlobalBlock,
   type FormKind,
+  type RandomKind,
   type PageBlock,
   type PagesDraftView,
   type SiteDesignDraft,
@@ -106,6 +109,8 @@ export interface BlockRow {
   readonly globalId: string;
   /** A form block's kind (T-088h3b). */
   readonly kind: FormKind;
+  /** A "Random items" block's kind of record, "" for any (S-189b). */
+  readonly recordKind: RandomKind | "";
 }
 
 interface PageRow {
@@ -138,6 +143,7 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "featured", label: "Featured item" },
   { id: "recent", label: "Recent additions" },
   { id: "collections", label: "Collections" },
+  { id: "random", label: t("pages.block.random") },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
@@ -177,6 +183,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   featured: "Featured item",
   recent: "Recent additions",
   collections: "Collections",
+  random: t("pages.block.random"),
   decades: "Decade bar",
   filmstrip: "Film strip",
   departures: "Departure board",
@@ -213,10 +220,18 @@ export function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
-    count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
+    count:
+      type === "items"
+        ? "12"
+        : type === "recent" || type === "departures"
+          ? "6"
+          : type === "random"
+            ? "4"
+            : "",
     frames: type === "filmstrip" || type === "map" ? [""] : [],
     globalId: "",
     kind: "contact",
+    recordKind: "",
   };
 }
 
@@ -257,6 +272,13 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, text: textOf(block.heading) };
     case "recent":
       return { ...row, text: textOf(block.heading), count: String(block.count) };
+    case "random":
+      return {
+        ...row,
+        text: textOf(block.heading),
+        count: String(block.count),
+        recordKind: block.kind ?? "",
+      };
     case "items":
       return { ...row, recordId: block.recordId, count: String(block.count) };
     case "tree":
@@ -336,6 +358,13 @@ export function blockOf(row: BlockRow): PageBlock {
       return { type: "facets", ...optional("heading", row.text) };
     case "recent":
       return { type: "recent", ...optional("heading", row.text), count: countOf(row.count) };
+    case "random":
+      return {
+        type: "random",
+        ...optional("heading", row.text),
+        count: countOf(row.count),
+        ...(row.recordKind === "" ? {} : { kind: row.recordKind }),
+      };
     case "items":
       return { type: "items", recordId: row.recordId.trim(), count: countOf(row.count) };
     case "tree":
@@ -1433,6 +1462,41 @@ export function BlockFields(props: {
             The site&apos;s published collections and fonds as cards, each with a picture, its
             description and a View link.
           </p>
+        </>
+      );
+    case "random":
+      return (
+        <>
+          <TextInput
+            label={t("pages.random.heading")}
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <TextInput
+            label={t("pages.random.count")}
+            help={t("pages.random.count_help", { max: MAX_RANDOM_ITEMS })}
+            value={block.count}
+            isRequired
+            onChange={(count) => {
+              onChange({ ...block, count });
+            }}
+          />
+          <Choice
+            label={t("pages.random.kind")}
+            value={block.recordKind === "" ? "any" : block.recordKind}
+            options={[
+              { id: "any", label: t("pages.random.kind_any") },
+              ...RANDOM_KINDS.map((k) => ({ id: k, label: t(`pages.random.kind_${k}`) })),
+            ]}
+            onChange={(id) => {
+              const kind = RANDOM_KINDS.find((k) => k === id);
+              onChange({ ...block, recordKind: kind ?? "" });
+            }}
+          />
+          <p className={records.meta}>{t("pages.random.lead")}</p>
         </>
       );
     case "facets":

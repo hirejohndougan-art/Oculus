@@ -193,6 +193,17 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
 export const MAX_SEARCH_LABEL = 60;
 export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
+/** The most records a "Random items" block shows (S-189b). */
+export const MAX_RANDOM_ITEMS = 12;
+/** The record kinds a "Random items" block may keep to (S-189b); left out, any. */
+export const RANDOM_KINDS = Object.freeze([
+  "object",
+  "archival_unit",
+  "agent",
+  "place",
+  "event",
+] as const);
+export type RandomKind = (typeof RANDOM_KINDS)[number];
 export const MAX_FILMSTRIP_ITEMS = 12;
 export const MAX_POSTCARD_MESSAGE = 500;
 export const MAX_MAP_PLACES = 50;
@@ -216,6 +227,8 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "postcard",
   "map",
   "collections",
+  // A few public records at random (S-189b): the home page's "From the collection".
+  "random",
   // Formatted text without HTML (T-131o, D-247): rich-text.ts.
   "richtext",
 ] as const);
@@ -253,6 +266,12 @@ export type PageBlock =
   | { readonly type: "decades"; readonly heading?: string }
   | { readonly type: "collections"; readonly heading?: string }
   | {
+      readonly type: "random";
+      readonly heading?: string;
+      readonly count: number;
+      readonly kind?: RandomKind;
+    }
+  | {
       readonly type: "filmstrip";
       readonly frames: readonly { readonly recordId: string }[];
       readonly heading?: string;
@@ -286,6 +305,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "postcard",
   "map",
   "collections",
+  "random",
 ]);
 
 /** A page block that places one of the site's global blocks (T-088f1). */
@@ -837,6 +857,33 @@ export function checkBlock(
       if (!counted) return Object.freeze({ type, ...withHeading });
       const count = checkCount(value.count, MAX_RECENT_ITEMS, [...path, "count"], issues);
       return count === undefined ? undefined : Object.freeze({ type, ...withHeading, count });
+    }
+    case "random": {
+      onlyKeys(value, ["type", "heading", "count", "kind"], path, issues);
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      const count = checkCount(value.count, MAX_RANDOM_ITEMS, [...path, "count"], issues);
+      const kind = RANDOM_KINDS.find((k) => k === value.kind);
+      if (value.kind !== undefined && kind === undefined) {
+        issues.push(
+          issue(
+            [...path, "kind"],
+            "invalid_kind",
+            `Keep to one kind of record: ${RANDOM_KINDS.join(", ")}; or leave it out for any.`,
+          ),
+        );
+        return undefined;
+      }
+      if (count === undefined) return undefined;
+      return Object.freeze({
+        type: "random",
+        ...(heading === undefined ? {} : { heading }),
+        count,
+        ...(kind === undefined ? {} : { kind }),
+      });
     }
     case "items": {
       onlyKeys(value, ["type", "recordId", "count"], path, issues);

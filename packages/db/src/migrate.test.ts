@@ -126,6 +126,7 @@ const ALL_TABLES = [
   "oculus_migrations",
   "organization_members",
   "organizations",
+  "packs",
   "password_resets",
   "pending_record_changes",
   "people_events",

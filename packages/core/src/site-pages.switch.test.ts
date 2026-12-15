@@ -55,6 +55,7 @@ const EVERY_BLOCK: Record<(typeof PAGE_BLOCK_TYPES)[number], SitePageBlock> = {
   },
   map: { type: "map", heading: "Where", places: [{ recordId: record }, { recordId: other }] },
   collections: { type: "collections" },
+  random: { type: "random", heading: "From the collection", count: 4 },
   richtext: {
     type: "richtext",
     content: [{ type: "paragraph", runs: [{ text: "Bold words", bold: true }] }],

@@ -337,6 +337,49 @@ describe("workflow and delete", () => {
     ]);
   });
 
+  // T-141e2 (D-522): a recording without captions is a warning to confirm, never a block.
+  it("asks before publishing a record whose recording has no captions, and publishes when confirmed", async () => {
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`POST ${API}/publish`]: (s) =>
+        (s.body as { confirm?: boolean }).confirm === true
+          ? [200, {}]
+          : [
+              409,
+              {
+                error: "confirmation_required",
+                issues: [
+                  {
+                    path: ["files", "f1"],
+                    code: "confirmation_required",
+                    message: 'The recording "interview.mp3" has no captions.',
+                  },
+                ],
+              },
+            ],
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    const asked = await screen.findByRole("region", { name: "Publish without captions?" });
+    expect(within(asked).getByText('The recording "interview.mp3" has no captions.')).toBeTruthy();
+    await userEvent.click(within(asked).getByRole("button", { name: "Don't publish yet" }));
+    expect(screen.queryByRole("region", { name: "Publish without captions?" })).toBeNull();
+    expect(sent.filter((s) => s.path === `${API}/publish`)).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: "Publish without captions?" })).getByRole(
+        "button",
+        { name: "Publish anyway" },
+      ),
+    );
+    expect(await screen.findByText("Published. It is on the public site now.")).toBeTruthy();
+    expect(sent.filter((s) => s.path === `${API}/publish`).map((s) => s.body)).toEqual([
+      {},
+      {},
+      { confirm: true },
+    ]);
+  });
+
   it("tells someone who can't publish, and a unit under a marked one, why it can't be published yet", async () => {
     server([
       200,

@@ -138,13 +138,21 @@ export {
 export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
+  MAX_PAGE_RECORDINGS,
   deleteFileTrack,
   insertFileTrack,
   readFileTrack,
   readFileTracks,
+  readTracksOfFiles,
+  recordingsWithoutCaptions,
   replaceFileTrack,
 } from "./recording-tracks.js";
-export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-tracks.js";
+export type {
+  RecordingWithoutCaptions,
+  StoredTrack,
+  StoredTrackSummary,
+  TrackToSave,
+} from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
@@ -338,6 +346,9 @@ export {
   writeAdvancedDesign,
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
+// Installed widget and section packs (T-123b, D-283, D-518).
+export { listPacks, readPack, writePack } from "./packs.js";
+export type { StoredPack } from "./packs.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,

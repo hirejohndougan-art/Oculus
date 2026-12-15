@@ -233,6 +233,7 @@ export type {
   ThemeOperations,
 } from "./themes.js";
 export { designDraftTag } from "./themes.js";
+export type { InstalledPack, PackOperations, UnreadablePack } from "./packs.js";
 export type {
   EadImportOperations,
   EadImportInput,

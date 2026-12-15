@@ -1066,6 +1066,8 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "container_profile",
   // T-155b1: relationship types (0331).
   "relationship_type",
+  // T-123b: installed packs (0516).
+  "pack",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 

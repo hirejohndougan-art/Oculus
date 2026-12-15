@@ -271,6 +271,12 @@ export const EN: MessageCatalog = Object.freeze({
   "assessment.report_download": "Download as CSV",
   "assessment.report_title_column": "Record",
   // A digital asset hidden from the public (T-132b, D-403).
+  // Publishing a record with a recording that has no captions (T-141e2, D-522).
+  "records.no_captions.title": "Publish without captions?",
+  "records.no_captions.lead":
+    "People who are deaf or hard of hearing follow a recording through its captions. You can add them on the recording's Play panel, or publish now and add them later.",
+  "records.no_captions.confirm": "Publish anyway",
+  "records.no_captions.cancel": "Don't publish yet",
   "hidden.title": "Hide from the public",
   "hidden.help":
     "A hidden asset can stay published: its title and description show, but its files are never shown or downloaded on the public sites. Visitors see “Available to view in person” in their place.",
@@ -822,6 +828,20 @@ export const EN: MessageCatalog = Object.freeze({
   "public.home.empty": "Records appear here as they are published.",
   "public.home.recent": "Recent additions",
   "public.home.random": "From the collection",
+  // The collection's MARC record beside its EAD finding aid (S-237).
+  "public.item.marc": "MARC record (MARCXML)",
+  // The exhibitions a published object was in (S-274).
+  "public.item.exhibitions": "Exhibition history",
+  "public.item.exhibition_dates": "{from} to {to}",
+  "public.item.exhibition_from": "from {from}",
+  // The collection's own recordings played on a public item page (T-141e1, D-523).
+  "public.item.recordings": "Listen and watch",
+  "public.item.recording_n": "Recording {n}",
+  "public.item.recording_download":
+    "This browser can't play the recording here. Download it instead.",
+  "public.item.transcript": "Transcript",
+  // A unit's finding aid as a PDF (T-152d).
+  "public.item.print_finding_aid": "Print this finding aid (PDF)",
   "public.password.throttled":
     "Too many tries. Wait {minutes, plural, one {# minute} other {# minutes}}, then try again.",
   "public.password.error_prefix": "Error: ",
@@ -909,6 +929,67 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
+  "templates.public_opt_in.label": "Allow this field on public pages",
+  "templates.public_opt_in.locked":
+    "Money, email addresses and phone numbers are staff only unless you allow this field on public pages below.",
+  "templates.public_opt_in.on":
+    "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
+  "templates.public_opt_in.off":
+    "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // Exhibition history on public item pages (S-274).
+  "search.exhibition_history": "Show the exhibitions an object was in on its public page",
+  "search.exhibition_history_help":
+    "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
+  // A research request from the public site made into reading-room requests (T-198f).
+  "research_request.open": "Make reading-room requests",
+  "research_request.title": "Reading-room requests from this research request",
+  "research_request.lead":
+    "Choose who is asking, then the boxes, folders or items they want. Each becomes a request waiting in Checkouts, and this submission is archived.",
+  "research_request.add_researcher": "Add {name} as a new researcher",
+  "research_request.researcher": "Researcher: {name}",
+  "research_request.record": "Box, folder or item asked for",
+  "research_request.none_yet": "Nothing chosen yet.",
+  "research_request.remove": "Remove {title}",
+  "research_request.send":
+    "{count, plural, =0 {Make the requests} one {Make # request} other {Make # requests}}",
+  "research_request.note": "From the public site's research request of {day}",
+  "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
+  // A "Random items" block (S-189b).
+  "pages.block.random": "Random items",
+  "pages.random.heading": 'Heading (optional; "From the collection" when empty)',
+  "pages.random.count": "How many records",
+  "pages.random.count_help":
+    "1 to {max}: different ones, picked at random, each time someone opens the page.",
+  "pages.random.kind": "Kind of record",
+  "pages.random.kind_any": "Any",
+  "pages.random.kind_object": "Objects",
+  "pages.random.kind_archival_unit": "Archival units",
+  "pages.random.kind_agent": "People and organizations",
+  "pages.random.kind_place": "Places",
+  "pages.random.kind_event": "Events",
+  "pages.random.lead":
+    "A few of the site's public records at random, as cards with their pictures, like the home page's \"From the collection\". Only records public on this site are ever shown.",
+  // Widget and section packs, and the directory of themes and packs (T-123b, T-123c, D-283).
+  "packs.title": "Packs of sections and widgets",
+  "packs.lead":
+    "Ready-made sections and widgets for the page builder, made only of the builder's own widgets and the theme's colours and sizes. Every pack is checked before it is installed; nothing in one can run code or link anywhere.",
+  "packs.none": "No packs are installed.",
+  "packs.unreadable":
+    "This pack can't be read by this version of Oculus. Install a newer version of it.",
+  "packs.version": "Version {version}, {count, plural, one {# preset} other {# presets}}",
+  "packs.install_file": "Install a pack from a file",
+  "packs.open_directory": "Open the directory",
+  "packs.directory_title": "Directory of themes and packs",
+  "packs.directory_loading": "Opening the directory…",
+  "packs.directory_empty": "The directory lists nothing yet.",
+  "packs.kind_pack": "Pack, version {version}",
+  "packs.kind_theme": "Theme, version {version}",
+  "packs.up_to_date": "Installed, this version.",
+  "packs.install": "Install {name}",
+  "packs.update": "Update {name} (installed: {version})",
+  "packs.installed": "{name} is installed.",
+  "packs.reauth_reason": "To install a pack or a theme",
   // A site's Advanced design for the page builder (T-131f, D-247).
   "advanced_design.title": "Advanced design",
   "advanced_design.help":

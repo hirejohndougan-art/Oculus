@@ -229,6 +229,7 @@ import {
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
+  PLAY_TYPES,
   shownScanState,
   PUBLIC_FORM_ACTOR,
   type FileStore,
@@ -1487,6 +1488,8 @@ export interface PageCollections {
   readonly map?: PageMap;
   /** The site's top-level collections, for a Collections block (S-370): read only when the page has one. */
   readonly collectionCards?: readonly CollectionCard[];
+  /** Each "Random items" block's records (S-189b), by the block's place on the page. */
+  readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
 }
 
 /**
@@ -2080,6 +2083,15 @@ export function sitePage(
           <p><a href="/browse">Browse the whole collection</a></p>
         </section>`;
       }
+      case "random": {
+        // A few public records at random (S-189b), as the home page's "From the collection".
+        const entries = collections.random?.get(index) ?? [];
+        if (entries.length === 0) return "";
+        return html`<section class="page-random home-section">
+          <h2>${block.heading ?? pt(look.language, "public.home.random")}</h2>
+          ${homeCards(entries)}
+        </section>`;
+      }
       case "facets":
         return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
       case "items": {
@@ -2627,6 +2639,9 @@ export interface HomeContent {
   /** The site's public types, subjects and decades, with counts. */
   readonly facets?: SearchFacets;
 }
+
+/** How many "Random items" blocks one page reads (S-189b); later ones show nothing. */
+export const MAX_PAGE_RANDOM_BLOCKS = 3;
 
 /** How many records the home page's "From the collection" shows (S-189). */
 export const HOME_RANDOM_COUNT = 4;
@@ -3239,6 +3254,129 @@ function photoTagsHtml(
   </section>`;
 }
 
+/** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
+export interface ExhibitionShown {
+  readonly title: string;
+  readonly opensOn?: string;
+  readonly closesOn?: string;
+}
+
+/** The most exhibitions an item page lists (S-274). */
+export const MAX_ITEM_EXHIBITIONS = 20;
+
+/** The most characters of a recording's transcript an item page shows (T-141e1 review). */
+export const MAX_TRANSCRIPT_CHARACTERS = 50_000;
+
+const SHOWN_TRACK_KINDS: ReadonlySet<string> = new Set([
+  "captions",
+  "subtitles",
+  "descriptions",
+  "chapters",
+]);
+
+/** Whether a stored track's kind is one a `<track>` takes (all of D-363's). */
+function isShownTrackKind(kind: string): boolean {
+  return SHOWN_TRACK_KINDS.has(kind);
+}
+
+/** One `<track>` of a recording on a public item page (T-141e1). */
+export interface RecordingTrackShown {
+  readonly id: string;
+  readonly kind: "captions" | "subtitles" | "descriptions" | "chapters";
+  /** `""` for chapters in no particular language. */
+  readonly language: string;
+  readonly label: string;
+}
+
+/** One of the collection's own recordings on its public item page (T-141e1, D-523). */
+export interface RecordingShown {
+  readonly fileId: string;
+  /** The sniffed type, one of the service's `PLAY_TYPES`. */
+  readonly mediaType: string;
+  readonly tracks: readonly RecordingTrackShown[];
+  /** The first captions track's words, cue by cue, as plain text (D-363: the transcript). */
+  readonly transcript: readonly string[];
+}
+
+/**
+ * The recordings a public item page plays (T-141e1, D-523): the browser's
+ * own player with its controls (no script), the file from this host's
+ * `/play` address with byte ranges, each track from `/tracks/<id>`, the
+ * first captions track on by default, and the transcript as plain text in
+ * a `details` under it.
+ */
+export function recordingsHtml(
+  look: Look,
+  recordId: string,
+  recordings: readonly RecordingShown[],
+): SafeHtml | "" {
+  if (recordings.length === 0) return "";
+  const lang = look.language;
+  const base = (fileId: string): string => `/records/${recordId}/files/${fileId}`;
+  return html`<section class="item-recordings" aria-labelledby="item-recordings">
+    <h2 id="item-recordings">${pt(lang, "public.item.recordings")}</h2>
+    ${recordings.map((r, n) => {
+      const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
+      const tracks = r.tracks.map(
+        (t) =>
+          html`<track
+            kind="${t.kind}"
+            src="${base(r.fileId)}/tracks/${t.id}"
+            label="${t.label}"
+            ${t.language === "" ? "" : html`srclang="${t.language}"`}
+            ${t.id === firstCaptions ? "default" : ""}
+          />`,
+      );
+      const name = pt(lang, "public.item.recording_n", { n: n + 1 });
+      const fallback = html`<a href="${base(r.fileId)}" download
+        >${pt(lang, "public.item.recording_download")}</a
+      >`;
+      const player = r.mediaType.startsWith("video/")
+        ? html`<video controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </video>`
+        : html`<audio controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </audio>`;
+      return html`<figure class="item-recording">
+        ${player}
+        <figcaption>${name}</figcaption>
+        ${
+          r.transcript.length === 0
+            ? ""
+            : html`<details class="item-transcript">
+                <summary>${pt(lang, "public.item.transcript")}</summary>
+                ${r.transcript.map((line) => html`<p>${line}</p>`)}
+              </details>`
+        }
+      </figure>`;
+    })}
+  </section>`;
+}
+
+/** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
+export function exhibitionHistoryHtml(
+  look: Look,
+  exhibitions: readonly ExhibitionShown[],
+): SafeHtml | "" {
+  if (exhibitions.length === 0) return "";
+  const when = (e: ExhibitionShown): string =>
+    e.opensOn === undefined
+      ? ""
+      : e.closesOn === undefined
+        ? pt(look.language, "public.item.exhibition_from", { from: e.opensOn })
+        : pt(look.language, "public.item.exhibition_dates", { from: e.opensOn, to: e.closesOn });
+  return html`<section class="item-exhibitions" aria-labelledby="item-exhibitions">
+    <h3 id="item-exhibitions">${pt(look.language, "public.item.exhibitions")}</h3>
+    <ul>
+      ${exhibitions.map((e) => {
+        const dates = when(e);
+        return html`<li>${e.title}${dates === "" ? "" : html`, ${dates}`}</li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 /** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
 const BOOK_PLACE_LABELS = [
   ["lc_call_number", "public.books.lc_call_number"],
@@ -3304,6 +3442,10 @@ export function itemPage(
   origin?: string,
   /** The people tagged in its photos, and the photos a person is tagged in (T-195b). */
   tagged?: ItemTags,
+  /** The exhibitions it was in (S-274): titles and dates only, oldest first. */
+  exhibitions: readonly ExhibitionShown[] = [],
+  /** Its recordings the page plays (T-141e1), the site's own items only. */
+  recordings: readonly RecordingShown[] = [],
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3353,10 +3495,14 @@ export function itemPage(
       size: sizeText(f.size),
     })),
     manifest: images,
-    // Only an archival unit's page has contents; only units have an EAD.
+    // Only an archival unit's page has contents; only units have an EAD,
+    // and a MARC record beside it (S-237, T-135a's route).
     ead: contents !== undefined,
+    marcLabel: pt(look.language, "public.item.marc"),
+    // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
+    printLabel: pt(look.language, "public.item.print_finding_aid"),
   });
-  const about = aboutPanel(dc, noun, contact);
+  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -3396,6 +3542,7 @@ export function itemPage(
           // 2026-12-09, S-432), its "Label: value" lines as tiles.
           story === "" ? "" : html`<div class="item-story">${story}</div>`
         }
+        ${recordingsHtml(look, view.recordId, recordings)}
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
@@ -3439,7 +3586,7 @@ export function itemPage(
         <script src="/site/search.js?v=${SEARCH_VERSION}"></script>
       </article>`,
     }),
-    { script: hasScript },
+    { script: hasScript, recordings: recordings.length > 0 },
   );
 }
 
@@ -5252,6 +5399,154 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /**
+   * The exhibitions a published object was in (S-274), for a site that
+   * chose to show them: read with the staff connection (the public reader
+   * has no privilege on exhibitions) for this record only, after the public
+   * reader showed the record; only installed and closed ones, and only
+   * their titles and opening and closing days. A failure shows none.
+   */
+  // A published record's recordings (T-141e1, D-523): only files the public
+  // reader already served on this page (`view.files`), of a type a browser
+  // plays; their tracks read with the staff connection after that, as the
+  // exhibitions are. A failure shows the players without tracks, never an error.
+  const recordingsOf = async (
+    site: PublicSite,
+    view: PublicItemView,
+    language: string,
+  ): Promise<readonly RecordingShown[]> => {
+    const played = view.files.filter((f) => PLAY_TYPES.has(f.mediaType));
+    if (played.length === 0 || !isRecordId(view.recordId)) return [];
+    const { MAX_PAGE_RECORDINGS, readFileTrack, readTracksOfFiles } =
+      await import("@oculus/db/on-demand");
+    const shown = played.slice(0, MAX_PAGE_RECORDINGS);
+    const plain = shown.map((f) =>
+      Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: [], transcript: [] }),
+    );
+    const listDb = options.listDb;
+    if (listDb === undefined) return plain;
+    try {
+      const { cueText, readWebVtt } = await import("@oculus/core/webvtt");
+      return await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        const org = site.organizationId;
+        const recordId = view.recordId as RecordId;
+        const tracks = await readTracksOfFiles(
+          tx,
+          org,
+          recordId,
+          shown.map((f) => f.id),
+        );
+        const out: RecordingShown[] = [];
+        for (const f of shown) {
+          const own = tracks
+            .filter((t) => t.fileId === f.id && isShownTrackKind(t.kind))
+            .map((t) =>
+              Object.freeze({
+                id: t.id,
+                kind: t.kind as RecordingTrackShown["kind"],
+                language: t.language,
+                label: t.label,
+              }),
+            );
+          // The page's own language first (then the first in order): the
+          // default captions and the transcript.
+          const primary = language.toLowerCase().split("-")[0] ?? "";
+          const captions =
+            own.find(
+              (t) => t.kind === "captions" && t.language.toLowerCase().split("-")[0] === primary,
+            ) ?? own.find((t) => t.kind === "captions");
+          if (captions !== undefined) {
+            own.splice(own.indexOf(captions), 1);
+            own.unshift(captions);
+          }
+          let transcript: readonly string[] = [];
+          if (captions !== undefined) {
+            const stored = await readFileTrack(tx, org, recordId, f.id, captions.id);
+            const read = stored === undefined ? undefined : readWebVtt(stored.vtt);
+            if (read?.ok === true) {
+              // At most MAX_TRANSCRIPT_CHARACTERS on the page (review): the
+              // whole text stays in the captions track itself.
+              let left = MAX_TRANSCRIPT_CHARACTERS;
+              const lines: string[] = [];
+              for (const cue of read.cues) {
+                const line = cueText(cue.text);
+                if (line === "") continue;
+                if (line.length > left) break;
+                lines.push(line);
+                left -= line.length;
+              }
+              transcript = lines;
+            }
+          }
+          out.push(
+            Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: own, transcript }),
+          );
+        }
+        return out;
+      });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemRecordings",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return plain;
+    }
+  };
+
+  const exhibitionHistory = async (
+    site: PublicSite,
+    recordId: string,
+  ): Promise<readonly ExhibitionShown[]> => {
+    const listDb = options.listDb;
+    if (listDb === undefined || !isRecordId(recordId)) return [];
+    try {
+      const { exhibitionsOfRecord } = await import("@oculus/db/on-demand");
+      const stored = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return exhibitionsOfRecord(tx, site.organizationId, recordId);
+      });
+      const day = (v: unknown): string | undefined =>
+        typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+      const out: ExhibitionShown[] = [];
+      for (const row of stored) {
+        const d = row.definition as Readonly<Record<string, unknown>> | null;
+        if (d === null || typeof d !== "object") continue;
+        if (d.status !== "installed" && d.status !== "closed") continue;
+        if (typeof d.title !== "string" || d.title.trim() === "") continue;
+        const opensOn = day(d.opensOn);
+        const closesOn = day(d.closesOn);
+        out.push({
+          title: d.title,
+          ...(opensOn === undefined ? {} : { opensOn }),
+          ...(closesOn === undefined || d.status !== "closed" ? {} : { closesOn }),
+        });
+        if (out.length >= MAX_ITEM_EXHIBITIONS) break;
+      }
+      return out.sort((a, b) => (a.opensOn ?? "").localeCompare(b.opensOn ?? ""));
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemExhibitions",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return [];
+    }
+  };
+
   const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
     const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
@@ -5312,6 +5607,11 @@ export function publicPages(options: PublicPageOptions): {
     const wantsFacets = blocks.some((b) => b.type === "facets");
     const wantsDecades = blocks.some((b) => b.type === "decades");
     const wantsCollectionCards = blocks.some((b) => b.type === "collections");
+    // "Random items" blocks (S-189b), the first few only.
+    const randomBlocks = blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => b.type === "random")
+      .slice(0, MAX_PAGE_RANDOM_BLOCKS);
     // The maps' places public here (at most 50 in all).
     const placeIds = [
       ...new Set(
@@ -5343,7 +5643,8 @@ export function publicPages(options: PublicPageOptions): {
       !wantsCollectionCards &&
       unitBlocks.length === 0 &&
       frameIds.length === 0 &&
-      placeIds.length === 0
+      placeIds.length === 0 &&
+      randomBlocks.length === 0
     ) {
       return NO_COLLECTIONS;
     }
@@ -5380,7 +5681,44 @@ export function publicPages(options: PublicPageOptions): {
         });
       }
     }
-    if (!slots.take()) return { featured, recent, units };
+    // Each "Random items" block (S-189b): candidates picked at random as the
+    // home page's (staff-listed, bounded by the time limit), each read again
+    // through the public reader; a failure leaves that block empty, never the page.
+    const random = new Map<number, HomeCard[]>();
+    const randomDb = options.listDb;
+    if (randomDb !== undefined) {
+      for (const { b, index } of randomBlocks) {
+        if (b.type !== "random") continue;
+        if (!slots.take()) break;
+        try {
+          const ids = await randomDb.transaction(async (tx) => {
+            await tx.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return listRandomShownOnSite(tx, site.organizationId, site.siteId, b.count, b.kind);
+          });
+          const cards: HomeCard[] = [];
+          for (const id of ids) {
+            const entry = await entryOf(site, id);
+            if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+          }
+          random.set(index, await withPlaceholders(site, cards));
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "pageRandom",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+        } finally {
+          slots.give();
+        }
+      }
+    }
+    if (!slots.take()) return { featured, recent, units, random };
     try {
       // Each frame read as its own page reads it, with its first image the
       // public file rules serve; one without either is left out.
@@ -5468,6 +5806,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
+      random,
     };
   };
 
@@ -7801,8 +8140,27 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
+        // The exhibitions a published object was in (S-274), when the site chose to show them.
+        const exhibitions =
+          view.sharedFrom === undefined && look.search?.exhibitionHistory === true
+            ? await exhibitionHistory(site, view.recordId)
+            : [];
+        // Its recordings (T-141e1), tracks read once the public reader showed it.
+        const recordings =
+          view.sharedFrom === undefined
+            ? await recordingsOf(site, view, look.language ?? "en")
+            : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged);
+        return itemPage(
+          look,
+          view,
+          contents,
+          naming,
+          site.origin,
+          tagged,
+          exhibitions,
+          recordings,
+        );
       },
       async notFound(site) {
         const stored = await read(site);

@@ -275,7 +275,8 @@ import {
   storageApiRoutes,
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
-import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import type { DirectoryReader } from "./directory.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
@@ -654,6 +655,11 @@ export interface StaffApiOptions {
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
+  /**
+   * The add-on directory of themes and packs (T-123c, D-283); left out, its
+   * routes answer `503 directory_unavailable`.
+   */
+  readonly directory?: DirectoryReader;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
@@ -1210,6 +1216,8 @@ export function refused(
   // instead of save; read the waiting change).
   // `staff_only_unconfirmed` (S-096a, D-188): publishing an imported
   // staff-only unit needs `confirmStaffOnlyRead` in the request.
+  // `confirmation_required` (T-141e2, D-522): a warning to confirm with
+  // `confirm: true` (a recording without captions), one issue per file.
   for (const code of [
     "review_required",
     "already_pending",
@@ -1217,6 +1225,7 @@ export function refused(
     "proposer_not_permitted",
     "staff_only_unconfirmed",
     "staff_only_above_unconfirmed",
+    "confirmation_required",
   ]) {
     if (codes.has(code)) {
       reply.status(409);
@@ -1363,10 +1372,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        // `confirmStaffOnlyRead` (S-096a) and `confirm` (T-141e2): publish
+        // only; the service checks their types.
         const read = optionalBody(
           request,
-          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          move === "publish" ? ["reason", "confirmStaffOnlyRead", "confirm"] : ["reason"],
           reply,
         );
         if ("error" in read) return read;
@@ -1376,6 +1386,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(read.body.confirmStaffOnlyRead === undefined
             ? {}
             : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {
@@ -3323,6 +3334,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // The add-on directory of themes and packs (T-123c, D-283).
+    ...directoryApiRoutes({ directory: options.directory, service, log, signedIn }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     // Collection management events (T-159a, D-331).
