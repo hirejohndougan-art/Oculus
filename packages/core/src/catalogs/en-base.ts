@@ -69,6 +69,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, =0 {Nothing to identify again.} one {# file will be identified again by the background job.} other {# files will be identified again by the background job.}}",
   // Fixity checks (T-144b2, D-544): Settings › Fixity checks.
   "preservation.fixity.tab": "Fixity checks",
+  // BagIt bags (T-144b5, D-547): the Settings tab.
+  "preservation.bags.tab": "Bags",
   "preservation.fixity.title": "Fixity checks",
   "preservation.fixity.lead":
     "The background job reads every stored file again and compares it with the checksum (SHA-256) made when it was uploaded, a little at a time, aiming to check each file at least every {days, number} days. A file that changed, went missing or couldn't be read is listed here and on the Problems list; Oculus never changes or replaces it. These are tools toward NDSA Levels 2 to 3 (v2.1); they don't certify anything.",

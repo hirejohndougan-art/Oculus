@@ -1,0 +1,67 @@
+{
+  "BagIt-Profile-Info": {
+    "BagIt-Profile-Identifier": "https://raw.githubusercontent.com/hirejohndougan-art/oculus/main/docs/bagit/oculus-bag-profile-v1.0.json",
+    "BagIt-Profile-Version": "1.4.0",
+    "Source-Organization": "Oculus (open-source collections platform)",
+    "External-Description": "The bags Oculus writes of a record, a collection or a whole site: each record's Dublin Core, JSON and PREMIS 3.0 history, and its files, with SHA-512 and SHA-256 manifests and tag manifests.",
+    "Version": "1.0"
+  },
+  "Bag-Info": {
+    "Source-Organization": {
+      "required": true,
+      "repeatable": false
+    },
+    "Bagging-Date": {
+      "required": true,
+      "repeatable": false
+    },
+    "Payload-Oxum": {
+      "required": true,
+      "repeatable": false
+    },
+    "Bag-Size": {
+      "required": true,
+      "repeatable": false
+    },
+    "External-Identifier": {
+      "required": true,
+      "repeatable": false
+    },
+    "External-Description": {
+      "required": true,
+      "repeatable": false
+    },
+    "Bag-Software-Agent": {
+      "required": true,
+      "repeatable": false
+    },
+    "Oculus-Bag-Contents": {
+      "required": true,
+      "repeatable": false,
+      "values": ["public", "full"]
+    },
+    "Oculus-Bag-Scope": {
+      "required": true,
+      "repeatable": false,
+      "values": ["record", "collection", "site"]
+    },
+    "Organization-Address": {
+      "required": false,
+      "repeatable": false
+    },
+    "Contact-Email": {
+      "required": false,
+      "repeatable": false
+    }
+  },
+  "Manifests-Required": ["sha512", "sha256"],
+  "Manifests-Allowed": ["sha512", "sha256"],
+  "Tag-Manifests-Required": ["sha512", "sha256"],
+  "Tag-Manifests-Allowed": ["sha512", "sha256"],
+  "Tag-Files-Allowed": ["bagit.txt", "bag-info.txt", "manifest-*.txt", "tagmanifest-*.txt"],
+  "Allow-Fetch.txt": false,
+  "Data-Empty": false,
+  "Serialization": "optional",
+  "Accept-Serialization": ["application/x-tar"],
+  "Accept-BagIt-Version": ["1.0"]
+}

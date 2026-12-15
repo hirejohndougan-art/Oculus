@@ -314,6 +314,13 @@ export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from 
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type { FormatReport, PreservationOperations } from "./preservation.js";
 export type {
+  BagOperations,
+  BagPassOptions,
+  BagPassResult,
+  BagRequestInput,
+  BagView,
+} from "./bags.js";
+export type {
   CopyPassOptions,
   CopyPassResult,
   PreservationCopyOperations,

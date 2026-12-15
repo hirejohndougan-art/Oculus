@@ -3476,6 +3476,55 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  // BagIt bags (T-144b5, D-547): Settings › Bags.
+  "preservation.bags.title": "Bags (BagIt)",
+  "preservation.bags.lead":
+    "A bag is one file holding records, their files and their preservation history in the BagIt format (RFC 8493), with two checksums for every file, for an offsite copy or for another preservation system. The background job makes it within a few minutes.",
+  "preservation.bags.not_permitted": "Only system managers can make bags.",
+  "preservation.bags.unreadable": "The bags couldn't be read: {problem}",
+  "preservation.bags.unavailable":
+    "Bags can't be made on this server: they are written beside the backups, and the backup folder can't be used. The Backups tab says why.",
+  "preservation.bags.reauth": "To make a bag or change the bag setting",
+  "preservation.bags.make_title": "Make a bag",
+  "preservation.bags.what": "What it holds:",
+  "preservation.bags.what.site": "Everything the public sees on {site}",
+  "preservation.bags.what.full": "Every record and file (a full bag, staff data included)",
+  "preservation.bags.what.record":
+    "{scope, select, collection {A collection and what is filed under it} other {One record}} ({contents, select, full {full} other {public}}), {record}",
+  "preservation.bags.make": "Make the bag",
+  "preservation.bags.nothing_to_choose":
+    "No site has a public address on this server yet, and full bags are turned off, so there is nothing to make a bag of.",
+  "preservation.bags.one_at_a_time":
+    "One bag is made at a time: the next can be asked for when this one is done.",
+  "preservation.bags.asked":
+    "Asked for. The background job makes the bag within a few minutes; this list shows when it is ready.",
+  "preservation.bags.in_progress": "A bag is being made. Ask for the next when it is done.",
+  "preservation.bags.conflict":
+    "Someone else changed the setting meanwhile. The page shows theirs now.",
+  "preservation.bags.full_title": "Full bags",
+  "preservation.bags.full_is_off":
+    "Full bags are off: bags hold only what the public sees. A full bag holds every field and file, staff-only and donor details included, so only turn them on if bags will be kept somewhere as safe as the backups.",
+  "preservation.bags.full_is_on":
+    "Full bags are on: a system manager can make a bag of every record and file, staff-only and donor details included. Downloading one needs a two-step sign-in method.",
+  "preservation.bags.turn_on": "Turn full bags on",
+  "preservation.bags.turn_off": "Turn full bags off",
+  "preservation.bags.full_on": "Full bags are on.",
+  "preservation.bags.full_off": "Full bags are off.",
+  "preservation.bags.list_title": "Bags asked for",
+  "preservation.bags.none": "No bag has been asked for yet.",
+  "preservation.bags.state.waiting": "waiting for the background job",
+  "preservation.bags.state.building": "being made",
+  "preservation.bags.state.done": "ready",
+  "preservation.bags.state.failed": "couldn't be made",
+  "preservation.bags.state.removed": "no longer kept",
+  "preservation.bags.asked_at": "asked for {when, date, medium}.",
+  "preservation.bags.done_row":
+    "{records, plural, one {# record} other {# records}}, {files, plural, one {# file} other {# files}} in all, {size}.",
+  "preservation.bags.failed_row": "Why: {code}.",
+  "preservation.bags.download": "Download",
+  "preservation.bags.download_part": "Part {part} of {parts}",
+  "preservation.bags.kept":
+    "Finished bags are kept for 14 days, then deleted from the server. A large bag downloads in parts: put the parts back together in order (on a Mac or Linux, cat part-* > bag.tar) before unpacking it.",
   "preservation.history.copy":
     "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
   "preservation.history.copy_download": "Download the preservation copy",
