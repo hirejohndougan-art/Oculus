@@ -56,7 +56,15 @@ export const BUDGETS = {
 // nodemailer: only a request that sends mail needs it (S-188e, D-313).
 // saxes: only an EAD, EAC-CPF or MARCXML read needs it (S-268, D-377).
 // bidi-js: only a PDF with right-to-left letters needs it (S-127a, D-536).
-export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer", "saxes", "bidi-js"];
+// regenerator-runtime: only a PDF in Devanagari needs it (S-127c, D-538).
+export const LOAD_WHEN_USED = [
+  "pdf-lib",
+  "@pdf-lib/fontkit",
+  "nodemailer",
+  "saxes",
+  "bidi-js",
+  "regenerator-runtime",
+];
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
