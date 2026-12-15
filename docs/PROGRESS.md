@@ -4,6 +4,37 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 16:20 CT · merge train M3, train-M3-15 (round 3, thirteenth batch)
+
+Merged 1 task line, unreviewed (Stage 2b): N7's T-176b1 (the page a shared report's link opens; T-176b2, the links' table and route, still to build). REVIEW-LATER.md has a line for it.
+- Fixed in the train: nothing; the merge was clean, no migrations.
+- Numbers given: migration 0582 to N7 for T-176b2; D-556 and migration 0583 to N12 for T-175 (its deps are met; it waited only on numbers). SPRINT.md's next free numbers moved on (D-557, S-563, migration 0584).
+- Left out: N3 and N11 (code pushed within 20 minutes of the 15:30 CT check: N3 at 15:15, N11, Sonnet, at 15:25; for the next batch), N6, N12 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review.
+- Gate: full gate on train-M3-15 (main 05bd0029 with N7) passed: case, Prettier, ESLint (run over the same tree in parts, package by package and then the rest, because this run's machine has 7 GB and the whole-tree run was killed for memory; no rule or file left out), typecheck, 11,169 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low), licenses, baseline (raised to 11,169).
+- Note: this run had started the same batch as train-M3-14 (N17's T-144b6) at 14:17 CT, in parallel with the run that merged it at 14:57; its copy found the same three fixes and was dropped.
+
+## 2026-12-15 14:57 CT · merge train M3, train-M3-14 (round 3, twelfth batch)
+
+Merged 1 task line (reviewed by its builder): N17 (T-144b6, two-way Archivematica; T-144b7 and the S-537 to S-540 follow-ups still open). REVIEW-LATER.md has its line.
+- Fixed in the train: migration 0539 renumbered 0581 (main had reached 0580 with the OAI sets renumbering while this batch's gate ran) and every reference with it, catalog fingerprints written again; the T-144b4 preservation-copy words restored to en-admin (N17's merge had removed main's copy and main had removed N17's, so the plain merge lost both and PreservationPanel's test failed); archivematica_links and archivematica_transfer_files sorted as neither in stored-content-kinds; "archivematica" reserved from sites' path names (an admin route).
+- Left out: N6, N11 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review. N3, N7 and N12 had already gone in with train-M3-13 (a second M3 run built the same batch at the same time; its copy was dropped).
+- Gate: full `npm run gate` on train-M3-14 passed (11,161 tests; baseline raised to 11,161) after the fixes; one run before that stopped in ESLint when the container ran out of memory, and passed on rerun. After main's 0580 commit came in: the migration, upgrade, fingerprint, stored-content and Archivematica tests (127), typecheck and Prettier passed.
+
+## 2026-12-15 11:56 CT · merge train M3, train-M3-13 (round 3, eleventh batch)
+
+Merged 3 task lines, unreviewed (Stage 2b): N3 (T-158d2b2b2, closing T-158d2b2b and with it T-158d and T-158), N7 (T-176a; T-176 part merged, T-176b and T-176c to build) and N12 (S-509). REVIEW-LATER.md has a line for each.
+- Fixed in the train: only the roadmap conflict between N12's lines and N7's T-176 lines (both kept). No migrations in this batch.
+- Left out: N6, N11 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review.
+- Gate: full `npm run gate` on train-M3-13 (main 606935d6 with N3, N7, N12) passed on the first run: case, Prettier, ESLint, typecheck, 11,120 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low: minimatch), licenses, baseline (raised to 11,120). Main's later docs-only commit (9e2cc6e7) merged in before the push.
+
+## 2026-12-15 10:48 CT · merge train M3, train-M3-12 (round 3, tenth batch)
+
+Merged 1 task line, builder-reviewed (Stage 2b): N17 (T-144b5, BagIt export). REVIEW-LATER.md has its line.
+- Fixed in the train: migration 0538 renumbered 0579 above main's 0577 (0578 stays N8's for T-196c2; every reference; fingerprints rewritten); on-demand.ts kept both sides (item-message alerts and bags); T-144b4's words, which N17 split between en-base and en-admin, kept once each; two gate failures from T-144b5 fixed with the tests that found them: `bag_export_entries` sorted as neither in stored-content-kinds (a bag's files live outside the store) and "bags" reserved from sites' public path names.
+- Left out: N7 (only its own merge of main; T-170c2b already merged by train-M3-9); N6, N11 and N16 (waiting notes only, no finished task). Sonnet review: nothing of N5, N6, N9 or N11 to review this batch.
+- Gate: full `npm run gate` on train-M3-12 (main 66c5c36c with N17) passed on the third run: case, Prettier, ESLint, typecheck, 11,073 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low: minimatch), licenses, baseline (raised to 11,073). The first run failed typecheck (duplicate words), the second the two tests above.
+- Next free migration 0580.
+
 ## 2026-12-15 08:00 CT · merge train M3, train-M3-11 (round 3, ninth batch)
 
 Merged 9 task lines, unreviewed (Stage 2b): N3 (T-158d2b2a, T-158d2b2b1), N8 (T-196c3, T-196c4, T-196c5), N9 (S-522), N10 (T-167a, T-167b; T-167 part merged, T-167c waits on John) and N12 (T-140d3, closing T-140d). REVIEW-LATER.md has a line for each.

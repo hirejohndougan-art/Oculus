@@ -114,6 +114,8 @@ import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settin
 import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
+import { BagsLazy } from "./settings/BagsLazy";
+import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -431,6 +433,10 @@ export const ROUTES: RouteObject[] = [
               { path: "preservation", element: <PreservationFormats /> },
               // Fixity checks (T-144b2).
               { path: "fixity", element: <PreservationFixity /> },
+              // BagIt bags (T-144b5, D-547).
+              { path: "bags", element: <BagsLazy /> },
+              // Two-way Archivematica (T-144b6, D-548).
+              { path: "archivematica", element: <ArchivematicaLazy /> },
               { path: "backups", element: <Backups /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },

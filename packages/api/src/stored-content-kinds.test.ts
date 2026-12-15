@@ -43,6 +43,19 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  archivematica_links: {
+    why: "which file the organization's own Archivematica preserved from a content (T-144b6, D-548; sorted by train-M3-14), a link to a copy outside Oculus, not a copy in the store",
+    columns: "aip_uuid dip_uuid file_uuid linked_at organization_id record_id sha256 transfer_id",
+  },
+  archivematica_transfer_files: {
+    why: "an entry written into a zipped bag in the Archivematica transfer folder outside the store, deleted when the transfer finishes (T-144b6, D-548; sorted by train-M3-14), not a copy",
+    columns:
+      "byte_size crc32 local_offset name organization_id payload_path position record_id sha256 transfer_id",
+  },
+  bag_export_entries: {
+    why: "a file written into a BagIt bag, kept in the bag's own folder outside the store until the bag's manifests are written (T-144b5, D-547), not a copy",
+    columns: "bag_id byte_size organization_id path sha256 sha512",
+  },
   file_fixity: {
     why: "a content's last fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at last_ok_at location organization_id outcome sha256",

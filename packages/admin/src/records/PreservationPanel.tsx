@@ -67,6 +67,13 @@ export interface FileHistoryReply {
     readonly height: number;
     readonly madeAt: string;
   } | null;
+  /** What the organization's Archivematica keeps of it (T-144b6, D-548). */
+  readonly archivematica?: readonly {
+    readonly aipUuid: string;
+    readonly fileUuid: string;
+    readonly dipUuid: string | null;
+    readonly linkedAt: string;
+  }[];
   readonly events: readonly HistoryEventEntry[];
   readonly more: boolean;
 }
@@ -196,6 +203,18 @@ export function PreservationPanel(props: {
                 </a>
               </li>
             )}
+            {(h.archivematica ?? []).map((a) => (
+              <li key={`${a.aipUuid}:${a.fileUuid}`}>
+                {t("preservation.history.archivematica", {
+                  aip: a.aipUuid,
+                  file: a.fileUuid,
+                  when: new Date(a.linkedAt),
+                })}
+                {a.dipUuid === null
+                  ? ""
+                  : ` ${t("preservation.history.archivematica_dip", { dip: a.dipUuid })}`}
+              </li>
+            ))}
           </ul>
           {h.fixity !== null && h.fixity.outcome !== "ok" ? (
             <Note tone="amber">{t("preservation.fixity.repair_help")}</Note>

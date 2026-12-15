@@ -128,7 +128,12 @@ export {
 } from "./thumbnails-in-process.js";
 // The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
 // made or a file has a recipe, never at one-request start-up.
-export { thumbnailAdjustKeyOf, type ThumbnailMark } from "./file-store.js";
+export {
+  LOGO_CELLS_SIZE,
+  thumbnailAdjustKeyOf,
+  type LogoMark,
+  type ThumbnailMark,
+} from "./file-store.js";
 export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,
@@ -313,6 +318,23 @@ export type {
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type { FormatReport, PreservationOperations } from "./preservation.js";
+export type {
+  BagOperations,
+  BagPassOptions,
+  BagPassResult,
+  BagRequestInput,
+  BagView,
+} from "./bags.js";
+export type {
+  ArchivematicaClient,
+  ArchivematicaOperations,
+  ArchivematicaPassOptions,
+  ArchivematicaPassResult,
+  ArchivematicaReply,
+  ArchivematicaSettingsInput,
+  ArchivematicaSettingsView,
+  TransferView,
+} from "./archivematica.js";
 export type {
   CopyPassOptions,
   CopyPassResult,

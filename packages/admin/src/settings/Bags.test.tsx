@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// Settings › Bags (T-144b5): a System settings tab where a system manager
+// asks for a bag of what a public site shows (or, with full bags on, of
+// everything), turns full bags on or off, and downloads a finished bag in
+// parts. Everything is invented.
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const A1 = {
+  siteId: SITE_1,
+  organizationId: ORG_A,
+  siteName: "Invented archive site",
+  organizationName: "Invented Archive",
+  publicOrigin: "https://invented.example.org",
+};
+const BAG = "2f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b91";
+
+const VIEW = {
+  settings: { fullBags: false, version: 1, changedAt: null },
+  available: true,
+  partBytes: 16 * 1024 * 1024,
+  bags: [
+    {
+      id: BAG,
+      name: "oculus-bag-20261215T103000Z-0123abcd",
+      scope: "site",
+      recordId: null,
+      siteId: SITE_1,
+      contents: "public",
+      state: "done",
+      askedAt: "2026-12-15T10:30:00.000Z",
+      finishedAt: "2026-12-15T10:35:00.000Z",
+      records: 12,
+      payloadFiles: 40,
+      payloadBytes: 30_000_000,
+      bytes: 33_000_000,
+      failure: null,
+      parts: 2,
+    },
+  ],
+};
+
+function server(view: Reply, extra: Record<string, Reply> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+    "GET /api/people": [403, { error: "not_permitted" }],
+    "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+    "GET /api/system/preservation/bags": view,
+    ...extra,
+  });
+}
+
+describe("Settings › Bags", () => {
+  it("is a System settings tab listing bags with their parts to download", async () => {
+    server([200, VIEW]);
+    renderAt("/settings/bags");
+    const tabs = await screen.findByRole("navigation", { name: "System settings" });
+    expect(within(tabs).getByRole("link", { name: "Bags" }).getAttribute("href")).toBe(
+      "/settings/bags",
+    );
+    expect(await screen.findByText(/12 records, 40 files in all/)).toBeTruthy();
+    const part2 = screen.getByRole("link", { name: "Part 2 of 2" });
+    expect(part2.getAttribute("href")).toBe(`/api/system/preservation/bags/${BAG}/parts/2`);
+    expect(screen.getByText(/Full bags are off/)).toBeTruthy();
+    // Without full bags only the public site is offered.
+    const select = screen.getByRole("combobox");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Everything the public sees on Invented archive site"]);
+    expect(document.body.textContent).not.toMatch(/\bcertified\b/i);
+  });
+
+  it("asks for a public bag of the chosen site", async () => {
+    const sent = server([200, { ...VIEW, bags: [] }], {
+      "POST /api/system/preservation/bags": [202, { id: BAG }],
+    });
+    renderAt("/settings/bags");
+    fireEvent.click(await screen.findByRole("button", { name: "Make the bag" }));
+    expect(await screen.findByText(/Asked for\./)).toBeTruthy();
+    expect(sent.find((r) => r.method === "POST")?.body).toEqual({
+      scope: "site",
+      contents: "public",
+      siteId: SITE_1,
+    });
+  });
+
+  it("turns full bags on with the version it read", async () => {
+    const sent = server([200, VIEW], {
+      "PUT /api/system/preservation/bags/settings": [200, { fullBags: true, version: 2 }],
+    });
+    renderAt("/settings/bags");
+    fireEvent.click(await screen.findByRole("button", { name: "Turn full bags on" }));
+    expect(await screen.findByText("Full bags are on.")).toBeTruthy();
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ fullBags: true, version: 1 });
+  });
+
+  it("tells people who aren't system managers in plain words", async () => {
+    server([403, { error: "not_permitted" }]);
+    renderAt("/settings/bags");
+    expect(await screen.findByText("Only system managers can make bags.")).toBeTruthy();
+  });
+});

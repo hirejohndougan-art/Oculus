@@ -2810,6 +2810,43 @@ export async function renderThumbnail(
 }
 
 /**
+ * The widest and tallest a logo is decoded to for its watermark cells
+ * (T-158d2b2b2): four sampled points a cell of core's `logoCells` (at most
+ * 192 columns and 48 rows), so the answer is at most 768 × 192 pixels.
+ */
+export const LOGO_PIXELS_WIDTH = 768;
+export const LOGO_PIXELS_HEIGHT = 192;
+
+/** A logo's decoded pixels (RGBA, transparency kept), for its watermark cells. */
+export interface LogoPixels {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
+
+/**
+ * A site logo decoded for its watermark cells (T-158d2b2b2): within the
+ * limits and the plan as a thumbnail, its transparency kept (never
+ * flattened), scaled down (never up) to fit `LOGO_PIXELS_WIDTH` ×
+ * `LOGO_PIXELS_HEIGHT`. Throws `ImageRefused` for one it won't decode.
+ */
+export async function renderLogoPixels(
+  format: string,
+  bytes: Uint8Array,
+  check: DecodeCheck = "planned",
+  limits: ImageLimits = THUMBNAIL_LIMITS,
+): Promise<LogoPixels> {
+  const image = await decodeAny(format, bytes, limits, check);
+  const scale = Math.min(1, LOGO_PIXELS_WIDTH / image.width, LOGO_PIXELS_HEIGHT / image.height);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  let current: Rgba = image;
+  while (current.width >= width * 2 && current.height >= height * 2) current = halve(current);
+  const out = bilinear(current, width, height);
+  return { width: out.width, height: out.height, data: out.data };
+}
+
+/**
  * What is done to a rendering after it is made (S-437, D-430): an image
  * file's adjustments, sent with the job by the service (core's
  * `imagePostSteps`): `turns` quarter turns clockwise, then mirrored left
@@ -3327,9 +3364,20 @@ export interface ThumbnailJob {
   readonly region?: RegionJob;
   /** The image file's adjustments, done to the rendering (S-437, D-430). */
   readonly post?: PostSteps;
+  /**
+   * A site logo's pixels for its watermark cells (T-158d2b2b2,
+   * `renderLogoPixels`) instead of a JPEG; `box` is then unused.
+   */
+  readonly logo?: true;
 }
 export type ThumbnailAnswer =
-  | { readonly id: number; readonly ok: true; readonly jpeg: Uint8Array }
+  | {
+      readonly id: number;
+      readonly ok: true;
+      /** Empty for a logo job, which answers `pixels`. */
+      readonly jpeg: Uint8Array;
+      readonly pixels?: LogoPixels;
+    }
   | { readonly id: number; readonly ok: false; readonly code: string };
 
 /** The code of a failure that says nothing about the file (never remembered). */
@@ -3508,11 +3556,16 @@ async function serve(
       let answer: ThumbnailAnswer;
       try {
         const bytes = readDescriptor(DECODER_FILE_FD);
-        const jpegBytes =
-          job.region === undefined
-            ? await renderThumbnail(job.format, bytes, job.box, job.check, undefined, job.post)
-            : await renderRegion(job.format, bytes, job.region, job.check, undefined, job.post);
-        answer = { id: job.id, ok: true, jpeg: jpegBytes };
+        if (job.logo === true) {
+          const pixels = await renderLogoPixels(job.format, bytes, job.check);
+          answer = { id: job.id, ok: true, jpeg: new Uint8Array(0), pixels };
+        } else {
+          const jpegBytes =
+            job.region === undefined
+              ? await renderThumbnail(job.format, bytes, job.box, job.check, undefined, job.post)
+              : await renderRegion(job.format, bytes, job.region, job.check, undefined, job.post);
+          answer = { id: job.id, ok: true, jpeg: jpegBytes };
+        }
       } catch (error) {
         // A refusal is the same every time; a failed allocation may pass.
         answer = {

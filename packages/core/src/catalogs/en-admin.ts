@@ -3476,6 +3476,58 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  // BagIt bags (T-144b5, D-547): Settings › Bags.
+  "preservation.bags.title": "Bags (BagIt)",
+  "preservation.bags.lead":
+    "A bag is one file holding records, their files and their preservation history in the BagIt format (RFC 8493), with two checksums for every file, for an offsite copy or for another preservation system. The background job makes it within a few minutes.",
+  "preservation.bags.not_permitted": "Only system managers can make bags.",
+  "preservation.bags.unreadable": "The bags couldn't be read: {problem}",
+  "preservation.bags.unavailable":
+    "Bags can't be made on this server: they are written beside the backups, and the backup folder can't be used. The Backups tab says why.",
+  "preservation.bags.reauth": "To make a bag or change the bag setting",
+  "preservation.bags.make_title": "Make a bag",
+  "preservation.bags.what": "What it holds:",
+  "preservation.bags.what.site": "Everything the public sees on {site}",
+  "preservation.bags.what.full": "Every record and file (a full bag, staff data included)",
+  "preservation.bags.what.record":
+    "{scope, select, collection {A collection and what is filed under it} other {One record}} ({contents, select, full {full} other {public}}), {record}",
+  "preservation.bags.make": "Make the bag",
+  "preservation.bags.nothing_to_choose":
+    "No site has a public address on this server yet, and full bags are turned off, so there is nothing to make a bag of.",
+  "preservation.bags.one_at_a_time":
+    "One bag is made at a time: the next can be asked for when this one is done.",
+  "preservation.bags.asked":
+    "Asked for. The background job makes the bag within a few minutes; this list shows when it is ready.",
+  "preservation.bags.in_progress": "A bag is being made. Ask for the next when it is done.",
+  "preservation.bags.conflict":
+    "Someone else changed the setting meanwhile. The page shows theirs now.",
+  "preservation.bags.full_title": "Full bags",
+  "preservation.bags.full_is_off":
+    "Full bags are off: bags hold only what the public sees. A full bag holds every field and file, staff-only and donor details included, so only turn them on if bags will be kept somewhere as safe as the backups.",
+  "preservation.bags.full_is_on":
+    "Full bags are on: a system manager can make a bag of every record and file, staff-only and donor details included. Downloading one needs a two-step sign-in method.",
+  "preservation.bags.turn_on": "Turn full bags on",
+  "preservation.bags.turn_off": "Turn full bags off",
+  "preservation.bags.full_on": "Full bags are on.",
+  "preservation.bags.full_off": "Full bags are off.",
+  "preservation.bags.list_title": "Bags asked for",
+  "preservation.bags.none": "No bag has been asked for yet.",
+  "preservation.bags.state.waiting": "waiting for the background job",
+  "preservation.bags.state.building": "being made",
+  "preservation.bags.state.done": "ready",
+  "preservation.bags.state.failed": "couldn't be made",
+  "preservation.bags.state.removed": "no longer kept",
+  "preservation.bags.asked_at": "asked for {when, date, medium}.",
+  "preservation.bags.done_row":
+    "{records, plural, one {# record} other {# records}}, {files, plural, one {# file} other {# files}} in all, {size}.",
+  "preservation.bags.failed_row": "Why: {code}.",
+  "preservation.bags.download": "Download",
+  "preservation.bags.download_part": "Part {part} of {parts}",
+  "preservation.bags.kept":
+    "Finished bags are kept for 14 days, then deleted from the server. A large bag downloads in parts: put the parts back together in order (on a Mac or Linux, cat part-* > bag.tar) before unpacking it.",
+  "preservation.history.copy":
+    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
+  "preservation.history.copy_download": "Download the preservation copy",
   "preservation.history.caption": "Events, newest first",
   "preservation.history.col.when": "When",
   "preservation.history.col.event": "Event",
@@ -3985,10 +4037,70 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.record.add": "Add",
   "labels.record.remove": "Remove {name}",
   "labels.record.saved": "Saved.",
-  // Preservation copies (T-144b4, D-546).
-  "preservation.formats.copies":
-    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
-  "preservation.history.copy":
-    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
-  "preservation.history.copy_download": "Download the preservation copy",
+  // Two-way Archivematica (T-144b6, D-548).
+  "preservation.history.archivematica":
+    "In the organization's Archivematica: AIP {aip}, its file {file}, linked {when, date, medium}.",
+  "preservation.history.archivematica_dip": "Access copy (DIP): {dip}.",
+  "preservation.archivematica.tab": "Archivematica",
+  "preservation.archivematica.title": "Archivematica",
+  "preservation.archivematica.lead":
+    "Send finished bags (from the Bags tab) to your organization's own Archivematica. Oculus copies a bag into the transfer folder as a zipped bag, starts the transfer with your processing configuration, follows it, and once Archivematica has stored the AIP links each file to the file Archivematica keeps of it, and to the access copy (DIP) when there is one. It takes a few minutes to start; Archivematica's own work can take much longer.",
+  "preservation.archivematica.not_permitted": "Only system managers can set up Archivematica.",
+  "preservation.archivematica.unreadable": "Archivematica's settings couldn't be read: {problem}",
+  "preservation.archivematica.reauth":
+    "Enter your password again to change Archivematica's settings or send a bag.",
+  "preservation.archivematica.no_hosts":
+    "This server can't reach any Archivematica yet: its operator lists the Dashboard's and Storage Service's hosts in OCULUS_ARCHIVEMATICA_HOSTS.",
+  "preservation.archivematica.hosts": "Hosts this server may reach: {hosts}.",
+  "preservation.archivematica.private_allowed": "Addresses on private networks are allowed.",
+  "preservation.archivematica.folder_problem":
+    "The transfer folder can't be used ({code}): the server's operator sets OCULUS_ARCHIVEMATICA_TRANSFER_DIR to a folder Archivematica reads through a transfer source location.",
+  "preservation.archivematica.settings_title": "Your Archivematica",
+  "preservation.archivematica.enabled": "Send bags to this Archivematica",
+  "preservation.archivematica.dashboard_url": "Dashboard address (https://…)",
+  "preservation.archivematica.dashboard_user": "Dashboard user name",
+  "preservation.archivematica.dashboard_key": "Dashboard API key",
+  "preservation.archivematica.storage_url": "Storage Service address (https://…)",
+  "preservation.archivematica.storage_user": "Storage Service user name",
+  "preservation.archivematica.storage_key": "Storage Service API key",
+  "preservation.archivematica.location_uuid": "Transfer source location's UUID",
+  "preservation.archivematica.location_path":
+    "The transfer folder's path inside that location (empty if it is the location itself)",
+  "preservation.archivematica.processing_config": "Processing configuration",
+  "preservation.archivematica.key_saved": "Saved, ending {hint}; leave empty to keep it",
+  "preservation.archivematica.save": "Save",
+  "preservation.archivematica.saved": "Saved.",
+  "preservation.archivematica.conflict":
+    "Someone changed these settings since you opened them. Reload the page and try again.",
+  "preservation.archivematica.two_step":
+    "This needs a two-step sign-in method in use on your account: set one up first.",
+  "preservation.archivematica.send_title": "Send a bag",
+  "preservation.archivematica.send_unavailable":
+    "Set up Archivematica and turn it on (and have the operator set the transfer folder) to send bags.",
+  "preservation.archivematica.no_bags": "No finished bags yet: make one in the Bags tab.",
+  "preservation.archivematica.contents_public": "(what the public sees)",
+  "preservation.archivematica.contents_full": "(everything)",
+  "preservation.archivematica.send": "Send to Archivematica",
+  "preservation.archivematica.asked": "Asked for. The bag is sent within a few minutes.",
+  "preservation.archivematica.one_at_a_time":
+    "One bag is sent at a time: another can be sent when this one is finished.",
+  "preservation.archivematica.list_title": "Bags sent",
+  "preservation.archivematica.none": "No bags sent yet.",
+  "preservation.archivematica.asked_at": "asked for {when, date, medium}.",
+  "preservation.archivematica.state.copying": "being copied to the transfer folder",
+  "preservation.archivematica.state.sending": "being sent",
+  "preservation.archivematica.state.transferring": "Archivematica is checking the transfer",
+  "preservation.archivematica.state.ingesting": "Archivematica is making the AIP",
+  "preservation.archivematica.state.linking": "the AIP is stored; linking the files",
+  "preservation.archivematica.state.done": "finished",
+  "preservation.archivematica.state.failed": "stopped",
+  "preservation.archivematica.waiting_for_person":
+    "Archivematica is waiting for someone to make a choice on its dashboard.",
+  "preservation.archivematica.failed_row": "Why: {code}.",
+  "preservation.archivematica.done_row":
+    "{linked, plural, one {# file} other {# files}} linked of {sent, plural, one {# sent} other {# sent}}.",
+  "preservation.archivematica.aip": "AIP:",
+  "preservation.archivematica.dip": "DIP:",
+  "preservation.archivematica.looking_for_dip":
+    "No access copy (DIP) yet; Oculus looks for one for 30 days.",
 });

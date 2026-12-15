@@ -122,7 +122,7 @@ import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
 import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
-import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
+import { backupPlace, startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
@@ -310,6 +310,14 @@ export const FIXITY_EVERY_MS = 300_000;
 export const COPY_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
 const COPY_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up builds bags (T-144b5): as cron does. */
+export const BAG_EVERY_MS = 300_000;
+/** How long that server's pass may spend. */
+const BAG_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up sends and follows Archivematica transfers (T-144b6). */
+export const ARCHIVEMATICA_EVERY_MS = 300_000;
+/** How long that server's pass may spend. */
+const ARCHIVEMATICA_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1397,6 +1405,104 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // What Claude's tools say about addresses (S-198): each public site's, as
   // "View public site" shows it, and where path names go.
   const originsBySite = publicOriginsBySite(publicSites);
+  // BagIt export (T-144b5, D-547): the folder bags are written to (the
+  // backup folder's bags/, checked as backups check theirs), and the public
+  // origin of a site on this server, which a public bag's records link to.
+  const bagFolder = (): string | undefined => {
+    const place = backupPlace(env);
+    return "problem" in place ? undefined : join(place.dir, "bags");
+  };
+  const bagSiteOrigin = (organizationId: string, siteId: string): string | undefined =>
+    originsBySite.get(publicOriginKey(organizationId, siteId));
+  // The bag builder (T-144b5, D-547): in the background job only, at most
+  // 15 seconds a cron run (5 on a server that stays up). Loaded only when
+  // it runs (S-188).
+  const bagPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              await service.buildBags({
+                dir: bagFolder,
+                siteOrigin: bagSiteOrigin,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "bagPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, BAG_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // Two-way Archivematica (T-144b6, D-548): the transfer folder and the
+  // hosts the operator allows; the pass runs in the background job only,
+  // at most 10 seconds a cron run (5 on a server that stays up), and loads
+  // its code only when a transfer is waiting (S-188).
+  const archivematicaPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const transport = await import("./archivematica-transport.js");
+              await service.runArchivematica({
+                // Checked each time it is used: it touches the disk only when there is work.
+                dir: () => {
+                  const found = transport.archivematicaFolder(env);
+                  return found !== undefined && "dir" in found ? found.dir : undefined;
+                },
+                bagDir: bagFolder,
+                client: transport.httpsArchivematicaClient({
+                  hosts: transport.archivematicaHosts(env),
+                  allowPrivate: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
+                }),
+                keyring: keys,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: ARCHIVEMATICA_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({
+                  event: "service_error",
+                  operation: "archivematicaPass",
+                  ...redactedError(error),
+                });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, ARCHIVEMATICA_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   const toolSetting: ToolSetting = {
     ...(pathSites === undefined ? {} : { pathSites }),
     // How many records a batch takes in one call (S-424, D-410).
@@ -1436,6 +1542,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
+      // BagIt export (T-144b5, D-547): bags go to the backup folder's bags/;
+      // a public bag names a site with a public address on this server.
+      bags: { dir: bagFolder, siteOrigin: bagSiteOrigin },
+      // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
+      // same keyring; the operator's hosts and transfer folder.
+      archivematica: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
@@ -1808,6 +1920,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await formatPass?.stop();
         await fixityPass?.stop();
         await copyPass?.stop();
+        await bagPass?.stop();
+        await archivematicaPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

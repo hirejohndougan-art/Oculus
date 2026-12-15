@@ -87,7 +87,12 @@ export interface IiifSource {
    * public site's name) and the mark (where, how strongly). It is laid out
    * on the whole public picture, so each region shows its own part of it.
    */
-  readonly watermark?: { readonly text: string; readonly mark: ImageWatermark };
+  readonly watermark?: {
+    readonly text: string;
+    readonly mark: ImageWatermark;
+    /** A logo watermark's cells (T-158d2b2b2), drawn instead of the text when the mark is the logo's. */
+    readonly logo?: readonly string[];
+  };
 }
 
 /** Why there is no image service for a file, or no rendering of one request. */
@@ -301,13 +306,18 @@ export async function iiifImage(
   const layout =
     marking === undefined || source.watermark === undefined
       ? undefined
-      : marking.watermarkLayout(source.watermark.text, source.watermark.mark, size.value);
+      : marking.markLayout(
+          source.watermark.text,
+          source.watermark.mark,
+          size.value,
+          source.watermark.logo,
+        );
   const variant = [
     adjust === undefined || math === undefined ? "" : math.imageAdjustmentKey(adjust),
     source.largestSide === undefined ? "" : `cap${String(source.largestSide)}`,
     layout === undefined || marking === undefined || source.watermark === undefined
       ? ""
-      : marking.watermarkKey(source.watermark.text, source.watermark.mark),
+      : marking.markKey(source.watermark.text, source.watermark.mark, source.watermark.logo),
   ]
     .filter((part) => part !== "")
     .join("-");

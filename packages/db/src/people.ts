@@ -1012,6 +1012,22 @@ export type AuditEntry =
     }
   | {
       /**
+       * A record's TK and BC Labels set (S-509, T-173a; 0572's log): how
+       * many it carries after the change (0 when every one was taken off)
+       * and the record's title now (null once deleted). Scoped as record
+       * events are.
+       */
+      readonly type: "record_labels";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly count: number;
+    }
+  | {
+      /**
        * A site's rights choices changed: which rights statements and
        * licenses its editors are offered (T-112, D-223). For
        * whole-organization viewers only.
@@ -1222,6 +1238,7 @@ interface AuditRow {
     | "site_advanced_design"
     | "site_rights_choices"
     | "cultural_protocol"
+    | "record_labels"
     | "custom_role";
   at: string;
   position: string;
@@ -1339,6 +1356,15 @@ function auditEntryOf(
         siteId: r.site_id,
         recordId: r.record_id,
         title: r.role,
+      });
+    case "record_labels":
+      return Object.freeze({
+        type: "record_labels" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        recordId: r.record_id ?? "",
+        title: r.role,
+        count: Math.max(0, Math.min(20, Number(r.kind ?? "0") || 0)),
       });
     case "site_rights_choices":
       return Object.freeze({
@@ -2183,6 +2209,26 @@ export async function readAuditTrail(
                        AND (${filter.recordId ?? null}::uuid IS NULL
                             OR e.record_id = ${filter.recordId ?? null}::uuid)
              END)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A record's TK and BC Labels set (S-509, T-173a; 0572), scoped like
+      -- file events: how many it carries after the change travels in kind,
+      -- the record's title now in role.
+      SELECT 'record_labels', e.occurred_at, 'lb' || e.id::text, 'user:' || e.actor_id::text,
+             e.record_id::text, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             e.id::text, jsonb_array_length(e.labels)::text, NULL, r.title, NULL, NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL
+      FROM public.record_label_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantRecords}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${filter.recordId ?? null}::uuid IS NULL
+             OR e.record_id = ${filter.recordId ?? null}::uuid)
         AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)

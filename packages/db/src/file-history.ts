@@ -18,6 +18,7 @@
  * Loaded through `@oculus/db/on-demand`, never at start-up. STAFF ONLY.
  */
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import { archivematicaLinksOf, type ArchivematicaLink } from "./archivematica.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 import { storedFileById, type StoredFile } from "./stored-files.js";
@@ -95,6 +96,12 @@ export interface FileHistory {
     readonly madeWith: string;
     readonly madeAt: string;
   } | null;
+  /**
+   * What the organization's Archivematica preserved of the content, as
+   * linked from this record (T-144b6, D-548): the AIP's and the file's
+   * UUIDs and the DIP's when known, newest first.
+   */
+  readonly archivematica: readonly ArchivematicaLink[];
   /** Newest first, at most MAX_HISTORY_EVENTS. */
   readonly events: readonly HistoryEvent[];
   /** True when older events were left out. */
@@ -278,6 +285,7 @@ export async function fileHistory(
             madeWith: c.made_with,
             madeAt: c.made_at,
           }),
+    archivematica: Object.freeze(await archivematicaLinksOf(db, organizationId, recordId, sha)),
     events: Object.freeze(events),
     more,
   });
