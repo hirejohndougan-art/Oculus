@@ -320,8 +320,14 @@ export {
   MAX_SYNC_LINKS,
   SYNC_LEASE_SECONDS,
   SYNC_LINK_DIRECTIONS,
+  chooseSyncResolution,
   claimDueSyncLink,
   clearSyncFailures,
+  dropSyncResolutions,
+  listSyncFailures,
+  readSyncLinkSecret,
+  readSyncResolutions,
+  retrySyncFailure,
   deleteSyncLink,
   finishSyncRun,
   insertSyncLink,
@@ -344,9 +350,11 @@ export {
 export type {
   ClaimedSyncLink,
   StoredSyncConflict,
+  StoredSyncFailure,
   SyncLinkDirection,
   SyncLinkRow,
   SyncPartialCopy,
+  SyncResolution,
   SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.

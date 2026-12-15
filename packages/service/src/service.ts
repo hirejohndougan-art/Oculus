@@ -204,6 +204,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { SyncKeyOperations } from "./sync-keys.js";
 import type { SyncLinkOperations } from "./sync-links.js";
+import type { SyncConflictOperations } from "./sync-conflicts.js";
 import type { PortalOperations } from "./portal-sites.js";
 import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
@@ -949,6 +950,7 @@ export interface RecordService
     ApiKeyOperations,
     SyncKeyOperations,
     SyncLinkOperations,
+    SyncConflictOperations,
     PortalOperations,
     SyncOperations,
     DeaccessionOperations,
@@ -6683,6 +6685,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<SyncLinkOperations>(
       async () => (await import("./sync-links.js")).syncLinkOperations(run),
       ["listSyncLinks", "makeSyncLink", "changeSyncLink", "removeSyncLink"],
+    ),
+    // Sync conflicts shown to a person and settled by one (T-162d, D-492).
+    ...onDemand<SyncConflictOperations>(
+      async () => (await import("./sync-conflicts.js")).syncConflictOperations(run),
+      ["listSyncConflicts", "readSyncConflict", "settleSyncConflict", "retrySyncCopy"],
     ),
     // The install's portal: which sites an organization puts in it (T-161, D-489).
     ...onDemand<PortalOperations>(

@@ -30,17 +30,25 @@
  * counts and one reason word only: never content, addresses or keys.
  */
 import type { RecordId } from "@oculus/core";
-import { DEFAULT_SYNC_BATCH, planSync, readSyncFiles, type SyncCopy } from "@oculus/core/sync-plan";
+import {
+  DEFAULT_SYNC_BATCH,
+  DELETED_HASH,
+  planSync,
+  readSyncFiles,
+  type SyncCopy,
+} from "@oculus/core/sync-plan";
 import type { Database, SecretKeyring } from "@oculus/db";
 import {
   claimDueSyncLink,
   clearSyncFailures,
+  dropSyncResolutions,
   finishSyncRun,
   noteSyncFailure,
   openSecret,
   readSyncAgreed,
   readSyncFailures,
   readSyncPartials,
+  readSyncResolutions,
   replaceSyncConflicts,
   writeSyncAgreed,
   writeSyncPartials,
@@ -88,6 +96,8 @@ export interface SyncRunReport {
   readonly left: number;
   readonly skipped: number;
   readonly failed: number;
+  /** Conflicts a person settled that this run's plan acted on (T-162d). */
+  readonly chosen?: number;
   /** Why the run stopped, when it did (a word). */
   readonly stopped?: string;
 }
@@ -262,6 +272,26 @@ export async function runSyncLink(
       partialsDone.push(p.id);
     }
   }
+  // Conflicts a person settled (T-162d, D-492): while both sides still hold
+  // exactly what the person chose between, the losing side's state is taken
+  // as agreed, so the plan copies the kept version over it by the ordinary
+  // path. Anything else held now: the choice no longer applies, dropped.
+  const stateOf = (e: Entry | undefined) =>
+    e === undefined ? undefined : e.deleted ? DELETED_HASH : e.hash;
+  const staleChoices: string[] = [];
+  let chosen = 0;
+  for (const r of await readSyncResolutions(db, org, link.id)) {
+    if (
+      stateOf(localById.get(r.id)) === r.localHash &&
+      stateOf(otherById.get(r.id)) === r.remoteHash
+    ) {
+      agreed.set(r.id, r.keep === "here" ? r.remoteHash : r.localHash);
+      chosen++;
+    } else {
+      staleChoices.push(r.id);
+    }
+  }
+  await dropSyncResolutions(db, org, link.id, staleChoices);
   const exclude = new Set<string>([...local.unreadable, ...other.unreadable]);
   for (const [id, n] of failures) if (n >= SYNC_FAILURES_BEFORE_EXCLUDED) exclude.add(id);
   const planned = planSync({
@@ -494,6 +524,7 @@ export async function runSyncLink(
       left: plan.left.length,
       skipped: plan.skipped.length,
       failed,
+      ...(chosen > 0 ? { chosen } : {}),
     },
     more: plan.more,
   };

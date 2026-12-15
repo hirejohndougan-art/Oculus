@@ -106,6 +106,7 @@ import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
 import { PortalSettings } from "./settings/PortalSettings";
+import { SyncConflictsLazy } from "./settings/SyncConflictsLazy";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
@@ -391,6 +392,8 @@ export const ROUTES: RouteObject[] = [
               { path: "api-keys", element: <ApiKeys /> },
               // Which sites are in the install's portal (T-161b, D-489).
               { path: "portal", element: <PortalSettings /> },
+              // Sync conflicts shown and settled (T-162d, D-492).
+              { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
