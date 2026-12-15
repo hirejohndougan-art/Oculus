@@ -43,6 +43,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, =0 {Every stored file has been identified.} one {# stored file is not identified yet: the background job reads it soon, after its virus scan if scanning is on.} other {# stored files are not identified yet: the background job reads them soon, after their virus scan if scanning is on.}}",
   "preservation.formats.last": "Last identified {when, date, medium}.",
   "preservation.formats.never": "Nothing has been identified yet.",
+  "preservation.formats.copies":
+    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
   "preservation.formats.empty": "No stored file has been identified yet.",
   "preservation.formats.caption": "Stored files by format",
   "preservation.formats.col.format": "Format",

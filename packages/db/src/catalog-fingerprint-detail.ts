@@ -1107,11 +1107,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags_check: "c7da7121142e7107",
     pledges_after: "71f592aff992ef06",
     pledges_guard: "3ab2e5b449daaf64",
-<<<<<<< HEAD
-    preservation_copies_check: "cad1a4c77db17a8a",
-=======
     policy_reminders_stamp: "46250cf9313dc101",
->>>>>>> origin/main
+    preservation_copies_check: "cad1a4c77db17a8a",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
@@ -1407,12 +1404,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tag_events: "09aea09539ec7455",
     photo_tags: "7a8adf0f93f2c356",
     pledges: "37a90b2d96c2483e",
-<<<<<<< HEAD
+    policy_reminders: "a8acfcb1c4ff3a6f",
     preservation_copies: "b7037e8a8aa761fb",
     preservation_copy_events: "a4a5596ed26698a6",
-=======
-    policy_reminders: "a8acfcb1c4ff3a6f",
->>>>>>> origin/main
     public_submissions: "1f3dc680ea956a5f",
     reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",

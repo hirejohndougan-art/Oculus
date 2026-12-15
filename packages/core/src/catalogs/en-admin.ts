@@ -3476,6 +3476,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  "preservation.history.copy":
+    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
+  "preservation.history.copy_download": "Download the preservation copy",
   "preservation.history.caption": "Events, newest first",
   "preservation.history.col.when": "When",
   "preservation.history.col.event": "Event",
