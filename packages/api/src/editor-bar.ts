@@ -177,6 +177,8 @@ export interface EditorBarLinks {
   readonly siteId: string;
   /** The site page's ID, when the page is one of the site's own pages (D-161). */
   readonly pageId?: string;
+  /** The page is built in the page builder: Edit page opens the builder (T-131q). */
+  readonly builder?: boolean;
 }
 
 /**
@@ -189,7 +191,9 @@ export function editorBar(links: EditorBarLinks): SafeHtml {
   const design = `${links.adminOrigin}/sites/${links.siteId}/design`;
   const edit =
     links.pageId !== undefined && UUID.test(links.pageId)
-      ? html`<a href="${design}/pages/${links.pageId}">Edit page</a>`
+      ? html`<a href="${design}/pages/${links.pageId}${links.builder === true ? "/builder" : ""}"
+          >Edit page</a
+        >`
       : "";
   return html`<div class="editor-bar" role="region" aria-label="Editing this site">
     <p>You can edit this site.</p>

@@ -1,0 +1,80 @@
+{
+  "format": "oculus-pack",
+  "formatVersion": 1,
+  "key": "visitor-basics",
+  "name": "Visitor basics",
+  "version": "1.0.0",
+  "description": "Sections for a page about visiting: opening hours, a call to plan a visit, and questions visitors ask.",
+  "license": "CC0-1.0",
+  "layoutFormat": 1,
+  "presets": [
+    {
+      "key": "opening-hours",
+      "name": "Opening hours",
+      "description": "A heading and a few lines of hours on a panel.",
+      "kind": "section",
+      "node": {
+        "id": "hourssection",
+        "kind": "section",
+        "style": {
+          "desktop": { "background": "surface", "paddingTop": "5", "paddingBottom": "5" }
+        },
+        "children": [
+          {
+            "id": "hourscolumn",
+            "kind": "column",
+            "span": { "desktop": 12 },
+            "children": [
+              {
+                "id": "hoursheading",
+                "kind": "widget",
+                "widget": "heading",
+                "settings": { "level": 2, "text": "Opening hours" }
+              },
+              {
+                "id": "hourstext",
+                "kind": "widget",
+                "widget": "text",
+                "settings": {
+                  "paragraphs": [
+                    "Tuesday to Friday, 10 to 4.",
+                    "Saturday, 10 to 2. Closed on public holidays."
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "plan-a-visit",
+      "name": "Plan a visit",
+      "description": "A button; choose where it goes after inserting it.",
+      "kind": "widget",
+      "node": {
+        "id": "planbutton",
+        "kind": "widget",
+        "widget": "button",
+        "settings": { "label": "Plan your visit", "link": { "type": "home" } }
+      }
+    },
+    {
+      "key": "visitor-questions",
+      "name": "Questions visitors ask",
+      "description": "Questions and answers that open one at a time.",
+      "kind": "widget",
+      "node": {
+        "id": "questions",
+        "kind": "widget",
+        "widget": "accordion",
+        "settings": {
+          "items": [
+            { "title": "Is there parking?", "paragraphs": ["Write where visitors can park."] },
+            { "title": "Can I bring a camera?", "paragraphs": ["Write your photography rules."] }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -533,3 +533,31 @@ describe("exhibits (T-088i1)", () => {
     expect(validateExhibit(null).ok).toBe(false);
   });
 });
+
+describe('a "Random items" block (S-189b)', () => {
+  const one = (block: unknown) =>
+    validateSitePages({
+      pages: [{ id: newRecordId(), title: "At random", address: "/random", blocks: [block] }],
+    });
+  it("takes a count, a heading and a kind of record from a closed list", () => {
+    for (const block of [
+      { type: "random", count: 4 },
+      { type: "random", heading: "From the collection", count: 12, kind: "object" },
+      { type: "random", count: 1, kind: "place" },
+    ]) {
+      const r = one(block);
+      expect(r.ok ? r.value.pages[0]?.blocks[0] : r.issues).toEqual(block);
+    }
+  });
+  it("refuses a count out of range, an unknown kind, a record ID and an empty heading", () => {
+    for (const block of [
+      { type: "random", count: 0 },
+      { type: "random", count: 13 },
+      { type: "random", count: 4, kind: "digital_asset" },
+      { type: "random", count: 4, recordId: "3f1c2b8e-8a4d-4c1e-9b2a-1d2e3f4a5b6c" },
+      { type: "random", count: 4, heading: "" },
+    ]) {
+      expect([block, one(block).ok]).toEqual([block, false]);
+    }
+  });
+});

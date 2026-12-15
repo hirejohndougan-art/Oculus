@@ -1,0 +1,16 @@
+{
+  "format": "oculus-directory",
+  "formatVersion": 1,
+  "entries": [
+    {
+      "kind": "pack",
+      "key": "visitor-basics",
+      "name": "Visitor basics",
+      "version": "1.0.0",
+      "description": "Sections for a page about visiting: opening hours, a call to plan a visit, and questions visitors ask.",
+      "file": "packs/visitor-basics.json",
+      "sha256": "dbf7b474ffa522c536b6cc94e88946be84a0823ab1263d4d746fd1beddf8065e",
+      "bytes": 2356
+    }
+  ]
+}

@@ -29,6 +29,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { insertPageRevisions } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -1656,6 +1657,288 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual({
       published: ["pages"],
     });
+  });
+
+  // T-131e, D-247: a builder page's own choices, checked on the live theme.
+  it("refuse to publish a builder page whose words can't be read on their background", async () => {
+    await ready();
+    const w = await world();
+    const builderPage = (color: string, background = "text") => ({
+      ...about(),
+      layout: {
+        sections: [
+          {
+            id: "sec001",
+            kind: "section",
+            style: { desktop: { background } },
+            children: [
+              {
+                id: "col001",
+                kind: "column",
+                span: { desktop: 12 },
+                children: [
+                  {
+                    id: "wid001",
+                    kind: "widget",
+                    widget: "text",
+                    settings: { paragraphs: ["Open on Saturdays."] },
+                    style: { desktop: { color } },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("text")] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok ? [] : refused.issues).toEqual([
+      expect.objectContaining({
+        code: "builder_text_contrast",
+        path: ["pages", 0, "layout", "sections", 0, "children", 0, "children", 0, "style"],
+      }),
+    ]);
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("page")] },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+
+    // A value outside the theme waits for Advanced design (T-131f, D-247):
+    // saved as a draft, refused at publish while the site has it off.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("#777777", "#ffffff")] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const locked = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(locked.ok ? [] : locked.issues.map((i) => [i.code, i.path.slice(-3).join("/")])).toEqual(
+      [
+        ["advanced_design_off", "style/desktop/background"],
+        ["advanced_design_off", "style/desktop/color"],
+      ],
+    );
+    // A site manager can't turn it on; a system manager can, after the warning.
+    expect(
+      codes(
+        await service.saveAdvancedDesign(as_(w, w.manager), w.site, true, {
+          expectedVersion: 0,
+          confirm: true,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await service.saveAdvancedDesign(as_(w, w.root), w.site, true, { expectedVersion: 0 })),
+    ).toEqual(["needs_confirmation"]);
+    ok(
+      await service.saveAdvancedDesign(as_(w, w.root), w.site, true, {
+        expectedVersion: 0,
+        confirm: true,
+      }),
+    );
+    // Now the custom values may go live, and their contrast is a warning to confirm.
+    const warned = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(codes(warned)).toEqual(["needs_confirmation"]);
+    const confirm = (warned.ok ? [] : warned.issues).map((i) => ({
+      code: String(i.path[1]),
+      key: String(i.path[2]),
+    }));
+    expect(confirm.map((c) => c.code)).toEqual(["builder_text_contrast"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual({
+      published: ["pages"],
+    });
+    expect(ok(await service.readAdvancedDesign(as_(w, w.manager), w.site))).toEqual({
+      enabled: true,
+      version: 1,
+      mayChange: false,
+    });
+  });
+
+  // T-131t review: a built header or footer is held to the same checks as a builder page.
+  it("refuse a built header whose words can't be read, or that uses a value outside the theme", async () => {
+    await ready();
+    const w = await world();
+    const header = (style: Record<string, string>) => ({
+      header: {
+        blocks: [],
+        layout: {
+          sections: [
+            {
+              id: "sec001",
+              kind: "section",
+              children: [
+                {
+                  id: "col001",
+                  kind: "column",
+                  span: { desktop: 12 },
+                  children: [
+                    {
+                      id: "wid001",
+                      kind: "widget",
+                      widget: "text",
+                      settings: { paragraphs: ["Open on Saturdays."] },
+                      style: { desktop: style },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as_(w, w.manager),
+        w.site,
+        header({ color: "#777777", background: "#ffffff" }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const locked = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(
+      locked.ok ? [] : locked.issues.map((i) => [i.code, i.path.slice(0, 3).join("/")]),
+    ).toEqual([
+      ["advanced_design_off", "headerFooter/header/layout"],
+      ["advanced_design_off", "headerFooter/header/layout"],
+    ]);
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as_(w, w.manager),
+        w.site,
+        header({ color: "page", background: "page" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    const unreadable = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(unreadable.ok ? [] : unreadable.issues.map((i) => i.code)).toContain(
+      "builder_text_contrast",
+    );
+  });
+
+  // T-131c2, D-247: revisions of builder pages, kept at publish and restored into the draft.
+  it("keep a revision of each changed builder page, compared and restored into the draft", async () => {
+    await ready();
+    const w = await world();
+    const layoutWith = (text: string, extra: unknown[] = []) => ({
+      sections: [
+        {
+          id: "sec001",
+          kind: "section",
+          children: [
+            {
+              id: "col001",
+              kind: "column",
+              span: { desktop: 12 },
+              children: [
+                { id: "wid001", kind: "widget", widget: "heading", settings: { level: 2, text } },
+                ...extra,
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const publish = async (layout: unknown, expectedVersion: number) => {
+      ok(
+        await service.saveSitePagesDraft(
+          as_(w, w.manager),
+          w.site,
+          { pages: [{ ...about(), layout }] },
+          { expectedVersion },
+        ),
+      );
+      ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    };
+    const pageId = about().id;
+    await publish(layoutWith("Our hours"), 0);
+    // Publishing the same layout again keeps no new revision.
+    await publish(layoutWith("Our hours"), 0);
+    await publish(
+      layoutWith("Opening hours", [
+        { id: "wid002", kind: "widget", widget: "search", settings: {} },
+      ]),
+      0,
+    );
+    const list = ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId));
+    expect(list.map((r) => [r.revision, r.title])).toEqual([
+      [2, "About the invented archive"],
+      [1, "About the invented archive"],
+    ]);
+    const first = ok(await service.readPageRevision(as_(w, w.manager), w.site, pageId, "1"));
+    expect(first.changes).toEqual([
+      { change: "changed", id: "wid001", kind: "widget", widget: "heading" },
+      { change: "added", id: "wid002", kind: "widget", widget: "search" },
+    ]);
+    // Restored into the draft, never live.
+    expect(
+      codes(
+        await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
+          expectedVersion: 3,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      ok(
+        await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual({ version: 1 });
+    const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
+    expect(JSON.stringify(draft)).toContain("Our hours");
+    expect(JSON.stringify(ok(await service.readSitePages(as_(w, w.manager), w.site)))).toContain(
+      "Opening hours",
+    );
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(
+      ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId)).map((r) => r.revision),
+    ).toEqual([3, 2, 1]);
+    // Nobody else's, and nothing that isn't there.
+    expect(codes(await service.listPageRevisions(as_(w, w.cataloger), w.site, pageId))).toEqual([
+      "unknown_site",
+    ]);
+    expect(codes(await service.readPageRevision(as_(w, w.manager), w.site, pageId, 9))).toEqual([
+      "unknown_revision",
+    ]);
+    expect(codes(await service.readPageRevision(as_(w, w.root), w.otherSite, pageId, 1))).toEqual([
+      "unknown_revision",
+    ]);
+    // Only the last 50 a page are kept.
+    const layout = JSON.parse(
+      JSON.stringify(
+        ok(await service.readPageRevision(as_(w, w.manager), w.site, pageId, 3)).layout,
+      ),
+    ) as never;
+    for (let i = 0; i < 50; i += 1) {
+      await s.owner.transaction((tx) =>
+        insertPageRevisions(tx, w.org, w.site, [{ id: pageId, title: "About", layout }], w.root),
+      );
+    }
+    const kept = ok(await service.listPageRevisions(as_(w, w.manager), w.site, pageId));
+    expect([kept.length, kept[0]?.revision, kept.at(-1)?.revision]).toEqual([50, 53, 4]);
+    // The restore log can't be changed or emptied.
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.site_page_revision_events`),
+    ).rejects.toThrow(/never changed or emptied/);
   });
 
   it("refuse to publish while the live logo's description says nothing", async () => {

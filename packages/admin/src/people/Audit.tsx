@@ -88,6 +88,7 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   site_theme: "the theme settings of the site",
   container_profile: "the container profile",
   relationship_type: "the relationship type",
+  pack: "the pack",
 };
 
 const SHARE_STEPS: Readonly<Record<string, string>> = {
@@ -296,6 +297,10 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "site_footer_credit") {
     const site = sites.get(entry.siteId) ?? "a site";
     return `${entry.shown ? "Showed" : "Hid"} “Powered by Oculus” in the footer of ${site}`;
+  }
+  if (entry.type === "site_advanced_design") {
+    const site = sites.get(entry.siteId) ?? "a site";
+    return `Turned Advanced design ${entry.enabled ? "on" : "off"} for ${site}`;
   }
   if (entry.type === "site_public_access") {
     const site = sites.get(entry.siteId) ?? "a site";

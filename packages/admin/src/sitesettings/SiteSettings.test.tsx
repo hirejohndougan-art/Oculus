@@ -153,6 +153,60 @@ describe("site settings", () => {
     expect([puts[1]?.body, puts[1]?.headers["if-match"]]).toEqual([{ shown: true }, '"v1"']);
   });
 
+  it("lets a system manager turn Advanced design on only after the warning (T-131f)", async () => {
+    const ADVANCED = `/api/sites/${SITE_1}/advanced-design`;
+    let state = { enabled: false, version: 0, mayChange: true };
+    const sent = server({
+      [`GET ${PATH}`]: [200, { access: "open", version: 2, passwordSet: false, effective: "open" }],
+      [`GET ${ADVANCED}`]: () => [200, state],
+      [`PUT ${ADVANCED}`]: (s) => {
+        state = {
+          enabled: (s.body as { enabled: boolean }).enabled,
+          version: state.version + 1,
+          mayChange: true,
+        };
+        return [200, state];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/settings`);
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Turn on Advanced design for this site",
+    });
+    await user.click(box);
+    expect(screen.getByText(/out of step with the ADA/)).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Save Advanced design" });
+    // Not before the warning is acknowledged.
+    expect(
+      save.getAttribute("aria-disabled") ?? String((save as HTMLButtonElement).disabled),
+    ).toMatch(/true/);
+    await user.click(
+      screen.getByRole("checkbox", { name: "I understand, and someone will check every warning" }),
+    );
+    await user.click(save);
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(
+      sent.filter((s) => s.method === "PUT").map((p) => [p.body, p.headers["if-none-match"]]),
+    ).toEqual([[{ enabled: true, confirm: true }, "*"]]);
+  });
+
+  it("shows a site manager whether Advanced design is on, with nothing to change (T-131f)", async () => {
+    server({
+      [`GET ${PATH}`]: [200, { access: "open", version: 2, passwordSet: false, effective: "open" }],
+      [`GET /api/sites/${SITE_1}/advanced-design`]: [
+        200,
+        { enabled: true, version: 3, mayChange: false },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/settings`);
+    expect(
+      await screen.findByText("On for this site. Only a system manager can turn it off."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("checkbox", { name: "Turn on Advanced design for this site" }),
+    ).toBeNull();
+  });
+
   it("hides rights choices the site doesn't use, keeping at least one (T-112)", async () => {
     const RIGHTS = `/api/sites/${SITE_1}/rights-choices`;
     const INC = "http://rightsstatements.org/vocab/InC/1.0/";

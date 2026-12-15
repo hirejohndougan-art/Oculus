@@ -33,6 +33,7 @@ beforeAll(async () => {
       "record_shares",
       "sync_keys",
       "site_footer_credit_events",
+      "site_advanced_design_events",
       "site_rights_choice_events",
       "hidden_asset_events",
     ]) {
@@ -88,6 +89,13 @@ beforeAll(async () => {
       SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
              ${user}::uuid, gen_random_uuid(), g % 2 = 0, g
       FROM generate_series(1, 4) g`);
+    // T-131f: Advanced design turned on and off, with its own cursor (`ad`).
+    await tx.execute(sql`
+      INSERT INTO public.site_advanced_design_events
+        (organization_id, id, occurred_at, actor_id, site_id, enabled, version)
+      SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
+             ${user}::uuid, gen_random_uuid(), g % 2 = 0, g
+      FROM generate_series(1, 4) g`);
     // T-132b: assets hidden and shown, and the rights choices whose cursor
     // (`rc`) the trail refused until then.
     await tx.execute(sql`
@@ -117,8 +125,9 @@ describe("the audit trail's pages (S-066)", () => {
     const all = await readAuditTrail(db, org, SCOPE, { limit: 1000 });
     // 9 files, 7 moves, 8 accession saves, 6 shares with three steps each,
     // 5 sync keys made and 2 revoked, and 4 footer credits (S-367); 3
-    // rights choices and 5 assets hidden or shown (T-132b).
-    expect(all.entries.length).toBe(9 + 7 + 8 + 18 + 7 + 4 + 3 + 5);
+    // rights choices and 5 assets hidden or shown (T-132b); 4 Advanced
+    // design changes (T-131f).
+    expect(all.entries.length).toBe(9 + 7 + 8 + 18 + 7 + 4 + 3 + 5 + 4);
     for (const limit of [1, 2, 3, 5, 7, 11]) {
       const got: string[] = [];
       let after: string | undefined;
