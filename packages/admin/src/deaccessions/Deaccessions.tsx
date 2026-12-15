@@ -6,33 +6,29 @@
  *
  * STAFF ONLY.
  */
+import type { NavEntry } from "../frame/SidebarNav";
 import { useState } from "react";
-import { NavLink } from "react-router";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
-import frame from "../frame/Frame.module.css";
-import { NavIcon } from "../icons/NavIcon";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
 import { t } from "../i18n";
 
 /** The sidebar's link, shown only when the server lists deaccessions for this person. */
-export function DeaccessionNav() {
+export function useDeaccessionLinks(): NavEntry[] {
   const list = useDeaccessions();
-  if (list.data === undefined) return null;
-  return (
-    <ul className={frame.navList} aria-label={t("admin.deaccessions.deaccessions.deaccessions")}>
-      <li>
-        <NavLink className={frame.navLink} to="/deaccessions" end>
-          <NavIcon id="picture-frame" />
-          {t("admin.deaccessions.deaccessions.deaccessions")}
-        </NavLink>
-      </li>
-    </ul>
-  );
+  if (list.data === undefined) return [];
+  return [
+    {
+      to: "/deaccessions",
+      label: t("admin.deaccessions.deaccessions.deaccessions"),
+      icon: "picture-frame",
+      end: true,
+    },
+  ];
 }
 
 /** The yearly report's downloads (T-146c): every deaccession completed in a year. */

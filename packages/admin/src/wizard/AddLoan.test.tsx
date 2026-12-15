@@ -3,7 +3,7 @@
 // the catalog, the purpose, dates, items, value and terms, and a loan
 // request saved through the ordinary loan route; "not sure" answers are
 // never sent. Every name here is invented.
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
@@ -58,7 +58,7 @@ describe("Lend an item (T-184)", () => {
     await screen.findByRole("heading", { name: "Which items are going? (required)" });
     await user.type(screen.getByRole("searchbox", { name: /Find an item/ }), "Invented");
     await user.click(screen.getByRole("button", { name: /Search/ }));
-    await user.click(await screen.findByRole("button", { name: /Add/ }));
+    await user.click(await within(screen.getByRole("main")).findByRole("button", { name: /Add/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "What condition is it in before it leaves?" });
     await user.click(screen.getByRole("button", { name: /Condition found/ }));

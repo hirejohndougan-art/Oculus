@@ -86,7 +86,7 @@ describe("Backups", () => {
     server(VIEW);
     renderAt("/settings/backups");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Backups" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Backups" }).getAttribute("href")).toBe(
       "/settings/backups",
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Schedule" })).toBeTruthy();

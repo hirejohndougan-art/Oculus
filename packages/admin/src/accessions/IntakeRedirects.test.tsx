@@ -85,7 +85,8 @@ describe("the Donor relations sidebar group", () => {
   it("offers Donor links and Signed forms", async () => {
     server();
     renderAt("/accessions");
-    const nav = await screen.findByRole("list", { name: "Donor relations" });
+    // The sidebar's Donors group (S-561), open on its own pages; Deaccessions follows.
+    const nav = await screen.findByRole("list", { name: "Donors" });
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.textContent);

@@ -50,7 +50,7 @@ describe("publishing settings", () => {
     renderAt("/settings/publishing");
     expect(await screen.findByText(/The review step is off\./)).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("link", { name: "Publishing" })).toBeTruthy();
+    expect(within(nav).getByRole("tab", { name: "Publishing" })).toBeTruthy();
     // Never changed: no date.
     expect(screen.queryByText(/Last changed on/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Turn the review step on" }));

@@ -137,7 +137,7 @@ describe("Settings › ID numbers", () => {
   it("has a tab, and lists the types with labels as text, each linking to its editor", async () => {
     server();
     const { container } = renderAt("/settings/identifier-types");
-    expect(await screen.findByRole("link", { name: "ID numbers" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "ID numbers" })).toBeTruthy();
     const link = await screen.findByRole("link", { name: "Accession <b>number</b>" });
     expect(link.getAttribute("href")).toBe("/settings/identifier-types/accession_number");
     expect(container.querySelector("b")).toBeNull();

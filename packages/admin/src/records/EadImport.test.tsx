@@ -7,7 +7,7 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { fakeServer, me, openNavGroup, renderAt, SITE_1, type Reply } from "../testing.fixtures";
 import { A1, TEMPLATE } from "./records.fixtures";
 import type { DryRun } from "./EadImport";
 
@@ -79,12 +79,14 @@ describe("Import a finding aid", () => {
   it("is linked only for people who may make archival units", async () => {
     server();
     renderAt(`/sites/${SITE_1}`);
+    // Under the sidebar's Add and import group (S-561).
+    await openNavGroup("Add and import");
     expect(await screen.findByRole("link", { name: "Import a finding aid" })).toBeTruthy();
     cleanup();
     server({}, ["object"]);
     renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByRole("link", { name: "Import a finding aid" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Import a finding aid", hidden: true })).toBeNull();
   });
 
   it("checks the file, shows the report as text, then imports it", async () => {
