@@ -18,9 +18,9 @@
  * And "Rights choices" (T-112, D-223): which rights statements and licenses
  * the site's editors are offered (RightsChoicesSection.tsx).
  *
- * "Visitor groups" and "Cultural protocols" (T-172d, D-507) are built in
- * CulturalProtocolsSection.tsx but not shown yet, so the admin stays within
- * its budget (D-508, S-508).
+ * And "Visitor groups" and "Cultural protocols" (T-172d, D-507):
+ * CulturalProtocolsSection.tsx, loaded when the screen opens, outside the
+ * admin's first load (S-508 on S-546).
  *
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
@@ -38,6 +38,10 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
 import styles from "../settings/Settings.module.css";
+
+const CulturalProtocolsSection = lazy(() =>
+  import("./CulturalProtocolsSection").then((m) => ({ default: m.CulturalProtocolsSection })),
+);
 
 /** Picture size and watermark (T-158b2): its own chunk, loaded with Site settings' page. */
 const ImageRightsPanel = lazy(() =>
@@ -127,6 +131,11 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
+      {state.data === undefined ? null : (
+        <Suspense fallback={null}>
+          <CulturalProtocolsSection siteId={siteId} />
+        </Suspense>
+      )}
       {/* Picture size and watermark (T-158b2, D-436). */}
       {state.data === undefined ? null : (
         <Suspense fallback={null}>

@@ -104,6 +104,10 @@ const ImageAdjustmentsPanel = lazy(() =>
 const ImageRightsPanel = lazy(() =>
   import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
+// Loaded when shown, outside the admin's first load (S-508 on S-546).
+const CulturalProtocolPanel = lazy(() =>
+  import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
+);
 
 interface Status {
   readonly tone: "green" | "amber" | "blue";
@@ -1361,8 +1365,16 @@ function Editor(props: EditorProps) {
             />
           </Suspense>
         ) : null}
-        {/* Its cultural protocol (T-172d, D-507): CulturalProtocolPanel.tsx is built and
-            tested but not shown yet, so the admin stays within its budget (D-508, S-508). */}
+        {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
+        {reply !== undefined && (can.edit || can.publish) ? (
+          <Suspense fallback={null}>
+            <CulturalProtocolPanel
+              key={`${reply.record.id}-protocol`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          </Suspense>
+        ) : null}
 
         {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
         {reply?.record.kind === "digital_asset" ? (

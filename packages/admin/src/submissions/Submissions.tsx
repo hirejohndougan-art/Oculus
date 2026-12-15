@@ -6,11 +6,11 @@
  * status (New, Read, Archived, or all), a page at a time with "Show more";
  * each one's answers shown as plain text under the form's own labels, and
  * marked read, archived or new again. Visitors' personal data: shown here
- * and nowhere else. "Make a draft record" (DraftRecordForm.tsx, T-165b) is
- * built but not on the card yet, so the admin stays within its budget
- * (D-508, S-508).
+ * and nowhere else. A draft record is made from one on its card
+ * (DraftRecordForm.tsx, T-165b), loaded when shown, outside the admin's
+ * first load (S-508 on S-546).
  */
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -23,6 +23,10 @@ import { useMorePages } from "../shares/paging";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+
+const DraftRecordForm = lazy(() =>
+  import("./DraftRecordForm").then((m) => ({ default: m.DraftRecordForm })),
+);
 
 export type SubmissionStatus = "new" | "read" | "archived";
 
@@ -282,6 +286,25 @@ function SubmissionCard(props: {
         ) : null}
       </div>
       <Problems error={mark.error} />
+      {/* A draft record from it (T-165b, D-505). */}
+      {answers === undefined ? null : (
+        <Suspense fallback={null}>
+          <DraftRecordForm
+            siteId={siteId}
+            submissionId={submission.id}
+            answers={answers}
+            labelOf={(key) =>
+              key === "name"
+                ? "Name"
+                : key === "email"
+                  ? "Email"
+                  : key === "phone"
+                    ? "Phone"
+                    : (FIELD_LABELS[key] ?? key)
+            }
+          />
+        </Suspense>
+      )}
     </li>
   );
 }
