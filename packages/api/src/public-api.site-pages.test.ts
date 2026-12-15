@@ -22,7 +22,12 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
-import { createInProcessRenderer, makeWantedThumbnails, openFileStore } from "@oculus/service";
+import {
+  createInProcessRenderer,
+  makeWantedThumbnails,
+  openFileStore,
+  thumbnailAdjustKeyOf,
+} from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -496,6 +501,28 @@ describe("image blocks on the public host (T-084d4)", () => {
     // The page image itself (no size) is still the original.
     expect((await get(`/site/images/${photo}/${png}`)).headers["content-type"]).toBe("image/png");
     expect(await store.wantedThumbnails(w.a, 100)).toEqual([]);
+    // Adjusted (S-437b4b): the card is the adjusted thumbnail or nothing,
+    // never the picture as uploaded, until the background job makes it.
+    const adjusted = await w.service.setImageAdjustments(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      photo,
+      { all: true, steps: ["rotate_right"] },
+    );
+    expect(adjusted.ok).toBe(true);
+    expect((await get(`/site/images/${photo}/${png}?size=card`)).statusCode).toBe(404);
+    expect((await get(`/site/images/${photo}/${png}`)).headers["content-type"]).toBe("image/png");
+    // (No note: this broken PNG is remembered as one the decoder refuses.)
+    const key = await thumbnailAdjustKeyOf({
+      turns: 1,
+      flip: false,
+      brightness: 0,
+      contrast: 0,
+      invert: false,
+      greyscale: false,
+    });
+    await store.writeThumbnail(w.a, sha256, "medium", makeJpeg(36, 48), key);
+    const turned = await get(`/site/images/${photo}/${png}?size=card`);
+    expect([turned.statusCode, turned.headers["content-type"]]).toEqual([200, "image/jpeg"]);
   });
 });
 

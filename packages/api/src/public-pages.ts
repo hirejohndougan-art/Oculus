@@ -7174,9 +7174,14 @@ export function publicPages(options: PublicPageOptions): {
               }
             }
             // Under a largest public side (T-158b, D-432) the original stays
-            // staff-only, and a watermarked picture (T-158d2) is never shown
-            // unmarked: a card's thumbnail or nothing.
-            if (file.largestSide !== undefined || file.watermark !== undefined) {
+            // staff-only, a watermarked picture (T-158d2) is never shown
+            // unmarked, and an adjusted one never as uploaded (S-437b4b): a
+            // card's thumbnail or nothing, until the background job makes it.
+            if (
+              file.largestSide !== undefined ||
+              file.watermark !== undefined ||
+              (file.adjust !== undefined && request.query.size === "card")
+            ) {
               throw new Refusal(404, "not_found");
             }
             const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
