@@ -188,4 +188,33 @@ describe("a file's preservation history (T-144b3)", () => {
     const link = screen.getByRole("link", { name: "Download the preservation copy" });
     expect(link.getAttribute("href")).toBe(`${FILES}/${FILE.id}/preservation-copy`);
   });
+
+  it("shows what the organization's Archivematica keeps of it (T-144b6)", async () => {
+    server({
+      ...HISTORY,
+      archivematica: [
+        {
+          aipUuid: "8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+          fileUuid: "00000000-0000-4000-8000-000000000001",
+          dipUuid: "9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c",
+          linkedAt: "2026-12-15T12:00:00.000Z",
+        },
+      ],
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "History of invented-letter.tif" }),
+    );
+    expect(
+      await screen.findByText(
+        /In the organization's Archivematica: AIP 8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b, its file 00000000-0000-4000-8000-000000000001/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/Access copy \(DIP\): 9f8e7d6c/)).toBeTruthy();
+  });
 });

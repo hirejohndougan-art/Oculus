@@ -739,6 +739,15 @@ export interface StaffApiOptions {
     readonly siteOrigin: (organizationId: OrganizationId, siteId: string) => string | undefined;
     readonly partBytes?: number;
   };
+  /**
+   * Two-way Archivematica (T-144b6, D-548): the keyring its keys are
+   * sealed with, and the environment naming the hosts and transfer folder
+   * the operator allows. Without a keyring nothing can be saved.
+   */
+  readonly archivematica?: {
+    readonly keyring?: SecretKeyring;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  };
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
@@ -4478,6 +4487,139 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           body: opened.body,
           ended: opened.ended,
         });
+      }),
+    },
+    // Two-way Archivematica (T-144b6, D-548): system managers only (the
+    // service refuses everyone else). Saving the settings (they hold two
+    // API keys) needs the password entered in the last 10 minutes and a
+    // two-step method in use; sending a bag needs a recent sign-in, and a
+    // full bag a two-step method too (as its download). The transfers are
+    // made and followed by the background job only.
+    {
+      method: "GET",
+      path: "/api/system/preservation/archivematica",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const transport = await import("./archivematica-transport.js");
+        const env = options.archivematica?.env ?? {};
+        const folder = transport.archivematicaFolder(env);
+        const settings = await service.archivematicaSettings(
+          context,
+          folder !== undefined && "dir" in folder,
+        );
+        if (!settings.ok) return answer(settings, reply, () => ({}));
+        const transfers = await service.listArchivematicaTransfers(context);
+        return answer(transfers, reply, (list) => ({
+          settings: settings.value,
+          hosts: transport.archivematicaHosts(env),
+          privateAllowed: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
+          folderProblem:
+            folder === undefined ? "folder_not_set" : "problem" in folder ? folder.problem : null,
+          transfers: list,
+        }));
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/archivematica/settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          [
+            "enabled",
+            "dashboardUrl",
+            "dashboardUser",
+            "dashboardKey",
+            "storageUrl",
+            "storageUser",
+            "storageKey",
+            "locationUuid",
+            "locationPath",
+            "processingConfig",
+            "version",
+          ],
+          reply,
+        );
+        if (extra) return extra;
+        const may = await service.archivematicaSettings(context, false);
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        if (!(isUserId(userId) && (await hasActiveSecondFactor(db, userId)))) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const keyring = options.archivematica?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "keys_unavailable");
+        const transport = await import("./archivematica-transport.js");
+        const hosts = transport.archivematicaHosts(options.archivematica?.env ?? {});
+        const result = await service.saveArchivematicaSettings(
+          context,
+          {
+            enabled: body.enabled,
+            dashboardUrl: body.dashboardUrl,
+            dashboardUser: body.dashboardUser,
+            // An empty or left-out key keeps the saved one.
+            ...(body.dashboardKey === undefined ||
+            body.dashboardKey === "" ||
+            body.dashboardKey === null
+              ? {}
+              : { dashboardKey: body.dashboardKey }),
+            storageUrl: body.storageUrl,
+            storageUser: body.storageUser,
+            ...(body.storageKey === undefined || body.storageKey === "" || body.storageKey === null
+              ? {}
+              : { storageKey: body.storageKey }),
+            locationUuid: body.locationUuid,
+            locationPath: body.locationPath,
+            processingConfig: body.processingConfig,
+            version: body.version,
+          },
+          keyring,
+          (url) => transport.archivematicaHostAllowed(url, hosts),
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/archivematica/transfers",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["bagId"], reply);
+        if (extra) return extra;
+        const may = await service.listArchivematicaTransfers(context);
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        // The service refuses a full bag without it (it reads the bag itself).
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        const twoStep = isUserId(userId) && (await hasActiveSecondFactor(db, userId));
+        const transport = await import("./archivematica-transport.js");
+        const folder = transport.archivematicaFolder(options.archivematica?.env ?? {});
+        if (folder === undefined || !("dir" in folder)) {
+          throw new Refusal(409, "archivematica_unavailable");
+        }
+        const result = await service.sendBagToArchivematica(context, body.bagId, twoStep);
+        if (!result.ok) {
+          if (result.issues.some((i) => i.code === "unknown_bag"))
+            throw new Refusal(404, "not_found");
+          if (result.issues.some((i) => i.code === "two_step_required")) {
+            throw new Refusal(403, "two_step_required");
+          }
+          for (const code of [
+            "transfer_in_progress",
+            "bag_not_ready",
+            "archivematica_off",
+            "full_bags_off",
+          ]) {
+            if (result.issues.some((i) => i.code === code)) throw new Refusal(409, code);
+          }
+        } else {
+          reply.status(202);
+        }
+        return answer(result, reply, (value) => value);
       }),
     },
     // Releasing a false positive (S-040a, D-124): the quarantined files,
