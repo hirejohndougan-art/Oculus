@@ -217,6 +217,7 @@ import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
+import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
@@ -962,6 +963,7 @@ export interface RecordService
     SignInProviderOperations,
     CulturalProtocolOperations,
     TranscriptionOperations,
+    ItemMessageOperations,
     SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
@@ -6684,6 +6686,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionCredits",
         "transcriptionProgress",
         "transcriptionTables",
+      ],
+    ),
+    // Messages from the public about an item (T-196a).
+    ...onDemand<ItemMessageOperations>(
+      async () => (await import("./item-messages.js")).itemMessageOperations(run, clock),
+      [
+        "itemMessageTarget",
+        "receiveItemMessage",
+        "listItemMessages",
+        "readItemMessage",
+        "updateItemMessage",
+        "deleteItemMessage",
+        "itemMessageCount",
       ],
     ),
     // Visitor groups and cultural protocols (T-172a, D-502).

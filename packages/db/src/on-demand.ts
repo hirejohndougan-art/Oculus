@@ -533,3 +533,16 @@ export {
   takeProviderSignIn,
   writeSignInProvider,
 } from "./sign-in-providers.js";
+export {
+  ITEM_MESSAGE_TABLE_PRIVILEGES,
+  countItemMessagesOfRecord,
+  countRecentItemMessages,
+  deleteItemMessage,
+  insertItemMessage,
+  itemMessageRecordTitle,
+  listItemMessages,
+  lockSiteItemMessages,
+  readItemMessage,
+  updateItemMessage,
+} from "./item-messages.js";
+export type { ItemMessageCursor, StoredItemMessage } from "./item-messages.js";

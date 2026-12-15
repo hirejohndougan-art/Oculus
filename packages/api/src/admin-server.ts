@@ -1339,6 +1339,16 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               service.receivePublicSubmission(context, siteId, pageId, answers, sealNonce),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
+          // "Do you know more about this item? · Report a problem" (T-196a), its
+          // form sealed with its own key, so a site form's seal never opens it.
+          itemMessages: {
+            seal: new SubmissionSeal(sealKeyFor(keys, "item message")),
+            target: (context, siteId, recordId) =>
+              service.itemMessageTarget(context, siteId, recordId),
+            submit: (context, siteId, recordId, message, sealNonce) =>
+              service.receiveItemMessage(context, siteId, recordId, message, sealNonce),
+            ...(options.formClock === undefined ? {} : { clock: options.formClock }),
+          },
         });
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
   // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.

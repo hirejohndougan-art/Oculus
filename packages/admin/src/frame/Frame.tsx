@@ -477,6 +477,15 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {abilities.data?.design === true ? (
+              // What visitors sent about an item (T-196b), for the same managers.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/item-messages`}>
+                  <NavIcon id="postcard" />
+                  {t("frame.nav.item_messages")}
+                </NavLink>
+              </li>
+            ) : null}
             {/* People who may publish; and, while changes of published records are
                 reviewed, people who catalog here: their own proposed changes wait
                 on that page, where they can withdraw one (S-098b). */}

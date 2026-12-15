@@ -191,6 +191,9 @@ import {
   listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
+  listShownBooks,
+  countShownBooks,
+  MAX_BOOK_SEARCH,
   MAX_SHOWN_OFFSET,
   readPublicAccess,
   unlockSiteForVisitor,
@@ -255,6 +258,8 @@ import {
   problemWords,
   type DeedFormWords,
 } from "./deed-form-words.js";
+import type { ItemMessageRequest } from "./item-message-page.js";
+import type { ShownBook } from "./public-books.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
@@ -1083,6 +1088,12 @@ export function siteCss(look: Look): string {
     `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
     `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
     ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // The item message form's choices (T-196a), and its link on an item's page.
+    `.site-form fieldset{border:0;padding:0}.site-form legend{font-weight:700;margin-bottom:${unit(0.25)}}.site-form .choice{display:block;font-weight:400;margin:${unit(0.25)} 0}`,
+    `.item-message-link{margin:${unit(1.5)} 0}`,
+    // A site's Books page (T-149e2): the search box, then one card a book.
+    `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
+    `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
     // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
     `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
     `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
@@ -3460,6 +3471,8 @@ export function itemPage(
   exhibitions: readonly ExhibitionShown[] = [],
   /** Its recordings the page plays (T-141e1), the site's own items only. */
   recordings: readonly RecordingShown[] = [],
+  /** `messages`: the "Do you know more about this item? · Report a problem" link (T-196a). */
+  extras?: { readonly messages?: boolean },
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3589,6 +3602,7 @@ export function itemPage(
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
         ${
           tagged !== undefined && tagged.tags.length > 0
             ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
@@ -3604,6 +3618,19 @@ export function itemPage(
     }),
     { script: hasScript, recordings: recordings.length > 0 },
   );
+}
+
+/**
+ * "Do you know more about this item? · Report a problem" (T-196a): one link
+ * to the form, which works with scripts off.
+ */
+function messageLinkHtml(language: string | undefined, recordId: string): SafeHtml {
+  return html`<p class="item-message-link">
+    <a href="/site/messages/${recordId}"
+      >${pt(language, "public.message.link_more")} ·
+      ${pt(language, "public.message.link_problem")}</a
+    >
+  </p>`;
 }
 
 /**
@@ -4937,6 +4964,18 @@ export interface PublicPageOptions {
     readonly clock?: () => number;
   };
   /**
+   * "Do you know more about this item? · Report a problem" (T-196a): the
+   * service's `itemMessageTarget` and `receiveItemMessage`, and the seal for
+   * its form. Left out, item pages have no such link and no form is served.
+   */
+  readonly itemMessages?: {
+    readonly seal: SubmissionSeal;
+    readonly target: RecordService["itemMessageTarget"];
+    readonly submit: RecordService["receiveItemMessage"];
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -5160,6 +5199,9 @@ export function publicPages(options: PublicPageOptions): {
   const formClock = forms?.clock ?? Date.now;
   const seal = forms?.seal ?? new SubmissionSeal();
   const formCounts = new FormCounter(formClock);
+  // The item message form's own counts (T-196a), kept apart from the site forms'.
+  const messageClock = options.itemMessages?.clock ?? Date.now;
+  const messageCounts = new FormCounter(messageClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -7082,6 +7124,41 @@ export function publicPages(options: PublicPageOptions): {
    * honeypot, the seal, the counts, then the service; refused, the page
    * again with what was typed and why; taken, the thank-you page.
    */
+  /** What the item message module needs for one request (T-196a); 404 when the form is off. */
+  const messageRequest = async (
+    request: OculusRequest,
+    post: boolean,
+  ): Promise<ItemMessageRequest> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), now());
+    const messages = options.itemMessages;
+    const recordId = request.params.recordId ?? "";
+    if (messages === undefined || !isRecordId(recordId)) throw new Refusal(404, "not_found");
+    const body = request.body;
+    const fields: Record<string, string> =
+      post && typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    return {
+      site,
+      look,
+      recordId,
+      client: clientKey(request.ip),
+      ...(post ? { fields } : {}),
+      messages,
+      counts: messageCounts,
+      ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
+      now: messageClock(),
+      notFound: () => notFoundPage(look),
+    };
+  };
+
   const takeForm = async (request: OculusRequest): Promise<PageReply> => {
     const site = siteOf(request);
     const stored = await read(site);
@@ -7337,6 +7414,26 @@ export function publicPages(options: PublicPageOptions): {
         form: true,
         handler: (request) => takeForm(request),
       },
+      // "Do you know more about this item? · Report a problem" (T-196a): the
+      // form for a record public on the site, drawn and taken by its own
+      // module, loaded on first use.
+      {
+        method: "GET",
+        path: "/site/messages/:recordId",
+        handler: async (request) => {
+          const r = await messageRequest(request, false);
+          return (await import("./item-message-page.js")).showItemMessage(r);
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/messages/:recordId",
+        form: true,
+        handler: async (request) => {
+          const r = await messageRequest(request, true);
+          return (await import("./item-message-page.js")).takeItemMessage(r);
+        },
+      },
       // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
       ...Object.entries(PUBLIC_ICON_FILES).map(([name, type]): OculusRoute => ({
         method: "GET",
@@ -7515,6 +7612,101 @@ export function publicPages(options: PublicPageOptions): {
           return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
         },
       })),
+      {
+        // A site's library books (T-149e2): by title with where to find each,
+        // and a search by title or call number. Drawn by its own module,
+        // loaded on first use.
+        method: "GET",
+        path: "/books",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawPage = request.query.page;
+          const rawQ = request.query.q;
+          if (Array.isArray(rawPage) || Array.isArray(rawQ)) throw new Refusal(404, "not_found");
+          const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
+          const q = typeof rawQ === "string" ? rawQ.normalize("NFC").trim() : "";
+          if (
+            page === "bad" ||
+            (q !== "" && page !== 1) ||
+            q.length > MAX_BOOK_SEARCH ||
+            // eslint-disable-next-line no-control-regex
+            /[\u0000-\u001f\u007f]/.test(q)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const { bookMatches, booksPage } = await import("./public-books.js");
+          const books: ShownBook[] = [];
+          let pages = 1;
+          let more = false;
+          try {
+            // Candidates under the public read time limit, then each read
+            // through the public reader: only its public output is shown, and
+            // a search keeps only books whose public title or call number
+            // matches (a staff-only call number never finds a book).
+            const found = await listDb.transaction(async (tx) => {
+              await tx.execute(
+                sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+              );
+              if (q !== "") {
+                return listShownBooks(tx, site.organizationId, site.siteId, { limit: 100, q });
+              }
+              const total = await countShownBooks(tx, site.organizationId, site.siteId);
+              pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
+              return page <= pages
+                ? listShownBooks(tx, site.organizationId, site.siteId, {
+                    offset: (page - 1) * BROWSE_PAGE_SIZE,
+                    limit: BROWSE_PAGE_SIZE,
+                  })
+                : [];
+            });
+            for (const candidate of found) {
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const creator = dc.creator?.[0];
+              const date = dc.date?.[0];
+              const book = {
+                id: candidate.id,
+                title: dc.title?.[0] ?? "Untitled",
+                ...(creator === undefined ? {} : { creator }),
+                ...(date === undefined ? {} : { date }),
+                ...(result.value.bookPlace === undefined ? {} : { place: result.value.bookPlace }),
+              };
+              if (q !== "" && !bookMatches(book, q)) continue;
+              if (q !== "" && books.length >= BROWSE_PAGE_SIZE * 2) {
+                more = true;
+                break;
+              }
+              books.push(book);
+            }
+          } catch (error) {
+            throw failed("browse", error);
+          } finally {
+            slots.give();
+          }
+          if (page > pages) throw new Refusal(404, "not_found");
+          return booksPage(lookOf(stored, logoServed(stored), now()), books, {
+            page,
+            pages,
+            q,
+            more,
+          });
+        },
+      },
       {
         // The install's portal (T-161b, D-489): on the portal site's host only,
         // the sites organizations put in it, read as `/portal.json` reads them.
@@ -8334,7 +8526,10 @@ export function publicPages(options: PublicPageOptions): {
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings);
+        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings, {
+          // A shared item's messages belong to its home site (T-196a).
+          messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+        });
       },
       async notFound(site) {
         const stored = await read(site);

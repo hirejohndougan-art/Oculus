@@ -100,6 +100,14 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
+/** The writer's grants on 0482's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
+export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Sent by INSERT (what was sent never changes, 0482's trigger); staff's
+    // state and note set by UPDATE; deleted by staff.
+    item_messages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  });
+
 /**
  * Exactly what the writer may do to each table, beyond SELECT on every table
  * (D-067): what the data-access functions use, no more. `UPDATE` is there
@@ -362,6 +370,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Volunteer transcription (T-140a, D-504): records opened and closed,
   // what volunteers send (only the review set, once), pages' states.
   ...TRANSCRIPTION_TABLE_PRIVILEGES,
+  ...ITEM_MESSAGE_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place

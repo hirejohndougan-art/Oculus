@@ -446,6 +446,15 @@ export const PHOTO_TAG_ROUTES = Object.freeze([
   { method: "GET", path: "/api/photo-tags/people-without-photos" },
 ] as const);
 
+/** Messages from the public about an item: staff routes (T-196a), their module loaded on first use. */
+export const ITEM_MESSAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:siteId/item-messages" },
+  { method: "GET", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "PUT", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "DELETE", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "GET", path: "/api/records/:id/item-messages/count" },
+] as const);
+
 /** Custom working stages' routes (T-193), their module loaded on first use. */
 export const WORK_STAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/stage-sets" },
@@ -3570,6 +3579,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // People tagged in a photo (T-195, D-471).
     ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
       (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
+    ),
+    // Messages from the public about an item (T-196a).
+    ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>
+      (await import("./item-messages-api.js")).itemMessageApiRoutes({ service, log, signedIn }),
     ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...lazyRoutes(WORK_STAGE_ROUTES, async () =>

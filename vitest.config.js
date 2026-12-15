@@ -89,6 +89,10 @@ export default defineConfig({
         new URL("./packages/core/src/edtf-text.ts", import.meta.url),
       ),
       // Visitor groups and cultural protocols (T-172, D-502): loaded only with their operations.
+      // Messages from the public about an item (T-196): loaded only with their operations.
+      "@oculus/core/item-messages": fileURLToPath(
+        new URL("./packages/core/src/item-messages.ts", import.meta.url),
+      ),
       "@oculus/core/transcriptions": fileURLToPath(
         new URL("./packages/core/src/transcriptions.ts", import.meta.url),
       ),
