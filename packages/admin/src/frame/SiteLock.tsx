@@ -21,6 +21,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { ApiError, api, onRefusal, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import records from "../records/Records.module.css";
+import { t } from "../i18n";
 
 export const SITE_LOCKS_KEY = ["site-locks"] as const;
 
@@ -185,19 +186,15 @@ export function UnlockSite(props: {
       <h1 id="unlock-title" className={records.pageTitle}>
         {props.siteName} has a password
       </h1>
-      <p className={records.meta}>
-        Enter the site&apos;s password to work in it. Your system manager can tell you what it is.
-        You stay unlocked until you sign out or the password changes.
-      </p>
+      <p className={records.meta}>{t("admin.frame.site_lock.enter_the_site_s_password")}</p>
       {props.workKept === true ? (
         // Read out as it arrives: the page changed under the person's hands.
         <Note tone="blue" alert>
-          The password was set or changed while you were working here. What you had open is kept,
-          with anything you typed, and comes back when you enter the password.
+          {t("admin.frame.site_lock.the_password_was_set_or")}
         </Note>
       ) : null}
       <Field
-        label="Site password"
+        label={t("admin.frame.site_lock.site_password")}
         name="site-password"
         type="password"
         autoComplete="off"
@@ -219,7 +216,7 @@ export function UnlockSite(props: {
       )}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={busy || password === ""}>
-          Open site
+          {t("admin.frame.site_lock.open_site")}
         </Button>
       </div>
     </form>

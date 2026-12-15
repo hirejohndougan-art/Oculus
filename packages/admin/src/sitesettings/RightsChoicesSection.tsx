@@ -20,6 +20,7 @@ import {
 import guide from "../records/RightsGuide.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "../settings/Settings.module.css";
+import { t } from "../i18n";
 
 export function RightsChoicesSection(props: { readonly siteId: string }) {
   const state = useRightsChoices(props.siteId);
@@ -77,11 +78,10 @@ function RightsChoicesForm(props: {
   return (
     <form className={records.panel} onSubmit={submit} aria-labelledby="rights-choices-title">
       <h2 id="rights-choices-title" className={records.sectionTitle}>
-        Rights choices
+        {t("admin.sitesettings.rights_choices_section.rights_choices")}
       </h2>
       <p className={records.meta}>
-        The rights statements and licenses this site&apos;s editors can choose for a record. Untick
-        the ones this site doesn&apos;t use. Records that already have one you hide keep it.
+        {t("admin.sitesettings.rights_choices_section.the_rights_statements_and_licenses")}
       </p>
       {groups.map((group) => (
         <fieldset key={group} className={records.fieldset}>
@@ -109,13 +109,15 @@ function RightsChoicesForm(props: {
       ))}
       {noneOffered ? (
         <Note tone="amber" alert>
-          Leave at least one ticked, so editors have something to choose.
+          {t("admin.sitesettings.rights_choices_section.leave_at_least_one_ticked")}
         </Note>
       ) : null}
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Saved. Editors see the new list at once.</Note>
+          <Note tone="green">
+            {t("admin.sitesettings.rights_choices_section.saved_editors_see_the_new")}
+          </Note>
         </div>
       ) : null}
       {current.canChange ? (
@@ -125,7 +127,7 @@ function RightsChoicesForm(props: {
             variant="primary"
             isDisabled={save.isPending || unchanged || noneOffered}
           >
-            Save rights choices
+            {t("admin.sitesettings.rights_choices_section.save_rights_choices")}
           </Button>
         </div>
       ) : null}

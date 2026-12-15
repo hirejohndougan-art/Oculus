@@ -35,6 +35,10 @@ import { Refusal } from "./errors.js";
 
 export const OCULUS_COOKIES = {
   session: "__Host-oculus_session",
+  // A sign-in with the organization's own accounts (T-156a, D-417): the PKCE
+  // verifier of the sign-in this browser started, for 10 minutes. Only the
+  // admin's own host; nothing else is read from it.
+  provider: "__Host-oculus_provider",
   // A visitor's unlock of a site with a password (T-080f3, D-152): set only
   // on that site's own public host.
   visitor: "__Host-oculus_visitor",

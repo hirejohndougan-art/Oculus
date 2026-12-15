@@ -289,7 +289,9 @@ export type CollectionBlockType =
   | "postcard"
   | "map"
   // The site's collections as cards (S-370).
-  | "collections";
+  | "collections"
+  // A few public records at random (S-189b).
+  | "random";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
@@ -307,6 +309,12 @@ export type CollectionBlock =
   // The theme blocks (T-086a).
   | { readonly type: "decades"; readonly heading?: string }
   | { readonly type: "collections"; readonly heading?: string }
+  | {
+      readonly type: "random";
+      readonly heading?: string;
+      readonly count: number;
+      readonly kind?: RandomKind;
+    }
   | {
       readonly type: "filmstrip";
       readonly heading?: string;
@@ -330,6 +338,10 @@ export type CollectionBlock =
 export const MAX_SEARCH_LABEL = 60;
 export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
+/** A "Random items" block's most records, and the kinds it may keep to (S-189b). */
+export const MAX_RANDOM_ITEMS = 12;
+export const RANDOM_KINDS = ["object", "archival_unit", "agent", "place", "event"] as const;
+export type RandomKind = (typeof RANDOM_KINDS)[number];
 export const MAX_FILMSTRIP_ITEMS = 12;
 export const MAX_POSTCARD_MESSAGE = 500;
 export const MAX_MAP_PLACES = 50;

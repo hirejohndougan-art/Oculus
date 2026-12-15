@@ -1,8 +1,8 @@
 // The preservation history's migration (T-144b3, D-545): every format
 // reading already saved becomes its content's first event, at the time it
 // was made, an identifier ending in a space included (0534 allows one;
-// independent review). Runs the migrations before 0536, adds readings, then
-// 0536 alone.
+// independent review). Runs the migrations before 0565, adds readings, then
+// 0565 alone.
 import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { sql } from "./sql.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
-const THIS = "0536_file_preservation_events.sql";
+const THIS = "0565_file_preservation_events.sql";
 const ORG = "11111111-1111-4111-8111-111111111111";
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -28,7 +28,7 @@ afterAll(async () => {
 
 it("turns every saved format reading into its content's first event", async () => {
   db = await freshDatabase();
-  dir = mkdtempSync(join(tmpdir(), "oculus-0536-"));
+  dir = mkdtempSync(join(tmpdir(), "oculus-0565-"));
   const all = readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
     .sort();

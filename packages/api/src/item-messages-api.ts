@@ -1,0 +1,146 @@
+/**
+ * Messages from the public about an item over HTTP (T-196a), for a site's
+ * managers: `GET /api/sites/:siteId/item-messages`
+ * (`?state=&kind=&record=&before=&limit=`: `{ messages, next }`, urgent first,
+ * then newest; `before` is the `next` given, as JSON), `GET`, `PUT`
+ * (`{ state?, note? }`) and `DELETE /api/sites/:siteId/item-messages/:id`,
+ * and `GET /api/records/:id/item-messages/count` (`{ all, unread }` over the
+ * sites the person manages). A site or message out of reach answers 404.
+ * Loaded on first use (staff-api.ts `ITEM_MESSAGE_ROUTES`). Visitors send
+ * through the public host (`/site/messages/:recordId`), never these routes.
+ *
+ * STAFF ONLY. Every value in a reply is data; a sender's contact details are
+ * only ever in these replies.
+ */
+import type { RecordService } from "@oculus/service";
+import { Refusal } from "./errors.js";
+import type { RateBucket } from "./rate-limit.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import {
+  objectBody,
+  onlyKeys,
+  queryNumber,
+  queryText,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
+
+interface Shared {
+  readonly service: RecordService;
+  readonly log: (record: ApiLogRecord) => void;
+  readonly signedIn: (
+    bucket: RateBucket,
+    unsafe: boolean,
+    handler: Handler,
+  ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+}
+
+/** A message out of reach answers as a missing one: 404. */
+function missing(result: {
+  readonly ok: false;
+  readonly issues: readonly { code: string }[];
+}): void {
+  if (result.issues.length > 0 && result.issues.every((i) => i.code === "unknown_message")) {
+    throw new Refusal(404, "not_found");
+  }
+}
+
+/** `before` as the list gave it (JSON), or a value the service refuses. */
+function cursorOf(text: string | undefined): unknown {
+  if (text === undefined) return undefined;
+  if (text.length > 200) return {};
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return {};
+  }
+}
+
+export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  return [
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/item-messages",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const state = queryText(request, "state");
+        const kind = queryText(request, "kind");
+        const record = queryText(request, "record");
+        const before = cursorOf(queryText(request, "before"));
+        const limit = queryNumber(request, "limit", 100);
+        const result = await service.listItemMessages(context, request.params.siteId ?? "", {
+          ...(state === undefined ? {} : { state }),
+          ...(kind === undefined ? {} : { kind }),
+          ...(record === undefined ? {} : { recordId: record }),
+          ...(before === undefined ? {} : { before }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/item-messages/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readItemMessage(
+          context,
+          request.params.siteId ?? "",
+          request.params.id ?? "",
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { message: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/item-messages/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["state", "note"], reply);
+        if (extra) return extra;
+        const result = await service.updateItemMessage(
+          context,
+          request.params.siteId ?? "",
+          request.params.id ?? "",
+          body,
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return { message: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:siteId/item-messages/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.deleteItemMessage(
+          context,
+          request.params.siteId ?? "",
+          request.params.id ?? "",
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(204);
+        return undefined;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/item-messages/count",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.itemMessageCount(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+  ];
+}

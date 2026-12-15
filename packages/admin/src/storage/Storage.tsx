@@ -30,6 +30,7 @@ import {
   type StorageLocation,
   type StorageView,
 } from "./queries";
+import { t } from "../i18n";
 
 /** The server's problems as words: each issue's message, or the general text. */
 export function errorText(error: unknown): string {
@@ -69,11 +70,8 @@ export function StorageScreen() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Storage</h1>
-          <p className={frame.lead}>
-            Rooms, shelves and the boxes and folders on them. Moving a box moves everything in it.
-            Only staff see this.
-          </p>
+          <h1 className={frame.pageTitle}>{t("admin.storage.storage.storage")}</h1>
+          <p className={frame.lead}>{t("admin.storage.storage.rooms_shelves_and_the_boxes")}</p>
         </div>
       </div>
       {storage.error === null ? null : (
@@ -85,16 +83,16 @@ export function StorageScreen() {
       )}
       {view === undefined ? (
         storage.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.storage.storage.loading")}</p>
         ) : null
       ) : (
         <>
           <BarcodeFinder />
-          <h2 className={styles.sectionTitle}>Locations</h2>
+          <h2 className={styles.sectionTitle}>{t("admin.storage.storage.locations")}</h2>
           {view.locations.length === 0 && editing === null ? (
             <>
               <EmptyPicture icons={["archive-box", "barcode-label", "hourglass"]} />
-              <p className={styles.empty}>No rooms or shelves yet.</p>
+              <p className={styles.empty}>{t("admin.storage.storage.no_rooms_or_shelves_yet")}</p>
             </>
           ) : null}
           <LocationList view={view} parentId={null} editing={editing} setEditing={setEditing} />
@@ -114,7 +112,7 @@ export function StorageScreen() {
                   setEditing({ mode: "add", parentId: null });
                 }}
               >
-                Add a room or outside place
+                {t("admin.storage.storage.add_a_room_or_outside")}
               </Button>
             </div>
           )}
@@ -154,7 +152,10 @@ function LocationList(props: {
   if (here.length === 0) return null;
   const levels = view.levels.levels;
   return (
-    <ul className={styles.parts} aria-label={props.parentId === null ? "Locations" : undefined}>
+    <ul
+      className={styles.parts}
+      aria-label={props.parentId === null ? t("admin.storage.storage.locations") : undefined}
+    >
       {here.map((l) => {
         const level = l.level === undefined ? undefined : levels[l.level];
         const details = l.container === true ? containerText(l, view) : "";
@@ -366,7 +367,7 @@ function LocationForm(props: {
     <Form title={title}>
       {parent === undefined && existing === undefined ? (
         <Choice
-          label="Kind"
+          label={t("admin.storage.storage.kind")}
           value={kind}
           options={Object.entries(KIND_LABELS).map(([id, label]) => ({ id, label }))}
           onChange={(v) => {
@@ -374,12 +375,23 @@ function LocationForm(props: {
           }}
         />
       ) : null}
-      <TextInput label="Name" value={name} onChange={setName} maxLength={200} isRequired />
+      <TextInput
+        label={t("admin.storage.storage.name")}
+        value={name}
+        onChange={setName}
+        maxLength={200}
+        isRequired
+      />
       {kind === "external" ? null : (
         <>
-          <Choice label="Level" value={level} options={levelOptions} onChange={setLevel} />
           <Choice
-            label="Can it be moved as one (a box, a folder, a drawer)?"
+            label={t("admin.storage.storage.level")}
+            value={level}
+            options={levelOptions}
+            onChange={setLevel}
+          />
+          <Choice
+            label={t("admin.storage.storage.can_it_be_moved_as")}
             value={container ? "yes" : "no"}
             options={[
               { id: "no", label: "No, it stays put" },
@@ -394,28 +406,28 @@ function LocationForm(props: {
       {container && kind !== "external" ? (
         <>
           <TextInput
-            label="Container type"
+            label={t("admin.storage.storage.container_type")}
             value={containerType}
             onChange={setContainerType}
             maxLength={60}
             help={`For example ${CONTAINER_TYPES.join(", ")}.`}
           />
           <TextInput
-            label="Indicator"
+            label={t("admin.storage.storage.indicator")}
             value={indicator}
             onChange={setIndicator}
             maxLength={60}
-            help="The number or letter on it, such as 12 for Box 12."
+            help={t("admin.storage.storage.the_number_or_letter_on")}
           />
           <TextInput
-            label="Barcode"
+            label={t("admin.storage.storage.barcode")}
             value={barcode}
             onChange={setBarcode}
             maxLength={64}
-            help="Letters and digits, with . _ or - between them. No two containers share one."
+            help={t("admin.storage.storage.letters_and_digits_with_or")}
           />
           <Choice
-            label="Container profile"
+            label={t("admin.storage.storage.container_profile")}
             value={profileId}
             options={[
               { id: "", label: "None" },
@@ -428,7 +440,13 @@ function LocationForm(props: {
           />
         </>
       ) : null}
-      <TextInput label="Staff note" value={note} onChange={setNote} multiline maxLength={2000} />
+      <TextInput
+        label={t("admin.storage.storage.staff_note")}
+        value={note}
+        onChange={setNote}
+        multiline
+        maxLength={2000}
+      />
       {problem === null ? null : (
         <Note tone="amber" alert>
           {problem}
@@ -436,10 +454,10 @@ function LocationForm(props: {
       )}
       <div className={styles.actions}>
         <Button variant="primary" onPress={() => void save()} isDisabled={busy}>
-          Save
+          {t("admin.storage.storage.save")}
         </Button>
         <Button variant="secondary" onPress={props.onDone} isDisabled={busy}>
-          Cancel
+          {t("admin.storage.storage.cancel")}
         </Button>
       </div>
     </Form>
@@ -454,22 +472,22 @@ function Profiles(props: { readonly view: StorageView }) {
   );
   return (
     <>
-      <h2 className={styles.sectionTitle}>Container profiles</h2>
+      <h2 className={styles.sectionTitle}>{t("admin.storage.storage.container_profiles")}</h2>
       <p className={frame.lead}>
         Sizes of box you use, measured inside. The shelf report and &ldquo;calculate extent&rdquo;
         use them.
       </p>
       {sorted.length === 0 ? (
-        <p className={styles.empty}>No container profiles yet.</p>
+        <p className={styles.empty}>{t("admin.storage.storage.no_container_profiles_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Inside size (width x height x depth)</th>
+                <th scope="col">{t("admin.storage.storage.name")}</th>
+                <th scope="col">{t("admin.storage.storage.inside_size_width_x_height")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">Change</span>
+                  <span className="visually-hidden">{t("admin.storage.storage.change")}</span>
                 </th>
               </tr>
             </thead>
@@ -502,7 +520,7 @@ function Profiles(props: { readonly view: StorageView }) {
               setEditing("new");
             }}
           >
-            Add a container profile
+            {t("admin.storage.storage.add_a_container_profile")}
           </Button>
         </div>
       ) : (
@@ -564,20 +582,39 @@ function ProfileForm(props: {
   }
 
   return (
-    <Form title={p === undefined ? "A new container profile" : `Change ${p.name}`}>
+    <Form
+      title={
+        p === undefined ? t("admin.storage.storage.a_new_container_profile") : `Change ${p.name}`
+      }
+    >
       <TextInput
-        label="Name"
+        label={t("admin.storage.storage.name")}
         value={name}
         onChange={setName}
         maxLength={200}
         isRequired
-        help="For example Hollinger 15 x 10 x 5."
+        help={t("admin.storage.storage.for_example_hollinger_15_x")}
       />
-      <TextInput label="Inside width" value={width} onChange={setWidth} maxLength={12} />
-      <TextInput label="Inside height" value={height} onChange={setHeight} maxLength={12} />
-      <TextInput label="Inside depth" value={depth} onChange={setDepth} maxLength={12} />
+      <TextInput
+        label={t("admin.storage.storage.inside_width")}
+        value={width}
+        onChange={setWidth}
+        maxLength={12}
+      />
+      <TextInput
+        label={t("admin.storage.storage.inside_height")}
+        value={height}
+        onChange={setHeight}
+        maxLength={12}
+      />
+      <TextInput
+        label={t("admin.storage.storage.inside_depth")}
+        value={depth}
+        onChange={setDepth}
+        maxLength={12}
+      />
       <Choice
-        label="Measured in"
+        label={t("admin.storage.storage.measured_in")}
         value={unit}
         options={[
           { id: "in", label: "Inches" },
@@ -594,10 +631,10 @@ function ProfileForm(props: {
       )}
       <div className={styles.actions}>
         <Button variant="primary" onPress={() => void save()} isDisabled={busy}>
-          Save
+          {t("admin.storage.storage.save")}
         </Button>
         <Button variant="secondary" onPress={props.onDone} isDisabled={busy}>
-          Cancel
+          {t("admin.storage.storage.cancel")}
         </Button>
       </div>
     </Form>

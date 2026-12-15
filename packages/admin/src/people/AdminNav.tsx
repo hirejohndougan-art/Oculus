@@ -9,6 +9,7 @@ import { api } from "../api";
 import styles from "./People.module.css";
 import { usePeople } from "./shared";
 import { NavIcon } from "../icons/NavIcon";
+import { t } from "../i18n";
 
 export const AUDIT_ACCESS_KEY = ["audit", "access"] as const;
 
@@ -31,7 +32,7 @@ export function AdminNav() {
   if (deeds.data !== undefined) links.push(["/deed-templates", "Deed templates", "will"]);
   if (links.length === 0) return null;
   return (
-    <ul className={styles.nav} aria-label="Administration">
+    <ul className={styles.nav} aria-label={t("admin.people.admin_nav.administration")}>
       {links.map(([href, label, icon]) => (
         <li key={href}>
           <Link

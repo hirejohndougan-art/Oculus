@@ -869,6 +869,7 @@ export {
   SECOND_STEP_METHODS,
   SYSTEM_SETTING_BOUNDS,
   allowedSecondStepMethods,
+  lostCodeByEmailOf,
   mapTilesOf,
   secondStepMethodsOf,
   signInMethodsOf,
@@ -1187,6 +1188,8 @@ export {
   MAX_GRID_ITEMS,
   MAX_POSTCARD_MESSAGE,
   MAX_RECENT_ITEMS,
+  MAX_RANDOM_ITEMS,
+  RANDOM_KINDS,
   MAX_SEARCH_LABEL,
   MAX_POPUP_TITLE,
   PAGE_BLOCK_TYPES,
@@ -1677,6 +1680,7 @@ export type {
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
+// Data-only packs (T-123b, D-283) are `@oculus/core/packs`: loaded only when a pack is installed (S-188).
 export {
   BUILDER_BLOCK_TYPES,
   BUTTON_LOOKS,

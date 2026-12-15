@@ -26,6 +26,7 @@ import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { TEMPLATE_KEY, issuesOf } from "./templateForm";
+import { t } from "../i18n";
 
 /** The three starter fields' labels, as core's `STARTER_LINK_FIELDS` has them. */
 export const STARTER_LINK_LABELS: Readonly<Record<string, string>> = {
@@ -80,7 +81,11 @@ export function StarterLinksScreen() {
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
-  const back = <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>;
+  const back = (
+    <TextLink href={`/settings/templates/${key}`}>
+      {t("admin.settings.starter_links.back_to_the_template")}
+    </TextLink>
+  );
   const refusedWith =
     plan.error instanceof ApiError ? issuesOf(plan.error.body).map((i) => i.code) : [];
   if (
@@ -91,7 +96,9 @@ export function StarterLinksScreen() {
     return (
       <Note tone="amber">
         There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">Back to the templates</TextLink>
+        <TextLink href="/settings/templates">
+          {t("admin.settings.starter_links.back_to_the_templates")}
+        </TextLink>
       </Note>
     );
   }
@@ -107,7 +114,11 @@ export function StarterLinksScreen() {
     );
   }
   if (plan.data === undefined) {
-    return plan.error === null ? <p role="status">Loading…</p> : <Problems error={plan.error} />;
+    return plan.error === null ? (
+      <p role="status">{t("admin.settings.starter_links.loading")}</p>
+    ) : (
+      <Problems error={plan.error} />
+    );
   }
   return (
     <AddForm
@@ -201,12 +212,7 @@ function AddForm(props: {
             <TextLink href={`/settings/templates/${key}`}>← Back to the template</TextLink>
             <h2 className={records.sectionTitle}>Starter link fields for {key}</h2>
             <p className={records.meta}>
-              The starter item template has three public fields that link to other records: Creator
-              (a person or organization), Place and Related items. This adds the ones this template
-              lacks, after its last public field, and adds them to Dublin Core where no record holds
-              a value yet. Nothing is removed or changed, and no record is saved. A link shows on a
-              public site only when the record it names is published on that site; the plain text
-              Creator and Place fields stay as they are.
+              {t("admin.settings.starter_links.the_starter_item_template_has")}
             </p>
             <p className={records.meta}>Template version {plan.templateVersion}</p>
           </div>
@@ -214,9 +220,9 @@ function AddForm(props: {
           <div aria-live="polite">
             {added === undefined ? null : (
               <Note tone="green">
-                Done.
+                {t("admin.settings.starter_links.done")}
                 {added.fieldsAdded.length === 0
-                  ? " No field needed adding."
+                  ? t("admin.settings.starter_links.no_field_needed_adding")
                   : ` Fields added: ${added.fieldsAdded.map(fieldName).join(", ")}.`}
                 {added.mappingAdded.length === 0
                   ? ""
@@ -227,9 +233,9 @@ function AddForm(props: {
           {conflict ? (
             <div role="alert">
               <Note tone="amber">
-                The template was changed after this plan was made, so nothing was added.{" "}
+                {t("admin.settings.starter_links.the_template_was_changed_after")}{" "}
                 <Button variant="link" onPress={planAgain}>
-                  Plan again
+                  {t("admin.settings.starter_links.plan_again")}
                 </Button>
               </Note>
             </div>
@@ -237,7 +243,7 @@ function AddForm(props: {
             <div role="alert">
               <Note tone="amber">
                 {partial
-                  ? "The fields were added, but their Dublin Core entries were not. Run it again to finish."
+                  ? t("admin.settings.starter_links.the_fields_were_added_but")
                   : problemText(problem)}
                 {problemLines.length === 0 ? null : (
                   <ul className={records.issues}>
@@ -252,38 +258,41 @@ function AddForm(props: {
 
           {nothing ? (
             <Note tone="blue">
-              Nothing to add: this template has the starter link fields already.
+              {t("admin.settings.starter_links.nothing_to_add_this_template")}
             </Note>
           ) : (
             <section aria-labelledby="starter-links-plan">
               <h3 id="starter-links-plan" className={records.sectionTitle}>
-                The template
+                {t("admin.settings.starter_links.the_template")}
               </h3>
               <dl>
-                <FieldList title="Fields to add" keys={plan.fieldsToAdd} />
                 <FieldList
-                  title="Dublin Core entries to add (fields no record holds a value in yet)"
+                  title={t("admin.settings.starter_links.fields_to_add")}
+                  keys={plan.fieldsToAdd}
+                />
+                <FieldList
+                  title={t("admin.settings.starter_links.dublin_core_entries_to_add")}
                   keys={plan.mappingToAdd.map((e) => e.field)}
                 />
                 <FieldList
-                  title="Held: records still hold values under an older field of that name, so a person settles it in the template editor"
+                  title={t("admin.settings.starter_links.held_records_still_hold_values")}
                   keys={plan.fieldsHeld}
                 />
                 <FieldList
-                  title="Left alone: a field of that name is staff-only or of another kind"
+                  title={t("admin.settings.starter_links.left_alone_a_field_of")}
                   keys={plan.fieldsInTheWay}
                 />
                 <FieldList
-                  title="Public but not in Dublin Core yet: map them yourself in Dublin Core settings"
+                  title={t("admin.settings.starter_links.public_but_not_in_dublin")}
                   keys={plan.unmappedFields}
                 />
               </dl>
               {plan.mappingStored ? null : (
                 <Note tone="amber">
-                  This template has no Dublin Core mapping yet, so its records aren&apos;t shown on
-                  any public site. No Dublin Core entries are added; set up the mapping first if you
-                  want them.{" "}
-                  <TextLink href={`/settings/templates/${key}/dublin-core`}>Dublin Core</TextLink>
+                  {t("admin.settings.starter_links.this_template_has_no_dublin")}{" "}
+                  <TextLink href={`/settings/templates/${key}/dublin-core`}>
+                    {t("admin.settings.starter_links.dublin_core")}
+                  </TextLink>
                 </Note>
               )}
             </section>
@@ -291,7 +300,7 @@ function AddForm(props: {
         </div>
 
         <div className={records.panel}>
-          <h3 className={records.sectionTitle}>Add</h3>
+          <h3 className={records.sectionTitle}>{t("admin.settings.starter_links.add")}</h3>
           <div className={records.actions}>
             <Button
               variant="primary"
@@ -301,13 +310,15 @@ function AddForm(props: {
                 setAsking(true);
               }}
             >
-              Add the starter link fields
+              {t("admin.settings.starter_links.add_the_starter_link_fields")}
             </Button>
-            <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>
+            <TextLink href={`/settings/templates/${key}`}>
+              {t("admin.settings.starter_links.back_to_the_template")}
+            </TextLink>
           </div>
           <ConfirmPanel
             isOpen={asking}
-            title="Add the starter link fields?"
+            title={t("admin.settings.starter_links.add_the_starter_link_fields_2")}
             confirmLabel="Add them"
             busy={busy}
             onConfirm={() => {
@@ -320,7 +331,7 @@ function AddForm(props: {
           >
             <p>
               {plan.fieldsToAdd.length === 0
-                ? "The template has every field already."
+                ? t("admin.settings.starter_links.the_template_has_every_field")
                 : `The template gains ${String(plan.fieldsToAdd.length)} public ${plan.fieldsToAdd.length === 1 ? "field" : "fields"}: ${plan.fieldsToAdd.map(fieldName).join(", ")}.`}
             </p>
             {plan.mappingToAdd.length === 0 ? null : (

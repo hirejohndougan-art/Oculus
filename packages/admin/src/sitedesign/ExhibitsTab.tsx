@@ -29,6 +29,7 @@ import {
   type SitePage,
   type SitePages,
 } from "./types";
+import { t } from "../i18n";
 
 /** Core's limits (site-pages.ts). */
 export const MAX_EXHIBITS = 20;
@@ -111,7 +112,7 @@ export function ExhibitsTab(props: {
   const live = useSitePages(props.siteId);
   if (props.draft === null && live.data === undefined) {
     return live.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.exhibits_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(live.error)}
@@ -190,31 +191,27 @@ function ExhibitsForm(props: {
   return (
     <form className={records.panel} aria-labelledby="exhibits-title" onSubmit={submit}>
       <h2 id="exhibits-title" className={records.sectionTitle}>
-        Exhibits
+        {t("admin.sitedesign.exhibits_tab.exhibits")}
       </h2>
-      <p className={records.meta}>
-        An exhibit tells a story across the site&apos;s own pages: a cover page, then its pages in
-        order, each with the exhibit&apos;s own menu. Make the pages on the Pages tab first. Records
-        show on them only while they are public on this site.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story")}</p>
       {pages.length === 0 ? (
-        <Note tone="blue">
-          This site has no pages yet. Add an exhibit&apos;s pages on the Pages tab.
-        </Note>
+        <Note tone="blue">{t("admin.sitedesign.exhibits_tab.this_site_has_no_pages")}</Note>
       ) : null}
       {exhibits.length === 0 ? (
-        <p className={records.meta}>This site has no exhibits yet.</p>
+        <p className={records.meta}>
+          {t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")}
+        </p>
       ) : null}
       {exhibits.length === 0 ? null : (
         <div className={records.tableWrap}>
           <table className={records.table}>
-            <caption>The site&apos;s exhibits</caption>
+            <caption>{t("admin.sitedesign.exhibits_tab.the_site_s_exhibits")}</caption>
             <thead>
               <tr>
-                <th scope="col">Exhibit</th>
-                <th scope="col">Pages</th>
-                <th scope="col">On view</th>
-                <th scope="col">Actions</th>
+                <th scope="col">{t("admin.sitedesign.exhibits_tab.exhibit")}</th>
+                <th scope="col">{t("admin.sitedesign.exhibits_tab.pages")}</th>
+                <th scope="col">{t("admin.sitedesign.exhibits_tab.on_view")}</th>
+                <th scope="col">{t("admin.sitedesign.exhibits_tab.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -225,13 +222,15 @@ function ExhibitsForm(props: {
                     <td>
                       <strong>{name(e)}</strong>
                       {problems.length > 0 && editing !== e.id ? (
-                        <Note tone="amber">This exhibit needs fixing: choose Edit.</Note>
+                        <Note tone="amber">
+                          {t("admin.sitedesign.exhibits_tab.this_exhibit_needs_fixing_choose")}
+                        </Note>
                       ) : null}
                     </td>
                     <td>{String(e.pageIds.length + (e.coverPageId === "" ? 0 : 1))}</td>
                     <td>
                       {e.opensOn === "" && e.closesOn === ""
-                        ? "No days set"
+                        ? t("admin.sitedesign.exhibits_tab.no_days_set")
                         : `${e.opensOn === "" ? "…" : e.opensOn} to ${e.closesOn === "" ? "…" : e.closesOn}`}
                     </td>
                     <td>
@@ -285,13 +284,13 @@ function ExhibitsForm(props: {
           setEditing(id);
         }}
       >
-        Add an exhibit
+        {t("admin.sitedesign.exhibits_tab.add_an_exhibit")}
       </Button>
       {exhibit === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>{name(exhibit)}</legend>
           <TextInput
-            label="Title"
+            label={t("admin.sitedesign.exhibits_tab.title")}
             value={exhibit.title}
             maxLength={MAX_PAGE_TITLE}
             isRequired
@@ -301,8 +300,8 @@ function ExhibitsForm(props: {
             }}
           />
           <Choice
-            label="Cover page"
-            help="The page the exhibit opens on: its blocks are the cover."
+            label={t("admin.sitedesign.exhibits_tab.cover_page")}
+            help={t("admin.sitedesign.exhibits_tab.the_page_the_exhibit_opens")}
             value={exhibit.coverPageId}
             options={pageChoices}
             errors={at("coverPageId")}
@@ -314,8 +313,12 @@ function ExhibitsForm(props: {
               }));
             }}
           />
-          <p className={records.meta}>Its pages, in the order they are read:</p>
-          {exhibit.pageIds.length === 0 ? <p className={records.meta}>No pages yet.</p> : null}
+          <p className={records.meta}>
+            {t("admin.sitedesign.exhibits_tab.its_pages_in_the_order")}
+          </p>
+          {exhibit.pageIds.length === 0 ? (
+            <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.no_pages_yet")}</p>
+          ) : null}
           <ol className={styles.menuList}>
             {exhibit.pageIds.map((pageId, n) => (
               <li
@@ -338,7 +341,7 @@ function ExhibitsForm(props: {
                       change(exhibit.id, (e) => ({ ...e, pageIds: move(e.pageIds, n, -1) }));
                     }}
                   >
-                    Move up
+                    {t("admin.sitedesign.exhibits_tab.move_up")}
                   </Button>
                   <Button
                     variant="secondary"
@@ -347,7 +350,7 @@ function ExhibitsForm(props: {
                       change(exhibit.id, (e) => ({ ...e, pageIds: move(e.pageIds, n, 1) }));
                     }}
                   >
-                    Move down
+                    {t("admin.sitedesign.exhibits_tab.move_down")}
                   </Button>
                   <Button
                     variant="secondary"
@@ -358,7 +361,7 @@ function ExhibitsForm(props: {
                       }));
                     }}
                   >
-                    Take out
+                    {t("admin.sitedesign.exhibits_tab.take_out")}
                   </Button>
                 </div>
               </li>
@@ -373,7 +376,7 @@ function ExhibitsForm(props: {
             : null}
           <div className={settings.row}>
             <Choice
-              label="A page to add"
+              label={t("admin.sitedesign.exhibits_tab.a_page_to_add")}
               value={adding}
               options={[
                 { id: "", label: "Choose a page" },
@@ -396,12 +399,12 @@ function ExhibitsForm(props: {
                 setAdding("");
               }}
             >
-              Add the page
+              {t("admin.sitedesign.exhibits_tab.add_the_page")}
             </Button>
           </div>
           <TextInput
-            label="Summary (optional)"
-            help="Plain text, shown on the cover under its title."
+            label={t("admin.sitedesign.exhibits_tab.summary_optional")}
+            help={t("admin.sitedesign.exhibits_tab.plain_text_shown_on_the")}
             multiline
             value={exhibit.summary}
             maxLength={MAX_EXHIBIT_SUMMARY}
@@ -412,8 +415,8 @@ function ExhibitsForm(props: {
           />
           <div className={settings.row}>
             <TextInput
-              label="On view from (optional)"
-              help="A day written YYYY-MM-DD, such as 2026-03-01."
+              label={t("admin.sitedesign.exhibits_tab.on_view_from_optional")}
+              help={t("admin.sitedesign.exhibits_tab.a_day_written_yyyy_mm")}
               value={exhibit.opensOn}
               errors={at("opensOn")}
               onChange={(opensOn) => {
@@ -421,8 +424,8 @@ function ExhibitsForm(props: {
               }}
             />
             <TextInput
-              label="On view until (optional)"
-              help="Shown on the cover. The exhibit stays online after it."
+              label={t("admin.sitedesign.exhibits_tab.on_view_until_optional")}
+              help={t("admin.sitedesign.exhibits_tab.shown_on_the_cover_the")}
               value={exhibit.closesOn}
               errors={at("closesOn")}
               onChange={(closesOn) => {
@@ -435,12 +438,12 @@ function ExhibitsForm(props: {
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Exhibits saved in the draft. Publish to show them.</Note>
+          <Note tone="green">{t("admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save exhibits
+          {t("admin.sitedesign.exhibits_tab.save_exhibits")}
         </Button>
       </div>
     </form>

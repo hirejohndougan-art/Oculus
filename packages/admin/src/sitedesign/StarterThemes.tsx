@@ -21,6 +21,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { Swatch } from "./Swatch";
 import { ThemePreview } from "./ThemePreview";
+import { t } from "../i18n";
 
 interface Starter {
   readonly key: string;
@@ -69,11 +70,10 @@ export function StarterThemes() {
   return (
     <section className={records.panel} aria-labelledby="starters-title">
       <h2 id="starters-title" className={records.sectionTitle}>
-        More themes
+        {t("admin.sitedesign.starter_themes.more_themes")}
       </h2>
       <p className={records.meta}>
-        Themes that come with Oculus and aren&apos;t installed yet. Installing one lets every site
-        choose it; nothing changes on a site until its managers choose it.
+        {t("admin.sitedesign.starter_themes.themes_that_come_with_oculus")}
       </p>
       {count > 1 ? (
         <div className={settings.row}>

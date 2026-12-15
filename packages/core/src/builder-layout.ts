@@ -68,6 +68,7 @@ export const WIDGET_TYPES = Object.freeze([
   "postcard",
   "map",
   "collections",
+  "random",
   "richtext",
   // The builder's own widgets (T-131n, D-513): builder-blocks.ts.
   "button",

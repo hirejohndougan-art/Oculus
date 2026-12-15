@@ -1,16 +1,15 @@
 /**
- * The English catalog (T-139a, D-387): every message Oculus shows, by key,
- * in English, the language every other catalog is checked against. Keys
- * are `area.what` in lowercase (`common.save`, `wizard.step`); a message is
- * ICU MessageFormat as messages.ts reads it.
- *
- * Screens move their words here a screen at a time (T-139a2 for the admin,
- * T-139a3 for the public pages); the literal-text count (scripts/
- * i18n-literals.mjs) fails the tests when a screen gains new words that
- * aren't here.
+ * The whole English catalog (T-139a, D-387): the admin screens' words
+ * (en-admin.ts, T-139a2) and everything else (en-base.ts). The admin does not
+ * import this file: its first load has `EN_BASE` and fetches the admin words
+ * with `loadEnglishAdmin()` (D-450), so the words stay out of its first load.
+ * The server, the translation scripts and the tests use this whole catalog.
  */
 import type { MessageCatalog } from "../messages.js";
+import { EN_ADMIN } from "./en-admin.js";
+import { EN_BASE } from "./en-base.js";
 
+<<<<<<< HEAD
 export const EN: MessageCatalog = Object.freeze({
   // Words many screens share.
   "common.loading": "Loading…",
@@ -1708,3 +1707,8 @@ export const EN: MessageCatalog = Object.freeze({
   "insurance.policy.versions_hidden":
     "{count, plural, one {# earlier version names} other {# earlier versions name}} records you hold no Finances for.",
 });
+=======
+export const EN: MessageCatalog = /*#__PURE__*/ Object.freeze(
+  /*#__PURE__*/ Object.assign({}, EN_ADMIN, EN_BASE),
+);
+>>>>>>> origin/main

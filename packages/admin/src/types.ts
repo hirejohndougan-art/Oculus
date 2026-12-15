@@ -72,6 +72,12 @@ export interface PendingState {
   readonly moveToAuthenticator?: boolean;
   /** A system manager at set-up with email offered: warn that emailed codes are weaker (S-163). */
   readonly emailWarning?: boolean;
+  /**
+   * "Lost your code?" is offered (S-422, D-414): mail goes out, the setting
+   * is on and there is a set-up to start over. Otherwise the screen says to
+   * use a recovery code or ask a system manager.
+   */
+  readonly lostCode?: boolean;
   readonly csrfToken: string | null;
 }
 
@@ -83,4 +89,11 @@ export interface OrganizationChoice {
 /** What the sign-in screens pass each other through the router's state. */
 export interface SignInNotice {
   readonly notice?: string;
+  /** A "Lost your code?" link opened before signing in: used once the password is typed (S-422). */
+  readonly lostCodeLink?: string;
+}
+
+/** The "Lost your code?" link's token, held in the router's state only (S-422), never stored. */
+export interface LostCodeState {
+  readonly lostCodeLink?: string;
 }

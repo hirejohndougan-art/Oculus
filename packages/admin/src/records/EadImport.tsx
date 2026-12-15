@@ -24,6 +24,7 @@ import { Choice } from "./controls";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "../i18n";
 
 /** How many entries of each long list are shown. */
 const SHOWN = 50;
@@ -247,18 +248,14 @@ export function EadImport(props: { readonly siteId: string }) {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Import a finding aid</h1>
-          <p className={styles.lead}>
-            Read an EAD file (EAD 2002 or EAD3) into archival units. Checking it saves nothing;
-            importing makes every unit as a draft, never published, and keeps the file with the
-            import.
-          </p>
+          <h1 className={styles.pageTitle}>{t("admin.records.ead_import.import_a_finding_aid")}</h1>
+          <p className={styles.lead}>{t("admin.records.ead_import.read_an_ead_file_ead")}</p>
         </div>
       </div>
 
       <section className={styles.panel} aria-labelledby="ead-choose">
         <h2 id="ead-choose" className={styles.sectionTitle}>
-          The file and how to read it
+          {t("admin.records.ead_import.the_file_and_how_to")}
         </h2>
         <div className={styles.actions}>
           <FileTrigger
@@ -271,15 +268,19 @@ export function EadImport(props: { readonly siteId: string }) {
             }}
           >
             <Button variant="secondary" isDisabled={busy}>
-              {file === undefined ? "Choose an EAD file" : "Choose another file"}
+              {file === undefined
+                ? t("admin.records.ead_import.choose_an_ead_file")
+                : t("admin.records.ead_import.choose_another_file")}
             </Button>
           </FileTrigger>
           <span className={styles.meta} aria-live="polite">
-            {file === undefined ? "No file chosen." : `Chosen: ${file.name}`}
+            {file === undefined
+              ? t("admin.records.ead_import.no_file_chosen")
+              : `Chosen: ${file.name}`}
           </span>
         </div>
         <Choice
-          label="Template for the units"
+          label={t("admin.records.ead_import.template_for_the_units")}
           value={template}
           isRequired
           options={unitTemplates.map((t) => ({ id: t.key, label: t.template.label }))}
@@ -287,10 +288,10 @@ export function EadImport(props: { readonly siteId: string }) {
             setTemplate(value);
             changed();
           }}
-          help="Every unit follows this template. Values it has no field for go to its notes, or are listed below."
+          help={t("admin.records.ead_import.every_unit_follows_this_template")}
         />
         <Choice
-          label="Identifier type for the file's unit IDs (optional)"
+          label={t("admin.records.ead_import.identifier_type_for_the_file")}
           value={identifierType}
           options={[
             { id: "", label: "Don't import unit IDs" },
@@ -300,10 +301,10 @@ export function EadImport(props: { readonly siteId: string }) {
             setIdentifierType(value);
             changed();
           }}
-          help="For example a legacy code type. New records still get your own numbers."
+          help={t("admin.records.ead_import.for_example_a_legacy_code")}
         />
         <Check
-          label="The file is a MARC record (MARCXML or .mrc), one collection or item"
+          label={t("admin.records.ead_import.the_file_is_a_marc")}
           isSelected={fromMarc}
           onChange={(value) => {
             setFromMarc(value);
@@ -311,7 +312,7 @@ export function EadImport(props: { readonly siteId: string }) {
           }}
         />
         <Check
-          label="Fill missing required text and dates with “Not given in the imported finding aid.”"
+          label={t("admin.records.ead_import.fill_missing_required_text_and")}
           isSelected={fillMissing}
           onChange={(value) => {
             setFillMissing(value);
@@ -326,14 +327,16 @@ export function EadImport(props: { readonly siteId: string }) {
               void check();
             }}
           >
-            {busy && dry === undefined ? "Checking…" : "Check the file"}
+            {busy && dry === undefined
+              ? t("admin.records.ead_import.checking")
+              : t("admin.records.ead_import.check_the_file")}
           </Button>
           {/* Said to screen readers too: the report appears further down, and focus stays here. */}
           <span className={styles.meta} role="status">
             {busy
-              ? "Working. A large file can take a minute."
+              ? t("admin.records.ead_import.working_a_large_file_can")
               : dry !== undefined
-                ? "Checked. The report is below."
+                ? t("admin.records.ead_import.checked_the_report_is_below")
                 : ""}
           </span>
         </div>
@@ -352,7 +355,7 @@ export function EadImport(props: { readonly siteId: string }) {
             ? `The file marks ${plural(done.staffOnly ?? 0, "of them", "of them")} staff-only: read each before publishing it. `
             : ""}
           <TextLink href={`/sites/${siteId}/records/${done.topRecordId}`}>
-            Open the top unit
+            {t("admin.records.ead_import.open_the_top_unit")}
           </TextLink>
         </Note>
       )}
@@ -360,11 +363,14 @@ export function EadImport(props: { readonly siteId: string }) {
       {dry === undefined || report === undefined ? null : (
         <section className={styles.panel} aria-labelledby="ead-report">
           <h2 id="ead-report" className={styles.sectionTitle}>
-            What the import would make
+            {t("admin.records.ead_import.what_the_import_would_make")}
           </h2>
           <p>
             {plural(report.unitCount, "archival unit")} from an{" "}
-            {report.version === "ead3" ? "EAD3" : "EAD 2002"} file
+            {report.version === "ead3"
+              ? t("admin.records.ead_import.ead3")
+              : t("admin.records.ead_import.ead_2002")}{" "}
+            file
             {report.fileId === undefined ? "" : ` (${report.fileId})`}:{" "}
             {LEVELS.filter((l) => (report.byLevel[l] ?? 0) > 0)
               .map((l) => plural(report.byLevel[l] ?? 0, l, l === "series" ? "series" : `${l}s`))
@@ -379,7 +385,7 @@ export function EadImport(props: { readonly siteId: string }) {
             </Note>
           ) : null}
           <Listed
-            title="Units missing required values"
+            title={t("admin.records.ead_import.units_missing_required_values")}
             items={blocked.map((u) => `${u.title} (${u.level}): ${u.missing.join(", ")}`)}
           />
           {report.staffOnlyUnits > 0 ? (
@@ -392,30 +398,30 @@ export function EadImport(props: { readonly siteId: string }) {
           {importedBefore ? (
             <>
               <Note tone="amber">
-                This file was imported before. Importing it again makes a second copy of every unit.
+                {t("admin.records.ead_import.this_file_was_imported_before")}
               </Note>
               <Check
-                label="Import it again as a new copy"
+                label={t("admin.records.ead_import.import_it_again_as_a")}
                 isSelected={asCopy}
                 onChange={setAsCopy}
               />
             </>
           ) : null}
           <Listed
-            title="Levels changed"
+            title={t("admin.records.ead_import.levels_changed")}
             items={report.levelChanges.map((c) => `${c.path}: ${c.from || "none"} → ${c.to}`)}
           />
           <Listed
-            title="Names in the file (for agent records)"
+            title={t("admin.records.ead_import.names_in_the_file_for")}
             items={report.names.map((n) => `${n.label} (${plural(n.units, "unit")})`)}
           />
           <Listed
-            title="Warnings"
+            title={t("admin.records.ead_import.warnings")}
             items={report.warnings.map((w) => `${w.path}: ${w.message}`)}
             more={report.omitted}
           />
           <Listed
-            title="Not imported from the file (it is kept with the import)"
+            title={t("admin.records.ead_import.not_imported_from_the_file")}
             items={report.unmapped.map((w) => `${w.path}: ${w.message}`)}
           />
           <div className={styles.actions}>
@@ -426,14 +432,14 @@ export function EadImport(props: { readonly siteId: string }) {
                 void confirm();
               }}
             >
-              {busy ? "Importing…" : `Import ${plural(report.unitCount, "unit")} as drafts`}
+              {busy
+                ? t("admin.records.ead_import.importing")
+                : `Import ${plural(report.unitCount, "unit")} as drafts`}
             </Button>
           </div>
         </section>
       )}
-      <p className={ui.help}>
-        Nothing is published or changed by an import; existing records are never overwritten.
-      </p>
+      <p className={ui.help}>{t("admin.records.ead_import.nothing_is_published_or_changed")}</p>
     </>
   );
 }

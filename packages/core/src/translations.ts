@@ -146,3 +146,34 @@ export function importTranslations(source: string, english: MessageCatalog): Tra
     problems,
   };
 }
+
+/** One message a proposal would add or change, for the reviewer to read. */
+export interface TranslationChange {
+  readonly key: string;
+  readonly english: string;
+  /** The translation now, undefined when there is none. */
+  readonly before: string | undefined;
+  readonly after: string;
+}
+
+/**
+ * What a checked proposal (`importTranslations`' catalog) would change in a
+ * language's current catalog, in key order: new translations and different
+ * ones; a message the proposal repeats unchanged is left out. This is the
+ * reviewer's list (T-139d); nothing is applied.
+ */
+export function translationChanges(
+  english: MessageCatalog,
+  current: MessageCatalog,
+  proposed: MessageCatalog,
+): TranslationChange[] {
+  const changes: TranslationChange[] = [];
+  for (const key of Object.keys(proposed).sort()) {
+    const after = proposed[key];
+    if (after === undefined || !Object.hasOwn(english, key)) continue;
+    const before = Object.hasOwn(current, key) ? current[key] : undefined;
+    if (before === after) continue;
+    changes.push({ key, english: english[key] ?? "", before, after });
+  }
+  return changes;
+}

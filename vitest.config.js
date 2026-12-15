@@ -7,6 +7,7 @@ export default defineConfig({
     alias: {
       // Before "@oculus/core": MARC is its own entry point (T-135b, S-188b).
       "@oculus/core/marc": fileURLToPath(new URL("./packages/core/src/marc.ts", import.meta.url)),
+      "@oculus/core/packs": fileURLToPath(new URL("./packages/core/src/packs.ts", import.meta.url)),
       // The researcher register is its own entry point too (T-198a, D-273).
       "@oculus/core/researchers": fileURLToPath(
         new URL("./packages/core/src/researchers.ts", import.meta.url),
@@ -37,6 +38,10 @@ export default defineConfig({
       // Image rights (T-158b): loaded only where a file or record has some.
       "@oculus/core/image-rights": fileURLToPath(
         new URL("./packages/core/src/image-rights.ts", import.meta.url),
+      ),
+      // The name watermark (T-158d): loaded only where a picture has one.
+      "@oculus/core/watermark": fileURLToPath(
+        new URL("./packages/core/src/watermark.ts", import.meta.url),
       ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),
@@ -84,8 +89,16 @@ export default defineConfig({
         new URL("./packages/core/src/edtf-text.ts", import.meta.url),
       ),
       // Visitor groups and cultural protocols (T-172, D-502): loaded only with their operations.
+      // Messages from the public about an item (T-196): loaded only with their operations.
+      "@oculus/core/item-messages": fileURLToPath(
+        new URL("./packages/core/src/item-messages.ts", import.meta.url),
+      ),
       "@oculus/core/transcriptions": fileURLToPath(
         new URL("./packages/core/src/transcriptions.ts", import.meta.url),
+      ),
+      // TK and BC Labels (T-173a): loaded only with their operations.
+      "@oculus/core/cultural-labels": fileURLToPath(
+        new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
       ),
       "@oculus/core/cultural-protocols": fileURLToPath(
         new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
@@ -131,7 +144,10 @@ export default defineConfig({
     // `*.test.tsx` are the admin's screen tests (D-073); each says
     // `// @vitest-environment jsdom` at the top.
     // The public pages' words (T-139a3), loaded as the server loads them.
-    setupFiles: ["./packages/api/src/vitest-public-words.fixtures.ts"],
+    setupFiles: [
+      "./packages/api/src/vitest-public-words.fixtures.ts",
+      "./packages/admin/src/vitest-admin-words.fixtures.ts",
+    ],
     include: [
       "packages/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.tsx",

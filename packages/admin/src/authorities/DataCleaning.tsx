@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
+import { t as tr } from "../i18n";
 
 type Report = "terms" | "labels";
 
@@ -76,20 +77,24 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Data cleaning</h1>
+          <h1 className={styles.pageTitle}>
+            {tr("admin.authorities.data_cleaning.data_cleaning")}
+          </h1>
           <p className={styles.lead}>
             Headings and links on {props.siteName} worth a second look. Nothing here changes a
             record: open one to fix it.
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/authorities`}>Back to authorities</TextLink>
+          <TextLink href={`/sites/${siteId}/authorities`}>
+            {tr("admin.authorities.data_cleaning.back_to_authorities")}
+          </TextLink>
         </div>
       </div>
 
       <div className={styles.filters}>
         <Choice
-          label="Show"
+          label={tr("admin.authorities.data_cleaning.show")}
           value={report}
           onChange={(value) => {
             setReport(value === "labels" ? "labels" : "terms");
@@ -104,27 +109,21 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
 
       {report === "terms" ? (
         <p className={styles.meta}>
-          Look each heading up on id.loc.gov and add its address (URI), or leave it when it has
-          none, such as a heading built with subdivisions. Nomenclature 4.0 addresses are kept as
-          https://nomenclature.info/nom/ and the term's number, and GNIS ones as USGS's page for the
-          feature by its Feature ID.
+          {tr("admin.authorities.data_cleaning.look_each_heading_up_on")}
         </p>
       ) : (
-        <p className={styles.meta}>
-          A link keeps the name it was given when it was made. When the record it links to is
-          renamed, update the label, or keep it if the difference is meant.
-        </p>
+        <p className={styles.meta}>{tr("admin.authorities.data_cleaning.a_link_keeps_the_name")}</p>
       )}
 
       <div aria-live="polite" aria-busy={data.isFetching}>
         {data.isPending ? (
-          <p role="status">Loading…</p>
+          <p role="status">{tr("admin.authorities.data_cleaning.loading")}</p>
         ) : data.isError ? (
           <Note tone="amber" alert>
             The report couldn't be loaded. {problemText(data.error)}
           </Note>
         ) : data.data.entries.length === 0 ? (
-          <p>Nothing to clean up here.</p>
+          <p>{tr("admin.authorities.data_cleaning.nothing_to_clean_up_here")}</p>
         ) : data.data.report === "terms" ? (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
@@ -133,10 +132,10 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Heading</th>
-                  <th scope="col">Vocabulary</th>
-                  <th scope="col">Used</th>
-                  <th scope="col">For example</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.heading")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.vocabulary")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.used")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.for_example")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -145,8 +144,13 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
                     <td>{t.label}</td>
                     <td>{VOCABULARY_NAMES[t.vocabulary] ?? t.vocabulary}</td>
                     <td>
-                      {t.uses === 1 ? "once" : `${String(t.uses)} times`} on{" "}
-                      {t.records === 1 ? "1 record" : `${String(t.records)} records`}
+                      {t.uses === 1
+                        ? tr("admin.authorities.data_cleaning.once")
+                        : `${String(t.uses)} times`}{" "}
+                      on{" "}
+                      {t.records === 1
+                        ? tr("admin.authorities.data_cleaning.1_record")
+                        : `${String(t.records)} records`}
                     </td>
                     <td>{link(t.sampleRecordId, t.sampleTitle)}</td>
                   </tr>
@@ -162,10 +166,10 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Record</th>
-                  <th scope="col">Field</th>
-                  <th scope="col">Label on the link</th>
-                  <th scope="col">Name of the record it links to</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.record")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.field")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.label_on_the_link")}</th>
+                  <th scope="col">{tr("admin.authorities.data_cleaning.name_of_the_record_it")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -184,7 +188,7 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
       </div>
 
       {pages.length > 1 || (data.data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={tr("admin.authorities.data_cleaning.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -192,7 +196,7 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
               setPages(pages.slice(0, -1));
             }}
           >
-            Previous page
+            {tr("admin.authorities.data_cleaning.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -202,7 +206,7 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
               if (next !== null) setPages([...pages, next]);
             }}
           >
-            Next page
+            {tr("admin.authorities.data_cleaning.next_page")}
           </Button>
         </nav>
       ) : null}

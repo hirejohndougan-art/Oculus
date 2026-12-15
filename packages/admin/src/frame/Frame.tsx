@@ -324,7 +324,7 @@ export function Frame() {
       <nav
         id="oculus-nav"
         className={styles.sidebar}
-        aria-label="Oculus"
+        aria-label={t("admin.frame.frame.oculus")}
         data-open={navOpen ? "true" : "false"}
         onClick={(e) => {
           // Any link chosen, even the page already shown, closes the drawer.
@@ -474,6 +474,24 @@ export function Frame() {
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
                   <NavIcon id="envelope" />
                   {t("frame.nav.submissions")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.design === true ? (
+              // What visitors sent about an item (T-196b), for the same managers.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/item-messages`}>
+                  <NavIcon id="postcard" />
+                  {t("frame.nav.item_messages")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.design === true ? (
+              // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/transcriptions`}>
+                  <NavIcon id="ledger" />
+                  {t("frame.nav.transcriptions")}
                 </NavLink>
               </li>
             ) : null}

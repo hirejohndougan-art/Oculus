@@ -135,10 +135,15 @@ import {
   sql,
 } from "@oculus/db";
 import {
+  cappedCopySize,
   findingAidPdf,
   iiifImage,
   iiifInformation,
+  PLAY_TYPES,
+  MAX_THUMBNAIL_SOURCE_BYTES,
   shownScanState,
+  thumbnailAdjustKeyOf,
+  THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
   viewDimensions,
   VIEW_HEADER_BYTES,
@@ -160,8 +165,15 @@ import { createHash } from "node:crypto";
 import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
-import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
+import {
+  fileReply,
+  iiifImageReply,
+  iiifInfoReply,
+  vttReply,
+  type ByteSlice,
+} from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
+import type { AdjustedDrawing } from "@oculus/core/image-adjustments";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -265,6 +277,16 @@ export interface PublicImageService {
    * original file itself and asks for no zoom tiles (S-185).
    */
   readonly direct?: boolean;
+  /**
+   * Shown directly with a recipe (S-437b4): how the page draws the original
+   * turned, mirrored, cropped and toned (the size above is the original's).
+   */
+  readonly drawn?: AdjustedDrawing;
+  /**
+   * Shown directly with a watermark (T-158d2b): the mark the page draws
+   * over the picture (core's `watermarkPaths`, in the drawing's view box).
+   */
+  readonly marked?: { readonly white: string; readonly shadow: string; readonly opacity: number };
 }
 
 /**
@@ -741,6 +763,25 @@ export function publicFileName(file: { readonly id: string; readonly mediaType: 
 }
 
 /**
+ * The text a site's watermark draws (T-158d): the site's name (read at
+ * start-up), else its host. Decision (N3, 2026-12-14): the public site's
+ * name rather than the organization's, which the public reader doesn't
+ * read; on a shared item, the showing site's name.
+ */
+export function watermarkTextOf(site: {
+  readonly siteName?: string;
+  readonly origin: string;
+}): string {
+  const name = site.siteName?.trim() ?? "";
+  if (name !== "") return name;
+  try {
+    return new URL(site.origin).host;
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Whether the public sites may send a file in this scan state: as staff
  * may read it (D-113), never pending, failed or infected.
  */
@@ -1150,6 +1191,62 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /**
+   * A picture's capped public copy (T-158c): the whole adjusted picture at
+   * the file's largest public side, a JPEG the background job makes from
+   * the decoder and keeps beside the thumbnails (by content, recipe and
+   * cap). `"made"` when it is there (its bytes with `read`), else
+   * `undefined`, and a note left for the job (best effort; never a decode
+   * here), unless an earlier attempt said it can't be made (for good, or
+   * for a while).
+   */
+  const cappedCopy = async (
+    organizationId: PublicSite["organizationId"],
+    file: PublicFile,
+    read: boolean,
+    /** The watermark's text (T-158d2): the site's name. */
+    markText: string,
+  ): Promise<Uint8Array | "made" | undefined> => {
+    if (
+      files === undefined ||
+      file.largestSide === undefined ||
+      !THUMBNAIL_TYPES.has(file.mediaType) ||
+      file.size > MAX_THUMBNAIL_SOURCE_BYTES
+    ) {
+      return undefined;
+    }
+    const size = cappedCopySize(file.largestSide);
+    // A watermark is drawn on the copy too (T-158d2).
+    const mark =
+      file.watermark === undefined ? undefined : { text: markText, mark: file.watermark };
+    const key = await thumbnailAdjustKeyOf(file.adjust, mark);
+    const store = files.store;
+    if (!read && store.hasThumbnail !== undefined) {
+      const there = await store
+        .hasThumbnail(organizationId, file.sha256, size, key)
+        .catch(() => false);
+      if (there) return "made";
+    }
+    const cached = await store
+      .readThumbnail(organizationId, file.sha256, size, key)
+      .catch(() => undefined);
+    if (cached instanceof Uint8Array) return read ? cached : "made";
+    const waiting =
+      cached === "none" ||
+      (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
+    if (!waiting) {
+      await store
+        .wantThumbnail(organizationId, file.sha256, size, {
+          mediaType: file.mediaType,
+          bytes: file.size,
+          adjust: file.adjust,
+          mark,
+        })
+        .catch(() => undefined);
+    }
+    return undefined;
+  };
+
+  /**
    * A file's image service as the item page shows it (T-058d, D-163): what
    * its info.json says, or undefined when it has none (not an image, past
    * the decoders' limits, or no Image API). Read through the same service
@@ -1165,13 +1262,22 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const where = await files.iiif.where?.().catch(() => undefined);
     // Made in process (a shared host): the page shows the original file
     // itself, so its size is the original's, never the adjusted one's (a
-    // turned picture would be drawn stretched); drawing it adjusted there
-    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
-    const adjust = where === "in-process" ? undefined : file.adjust;
+    // turned picture would be drawn stretched), and the page draws it
+    // adjusted (`drawn`, S-437b4). Elsewhere the image service shows it
+    // adjusted (S-437b2, D-430).
+    const adjust =
+      where === "in-process" && file.largestSide === undefined ? undefined : file.adjust;
     // Under a largest public side (T-158b, D-432) the original is never
-    // shown publicly: where pictures are shown directly (the original
-    // itself), there is none until the capped copy (T-158c).
-    if (where === "in-process" && file.largestSide !== undefined) return undefined;
+    // shown publicly: where pictures are shown directly, the picture is the
+    // capped copy (T-158c), already adjusted, served at the file's own
+    // address, and none until it is made.
+    const capped = where === "in-process" && file.largestSide !== undefined;
+    if (
+      capped &&
+      (await cappedCopy(site.organizationId, file, false, watermarkTextOf(site))) === undefined
+    ) {
+      return undefined;
+    }
     const info = await iiifInformation(
       files.store,
       {
@@ -1187,6 +1293,27 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
+    // Loaded only for a picture with a recipe shown directly (never at start-up).
+    // Shown directly with a recipe or a watermark (S-437b4, T-158d2b): the
+    // page draws it (loaded only then, never at start-up).
+    const draws =
+      where === "in-process" &&
+      !capped &&
+      (file.adjust !== undefined || file.watermark !== undefined);
+    const math = draws ? await import("@oculus/core/image-adjustments") : undefined;
+    const drawn = math?.adjustedDrawing(file.adjust ?? math.NO_IMAGE_ADJUSTMENT, {
+      width: info.value.width,
+      height: info.value.height,
+    });
+    let marked: PublicImageService["marked"];
+    if (drawn !== undefined && file.watermark !== undefined) {
+      const { watermarkLayout, watermarkPaths } = await import("@oculus/core/watermark");
+      const layout = watermarkLayout(watermarkTextOf(site), file.watermark, drawn);
+      if (layout !== undefined) {
+        const [vx = 0, vy = 0] = drawn.viewBox.split(" ").map(Number);
+        marked = { ...watermarkPaths(layout, vx, vy), opacity: layout.opacity };
+      }
+    }
     return {
       service,
       width: info.value.width,
@@ -1195,6 +1322,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       scaleFactors: [...tile.scaleFactors],
       sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
       ...(where === "in-process" ? { direct: true } : {}),
+      ...(drawn === undefined ? {} : { drawn }),
+      ...(marked === undefined ? {} : { marked }),
     };
   };
 
@@ -1576,6 +1705,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                     // A largest public side (T-158b, D-432): the image service caps it.
                     ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
+                    // A watermark (T-158d): the site's name, on every rendering.
+                    ...(file.watermark === undefined
+                      ? {}
+                      : { watermark: { text: watermarkTextOf(site), mark: file.watermark } }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -1985,6 +2118,141 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    * request asks for a page (D-133, D-147), byte for byte the same as an
    * unknown path's; data requests keep the JSON 404.
    */
+  /**
+   * One published file (T-058a, D-131): full size as a download, or, for
+   * `play` (T-141e1, D-523), a recording of `PLAY_TYPES` inline with byte
+   * ranges for the item page's player. The same checks and counts either way.
+   */
+  const servePublicFile = async (
+    request: OculusRequest,
+    use: "download" | "play",
+  ): Promise<unknown> => {
+    const { site, id, fileId } = fileRequest(request);
+    // Played inline only for a recording a browser plays (T-141e1, D-523), by sniffed type.
+    const play = use === "play";
+    if (files === undefined) throw NOT_FOUND();
+    const client = `client:${clientKey(request.ip)}`;
+    if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
+    // Every address together (S-101b): busy, and tried again.
+    if (streams.count(ALL_DOWNLOADS) >= allClients) throw new Refusal(503, "busy");
+    // Counted from here, before any waiting, until the reply is over
+    // (the server calls `ended`), so requests arriving together can't
+    // all pass the checks above, and a small file a slow client leaves
+    // in the server's buffers still counts while its connection is open.
+    const release = streams.hold([client, ALL_DOWNLOADS]);
+    // Freed too if the request ends while this handler still waits
+    // (S-081), but only once what it was waiting for has settled
+    // (S-101b): a client that leaves and comes back can't have more
+    // lookups running than its cap.
+    const lookedUp = releaseWhenAbandoned(request.signal, release);
+    let stillChecking: Promise<unknown> | undefined;
+    try {
+      let found: Awaited<ReturnType<typeof publicFile>>;
+      let open: Awaited<ReturnType<FileStore["openContent"]>>;
+      try {
+        found = await publicFile(site, id, fileId);
+        // The client has gone meanwhile: nothing more is started for it
+        // (the answer goes nowhere).
+        if (request.signal.aborted) throw new Refusal(503, "busy");
+        // While earlier checks hang, no new one starts (S-101b): each
+        // would hold another of Node's few file threads.
+        if (!hungChecks.free) {
+          log({ event: "service_error", operation: "publicFile", name: "checks_hung" });
+          throw new Refusal(503, "busy");
+        }
+      } catch (error) {
+        lookedUp();
+        throw error;
+      }
+      const { file, owner } = found;
+      if (play && !PLAY_TYPES.has(file.mediaType)) {
+        lookedUp();
+        throw NOT_FOUND();
+      }
+      // Under a largest public side (T-158b, D-432) the original stays
+      // staff-only: the download is the capped copy (T-158c), and there
+      // is none until the background job has made it.
+      if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+        let copy: Awaited<ReturnType<typeof cappedCopy>>;
+        try {
+          copy = await cappedCopy(owner, file, true, watermarkTextOf(site));
+        } finally {
+          lookedUp();
+        }
+        if (!(copy instanceof Uint8Array)) throw NOT_FOUND();
+        return fileReply({
+          body: copy,
+          size: copy.byteLength,
+          mediaType: "image/jpeg",
+          fileName: publicFileName({ id: file.id, mediaType: "image/jpeg" }),
+          disposition: "attachment",
+          ended: release,
+        });
+      }
+      const checking = files.store.openContent(owner, file.sha256, file.size);
+      // Settled when the check itself is, not when the wait is given up.
+      checking.then(lookedUp, lookedUp);
+      try {
+        // Within a time limit (S-081): a storage mount that has stopped
+        // answering is busy, not a handler left waiting.
+        open = await within(checking, openMs);
+      } catch (error) {
+        const late = error instanceof WaitTimeout;
+        if (late) {
+          hungChecks.gaveUp(checking);
+          // Its count is kept until the check comes back, as its file
+          // thread is (S-101b).
+          stillChecking = checking;
+        }
+        log({
+          event: "service_error",
+          operation: "publicFile",
+          // The class name only, as `fault` logs it: never the message (a path).
+          name: late
+            ? "timeout"
+            : error instanceof Error
+              ? error.constructor.name.slice(0, 40)
+              : "unknown",
+        });
+        throw new Refusal(503, late ? "busy" : "unavailable");
+      }
+      if (open === undefined) {
+        // The stored copy is missing or isn't right: a fault, not the visitor's.
+        log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
+        throw new Refusal(503, "unavailable");
+      }
+      // No longer than a file of its size can take at the minimum rate (S-081).
+      const deadlineMs = streams.deadlineMs(file.size);
+      const opener = open;
+      return fileReply({
+        // Kept to the minimum rate; the count is `release`'s.
+        body: streams.wrap([], () => opener()),
+        size: file.size,
+        mediaType: file.mediaType,
+        fileName: publicFileName(file),
+        disposition: play ? "inline" : "attachment",
+        ended: release,
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
+        // One byte range of a played recording (T-141a's D-356 rules:
+        // one range, at most MAX_RANGE_REPLY_BYTES, 206 or 416), kept to
+        // the same minimum rate.
+        ...(play
+          ? {
+              ranges: {
+                range: request.headers.range,
+                ifRange: request.headers["if-range"],
+                openSlice: (slice: ByteSlice) => streams.wrap([], () => opener(slice))(),
+              },
+            }
+          : {}),
+      });
+    } catch (error) {
+      if (stillChecking === undefined) release();
+      else stillChecking.then(release, release);
+      throw error;
+    }
+  };
+
   const pageOr404 =
     (handler: (request: OculusRequest, reply: OculusReply) => Promise<unknown>) =>
     async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
@@ -2563,6 +2831,39 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             if (images.length >= MAX_MANIFEST_CANVASES) break;
             const size = await sizeOf(site, file);
             if (size === undefined) continue;
+            // A picture with a recipe or under a largest public side (S-437b4,
+            // T-158b): painted with the image service's whole picture, at its
+            // size (adjusted, capped), never the original. Where pictures are
+            // shown directly there is no such service: a recipe leaves the
+            // original as it is; a cap paints the capped copy once it is made
+            // (T-158c), and leaves the picture out until then.
+            if (file.adjust !== undefined || file.largestSide !== undefined) {
+              const service = await imageServiceOf(site, id, file);
+              if (service !== undefined && service.direct !== true) {
+                images.push({
+                  id: file.id,
+                  url: `${site.origin}${service.service}/full/max/0/default.jpg`,
+                  mediaType: "image/jpeg",
+                  width: service.width,
+                  height: service.height,
+                  service: `${site.origin}${service.service}`,
+                });
+                continue;
+              }
+              if (file.largestSide !== undefined) {
+                // Shown directly: the capped copy, at the file's address, once made (T-158c).
+                if (service?.direct === true) {
+                  images.push({
+                    id: file.id,
+                    url: `${site.origin}/records/${id}/files/${file.id}`,
+                    mediaType: "image/jpeg",
+                    width: service.width,
+                    height: service.height,
+                  });
+                }
+                continue;
+              }
+            }
             images.push({
               id: file.id,
               url: `${site.origin}/records/${id}/files/${file.id}`,
@@ -2625,98 +2926,48 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // One published file, full size, as a download (T-058a, D-131).
       method: "GET",
       path: "/records/:id/files/:fileId",
+      handler: pageOr404((request) => servePublicFile(request, "download")),
+    },
+    {
+      // A published recording played on its item page (T-141e1, D-523).
+      method: "GET",
+      path: "/records/:id/files/:fileId/play",
+      handler: pageOr404((request) => servePublicFile(request, "play")),
+    },
+    {
+      // One track of a published recording, for its player's `<track>`
+      // (T-141e1, D-523): only after the file was found public on this site
+      // (the same check as its download), read with the staff connection
+      // (the public reader has no right to recording_tracks, D-363) and sent
+      // as core wrote it out (vttReply). Anything else is the unknown 404.
+      method: "GET",
+      path: "/records/:id/files/:fileId/tracks/:trackId",
       handler: pageOr404(async (request) => {
         const { site, id, fileId } = fileRequest(request);
-        if (files === undefined) throw NOT_FOUND();
-        const client = `client:${clientKey(request.ip)}`;
-        if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
-        // Every address together (S-101b): busy, and tried again.
-        if (streams.count(ALL_DOWNLOADS) >= allClients) throw new Refusal(503, "busy");
-        // Counted from here, before any waiting, until the reply is over
-        // (the server calls `ended`), so requests arriving together can't
-        // all pass the checks above, and a small file a slow client leaves
-        // in the server's buffers still counts while its connection is open.
-        const release = streams.hold([client, ALL_DOWNLOADS]);
-        // Freed too if the request ends while this handler still waits
-        // (S-081), but only once what it was waiting for has settled
-        // (S-101b): a client that leaves and comes back can't have more
-        // lookups running than its cap.
-        const lookedUp = releaseWhenAbandoned(request.signal, release);
-        let stillChecking: Promise<unknown> | undefined;
+        const trackId = request.params.trackId ?? "";
+        const staffDb = options.staffDb;
+        if (staffDb === undefined || !FILE_ID.test(trackId)) throw NOT_FOUND();
+        const { file, owner } = await publicFile(site, id, fileId);
+        // The site's own items only, as the item page plays them (a shared
+        // item's recordings stay on its home site's page).
+        if (!PLAY_TYPES.has(file.mediaType) || owner !== site.organizationId) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let vtt: string | undefined;
         try {
-          let found: Awaited<ReturnType<typeof publicFile>>;
-          let open: Awaited<ReturnType<FileStore["openContent"]>>;
-          try {
-            found = await publicFile(site, id, fileId);
-            // The client has gone meanwhile: nothing more is started for it
-            // (the answer goes nowhere).
-            if (request.signal.aborted) throw new Refusal(503, "busy");
-            // While earlier checks hang, no new one starts (S-101b): each
-            // would hold another of Node's few file threads.
-            if (!hungChecks.free) {
-              log({ event: "service_error", operation: "publicFile", name: "checks_hung" });
-              throw new Refusal(503, "busy");
-            }
-          } catch (error) {
-            lookedUp();
-            throw error;
-          }
-          const { file, owner } = found;
-          // Under a largest public side (T-158b, D-432) the original stays
-          // staff-only: no public download until the capped copy (T-158c).
-          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
-            lookedUp();
-            throw NOT_FOUND();
-          }
-          const checking = files.store.openContent(owner, file.sha256, file.size);
-          // Settled when the check itself is, not when the wait is given up.
-          checking.then(lookedUp, lookedUp);
-          try {
-            // Within a time limit (S-081): a storage mount that has stopped
-            // answering is busy, not a handler left waiting.
-            open = await within(checking, openMs);
-          } catch (error) {
-            const late = error instanceof WaitTimeout;
-            if (late) {
-              hungChecks.gaveUp(checking);
-              // Its count is kept until the check comes back, as its file
-              // thread is (S-101b).
-              stillChecking = checking;
-            }
-            log({
-              event: "service_error",
-              operation: "publicFile",
-              // The class name only, as `fault` logs it: never the message (a path).
-              name: late
-                ? "timeout"
-                : error instanceof Error
-                  ? error.constructor.name.slice(0, 40)
-                  : "unknown",
-            });
-            throw new Refusal(503, late ? "busy" : "unavailable");
-          }
-          if (open === undefined) {
-            // The stored copy is missing or isn't right: a fault, not the visitor's.
-            log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
-            throw new Refusal(503, "unavailable");
-          }
-          // No longer than a file of its size can take at the minimum rate (S-081).
-          const deadlineMs = streams.deadlineMs(file.size);
-          return fileReply({
-            // Kept to the minimum rate; the count is `release`'s.
-            body: streams.wrap([], open),
-            size: file.size,
-            mediaType: file.mediaType,
-            fileName: publicFileName(file),
-            disposition: "attachment",
-            ended: release,
-            ...(deadlineMs === undefined ? {} : { deadlineMs }),
+          const { readFileTrack } = await import("@oculus/db/on-demand");
+          vtt = await staffDb.transaction(async (q) => {
+            await q.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return (await readFileTrack(q, owner, id, fileId, trackId))?.vtt;
           });
         } catch (error) {
-          if (stillChecking === undefined) release();
-          else stillChecking.then(release, release);
-          throw error;
+          throw fault("readRecordingTrack", error);
+        } finally {
+          slots.give();
         }
+        if (vtt === undefined) throw NOT_FOUND();
+        return vttReply(vtt);
       }),
     },
   ];

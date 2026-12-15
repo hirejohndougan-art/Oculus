@@ -89,6 +89,15 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
+export const CULTURAL_LABEL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // A record's list replaced whole: its rows deleted and added.
+    record_cultural_labels: Object.freeze(["INSERT", "DELETE"]),
+    // The change log: insert only (0572's guard).
+    record_label_events: Object.freeze(["INSERT"]),
+  });
+
 /** The writer's grants on 0554's tables (D-067 allow-list, roles.ts). */
 export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -98,6 +107,14 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     transcriptions: Object.freeze(["INSERT", "UPDATE"]),
     // A page's state set and changed.
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  });
+
+/** The writer's grants on 0570's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
+export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Sent by INSERT (what was sent never changes, 0570's trigger); staff's
+    // state and note set by UPDATE; deleted by staff.
+    item_messages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
 /**
@@ -163,6 +180,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // recovery codes written (codes also used and superseded); the wrong-code
   // counters. Nothing deletes a factor, a pass or a recovery code.
   ...SECOND_FACTOR_TABLE_PRIVILEGES,
+  // S-422 (0567): reset links, made then used or superseded. Written here,
+  // not in lost-code.ts, so start-up never loads that module (S-188).
+  second_step_lost_code_links: ["INSERT", "UPDATE"],
+  // Single sign-on (T-156a, 0569): providers, started sign-ins, ties to a
+  // provider's account and their log. Here, not in sign-in-providers.ts, for
+  // the same reason.
+  sign_in_providers: ["INSERT", "UPDATE", "DELETE"],
+  sign_in_provider_states: ["INSERT", "UPDATE", "DELETE"],
+  sign_in_provider_accounts: ["INSERT"],
+  sign_in_provider_events: ["INSERT"],
   // Stored files (M-002, D-086): attached by INSERT; rows never change, and
   // `removeFile` deletes the row of a file taken off its record (its events
   // stay, append-only).
@@ -254,6 +281,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
   // A copy left part-way while its files arrive (T-162c4a, D-490, 0552).
   sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
+  // A person's choice settling a conflict (T-162d, D-492, 0571).
+  sync_resolutions: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.
   portal_sites: ["INSERT", "DELETE"],
@@ -278,6 +307,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   object_valuations: ["INSERT"],
   // Insurance policies (T-170c1, D-468): each save a new version, only ever added.
   insurance_policies: ["INSERT"],
+  // Policy renewal reminders sent (T-170c2b, D-469): only ever added.
+  policy_reminders: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
@@ -356,6 +387,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Volunteer transcription (T-140a, D-504): records opened and closed,
   // what volunteers send (only the review set, once), pages' states.
   ...TRANSCRIPTION_TABLE_PRIVILEGES,
+  ...ITEM_MESSAGE_TABLE_PRIVILEGES,
+  // TK and BC Labels (T-173a): a record's list replaced whole; the log
+  // insert only.
+  ...CULTURAL_LABEL_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place
@@ -380,6 +415,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // Installed packs (T-123b, D-283): installed and installed again, never
+  // deleted by the writer yet (removal comes with S-519).
+  packs: ["INSERT", "UPDATE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,

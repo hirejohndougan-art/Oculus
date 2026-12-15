@@ -79,6 +79,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export {
+  cappedCopySize,
   MAX_THUMBNAIL_SOURCE_BYTES,
   PLAY_TYPES,
   THUMBNAIL_RETRY_MS,
@@ -127,7 +128,7 @@ export {
 } from "./thumbnails-in-process.js";
 // The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
 // made or a file has a recipe, never at one-request start-up.
-export { thumbnailAdjustKeyOf } from "./file-store.js";
+export { thumbnailAdjustKeyOf, type ThumbnailMark } from "./file-store.js";
 export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,
@@ -233,6 +234,7 @@ export type {
   ThemeOperations,
 } from "./themes.js";
 export { designDraftTag } from "./themes.js";
+export type { InstalledPack, PackOperations, UnreadablePack } from "./packs.js";
 export type {
   EadImportOperations,
   EadImportInput,
@@ -289,6 +291,13 @@ export type { ExitOperations, ExitVersion, ExitView } from "./exits.js";
 export type { ApiKeyOperations, MadeApiKey } from "./api-keys.js";
 export type { MadeSyncKey, SyncKeyOperations } from "./sync-keys.js";
 export type { SealSyncKey, SyncLinkOperations } from "./sync-links.js";
+export type {
+  SyncConflictHere,
+  SyncConflictList,
+  SyncConflictOperations,
+  SyncConflictView,
+  SyncFailureView,
+} from "./sync-conflicts.js";
 export type { PortalOperations } from "./portal-sites.js";
 export type {
   SyncApplied,

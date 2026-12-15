@@ -91,12 +91,15 @@ export function Heading(props: { readonly title: string; readonly lead: string }
 
 export function Tabs() {
   return (
-    <nav aria-label="Reading room screens" className={styles.actions}>
+    <nav
+      aria-label={t("admin.readingroom.reading_room.reading_room_screens")}
+      className={styles.actions}
+    >
       <NavLink className={frame.navLink} to="/researchers" end>
-        Researchers
+        {t("admin.readingroom.reading_room.researchers")}
       </NavLink>
       <NavLink className={frame.navLink} to="/checkouts" end>
-        Checkouts
+        {t("admin.readingroom.reading_room.checkouts")}
       </NavLink>
       <NavLink className={frame.navLink} to="/copies" end>
         {t("readingroom.copies")}
@@ -117,18 +120,20 @@ export function ReadingRoomNav() {
   if (list.data === undefined) return null;
   return (
     <div className={frame.navGroup}>
-      <span className={frame.selectorLabel}>Reading room</span>
-      <ul className={frame.navList} aria-label="Reading room">
+      <span className={frame.selectorLabel}>
+        {t("admin.readingroom.reading_room.reading_room")}
+      </span>
+      <ul className={frame.navList} aria-label={t("admin.readingroom.reading_room.reading_room")}>
         <li>
           <NavLink className={frame.navLink} to="/researchers">
             <NavIcon id="magnifier" />
-            Researchers
+            {t("admin.readingroom.reading_room.researchers")}
           </NavLink>
         </li>
         <li>
           <NavLink className={frame.navLink} to="/checkouts">
             <NavIcon id="archive-box" />
-            Checkouts
+            {t("admin.readingroom.reading_room.checkouts")}
           </NavLink>
         </li>
         <li>
@@ -227,7 +232,7 @@ function ResearcherForm(props: {
   return (
     <form
       className={styles.panel}
-      aria-label="Researcher"
+      aria-label={t("admin.readingroom.reading_room.researcher")}
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
@@ -236,7 +241,7 @@ function ResearcherForm(props: {
       {save.error === null ? null : failure(save.error)}
       {props.stored === undefined ? (
         <Choice
-          label="Reading room"
+          label={t("admin.readingroom.reading_room.reading_room")}
           value={draft.siteId}
           options={sites.map((s) => ({ id: s.siteId, label: s.siteName }))}
           onChange={(siteId) => {
@@ -252,7 +257,7 @@ function ResearcherForm(props: {
       {text("topic", "Topic of research")}
       {text("rulesAgreedOn", "Reading room rules agreed on", "A day, such as 2026-12-08.")}
       <Choice
-        label="Rules agreed by"
+        label={t("admin.readingroom.reading_room.rules_agreed_by")}
         value={draft.rulesAgreedBy}
         options={[
           { id: "", label: "Not recorded" },
@@ -276,7 +281,9 @@ function ResearcherForm(props: {
       {text("note", "Note", undefined, 2000)}
       <div className={styles.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending || draft.name === ""}>
-          {props.stored === undefined ? "Add researcher" : "Save researcher"}
+          {props.stored === undefined
+            ? t("admin.readingroom.reading_room.add_researcher")
+            : t("admin.readingroom.reading_room.save_researcher")}
         </Button>
       </div>
     </form>
@@ -295,8 +302,8 @@ export function Researchers() {
   return (
     <>
       <Heading
-        title="Researchers"
-        lead="People who visit the reading room. Private: only staff with the researcher permission see this list, and it is never public."
+        title={t("admin.readingroom.reading_room.researchers")}
+        lead={t("admin.readingroom.reading_room.people_who_visit_the_reading")}
       />
       <Tabs />
       {list.error === null ? null : failure(list.error)}
@@ -308,7 +315,7 @@ export function Researchers() {
             setAdding((on) => !on);
           }}
         >
-          Add a researcher
+          {t("admin.readingroom.reading_room.add_a_researcher")}
         </Button>
       </div>
       {adding ? (
@@ -320,16 +327,16 @@ export function Researchers() {
         />
       ) : null}
       {list.data === undefined ? null : all.length === 0 ? (
-        <p className={styles.meta}>No researchers yet.</p>
+        <p className={styles.meta}>{t("admin.readingroom.reading_room.no_researchers_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Affiliation</th>
-                <th scope="col">Topic</th>
-                <th scope="col">Rules agreed</th>
+                <th scope="col">{t("admin.readingroom.reading_room.name")}</th>
+                <th scope="col">{t("admin.readingroom.reading_room.affiliation")}</th>
+                <th scope="col">{t("admin.readingroom.reading_room.topic")}</th>
+                <th scope="col">{t("admin.readingroom.reading_room.rules_agreed")}</th>
               </tr>
             </thead>
             <tbody>
@@ -340,7 +347,11 @@ export function Researchers() {
                   </td>
                   <td>{r.affiliation ?? ""}</td>
                   <td>{r.topic ?? ""}</td>
-                  <td>{r.rulesAgreedOn === undefined ? "No" : dayText(r.rulesAgreedOn)}</td>
+                  <td>
+                    {r.rulesAgreedOn === undefined
+                      ? t("admin.readingroom.reading_room.no")
+                      : dayText(r.rulesAgreedOn)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -348,7 +359,9 @@ export function Researchers() {
         </div>
       )}
       {list.data?.more === true ? (
-        <Note tone="blue">Only the first researchers are listed.</Note>
+        <Note tone="blue">
+          {t("admin.readingroom.reading_room.only_the_first_researchers_are")}
+        </Note>
       ) : null}
     </>
   );
@@ -411,8 +424,8 @@ export function ResearcherScreen() {
   return (
     <>
       <Heading
-        title={view?.researcher.name ?? "Researcher"}
-        lead="A researcher of the reading room."
+        title={view?.researcher.name ?? t("admin.readingroom.reading_room.researcher")}
+        lead={t("admin.readingroom.reading_room.a_researcher_of_the_reading")}
       />
       <Tabs />
       {detail.error === null ? null : failure(detail.error)}
@@ -427,11 +440,16 @@ export function ResearcherScreen() {
           />
           <section className={styles.panel} aria-labelledby="visits-title">
             <h2 id="visits-title" className={styles.sectionTitle}>
-              Visits
+              {t("admin.readingroom.reading_room.visits")}
             </h2>
             {visit.error === null ? null : failure(visit.error)}
             <div className={styles.actions}>
-              <TextInput label="Day of the visit" value={day} maxLength={10} onChange={setDay} />
+              <TextInput
+                label={t("admin.readingroom.reading_room.day_of_the_visit")}
+                value={day}
+                maxLength={10}
+                onChange={setDay}
+              />
               <Button
                 variant="secondary"
                 isDisabled={visit.isPending}
@@ -439,11 +457,13 @@ export function ResearcherScreen() {
                   visit.mutate();
                 }}
               >
-                Record a visit
+                {t("admin.readingroom.reading_room.record_a_visit")}
               </Button>
             </div>
             {(detail.data?.visits ?? []).length === 0 ? (
-              <p className={styles.meta}>No visits recorded.</p>
+              <p className={styles.meta}>
+                {t("admin.readingroom.reading_room.no_visits_recorded")}
+              </p>
             ) : (
               <ul>
                 {(detail.data?.visits ?? []).map((v) => (
@@ -454,7 +474,7 @@ export function ResearcherScreen() {
           </section>
           <section className={styles.panel} aria-labelledby="asked-title">
             <h2 id="asked-title" className={styles.sectionTitle}>
-              Requests and checkouts
+              {t("admin.readingroom.reading_room.requests_and_checkouts")}
             </h2>
             {request.error === null ? null : failure(request.error)}
             <div className={styles.actions}>
@@ -465,40 +485,46 @@ export function ResearcherScreen() {
                   setAsking((on) => !on);
                 }}
               >
-                Enter a request
+                {t("admin.readingroom.reading_room.enter_a_request")}
               </Button>
             </div>
             {asking ? (
               <form
-                aria-label="Request"
+                aria-label={t("admin.readingroom.reading_room.request")}
                 onSubmit={(event) => {
                   event.preventDefault();
                   request.mutate();
                 }}
               >
                 <RecordPicker
-                  label="Box, folder or item"
+                  label={t("admin.readingroom.reading_room.box_folder_or_item")}
                   siteId={view.researcher.siteId}
                   value={picked}
                   onChange={setPicked}
                 />
-                <TextInput label="Note" value={note} maxLength={2000} onChange={setNote} />
+                <TextInput
+                  label={t("admin.readingroom.reading_room.note")}
+                  value={note}
+                  maxLength={2000}
+                  onChange={setNote}
+                />
                 <Button
                   type="submit"
                   variant="primary"
                   isDisabled={request.isPending || picked === undefined}
                 >
-                  Add the request
+                  {t("admin.readingroom.reading_room.add_the_request")}
                 </Button>
               </form>
             ) : null}
             <CheckoutTable rows={mine.data?.checkouts ?? []} hideResearcher />
           </section>
           <section className={styles.panel}>
-            <h2 className={styles.sectionTitle}>Delete this researcher</h2>
+            <h2 className={styles.sectionTitle}>
+              {t("admin.readingroom.reading_room.delete_this_researcher")}
+            </h2>
             <p className={styles.meta}>
-              On the researcher&apos;s request: the researcher and their visits are removed. This
-              can&apos;t be undone.
+              {t("admin.readingroom.reading_room.on_the_researcher_s_request")}
             </p>
             {remove.error === null ? null : failure(remove.error)}
             <DeleteResearcher
@@ -524,11 +550,11 @@ function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy
           setOpen(true);
         }}
       >
-        Delete this researcher
+        {t("admin.readingroom.reading_room.delete_this_researcher")}
       </Button>
       <ConfirmPanel
         isOpen={open}
-        title="Delete this researcher?"
+        title={t("admin.readingroom.reading_room.delete_this_researcher_2")}
         confirmLabel="Delete"
         danger
         busy={props.busy}
@@ -537,7 +563,7 @@ function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy
           setOpen(false);
         }}
       >
-        Their record and visits are removed for good.
+        {t("admin.readingroom.reading_room.their_record_and_visits_are")}
       </ConfirmPanel>
     </>
   );
@@ -563,7 +589,8 @@ function CheckoutTable(props: {
       api(`/api/checkouts/${enc(what.id)}/${what.verb}`, { body: {} }),
     onSuccess: () => queries.invalidateQueries({ queryKey: ["checkouts"] }),
   });
-  if (props.rows.length === 0) return <p className={styles.meta}>Nothing here.</p>;
+  if (props.rows.length === 0)
+    return <p className={styles.meta}>{t("admin.readingroom.reading_room.nothing_here")}</p>;
   return (
     <>
       {step.error === null ? null : failure(step.error)}
@@ -571,10 +598,12 @@ function CheckoutTable(props: {
         <table className={styles.table}>
           <thead>
             <tr>
-              {props.hideResearcher === true ? null : <th scope="col">Researcher</th>}
-              <th scope="col">Asked for</th>
-              <th scope="col">Where it stands</th>
-              <th scope="col">Actions</th>
+              {props.hideResearcher === true ? null : (
+                <th scope="col">{t("admin.readingroom.reading_room.researcher")}</th>
+              )}
+              <th scope="col">{t("admin.readingroom.reading_room.asked_for")}</th>
+              <th scope="col">{t("admin.readingroom.reading_room.where_it_stands")}</th>
+              <th scope="col">{t("admin.readingroom.reading_room.actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -599,13 +628,13 @@ function CheckoutTable(props: {
                   {props.hideResearcher === true ? null : (
                     <td>
                       <TextLink href={`/researchers/${c.researcherId}`}>
-                        {row.researcherName ?? "Researcher"}
+                        {row.researcherName ?? t("admin.readingroom.reading_room.researcher")}
                       </TextLink>
                     </td>
                   )}
                   <td>
                     {row.recordHidden || href === undefined ? (
-                      "A record you can't open"
+                      t("admin.readingroom.reading_room.a_record_you_can_t")
                     ) : (
                       <TextLink href={href}>{title ?? c.recordId ?? ""}</TextLink>
                     )}
@@ -644,13 +673,13 @@ export function Checkouts() {
   return (
     <>
       <Heading
-        title="Checkouts"
-        lead="What researchers asked for and what is out in the reading room. At closing time, “Out now” is what hasn't come back."
+        title={t("admin.readingroom.reading_room.checkouts")}
+        lead={t("admin.readingroom.reading_room.what_researchers_asked_for_and")}
       />
       <Tabs />
       {list.error === null ? null : failure(list.error)}
       <Choice
-        label="Show"
+        label={t("admin.readingroom.reading_room.show")}
         value={status}
         options={[
           { id: "out", label: "Out now (closing-time list)" },

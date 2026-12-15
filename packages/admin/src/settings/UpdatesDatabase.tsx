@@ -177,10 +177,7 @@ export function LiveProgress(props: {
     );
   if (p.state === "waiting_for_password") {
     return (
-      <Note tone="blue">
-        The update job has started and is ready for the owner&apos;s password. This page updates by
-        itself.
-      </Note>
+      <Note tone="blue">{t("admin.settings.updates_database.the_update_job_has_started")}</Note>
     );
   }
   // Every step this kind of update takes, in order (S-365): done, working or
@@ -199,7 +196,11 @@ export function LiveProgress(props: {
   const percent =
     plan.length === 0 ? 0 : Math.round((Math.max(currentIndex, 0) / plan.length) * 100);
   return (
-    <section className={card.progress} aria-label="Update progress" aria-live="polite">
+    <section
+      className={card.progress}
+      aria-label={t("admin.settings.updates_database.update_progress")}
+      aria-live="polite"
+    >
       <div className={card.progressHead}>
         <h3 className={card.dialogTitle}>Installing {target}</h3>
         <span className={card.when}>
@@ -211,14 +212,16 @@ export function LiveProgress(props: {
       <div
         className={card.bar}
         role="progressbar"
-        aria-label="Update progress"
+        aria-label={t("admin.settings.updates_database.update_progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
       >
         <div className={card.fill} style={{ width: `${String(percent)}%` }} />
       </div>
-      {steps.length === 0 ? <p>{BUSY_TEXT[p.state] ?? "Updating…"}</p> : null}
+      {steps.length === 0 ? (
+        <p>{BUSY_TEXT[p.state] ?? t("admin.settings.updates_database.updating")}</p>
+      ) : null}
       <ol className={card.steps}>
         {plan.map((step, i) => {
           const done = currentIndex > i;
@@ -254,7 +257,7 @@ export function LiveProgress(props: {
                   ? `Done${began !== null && ended !== null ? ` · ${duration(Date.parse(ended) - Date.parse(began))}` : ""}`
                   : now_
                     ? `Working… ${began === null ? "" : duration(now - Date.parse(began))}`
-                    : "Next"}
+                    : t("admin.settings.updates_database.next")}
               </span>
             </li>
           );
@@ -265,7 +268,7 @@ export function LiveProgress(props: {
           ? t("updates.stopped")
           : p.quiet === true
             ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
-            : "You can leave this page: the update keeps going, and you'll see how it went here and as a notice the next time you sign in. If a step fails, the site stays on its current version."}
+            : t("admin.settings.updates_database.you_can_leave_this_page")}
       </p>
     </section>
   );
@@ -315,9 +318,10 @@ export function ProgressNote(props: {
     return (
       <Note tone="amber" alert>
         {what} (commit {commit}) stopped at {when(p.at)} while{" "}
-        {STEP_TEXT[p.step ?? ""] ?? "installing"}, so the site stays on its version.{" "}
+        {STEP_TEXT[p.step ?? ""] ?? t("admin.settings.updates_database.installing")}, so the site
+        stays on its version.{" "}
         {p.backup === null ? (
-          "No backup had been made by Oculus."
+          t("admin.settings.updates_database.no_backup_had_been_made")
         ) : (
           <>
             The database was backed up first, in <code>{p.backup}</code>.
@@ -327,7 +331,7 @@ export function ProgressNote(props: {
         p.step === "granting" ||
         p.step === "placing" ||
         p.step === "switching"
-          ? "Some of the changes may already be in the database: before trying again, ask for help or restore that backup. "
+          ? t("admin.settings.updates_database.some_of_the_changes_may")
           : ""}
         The details are in ~/oculus-update.log on the server.
       </Note>
@@ -369,12 +373,7 @@ export function CourierNote(props: { readonly courier: DbUpdateCourier }) {
   const c = props.courier;
   if (c.state === "holding" && !c.stale) {
     return (
-      <Note tone="blue">
-        The server holds the owner&apos;s password in memory (never on disk) until the update job
-        starts, at most 5 minutes after you asked, and then forgets it. You can leave this page: the
-        progress shows here, and you&apos;ll see a notice when it finishes the next time you sign
-        in.
-      </Note>
+      <Note tone="blue">{t("admin.settings.updates_database.the_server_holds_the_owner")}</Note>
     );
   }
   if (c.state === "holding") {
@@ -389,20 +388,15 @@ export function CourierNote(props: { readonly courier: DbUpdateCourier }) {
     return (
       <Note tone="amber" alert>
         {c.reason === "not_owner"
-          ? "The update job refused the owner's user name: that database user doesn't own Oculus's tables. Nothing changed. Ask again with the owner's user name."
+          ? t("admin.settings.updates_database.the_update_job_refused_the")
           : c.reason === "too_many_tries"
-            ? "Too many wrong passwords: the install was withdrawn. Nothing changed."
-            : "The database refused the owner's password, so nothing changed. Ask again with the right password."}
+            ? t("admin.settings.updates_database.too_many_wrong_passwords_the")
+            : t("admin.settings.updates_database.the_database_refused_the_owner")}
       </Note>
     );
   }
   if (c.state === "expired") {
-    return (
-      <Note tone="amber">
-        The update job didn&apos;t start within 30 minutes of the request, so the password was
-        forgotten and nothing changed. Check the host&apos;s scheduled jobs (cron), then ask again.
-      </Note>
-    );
+    return <Note tone="amber">{t("admin.settings.updates_database.the_update_job_didn_t")}</Note>;
   }
   return null;
 }
@@ -698,7 +692,7 @@ export function DatabaseUpdateInstall(props: {
             Another system manager asked for this install at {when(request.at)}; it waits for their
             password until {when(request.expiresAt)}.{" "}
             <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
-              Withdraw their request
+              {t("admin.settings.updates_database.withdraw_their_request")}
             </Button>
           </Note>
         ) : (
@@ -709,33 +703,36 @@ export function DatabaseUpdateInstall(props: {
               setProblem(undefined);
             }}
           >
-            Update…
+            {t("admin.settings.updates_database.update")}
           </Button>
         )
       ) : null}
       {phase === "form" ? (
-        <form onSubmit={(e) => void ask(e)} aria-label="Update with the database changes">
+        <form
+          onSubmit={(e) => void ask(e)}
+          aria-label={t("admin.settings.updates_database.update_with_the_database_changes")}
+        >
           <p>
             {skipBackup
-              ? "Oculus doesn't back up first, as you chose (you confirmed your host's own backup). It applies the changes as the database's owner and switches to the new version."
-              : "Oculus backs up the database first, then applies the changes as the database's owner and switches to the new version."}{" "}
+              ? t("admin.settings.updates_database.oculus_doesn_t_back_up")
+              : t("admin.settings.updates_database.oculus_backs_up_the_database")}{" "}
             If anything fails, the site stays on its version. The owner&apos;s password goes to the
             server&apos;s update job (it starts within 5 minutes), is held only in memory until
             then, and is never stored. You don&apos;t need to keep this page open. You will be asked
             for your own password and code again.
           </p>
           <Field
-            label="The database owner's user name"
+            label={t("admin.settings.updates_database.the_database_owner_s_user")}
             name="db-owner"
             value={owner}
             onChange={setOwner}
             autoComplete="off"
-            help="The PostgreSQL user that ran Oculus's setup (on SiteGround, the one you made in Site Tools > Site > PostgreSQL), not the site's own database user."
+            help={t("admin.settings.updates_database.the_postgresql_user_that_ran")}
             isRequired
             maxLength={63}
           />
           <Field
-            label="The database owner's password"
+            label={t("admin.settings.updates_database.the_database_owner_s_password")}
             name="db-owner-password"
             type="password"
             autoComplete="new-password"
@@ -766,7 +763,7 @@ export function DatabaseUpdateInstall(props: {
               variant="primary"
               isDisabled={busy || owner.trim() === "" || password === ""}
             >
-              Update
+              {t("admin.settings.updates_database.update_2")}
             </Button>
             <Button
               variant="secondary"
@@ -777,21 +774,19 @@ export function DatabaseUpdateInstall(props: {
                 props.onCancel?.();
               }}
             >
-              Cancel
+              {t("admin.settings.updates_database.cancel")}
             </Button>
           </div>
         </form>
       ) : null}
       {phase === "sent" && shownProgress === null ? (
-        <Note tone="blue">
-          The update job has the password and is installing. This page updates by itself.
-        </Note>
+        <Note tone="blue">{t("admin.settings.updates_database.the_update_job_has_the")}</Note>
       ) : null}
       {phase === "held" && !working ? (
         <div>
           {courier !== null && courierRefused ? (
             <Note tone="amber" alert>
-              The database refused that password. Type the owner&apos;s password again.
+              {t("admin.settings.updates_database.the_database_refused_that_password")}
             </Note>
           ) : (
             <CourierNote
@@ -807,9 +802,12 @@ export function DatabaseUpdateInstall(props: {
             />
           )}
           {courierRefused ? (
-            <form onSubmit={retype} aria-label="The owner's password again">
+            <form
+              onSubmit={retype}
+              aria-label={t("admin.settings.updates_database.the_owner_s_password_again")}
+            >
               <Field
-                label="The database owner's password"
+                label={t("admin.settings.updates_database.the_database_owner_s_password")}
                 name="db-owner-password-again"
                 type="password"
                 autoComplete="new-password"
@@ -820,7 +818,7 @@ export function DatabaseUpdateInstall(props: {
                 maxLength={1024}
               />
               <Button type="submit" variant="primary" isDisabled={password === ""}>
-                Send
+                {t("admin.settings.updates_database.send")}
               </Button>
             </form>
           ) : null}
@@ -834,11 +832,11 @@ export function DatabaseUpdateInstall(props: {
                 setProblem(undefined);
               }}
             >
-              Update…
+              {t("admin.settings.updates_database.update")}
             </Button>
           ) : (
             <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
-              Withdraw
+              {t("admin.settings.updates_database.withdraw")}
             </Button>
           )}
         </div>
@@ -847,13 +845,16 @@ export function DatabaseUpdateInstall(props: {
         <div>
           <Note tone={fallback ? "amber" : "blue"}>
             {fallback
-              ? "This server couldn't hold the password for the update job, so keep this page open until the job takes it (the job starts within 5 minutes); then the password is forgotten and you can leave."
-              : "Waiting for the server's update job to start. The password is handed to the server, which holds it in memory until the job takes it."}
+              ? t("admin.settings.updates_database.this_server_couldn_t_hold")
+              : t("admin.settings.updates_database.waiting_for_the_server_s")}
           </Note>
           {needsPassword ? (
-            <form onSubmit={retype} aria-label="The owner's password again">
+            <form
+              onSubmit={retype}
+              aria-label={t("admin.settings.updates_database.the_owner_s_password_again")}
+            >
               <Field
-                label="The database owner's password"
+                label={t("admin.settings.updates_database.the_database_owner_s_password")}
                 name="db-owner-password-again"
                 type="password"
                 autoComplete="new-password"
@@ -864,12 +865,12 @@ export function DatabaseUpdateInstall(props: {
                 maxLength={1024}
               />
               <Button type="submit" variant="primary" isDisabled={password === ""}>
-                Send
+                {t("admin.settings.updates_database.send")}
               </Button>
             </form>
           ) : null}
           <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
-            Withdraw
+            {t("admin.settings.updates_database.withdraw")}
           </Button>
         </div>
       ) : null}

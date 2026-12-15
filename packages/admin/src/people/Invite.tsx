@@ -11,6 +11,7 @@ import { useReauthenticated } from "./Reauth";
 import styles from "./People.module.css";
 import { PEOPLE_KEY, refused, usePeople } from "./shared";
 import { when } from "./types";
+import { t } from "../i18n";
 
 export function Invite() {
   const people = usePeople();
@@ -24,16 +25,16 @@ export function Invite() {
   if (people.data !== undefined && !people.data.rights.manageAccounts) {
     return (
       <>
-        <h1 className={frame.pageTitle}>Invite someone</h1>
-        <Note tone="amber">Only system managers can invite people.</Note>
+        <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
+        <Note tone="amber">{t("admin.people.invite.only_system_managers_can_invite")}</Note>
       </>
     );
   }
   if (refused(people.error)) {
     return (
       <>
-        <h1 className={frame.pageTitle}>Invite someone</h1>
-        <Note tone="amber">Only system managers can invite people.</Note>
+        <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
+        <Note tone="amber">{t("admin.people.invite.only_system_managers_can_invite")}</Note>
       </>
     );
   }
@@ -67,20 +68,17 @@ export function Invite() {
   return (
     <>
       <div>
-        <h1 className={frame.pageTitle}>Invite someone</h1>
-        <p className={frame.lead}>
-          They get an email with a link to join this organization. Give them roles once they have
-          joined.
-        </p>
+        <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
+        <p className={frame.lead}>{t("admin.people.invite.they_get_an_email_with")}</p>
       </div>
       {reauth.form}
       <form
         className={styles.panel}
-        aria-label="Invitation"
+        aria-label={t("admin.people.invite.invitation")}
         onSubmit={(event) => void submit(event)}
       >
         <Field
-          label="Their email address"
+          label={t("admin.people.invite.their_email_address")}
           name="email"
           type="email"
           autoComplete="off"
@@ -89,7 +87,7 @@ export function Invite() {
           isRequired
         />
         <div className={styles.label}>
-          <label htmlFor="invite-life">The link works for</label>
+          <label htmlFor="invite-life">{t("admin.people.invite.the_link_works_for")}</label>
           <select
             id="invite-life"
             className={styles.select}
@@ -100,21 +98,21 @@ export function Invite() {
           >
             {[1, 3, 7, 14].map((d) => (
               <option key={d} value={String(d)}>
-                {d === 1 ? "1 day" : `${String(d)} days`}
+                {d === 1 ? t("admin.people.invite.1_day") : `${String(d)} days`}
               </option>
             ))}
           </select>
         </div>
         <div className={styles.actions}>
           <Button type="submit" variant="primary" isDisabled={busy || email.trim() === ""}>
-            Send the invitation
+            {t("admin.people.invite.send_the_invitation")}
           </Button>
         </div>
         <div aria-live="polite">
           {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
         </div>
       </form>
-      <TextLink href="/people">Back to people</TextLink>
+      <TextLink href="/people">{t("admin.people.invite.back_to_people")}</TextLink>
     </>
   );
 }

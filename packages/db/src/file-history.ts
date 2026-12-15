@@ -1,6 +1,6 @@
 /**
  * The preservation history of one record file (T-144b3, D-545; migration
- * 0536): what happened to its content, as PREMIS 3 events, read from the
+ * 0565): what happened to its content, as PREMIS 3 events, read from the
  * logs where each thing was kept when it happened, insert-only:
  *
  * - ingestion: the file's attaches to this record (`stored_file_events`);

@@ -130,7 +130,7 @@ export function ClaudeLauncher() {
             setOpen((o) => !o);
           }}
         >
-          Claude
+          {t("admin.assistant.claude_panel.claude")}
         </Button>
       </span>
       {open ? (
@@ -300,11 +300,11 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
   const conversations = list.data?.conversations ?? [];
   const pending = view?.pending ?? null;
   return (
-    <aside className={styles.panel} aria-label="Claude">
+    <aside className={styles.panel} aria-label={t("admin.assistant.claude_panel.claude")}>
       <div className={styles.head}>
-        <h2 className={styles.title}>Claude</h2>
+        <h2 className={styles.title}>{t("admin.assistant.claude_panel.claude")}</h2>
         <Choice
-          label="Conversation"
+          label={t("admin.assistant.claude_panel.conversation")}
           value={current ?? ""}
           options={[
             { id: "", label: "New conversation" },
@@ -317,34 +317,35 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
           }}
         />
         <Button variant="link" onPress={props.onClose}>
-          Close
+          {t("admin.assistant.claude_panel.close")}
         </Button>
       </div>
       <div className={styles.messages} aria-live="polite">
         {view === undefined || view.messages.length === 0 ? (
-          <Note tone="blue">
-            Ask Claude to find, catalog or fix records, attach files, set up a site or build its
-            pages. It can only do what you may do, and changes wait for you to press Confirm.
-          </Note>
+          <Note tone="blue">{t("admin.assistant.claude_panel.ask_claude_to_find_catalog")}</Note>
         ) : (
           view.messages.map((turn, index) => <TurnView key={index} turn={turn} />)
         )}
         {pending === null ? null : (
-          <div className={styles.proposal} role="group" aria-label="Changes waiting for you">
-            <strong>Claude wants to:</strong>
+          <div
+            className={styles.proposal}
+            role="group"
+            aria-label={t("admin.assistant.claude_panel.changes_waiting_for_you")}
+          >
+            <strong>{t("admin.assistant.claude_panel.claude_wants_to")}</strong>
             <ul>
               {pending.calls.map((c) => (
                 <li key={c.toolUseId}>
                   {describeCall(c)}
                   {c.kind === "risky"
-                    ? " (changes what the public sees or can't easily be undone)"
+                    ? t("admin.assistant.claude_panel.changes_what_the_public_sees")
                     : ""}
                 </li>
               ))}
             </ul>
             <div className={styles.row}>
               <Button variant="primary" isDisabled={decide.isPending} onPress={confirmChanges}>
-                Confirm
+                {t("admin.assistant.claude_panel.confirm")}
               </Button>
               <Button
                 variant="secondary"
@@ -353,7 +354,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
                   decide.mutate("cancel");
                 }}
               >
-                Cancel
+                {t("admin.assistant.claude_panel.cancel")}
               </Button>
             </div>
           </div>
@@ -365,15 +366,19 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
         !(send.error instanceof ApiError && Array.isArray(send.error.body.messages)) ? (
           <Note tone="amber" alert>
             {send.error instanceof ApiError && send.error.code === "proposal_waiting"
-              ? "Confirm or cancel the waiting changes first."
+              ? t("admin.assistant.claude_panel.confirm_or_cancel_the_waiting")
               : problemText(send.error)}
           </Note>
         ) : null}
-        {send.isPending || decide.isPending ? <p role="status">Claude is working…</p> : null}
+        {send.isPending || decide.isPending ? (
+          <p role="status">{t("admin.assistant.claude_panel.claude_is_working")}</p>
+        ) : null}
         <div ref={bottom} />
       </div>
       <form className={styles.compose} onSubmit={submit}>
-        <label htmlFor="claude-message">Message to Claude</label>
+        <label htmlFor="claude-message">
+          {t("admin.assistant.claude_panel.message_to_claude")}
+        </label>
         <textarea
           id="claude-message"
           className={styles.input}
@@ -408,7 +413,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
             />
           </label>
           <Button type="submit" variant="primary" isDisabled={send.isPending || pending !== null}>
-            Send
+            {t("admin.assistant.claude_panel.send")}
           </Button>
         </div>
       </form>

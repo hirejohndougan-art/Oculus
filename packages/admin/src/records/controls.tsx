@@ -22,6 +22,7 @@ import {
 import ui from "../components/ui.module.css";
 import { STATE_LABELS, STATE_TONES, isWorkflowState } from "./model";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 export interface TextInputProps {
   readonly label: ReactNode;
@@ -105,7 +106,7 @@ export function Choice(props: {
       isRequired={props.isRequired ?? false}
       isInvalid={invalid}
       validationBehavior="aria"
-      placeholder={props.placeholder ?? "Choose one"}
+      placeholder={props.placeholder ?? t("admin.records.controls.choose_one")}
     >
       <Label className={ui.label}>{props.label}</Label>
       <AriaButton className={styles.selectButton}>
@@ -157,7 +158,9 @@ export function StaffOnlyPill(props: {
 }) {
   return (
     <span className={`${styles.pill} ${styles.amber}`}>
-      {props.mark.unit ? "Marked staff-only: read before publishing" : "Under a staff-only unit"}
+      {props.mark.unit
+        ? t("admin.records.controls.marked_staff_only_read_before")
+        : t("admin.records.controls.under_a_staff_only_unit")}
     </span>
   );
 }
@@ -216,7 +219,7 @@ export function ConfirmPanel(props: {
           isDisabled={props.busy ?? false}
           onPress={props.onCancel}
         >
-          {props.cancelLabel ?? "Cancel"}
+          {props.cancelLabel ?? t("admin.records.controls.cancel")}
         </AriaButton>
       </div>
     </section>

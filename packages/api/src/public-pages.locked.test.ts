@@ -93,7 +93,7 @@ describe("the password page", () => {
     const page = passwordPage(look, { state: { kind: "wrong" }, returnTo: "/" });
     expect(page.status).toBe(403);
     expect(page.body).toContain('id="password-error"');
-    expect(page.body).toContain("That password isn't right");
+    expect(page.body).toContain("That password isn&#39;t right"); // the catalog's words are escaped when put in the page (T-139a3)
     expect(page.body).toContain('aria-invalid="true" aria-describedby="password-error"');
     expect(page.body).toContain("<title>Error: This site needs a password · ");
   });

@@ -117,6 +117,11 @@ export interface ManifestImage {
   readonly mediaType: string;
   readonly width: number;
   readonly height: number;
+  /**
+   * The image's IIIF image service (S-437b4), when `url` is its whole
+   * picture (`full/max`): named on the body, so a viewer can zoom with it.
+   */
+  readonly service?: string;
 }
 
 type Language = Readonly<Record<string, readonly string[]>>;
@@ -182,6 +187,9 @@ export function buildManifest(input: {
                 format: image.mediaType,
                 width: image.width,
                 height: image.height,
+                ...(image.service === undefined
+                  ? {}
+                  : { service: [{ id: image.service, type: "ImageService3", profile: "level1" }] }),
               },
               target: canvas,
             },

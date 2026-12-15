@@ -127,7 +127,7 @@ function Results(props: {
   readonly titles: ReadonlyMap<string, string>;
 }) {
   return (
-    <ul aria-label="What happened">
+    <ul aria-label={t("admin.sets.batch_panels.what_happened")}>
       {props.results.map((r) => (
         <li key={r.id}>
           {props.titles.get(r.id) ?? r.id}:{" "}
@@ -333,16 +333,18 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   return (
     <section className={styles.panel} aria-labelledby="batch-edit-title">
       <h2 id="batch-edit-title" className={styles.sectionTitle}>
-        Change a field across the set
+        {t("admin.sets.batch_panels.change_a_field_across_the")}
       </h2>
-      <p className={styles.meta}>
-        Each record is saved on its own, as if you edited it, with its own version; records waiting
-        for approval are sent for review. Nothing is saved until you look at the preview.
-      </p>
+      <p className={styles.meta}>{t("admin.sets.batch_panels.each_record_is_saved_on")}</p>
       <div className={styles.grid}>
-        <Choice label="Field" value={field} onChange={setField} options={fieldOptions} />
         <Choice
-          label="Change"
+          label={t("admin.sets.batch_panels.field")}
+          value={field}
+          onChange={setField}
+          options={fieldOptions}
+        />
+        <Choice
+          label={t("admin.sets.batch_panels.change")}
           value={op}
           onChange={(v) => {
             setOp(v as Op);
@@ -350,30 +352,42 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
           options={OPS.map((o) => ({ id: o.id, label: o.label }))}
         />
         {op === "replace" ? (
-          <TextInput label="Find (exactly as written)" value={find} onChange={setFind} />
+          <TextInput
+            label={t("admin.sets.batch_panels.find_exactly_as_written")}
+            value={find}
+            onChange={setFind}
+          />
         ) : null}
         {op === "clear" ? null : (
           <TextInput
-            label={op === "replace" ? "Replace with" : "Value"}
+            label={
+              op === "replace"
+                ? t("admin.sets.batch_panels.replace_with")
+                : t("admin.sets.batch_panels.value")
+            }
             value={value}
             onChange={setValue}
           />
         )}
         {op === "set" || op === "add" ? (
           <Tick
-            label="The value is JSON (for dates, terms, links and other structured fields)"
+            label={t("admin.sets.batch_panels.the_value_is_json_for")}
             isSelected={asJson}
             onChange={setAsJson}
           />
         ) : null}
-        <TextInput label="Why (for the change log; optional)" value={reason} onChange={setReason} />
+        <TextInput
+          label={t("admin.sets.batch_panels.why_for_the_change_log")}
+          value={reason}
+          onChange={setReason}
+        />
       </div>
       <Button
         variant="secondary"
         isDisabled={busy}
         onPress={() => void look(undefined, [undefined])}
       >
-        Preview the change
+        {t("admin.sets.batch_panels.preview_the_change")}
       </Button>
       {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
       {preview === undefined ? null : (
@@ -385,11 +399,11 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Save</th>
-                  <th scope="col">Record</th>
-                  <th scope="col">Before</th>
-                  <th scope="col">After</th>
-                  <th scope="col">Notes</th>
+                  <th scope="col">{t("admin.sets.batch_panels.save")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.record")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.before")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.after")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.notes")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -412,11 +426,11 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
                     <td>{r.changes.map((c) => shownValue(c.before)).join("; ")}</td>
                     <td>
                       {r.changes.length === 0
-                        ? "No change"
+                        ? t("admin.sets.batch_panels.no_change")
                         : r.changes.map((c) => shownValue(c.after)).join("; ")}
                     </td>
                     <td>
-                      {r.editable ? null : "You may only read this record. "}
+                      {r.editable ? null : t("admin.sets.batch_panels.you_may_only_read_this")}
                       {r.issues.map((i) => i.message).join(" ")}
                     </td>
                   </tr>
@@ -440,14 +454,14 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
                 void look(back.at(-1), back);
               }}
             >
-              Previous page
+              {t("admin.sets.batch_panels.previous_page")}
             </Button>
             <Button
               variant="secondary"
               isDisabled={busy || preview.next === undefined}
               onPress={() => void look(preview.next, [...pages, preview.next])}
             >
-              Next page
+              {t("admin.sets.batch_panels.next_page")}
             </Button>
           </div>
         </>
@@ -461,11 +475,9 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
       {undone === undefined ? null : <Results results={undone} titles={titles} />}
       {needsPublicConfirm && undo.length > 0 ? (
         <>
-          <Note tone="amber">
-            Putting some records back would change what the public sees in this field.
-          </Note>
+          <Note tone="amber">{t("admin.sets.batch_panels.putting_some_records_back_would")}</Note>
           <Button variant="primary" isDisabled={busy} onPress={() => void takeBack(true)}>
-            Undo anyway, and publish the earlier values
+            {t("admin.sets.batch_panels.undo_anyway_and_publish_the")}
           </Button>
         </>
       ) : null}
@@ -556,14 +568,11 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
   return (
     <section className={styles.panel} aria-labelledby="batch-state-title">
       <h2 id="batch-state-title" className={styles.sectionTitle}>
-        Publish or withdraw the set
+        {t("admin.sets.batch_panels.publish_or_withdraw_the_set")}
       </h2>
-      <p className={styles.meta}>
-        Each record goes through its own publish or withdraw, with its checks. To undo, do the
-        opposite to the same records.
-      </p>
+      <p className={styles.meta}>{t("admin.sets.batch_panels.each_record_goes_through_its")}</p>
       <Choice
-        label="What to do"
+        label={t("admin.sets.batch_panels.what_to_do")}
         value={action}
         onChange={(v) => {
           const next = v === "withdraw" ? "withdraw" : "publish";
@@ -581,7 +590,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
         isDisabled={busy}
         onPress={() => void look(action, undefined, [undefined])}
       >
-        Preview
+        {t("admin.sets.batch_panels.preview")}
       </Button>
       {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
       {preview === undefined ? null : (
@@ -594,9 +603,9 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
               <thead>
                 <tr>
                   <th scope="col">{verb}</th>
-                  <th scope="col">Record</th>
-                  <th scope="col">Now</th>
-                  <th scope="col">Notes</th>
+                  <th scope="col">{t("admin.sets.batch_panels.record")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.now")}</th>
+                  <th scope="col">{t("admin.sets.batch_panels.notes")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -622,11 +631,11 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
                     <td>
                       {!r.applies
                         ? action === "publish"
-                          ? "Already published."
-                          : "Not published."
+                          ? t("admin.sets.batch_panels.already_published")
+                          : t("admin.sets.batch_panels.not_published")
                         : r.permitted
                           ? null
-                          : "You may not publish or withdraw this record."}
+                          : t("admin.sets.batch_panels.you_may_not_publish_or")}
                     </td>
                   </tr>
                 ))}
@@ -650,7 +659,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
                     setConfirming(false);
                   }}
                 >
-                  Not now
+                  {t("admin.sets.batch_panels.not_now")}
                 </Button>
               </>
             ) : (
@@ -672,14 +681,14 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
                 void look(action, back.at(-1), back);
               }}
             >
-              Previous page
+              {t("admin.sets.batch_panels.previous_page")}
             </Button>
             <Button
               variant="secondary"
               isDisabled={busy || preview.next === undefined}
               onPress={() => void look(action, preview.next, [...pages, preview.next])}
             >
-              Next page
+              {t("admin.sets.batch_panels.next_page")}
             </Button>
           </div>
         </>

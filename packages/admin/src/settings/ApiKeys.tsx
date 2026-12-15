@@ -12,6 +12,7 @@ import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
+import { t } from "../i18n";
 
 interface ApiKey {
   readonly id: string;
@@ -82,7 +83,7 @@ export function ApiKeys() {
 
   return (
     <>
-      <h2>API keys</h2>
+      <h2>{t("admin.settings.api_keys.api_keys")}</h2>
       <p>
         A key lets another project read your public sites at its own limits instead of its
         address&apos;s. It reads nothing a visitor can&apos;t. Send it as the
@@ -90,24 +91,24 @@ export function ApiKeys() {
         ignored.
       </p>
       {list.isPending ? (
-        <p role="status">Loading keys…</p>
+        <p role="status">{t("admin.settings.api_keys.loading_keys")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
           The keys couldn&apos;t be loaded. {problemText(list.error)}
         </Note>
       ) : list.data.keys.length === 0 ? (
-        <p>No keys yet.</p>
+        <p>{t("admin.settings.api_keys.no_keys_yet")}</p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
-            <caption>API keys, newest first</caption>
+            <caption>{t("admin.settings.api_keys.api_keys_newest_first")}</caption>
             <thead>
               <tr>
-                <th scope="col">For</th>
-                <th scope="col">Ends in</th>
-                <th scope="col">Limits</th>
-                <th scope="col">Made</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("admin.settings.api_keys.for")}</th>
+                <th scope="col">{t("admin.settings.api_keys.ends_in")}</th>
+                <th scope="col">{t("admin.settings.api_keys.limits")}</th>
+                <th scope="col">{t("admin.settings.api_keys.made")}</th>
+                <th scope="col">{t("admin.settings.api_keys.state")}</th>
               </tr>
             </thead>
             <tbody>
@@ -117,7 +118,7 @@ export function ApiKeys() {
                   <td>…{k.hint}</td>
                   <td>
                     {k.rateScale === 1
-                      ? "As an address"
+                      ? t("admin.settings.api_keys.as_an_address")
                       : `${String(k.rateScale)} times an address`}
                   </td>
                   <td>{k.createdAt.slice(0, 10)}</td>
@@ -143,10 +144,15 @@ export function ApiKeys() {
         </div>
       )}
       <form onSubmit={make} aria-labelledby="new-api-key">
-        <h3 id="new-api-key">Make a key</h3>
-        <TextInput label="Who it is for" value={name} onChange={setName} isRequired />
+        <h3 id="new-api-key">{t("admin.settings.api_keys.make_a_key")}</h3>
+        <TextInput
+          label={t("admin.settings.api_keys.who_it_is_for")}
+          value={name}
+          onChange={setName}
+          isRequired
+        />
         <Choice
-          label="Its limits"
+          label={t("admin.settings.api_keys.its_limits")}
           value={scale}
           onChange={setScale}
           options={[1, 2, 5, 10].map((n) => ({
@@ -155,7 +161,7 @@ export function ApiKeys() {
           }))}
         />
         <Button variant="primary" type="submit" isDisabled={busy || name.trim() === ""}>
-          {busy ? "Making…" : "Make the key"}
+          {busy ? t("admin.settings.api_keys.making") : t("admin.settings.api_keys.make_the_key")}
         </Button>
       </form>
       <div role="status">

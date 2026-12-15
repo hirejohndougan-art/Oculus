@@ -206,6 +206,7 @@
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import type { PathSiteSettings } from "./path-sites.js";
+import type { SyncTransport } from "./sync-transport.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
@@ -282,12 +283,17 @@ import {
   storageApiRoutes,
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
-import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import type { DirectoryReader } from "./directory.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
-import type { DeedFormLinkMailInput, MembershipReminderMailInput } from "./mail-messages.js";
+import type {
+  DeedFormLinkMailInput,
+  MembershipReminderMailInput,
+  PolicyReminderMailInput,
+} from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
@@ -408,6 +414,24 @@ export const PROTOCOL_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/records/:id/cultural-protocol" },
 ] as const);
 
+/** TK and BC Labels' routes (T-173d), their module loaded on first use. */
+export const LABEL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/cultural-labels" },
+  { method: "PUT", path: "/api/records/:id/cultural-labels" },
+  { method: "GET", path: "/api/records/:id/cultural-labels/history" },
+] as const);
+
+/** Volunteer transcription's staff routes (T-140d1), their module loaded on first use. */
+export const TRANSCRIPTION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/transcription" },
+  { method: "PUT", path: "/api/records/:id/transcription" },
+  { method: "GET", path: "/api/sites/:id/transcriptions" },
+  { method: "POST", path: "/api/transcriptions/:id/approve" },
+  { method: "POST", path: "/api/transcriptions/:id/reject" },
+  { method: "GET", path: "/api/sites/:id/transcription-credits" },
+  { method: "GET", path: "/api/records/:id/transcription-tables" },
+] as const);
+
 /** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
 export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/treatments" },
@@ -422,6 +446,8 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/insurance-policies/:id" },
   { method: "GET", path: "/api/insurance-policies/:id/history" },
   { method: "GET", path: "/api/value-at-risk" },
+  { method: "GET", path: "/api/policy-reminders" },
+  { method: "POST", path: "/api/policy-reminders" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -440,6 +466,15 @@ export const PHOTO_TAG_ROUTES = Object.freeze([
   // The tagging work lists (T-195c2).
   { method: "GET", path: "/api/photo-tags/unidentified" },
   { method: "GET", path: "/api/photo-tags/people-without-photos" },
+] as const);
+
+/** Messages from the public about an item: staff routes (T-196a), their module loaded on first use. */
+export const ITEM_MESSAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:siteId/item-messages" },
+  { method: "GET", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "PUT", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "DELETE", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "GET", path: "/api/records/:id/item-messages/count" },
 ] as const);
 
 /** Custom working stages' routes (T-193), their module loaded on first use. */
@@ -525,6 +560,11 @@ export const SYNC_LINK_ROUTES = Object.freeze([
   { method: "POST", path: "/api/system/sync-links" },
   { method: "POST", path: "/api/system/sync-links/:id" },
   { method: "POST", path: "/api/system/sync-links/:id/remove" },
+  // Conflicts shown to a person and settled by one (T-162d, D-492).
+  { method: "GET", path: "/api/system/sync-links/:id/conflicts" },
+  { method: "GET", path: "/api/system/sync-links/:id/conflicts/:recordId" },
+  { method: "POST", path: "/api/system/sync-links/:id/conflicts/:recordId" },
+  { method: "POST", path: "/api/system/sync-links/:id/failures/:recordId/retry" },
 ] as const);
 
 /** Which of an organization's sites are in the install's portal (T-161, D-489), loaded on first use. */
@@ -610,7 +650,10 @@ export interface ApiLogRecord {
     // `operation`, the reason as `code`; never the words looked up.
     | "authority_lookup_failed"
     // S-290: the notice to every system manager couldn't be queued (`operation` what).
-    | "system_manager_notice_failed";
+    | "system_manager_notice_failed"
+    // A sign-in with a provider failed (T-156a, D-417): a fixed reason as `code`,
+    // never a value from the provider.
+    | "provider_sign_in_failed";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -661,6 +704,11 @@ export interface StaffApiOptions {
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
+  /**
+   * The add-on directory of themes and packs (T-123c, D-283); left out, its
+   * routes answer `503 directory_unavailable`.
+   */
+  readonly directory?: DirectoryReader;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
@@ -676,6 +724,10 @@ export interface StaffApiOptions {
   /** Renewal reminders (T-142g2): the mailer's delivery, when mail is set up. */
   readonly memberships?: {
     readonly remind?: (message: MembershipReminderMailInput) => Promise<void>;
+  };
+  /** Policy renewal reminders to staff (T-170c2b): the mailer's delivery, when mail is set up. */
+  readonly insurance?: {
+    readonly remind?: (message: PolicyReminderMailInput) => Promise<void>;
   };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
@@ -696,6 +748,8 @@ export interface StaffApiOptions {
   readonly syncLinks?: {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    /** How the other install is reached (tests hand requests to a second server). */
+    readonly transport?: SyncTransport;
   };
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
@@ -1232,6 +1286,14 @@ export function refused(
       return { error: code, issues };
     }
   }
+  // `confirmation_required` (T-141e2, D-522): a warning to confirm with
+  // `confirm: true` (a recording without captions), one issue per file at
+  // ["files", <file ID>]. Only those: a missing `confirm` elsewhere (API and
+  // sync keys, system managers) names the field and stays a 422 (train-M3-7).
+  if (issues.some((i) => i.code === "confirmation_required" && i.path[0] === "files")) {
+    reply.status(409);
+    return { error: "confirmation_required", issues };
+  }
   if (codes.has("version_conflict")) {
     reply.status(412);
     return {
@@ -1362,6 +1424,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 
   const recordId = (request: OculusRequest): RecordId => request.params.id as RecordId;
 
+  /** A sign-in provider's refusal: missing is 404, a stale version 412 (T-156a). */
+  function providerRefusal(result: ServiceRefusal, reply: OculusReply): unknown {
+    const codes = result.issues.map((i) => i.code);
+    if (codes.includes("unknown_provider")) throw new Refusal(404, "not_found");
+    if (codes.includes("version_conflict")) throw new Refusal(412, "version_conflict");
+    return refused(result, reply, log);
+  }
+
   /** One of D-075's moves: `If-Match` the version seen, an optional `{ reason }`. */
   function workflowRoute(
     path: string,
@@ -1372,10 +1442,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        // `confirmStaffOnlyRead` (S-096a) and `confirm` (T-141e2): publish
+        // only; the service checks their types.
         const read = optionalBody(
           request,
-          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          move === "publish" ? ["reason", "confirmStaffOnlyRead", "confirm"] : ["reason"],
           reply,
         );
         if ("error" in read) return read;
@@ -1385,6 +1456,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(read.body.confirmStaffOnlyRead === undefined
             ? {}
             : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {
@@ -3404,6 +3476,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // The add-on directory of themes and packs (T-123c, D-283).
+    ...directoryApiRoutes({ directory: options.directory, service, log, signedIn }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     // Collection management events (T-159a, D-331).
@@ -3495,11 +3569,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Sync keys and links to other installs (T-162c3, D-488): system managers only.
     ...lazyRoutes(SYNC_LINK_ROUTES, async () =>
       (await import("./sync-links-api.js")).syncLinkApiRoutes({
+        db,
         service,
         log,
         signedIn,
         ...(options.syncLinks?.keyring === undefined ? {} : { keyring: options.syncLinks.keyring }),
         ...(options.syncLinks?.env === undefined ? {} : { env: options.syncLinks.env }),
+        ...(options.syncLinks?.transport === undefined
+          ? {}
+          : { transport: options.syncLinks.transport }),
       }),
     ),
     // The install's portal (T-161, D-489): system managers only.
@@ -3565,6 +3643,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
       (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
     ),
+    // Messages from the public about an item (T-196a).
+    ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>
+      (await import("./item-messages-api.js")).itemMessageApiRoutes({ service, log, signedIn }),
+    ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...lazyRoutes(WORK_STAGE_ROUTES, async () =>
       (await import("./work-stages-api.js")).workStageApiRoutes({ service, log, signedIn }),
@@ -3586,9 +3668,26 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(PROTOCOL_ROUTES, async () =>
       (await import("./protocols-api.js")).protocolApiRoutes({ service, log, signedIn }),
     ),
+    // TK and BC Labels on records (T-173d).
+    ...lazyRoutes(LABEL_ROUTES, async () =>
+      (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
+    ),
+    // Volunteer transcription for staff (T-140d1, D-504).
+    ...lazyRoutes(TRANSCRIPTION_ROUTES, async () =>
+      (await import("./transcriptions-api.js")).transcriptionApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
+    ),
     // Conservation treatments (T-170a, D-466).
     ...lazyRoutes(TREATMENT_ROUTES, async () =>
-      (await import("./treatments-api.js")).treatmentApiRoutes({ service, log, signedIn }),
+      (await import("./treatments-api.js")).treatmentApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.insurance?.remind,
+      }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
@@ -4462,6 +4561,71 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.removeSignInPicture(context, recordId(request));
         return answer(result, reply, (value) => value);
+      }),
+    },
+    // Single sign-on providers (T-156a, D-417): system managers list, add,
+    // change (If-Match "v<version>") and remove them, each change with a
+    // recent sign-in. The client secret is sealed with the server's keyring
+    // (the one that seals the Claude key) and never answered.
+    {
+      method: "GET",
+      path: "/api/system/sign-in-providers",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSignInProviders(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/sign-in-providers",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        recentSignIn(session);
+        const keyring = options.assistant?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "sign_in_providers_unavailable");
+        const result = await service.addSignInProvider(context, body, keyring);
+        if (result.ok) {
+          reply.status(201).header("etag", `"v${String(result.value.version)}"`);
+          return result.value;
+        }
+        return providerRefusal(result, reply);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/sign-in-providers/:id",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        recentSignIn(session);
+        const keyring = options.assistant?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "sign_in_providers_unavailable");
+        const result = await service.changeSignInProvider(
+          context,
+          request.params.id ?? "",
+          body,
+          { expectedVersion },
+          keyring,
+        );
+        if (result.ok) {
+          reply.header("etag", `"v${String(result.value.version)}"`);
+          return result.value;
+        }
+        return providerRefusal(result, reply);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/system/sign-in-providers/:id",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        recentSignIn(session);
+        const result = await service.removeSignInProvider(context, request.params.id ?? "");
+        if (result.ok) {
+          reply.status(204);
+          return undefined;
+        }
+        return providerRefusal(result, reply);
       }),
     },
     // A digital asset's image files' adjustments (S-437b, D-430): rotate,

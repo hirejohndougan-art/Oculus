@@ -6,11 +6,11 @@
  * status (New, Read, Archived, or all), a page at a time with "Show more";
  * each one's answers shown as plain text under the form's own labels, and
  * marked read, archived or new again. Visitors' personal data: shown here
- * and nowhere else. "Make a draft record" (DraftRecordForm.tsx, T-165b) is
- * built but not on the card yet, so the admin stays within its budget
- * (D-508, S-508).
+ * and nowhere else. A draft record is made from one on its card
+ * (DraftRecordForm.tsx, T-165b), loaded when shown, outside the admin's
+ * first load (S-508 on S-546).
  */
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -23,6 +23,14 @@ import { useMorePages } from "../shares/paging";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
+
+// A research request made into reading-room requests (T-198f): its own chunk, loaded when opened.
+const ResearchRequest = lazy(() => import("./ResearchRequest"));
+
+const DraftRecordForm = lazy(() =>
+  import("./DraftRecordForm").then((m) => ({ default: m.DraftRecordForm })),
+);
 
 export type SubmissionStatus = "new" | "read" | "archived";
 
@@ -112,8 +120,7 @@ export function SiteSubmissions() {
         Public submissions{site === undefined ? "" : `: ${site.siteName}`}
       </h1>
       <p className={records.lead}>
-        What visitors sent through the forms on this site&apos;s pages. Their names, addresses and
-        messages are personal: they are shown only here, to the site&apos;s managers.
+        {t("admin.submissions.submissions.what_visitors_sent_through_the")}
       </p>
     </div>
   );
@@ -121,16 +128,14 @@ export function SiteSubmissions() {
     return (
       <>
         {heading}
-        <Note tone="blue">
-          Only this site&apos;s managers and system managers can read its submissions.
-        </Note>
+        <Note tone="blue">{t("admin.submissions.submissions.only_this_site_s_managers")}</Note>
       </>
     );
   }
   return (
     <>
       {heading}
-      <div role="group" aria-label="Which submissions">
+      <div role="group" aria-label={t("admin.submissions.submissions.which_submissions")}>
         <ul className={styles.filters}>
           {FILTERS.map((f) => (
             <li key={f.status}>
@@ -154,7 +159,7 @@ export function SiteSubmissions() {
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.submissions.submissions.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(list.error)}
@@ -165,8 +170,8 @@ export function SiteSubmissions() {
           <EmptyPicture icons={["mailbox", "envelope", "postcard"]} />
           <p className={records.meta}>
             {status === "new"
-              ? "Nothing new. Submissions arrive here when visitors send a form."
-              : "None here."}
+              ? t("admin.submissions.submissions.nothing_new_submissions_arrive_here")
+              : t("admin.submissions.submissions.none_here")}
           </p>
         </>
       ) : (
@@ -210,6 +215,7 @@ function SubmissionCard(props: {
     },
   });
   const answers = submission.answers;
+  const [toReadingRoom, setToReadingRoom] = useState(false);
   const title = KIND_LABELS[submission.kind] ?? "Form";
   const titleId = `submission-${submission.id}`;
   return (
@@ -220,15 +226,19 @@ function SubmissionCard(props: {
       </h2>
       <p className={records.meta}>Received {whenText(submission.receivedAt)}</p>
       {answers === undefined ? (
-        <Note tone="amber">
-          This submission can&apos;t be shown: what was stored no longer passes the check.
-        </Note>
+        <Note tone="amber">{t("admin.submissions.submissions.this_submission_can_t_be")}</Note>
       ) : (
         <dl className={styles.answers}>
           {["name", "email", "phone"].map((key) =>
             answers[key] === undefined ? null : (
               <div key={key} className={styles.answer}>
-                <dt>{key === "name" ? "Name" : key === "email" ? "Email" : "Phone"}</dt>
+                <dt>
+                  {key === "name"
+                    ? t("admin.submissions.submissions.name")
+                    : key === "email"
+                      ? t("admin.submissions.submissions.email")
+                      : t("admin.submissions.submissions.phone")}
+                </dt>
                 <dd>{answers[key]}</dd>
               </div>
             ),
@@ -253,7 +263,7 @@ function SubmissionCard(props: {
               mark.mutate("read");
             }}
           >
-            Mark as read
+            {t("admin.submissions.submissions.mark_as_read")}
           </Button>
         ) : null}
         {submission.status !== "archived" ? (
@@ -265,7 +275,7 @@ function SubmissionCard(props: {
               mark.mutate("archived");
             }}
           >
-            Archive
+            {t("admin.submissions.submissions.archive")}
           </Button>
         ) : null}
         {submission.status !== "new" ? (
@@ -277,11 +287,55 @@ function SubmissionCard(props: {
               mark.mutate("new");
             }}
           >
-            Mark as new
+            {t("admin.submissions.submissions.mark_as_new")}
+          </Button>
+        ) : null}
+        {submission.kind === "research_request" && answers !== undefined && !toReadingRoom ? (
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setDone(undefined);
+              setToReadingRoom(true);
+            }}
+          >
+            {t("research_request.open")}
           </Button>
         ) : null}
       </div>
       <Problems error={mark.error} />
+      {toReadingRoom && answers !== undefined ? (
+        <Suspense fallback={null}>
+          <ResearchRequest
+            siteId={siteId}
+            submissionId={submission.id}
+            receivedAt={submission.receivedAt}
+            answers={answers}
+            onDone={(text) => {
+              setToReadingRoom(false);
+              setDone(text);
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {/* A draft record from it (T-165b, D-505). */}
+      {answers === undefined ? null : (
+        <Suspense fallback={null}>
+          <DraftRecordForm
+            siteId={siteId}
+            submissionId={submission.id}
+            answers={answers}
+            labelOf={(key) =>
+              key === "name"
+                ? "Name"
+                : key === "email"
+                  ? "Email"
+                  : key === "phone"
+                    ? "Phone"
+                    : (FIELD_LABELS[key] ?? key)
+            }
+          />
+        </Suspense>
+      )}
     </li>
   );
 }

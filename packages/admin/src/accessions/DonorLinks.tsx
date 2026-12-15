@@ -14,6 +14,7 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { Loading, Refused } from "./Refusal";
 import styles from "./Links.module.css";
+import { t } from "../i18n";
 
 export interface DeedFormLink {
   readonly id: string;
@@ -112,7 +113,8 @@ export function DonorLinks() {
   const [made, setMade] = useState<Made>();
   const [copied, setCopied] = useState(false);
 
-  if (links.error !== null) return <Refused title="Donor links" error={links.error} />;
+  if (links.error !== null)
+    return <Refused title={t("admin.accessions.donor_links.donor_links")} error={links.error} />;
   if (links.data === undefined) return <Loading />;
 
   const chosenSite = siteId === "" ? (sites[0]?.siteId ?? "") : siteId;
@@ -173,27 +175,22 @@ export function DonorLinks() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Donor links</h1>
-          <p className={frame.lead}>
-            Send one donor a link to fill in and sign a deed of gift online, or open it on a tablet
-            for a donor who is here in person. Each link works once and expires.
-          </p>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.donor_links.donor_links")}</h1>
+          <p className={frame.lead}>{t("admin.accessions.donor_links.send_one_donor_a_link")}</p>
         </div>
       </div>
 
       <section className={styles.panel} aria-labelledby="new-link">
         <h2 className={styles.panelTitle} id="new-link">
-          Make a link
+          {t("admin.accessions.donor_links.make_a_link")}
         </h2>
         {approved.length === 0 ? (
-          <Note tone="blue">
-            There is no approved deed of gift form yet. Approve one under Deed templates first.
-          </Note>
+          <Note tone="blue">{t("admin.accessions.donor_links.there_is_no_approved_deed")}</Note>
         ) : (
           <>
             <div className={styles.grid}>
               <label className={styles.label}>
-                Site
+                {t("admin.accessions.donor_links.site")}
                 <select
                   className={styles.select}
                   name="siteId"
@@ -210,7 +207,7 @@ export function DonorLinks() {
                 </select>
               </label>
               <label className={styles.label}>
-                Deed of gift form
+                {t("admin.accessions.donor_links.deed_of_gift_form")}
                 <select
                   className={styles.select}
                   name="templateId"
@@ -227,7 +224,7 @@ export function DonorLinks() {
                 </select>
               </label>
               <label className={styles.label}>
-                Days it stays open
+                {t("admin.accessions.donor_links.days_it_stays_open")}
                 <input
                   className={styles.input}
                   name="days"
@@ -241,7 +238,7 @@ export function DonorLinks() {
                 />
               </label>
               <label className={styles.label}>
-                Note for staff (optional)
+                {t("admin.accessions.donor_links.note_for_staff_optional")}
                 <input
                   className={styles.input}
                   name="note"
@@ -252,11 +249,11 @@ export function DonorLinks() {
                   }}
                 />
                 <span className={styles.help}>
-                  Who it is for, for example. Donors never see it.
+                  {t("admin.accessions.donor_links.who_it_is_for_for")}
                 </span>
               </label>
               <label className={styles.label}>
-                Email it to the donor (optional)
+                {t("admin.accessions.donor_links.email_it_to_the_donor")}
                 <input
                   className={styles.input}
                   name="emailTo"
@@ -268,7 +265,7 @@ export function DonorLinks() {
                   }}
                 />
                 <span className={styles.help}>
-                  Leave empty to copy the link or use it on a tablet.
+                  {t("admin.accessions.donor_links.leave_empty_to_copy_the")}
                 </span>
               </label>
             </div>
@@ -280,7 +277,7 @@ export function DonorLinks() {
                   void make();
                 }}
               >
-                Make the link
+                {t("admin.accessions.donor_links.make_the_link")}
               </Button>
             </div>
           </>
@@ -294,8 +291,8 @@ export function DonorLinks() {
           <div role="status">
             <Note tone="green">
               {made.emailed
-                ? "The link was made and emailed to the donor."
-                : "The link was made. This is the only time its address is shown: copy it now."}
+                ? t("admin.accessions.donor_links.the_link_was_made_and")
+                : t("admin.accessions.donor_links.the_link_was_made_this")}
             </Note>
             <p className={styles.muted}>
               <code>{address}</code>
@@ -307,7 +304,9 @@ export function DonorLinks() {
                   void copy(address);
                 }}
               >
-                {copied ? "Copied" : "Copy the link"}
+                {copied
+                  ? t("admin.accessions.donor_links.copied")
+                  : t("admin.accessions.donor_links.copy_the_link")}
               </Button>
               {made.url === undefined ? null : (
                 <a
@@ -316,19 +315,17 @@ export function DonorLinks() {
                   target="_blank"
                   rel="noreferrer noopener"
                 >
-                  Open on this tablet
+                  {t("admin.accessions.donor_links.open_on_this_tablet")}
                 </a>
               )}
             </div>
             {made.url === undefined ? (
               <p className={styles.help}>
-                This site has no public address set here yet, so only the path is shown. Ask your
-                administrator to add the site's public address.
+                {t("admin.accessions.donor_links.this_site_has_no_public")}
               </p>
             ) : (
               <p className={styles.help}>
-                Tablet mode: after the donor sends the form, the tablet shows a page asking for it
-                back, with nothing of what they wrote.
+                {t("admin.accessions.donor_links.tablet_mode_after_the_donor")}
               </p>
             )}
           </div>
@@ -336,22 +333,24 @@ export function DonorLinks() {
       </section>
 
       {links.data.links.length === 0 ? (
-        <p className={styles.muted}>No links yet.</p>
+        <p className={styles.muted}>{t("admin.accessions.donor_links.no_links_yet")}</p>
       ) : (
         <table className={styles.table}>
           <caption className={styles.muted}>
-            {links.data.links.length === 1 ? "1 link" : `${String(links.data.links.length)} links`}
+            {links.data.links.length === 1
+              ? t("admin.accessions.donor_links.1_link")
+              : `${String(links.data.links.length)} links`}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Made</th>
-              <th scope="col">Form</th>
-              <th scope="col">Site</th>
-              <th scope="col">Note</th>
-              <th scope="col">Expires</th>
-              <th scope="col">State</th>
+              <th scope="col">{t("admin.accessions.donor_links.made")}</th>
+              <th scope="col">{t("admin.accessions.donor_links.form")}</th>
+              <th scope="col">{t("admin.accessions.donor_links.site")}</th>
+              <th scope="col">{t("admin.accessions.donor_links.note")}</th>
+              <th scope="col">{t("admin.accessions.donor_links.expires")}</th>
+              <th scope="col">{t("admin.accessions.donor_links.state")}</th>
               <th scope="col">
-                <span className={styles.muted}>Action</span>
+                <span className={styles.muted}>{t("admin.accessions.donor_links.action")}</span>
               </th>
             </tr>
           </thead>
@@ -380,7 +379,7 @@ export function DonorLinks() {
                           void revoke(link.id);
                         }}
                       >
-                        Withdraw
+                        {t("admin.accessions.donor_links.withdraw")}
                       </Button>
                     ) : null}
                   </td>

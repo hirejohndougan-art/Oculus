@@ -91,6 +91,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "the hash of a migration file, not of stored content",
     columns: "applied_at name sha256",
   },
+  packs: {
+    why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
+    columns: "installed_at installed_by key name pack revision sha256 version",
+  },
 };
 
 /**

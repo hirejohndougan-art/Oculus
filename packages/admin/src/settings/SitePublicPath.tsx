@@ -21,6 +21,7 @@ import { TextInput } from "../records/controls";
 import type { SiteChoice } from "../types";
 import { Problems, RowButton } from "./Settings";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /** What `GET /api/sites/public-paths` answers. */
 export interface PublicPaths {
@@ -110,7 +111,7 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
             help={`The site will be at ${base}${name.trim() === "" ? "…" : name.trim()}/. Lower-case letters, digits and single hyphens. Leave it empty to take the address away.`}
           />
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
-            Save address
+            {t("admin.settings.site_public_path.save_address")}
           </Button>
           <Button
             variant="secondary"
@@ -120,11 +121,11 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
               save.reset();
             }}
           >
-            Cancel
+            {t("admin.settings.site_public_path.cancel")}
           </Button>
         </form>
       ) : now.name === null ? (
-        <span>This site has no public address yet.</span>
+        <span>{t("admin.settings.site_public_path.this_site_has_no_public")}</span>
       ) : (
         <span>
           {base}
@@ -150,7 +151,9 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
             setDone(undefined);
           }}
         >
-          {now.name === null ? "Give it an address" : "Change address"}
+          {now.name === null
+            ? t("admin.settings.site_public_path.give_it_an_address")
+            : t("admin.settings.site_public_path.change_address")}
         </RowButton>
       )}
     </>
