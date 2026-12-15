@@ -15,6 +15,7 @@ Parts:
 9. **[Updating Oculus](updates.md)**: updates on one computer, shared hosting and a server, and what to do when one fails.
 10. **[Stored files and fixity](files-and-fixity.md)**: how files are kept, removing them, and what checks them today and what does not yet.
 11. **[Troubleshooting](troubleshooting.md)**: the self-checks and the common symptoms.
+12. **[Making themes and packs](themes-and-packs.md)**: the theme and pack files, what each may and may never hold, the checks before install, and sharing one through the directory.
 
 Two things to know before anything else:
 

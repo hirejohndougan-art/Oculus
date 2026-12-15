@@ -36,6 +36,7 @@ import { buildAdminServer } from "./admin-server.js";
 import { makeJpeg, pngOf } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
+import { PUBLIC_LOOK_CACHE_MS } from "./public-pages.js";
 import {
   INC,
   actorOf,
@@ -951,6 +952,135 @@ describe("collection blocks on the public host (T-085a)", () => {
     expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
     // Not drawn before T-085b: nothing, not a broken block.
     expect(page.body).not.toContain("undefined");
+  });
+});
+
+describe("a Random items block on the public host (S-189b)", () => {
+  it("draws a few public records at random, never an unpublished one, and keeps to its kind", async () => {
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const shown = await makeAs(w, w.a, w.a1, asset("An invented random <spyglass>"));
+    await publishAs(w, w.a, shown);
+    const hidden = await makeAs(w, w.a, w.a1, asset("An invented unpublished compass"));
+    // As if both had been public at the last pass: the page must check each again.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [shown, "3".padStart(64, "0")],
+        [hidden, "4".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "At random",
+            address: "/at-random",
+            blocks: [
+              { type: "random", count: 12 },
+              { type: "random", heading: "Places at random", count: 4, kind: "place" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/at-random", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("<h2>From the collection</h2>");
+    expect(page.body).toContain(`href="/records/${shown}"`);
+    expect(page.body).toContain("An invented random &lt;spyglass&gt;");
+    expect(page.body).not.toContain(hidden);
+    expect(page.body).not.toContain("unpublished compass");
+    // No public place: that block draws nothing, not even its heading.
+    expect(page.body).not.toContain("Places at random");
+  });
+});
+
+describe("exhibition history on a public item page (S-274)", () => {
+  it("lists installed and closed exhibitions' titles and dates only, when the site chooses", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    // Its rights mapped, so an object's public page shows (as the asset's above).
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-object",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0, confirmPublished: true },
+      ),
+    );
+    const object = (await makeObject(w, w.a, w.a1, "An invented exhibited teapot")).id;
+    await publishAs(w, w.a, object);
+    const exhibit = (extra: Record<string, unknown>) =>
+      w.service.saveExhibition(
+        as,
+        null,
+        {
+          type: "temporary",
+          curatorIds: [],
+          objects: [{ recordId: object, section: "SECRET SECTION", case: "SECRET CASE" }],
+          notes: "STAFF NOTE",
+          ...extra,
+        },
+        { expectedVersion: 0 },
+      );
+    ok(
+      await exhibit({
+        number: "S274-1",
+        title: "Invented <tea> and talk",
+        status: "closed",
+        opensOn: "2025-03-01",
+        closesOn: "2025-06-30",
+      }),
+    );
+    ok(
+      await exhibit({ number: "S274-2", title: "Invented plans not yet open", status: "planned" }),
+    );
+    ok(
+      await exhibit({
+        number: "S274-3",
+        title: "Invented harbour lights",
+        status: "installed",
+        opensOn: "2026-11-01",
+      }),
+    );
+    const before = await get(`/records/${object}`, BROWSER);
+    expect(before.statusCode).toBe(200);
+    expect(before.body).not.toContain("Exhibition history");
+    const current = ok(await w.service.readSiteSearch(as, w.a1));
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { ...current.settings, exhibitionHistory: true },
+        { expectedVersion: current.version },
+      ),
+    );
+    // The site's look is kept for PUBLIC_LOOK_CACHE_MS (S-113): read it again after.
+    await new Promise((done) => setTimeout(done, PUBLIC_LOOK_CACHE_MS + 100));
+    const page = await get(`/records/${object}`, BROWSER);
+    expect(page.statusCode).toBe(200);
+    const history = page.body.slice(page.body.indexOf("Exhibition history"));
+    expect(history).toContain("<li>Invented &lt;tea&gt; and talk, 2025-03-01 to 2025-06-30</li>");
+    expect(history).toContain("<li>Invented harbour lights, from 2026-11-01</li>");
+    expect(page.body).not.toContain("not yet open");
+    for (const secret of ["STAFF NOTE", "SECRET SECTION", "SECRET CASE", "S274-1"]) {
+      expect(page.body).not.toContain(secret);
+    }
+    ok(
+      await w.service.saveSiteSearch(as, w.a1, current.settings, {
+        expectedVersion: current.version + 1,
+      }),
+    );
   });
 });
 

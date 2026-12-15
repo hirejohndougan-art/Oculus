@@ -7,15 +7,30 @@ export default defineConfig({
     alias: {
       // Before "@oculus/core": MARC is its own entry point (T-135b, S-188b).
       "@oculus/core/marc": fileURLToPath(new URL("./packages/core/src/marc.ts", import.meta.url)),
+      "@oculus/core/packs": fileURLToPath(new URL("./packages/core/src/packs.ts", import.meta.url)),
       // The researcher register is its own entry point too (T-198a, D-273).
       "@oculus/core/researchers": fileURLToPath(
         new URL("./packages/core/src/researchers.ts", import.meta.url),
       ),
       // Deaccessions too (T-146a, D-339): loaded only with their screens.
+      // Builder pages' revisions (T-131t): loaded only with publishing and their screen.
+      "@oculus/core/builder-revisions": fileURLToPath(
+        new URL("./packages/core/src/builder-revisions.ts", import.meta.url),
+      ),
       "@oculus/core/intakes": fileURLToPath(
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
+      // The page builder's layout document (T-131g): loaded only with the builder.
+      "@oculus/core/builder-words": fileURLToPath(
+        new URL("./packages/core/src/catalogs/en-builder.ts", import.meta.url),
+      ),
+      "@oculus/core/builder-accessibility": fileURLToPath(
+        new URL("./packages/core/src/builder-accessibility.ts", import.meta.url),
+      ),
+      "@oculus/core/builder": fileURLToPath(
+        new URL("./packages/core/src/builder-layout.ts", import.meta.url),
+      ),
       // Image adjustments (S-437): loaded only with their panel, or where a file has a recipe.
       "@oculus/core/image-adjustments": fileURLToPath(
         new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
@@ -37,6 +52,10 @@ export default defineConfig({
       // Format identification (T-144b1, D-543): loaded only by the background job.
       "@oculus/core/file-formats": fileURLToPath(
         new URL("./packages/core/src/file-formats.ts", import.meta.url),
+      ),
+      // The preservation history as PREMIS (T-144b3, D-545): loaded only with its route.
+      "@oculus/core/premis": fileURLToPath(
+        new URL("./packages/core/src/premis.ts", import.meta.url),
       ),
       "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
       // Collection assessments (T-134, D-405): loaded only with their routes.

@@ -63,6 +63,11 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "identified_at identifier media_type name organization_id puid requested_at risk sha256 version",
   },
+  file_preservation_events: {
+    why: "a preservation event of a content (T-144b3, D-545), not a copy",
+    columns:
+      "agent event_type format_name format_puid format_risk format_version id note occurred_at organization_id outcome related_sha256 sha256",
+  },
   file_purge_steps: {
     why: "the purge's own steps: a step names a content, it doesn't hold one",
     columns:
@@ -80,6 +85,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",
     columns: "applied_at name sha256",
+  },
+  packs: {
+    why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
+    columns: "installed_at installed_by key name pack revision sha256 version",
   },
 };
 

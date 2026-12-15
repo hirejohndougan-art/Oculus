@@ -12,11 +12,13 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
 import { CategoryIcons } from "./CategoryIcons";
 import { reasonsAt } from "./links";
@@ -33,6 +35,8 @@ export interface SiteSearchSettings {
   readonly description: string;
   /** A record type's key to the artifact icon its browse category shows (T-124i). */
   readonly categoryIcons?: Readonly<Record<string, string>>;
+  /** Whether a published object's page lists the exhibitions it was in (S-274). */
+  readonly exhibitionHistory?: true;
   /** The ID of the site's image used as its icon (S-161); none: the Oculus icon. */
   readonly favicon?: string;
 }
@@ -127,6 +131,9 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
     props.start.settings.categoryIcons ?? {},
   );
   const [favicon, setFavicon] = useState(props.start.settings.favicon ?? "");
+  const [exhibitionHistory, setExhibitionHistory] = useState(
+    props.start.settings.exhibitionHistory === true,
+  );
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
@@ -146,6 +153,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         description,
         ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
         ...(favicon === "" ? {} : { favicon }),
+        ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
       },
       {
         onSuccess: (reply) => {
@@ -155,6 +163,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
           setDescription(reply.settings.description);
           setCategoryIcons(reply.settings.categoryIcons ?? {});
           setFavicon(reply.settings.favicon ?? "");
+          setExhibitionHistory(reply.settings.exhibitionHistory === true);
           setSaved(true);
         },
       },
@@ -214,6 +223,19 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
           setCategoryIcons(next);
         }}
       />
+      <CheckboxField
+        isSelected={exhibitionHistory}
+        onChange={(value) => {
+          setSaved(false);
+          setExhibitionHistory(value);
+        }}
+      >
+        <CheckboxButton className={settingsStyles.check}>
+          <span className={settingsStyles.box} aria-hidden="true" />
+          {t("search.exhibition_history")}
+        </CheckboxButton>
+      </CheckboxField>
+      <p className={records.meta}>{t("search.exhibition_history_help")}</p>
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">

@@ -730,6 +730,63 @@ describe("a recording's tracks (T-141c, D-363)", () => {
     expect((await send(`${base()}/${id}`, { as: "cataloger", method: "DELETE" })).status).toBe(404);
   });
 
+  it("warns at publish about a recording with no captions, published only once confirmed (T-141e2)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented oral history"));
+    const file = await add(record, Buffer.concat([MP3, Buffer.from("other")]), "oral-history.mp3");
+    const publish = async (body: Record<string, unknown>) => {
+      const read = await send(`/api/records/${record}`, { as: "manager" });
+      return send(`/api/records/${record}/publish`, {
+        as: "manager",
+        ...json(body),
+        headers: { "content-type": "application/json", "if-match": String(read.headers.etag) },
+      });
+    };
+    const warned = await publish({});
+    expect([warned.status, warned.json.error], warned.text).toEqual([409, "confirmation_required"]);
+    const issues = warned.json.issues as { path: string[]; code: string; message: string }[];
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.path).toEqual(["files", file]);
+    expect(issues[0]?.message).toContain("oral-history.mp3");
+    expect((await publish({ confirm: false })).status).toBe(409);
+    expect((await publish({ confirm: "yes" })).status).toBeGreaterThanOrEqual(400);
+    // Subtitles aren't captions; captions in any language are.
+    const subtitles = await send(fileUrl(record, file, "tracks"), {
+      as: "cataloger",
+      ...json({ track: { kind: "subtitles", language: "es", label: "Español", vtt: SRT } }),
+    });
+    expect(subtitles.status).toBe(201);
+    expect((await publish({})).json.error).toBe("confirmation_required");
+    const captions = await send(fileUrl(record, file, "tracks"), {
+      as: "cataloger",
+      ...json({ track: { kind: "captions", language: "fr", label: "Français", vtt: SRT } }),
+    });
+    expect(captions.status).toBe(201);
+    const published = await publish({});
+    expect(published.status, published.text).toBe(200);
+    expect(published.json.state).toBe("published");
+  });
+
+  it("publishes a recording without captions when the person confirms (T-141e2)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented reel of film"));
+    await add(record, Buffer.concat([MP3, Buffer.from("third")]), "reel.mp3");
+    const read = await send(`/api/records/${record}`, { as: "manager" });
+    const published = await send(`/api/records/${record}/publish`, {
+      as: "manager",
+      ...json({ confirm: true }),
+      headers: { "content-type": "application/json", "if-match": String(read.headers.etag) },
+    });
+    expect(published.status, published.text).toBe(200);
+    // Only publish takes it.
+    const other = await makeAs(w, w.a, w.a1, assetDraft("An invented tape"));
+    const otherRead = await send(`/api/records/${other}`, { as: "manager" });
+    const review = await send(`/api/records/${other}/submit-for-review`, {
+      as: "manager",
+      ...json({ confirm: true }),
+      headers: { "content-type": "application/json", "if-match": String(otherRead.headers.etag) },
+    });
+    expect(review.status).toBe(422);
+  });
+
   it("lets only people who may edit the record change tracks, and answers unseen and missing alike", async () => {
     const body = json({ track: { kind: "captions", language: "fr", label: "Français", vtt: SRT } });
     for (const who of ["reader", "scanner"]) {

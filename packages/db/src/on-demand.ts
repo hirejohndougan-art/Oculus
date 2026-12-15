@@ -138,13 +138,21 @@ export {
 export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
+  MAX_PAGE_RECORDINGS,
   deleteFileTrack,
   insertFileTrack,
   readFileTrack,
   readFileTracks,
+  readTracksOfFiles,
+  recordingsWithoutCaptions,
   replaceFileTrack,
 } from "./recording-tracks.js";
-export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-tracks.js";
+export type {
+  RecordingWithoutCaptions,
+  StoredTrack,
+  StoredTrackSummary,
+  TrackToSave,
+} from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
@@ -314,6 +322,33 @@ export {
   readTreatmentHistory,
 } from "./treatments.js";
 export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// The page builder's saved templates (T-131l) and its pages' revisions
+// (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
+export {
+  countBuilderTemplates,
+  deleteBuilderTemplate,
+  insertBuilderTemplate,
+  listBuilderTemplates,
+  type BuilderTemplateKind,
+  type StoredBuilderTemplate,
+} from "./site-builder-templates.js";
+export {
+  insertPageRevisionRestore,
+  insertPageRevisions,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+  type StoredPageRevision,
+} from "./site-page-revisions.js";
+// A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
+export {
+  readAdvancedDesign,
+  writeAdvancedDesign,
+  type StoredAdvancedDesign,
+} from "./site-advanced-design.js";
+// Installed widget and section packs (T-123b, D-283, D-518).
+export { listPacks, readPack, writePack } from "./packs.js";
+export type { StoredPack } from "./packs.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,
@@ -458,3 +493,11 @@ export {
   type StoredTranscriptionOpening,
   type TranscriptionTable,
 } from "./transcriptions.js";
+// The preservation history (T-144b3, D-545): one record file's PREMIS events.
+export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
+export type {
+  FileHistory,
+  HistoryEvent,
+  HistoryEventType,
+  HistoryOutcome,
+} from "./file-history.js";
