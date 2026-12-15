@@ -114,8 +114,8 @@ export async function thumbnailAdjustKeyOf(
   if (adjust === undefined && mark === undefined) return "";
   const { thumbnailAdjustKey } = await import("./adjusted-thumbnails.js");
   if (mark === undefined) return thumbnailAdjustKey(adjust);
-  const { watermarkKey } = await import("@oculus/core/watermark");
-  return thumbnailAdjustKey(adjust, watermarkKey(mark.text, mark.mark));
+  const { markKey } = await import("@oculus/core/watermark");
+  return thumbnailAdjustKey(adjust, markKey(mark.text, mark.mark, mark.logo?.cells));
 }
 
 /**
@@ -126,7 +126,24 @@ export async function thumbnailAdjustKeyOf(
 export interface ThumbnailMark {
   readonly text: string;
   readonly mark: ImageWatermark;
+  /**
+   * A logo watermark's cells (T-158d2b2b2), when the mark is the logo's
+   * and its cells are made: then the logo is drawn instead of the text.
+   */
+  readonly logo?: LogoMark;
 }
+
+/** A site logo's watermark cells (core's `logoCells`) and the logo's content they came from. */
+export interface LogoMark {
+  readonly sha256: string;
+  readonly cells: readonly string[];
+}
+
+/**
+ * The size folder a logo's watermark cells are kept in (T-158d2b2b2),
+ * beside the thumbnails; a wanted note for this size asks for them.
+ */
+export const LOGO_CELLS_SIZE = "logo";
 
 /** The longest watermark text a wanted note carries. */
 const MAX_MARK_TEXT = 200;
@@ -430,6 +447,24 @@ export interface FileStore {
      * markers stay per content (what the decoder says of the file).
      */
     adjustKey?: string,
+  ): Promise<void>;
+  /**
+   * A site logo's watermark cells (T-158d2b2b2), kept beside the
+   * thumbnails (`thumbnails/logo/<2 hex>/<sha256>.cells1.txt`, named by the
+   * logo's content: the same bytes give the same cells), checked again
+   * when read (core's `isLogoCells`); `undefined` when none are kept.
+   * Markers (refused, timed out) are `readThumbnail`'s, for the size
+   * `LOGO_CELLS_SIZE`. Optional: a store without it never draws a logo.
+   */
+  readLogoCells?(
+    organizationId: OrganizationId,
+    sha256: string,
+  ): Promise<readonly string[] | undefined>;
+  /** Keeps a logo's cells (T-158d2b2b2): written to a temporary file, then renamed into place. */
+  writeLogoCells?(
+    organizationId: OrganizationId,
+    sha256: string,
+    cells: readonly string[],
   ): Promise<void>;
   /**
    * Notes that a thumbnail of `size` is wanted for a content (S-194): a
@@ -784,7 +819,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     const head = `${mediaType}\n${String(bytes)}\n${String(attempts)}\n`;
     const recipe = recipeKey === "" ? "" : JSON.stringify(adjust);
     if (mark === undefined) return `${head}${recipe === "" ? "" : `${recipe}\n`}`;
-    return `${head}${recipe}\n${JSON.stringify(mark)}\n`;
+    // A logo's cells aren't written in the note, only which logo they are
+    // (T-158d2b2b2): they are read again from beside the thumbnails.
+    const line =
+      mark.logo === undefined
+        ? { text: mark.text, mark: mark.mark }
+        : { text: mark.text, mark: mark.mark, logo: mark.logo.sha256 };
+    return `${head}${recipe}\n${JSON.stringify(line)}\n`;
   }
 
   /** A thumbnail's JPEG name for a content and recipe key (S-437b3). */
@@ -1035,6 +1076,29 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       const code = (error as { code?: unknown }).code;
       return code === "ENOENT" || code === "ENOTDIR";
     }
+  }
+
+  /** A logo's cells' file name (T-158d2b2b2): `cells1`, the form's version. */
+  const logoCellsName = (sha256: string): string => `${sha256}.cells1.txt`;
+  /** The most a logo's cells' file holds: 49 rows of 193 cells and their line ends. */
+  const MAX_LOGO_CELLS_BYTES = 49 * 194;
+
+  /** A logo's cells kept beside the thumbnails (T-158d2b2b2), checked again; else `undefined`. */
+  async function readLogoCells(
+    organizationId: OrganizationId,
+    sha256: string,
+  ): Promise<readonly string[] | undefined> {
+    const parts = thumbnailParts(organizationId, sha256, LOGO_CELLS_SIZE);
+    const folder = await existingFolder(...parts);
+    if (folder === undefined) return undefined;
+    const path = join(folder, logoCellsName(sha256));
+    if (!(await plainFile(path))) return undefined;
+    const bytes = await readStart(path, MAX_LOGO_CELLS_BYTES + 1).catch(() => undefined);
+    if (bytes === undefined || bytes.length > MAX_LOGO_CELLS_BYTES) return undefined;
+    const cells = Buffer.from(bytes).toString("latin1").split("\n");
+    if (cells.at(-1) === "") cells.pop();
+    const { isLogoCells } = await import("@oculus/core/watermark");
+    return isLogoCells(cells) ? Object.freeze(cells) : undefined;
   }
 
   /** Moves a content's cached IIIF renderings (T-058c2) into its trash folder. */
@@ -1536,13 +1600,26 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
                 unknown
               >;
               const parsed = parseImageWatermark(v.mark);
+              // A logo (T-158d2b2b2): its cells read again; gone, the note isn't kept.
+              const logo =
+                isSha256Hex(v.logo) && parsed.ok && parsed.value.kind === "logo"
+                  ? await readLogoCells(organizationId, v.logo)
+                  : undefined;
               if (
                 parsed.ok &&
                 typeof v.text === "string" &&
                 v.text.length <= MAX_MARK_TEXT &&
-                Object.keys(v).length === 2
+                (v.logo === undefined
+                  ? Object.keys(v).length === 2
+                  : logo !== undefined && Object.keys(v).length === 3)
               ) {
-                mark = { text: v.text, mark: parsed.value };
+                mark = {
+                  text: v.text,
+                  mark: parsed.value,
+                  ...(logo === undefined || !isSha256Hex(v.logo)
+                    ? {}
+                    : { logo: { sha256: v.logo, cells: logo } }),
+                };
               }
             } catch {
               mark = undefined;
@@ -1637,6 +1714,38 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       if (await copyGone(organizationId, sha256)) {
         await rm(join(folder, `${key}.jpg`), { force: true });
         await rmdir(folder).catch(() => undefined);
+      }
+    },
+
+    readLogoCells,
+
+    async writeLogoCells(organizationId, sha256, cells) {
+      const parts = thumbnailParts(organizationId, sha256, LOGO_CELLS_SIZE);
+      const { isLogoCells } = await import("@oculus/core/watermark");
+      if (!isLogoCells(cells)) throw new TypeError("Not a logo's cells.");
+      const name = logoCellsName(sha256);
+      const incoming = await safeFolder(organizationId, "incoming");
+      const folder = await safeFolder(...parts);
+      const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
+      const handle = await open(
+        temporaryPath,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        0o600,
+      );
+      let placed = false;
+      try {
+        try {
+          await writeAll(handle, Buffer.from(`${cells.join("\n")}\n`, "latin1"));
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        await rename(temporaryPath, join(folder, name));
+        placed = true;
+        // As a thumbnail: one finished after its logo's copy left takes itself out.
+        if (await copyGone(organizationId, sha256)) await rm(join(folder, name), { force: true });
+      } finally {
+        if (!placed) await rm(temporaryPath, { force: true });
       }
     },
 

@@ -80,6 +80,26 @@ export function makePng(width: number, height: number, alpha = true): Buffer {
   return pngjs.PNG.sync.write({ width, height, data: Buffer.from(gradient(width, height, alpha)) });
 }
 
+/**
+ * An invented logo (T-158d2b2b2): a transparent PNG with an opaque dark
+ * block in its middle half (none at all with `empty`).
+ */
+export function makeLogoPng(width: number, height: number, empty = false): Buffer {
+  const data = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const inside =
+        !empty && x >= width / 4 && x < (3 * width) / 4 && y >= height / 4 && y < (3 * height) / 4;
+      const i = (y * width + x) * 4;
+      data[i] = 20;
+      data[i + 1] = 40;
+      data[i + 2] = 60;
+      data[i + 3] = inside ? 255 : 0;
+    }
+  }
+  return pngjs.PNG.sync.write({ width, height, data });
+}
+
 /** A GIF of two frames (the second a different colour). */
 export function makeGif(width: number, height: number): Buffer {
   const buffer = new Uint8Array(width * height * 4 + 4096);

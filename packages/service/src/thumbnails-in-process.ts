@@ -32,6 +32,7 @@ import { fstatSync, readSync } from "node:fs";
 import {
   ImageRefused,
   THUMBNAIL_LIMITS,
+  renderLogoPixels,
   renderRegion,
   renderThumbnail,
   type ImageLimits,
@@ -129,6 +130,8 @@ interface Pending {
   readonly box: number;
   readonly region?: RegionJob;
   readonly post?: PostSteps;
+  /** A logo's pixels (T-158d2b2b2) instead of a JPEG. */
+  readonly logo?: true;
   readonly done: (result: RenderResult) => void;
 }
 
@@ -165,6 +168,10 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
     }
     if (bytes === undefined || bytes.byteLength > sourceMax) return { ok: false, code: "not_here" };
     try {
+      if (job.logo === true) {
+        const pixels = await renderLogoPixels(job.format, bytes, "planned", limits);
+        return { ok: true, jpeg: new Uint8Array(0), pixels };
+      }
       const jpeg =
         job.region === undefined
           ? await renderThumbnail(job.format, bytes, job.box, "planned", limits, job.post)
@@ -231,6 +238,8 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
   return Object.freeze({
     render: (format: string, source: ThumbnailSource, box: number, post?: PostSteps) =>
       enqueue({ format, source, box, ...(post === undefined ? {} : { post }) }),
+    renderLogo: (format: string, source: ThumbnailSource) =>
+      enqueue({ format, source, box: 0, logo: true }),
     renderRegion: (
       format: string,
       source: ThumbnailSource,
@@ -378,6 +387,12 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       const renderer = await current();
       if (isClosed() || renderer.renderRegion === undefined) return busy;
       return watched(renderer, await renderer.renderRegion(format, source, region, signal, post));
+    },
+    async renderLogo(format: string, source: ThumbnailSource): Promise<RenderResult> {
+      if (closed) return busy;
+      const renderer = await current();
+      if (isClosed() || renderer.renderLogo === undefined) return busy;
+      return watched(renderer, await renderer.renderLogo(format, source));
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
     // Chosen first if it hasn't been (a cached answer comes before any render).

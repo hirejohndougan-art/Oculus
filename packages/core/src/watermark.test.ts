@@ -2,9 +2,12 @@
 // picture, and its cut to each rendering. The names are invented.
 import { describe, expect, it } from "vitest";
 import {
+  isLogoCells,
   LOGO_CELL_COLUMNS,
   LOGO_CELL_ROWS,
   logoCells,
+  markKey,
+  markLayout,
   logoWatermarkKey,
   logoWatermarkLayout,
   MAX_WATERMARK_CHARACTERS,
@@ -183,5 +186,57 @@ describe("logoCells, logoWatermarkLayout and logoWatermarkKey (T-158d2b2b)", () 
     const key = logoWatermarkKey(cells, mark);
     expect(key).not.toBe(logoWatermarkKey(["w"], mark));
     expect(key).not.toBe(watermarkKey("LOGO", mark));
+  });
+});
+
+describe("choosing the logo or the name (T-158d2b2b2)", () => {
+  const cells = ["ww.", "wws", ".ss"];
+  const size = { width: 1000, height: 800 };
+  const logoMark = { kind: "logo", position: "center", opacity: 60 } as const;
+  const nameMark = { kind: "name", position: "center", opacity: 60 } as const;
+
+  it("draws the logo's cells only for a logo mark that has them", () => {
+    expect(markLayout("Invented Society", logoMark, size, cells)).toEqual(
+      logoWatermarkLayout(cells, logoMark, size),
+    );
+    expect(markKey("Invented Society", logoMark, cells)).toBe(logoWatermarkKey(cells, logoMark));
+    // No cells (no logo, or not made yet), or a name mark: the name.
+    for (const logo of [undefined, []]) {
+      expect(markLayout("Invented Society", logoMark, size, logo)).toEqual(
+        watermarkLayout("Invented Society", logoMark, size),
+      );
+      expect(markKey("Invented Society", logoMark, logo)).toBe(
+        watermarkKey("Invented Society", logoMark),
+      );
+    }
+    expect(markLayout("Invented Society", nameMark, size, cells)).toEqual(
+      watermarkLayout("Invented Society", nameMark, size),
+    );
+    expect(markKey("Invented Society", nameMark, cells)).toBe(
+      watermarkKey("Invented Society", nameMark),
+    );
+  });
+
+  it("checks cells read back", () => {
+    expect(isLogoCells(cells)).toBe(true);
+    const made = logoCells(
+      4,
+      2,
+      new Uint8Array(32).fill(255).map((v, i) => (i % 8 < 4 ? v : 0)),
+    );
+    expect(made.length === 0 || isLogoCells(made)).toBe(true);
+    for (const bad of [
+      [],
+      [""],
+      ["...", "..."],
+      ["ww", "w"],
+      ["wx"],
+      "ww",
+      [1],
+      Array.from({ length: LOGO_CELL_ROWS + 2 }, () => "w"),
+      ["w".repeat(LOGO_CELL_COLUMNS + 2)],
+    ]) {
+      expect(isLogoCells(bad)).toBe(false);
+    }
   });
 });

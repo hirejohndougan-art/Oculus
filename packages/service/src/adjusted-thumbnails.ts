@@ -108,8 +108,9 @@ export async function renderAdjustedThumbnail(input: {
   // The watermark, laid out on the finished thumbnail (loaded only for one).
   let markStep: MarkStep | undefined;
   if (mark !== undefined) {
-    const { watermarkLayout } = await import("@oculus/core/watermark");
-    const layout = watermarkLayout(mark.text, mark.mark, fitted);
+    const { markLayout } = await import("@oculus/core/watermark");
+    // The logo's cells when the mark is a logo's and they are made (T-158d2b2b2).
+    const layout = markLayout(mark.text, mark.mark, fitted, mark.logo?.cells);
     if (layout !== undefined) {
       markStep = {
         cells: layout.cells,

@@ -134,7 +134,9 @@ import {
   type SharedHome,
   readEadSettings,
   readPublicAgent,
+  readPublicSiteLook,
   sql,
+  type PublicSiteMedia,
 } from "@oculus/db";
 import {
   cappedCopySize,
@@ -152,6 +154,7 @@ import {
   VIEW_LIMITS,
   type FileStore,
   type IiifResult,
+  type ThumbnailMark,
   type ThumbnailRenderer,
 } from "@oculus/service";
 import {
@@ -812,6 +815,9 @@ export function publicFileServed(file: PublicFile, scanLimitBytes: number | unde
   );
 }
 
+/** How long a site's logo is kept once read, for a logo watermark (T-158d2b2b2): a minute. */
+const SITE_LOGO_KEPT_MS = 60_000;
+
 /** Image sizes remembered per content (contents never change), at most this many. */
 const DIMENSIONS_KEPT = 10_000;
 
@@ -1203,6 +1209,54 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return (await reading) ?? undefined;
   };
 
+  // Each site's logo as last read (T-158d2b2b2), for a logo watermark: one
+  // entry a site this server serves, kept a minute, timed by the process's
+  // own steady clock.
+  const siteLogos = new Map<
+    string,
+    { readonly at: number; readonly logo: PublicSiteMedia | null }
+  >();
+  const siteLogoOf = async (site: PublicSite): Promise<PublicSiteMedia | null | undefined> => {
+    const kept = siteLogos.get(site.siteId);
+    if (kept !== undefined && performance.now() - kept.at < SITE_LOGO_KEPT_MS) return kept.logo;
+    const look = await readPublicSiteLook(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      readLimit(options.timeLimitMs, undefined),
+    );
+    if (look === undefined) return undefined;
+    siteLogos.set(site.siteId, { at: performance.now(), logo: look.logo });
+    return look.logo;
+  };
+
+  /**
+   * The watermark a public picture of `owner`'s is drawn with on `site`
+   * (T-158d, T-158d2b2b2): the site's name, or its logo when the mark is
+   * the logo's and its cells are made (`logo-watermark.ts`, loaded only then).
+   */
+  const markOf = async (
+    site: PublicSite,
+    file: PublicFile,
+    owner: PublicSite["organizationId"],
+  ): Promise<ThumbnailMark | undefined> => {
+    if (file.watermark === undefined) return undefined;
+    const text = watermarkTextOf(site);
+    if (file.watermark.kind !== "logo" || files === undefined) {
+      return { text, mark: file.watermark };
+    }
+    const { pictureMarkOf } = await import("./logo-watermark.js");
+    return pictureMarkOf({
+      store: files.store,
+      text,
+      mark: file.watermark,
+      organizationId: site.organizationId,
+      owner,
+      logo: () => siteLogoOf(site),
+      scanLimitBytes: files.scanLimitBytes,
+    });
+  };
+
   /**
    * A picture's capped public copy (T-158c): the whole adjusted picture at
    * the file's largest public side, a JPEG the background job makes from
@@ -1216,8 +1270,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     organizationId: PublicSite["organizationId"],
     file: PublicFile,
     read: boolean,
-    /** The watermark's text (T-158d2): the site's name. */
-    markText: string,
+    /** The watermark (T-158d2, `markOf`): the site's name or its logo. */
+    mark: ThumbnailMark | undefined,
   ): Promise<Uint8Array | "made" | undefined> => {
     if (
       files === undefined ||
@@ -1229,8 +1283,6 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     }
     const size = cappedCopySize(file.largestSide);
     // A watermark is drawn on the copy too (T-158d2).
-    const mark =
-      file.watermark === undefined ? undefined : { text: markText, mark: file.watermark };
     const key = await thumbnailAdjustKeyOf(file.adjust, mark);
     const store = files.store;
     if (!read && store.hasThumbnail !== undefined) {
@@ -1287,7 +1339,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const capped = where === "in-process" && file.largestSide !== undefined;
     if (
       capped &&
-      (await cappedCopy(site.organizationId, file, false, watermarkTextOf(site))) === undefined
+      (await cappedCopy(
+        site.organizationId,
+        file,
+        false,
+        await markOf(site, file, site.organizationId),
+      )) === undefined
     ) {
       return undefined;
     }
@@ -1319,9 +1376,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       height: info.value.height,
     });
     let marked: PublicImageService["marked"];
-    if (drawn !== undefined && file.watermark !== undefined) {
-      const { watermarkLayout, watermarkPaths } = await import("@oculus/core/watermark");
-      const layout = watermarkLayout(watermarkTextOf(site), file.watermark, drawn);
+    const pictureMark =
+      drawn !== undefined ? await markOf(site, file, site.organizationId) : undefined;
+    if (drawn !== undefined && pictureMark !== undefined) {
+      const { markLayout, watermarkPaths } = await import("@oculus/core/watermark");
+      const layout = markLayout(pictureMark.text, pictureMark.mark, drawn, pictureMark.logo?.cells);
       if (layout !== undefined) {
         const [vx = 0, vy = 0] = drawn.viewBox.split(" ").map(Number);
         marked = { ...watermarkPaths(layout, vx, vy), opacity: layout.opacity };
@@ -1707,6 +1766,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               const release = renderings.hold([client]);
               try {
                 const { file, owner } = await iiifFile(request, site, id, fileId);
+                const mark = await markOf(site, file, owner);
                 const answer = await iiifImage(
                   files.store,
                   iiif,
@@ -1718,10 +1778,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                     // A largest public side (T-158b, D-432): the image service caps it.
                     ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
-                    // A watermark (T-158d): the site's name, on every rendering.
-                    ...(file.watermark === undefined
+                    // A watermark (T-158d): the site's name or logo, on every rendering.
+                    ...(mark === undefined
                       ? {}
-                      : { watermark: { text: watermarkTextOf(site), mark: file.watermark } }),
+                      : {
+                          watermark: {
+                            text: mark.text,
+                            mark: mark.mark,
+                            ...(mark.logo === undefined ? {} : { logo: mark.logo.cells }),
+                          },
+                        }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -2226,7 +2292,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         let copy: Awaited<ReturnType<typeof cappedCopy>>;
         try {
-          copy = await cappedCopy(owner, file, true, watermarkTextOf(site));
+          copy = await cappedCopy(owner, file, true, await markOf(site, file, owner));
         } finally {
           lookedUp();
         }
