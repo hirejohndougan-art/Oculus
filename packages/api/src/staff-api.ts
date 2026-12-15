@@ -218,8 +218,10 @@ import {
   csrfTokenFor,
   isClaimedMediaType,
   isSiteId,
+  isUserId,
   issue,
   type Issue,
+  type OrganizationId,
   type RecordId,
   grantPermissions,
   reportCsv,
@@ -231,6 +233,7 @@ import {
 import {
   MAX_EAD_IMPORT_BYTES,
   authenticatorMoveFor,
+  hasActiveSecondFactor,
   keepSessionInUse,
   LOGO_MAX_BYTES,
   resolveSession,
@@ -271,7 +274,12 @@ import {
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
-import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
+import {
+  BACKUP_PART_BYTES,
+  backupsApiRoutes,
+  partFileName,
+  type BackupsApiOptions,
+} from "./backups-api.js";
 import {
   collectionEventApiRoutes,
   recordingTrackApiRoutes,
@@ -721,6 +729,16 @@ export interface StaffApiOptions {
   readonly updates?: UpdateApiOptions;
   /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
   readonly backups?: BackupsApiOptions;
+  /**
+   * BagIt export (T-144b5, D-547): the folder bags are written to (undefined
+   * when it can't be used: no bag is asked for), each public site's origin,
+   * and the size of a download's parts (default the backups').
+   */
+  readonly bags?: {
+    readonly dir: () => string | undefined;
+    readonly siteOrigin: (organizationId: OrganizationId, siteId: string) => string | undefined;
+    readonly partBytes?: number;
+  };
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
@@ -1350,6 +1368,9 @@ const SESSION_PATH = "/api/session";
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const { db, service } = options;
   const log = options.log ?? defaultLog;
+  /** A bag download's part size (T-144b5): as the backups', unless given. */
+  const bagPartBytes = (): number =>
+    options.bags?.partBytes ?? options.backups?.partBytes ?? BACKUP_PART_BYTES;
   const limiter = new SessionRateLimiter(
     { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
     options.clock,
@@ -4319,6 +4340,144 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (extra) return extra;
         const result = await service.identifyFormatsAgain(context);
         return answer(result, reply, (value) => value);
+      }),
+    },
+    // BagIt export (T-144b5, D-547): system managers only (the service
+    // refuses everyone else). Changing the setting, asking for a bag and
+    // downloading one also need the password entered in the last 10
+    // minutes; a full bag's download also a two-step method in use (as a
+    // backup's, D-285). Bags are built by the background job only.
+    {
+      method: "GET",
+      path: "/api/system/preservation/bags",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const settings = await service.bagSettings(context);
+        if (!settings.ok) return answer(settings, reply, () => ({}));
+        const bags = await service.listBags(context);
+        const partBytes = bagPartBytes();
+        return answer(bags, reply, (list) => ({
+          settings: settings.value,
+          available: options.bags?.dir() !== undefined,
+          partBytes,
+          bags: list.map((bag) => ({
+            ...bag,
+            parts:
+              bag.state === "done" && bag.bytes !== null
+                ? Math.max(1, Math.ceil(bag.bytes / partBytes))
+                : null,
+          })),
+        }));
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/bags/settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fullBags", "version"], reply);
+        if (extra) return extra;
+        const may = await service.bagSettings(context);
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        // Turning full bags on lets staff data leave in a file: only for
+        // someone with a two-step method in use, as a full bag's download.
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        if (
+          body.fullBags === true &&
+          !(isUserId(userId) && (await hasActiveSecondFactor(db, userId)))
+        ) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const result = await service.saveBagSettings(context, {
+          fullBags: body.fullBags,
+          version: body.version,
+        });
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/bags",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["scope", "recordId", "siteId", "contents"], reply);
+        if (extra) return extra;
+        const may = await service.bagSettings(context);
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        if (options.bags?.dir() === undefined) throw new Refusal(409, "bags_unavailable");
+        const result = await service.askForBag(
+          context,
+          {
+            scope: body.scope,
+            recordId: body.recordId,
+            siteId: body.siteId,
+            contents: body.contents,
+          },
+          options.bags.siteOrigin,
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "bag_in_progress")) {
+          throw new Refusal(409, "bag_in_progress");
+        }
+        if (result.ok) reply.status(202);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/bags/:id/parts/:part",
+      handler: signedIn("read", false, async (request, reply, { session, context }) => {
+        const id = request.params.id ?? "";
+        const partText = request.params.part ?? "";
+        if (!/^[1-9][0-9]{0,5}$/.test(partText)) throw new Refusal(404, "not_found");
+        const found = await service.bagToDownload(context, id, false);
+        if (!found.ok) {
+          if (found.issues.some((i) => i.code === "unknown_bag"))
+            throw new Refusal(404, "not_found");
+          if (found.issues.some((i) => i.code === "bag_not_ready")) {
+            throw new Refusal(409, "bag_not_ready");
+          }
+          return answer(found, reply, () => ({}));
+        }
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        if (
+          found.value.contents === "full" &&
+          !(isUserId(userId) && (await hasActiveSecondFactor(db, userId)))
+        ) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const dir = options.bags?.dir();
+        if (dir === undefined) throw new Refusal(409, "bags_unavailable");
+        const partBytes = bagPartBytes();
+        const part = Number(partText);
+        const { bagPartCount, openBagPart } = await import("./bag-download.js");
+        const opened = await openBagPart(dir, found.value.name, found.value.bytes, part, partBytes);
+        try {
+          // Logged once, when its first part starts going out.
+          if (part === 1) {
+            const logged = await service.bagToDownload(context, id, true);
+            if (!logged.ok) throw new Refusal(409, "bag_not_ready");
+          }
+        } catch (error) {
+          opened.ended();
+          throw error;
+        }
+        return fileReply({
+          fileName: partFileName(
+            `${found.value.name}.tar`,
+            part,
+            bagPartCount(found.value.bytes, partBytes),
+          ),
+          mediaType: "application/octet-stream",
+          disposition: "attachment",
+          size: opened.length,
+          body: opened.body,
+          ended: opened.ended,
+        });
       }),
     },
     // Releasing a false positive (S-040a, D-124): the quarantined files,

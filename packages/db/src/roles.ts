@@ -345,6 +345,15 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   preservation_copies: ["INSERT", "DELETE"],
   preservation_copy_events: ["INSERT"],
   preservation_copy_waits: ["INSERT", "UPDATE", "DELETE"],
+  // BagIt export (T-144b5, D-547): the setting saved; a bag asked for, its
+  // steps and state changed by the job; its work list and entries deleted
+  // once it is finished; who asked, downloaded or changed the setting
+  // insert-only.
+  bag_settings: ["INSERT", "UPDATE"],
+  bag_exports: ["INSERT", "UPDATE"],
+  bag_export_items: ["INSERT", "UPDATE", "DELETE"],
+  bag_export_entries: ["INSERT", "DELETE"],
+  bag_export_events: ["INSERT"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

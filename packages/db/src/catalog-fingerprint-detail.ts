@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0577_public_site_embed_origins.sql";
+export const CATALOG_DETAIL_MIGRATION = "0579_bag_exports.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -26,6 +26,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "f155a0b5f02e5d55",
     backup_runs: "24b3d58f779859e6",
     backup_settings: "335faa3aa1569f19",
+    bag_export_entries: "cb66d2793dfaaf78",
+    bag_export_events: "27218d0c852097bf",
+    bag_export_items: "379fa6d44b2dbc8c",
+    bag_exports: "cc4acd1fd39075b7",
+    bag_settings: "69a6d4a18e86f548",
     collection_assessments: "bc8f33bd77f39fd6",
     collection_events: "d01cbb569e67a5bc",
     condition_checks: "39230d24af15afea",
@@ -278,6 +283,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "c68b5010a077d386",
     backup_runs: "110596bfacb1e25d",
     backup_settings: "658b5dcc47808038",
+    bag_export_entries: "7ab854f9bab19ec6",
+    bag_export_events: "517eb634e2d05ce8",
+    bag_export_items: "1087277781bec228",
+    bag_exports: "107bdcfe0e8701dd",
+    bag_settings: "ea0b7488673b2319",
     collection_assessments: "5d0afe1b1db76b0d",
     collection_events: "37ad8827be2eb769",
     condition_checks: "bbd9e16cede1e3fd",
@@ -524,6 +534,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "6511612c76b821b6",
     backup_runs: "70cb444ad8bb79ac",
     backup_settings: "a0dead2db148ea28",
+    bag_export_entries: "65d9c39b4f3cfe9c",
+    bag_export_events: "544ffe03c7e5da81",
+    bag_export_items: "8a94b546e2e5f484",
+    bag_exports: "4ca6bc94831dc1af",
+    bag_settings: "a8cd596b065f9de7",
     collection_assessments: "cbe8154a2c19772c",
     collection_events: "694025beb24ad87f",
     condition_checks: "087d1d9df350391b",
@@ -767,6 +782,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "8354053865de9ad9",
     backup_runs: "7aa89f494a4906a5",
     backup_settings: "5e80f6b29c6e218f",
+    bag_export_entries: "9bb833123dca3879",
+    bag_export_events: "29846e9c0362f49b",
+    bag_export_items: "10cfb689f7a2e03d",
+    bag_exports: "1cc39388fb1754a9",
+    bag_settings: "d05a1abfbc421b85",
     collection_assessments: "f66f6c390b1c78ec",
     collection_events: "cca7861ae4da0099",
     condition_checks: "cee4ad2c16789d5c",
@@ -1352,6 +1372,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
     authority_merges: "43f273493acdfaad",
+    bag_export_events: "9103650e877f6898",
     collection_assessments: "efd7680f66e47454",
     collection_events: "6a2055b46f30bdca",
     condition_checks: "159d5c73c4061135",

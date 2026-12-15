@@ -237,6 +237,7 @@ import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
+import type { BagOperations } from "./bags.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -992,6 +993,7 @@ export interface RecordService
     FileTextOperations,
     PreservationOperations,
     PreservationCopyOperations,
+    BagOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6991,6 +6993,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           fileWarning,
         ),
       ["makePreservationCopies", "preservationCopy", "preservationCopyContent"],
+    ),
+    // BagIt export (T-144b5, D-547): the setting, bags asked for, and the background pass.
+    ...onDemand<BagOperations>(
+      async () =>
+        (await import("./bags.js")).bagOperations(db, run, options.files, scanQueue, fileWarning),
+      ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

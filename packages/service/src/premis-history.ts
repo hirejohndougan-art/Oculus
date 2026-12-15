@@ -14,6 +14,7 @@ import {
   type PremisAgent,
   type PremisEvent,
   type PremisEventType,
+  type PremisFileObject,
 } from "@oculus/core/premis";
 import type { FileHistory, HistoryEvent } from "@oculus/db/on-demand";
 
@@ -72,48 +73,84 @@ function outcomeNote(event: HistoryEvent): string | undefined {
   return parts.length === 0 ? undefined : parts.join("; ");
 }
 
+/** How a history is shown: to staff (everything), or in a public bag. */
+export interface PremisView {
+  /**
+   * A public bag (T-144b5, D-547): people become the organization (who did
+   * what is staff data), and uploaded names and virus signatures are left
+   * out. Oculus's own work and programs are named as for staff.
+   */
+  readonly public?: { readonly organization: string };
+}
+
+/**
+ * Several record files' histories as one PREMIS 3.0 document (a record's
+ * files in a bag): one object per content (a content two files share is
+ * written once), each event's identifier prefixed with its content so they
+ * stay unique.
+ */
+export function premisOfHistories(
+  histories: readonly FileHistory[],
+  view: PremisView = {},
+): string {
+  const agents = new Map<string, PremisAgent>();
+  const events: PremisEvent[] = [];
+  const objects: PremisFileObject[] = [];
+  const seen = new Set<string>();
+  const publicAgent: PremisAgent | undefined =
+    view.public === undefined
+      ? undefined
+      : { id: "organization", type: "organization", name: view.public.organization };
+  for (const history of histories) {
+    const { file } = history;
+    if (seen.has(file.sha256)) continue;
+    seen.add(file.sha256);
+    const many = histories.length > 1;
+    for (const event of [...history.events].reverse()) {
+      let agent = agentOf(event);
+      if (publicAgent !== undefined && agent.type === "person") agent = publicAgent;
+      if (!agents.has(agent.id)) agents.set(agent.id, agent);
+      const shown =
+        view.public === undefined ? event : { ...event, signature: null, agentName: null };
+      const note = outcomeNote(shown);
+      events.push({
+        id: many ? `${file.sha256.slice(0, 16)}/${event.id}` : event.id,
+        type: event.type,
+        at: event.at,
+        outcome: event.outcome,
+        detail: DETAIL[event.type],
+        ...(note === undefined ? {} : { outcomeNote: note }),
+        agents: [
+          {
+            id: agent.id,
+            role: agent.type === "software" ? "executing program" : "implementer",
+          },
+        ],
+        objects: [{ sha256: file.sha256 }],
+      });
+    }
+    const format = history.format;
+    objects.push({
+      sha256: file.sha256,
+      bytes: file.size,
+      ...(view.public === undefined ? { originalName: file.name } : {}),
+      mediaType: file.mediaType,
+      ...(format === null
+        ? {}
+        : format.risk === "unidentified"
+          ? { formatNote: `No PRONOM match (${format.identifier}); the sniffed media type.` }
+          : { format: { name: format.name, version: format.version, puid: format.puid } }),
+    });
+  }
+  return writePremis({ objects, events, agents: [...agents.values()] });
+}
+
 export function premisOfHistory(history: FileHistory): {
   readonly xml: string;
   readonly fileName: string;
 } {
-  const { file } = history;
-  const agents = new Map<string, PremisAgent>();
-  const events: PremisEvent[] = [];
-  // Oldest first, as a history reads.
-  for (const event of [...history.events].reverse()) {
-    const agent = agentOf(event);
-    if (!agents.has(agent.id)) agents.set(agent.id, agent);
-    const note = outcomeNote(event);
-    events.push({
-      id: event.id,
-      type: event.type,
-      at: event.at,
-      outcome: event.outcome,
-      detail: DETAIL[event.type],
-      ...(note === undefined ? {} : { outcomeNote: note }),
-      agents: [
-        { id: agent.id, role: agent.type === "person" ? "implementer" : "executing program" },
-      ],
-      objects: [{ sha256: file.sha256 }],
-    });
-  }
-  const format = history.format;
-  const xml = writePremis({
-    objects: [
-      {
-        sha256: file.sha256,
-        bytes: file.size,
-        originalName: file.name,
-        mediaType: file.mediaType,
-        ...(format === null
-          ? {}
-          : format.risk === "unidentified"
-            ? { formatNote: `No PRONOM match (${format.identifier}); the sniffed media type.` }
-            : { format: { name: format.name, version: format.version, puid: format.puid } }),
-      },
-    ],
-    events,
-    agents: [...agents.values()],
+  return Object.freeze({
+    xml: premisOfHistories([history]),
+    fileName: `premis-${history.file.sha256.slice(0, 16)}.xml`,
   });
-  return Object.freeze({ xml, fileName: `premis-${file.sha256.slice(0, 16)}.xml` });
 }

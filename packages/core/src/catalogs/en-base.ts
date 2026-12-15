@@ -43,6 +43,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, =0 {Every stored file has been identified.} one {# stored file is not identified yet: the background job reads it soon, after its virus scan if scanning is on.} other {# stored files are not identified yet: the background job reads them soon, after their virus scan if scanning is on.}}",
   "preservation.formats.last": "Last identified {when, date, medium}.",
   "preservation.formats.never": "Nothing has been identified yet.",
+  "preservation.formats.copies":
+    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
   "preservation.formats.empty": "No stored file has been identified yet.",
   "preservation.formats.caption": "Stored files by format",
   "preservation.formats.col.format": "Format",
@@ -67,6 +69,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, =0 {Nothing to identify again.} one {# file will be identified again by the background job.} other {# files will be identified again by the background job.}}",
   // Fixity checks (T-144b2, D-544): Settings › Fixity checks.
   "preservation.fixity.tab": "Fixity checks",
+  // BagIt bags (T-144b5, D-547): the Settings tab.
+  "preservation.bags.tab": "Bags",
   "preservation.fixity.title": "Fixity checks",
   "preservation.fixity.lead":
     "The background job reads every stored file again and compares it with the checksum (SHA-256) made when it was uploaded, a little at a time, aiming to check each file at least every {days, number} days. A file that changed, went missing or couldn't be read is listed here and on the Problems list; Oculus never changes or replaces it. These are tools toward NDSA Levels 2 to 3 (v2.1); they don't certify anything.",
