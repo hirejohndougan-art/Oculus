@@ -4037,10 +4037,4 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.record.add": "Add",
   "labels.record.remove": "Remove {name}",
   "labels.record.saved": "Saved.",
-  // Preservation copies (T-144b4, D-546).
-  "preservation.formats.copies":
-    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
-  "preservation.history.copy":
-    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
-  "preservation.history.copy_download": "Download the preservation copy",
 });
