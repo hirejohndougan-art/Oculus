@@ -105,6 +105,9 @@ const ImageRightsPanel = lazy(() =>
   import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
 // Loaded when shown, outside the admin's first load (S-508 on S-546).
+const TranscriptionPanel = lazy(() =>
+  import("./TranscriptionPanel").then((m) => ({ default: m.TranscriptionPanel })),
+);
 const CulturalProtocolPanel = lazy(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
 );
@@ -1365,6 +1368,17 @@ function Editor(props: EditorProps) {
             />
           </Suspense>
         ) : null}
+        {/* Volunteer transcription (T-140d2, D-504): the server says who may open or close it. */}
+        {reply !== undefined && reply.record.kind !== "digital_asset" ? (
+          <Suspense fallback={null}>
+            <TranscriptionPanel
+              key={`${reply.record.id}-transcription`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          </Suspense>
+        ) : null}
+
         {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
         {reply !== undefined && (can.edit || can.publish) ? (
           <Suspense fallback={null}>
