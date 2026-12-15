@@ -105,6 +105,9 @@ const ImageRightsPanel = lazy(() =>
   import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
 // Loaded when shown, outside the admin's first load (S-508 on S-546).
+const CulturalLabelsPanel = lazy(() =>
+  import("./CulturalLabelsPanel").then((m) => ({ default: m.CulturalLabelsPanel })),
+);
 const TranscriptionPanel = lazy(() =>
   import("./TranscriptionPanel").then((m) => ({ default: m.TranscriptionPanel })),
 );
@@ -1384,6 +1387,17 @@ function Editor(props: EditorProps) {
           <Suspense fallback={null}>
             <CulturalProtocolPanel
               key={`${reply.record.id}-protocol`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          </Suspense>
+        ) : null}
+
+        {/* Its TK and BC Labels (T-173d): the server says who may change them. */}
+        {reply !== undefined ? (
+          <Suspense fallback={null}>
+            <CulturalLabelsPanel
+              key={`${reply.record.id}-labels`}
               siteId={siteId}
               recordId={reply.record.id}
             />

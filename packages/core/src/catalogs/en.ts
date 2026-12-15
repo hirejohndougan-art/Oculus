@@ -1265,6 +1265,17 @@ export const EN: MessageCatalog = Object.freeze({
   "transcribe.card.reject": "Reject",
   "transcribe.card.approved": "Approved: the page's text is saved.",
   "transcribe.card.rejected": "Rejected.",
+  "labels.record.title": "TK and BC Labels",
+  "labels.record.help":
+    "Local Contexts Labels a community applied to this record, and Notices placed while it hasn't yet. They inform; they hide nothing (a cultural protocol does).",
+  "labels.record.none": "No Labels or Notices.",
+  "labels.record.kind": "Label or Notice",
+  "labels.record.community": "Community",
+  "labels.record.wording": "The community's wording (optional)",
+  "labels.record.language": "Its language, such as en (optional)",
+  "labels.record.add": "Add",
+  "labels.record.remove": "Remove {name}",
+  "labels.record.saved": "Saved.",
   "protocols.record.title": "Cultural protocol",
   "protocols.record.help":
     "Put this record under one of its site's cultural protocols: it, everything filed below it and its scans are then shown publicly only as the protocol allows.",
