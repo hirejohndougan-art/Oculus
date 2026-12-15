@@ -364,6 +364,37 @@ export async function membershipsDue(
   );
 }
 
+/** The most memberships `membershipRoster` reads. */
+export const MAX_ROSTER_MEMBERSHIPS = 2_000;
+
+/**
+ * Every membership of the organization, whatever its status, with its
+ * member's title, by title and then newest joined (T-143d2): at most
+ * `limit` (and never more than `MAX_ROSTER_MEMBERSHIPS`). STAFF ONLY: the
+ * service keeps only those whose member the person reaches.
+ */
+export async function membershipRoster(
+  db: Queryable,
+  organizationId: OrganizationId,
+  limit: number = MAX_ROSTER_MEMBERSHIPS,
+): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
+    SELECT m.definition, m.version, m.created_by::text AS created_by,
+           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           m.updated_by::text AS updated_by,
+           to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           r.title AS agent_title
+    FROM public.memberships m
+    JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+    WHERE m.organization_id = ${organizationId}::uuid
+    ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC, m.id
+    LIMIT ${Math.min(MAX_ROSTER_MEMBERSHIPS, Math.max(1, Math.trunc(limit)))}::integer`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
+  );
+}
+
 /** The most people `mailingListRows` reads. */
 export const MAX_MAILING_LIST = 5_000;
 

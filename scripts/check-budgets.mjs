@@ -39,24 +39,48 @@ export const BUDGETS = {
   // (scan moves, category icons, the catalog, loan and team wizards, import,
   // reading room) and the English catalog's words reached 542 KB; Spanish
   // (T-139b) adds its own catalog next. Every new screen is a lazy chunk.
+  // Raised to 600 KB (N13, 2026-12-14, D-510): main measured 557 KB, and the
+  // page builder John asked for (T-131) is a lazy chunk of its own (12 KB
+  // with T-131g's screen, more with its later parts) plus its words in the
+  // catalog; the admin stays a cached browser download, never host work.
+  // Raised to 640 KB (N13, 2026-12-14, D-515): with its parts through T-131r
+  // the builder is a 40 KB chunk (its words in it, so the first download
+  // went down by 5 KB), and the budget sums every chunk (602 KB measured).
+  // (Those raises counted every chunk; since S-546 the lazy builder chunk is
+  // no longer counted, so main's first-load budget below applies.)
   // Counts the first load only (John, 2026-12-14 15:45 CT, S-546): what a
   // browser downloads before the first screen (index.html's scripts and
   // everything they import statically). A screen loaded with import() is
   // fetched only when it is opened and is no longer counted; the total is
   // still printed.
   adminJsGzipBytes: 570 * 1024,
+  // CSS counts the first load the same way (index.html's stylesheets; a lazy
+  // screen's own stylesheet comes with it when opened), John's S-546 rule
+  // applied to styles on 2026-12-14 with the page builder.
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
   // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.
-  startupModules: 330,
+  // Raised to 340 (John, 2026-12-14 17:59 CT, "allow it"): the page builder
+  // (T-131) adds 8 modules that core's page check needs on every page read
+  // (builder-layout, builder-blocks, rich-text and their browser-safe
+  // helpers), so they can't wait for import(); 338 measured with main.
+  startupModules: 340,
 };
 
 /** Packages that must be loaded only when used, never at start-up. */
 // nodemailer: only a request that sends mail needs it (S-188e, D-313).
 // saxes: only an EAD, EAC-CPF or MARCXML read needs it (S-268, D-377).
 // bidi-js: only a PDF with right-to-left letters needs it (S-127a, D-536).
-export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer", "saxes", "bidi-js"];
+// regenerator-runtime: only a PDF in Devanagari needs it (S-127c, D-538).
+export const LOAD_WHEN_USED = [
+  "pdf-lib",
+  "@pdf-lib/fontkit",
+  "nodemailer",
+  "saxes",
+  "bidi-js",
+  "regenerator-runtime",
+];
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
@@ -89,8 +113,16 @@ export function adminBundle(root) {
 export function adminFirstLoad(root) {
   const dist = join(root, "packages", "admin", "dist");
   const html = join(dist, "index.html");
-  if (!existsSync(html)) return { js: adminBundle(root).js, files: undefined };
+  if (!existsSync(html)) {
+    const all = adminBundle(root);
+    return { js: all.js, css: all.css, files: undefined };
+  }
   const text = readFileSync(html, "utf8");
+  let css = 0;
+  for (const m of text.matchAll(/<link\b[^>]*?href="([^"]+\.css)"[^>]*>/g)) {
+    const file = join(dist, m[1].replace(/^\.?\//, "").replace(/^.*?assets\//, "assets/"));
+    if (existsSync(file)) css += gzipSync(readFileSync(file), { level: 9 }).length;
+  }
   const queue = [];
   for (const m of text.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+\.js)"[^>]*>/g)) {
     queue.push(join(dist, m[1].replace(/^\.?\//, "").replace(/^.*?assets\//, "assets/")));
@@ -107,7 +139,7 @@ export function adminFirstLoad(root) {
       if (match[1].startsWith(".")) queue.push(resolve(dirname(file), match[1]));
     }
   }
-  return { js, files: seen.size };
+  return { js, css, files: seen.size };
 }
 
 // The same in Vite's minified chunks (`import{a as b}from"./c.js"`), where
@@ -157,7 +189,7 @@ export function checkBudgets(root, budgets = BUDGETS) {
   const bundle = adminBundle(root);
   const first = adminFirstLoad(root);
   facts.push(
-    `admin first load: ${String(Math.round(first.js / 1024))} KB of JavaScript gzipped (budget ${String(budgets.adminJsGzipBytes / 1024)} KB); every chunk together: ${String(Math.round(bundle.js / 1024))} KB; CSS ${String(Math.round(bundle.css / 1024))} KB (budget ${String(budgets.adminCssGzipBytes / 1024)} KB)`,
+    `admin first load: ${String(Math.round(first.js / 1024))} KB of JavaScript gzipped (budget ${String(budgets.adminJsGzipBytes / 1024)} KB); every chunk together: ${String(Math.round(bundle.js / 1024))} KB; CSS at first load ${String(Math.round(first.css / 1024))} KB (budget ${String(budgets.adminCssGzipBytes / 1024)} KB)`,
   );
   if (first.js > budgets.adminJsGzipBytes) {
     problems.push(
@@ -172,9 +204,9 @@ export function checkBudgets(root, budgets = BUDGETS) {
       `The artifact icons' drawings are ${String(Math.round(bundle.icons / 1024))} KB gzipped, over their budget of ${String(budgets.adminIconsGzipBytes / 1024)} KB: simplify the newest drawings, or raise the budget in scripts/check-budgets.mjs with a reason in the commit.`,
     );
   }
-  if (bundle.css > budgets.adminCssGzipBytes) {
+  if (first.css > budgets.adminCssGzipBytes) {
     problems.push(
-      `The admin's CSS is ${String(Math.round(bundle.css / 1024))} KB gzipped, over its budget of ${String(budgets.adminCssGzipBytes / 1024)} KB.`,
+      `The admin's CSS at first load is ${String(Math.round(first.css / 1024))} KB gzipped, over its budget of ${String(budgets.adminCssGzipBytes / 1024)} KB.`,
     );
   }
   const entries = ["cgi.js", "always-on.js"]

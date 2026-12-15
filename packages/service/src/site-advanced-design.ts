@@ -1,6 +1,6 @@
 /**
  * "Advanced design" for a site's page builder through the service (T-131f,
- * D-247; storage: migration 0510).
+ * D-247; storage: migration 0559).
  *
  * **Who.** Reading it takes `site.settings` on that site (the people who
  * build its pages need to know what the builder offers) or being a system

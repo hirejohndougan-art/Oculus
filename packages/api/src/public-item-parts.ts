@@ -380,14 +380,45 @@ function termHtml(term: string, value: string): SafeHtml {
   return valueHtml(value);
 }
 
-function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = []): SafeHtml | "" {
+/**
+ * The relationship labels of an item's public record links (T-155b3b,
+ * D-524), by term and the value's place in that term's Dublin Core list
+ * (`relationKey`): "photographed by" before "Invented photographer".
+ */
+export type ItemRelations = ReadonlyMap<string, string>;
+
+/** The key of a value's relationship label in `ItemRelations`. */
+export function relationKey(term: string, index: number): string {
+  return `${term}#${String(index)}`;
+}
+
+/** A term's values with their places in its list, blanks left out (as `valuesOf`). */
+function indexedValuesOf(dc: Values, term: string): { value: string; index: number }[] {
+  const values: unknown = Object.hasOwn(dc, term) ? dc[term] : undefined;
+  if (!Array.isArray(values)) return [];
+  return (values as unknown[]).flatMap((value, index) =>
+    typeof value === "string" && value.trim() !== "" ? [{ value, index }] : [],
+  );
+}
+
+function fieldList(
+  dc: Values,
+  terms: readonly string[],
+  extra: SafeHtml[] = [],
+  relations?: ItemRelations,
+): SafeHtml | "" {
   const rows = terms.flatMap((term) => {
-    const values = valuesOf(dc, term);
+    const values = indexedValuesOf(dc, term);
     return values.length === 0
       ? []
       : [
           html`<dt>${DETAIL_LABELS[term] ?? term}</dt>
-            ${values.map((v) => html`<dd>${termHtml(term, v)}</dd>`)}`,
+            ${values.map(({ value, index }) => {
+              const label = relations?.get(relationKey(term, index));
+              return label === undefined
+                ? html`<dd>${termHtml(term, value)}</dd>`
+                : html`<dd><span class="relation">${label}:</span> ${termHtml(term, value)}</dd>`;
+            })}`,
         ];
   });
   if (rows.length === 0 && extra.length === 0) return "";
@@ -451,8 +482,13 @@ export function whereAndTopics(dc: Values): SafeHtml | "" {
 }
 
 /** What the About tab holds: the other public fields, and "Do you know more?". */
-export function aboutPanel(dc: Values, noun: string, contact: string | undefined): SafeHtml {
-  const fields = fieldList(dc, ABOUT_TERMS);
+export function aboutPanel(
+  dc: Values,
+  noun: string,
+  contact: string | undefined,
+  relations?: ItemRelations,
+): SafeHtml {
+  const fields = fieldList(dc, ABOUT_TERMS, [], relations);
   const placesAndTopics = whereAndTopics(dc);
   return html`${fields === "" ? "" : fields} ${placesAndTopics}
   ${
@@ -510,6 +546,8 @@ export function detailsPanel(input: {
    * as a PDF (T-152b's route), in the page's language; left out, no link.
    */
   readonly printLabel?: string;
+  /** Its public links' relationship labels (T-155b3b). */
+  readonly relations?: ItemRelations;
 }): SafeHtml {
   const { dc, recordId } = input;
   const extra: SafeHtml[] = [];
@@ -519,7 +557,7 @@ export function detailsPanel(input: {
         <dd><a href="${input.partOf.url}">${input.partOf.title}</a></dd>`,
     );
   }
-  const fields = fieldList(dc, DETAIL_TERMS, extra);
+  const fields = fieldList(dc, DETAIL_TERMS, extra, input.relations);
   const files =
     input.files.length === 0
       ? ""

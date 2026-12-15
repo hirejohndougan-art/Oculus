@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1, TEMPLATES_REPLY, TYPES_REPLY } from "../records/records.fixtures";
 import { currentCsrfToken } from "../api";
+import { REPORT_OTHER_SOURCES, REPORT_SOURCE_FIELDS } from "@oculus/core";
+import { REPORT_OTHER_SOURCE_COLUMNS } from "./Reports";
 
 afterEach(() => {
   cleanup();
@@ -147,5 +149,35 @@ describe("Reports", () => {
     await vi.waitFor(() => {
       expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     });
+  });
+
+  it("runs a report over loans: no record type, the source's own columns (T-143d)", async () => {
+    const sent = server();
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    await user.click(await screen.findByRole("button", { name: /Each row is/ }));
+    await user.click(await screen.findByRole("option", { name: "A loan" }));
+    expect(screen.queryByRole("button", { name: /Records of the type/ })).toBeNull();
+    expect(screen.getByText(/amounts of money show only with Finances/)).toBeTruthy();
+    await user.click(await screen.findByRole("checkbox", { name: /Purpose/ }));
+    await user.click(screen.getByRole("button", { name: "Run the report" }));
+    expect(await screen.findByRole("heading", { name: "1 row" })).toBeTruthy();
+    const run = sent.find((s) => s.method === "POST" && s.path === "/api/reports/run");
+    expect(run?.body).toEqual({
+      definition: {
+        source: "loans",
+        recordType: "",
+        columns: ["title", "direction", "agent", "purpose"],
+        filters: [],
+      },
+    });
+  });
+
+  it("offers the same columns per source as core's report runner", () => {
+    for (const source of REPORT_OTHER_SOURCES) {
+      expect(REPORT_OTHER_SOURCE_COLUMNS[source]).toEqual(
+        REPORT_SOURCE_FIELDS[source].map((f) => ({ key: f.key, label: f.label })),
+      );
+    }
   });
 });

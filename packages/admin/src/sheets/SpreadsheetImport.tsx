@@ -132,6 +132,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
         {t("sheet.heading")}
       </h1>
       <p className={styles.meta}>{t("sheet.intro")}</p>
+      <p className={styles.meta}>{t("sheet.cell_forms")}</p>
       {usable.length === 0 ? (
         <Note tone="amber">{t("sheet.no_template")}</Note>
       ) : (

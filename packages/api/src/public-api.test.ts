@@ -272,6 +272,28 @@ describe("GET /records/:id on a public host", () => {
     }
   });
 
+  it("the short /r/<id> address redirects to the record's page, and says nothing more (T-166)", async () => {
+    // Whether the record is public is the page's answer, as for any address (D-133).
+    for (const id of [published, draft, unmapped]) {
+      const reply = await get("127.0.0.1", `/r/${id}`);
+      expect([id, reply.statusCode, reply.headers.location]).toEqual([id, 302, `/records/${id}`]);
+    }
+    const page = await get("127.0.0.1", `/records/${draft}`);
+    expect(page.statusCode).toBe(404);
+    // Not a record ID, a longer path, and the admin's and unknown hosts: the unknown path's 404.
+    for (const [host, url] of [
+      ["127.0.0.1", "/r/not-an-id"],
+      ["127.0.0.1", "/r/"],
+      ["127.0.0.1", `/r/${published}/more`],
+      ["localhost", `/r/${published}`],
+      ["unlisted.example.org", `/r/${published}`],
+    ] as const) {
+      const reply = await get(host, url);
+      expect([url, host, reply.statusCode]).toEqual([url, host, 404]);
+      expect(reply.headers.location).toBeUndefined();
+    }
+  });
+
   it("only GET: a change is refused", async () => {
     const reply = await app.inject({
       method: "POST",

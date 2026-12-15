@@ -293,6 +293,7 @@ export {
   ISAAR_CPF_AGENT_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  LIBRARY_BOOK_PRESET,
   DIGITAL_ASSET_PRESET,
   STANDARD_PRESETS,
   standardPreset,
@@ -310,6 +311,7 @@ export {
   AGENT_DUBLIN_CORE,
   PLACE_DUBLIN_CORE,
   SPECTRUM_DUBLIN_CORE,
+  LIBRARY_BOOK_DUBLIN_CORE,
   DIGITAL_ASSET_DUBLIN_CORE,
   isDublinCoreTerm,
   dublinCoreTermUri,
@@ -481,11 +483,19 @@ export {
   OAI_DC_NAMESPACE,
   OAI_DC_SCHEMA,
   MAX_BASE_URL_LENGTH,
+  BOOK_PLACE_KEYS,
+  MAX_BOOK_PLACE_CHARS,
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
 } from "./public-output.js";
-export type { PublishOptions, PublicOutput, DublinCoreValues } from "./public-output.js";
+export type {
+  BookPlaceKey,
+  PublishOptions,
+  PublicOutput,
+  PublicLinkRelation,
+  DublinCoreValues,
+} from "./public-output.js";
 
 export {
   LOCATION_KINDS,
@@ -1298,6 +1308,10 @@ export {
 export type { SiteRedirect } from "./site-redirects.js";
 export {
   validateSiteSearchSettings,
+  faviconProblem,
+  FAVICON_MAX_BYTES,
+  FAVICON_MAX_SIDE,
+  FAVICON_MIN_SIDE,
   DEFAULT_SITE_SEARCH,
   MAX_SITE_DESCRIPTION,
   SITE_INDEXING,
@@ -1575,6 +1589,10 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
+// A library catalogue for books (T-149, D-472), people tagged in a photo
+// (T-195, D-471) and custom working stages (T-193, D-470) are entry points
+// of their own: `@oculus/core/library-books`, `@oculus/core/photo-tags` and
+// `@oculus/core/work-stages`, loaded with their routes, never at start-up.
 // Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
 // the wizard routes, not at start-up.
 export {

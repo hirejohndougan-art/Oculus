@@ -1,5 +1,5 @@
 -- "Advanced design" for a public site's page builder (T-131f, D-247).
--- Numbered 0510, in N13's round 3 range (docs/SPRINT.md).
+-- Numbered 0559, in N13's round 3 range (docs/SPRINT.md).
 --
 -- site_advanced_designs: one row per site that ever changed the setting:
 -- `enabled` (the builder offers custom colours, sizes and spacing outside

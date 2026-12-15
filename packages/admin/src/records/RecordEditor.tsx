@@ -29,10 +29,11 @@
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
+import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
@@ -51,6 +52,9 @@ import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
+import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
+import { StagePanel } from "../stages/StagePanel";
+import { PhotoTagger } from "../phototags/PhotoTagger";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -92,6 +96,15 @@ import {
   useTemplates,
 } from "./queries";
 import styles from "./Records.module.css";
+
+/** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
+const ImageAdjustmentsPanel = lazy(() =>
+  import("./ImageAdjustmentsPanel").then((m) => ({ default: m.ImageAdjustmentsPanel })),
+);
+/** Picture size and watermark (T-158b2): its own chunk, loaded where it is shown. */
+const ImageRightsPanel = lazy(() =>
+  import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
+);
 
 interface Status {
   readonly tone: "green" | "amber" | "blue";
@@ -1222,6 +1235,16 @@ function Editor(props: EditorProps) {
                 </Button>
               </div>
             ) : null}
+            {/* Copy cataloguing (T-149b, D-476): a book's form, look-ups on. */}
+            {!readOnly && template !== undefined && isBookForm(template) ? (
+              <BookLookup
+                siteId={siteId}
+                template={template}
+                onFill={(book, replace) => {
+                  setDraft((d) => ({ ...d, ...filledFrom(book, template, d, replace) }));
+                }}
+              />
+            ) : null}
             {fieldsShown(
               template?.fields ?? [],
               screen,
@@ -1359,6 +1382,32 @@ function Editor(props: EditorProps) {
           />
         ) : null}
 
+        {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
+        {reply?.record.kind === "digital_asset" && can.edit ? (
+          <Suspense fallback={null}>
+            <ImageAdjustmentsPanel
+              key={`${reply.record.id}-adjust`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          </Suspense>
+        ) : null}
+
+        {/* Picture size and watermark (T-158b2, D-436): the server says who may change them. */}
+        {reply !== undefined &&
+        ["digital_asset", "object", "archival_unit"].includes(reply.record.kind) &&
+        (can.edit || can.publish) ? (
+          <Suspense fallback={null}>
+            <ImageRightsPanel
+              key={`${reply.record.id}-image-rights`}
+              siteId={siteId}
+              target={{ recordId: reply.record.id }}
+            />
+          </Suspense>
+        ) : null}
+        {/* Its cultural protocol (T-172d, D-507): CulturalProtocolPanel.tsx is built and
+            tested but not shown yet, so the admin stays within its budget (D-508, S-508). */}
+
         {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
         {reply?.record.kind === "digital_asset" ? (
           <SignInPicturePanel
@@ -1426,6 +1475,19 @@ function Editor(props: EditorProps) {
           />
         ) : null}
 
+        {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+          <RecordConservationLazy
+            key={`conservation-${reply.record.id}`}
+            recordId={reply.record.id}
+            canEdit={can.edit}
+            canPublish={can.publish}
+            userId={props.userId}
+            siteId={props.siteId}
+          />
+        ) : null}
+
         {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
         {reply !== undefined &&
         (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
@@ -1433,6 +1495,32 @@ function Editor(props: EditorProps) {
             key={`assessments-${reply.record.id}`}
             target={{ recordId: reply.record.id }}
             canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
+
+        {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" ||
+          reply.record.kind === "archival_unit" ||
+          reply.record.kind === "digital_asset") ? (
+          <PhotoTagger
+            key={`tags-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            kind={reply.record.kind}
+            title={reply.record.title}
+            canEdit={can.edit}
+          />
+        ) : null}
+
+        {/* Its working stage (T-193b, D-470): only when a stage set applies to it. */}
+        {reply !== undefined ? (
+          <StagePanel
+            key={`stage-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            template={template}
             userId={props.userId}
           />
         ) : null}

@@ -14,6 +14,7 @@
  * Presentation 3 context (https://iiif.io/api/presentation/3.0/).
  */
 import type { DublinCoreValues } from "@oculus/core";
+import type { tagRegionPixels } from "@oculus/core/photo-tags";
 
 export const PRESENTATION_CONTEXT = "http://iiif.io/api/presentation/3/context.json";
 
@@ -86,6 +87,27 @@ export function manifestRights(values: readonly string[]): string | undefined {
   return undefined;
 }
 
+/**
+ * A person tagged in one of the images (T-195b, D-471), as a W3C Web
+ * Annotation on that image's canvas: only the public tags the public pages
+ * show (0550's `public_photo_tags`), in fractions of the image.
+ */
+export interface ManifestTag {
+  readonly id: string;
+  /** The image's file ID (its canvas). */
+  readonly fileId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** The person's public title, or the name typed; none for an unidentified person. */
+  readonly label?: string;
+  /** The person's public page, when the tag names a record public on the site. */
+  readonly personUrl?: string;
+  /** An unidentified person's public note ("man, second from left"). */
+  readonly note?: string;
+}
+
 /** An image of the record, as it goes on a canvas. */
 export interface ManifestImage {
   /** Where the image is sent (T-058a's file URL). */
@@ -112,6 +134,14 @@ export function buildManifest(input: {
   readonly recordUrl: string;
   readonly dublinCore: DublinCoreValues;
   readonly images: readonly ManifestImage[];
+  /** People tagged in the images (T-195b): annotations on their canvases. */
+  readonly tags?: readonly ManifestTag[];
+  /**
+   * `@oculus/core/photo-tags`'s `tagRegionPixels`, passed in by the caller
+   * that loaded it with the tags (never loaded at start-up); without it no
+   * annotations are made.
+   */
+  readonly tagPixels?: typeof tagRegionPixels | undefined;
 }): Record<string, unknown> {
   const { manifestUrl, recordUrl, dublinCore } = input;
   const titles = dublinCore.title ?? [];
@@ -158,6 +188,9 @@ export function buildManifest(input: {
           ],
         },
       ],
+      ...(input.tagPixels === undefined
+        ? {}
+        : tagAnnotations(canvas, image, input.tags ?? [], input.tagPixels)),
     };
   });
   return {
@@ -173,4 +206,44 @@ export function buildManifest(input: {
     seeAlso: [{ id: recordUrl, type: "Dataset", label, format: "application/json" }],
     items,
   };
+}
+
+/**
+ * A canvas's tags as one annotation page (T-195b, D-471): motivation
+ * "identifying" when the tag names a person (a textual body with the name,
+ * and the person's page), "tagging" otherwise (the name typed, or
+ * "Unidentified person" and its note); the target is the canvas with the
+ * box in pixels (`#xywh=`, from `pixels`, core's `tagRegionPixels`).
+ */
+function tagAnnotations(
+  canvas: string,
+  image: ManifestImage,
+  tags: readonly ManifestTag[],
+  pixels: typeof tagRegionPixels,
+): { annotations?: unknown[] } {
+  const mine = tags.filter((t) => t.fileId === image.id);
+  if (mine.length === 0) return {};
+  const items = mine.map((tag) => {
+    const box = pixels(tag, image.width, image.height);
+    const label =
+      tag.label ??
+      (tag.note === undefined ? "Unidentified person" : `Unidentified person (${tag.note})`);
+    const text = {
+      type: "TextualBody",
+      value: label,
+      format: "text/plain",
+      purpose: "identifying",
+    };
+    return {
+      id: `${canvas}/tags/${tag.id}`,
+      type: "Annotation",
+      motivation: tag.personUrl === undefined ? "tagging" : "identifying",
+      body:
+        tag.personUrl === undefined
+          ? { ...text, purpose: "tagging" }
+          : [text, { id: tag.personUrl, type: "Text", format: "text/html", label: none([label]) }],
+      target: `${canvas}#xywh=${String(box.x)},${String(box.y)},${String(box.w)},${String(box.h)}`,
+    };
+  });
+  return { annotations: [{ id: `${canvas}/tags`, type: "AnnotationPage", items }] };
 }

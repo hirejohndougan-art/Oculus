@@ -9,6 +9,7 @@
  * Loaded only by the background run.
  */
 import { request as httpsRequest } from "node:https";
+import type { Readable } from "node:stream";
 import { publicLookup } from "./update-github.js";
 
 /** The variable listing the hosts a run may reach: `host` or `host:port`, comma separated. */
@@ -136,3 +137,131 @@ export const httpsSyncTransport: SyncTransport = (method, url, headers, body, si
     });
     req.end(payload);
   });
+
+/** A file's bytes as one request answers them (T-162c4a, D-490). */
+export interface SyncFileReply {
+  readonly status: number;
+  /** The body's bytes, on a 200 only; read them once, or not at all. */
+  readonly chunks?: AsyncIterable<Uint8Array>;
+}
+
+/**
+ * A digital asset's files between installs (T-162c4a, D-490): the bytes of
+ * one content fetched (`get`) or sent (`put`, its name in
+ * `X-Oculus-File-Name`), under the same rules as the JSON requests (HTTPS,
+ * listed host, public addresses, no redirect, the key in its header only),
+ * with a time limit on each wait for bytes rather than on the whole file.
+ */
+export interface SyncFileTransport {
+  get(
+    url: URL,
+    headers: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<SyncFileReply>;
+  put(
+    url: URL,
+    headers: Readonly<Record<string, string>>,
+    body: () => Readable,
+    size: number,
+    signal: AbortSignal,
+  ): Promise<SyncReply>;
+}
+
+function fileRequest(
+  method: "GET" | "PUT",
+  url: URL,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+  extra: Readonly<Record<string, string>>,
+): ReturnType<typeof httpsRequest> {
+  if (url.protocol !== "https:") throw new SyncTransportError("not_https");
+  return httpsRequest(url, {
+    method,
+    headers: { ...headers, ...extra, "user-agent": "Oculus sync" },
+    lookup: publicLookup,
+    agent: false,
+    signal,
+    // Of quiet on the socket: a large file may take longer than this in all.
+    timeout: SYNC_REQUEST_MS,
+  });
+}
+
+/** Node's HTTPS for files: public addresses only, no agent pooling, no redirect. */
+export const httpsSyncFileTransport: SyncFileTransport = {
+  get: (url, headers, signal) =>
+    new Promise((resolve, reject) => {
+      let req: ReturnType<typeof httpsRequest>;
+      try {
+        req = fileRequest("GET", url, headers, signal, { accept: "application/octet-stream" });
+      } catch (error) {
+        reject(error instanceof SyncTransportError ? error : new SyncTransportError("failed"));
+        return;
+      }
+      req.on("response", (res) => {
+        const status = res.statusCode ?? 0;
+        if (status !== 200) {
+          res.resume();
+          resolve({ status });
+          return;
+        }
+        resolve({ status, chunks: res });
+      });
+      req.on("timeout", () => req.destroy(new SyncTransportError("timeout")));
+      req.on("error", (error: NodeJS.ErrnoException) => {
+        if (error instanceof SyncTransportError) reject(error);
+        else if (error.code === "EOCULUSPRIVATEADDRESS")
+          reject(new SyncTransportError("not_public"));
+        else reject(new SyncTransportError("unreachable"));
+      });
+      req.end();
+    }),
+  put: (url, headers, body, size, signal) =>
+    new Promise((resolve, reject) => {
+      let req: ReturnType<typeof httpsRequest>;
+      try {
+        req = fileRequest("PUT", url, headers, signal, {
+          accept: "application/json",
+          "content-type": "application/octet-stream",
+          "content-length": String(size),
+        });
+      } catch (error) {
+        reject(error instanceof SyncTransportError ? error : new SyncTransportError("failed"));
+        return;
+      }
+      req.on("response", (res) => {
+        const status = res.statusCode ?? 0;
+        const chunks: Buffer[] = [];
+        let read = 0;
+        res.on("data", (chunk: Buffer) => {
+          read += chunk.length;
+          if (read > 64 * 1024) {
+            res.destroy(new SyncTransportError("reply_too_large"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("error", () => {
+          reject(new SyncTransportError("failed"));
+        });
+        res.on("end", () => {
+          let json: unknown;
+          try {
+            json = read > 0 ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : undefined;
+          } catch {
+            json = undefined;
+          }
+          resolve({ status, json });
+        });
+      });
+      req.on("timeout", () => req.destroy(new SyncTransportError("timeout")));
+      req.on("error", (error: NodeJS.ErrnoException) => {
+        if (error instanceof SyncTransportError) reject(error);
+        else if (error.code === "EOCULUSPRIVATEADDRESS")
+          reject(new SyncTransportError("not_public"));
+        else reject(new SyncTransportError("unreachable"));
+      });
+      const source = body();
+      source.on("error", () => req.destroy(new SyncTransportError("failed")));
+      source.pipe(req);
+    }),
+};

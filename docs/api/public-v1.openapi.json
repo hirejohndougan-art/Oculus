@@ -145,6 +145,161 @@
         ]
       }
     },
+    "/records/{id}/files/{fileId}/play": {
+      "get": {
+        "operationId": "playRecording",
+        "summary": "One published recording, for its item page's player (T-141e1).",
+        "description": "Only an audio or video file a browser plays, of the site's own items, that the record's public output lists; served inline with the same checks and caps as the download. A `Range` request gets one range at a time (`206`, at most 4 MiB; `416` when it can't be met).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "description": "The file's ID, as the record's `files` list gives it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording, inline.",
+            "content": {
+              "audio/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "One range of the recording."
+          },
+          "416": {
+            "description": "The range asked for can't be served."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "401": {
+            "description": "An API key was sent that isn't valid for this site's organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/records/{id}/files/{fileId}/tracks/{trackId}": {
+      "get": {
+        "operationId": "recordingTrack",
+        "summary": "One caption, subtitle, description or chapter track of a published recording (T-141e1).",
+        "description": "WebVTT, for the item page player's `<track>`; only once the recording itself is public on the site.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "description": "The file's ID, as the record's `files` list gives it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "description": "The track's ID, as the item page names it.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The track.",
+            "content": {
+              "text/vtt": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "401": {
+            "description": "An API key was sent that isn't valid for this site's organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/records/{id}/files/{fileId}/iiif": {
       "get": {
         "operationId": "imageService",
@@ -825,6 +980,48 @@
             "$ref": "#/components/responses/Busy"
           }
         }
+      }
+    },
+    "/r/{id}": {
+      "get": {
+        "operationId": "shortRecordAddress",
+        "summary": "The short, permanent address a label's QR code holds (T-166): a redirect to the record's page.",
+        "description": "Answers 302 to `/records/{id}` for a well-formed record ID, whatever the record is. The record's page answers 404 for anything that isn't public, so this address says nothing of whether a record exists. A malformed ID answers 404 alike.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the record's page (`Location: /records/{id}`).",
+            "headers": {
+              "Location": {
+                "description": "The record's page.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        },
+        "security": [{}]
       }
     }
   },

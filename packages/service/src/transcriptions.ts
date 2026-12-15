@@ -1,0 +1,638 @@
+/**
+ * Volunteer transcription through the service (T-140a, D-504; core:
+ * `@oculus/core/transcriptions`; storage: migration 0554).
+ *
+ * - **Opening a record** for transcription invites the public to read and
+ *   type up its pages, so it takes `records.publish` where the record is
+ *   (and the record must be on a site). Closing it takes the same. Reading
+ *   whether it is open takes seeing the record.
+ * - **Taking a page** (`receiveTranscription`) is for the public host only,
+ *   as `PUBLIC_TRANSCRIPTION_ACTOR` (a `system:` job, no person): the
+ *   record must be open on that site and public there now, and the file one
+ *   of its public files or of a public scan of it (`public_record_files`
+ *   decides). Core checks the volunteer's name, email and text; the text is
+ *   kept as a page's text is (`cleanPageText`). At most
+ *   `MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY` a site in any 24 hours (counted
+ *   under the site's lock). The public host adds its own per-address
+ *   limits, seal, timing and honeypot, as for forms (D-150, D-173; T-140c).
+ *   The answer says only that it was taken.
+ * - **Reviewing** is for those who may edit the site's whole catalog: the
+ *   queue, approving and rejecting. A volunteer's email address is shown
+ *   only to the site's managers (`site.settings`). Approving writes the
+ *   text as the page's text, marked a person's (never replaced by OCR), and
+ *   the page done. It is public only when the reviewer says so and may
+ *   publish there (D-033); otherwise it is staff-only text.
+ * - **Structured transcription** (T-140b, D-509): a record may be opened
+ *   with columns (`{ open: true, columns }`, 1 to 30 names); it then takes
+ *   rows instead of free text, one cell per column, kept as a table and as
+ *   the page's text (tab-separated, the column names first). Changing the
+ *   columns of an open record takes the same permission as opening it;
+ *   pages already sent keep the columns they were sent with. The approved
+ *   tables are read by anyone who may see the record.
+ * - **Credits** list, for the public host or staff, the names of
+ *   volunteers who agreed to be credited and their approved pages, never
+ *   an email address.
+ */
+import { holdsForWholeCatalog, isRecordId, isSiteId, issue, permits } from "@oculus/core";
+import type { OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
+import {
+  MAX_REVIEW_NOTE,
+  transcriptionProgress,
+  validateTranscriptionColumns,
+  validateVolunteerTranscription,
+} from "@oculus/core/transcriptions";
+import { lockRecord, readRecordPlace, siteOfOrganization, sql, type Queryable } from "@oculus/db";
+import {
+  countRecentTranscriptions,
+  fileOwner,
+  insertTranscription,
+  listApprovedTables,
+  listCreditedVolunteers,
+  listTranscriptions,
+  lockSiteTranscriptions,
+  lockTranscriptionPage,
+  publicPageFile,
+  readTranscription,
+  readTranscriptionCounts,
+  readTranscriptionOpening,
+  recordPublicOnSite,
+  reviewTranscription,
+  writeTranscriptionOpening,
+  writeTranscriptionPage,
+  type StoredTranscription,
+  type TranscriptionTable,
+} from "@oculus/db/on-demand";
+import { readFileText, saveFileText } from "@oculus/db/on-demand";
+import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import { cleanPageText, MAX_PAGE_TEXT, MAX_TEXT_PAGE, onePage, takesText } from "./file-texts.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** The actor the public host takes transcriptions as. */
+export const PUBLIC_TRANSCRIPTION_ACTOR = "system:public-transcription";
+/** The most transcriptions a site takes in any 24 hours. */
+export const MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY = 500;
+/** The most transcriptions listed at once. */
+export const MAX_TRANSCRIPTIONS_LISTED = 100;
+/** The most approved tables read for one record at once. */
+export const MAX_TABLES_LISTED = 500;
+
+export interface TranscriptionOpeningView {
+  readonly recordId: RecordId;
+  readonly open: boolean;
+  readonly siteId: SiteId | null;
+  readonly pagesNeedingReview: number;
+  readonly pagesDone: number;
+  /** The columns it takes rows in (T-140b), or null for free text. */
+  readonly columns: readonly string[] | null;
+  /** Whether the person may open or close it. */
+  readonly canChange: boolean;
+}
+
+/** A transcription as reviewers see it: the email address only for the site's managers. */
+export type TranscriptionView = Omit<StoredTranscription, "volunteerEmail"> & {
+  readonly volunteerEmail: string | null;
+};
+
+export interface TranscriptionOperations {
+  transcriptionOpening(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<TranscriptionOpeningView>>;
+  /**
+   * Opens a record for transcription on its home site (`{ open: true }`,
+   * with `columns` for rows, T-140b) or closes it (`{ open: false }`).
+   */
+  setTranscriptionOpening(
+    context: unknown,
+    recordId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<TranscriptionOpeningView>>;
+  /** Takes one page a volunteer typed up (the public host only). */
+  receiveTranscription(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+    fileId: unknown,
+    page: unknown,
+    transcription: unknown,
+  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+  /** A site's transcriptions in one state (`pending` first), newest first. */
+  listTranscriptions(
+    context: unknown,
+    siteId: unknown,
+    options?: { readonly state?: unknown },
+  ): Promise<ServiceResult<readonly TranscriptionView[]>>;
+  /** Approves one: its text becomes the page's text (`{ public, note? }`). */
+  approveTranscription(
+    context: unknown,
+    transcriptionId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<TranscriptionView>>;
+  /** Rejects one (`{ note? }`); the page is open again unless others wait. */
+  rejectTranscription(
+    context: unknown,
+    transcriptionId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<TranscriptionView>>;
+  /** The credited volunteers of a site and their approved pages (no email addresses). */
+  transcriptionCredits(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<readonly { readonly name: string; readonly pages: number }[]>>;
+  /** A record's progress, for the public host: pages done and waiting, and a percentage of `pages`. */
+  transcriptionProgress(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+    pages: unknown,
+  ): Promise<
+    ServiceResult<{ readonly done: number; readonly needsReview: number; readonly percent: number }>
+  >;
+  /** A record's approved tables (T-140b): each page's latest approved rows. */
+  transcriptionTables(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<
+    ServiceResult<
+      readonly (TranscriptionTable & {
+        readonly fileId: string;
+        readonly page: number;
+        readonly approvedAt: string;
+      })[]
+    >
+  >;
+}
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const UNKNOWN_SITE = (): ServiceRefusal =>
+  refusal(["siteId"], "unknown_site", "There is no such site here.");
+const NOT_OPEN = (): ServiceRefusal =>
+  refusal(["recordId"], "not_open", "This item isn't open for transcription.");
+const UNKNOWN_TRANSCRIPTION = (): ServiceRefusal =>
+  refusal(["transcriptionId"], "unknown_transcription", "There is no such transcription here.");
+const NOT_PERMITTED = (): ServiceRefusal =>
+  refusal([], "not_permitted", "You don't have permission to do this.");
+const PUBLIC_ONLY = (): ServiceRefusal =>
+  refusal(["context", "actor"], "not_permitted", "Only the public site takes transcriptions.");
+
+function noteOf(request: unknown): string | null | undefined {
+  const note = own(request, "note");
+  if (note === undefined || note === null) return null;
+  if (typeof note !== "string") return undefined;
+  const text = note.trim().normalize("NFC");
+  if (Array.from(text).length > MAX_REVIEW_NOTE || /[\p{Cc}]/u.test(text.replace(/\n/g, ""))) {
+    return undefined;
+  }
+  return text === "" ? null : text;
+}
+
+export function transcriptionOperations(run: Runner, clock: () => Date): TranscriptionOperations {
+  /** The record under its lock, and whether the person may publish it. */
+  async function recordFor(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: unknown,
+    mode: "read" | "write",
+  ): Promise<
+    | { ok: true; recordId: RecordId; siteId: SiteId | null; userId: UserId; publishes: boolean }
+    | ServiceRefusal
+  > {
+    if (!isRecordId(recordId)) {
+      return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+    }
+    const access = await readAccess(tx, who.organizationId, who.actor, { lock: true });
+    if (!access.ok) return access;
+    const checker = new RecordAccess(tx, who.organizationId, access.value, mode);
+    await checker.settle();
+    if (
+      (await lockRecord(
+        tx,
+        who.organizationId,
+        recordId,
+        mode === "write" ? "no_key_update" : "share",
+      )) === undefined
+    ) {
+      return noSuchRecord();
+    }
+    const place = await readRecordPlace(tx, who.organizationId, recordId);
+    if (place === undefined) return noSuchRecord();
+    const position = {
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    };
+    const seen = await checker.onRecord(position, []);
+    if (seen) return seen;
+    const publishes = (await checker.onRecord(position, ["records.publish"])) === undefined;
+    return { ok: true, recordId, siteId: place.siteId, userId: access.userId, publishes };
+  }
+
+  async function openingView(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    found: { recordId: RecordId; publishes: boolean },
+  ): Promise<TranscriptionOpeningView> {
+    const opening = await readTranscriptionOpening(tx, organizationId, found.recordId);
+    const counts = await readTranscriptionCounts(tx, organizationId, found.recordId);
+    return Object.freeze({
+      recordId: found.recordId,
+      open: opening !== undefined,
+      siteId: opening?.siteId ?? null,
+      pagesNeedingReview: counts.needsReview,
+      pagesDone: counts.done,
+      columns: opening?.columns ?? null,
+      canChange: found.publishes,
+    });
+  }
+
+  /** The site, and what the person may do with its transcriptions. */
+  async function reviewerOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+  ): Promise<
+    | { ok: true; siteId: SiteId; userId: UserId; manages: boolean; publishes: boolean }
+    | ServiceRefusal
+  > {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
+      return UNKNOWN_SITE();
+    }
+    // One the person can't review answers like a missing one.
+    if (!holdsForWholeCatalog(access.value, "records.edit", siteId)) return UNKNOWN_SITE();
+    return {
+      ok: true,
+      siteId,
+      userId: access.userId,
+      manages: permits(access.value, "site.settings", { on: "site", siteId }),
+      publishes: holdsForWholeCatalog(access.value, "records.publish", siteId),
+    };
+  }
+
+  function shown(t: StoredTranscription, manages: boolean): TranscriptionView {
+    return Object.freeze({ ...t, volunteerEmail: manages ? t.volunteerEmail : null });
+  }
+
+  /** The transcription under its lock, if the person may review it. */
+  async function reviewed(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    id: unknown,
+  ): Promise<
+    | {
+        ok: true;
+        t: StoredTranscription;
+        reviewer: { userId: UserId; manages: boolean; publishes: boolean };
+      }
+    | ServiceRefusal
+  > {
+    if (typeof id !== "string" || !isRecordId(id)) return UNKNOWN_TRANSCRIPTION();
+    const t = await readTranscription(tx, who.organizationId, id, { lock: true });
+    if (t === undefined) return UNKNOWN_TRANSCRIPTION();
+    const reviewer = await reviewerOf(tx, who, t.siteId);
+    if (!reviewer.ok) return UNKNOWN_TRANSCRIPTION();
+    if (t.state !== "pending") {
+      return refusal(["transcriptionId"], "already_reviewed", "This one has been reviewed.");
+    }
+    return { ok: true, t, reviewer };
+  }
+
+  return {
+    transcriptionOpening(context, recordId) {
+      return run("transcriptionOpening", context, async (tx, who) => {
+        const found = await recordFor(tx, who, recordId, "read");
+        if (!found.ok) return found;
+        return { ok: true, value: await openingView(tx, who.organizationId, found) };
+      });
+    },
+
+    setTranscriptionOpening(context, recordId, request) {
+      return run("setTranscriptionOpening", context, async (tx, who) => {
+        if (
+          !hasOnly(request, ["open", "columns"]) ||
+          typeof own(request, "open") !== "boolean" ||
+          (own(request, "open") === false && (own(request, "columns") ?? null) !== null)
+        ) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            "Give { open: true, columns } (columns optional) or { open: false }.",
+          );
+        }
+        let columns: readonly string[] | null = null;
+        const rawColumns = own(request, "columns") ?? null;
+        if (rawColumns !== null) {
+          const checked = validateTranscriptionColumns(rawColumns);
+          if (!checked.ok) return { ok: false, issues: checked.issues };
+          columns = checked.value;
+        }
+        const found = await recordFor(tx, who, recordId, "write");
+        if (!found.ok) return found;
+        if (!found.publishes) return NOT_PERMITTED();
+        const open = own(request, "open") === true;
+        if (open && found.siteId === null) {
+          return refusal(
+            ["recordId"],
+            "no_site",
+            "Only a record on a site is opened for transcription.",
+          );
+        }
+        await writeTranscriptionOpening(
+          tx,
+          who.organizationId,
+          found.recordId,
+          open ? found.siteId : null,
+          found.userId,
+          columns,
+        );
+        return { ok: true, value: await openingView(tx, who.organizationId, found) };
+      });
+    },
+
+    receiveTranscription(context, siteId, recordId, fileId, page, transcription) {
+      return run("receiveTranscription", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
+          return UNKNOWN_SITE();
+        }
+        if (!isRecordId(recordId)) return NOT_OPEN();
+        const opening = await readTranscriptionOpening(tx, who.organizationId, recordId);
+        // Closed, open on another site, or no longer public here: all alike.
+        if (
+          opening?.siteId !== siteId ||
+          !(await recordPublicOnSite(tx, who.organizationId, siteId, recordId))
+        ) {
+          return NOT_OPEN();
+        }
+        const file =
+          typeof fileId === "string"
+            ? await publicPageFile(tx, who.organizationId, siteId, recordId, fileId)
+            : undefined;
+        // Only page images and PDFs take text (as T-117a), never a file found infected.
+        if (
+          typeof fileId !== "string" ||
+          file === undefined ||
+          !takesText(file.mediaType) ||
+          file.scanState === "infected"
+        ) {
+          return refusal(["fileId"], "unknown_page", "This item has no such page.");
+        }
+        if (
+          typeof page !== "number" ||
+          !Number.isSafeInteger(page) ||
+          page < 1 ||
+          page > (onePage(file.mediaType) ? 1 : MAX_TEXT_PAGE)
+        ) {
+          return refusal(["page"], "unknown_page", "This item has no such page.");
+        }
+        const checked = validateVolunteerTranscription(transcription, opening.columns);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const text = cleanPageText(checked.value.text);
+        if (text === undefined || text === "" || text.length > MAX_PAGE_TEXT) {
+          return refusal(
+            ["text"],
+            "invalid_text",
+            `Type what the page says: at most ${MAX_PAGE_TEXT.toLocaleString("en-US")} characters.`,
+          );
+        }
+        await lockSiteTranscriptions(tx, who.organizationId, siteId);
+        await lockTranscriptionPage(tx, who.organizationId, fileId, page);
+        const since = new Date(clock().getTime() - 24 * 60 * 60 * 1000);
+        if (
+          (await countRecentTranscriptions(tx, who.organizationId, siteId, since)) >=
+          MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY
+        ) {
+          return refusal(
+            [],
+            "too_many_transcriptions",
+            "This site has taken as many pages as it can for today. Please try again tomorrow.",
+          );
+        }
+        const taken = await insertTranscription(tx, who.organizationId, {
+          siteId,
+          recordId,
+          fileId,
+          page,
+          text,
+          volunteerName: checked.value.name,
+          volunteerEmail: checked.value.email,
+          credit: checked.value.credit,
+          table:
+            checked.value.rows === undefined || opening.columns === null
+              ? null
+              : { columns: opening.columns, rows: checked.value.rows },
+        });
+        return { ok: true, value: taken };
+      });
+    },
+
+    listTranscriptions(context, siteId, options = {}) {
+      return run("listTranscriptions", context, async (tx, who) => {
+        const reviewer = await reviewerOf(tx, who, siteId);
+        if (!reviewer.ok) return reviewer;
+        const state = options.state ?? "pending";
+        if (state !== "pending" && state !== "approved" && state !== "rejected") {
+          return refusal(["state"], "invalid_state", "A state is pending, approved or rejected.");
+        }
+        const rows = await listTranscriptions(
+          tx,
+          who.organizationId,
+          reviewer.siteId,
+          state,
+          MAX_TRANSCRIPTIONS_LISTED,
+        );
+        return { ok: true, value: Object.freeze(rows.map((t) => shown(t, reviewer.manages))) };
+      });
+    },
+
+    approveTranscription(context, transcriptionId, request) {
+      return run("approveTranscription", context, async (tx, who) => {
+        const wantPublic = own(request, "public");
+        const note = noteOf(request);
+        if (
+          !hasOnly(request, ["public", "note"]) ||
+          typeof wantPublic !== "boolean" ||
+          note === undefined
+        ) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            "Give { public: true or false, note } (the note is optional, at most 1,000 characters).",
+          );
+        }
+        const found = await reviewed(tx, who, transcriptionId);
+        if (!found.ok) return found;
+        const { t, reviewer } = found;
+        // Decided where the file's record is now, under its lock (as T-117a's
+        // page text is), not where the page was sent.
+        const owner = await fileOwner(tx, who.organizationId, t.fileId);
+        if (
+          owner === undefined ||
+          (await lockRecord(tx, who.organizationId, owner, "share")) === undefined
+        ) {
+          return UNKNOWN_TRANSCRIPTION();
+        }
+        const place = await readRecordPlace(tx, who.organizationId, owner);
+        const here =
+          place === undefined || place.siteId === null
+            ? undefined
+            : await reviewerOf(tx, who, place.siteId);
+        if (here?.ok !== true) return NOT_PERMITTED();
+        await lockTranscriptionPage(tx, who.organizationId, t.fileId, t.page);
+        const before = await readFileText(tx, who.organizationId, owner, t.fileId, t.page, {
+          lock: true,
+        });
+        // Replacing or taking down public text, or making text public, takes
+        // publishing there (D-033), as saving a page's text does.
+        if ((wantPublic || before?.public === true) && !here.publishes) return NOT_PERMITTED();
+        const saved = await saveFileText(
+          tx,
+          {
+            organizationId: who.organizationId,
+            fileId: t.fileId,
+            page: t.page,
+            text: t.text,
+            source: "person",
+            languages: before?.languages ?? "eng",
+            engine: null,
+            confidence: null,
+            public: wantPublic,
+            savedBy: `user:${here.userId}`,
+          },
+          before?.version ?? 0,
+        );
+        if (!saved.ok) {
+          return refusal(
+            ["transcriptionId"],
+            "page_changed",
+            "The page's text changed while you reviewed. Try again.",
+          );
+        }
+        await reviewTranscription(tx, who.organizationId, t.id, {
+          state: "approved",
+          reviewer: reviewer.userId,
+          note,
+        });
+        await writeTranscriptionPage(tx, who.organizationId, {
+          fileId: t.fileId,
+          page: t.page,
+          recordId: t.recordId,
+          state: "done",
+        });
+        const after = await readTranscription(tx, who.organizationId, t.id);
+        if (after === undefined) return UNKNOWN_TRANSCRIPTION();
+        return { ok: true, value: shown(after, reviewer.manages) };
+      });
+    },
+
+    rejectTranscription(context, transcriptionId, request) {
+      return run("rejectTranscription", context, async (tx, who) => {
+        const note = noteOf(request ?? {});
+        if (!hasOnly(request ?? {}, ["note"]) || note === undefined) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            "Give { note } (optional, at most 1,000 characters).",
+          );
+        }
+        const found = await reviewed(tx, who, transcriptionId);
+        if (!found.ok) return found;
+        const { t, reviewer } = found;
+        await lockTranscriptionPage(tx, who.organizationId, t.fileId, t.page);
+        await reviewTranscription(tx, who.organizationId, t.id, {
+          state: "rejected",
+          reviewer: reviewer.userId,
+          note,
+        });
+        // Open again unless another waits or the page is done.
+        const [left] = await tx.rows<{ waiting: boolean; done: boolean }>(
+          sql`
+          SELECT EXISTS (SELECT 1 FROM public.transcriptions
+                         WHERE organization_id = ${who.organizationId}::uuid
+                           AND file_id = ${t.fileId}::uuid AND page = ${t.page}
+                           AND state = 'pending') AS waiting,
+                 EXISTS (SELECT 1 FROM public.transcription_pages
+                         WHERE organization_id = ${who.organizationId}::uuid
+                           AND file_id = ${t.fileId}::uuid AND page = ${t.page}
+                           AND state = 'done') AS done`,
+        );
+        if (left !== undefined && !left.waiting && !left.done) {
+          await writeTranscriptionPage(tx, who.organizationId, {
+            fileId: t.fileId,
+            page: t.page,
+            recordId: t.recordId,
+            state: null,
+          });
+        }
+        const after = await readTranscription(tx, who.organizationId, t.id);
+        if (after === undefined) return UNKNOWN_TRANSCRIPTION();
+        return { ok: true, value: shown(after, reviewer.manages) };
+      });
+    },
+
+    transcriptionCredits(context, siteId) {
+      return run("transcriptionCredits", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) {
+          const reviewer = await reviewerOf(tx, who, siteId);
+          if (!reviewer.ok) return reviewer;
+        } else if (
+          !isSiteId(siteId) ||
+          !(await siteOfOrganization(tx, who.organizationId, siteId))
+        ) {
+          return UNKNOWN_SITE();
+        }
+        return {
+          ok: true,
+          value: await listCreditedVolunteers(tx, who.organizationId, siteId as SiteId, 500),
+        };
+      });
+    },
+
+    transcriptionProgress(context, siteId, recordId, pages) {
+      return run("transcriptionProgress", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId) || !isRecordId(recordId)) return NOT_OPEN();
+        const opening = await readTranscriptionOpening(tx, who.organizationId, recordId);
+        if (
+          opening?.siteId !== siteId ||
+          !(await recordPublicOnSite(tx, who.organizationId, siteId, recordId))
+        ) {
+          return NOT_OPEN();
+        }
+        const counts = await readTranscriptionCounts(tx, who.organizationId, recordId);
+        const total = typeof pages === "number" && Number.isSafeInteger(pages) ? pages : 0;
+        return {
+          ok: true,
+          value: Object.freeze({
+            done: counts.done,
+            needsReview: counts.needsReview,
+            percent: transcriptionProgress(total, counts.done),
+          }),
+        };
+      });
+    },
+
+    transcriptionTables(context, recordId) {
+      return run("transcriptionTables", context, async (tx, who) => {
+        const found = await recordFor(tx, who, recordId, "read");
+        if (!found.ok) return found;
+        return {
+          ok: true,
+          value: await listApprovedTables(
+            tx,
+            who.organizationId,
+            found.recordId,
+            MAX_TABLES_LISTED,
+          ),
+        };
+      });
+    },
+  };
+}

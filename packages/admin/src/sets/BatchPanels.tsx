@@ -17,7 +17,11 @@ import { Button, Note } from "../components/ui";
 import { Choice, StatePill, TextInput } from "../records/controls";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { StageBatchPanel } from "../stages/StageBatch";
+import { LabelPrinter } from "../storage/Labels";
+import { t } from "../i18n";
 import { setKey, type SetView } from "./queries";
+import { DEFAULT_CALL_SIZE, callSizeOf, sendInCalls } from "./batch-calls";
 
 interface Issue {
   readonly path: readonly (string | number)[];
@@ -53,6 +57,8 @@ interface Preview<Row> {
   readonly rows: readonly Row[];
   readonly total: number;
   readonly next?: string;
+  /** How many records the server takes in a call (S-425). */
+  readonly limit?: number;
 }
 
 type ApplyResult =
@@ -62,7 +68,9 @@ type ApplyResult =
       readonly id: string;
       readonly outcome: "unchanged" | "published" | "withdrawn" | "restored";
     }
-  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
+  /** The call's time ran out first (S-424); the screen sends it again, and shows this only if it never got through. */
+  | { readonly id: string; readonly outcome: "not_reached" };
 
 type UndoStep =
   | { readonly id: string; readonly from: number; readonly to: number }
@@ -122,7 +130,10 @@ function Results(props: {
     <ul aria-label="What happened">
       {props.results.map((r) => (
         <li key={r.id}>
-          {props.titles.get(r.id) ?? r.id}: {OUTCOME_LABELS[r.outcome] ?? r.outcome}
+          {props.titles.get(r.id) ?? r.id}:{" "}
+          {r.outcome === "not_reached"
+            ? t("batch.not_reached")
+            : (OUTCOME_LABELS[r.outcome] ?? r.outcome)}
           {r.outcome === "refused" ? ` (${r.issues.map((i) => i.message).join(" ")})` : null}
         </li>
       ))}
@@ -136,6 +147,15 @@ export function BatchPanels(props: { readonly siteId: string; readonly set: SetV
     <>
       <EditPanel siteId={props.siteId} set={props.set} />
       <StatePanel siteId={props.siteId} set={props.set} />
+      <StageBatchPanel siteId={props.siteId} set={props.set} />
+      {/* Labels for the set's records, books' spine and pocket labels too (T-149d). */}
+      <LabelPrinter
+        title={t("labels.set_title")}
+        locationIds={[]}
+        recordIds={props.set.records.map((r) => r.id)}
+        fileName={props.set.name}
+        books
+      />
     </>
   );
 }
@@ -158,6 +178,8 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   const [undone, setUndone] = useState<readonly ApplyResult[] | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  // How many records the server takes in a call, from its last preview (S-425).
+  const [callSize, setCallSize] = useState(DEFAULT_CALL_SIZE);
 
   const fieldOptions = [
     ...new Map(
@@ -207,6 +229,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
         },
       );
       setPreview(reply);
+      setCallSize(callSizeOf(reply.limit));
       setPages(history);
       setResults(undefined);
       setTicked(
@@ -225,55 +248,77 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
       const records = preview.rows
         .filter((r) => ticked.has(r.id))
         .map((r) => ({ id: r.id, version: r.version }));
-      const reply = await api<{ results: ApplyResult[] }>(
-        `/api/sets/${encodeURIComponent(set.id)}/batch-edit/apply`,
-        {
-          method: "POST",
-          site: siteId,
-          body: { edits: [e], records, ...(reason.trim() === "" ? {} : { reason: reason.trim() }) },
-        },
-      );
-      setResults(reply.results);
+      setResults([]);
       setUndone(undefined);
-      setUndo([
-        ...undo,
-        ...reply.results.flatMap((r): UndoStep[] =>
+      const undoSteps = (done: readonly ApplyResult[]): UndoStep[] =>
+        done.flatMap((r): UndoStep[] =>
           r.outcome === "saved"
             ? [{ id: r.id, from: r.from, to: r.to }]
             : r.outcome === "proposed"
               ? [{ id: r.id, changeId: r.changeId }]
               : [],
-        ),
-      ]);
-      await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+        );
+      let shown: readonly ApplyResult[] = [];
+      let steps: readonly UndoStep[] = undo;
+      try {
+        await sendInCalls(
+          records,
+          callSize,
+          async (chunk) =>
+            (
+              await api<{ results: ApplyResult[] }>(
+                `/api/sets/${encodeURIComponent(set.id)}/batch-edit/apply`,
+                {
+                  method: "POST",
+                  site: siteId,
+                  body: {
+                    edits: [e],
+                    records: chunk,
+                    ...(reason.trim() === "" ? {} : { reason: reason.trim() }),
+                  },
+                },
+              )
+            ).results,
+          (done) => {
+            // What each call did is shown and can be undone even if a later call fails.
+            shown = [...shown, ...done];
+            steps = [...steps, ...undoSteps(done)];
+            setResults(shown);
+            setUndo(steps);
+          },
+        );
+      } finally {
+        await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+      }
     });
 
   const takeBack = (confirmMadePublic: boolean) =>
     attempt(async () => {
-      const out: ApplyResult[] = [];
       let left = [...undo];
-      // An undo takes at most 25 steps a call.
-      for (let i = 0; i < undo.length; i += 25) {
-        const steps = undo.slice(i, i + 25);
-        const reply = await api<{ results: ApplyResult[] }>(
-          `/api/sets/${encodeURIComponent(set.id)}/batch-edit/undo`,
-          {
-            method: "POST",
-            site: siteId,
-            body: { steps, ...(confirmMadePublic ? { confirmMadePublic: [field] } : {}) },
-          },
-        );
-        out.push(...reply.results);
-        // A step the call had no time for (S-424) stays to be taken back.
-        const done = new Set(
-          reply.results
-            .filter((r) => r.outcome !== "refused" && (r.outcome as string) !== "not_reached")
-            .map((r) => r.id),
-        );
-        left = left.filter((s) => !done.has(s.id));
-      }
-      setUndone(out);
-      setUndo(left);
+      const out: ApplyResult[] = [];
+      await sendInCalls(
+        undo,
+        callSize,
+        async (steps) =>
+          (
+            await api<{ results: ApplyResult[] }>(
+              `/api/sets/${encodeURIComponent(set.id)}/batch-edit/undo`,
+              {
+                method: "POST",
+                site: siteId,
+                body: { steps, ...(confirmMadePublic ? { confirmMadePublic: [field] } : {}) },
+              },
+            )
+          ).results,
+        (done) => {
+          // A step the calls had no time for (S-424) was sent again above; a refused one stays to be taken back.
+          out.push(...done);
+          const taken = new Set(done.filter((r) => r.outcome !== "refused").map((r) => r.id));
+          left = left.filter((s) => !taken.has(s.id));
+          setUndone([...out]);
+          setUndo(left);
+        },
+      );
     });
 
   const titles = new Map([
@@ -439,6 +484,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
   const [results, setResults] = useState<readonly ApplyResult[] | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [callSize, setCallSize] = useState(DEFAULT_CALL_SIZE);
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -467,6 +513,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
         },
       );
       setPreview(reply);
+      setCallSize(callSizeOf(reply.limit));
       setPages(history);
       setConfirming(false);
       setResults(undefined);
@@ -479,13 +526,28 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
       const records = preview.rows
         .filter((r) => ticked.has(r.id))
         .map((r) => ({ id: r.id, version: r.version }));
-      const reply = await api<{ results: ApplyResult[] }>(
-        `/api/sets/${encodeURIComponent(set.id)}/batch-state/apply`,
-        { method: "POST", site: siteId, body: { action, records, confirm: true } },
-      );
-      setResults(reply.results);
+      setResults([]);
       setConfirming(false);
-      await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+      let shown: readonly ApplyResult[] = [];
+      try {
+        await sendInCalls(
+          records,
+          callSize,
+          async (chunk) =>
+            (
+              await api<{ results: ApplyResult[] }>(
+                `/api/sets/${encodeURIComponent(set.id)}/batch-state/apply`,
+                { method: "POST", site: siteId, body: { action, records: chunk, confirm: true } },
+              )
+            ).results,
+          (done) => {
+            shown = [...shown, ...done];
+            setResults(shown);
+          },
+        );
+      } finally {
+        await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+      }
     });
 
   const titles = new Map((preview?.rows ?? []).map((r) => [r.id, r.title] as const));

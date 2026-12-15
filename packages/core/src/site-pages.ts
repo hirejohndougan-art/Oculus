@@ -155,7 +155,8 @@ export const MAX_POPUP_TITLE = 80;
 
 /**
  * First segments a page's address may never use: the public pages' own
- * paths (T-080 and its parts, the deed form, OAI-PMH, IIIF), the staff
+ * paths (T-080 and its parts, the deed form, OAI-PMH, IIIF, `/r/<id>`, the short
+ * address of a label's QR code, T-166), the staff
  * side's, and names browsers and robots ask every host for.
  */
 export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
@@ -177,6 +178,7 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "pages",
   "places",
   "people",
+  "r",
   "records",
   "robots",
   "search",

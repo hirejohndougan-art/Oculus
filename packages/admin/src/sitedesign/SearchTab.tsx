@@ -22,6 +22,8 @@ import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
 import { CategoryIcons } from "./CategoryIcons";
 import { reasonsAt } from "./links";
+import { siteMediaKey } from "./MediaTab";
+import type { SiteMedia } from "./types";
 
 /** The longest description (core's `MAX_SITE_DESCRIPTION`). */
 export const MAX_SITE_DESCRIPTION = 300;
@@ -35,6 +37,56 @@ export interface SiteSearchSettings {
   readonly categoryIcons?: Readonly<Record<string, string>>;
   /** Whether a published object's page lists the exhibitions it was in (S-274). */
   readonly exhibitionHistory?: true;
+  /** The ID of the site's image used as its icon (S-161); none: the Oculus icon. */
+  readonly favicon?: string;
+}
+
+/** Whether an image can be a site's icon: square, 32 to 512 pixels, at most 256 KB (core's `faviconProblem`; the server checks again). */
+export function fitsAsIcon(image: Pick<SiteMedia, "width" | "height" | "size">): boolean {
+  return (
+    image.width === image.height &&
+    image.width >= 32 &&
+    image.width <= 512 &&
+    image.size <= 256 * 1024
+  );
+}
+
+function FaviconChoice(props: {
+  readonly siteId: string;
+  readonly value: string;
+  readonly errors: readonly string[];
+  readonly onChange: (id: string) => void;
+}) {
+  const media = useQuery({
+    queryKey: siteMediaKey(props.siteId),
+    queryFn: async () =>
+      (await api<{ media: SiteMedia[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/media`))
+        .media,
+  });
+  const fitting = (media.data ?? []).filter(
+    (m) => fitsAsIcon(m) && (m.scan === "clean" || m.scan === "not_scanned"),
+  );
+  // An icon chosen earlier that no longer fits or exists stays listed, so saving never drops it unseen.
+  const options = [
+    { id: "", label: t("favicon.none") },
+    ...fitting.map((m) => ({
+      id: m.id,
+      label: `${m.description} (${String(m.width)} × ${String(m.height)})`,
+    })),
+    ...(props.value !== "" && !fitting.some((m) => m.id === props.value)
+      ? [{ id: props.value, label: t("favicon.unavailable") }]
+      : []),
+  ];
+  return (
+    <Choice
+      label={t("favicon.label")}
+      help={t("favicon.help")}
+      value={props.value}
+      options={options}
+      errors={props.errors}
+      onChange={props.onChange}
+    />
+  );
 }
 
 export interface SiteSearchView {
@@ -81,6 +133,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
   const [exhibitionHistory, setExhibitionHistory] = useState(
     props.start.settings.exhibitionHistory === true,
   );
+  const [favicon, setFavicon] = useState(props.start.settings.favicon ?? "");
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
@@ -100,6 +153,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         description,
         ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
         ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
+        ...(favicon === "" ? {} : { favicon }),
       },
       {
         onSuccess: (reply) => {
@@ -109,6 +163,7 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
           setDescription(reply.settings.description);
           setCategoryIcons(reply.settings.categoryIcons ?? {});
           setExhibitionHistory(reply.settings.exhibitionHistory === true);
+          setFavicon(reply.settings.favicon ?? "");
           setSaved(true);
         },
       },
@@ -149,6 +204,15 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         onChange={(value) => {
           setSaved(false);
           setDescription(value);
+        }}
+      />
+      <FaviconChoice
+        siteId={siteId}
+        value={favicon}
+        errors={reasonsAt(save.error, ["favicon"])}
+        onChange={(id) => {
+          setSaved(false);
+          setFavicon(id);
         }}
       />
       <CategoryIcons

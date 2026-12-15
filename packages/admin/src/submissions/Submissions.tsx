@@ -6,7 +6,9 @@
  * status (New, Read, Archived, or all), a page at a time with "Show more";
  * each one's answers shown as plain text under the form's own labels, and
  * marked read, archived or new again. Visitors' personal data: shown here
- * and nowhere else.
+ * and nowhere else. "Make a draft record" (DraftRecordForm.tsx, T-165b) is
+ * built but not on the card yet, so the admin stays within its budget
+ * (D-508, S-508).
  */
 import { Suspense, lazy, useState } from "react";
 import { useParams, useOutletContext } from "react-router";

@@ -211,13 +211,20 @@ import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
+import type { ImageAdjustmentOperations } from "./image-adjustments.js";
+import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
+import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { TranscriptionOperations } from "./transcriptions.js";
+import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { WorkStageOperations } from "./work-stages.js";
+import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -246,8 +253,10 @@ import { submissionOperations, type SubmissionOperations } from "./site-submissi
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import {
   omekaDetailOperations,
+  omekaImportOperations,
   starterLinkOperations,
   type OmekaDetailOperations,
+  type OmekaImportOperations,
   type StarterLinkOperations,
 } from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
@@ -946,7 +955,12 @@ export interface RecordService
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
+    ImageAdjustmentOperations,
+    ImageRightsOperations,
     SignInPictureOperations,
+    CulturalProtocolOperations,
+    TranscriptionOperations,
+    SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -959,6 +973,8 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    WorkStageOperations,
+    PhotoTagOperations,
     AssessmentOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -970,6 +986,7 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
+    OmekaImportOperations,
     StarterLinkOperations,
     AuthorityOperations,
     CollectionOperations,
@@ -1951,6 +1968,39 @@ async function moveIssues(
   if (await checker.intoPlace(from, permissions, true)) return notPermitted();
   const into = await checker.intoPlace(to, permissions, true);
   if (into) return into;
+  // Out from under a cultural protocol (T-172b, D-506): a record filed below
+  // a record under a protocol that can hide, or a scan of one, is hidden by
+  // it; taking it out could show it and what is below it again, so it takes
+  // permission to publish where it leaves, as taking a protocol off does.
+  if (from.parentId !== to.parentId || from.represents !== to.represents) {
+    const org = after.organizationId;
+    // Loaded only for a move, never at one-request start-up (D-273).
+    const { hidingProtocolsAbove, readRecordProtocol } = await import("@oculus/db/on-demand");
+    const before = await hidingProtocolsAbove(
+      tx,
+      org,
+      from.parentId ?? null,
+      from.represents ?? null,
+    );
+    if (before.length > 0) {
+      // Still covered where it goes, or by the same protocol on itself.
+      const kept = new Set(
+        await hidingProtocolsAbove(tx, org, to.parentId ?? null, to.represents ?? null),
+      );
+      const own = await readRecordProtocol(tx, org, recordId);
+      if (own !== undefined) kept.add(own.protocolId);
+      if (
+        before.some((id) => !kept.has(id)) &&
+        (await checker.intoPlace(from, ["records.publish"], true))
+      ) {
+        return refusal(
+          [from.represents !== to.represents ? "represents" : "parentId"],
+          "not_permitted",
+          "A cultural protocol keeps this record from the public where it is. Moving it out takes permission to publish there.",
+        );
+      }
+    }
+  }
   if (leavingHold !== undefined && from.parentId != null && from.parentId !== to.parentId) {
     const held = await leavingHold(from.parentId, to.parentId ?? null);
     if (held) return held;
@@ -6595,6 +6645,70 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
     ),
+    // A digital asset's image files' adjustments (S-437b, D-430).
+    ...onDemand<ImageAdjustmentOperations>(
+      async () =>
+        (await import("./image-adjustments.js")).imageAdjustmentOperations(
+          run,
+          mayChangePublicOutput,
+        ),
+      ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // Image rights: a largest public side and a watermark (T-158b, D-432).
+    ...onDemand<ImageRightsOperations>(
+      async () => (await import("./image-rights.js")).imageRightsOperations(run),
+      ["imageRights", "setImageRights"],
+    ),
+    // A public submission becomes a draft record (T-165, D-505): made by
+    // createRecord's own work, every check of it, in this transaction.
+    ...onDemand<SubmissionDraftOperations>(
+      async () =>
+        (await import("./submission-drafts.js")).submissionDraftOperations(
+          run,
+          (tx, who, draft, reason) => createOne(tx, who as Who, draft, undefined, reason),
+        ),
+      ["draftFromSubmission", "submissionRecords"],
+    ),
+    // Volunteer transcription (T-140a, D-504).
+    ...onDemand<TranscriptionOperations>(
+      async () => (await import("./transcriptions.js")).transcriptionOperations(run, clock),
+      [
+        "transcriptionOpening",
+        "setTranscriptionOpening",
+        "receiveTranscription",
+        "listTranscriptions",
+        "approveTranscription",
+        "rejectTranscription",
+        "transcriptionCredits",
+        "transcriptionProgress",
+        "transcriptionTables",
+      ],
+    ),
+    // Visitor groups and cultural protocols (T-172a, D-502).
+    ...onDemand<CulturalProtocolOperations>(
+      async () =>
+        (await import("./cultural-protocols.js")).culturalProtocolOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      [
+        "listVisitorGroups",
+        "saveVisitorGroup",
+        "removeVisitorGroup",
+        "listCulturalProtocols",
+        "saveCulturalProtocol",
+        "removeCulturalProtocol",
+        "recordProtocol",
+        "setRecordProtocol",
+      ],
+    ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
@@ -6652,6 +6766,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "syncRecordContents",
         "syncApplyCopy",
         "syncLeaveSet",
+        "syncFilePlace",
       ],
     ),
     // Deaccessioning (T-146a, D-339).
@@ -6692,6 +6807,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "mailingList",
         "recordReminders",
         "reminderBatches",
+        "memberRoster",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6724,6 +6840,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
     ),
+    // People tagged in a photo (T-195, D-471).
+    ...onDemand<PhotoTagOperations>(
+      async () => (await import("./photo-tags.js")).photoTagOperations(run),
+      [
+        "listPhotoTags",
+        "savePhotoTag",
+        "deletePhotoTag",
+        "photosWithUnidentified",
+        "peopleWithoutPhotos",
+      ],
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...onDemand<WorkStageOperations>(
+      async () => (await import("./work-stages.js")).workStageOperations(run),
+      [
+        "listStageSets",
+        "saveStageSet",
+        "deleteStageSet",
+        "recordStage",
+        "moveRecordStage",
+        "stageQueue",
+        "batchMoveStage",
+      ],
+    ),
     // Conservation treatments (T-170a, D-466).
     ...onDemand<TreatmentOperations>(
       async () => (await import("./treatments.js")).treatmentOperations(run),
@@ -6736,7 +6876,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addValuation",
         "listPolicies",
         "policiesDue",
+        "policyHistory",
         "savePolicy",
+        "valueAtRisk",
       ],
     ),
     // Unfinished wizards (T-179, D-385).
@@ -6752,6 +6894,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
+    // The Omeka S import's identifier lookup (T-093c, D-527).
+    ...omekaImportOperations(run),
     ...starterLinkOperations(run),
     // The Authorities screen (T-138a, D-293).
     // Collection management events (T-159a, D-331).

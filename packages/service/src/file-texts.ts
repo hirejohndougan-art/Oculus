@@ -142,7 +142,7 @@ export function takesText(mediaType: string): boolean {
 }
 
 /** Whether a file of this type can only ever be one page (a single image). */
-function onePage(mediaType: string): boolean {
+export function onePage(mediaType: string): boolean {
   return mediaType !== "application/pdf" && mediaType !== "image/tiff";
 }
 

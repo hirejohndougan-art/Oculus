@@ -155,6 +155,7 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
   countSearch,
   wordsOfSite,
@@ -174,6 +175,8 @@ import {
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
+  readPublicRelationLabels,
+  type PublicRelationLabels,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
   listSitemapRecords,
@@ -214,11 +217,16 @@ import {
   type PublicSitePage,
   readPublicMapTiles,
   readPublicPlacePoints,
+  readPublicPhotoTags,
+  readPublicPhotosOfPerson,
+  type PublicPhotoTag,
+  type PublicTaggedPhoto,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
-  CARD_THUMBNAIL_SIZE,
+  THUMBNAIL_BOXES,
+  thumbnailAdjustKeyOf,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -250,7 +258,7 @@ import {
 } from "./deed-form-words.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
-import { ZOOM_SCRIPT } from "./zoom-script.js";
+import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
@@ -317,6 +325,8 @@ import {
   itemTabs,
   IN_PERSON_STYLE,
   inPersonHtml,
+  relationKey,
+  type ItemRelations,
 } from "./public-item-parts.js";
 import {
   MAX_CHIP_COUNTS,
@@ -357,6 +367,8 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
+/** "Who's in this photo"'s outlines (T-195b), made once. */
+const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
  * The scripts' and stylesheet's versions in their links (S-186a, D-254): a
  * new version is a new address, so a copy kept by the web server or a
@@ -364,6 +376,7 @@ const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
  */
 const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
+const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
 export function siteCssVersion(look: Look): string {
@@ -988,6 +1001,9 @@ export function siteCss(look: Look): string {
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
+    `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
+    `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",
     ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
@@ -1198,13 +1214,20 @@ export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
 }
 
 /**
- * The Oculus icon in every public page's head (T-109, D-219): a site has no
- * favicon of its own yet (S-161), so the Oculus icon, served by the site's
- * own host (public-icons.ts).
+ * The icon in every public page's head (T-109, D-219; S-161, D-499): the
+ * site's own image when its managers chose one (served as a site image, by
+ * its ID, under the scan rules, so a copy that is gone is just no icon),
+ * else the Oculus icon, served by the site's own host (public-icons.ts).
  */
-const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
+const OCULUS_ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+
+function iconLinks(favicon: string | undefined): SafeHtml {
+  if (favicon === undefined || !isRecordId(favicon)) return OCULUS_ICON_LINKS;
+  return html`<link rel="icon" href="/site/media/${favicon}" />
+    <link rel="apple-touch-icon" href="/site/media/${favicon}" />`;
+}
 
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
@@ -1366,7 +1389,7 @@ export function layout(
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
-        ${ICON_LINKS}
+        ${iconLinks(search.favicon)}
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
@@ -2810,6 +2833,15 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
 }
 
 /**
+ * The thumbnail a card shows under a largest public side (T-158b, D-432):
+ * the 480-pixel one, or the 160-pixel one when the cap is smaller (the
+ * smallest cap, 200, is above it), so a card never shows more than the cap.
+ */
+export function cardSizeUnder(largestSide: number | undefined): "medium" | "small" {
+  return largestSide !== undefined && largestSide < THUMBNAIL_BOXES.medium ? "small" : "medium";
+}
+
+/**
  * A public card's picture (S-194, D-270): the content's cached medium
  * thumbnail (480 pixels, M-003's cache), or `undefined`, and then the
  * original is served. Nothing is decoded here: a miss (or a placeholder
@@ -2817,12 +2849,21 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
  */
 async function cardPicture(
   organizationId: OrganizationId,
-  file: { readonly sha256: string; readonly size: number; readonly mediaType: string },
+  file: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly mediaType: string;
+    /** The file's recipe (S-437b3, D-430): the card is the adjusted picture. */
+    readonly adjust?: ImageAdjustment | undefined;
+    /** A largest public side (T-158b): below the card's 480 pixels, the small one. */
+    readonly largestSide?: number | undefined;
+  },
   store: FileStore,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
+  const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE)
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2830,9 +2871,10 @@ async function cardPicture(
     (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
   if (!waiting) {
     await store
-      .wantThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE, {
+      .wantThumbnail(organizationId, file.sha256, size, {
         mediaType: file.mediaType,
         bytes: file.size,
+        adjust: file.adjust,
       })
       .catch(() => undefined);
   }
@@ -3106,10 +3148,19 @@ function contentsHtml(
 export interface EntityNaming {
   /** "person", "organization", "family" or "place". */
   readonly noun: string;
-  readonly records: readonly ContentsPart[];
+  readonly records: readonly NamingPart[];
   readonly page: number;
   readonly previous: boolean;
   readonly next: boolean;
+}
+
+/**
+ * One record that names a person, group or place, with the inverse labels
+ * of the relationship types its public links to it name (T-155b3b, D-524):
+ * "photographed by" on the photographer's page.
+ */
+export interface NamingPart extends ContentsPart {
+  readonly relations?: readonly string[];
 }
 
 function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
@@ -3117,7 +3168,14 @@ function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
   return html`<section class="panel" aria-labelledby="item-naming">
     <h2 id="item-naming">Records that name this ${naming.noun}</h2>
     <ul class="contents">
-      ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+      ${naming.records.map((p) =>
+        p.relations === undefined || p.relations.length === 0
+          ? html`<li><a href="/records/${p.id}">${p.title}</a></li>`
+          : html`<li>
+              <span class="relation">${p.relations.join(", ")}:</span>
+              <a href="/records/${p.id}">${p.title}</a>
+            </li>`,
+      )}
     </ul>
     ${naming.records.length === 0 ? html`<p class="muted">No more records.</p>` : ""}
     ${
@@ -3277,6 +3335,120 @@ export function exhibitionHistoryHtml(
   </section>`;
 }
 
+/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
+export interface ItemTags {
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
+  readonly tags: readonly PublicPhotoTag[];
+  /** For a person, family or organization: the public photos they are tagged in. */
+  readonly photosOf?: readonly PublicTaggedPhoto[];
+}
+
+/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
+function tagName(language: string | undefined, tag: PublicPhotoTag): string {
+  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
+}
+
+/**
+ * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
+ * reader gives them, with the person's page linked when the tag names one
+ * public on the site, the name typed, or "Unidentified" and its note. Each
+ * item carries its file and box for `/site/tags.js` to outline; without the
+ * script the list shows the same names and links. Tags on a file the page
+ * doesn't show as a picture (a PDF's pages) are listed without a box.
+ */
+function photoTagsHtml(
+  language: string | undefined,
+  view: PublicItemView,
+  tags: readonly PublicPhotoTag[],
+): SafeHtml | "" {
+  if (tags.length === 0) return "";
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const files = new Set(tags.map((t) => t.fileId));
+  const several = files.size > 1;
+  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
+    <h2 id="item-photo-tags">
+      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
+    </h2>
+    <ul>
+      ${tags.map((tag) => {
+        const n = pictures.indexOf(tag.fileId);
+        const boxed = n >= 0 && tag.page === undefined;
+        const name = tagName(language, tag);
+        const where =
+          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
+        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
+        // Built as data, so the page's own words stay in the catalogs.
+        const attributes: Record<string, string> = boxed
+          ? {
+              "data-file": tag.fileId,
+              "data-box": box,
+              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
+            }
+          : {};
+        return html`<li
+          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+        >
+          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
+          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
+          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
+/** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
+const BOOK_PLACE_LABELS = [
+  ["lc_call_number", "public.books.lc_call_number"],
+  ["dewey_number", "public.books.dewey_number"],
+  ["local_call_number", "public.books.local_call_number"],
+  ["copy_number", "public.books.copy_number"],
+  ["shelf_location", "public.books.shelf_location"],
+] as const;
+
+function bookPlaceHtml(language: string | undefined, view: PublicItemView): SafeHtml | "" {
+  const place = view.bookPlace;
+  if (place === undefined) return "";
+  const rows = BOOK_PLACE_LABELS.flatMap(([key, label]) => {
+    const value = place[key];
+    return value === undefined || value === "" ? [] : [{ label, value }];
+  });
+  if (rows.length === 0) return "";
+  return html`<section class="panel book-place" aria-labelledby="item-book-place">
+    <h2 id="item-book-place">${pt(language, "public.books.where")}</h2>
+    <dl>
+      ${rows.map(
+        (r) =>
+          html`<dt>${pt(language, r.label)}</dt>
+            <dd>${r.value}</dd>`,
+      )}
+    </dl>
+  </section>`;
+}
+
+/** The public photos a person, family or organization is tagged in (T-195b), on their page. */
+function photosOfHtml(
+  language: string | undefined,
+  photos: readonly PublicTaggedPhoto[],
+): SafeHtml | "" {
+  if (photos.length === 0) return "";
+  const seen = new Set<string>();
+  const links = photos.filter((p) => {
+    const id = p.itemId ?? p.assetId;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  return html`<section class="panel" aria-labelledby="item-tagged-in">
+    <h2 id="item-tagged-in">${pt(language, "public.tags.photos_of")}</h2>
+    <ul class="contents">
+      ${links.map(
+        (p) => html`<li><a href="/records/${p.itemId ?? p.assetId}">${p.assetTitle}</a></li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
 export function itemPage(
   look: Look,
   view: PublicItemView,
@@ -3288,6 +3460,8 @@ export function itemPage(
    * no `og:image`.
    */
   origin?: string,
+  /** The people tagged in its photos, and the photos a person is tagged in (T-195b). */
+  tagged?: ItemTags,
   /** The exhibitions it was in (S-274): titles and dates only, oldest first. */
   exhibitions: readonly ExhibitionShown[] = [],
   /** Its recordings the page plays (T-141e1), the site's own items only. */
@@ -3327,10 +3501,16 @@ export function itemPage(
   const kind = itemKind(dc);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
+  // Its public links' relationship labels (T-155b3b, D-524).
+  const relations: ItemRelations | undefined =
+    view.relations === undefined || view.relations.length === 0
+      ? undefined
+      : new Map(view.relations.map((r) => [relationKey(r.term, r.index), r.label]));
   // Both tabs' panels are drawn; the one not asked for is hidden until the
   // script switches to it (John, 2026-12-07).
   const details = detailsPanel({
     dc,
+    ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
     siteName: look.siteName,
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
@@ -3348,7 +3528,10 @@ export function itemPage(
     // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
     printLabel: pt(look.language, "public.item.print_finding_aid"),
   });
-  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const about = html`${aboutPanel(dc, noun, contact, relations)}${exhibitionHistoryHtml(
+    look,
+    exhibitions,
+  )}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -3379,7 +3562,8 @@ export function itemPage(
                     Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)}
+            ${itemFacts(dc)} ${bookPlaceHtml(look.language, view)}
+            ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
           </div>
         </div>
         ${
@@ -3417,6 +3601,12 @@ export function itemPage(
         ${pageTextsHtml(view)}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${
+          tagged !== undefined && tagged.tags.length > 0
+            ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
+            : ""
+        }
         ${
           view.files.some((f) => f.image !== undefined)
             ? html`<script src="/site/zoom.js?v=${ZOOM_VERSION}"></script>`
@@ -5750,7 +5940,7 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (naming === undefined) return undefined;
       const link = `${site.origin}/records/${recordId}`;
-      const records: ContentsPart[] = [];
+      const records: { id: string; title: string; keys: string[] }[] = [];
       for (const id of naming.records) {
         const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
           baseUrl: `${site.origin}/records/`,
@@ -5759,19 +5949,85 @@ export function publicPages(options: PublicPageOptions): {
         if (!out.ok) continue;
         const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
         if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
-        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled" });
+        // The relationship types of its public links to this record (T-155b3b):
+        // only links its public output writes, matched by this record's URL.
+        const keys = [
+          ...new Set(
+            (out.value.relations ?? []).filter((r) => r.url === link).map((r) => r.relation),
+          ),
+        ];
+        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled", keys });
       }
+      const named = records.flatMap((r) => r.keys);
+      const labels =
+        named.length === 0
+          ? new Map<string, PublicRelationLabels>()
+          : await readPublicRelationLabels(options.db, site.organizationId, named, timeLimit).catch(
+              () => new Map<string, PublicRelationLabels>(),
+            );
+      const parts: NamingPart[] = records.map(({ id, title, keys }) => {
+        const inverse = [...new Set(keys.flatMap((k) => labels.get(k)?.inverseLabel ?? []))];
+        return inverse.length === 0 ? { id, title } : { id, title, relations: inverse };
+      });
       const noun =
         naming.kind === "place"
           ? "place"
           : naming.agentType === "organization" || naming.agentType === "family"
             ? naming.agentType
             : "person";
-      return { noun, records, page, previous: page > 1, next: naming.more };
+      return { noun, records: parts, page, previous: page > 1, next: naming.more };
     } catch (error) {
       log({
         event: "service_error",
         operation: "publicNaming",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * The public tags on a record's photos, and for a person, family or
+   * organization the public photos they are tagged in (T-195b, D-471),
+   * through the public reader's functions only. A shared item's tags stay
+   * with its home site. `undefined` when the reads are busy or fail: the
+   * page is drawn without them.
+   */
+  const itemTags = async (
+    site: PublicSite,
+    view: PublicItemView,
+    agent: boolean,
+  ): Promise<ItemTags | undefined> => {
+    if (view.sharedFrom !== undefined || !isRecordId(view.recordId)) return undefined;
+    if (!slots.take()) return undefined;
+    try {
+      const tags = await readPublicPhotoTags(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        view.recordId,
+        timeLimit,
+      );
+      const photosOf = agent
+        ? await readPublicPhotosOfPerson(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            view.recordId,
+            {
+              offset: 0,
+              limit: 100,
+              ...timeLimit,
+            },
+          )
+        : undefined;
+      return { tags, ...(photosOf === undefined ? {} : { photosOf }) };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicPhotoTags",
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return undefined;
@@ -7730,6 +7986,9 @@ export function publicPages(options: PublicPageOptions): {
                 });
               }
             }
+            // Under a largest public side (T-158b, D-432) the original stays
+            // staff-only: a card's thumbnail or nothing.
+            if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
             const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
             if (open === undefined) {
               log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
@@ -7816,6 +8075,15 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return SEARCH_ASSET;
+        },
+      },
+      // "Who's in this photo"'s outlines (T-195b), loaded only by a page that lists tags.
+      {
+        method: "GET",
+        path: "/site/tags.js",
+        handler: (request) => {
+          siteOf(request);
+          return TAGS_ASSET;
         },
       },
       // The site's subjects, types or decades holding what was typed, for
@@ -7929,7 +8197,8 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
-        return itemPage(look, view, contents, naming, site.origin, exhibitions, recordings);
+        const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
+        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings);
       },
       async notFound(site) {
         const stored = await read(site);

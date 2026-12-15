@@ -1,5 +1,5 @@
 /**
- * Revisions of builder pages (T-131c2, D-247; migration 0512): each
+ * Revisions of builder pages (T-131c2, D-247; migration 0561): each
  * builder page's layout as published, numbered per page, the last
  * `MAX_PAGE_REVISIONS` kept; and the log of restoring one into the pages'
  * draft. Reads return the stored layout as it is; the service checks it

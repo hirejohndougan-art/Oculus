@@ -1464,115 +1464,10 @@ describe("news and events (T-088j4)", () => {
   });
 });
 
-describe("site images on pages (T-088e2)", () => {
-  it("reads a site image block, edits it, and sends it back as one", async () => {
-    const MEDIA = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
-    const PAGE = {
-      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
-      title: "Visit",
-      address: "/visit",
-      blocks: [{ type: "media", mediaId: MEDIA, description: "The front door" }],
-    };
-    const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-    });
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Visit" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const block = screen.getByRole("group", { name: "Block 1: Site image" });
-    expect(
-      within(block).getByRole<HTMLInputElement>("textbox", { name: /site image's ID/ }).value,
-    ).toBe(MEDIA);
-    await userEvent.type(within(block).getByRole("textbox", { name: /Caption/ }), "Open daily");
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    await screen.findByText("Pages saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...PAGE,
-          blocks: [
-            { type: "media", mediaId: MEDIA, description: "The front door", caption: "Open daily" },
-          ],
-        },
-      ],
-    });
-  });
-});
-
-describe("form blocks on pages (T-088h3b)", () => {
-  const PAGE = {
-    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
-    title: "Contact us",
-    address: "/contact",
-    blocks: [{ type: "form", kind: "contact", intro: "Write to the <archivist>." }],
-  };
-  function pagesServer(pages: unknown[]) {
-    return server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages }, version: 1 }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-    });
-  }
-
-  it("reads a page's form, changes its kind and introduction, and allows one a page", async () => {
-    const sent = pagesServer([PAGE]);
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Contact us" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const block = screen.getByRole("group", { name: "Block 1: Form" });
-    expect(
-      within(block).getByRole<HTMLTextAreaElement>("textbox", { name: /Introduction/ }).value,
-    ).toBe("Write to the <archivist>.");
-    expect(document.querySelector("form archivist")).toBeNull();
-    await userEvent.click(within(block).getByRole("button", { name: /Which form/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Research request" }));
-    expect(within(block).getByText(/what they are researching/)).toBeTruthy();
-    // A second form can't be added to the page.
-    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add the block" }).disabled).toBe(
-      true,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    await screen.findByText("Pages saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...PAGE,
-          blocks: [{ type: "form", kind: "research_request", intro: "Write to the <archivist>." }],
-        },
-      ],
-    });
-  });
-
-  it("adds a form with no introduction to a page that has none", async () => {
-    const sent = pagesServer([{ ...PAGE, blocks: [] }]);
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Contact us" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
-    expect(screen.getByRole("group", { name: "Block 1: Form" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    await screen.findByText("Pages saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [{ ...PAGE, blocks: [{ type: "form", kind: "contact" }] }],
-    });
-  });
-
+// Site images, forms, collection and theme blocks on pages are edited in the
+// page builder since the simple editor was retired (T-131u2): their tests are
+// builder/BlockWidgets.test.tsx.
+describe("form blocks in headers and footers (T-088h3b)", () => {
   it("aren't offered in headers and footers", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
@@ -1597,7 +1492,7 @@ describe("pages (T-084d2)", () => {
     blocks: [{ type: "text", paragraphs: ["An invented archive.", "Open daily."] }],
   };
 
-  it("adds a page with blocks and saves all the pages as a draft", async () => {
+  it("adds a new page as a builder page, and saves all the pages as a draft (T-131u2)", async () => {
     let draft: unknown = null;
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
@@ -1612,24 +1507,25 @@ describe("pages (T-084d2)", () => {
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
     expect(document.querySelector("form i")).toBeNull();
+    // A simple page's blocks aren't edited here any more: it is offered the switch.
     await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
-    const text = screen.getByRole("group", { name: "Block 1: Text" });
-    expect(within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ }).value).toBe(
-      "An invented archive.\n\nOpen daily.",
-    );
+    expect(screen.getByText(/This page still uses the simple editor \(1 block\)/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Switch this page to the page builder" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /A new block/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Block 1: Text" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a page" }));
     await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Visit");
     const address = screen.getByRole("textbox", { name: /Address/ });
     await userEvent.type(address, "visit");
-    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Heading" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
-    await userEvent.type(
-      within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole("textbox", {
-        name: /Heading/,
-      }),
-      "Opening hours",
-    );
+    // A new page is a builder page, opened in the builder once saved.
+    expect(
+      screen.getByText(
+        /This page is built in the page builder\. Save pages first, then open it in the builder\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /A new block/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
     const put = sent.find((x) => x.method === "PUT");
@@ -1641,11 +1537,50 @@ describe("pages (T-084d2)", () => {
           id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
           title: "Visit",
           address: "/visit",
-          blocks: [{ type: "heading", level: 2, text: "Opening hours" }],
+          blocks: [],
+          layout: { sections: [] },
         },
       ],
     });
+    expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
+      `${DESIGN}/pages/1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d/builder`,
+    );
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
+  });
+
+  it("switches one simple page to the builder from its form, drawn the same (T-131u2)", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch this page to the page builder" }),
+    );
+    expect(screen.getByText("This page is built in the page builder.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const page = (
+      sent.find((x) => x.method === "PUT")?.body as {
+        pages: {
+          blocks: unknown[];
+          layout: { sections: { children: { children: Record<string, unknown>[] }[] }[] };
+        }[];
+      }
+    ).pages[0];
+    expect(page?.blocks).toEqual([]);
+    const widgets = page?.layout.sections[0]?.children[0]?.children ?? [];
+    expect(widgets.map((w) => [w.widget, w.settings])).toEqual([
+      ["text", { paragraphs: ["An invented archive.", "Open daily."] }],
+    ]);
   });
 
   it("switches every simple page to the builder, drawn the same, and saves it (T-131u)", async () => {
@@ -1685,66 +1620,42 @@ describe("pages (T-084d2)", () => {
     ]);
   });
 
-  it("keeps a placed global block and the site's global blocks as they were (T-088f)", async () => {
+  it("adds a global block, shows the builder pages that place it and won't remove it while placed (T-088f2)", async () => {
     const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
-    const globals = [
-      {
-        id: GLOBAL,
-        name: "Opening <b>hours</b>",
-        blocks: [{ type: "text", paragraphs: ["Open daily."] }],
-      },
-    ];
-    const visit = {
+    const ids = [GLOBAL];
+    // Since T-131u2 a global block is placed on a page in the builder, as a widget.
+    const BUILT = {
       id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
       title: "Visit",
       address: "/visit",
-      blocks: [
-        { type: "heading", level: 2, text: "Visit us" },
-        { type: "global", globalId: GLOBAL },
-      ],
+      blocks: [],
+      layout: {
+        sections: [
+          {
+            id: "sectiona01",
+            kind: "section",
+            children: [
+              {
+                id: "columna001",
+                kind: "column",
+                span: { desktop: 12 },
+                children: [
+                  {
+                    id: "widgeta001",
+                    kind: "widget",
+                    widget: "global",
+                    settings: { globalId: GLOBAL },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
     };
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [visit], globals }, version: 1 }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-    });
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Visit" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const placed = screen.getByRole("group", { name: "Block 2: Global block" });
-    expect(within(placed).getByText(/Shared with other pages/)).toBeTruthy();
-    expect(document.querySelector("form b")).toBeNull();
-    const heading = within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole(
-      "textbox",
-      { name: /Heading/ },
-    );
-    await userEvent.type(heading, " today");
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...visit,
-          blocks: [
-            { type: "heading", level: 2, text: "Visit us today" },
-            { type: "global", globalId: GLOBAL },
-          ],
-        },
-      ],
-      globals,
-    });
-  });
-
-  it("adds a global block, places it on a page and won't remove it while placed (T-088f2)", async () => {
-    const ids = ["7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b"];
-    const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT, BUILT] }, version: 1 }],
       [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
         200,
         {
@@ -1764,17 +1675,7 @@ describe("pages (T-084d2)", () => {
       "Tuesday to Saturday.",
     );
     const listed = screen.getByRole("group", { name: "Global block: Opening hours" });
-    expect(within(listed).getByText("Not on any page")).toBeTruthy();
-
-    // Place it on About.
-    const about = screen.getByRole("group", { name: "Page: About <i>us</i>" });
-    await user.click(within(about).getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: /A new block/ }));
-    await user.click(await screen.findByRole("option", { name: "A global block" }));
-    await user.click(screen.getByRole("button", { name: "Add the block" }));
-    const placed = screen.getByRole("group", { name: "Block 2: Global block" });
-    expect(within(placed).getByRole("button", { name: /Opening hours/ })).toBeTruthy();
-    expect(within(listed).getByText("On About <i>us</i>")).toBeTruthy();
+    expect(within(listed).getByText("On Visit")).toBeTruthy();
     const remove = within(listed).getByRole("button", { name: "Remove Opening hours" });
     expect(remove.hasAttribute("disabled") || remove.getAttribute("aria-disabled") === "true").toBe(
       true,
@@ -1784,18 +1685,10 @@ describe("pages (T-084d2)", () => {
     await user.click(screen.getByRole("button", { name: "Save pages" }));
     expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
     expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...ABOUT,
-          blocks: [
-            ...ABOUT.blocks,
-            { type: "global", globalId: "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b" },
-          ],
-        },
-      ],
+      pages: [ABOUT, BUILT],
       globals: [
         {
-          id: "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+          id: GLOBAL,
           name: "Opening hours",
           blocks: [{ type: "text", paragraphs: ["Tuesday to Saturday."] }],
         },
@@ -1934,199 +1827,7 @@ describe("pages (T-084d2)", () => {
   });
 });
 
-describe("collection blocks on pages (T-085a)", () => {
-  it("keeps a collection block exactly as it was read when only moved", async () => {
-    const FEATURED = {
-      type: "featured",
-      recordId: "7b3e5d2f-4c6a-4b8e-9f1a-2b3c4d5e6f7a",
-      description: "A brass lantern",
-    };
-    const HOME = {
-      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
-      title: "Collections",
-      address: "/collections",
-      blocks: [
-        { type: "search", label: "Search the letters" },
-        FEATURED,
-        { type: "recent", count: 4 },
-      ],
-    };
-    const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [HOME] }, version: 1 }],
-      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-    });
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Collections" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const featured = screen.getByRole("group", { name: "Block 2: Featured item" });
-    // T-085c: its settings are shown in fields now, as read.
-    expect(
-      within(featured).getByRole<HTMLInputElement>("textbox", { name: /featured record's ID/ })
-        .value,
-    ).toBe(FEATURED.recordId);
-    expect(screen.getByRole("group", { name: "Block 1: Search box" })).toBeTruthy();
-    // Moving it is fine; its settings go back untouched.
-    await userEvent.click(within(featured).getByRole("button", { name: "Move up" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...HOME,
-          blocks: [
-            FEATURED,
-            { type: "search", label: "Search the letters" },
-            { type: "recent", count: 4 },
-          ],
-        },
-      ],
-    });
-  });
-});
-
-describe("collection blocks edited on pages (T-085c)", () => {
-  const COLLECTION = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
-  const PAGE = {
-    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
-    title: "Collections",
-    address: "/collections",
-    blocks: [],
-  };
-  function pagesServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
-    return server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
-      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-      ...extra,
-    });
-  }
-  async function add(name: string) {
-    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
-    await userEvent.click(await screen.findByRole("option", { name }));
-    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
-  }
-
-  it("adds the six blocks with their settings and sends them as core reads them", async () => {
-    const sent = pagesServer({
-      [`GET /api/records?q=lantern+letters&limit=10`]: [
-        200,
-        {
-          records: [
-            {
-              recordId: COLLECTION,
-              title: "The lantern letters",
-              kind: "archival_unit",
-              recordTypeKey: null,
-              siteId: SITE_1,
-              state: "published",
-              version: 1,
-              updatedAt: "2026-11-30T10:00:00.000Z",
-            },
-          ],
-          next: null,
-        },
-      ],
-    });
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Collections" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    for (const name of [
-      "Search box",
-      "Browse facets",
-      "Item grid",
-      "Finding-aid tree",
-      "Featured item",
-      "Recent additions",
-    ]) {
-      await add(name);
-    }
-    const block = (n: number, name: string) =>
-      screen.getByRole("group", { name: `Block ${String(n)}: ${name}` });
-    await userEvent.type(
-      within(block(1, "Search box")).getByRole("textbox", { name: /Search box label/ }),
-      "Search the letters",
-    );
-    // The item grid's collection found by words and chosen with Use.
-    const grid = block(3, "Item grid");
-    await userEvent.type(
-      within(grid).getByRole("textbox", { name: "Find a record by words" }),
-      "lantern letters",
-    );
-    await userEvent.click(within(grid).getByRole("button", { name: "Find" }));
-    await userEvent.click(
-      await within(grid).findByRole("button", { name: "Use The lantern letters" }),
-    );
-    expect(
-      within(grid).getByRole<HTMLInputElement>("textbox", { name: /collection's record ID/ }).value,
-    ).toBe(COLLECTION);
-    const count = within(grid).getByRole("textbox", { name: /How many items/ });
-    await userEvent.clear(count);
-    await userEvent.type(count, "24");
-    await userEvent.type(
-      within(block(4, "Finding-aid tree")).getByRole("textbox", { name: /fonds' record ID/ }),
-      COLLECTION,
-    );
-    const featured = block(5, "Featured item");
-    await userEvent.type(
-      within(featured).getByRole("textbox", { name: /featured record's ID/ }),
-      COLLECTION,
-    );
-    await userEvent.type(
-      within(featured).getByRole("textbox", { name: /What the image shows/ }),
-      "A bundle of letters",
-    );
-    await userEvent.type(
-      within(block(6, "Recent additions")).getByRole("textbox", { name: /Heading/ }),
-      "New this month",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...PAGE,
-          blocks: [
-            { type: "search", label: "Search the letters" },
-            { type: "facets" },
-            { type: "items", recordId: COLLECTION, count: 24 },
-            { type: "tree", recordId: COLLECTION },
-            { type: "featured", recordId: COLLECTION, description: "A bundle of letters" },
-            { type: "recent", heading: "New this month", count: 6 },
-          ],
-        },
-      ],
-    });
-  });
-
-  it("sends a count that isn't a whole number as null, for the server's reason", async () => {
-    const sent = pagesServer();
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: Collections" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    await add("Recent additions");
-    const count = screen.getByRole("textbox", { name: /How many records/ });
-    await userEvent.clear(count);
-    await userEvent.type(count, "a few");
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    await screen.findByText("Pages saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [{ ...PAGE, blocks: [{ type: "recent", count: null }] }],
-    });
-  });
-
+describe("collection blocks in headers and footers (T-085c)", () => {
   it("aren't offered in headers and footers", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
@@ -2144,108 +1845,7 @@ describe("collection blocks edited on pages (T-085c)", () => {
   });
 });
 
-describe("theme blocks edited on pages (T-086c)", () => {
-  const A = "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d";
-  const B = "3b4c5d6e-7f8a-4b9c-8d0e-2f3a4b5c6d7e";
-  const PAGE = {
-    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
-    title: "The depot",
-    address: "/depot",
-    blocks: [
-      { type: "postcard", recordId: A, description: "The depot", message: "Wish you were here" },
-    ],
-  };
-  const pagesServer = () =>
-    server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
-      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
-        200,
-        {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
-        },
-      ],
-    });
-  async function add(name: string) {
-    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
-    await userEvent.click(await screen.findByRole("option", { name }));
-    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
-  }
-  const block = (n: number, name: string) =>
-    screen.getByRole("group", { name: `Block ${String(n)}: ${name}` });
-
-  it("reads a stored one into its fields, adds the four, and sends them as core reads them", async () => {
-    const sent = pagesServer();
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: The depot" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const postcard = block(1, "Postcard");
-    expect(
-      within(postcard).getByRole<HTMLTextAreaElement>("textbox", { name: /Message/ }).value,
-    ).toBe("Wish you were here");
-    for (const name of ["Decade bar", "Film strip", "Departure board"]) await add(name);
-    await userEvent.type(
-      within(block(2, "Decade bar")).getByRole("textbox", { name: /Heading/ }),
-      "Through the years",
-    );
-    const strip = block(3, "Film strip");
-    expect(within(strip).getByRole("button", { name: "Remove frame 1" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    await userEvent.type(within(strip).getByRole("textbox", { name: /Frame 1: record ID/ }), A);
-    await userEvent.click(within(strip).getByRole("button", { name: "Add a frame" }));
-    await userEvent.type(within(strip).getByRole("textbox", { name: /Frame 2: record ID/ }), B);
-    const count = within(block(4, "Departure board")).getByRole("textbox", {
-      name: /How many records/,
-    });
-    await userEvent.clear(count);
-    await userEvent.type(count, "8");
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...PAGE,
-          blocks: [
-            PAGE.blocks[0],
-            { type: "decades", heading: "Through the years" },
-            { type: "filmstrip", frames: [{ recordId: A }, { recordId: B }] },
-            { type: "departures", count: 8 },
-          ],
-        },
-      ],
-    });
-  });
-
-  it("adds a map of places and sends it as core reads it (T-086b2)", async () => {
-    const sent = pagesServer();
-    renderAt(`${DESIGN}/pages`);
-    const page = await screen.findByRole("group", { name: "Page: The depot" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    await add("Map");
-    const map = block(2, "Map");
-    expect(within(map).getByText(/sees each visitor's address/)).toBeTruthy();
-    await userEvent.type(within(map).getByRole("textbox", { name: /Heading/ }), "Around town");
-    await userEvent.type(within(map).getByRole("textbox", { name: /Place 1: record ID/ }), A);
-    await userEvent.click(within(map).getByRole("button", { name: "Add a place" }));
-    await userEvent.type(within(map).getByRole("textbox", { name: /Place 2: record ID/ }), B);
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
-      pages: [
-        {
-          ...PAGE,
-          blocks: [
-            PAGE.blocks[0],
-            { type: "map", heading: "Around town", places: [{ recordId: A }, { recordId: B }] },
-          ],
-        },
-      ],
-    });
-  });
-
+describe("theme blocks in headers and footers (T-086c)", () => {
   it("aren't offered in headers and footers", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
@@ -2858,6 +2458,8 @@ describe("legal pages in the Pages tab (T-088d)", () => {
           title: "Accessibility statement",
           address: "/accessibility",
           blocks: [],
+          // A builder page since T-131u2.
+          layout: { sections: [] },
         },
       ],
     });
@@ -2936,10 +2538,15 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
     expect(screen.getAllByText("[organization name]").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Pages saved in the draft. Publish to show them.");
-    const body = sent()?.body as { pages: { address: string; blocks: PageBlockSent[] }[] };
+    const body = sent()?.body as {
+      pages: { address: string; blocks: PageBlockSent[]; layout?: PageBlockSent }[];
+    };
     const privacy = body.pages.find((p) => p.address === "/privacy");
     expect(privacy).toBeDefined();
-    const words = JSON.stringify(privacy?.blocks);
+    // A builder page since T-131u2: the starter wording is its widgets.
+    expect(privacy?.blocks).toEqual([]);
+    const words = JSON.stringify(privacy?.layout);
+    expect(words).toContain('"widget":"heading"');
     expect(words).toContain("protected by a password and you enter it");
     expect(words).toContain("The map's picture tiles are loaded by your browser");
     expect(words).not.toContain("If you close an announcement box");
@@ -2983,7 +2590,7 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
   });
 });
 
-describe("edit mode for one page (T-087b)", () => {
+describe("edit mode for one page (T-087b; the page builder since T-131u2)", () => {
   const ABOUT = {
     id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
     title: "About <i>us</i>",
@@ -2991,153 +2598,34 @@ describe("edit mode for one page (T-087b)", () => {
     blocks: [
       { type: "heading", level: 2, text: "Who we are" },
       { type: "text", paragraphs: ["An invented archive.", "<b>Open</b> daily."] },
-      { type: "image", recordId: "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e", description: "A lantern" },
     ],
-  };
-  const VISIT = {
-    id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-    title: "Visit",
-    address: "/visit",
-    blocks: [],
-  };
-  const HF = {
-    header: { blocks: [{ type: "text", paragraphs: ["A header <note>"] }] },
-    footer: { blocks: [{ type: "heading", level: 3, text: "Find us" }] },
   };
   const EDIT = `${DESIGN}/pages/${ABOUT.id}`;
 
   function editServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
     return server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT, VISIT] }, version: 2 }],
-      [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: HF, version: 1 }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 2 }],
       ...extra,
     });
   }
 
-  it("shows the page between the locked header and footer, every value as text", async () => {
+  it("sends the edit bar's Edit page to the page builder, which offers a simple page the switch", async () => {
     editServer();
     renderAt(EDIT);
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Edit page: About <i>us</i>" }),
+      await screen.findByRole("heading", { level: 1, name: "Page builder: About <i>us</i>" }),
     ).toBeTruthy();
-    const header = screen.getByRole("region", { name: "The site's header (locked)" });
-    expect(within(header).getByText("Invented archive site")).toBeTruthy();
-    expect(within(header).getByText("A header <note>")).toBeTruthy();
-    expect(within(header).getByRole("link", { name: "Headers and Footers" })).toBeTruthy();
-    const footer = screen.getByRole("region", { name: "The site's footer (locked)" });
-    expect(within(footer).getByText("Find us")).toBeTruthy();
-    // Nothing in the header or footer can be edited here.
-    expect(within(header).queryByRole("textbox")).toBeNull();
-    expect(within(footer).queryByRole("button")).toBeNull();
-    const text = screen.getByRole("group", { name: "Block 2: Text" });
-    expect(within(text).getByText("<b>Open</b> daily.")).toBeTruthy();
-    expect(document.querySelector("form b, form i, section note")).toBeNull();
-    expect(screen.getByRole("group", { name: "Block 3: Image" }).textContent).toContain(
-      "A lantern",
-    );
-  });
-
-  it("changes only this page's blocks and saves all the pages as a draft", async () => {
-    let put: Sent | undefined;
-    editServer({
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
-        put = sent;
-        return [
-          200,
-          {
-            pages: { pages: sent.body, version: 1, basedOn: 2, changedAt: "2026-11-30T10:00:00Z" },
-          },
-        ];
-      },
-    });
-    renderAt(EDIT);
-    const text = await screen.findByRole("group", { name: "Block 2: Text" });
-    await userEvent.click(within(text).getByRole("button", { name: "Edit" }));
-    const area = within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
-    await userEvent.clear(area);
-    await userEvent.type(area, "Open on Saturdays.");
-    await userEvent.click(within(text).getByRole("button", { name: "Done" }));
-    expect(within(text).getByText("Open on Saturdays.")).toBeTruthy();
-    // The heading moves below the text; the image goes.
-    await userEvent.click(
-      within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole("button", {
-        name: "Move down",
-      }),
-    );
-    await userEvent.click(
-      within(screen.getByRole("group", { name: "Block 3: Image" })).getByRole("button", {
-        name: "Remove",
-      }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save the page" }));
-    expect(
-      await screen.findByText("Page saved in the draft. Publish the design to show it."),
-    ).toBeTruthy();
-    expect(put?.headers["if-none-match"]).toBe("*");
-    expect(put?.body).toEqual({
-      pages: [
-        {
-          ...ABOUT,
-          blocks: [
-            { type: "text", paragraphs: ["Open on Saturdays."] },
-            { type: "heading", level: 2, text: "Who we are" },
-          ],
-        },
-        VISIT,
-      ],
-    });
-  });
-
-  it("works on the draft when there is one, and shows the server's reasons by the block", async () => {
-    let ifMatch: string | undefined;
-    editServer({
-      [`GET /api/sites/${SITE_1}/design`]: [
-        200,
-        {
-          draft: {
-            theme: null,
-            pages: {
-              pages: { pages: [{ ...ABOUT, title: "About (draft)" }] },
-              version: 4,
-              basedOn: 2,
-              changedAt: "2026-11-30T10:00:00Z",
-            },
-          },
-        },
-      ],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
-        ifMatch = sent.headers["if-match"];
-        return [
-          422,
-          {
-            error: "invalid",
-            issues: [
-              {
-                path: ["pages", "pages", 0, "blocks", 0],
-                code: "too_long",
-                message: "This heading is too long.",
-              },
-            ],
-          },
-        ];
-      },
-    });
-    renderAt(EDIT);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Edit page: About (draft)" }),
-    ).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save the page" }));
-    const heading = screen.getByRole("group", { name: "Block 1: Heading" });
-    expect(await within(heading).findByText("This heading is too long.")).toBeTruthy();
-    expect(ifMatch).toBe('"v4"');
+    expect(screen.getByRole("button", { name: "Switch this page to the builder" })).toBeTruthy();
+    // The simple block editor is gone from edit mode.
+    expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
+    expect(document.querySelector("main i, main b")).toBeNull();
   });
 
   it("says so for a page that isn't there, or to someone who can't edit it", async () => {
     editServer();
     renderAt(`${DESIGN}/pages/9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b`);
     expect(await screen.findByText(/isn't there any more/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to Pages" })).toBeTruthy();
     cleanup();
     server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
     renderAt(EDIT);
@@ -3145,13 +2633,14 @@ describe("edit mode for one page (T-087b)", () => {
     expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
   });
 
-  it("is linked from each saved page in the Pages tab", async () => {
+  it("is linked from each saved page in the Pages tab, as the page builder", async () => {
     editServer();
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
     expect(
-      within(about).getByRole("link", { name: "Edit as on the site" }).getAttribute("href"),
-    ).toBe(EDIT);
+      within(about).getByRole("link", { name: "Open in the page builder" }).getAttribute("href"),
+    ).toBe(`${EDIT}/builder`);
+    expect(within(about).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
   });
 });
 
@@ -3236,6 +2725,55 @@ describe("search and sharing (T-088c3)", () => {
     const body = puts[0]?.body as { categoryIcons?: Record<string, string> };
     expect(Object.keys(body.categoryIcons ?? {})).toEqual(["image"]);
     expect(typeof body.categoryIcons?.image).toBe("string");
+  });
+
+  it("offers only fitting images as the site's own icon, and saves the choice (S-161)", async () => {
+    const puts: Sent[] = [];
+    const image = (id: string, description: string, width: number, height: number, size = 900) => ({
+      id,
+      size,
+      mediaType: "image/png",
+      width,
+      height,
+      description,
+      version: 1,
+      setAt: "2026-12-14T09:00:00.000Z",
+      scan: "clean",
+    });
+    const EMBLEM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            image(EMBLEM, "Emblem <b>", 64, 64),
+            image("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "Banner", 1600, 400),
+            image("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "Tiny", 16, 16),
+            image("dddddddd-dddd-4ddd-8ddd-dddddddddddd", "Heavy", 256, 256, 300_000),
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "" }, version: 2 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 3 }];
+      },
+    });
+    renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: /The site's icon/ }));
+    // Only the square one that fits, its description as text, and the way back to none.
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual(["No icon chosen: the Oculus icon", "Emblem <b> (64 × 64)"]);
+    await userEvent.click(screen.getByRole("option", { name: /Emblem/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.body).toEqual({ indexing: "allow", description: "", favicon: EMBLEM });
   });
 
   it("shows stored settings as text, and the server's reasons by the field", async () => {

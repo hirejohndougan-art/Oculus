@@ -507,7 +507,7 @@ describe("S-164 (3): the bundled fonts are checked against FONTS.json", () => {
     changed[changed.length - 1] = (changed[changed.length - 1] ?? 0) ^ 1;
     expect(fontMatches(name, changed)).toBe(false);
     expect(fontMatches("noto-sans-greek-400-normal.woff", bytes)).toBe(false);
-    expect(fontMatches("noto-sans-devanagari-400-normal.woff", bytes)).toBe(false);
-    expect(() => notoFile("devanagari", 400)).toThrow();
+    expect(fontMatches("noto-sans-bengali-400-normal.woff", bytes)).toBe(false);
+    expect(() => notoFile("bengali", 400)).toThrow();
   });
 });

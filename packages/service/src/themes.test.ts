@@ -2301,6 +2301,42 @@ describe("the fields a site hides (T-082a, D-164, D-026)", () => {
 });
 
 describe("a site's search and sharing settings (T-088c1, D-169)", () => {
+  it("reach the public reader with only the keys 0517 names (S-274, T-124i, S-161)", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.saveSiteSearch(
+        as_(w, w.manager),
+        w.site,
+        { indexing: "allow", description: "Invented." },
+        { expectedVersion: 0 },
+      ),
+    );
+    const icon = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    // Written directly, as a later setting would be: only the named keys pass.
+    await s.owner.execute(
+      sql`UPDATE public.site_search_settings
+          SET document = document || ${JSON.stringify({
+            favicon: icon,
+            exhibitionHistory: true,
+            categoryIcons: { photograph: "camera" },
+            secret: "not for the public",
+          })}::jsonb,
+              version = version + 1, changed_at = clock_timestamp()
+          WHERE organization_id = ${w.org}::uuid AND site_id = ${w.site}::uuid`,
+    );
+    const [row] = await s.reader.rows<{ settings: unknown }>(
+      sql`SELECT public.public_site_search(${w.org}::uuid, ${w.site}::uuid) AS settings`,
+    );
+    expect(row?.settings).toEqual({
+      indexing: "allow",
+      description: "Invented.",
+      favicon: icon,
+      exhibitionHistory: true,
+      categoryIcons: { photograph: "camera" },
+    });
+  });
+
   it("start as the defaults, are saved from the version read and live at once", async () => {
     await ready();
     const w = await world();
