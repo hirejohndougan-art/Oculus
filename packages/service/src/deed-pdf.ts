@@ -219,6 +219,30 @@ const NOTO_SUBSETS = [
   "arabic",
   // S-127c (D-538): Noto Sans Devanagari, embedded whole and shaped the same way.
   "devanagari",
+  // S-127e (D-539): the other Indic scripts and Sinhala, the same way.
+  "bengali",
+  "gurmukhi",
+  "gujarati",
+  "oriya",
+  "tamil",
+  "telugu",
+  "kannada",
+  "malayalam",
+  "sinhala",
+] as const;
+
+/** The Indic scripts and Sinhala (S-127c, S-127e): shaped, and fontkit's Indic or Universal shaper. */
+const INDIC = [
+  "devanagari",
+  "bengali",
+  "gurmukhi",
+  "gujarati",
+  "oriya",
+  "tamil",
+  "telugu",
+  "kannada",
+  "malayalam",
+  "sinhala",
 ] as const;
 
 /**
@@ -228,14 +252,50 @@ const NOTO_SUBSETS = [
  * for glyphs a character maps to straight, so `finishFonts` writes every
  * glyph's width before the file is saved, and lines are measured shaped.
  */
-const SHAPED_SUBSETS: ReadonlySet<string> = new Set(["arabic", "devanagari"]);
+const SHAPED_SUBSETS: ReadonlySet<string> = new Set(["arabic", ...INDIC]);
 
 /**
- * Subsets fontkit shapes with its Indic shaper (S-127c, D-538), whose
- * built code calls Babel's `regeneratorRuntime` as a global: it is loaded
- * (`regenerator-runtime`, MIT) only when a form needs one of these.
+ * Subsets fontkit shapes with its Indic shaper (Sinhala: its Universal
+ * shaper) (S-127c, D-538; S-127e), whose built code calls Babel's
+ * `regeneratorRuntime` as a global: it is loaded (`regenerator-runtime`,
+ * MIT) only when a form needs one of these.
  */
-const INDIC_SUBSETS: ReadonlySet<string> = new Set(["devanagari"]);
+const INDIC_SUBSETS: ReadonlySet<string> = new Set(INDIC);
+
+/**
+ * Zero-width non-joiner and joiner (S-127e): they choose how the letters
+ * either side of them join (a half form, an explicit virama, Arabic's
+ * joining), so in a run drawn shaped they go to the shaper with the run;
+ * anywhere else they print as "?", as other format characters do.
+ */
+const JOINERS: ReadonlySet<number> = new Set([0x200c, 0x200d]);
+
+/**
+ * Signs after which a long word is never cut (S-127e): each script's
+ * virama (and Sinhala's al-lakuna), which joins the consonants either side
+ * into one conjunct, and the joiners.
+ */
+const NO_CUT_AFTER =
+  /[\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0d3b\u0d3c\u0dca\u200c\u200d]/;
+
+let graphemes: Intl.Segmenter | undefined;
+
+/**
+ * Where a long word in `text` may be cut, as offsets from 1 to `limit`
+ * (S-127e): between user-perceived characters (a letter keeps its vowel
+ * signs and marks), never after a virama or a joiner, so a conjunct stays
+ * whole. Offsets are code units, below `text.length`.
+ */
+export function cutPoints(text: string, limit: number): number[] {
+  graphemes ??= new Intl.Segmenter("und", { granularity: "grapheme" });
+  const cuts: number[] = [];
+  for (const { index, segment } of graphemes.segment(text)) {
+    if (index > limit) break;
+    if (index > 0 && !NO_CUT_AFTER.test(text.slice(index - 1, index))) cuts.push(index);
+    if (index + segment.length > limit) break;
+  }
+  return cuts;
+}
 
 /** Sets the global `regeneratorRuntime` fontkit's Indic shaper calls, once, if nothing has. */
 export function readyIndicShaping(): void {
@@ -253,6 +313,47 @@ const SHAPERS = new WeakMap<PDFFont, FontkitFont>();
 const SHAPED_IN = new WeakMap<PDFDocument, PDFFont[]>();
 /** Each bundled font's TrueType bytes, made once. */
 const SFNT_BYTES = new Map<string, Uint8Array>();
+
+/** fontkit's mark positioner, once its null-anchor guard is in (S-127e). */
+let anchorsGuarded = false;
+
+/**
+ * A font program to shape and measure with (S-127b), made safe for marks
+ * a font gives no anchor on some base (S-127e): OpenType allows a null
+ * anchor there, which means "don't attach", but fontkit reads it and
+ * throws (Noto Sans Gurmukhi's and Malayalam's vowel signs over some
+ * conjuncts). Its mark positioner is shared by every font, so it is
+ * wrapped once: a mark with a null anchor is left where the shaper put it.
+ */
+export function shaperFor(sfnt: Uint8Array): FontkitFont {
+  const shaper = fontkit.create(sfnt);
+  if (!anchorsGuarded) {
+    const engine = (
+      shaper as unknown as { _layoutEngine?: { engine?: { GPOSProcessor?: unknown } } }
+    )._layoutEngine?.engine;
+    const processor = engine?.GPOSProcessor;
+    if (processor !== null && typeof processor === "object") {
+      const proto = Object.getPrototypeOf(processor) as {
+        applyAnchor?: (
+          this: unknown,
+          mark: { markAnchor?: unknown },
+          base: unknown,
+          at: number,
+        ) => void;
+      };
+      const apply = proto.applyAnchor;
+      if (typeof apply === "function") {
+        proto.applyAnchor = function (this: unknown, mark, base, at) {
+          if (base === null || base === undefined) return;
+          if (mark.markAnchor === null || mark.markAnchor === undefined) return;
+          apply.call(this, mark, base, at);
+        };
+        anchorsGuarded = true;
+      }
+    }
+  }
+  return shaper;
+}
 
 /** Whether `font` is one embedded whole and drawn shaped (Arabic, Devanagari). */
 export function isShaped(font: PDFFont): boolean {
@@ -329,6 +430,17 @@ async function notoSubsetFor(code: number): Promise<string | undefined> {
 }
 
 /**
+ * The font that draws `char`, after a character drawn in `previous`: a
+ * joiner stays in a run drawn shaped (S-127e); anything a face lacks is
+ * drawn as its "?".
+ */
+function fontFor(face: Face, char: string, previous: PDFFont | undefined): PDFFont | undefined {
+  const code = char.codePointAt(0) ?? 0x3f;
+  if (JOINERS.has(code) && previous !== undefined && SHAPERS.has(previous)) return previous;
+  return face.pick(code) ?? face.pick(0x3f);
+}
+
+/**
  * How wide `text` is drawn at `size`: its characters' widths added up.
  * pdf-lib's own `widthOfTextAtSize` takes kerning off between pairs, but
  * it writes a line as one plain string, which viewers draw without
@@ -346,9 +458,11 @@ export function widthOf(face: Face, text: string, size: number): number {
     total += (units * 1000) / shaped.font.unitsPerEm;
     shaped = undefined;
   };
+  let previous: PDFFont | undefined;
   for (const char of text) {
-    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    const font = fontFor(face, char, previous);
     if (font === undefined) continue;
+    previous = font;
     const shaper = SHAPERS.get(font);
     if (shaper !== undefined) {
       if (shaped?.font !== shaper) {
@@ -491,7 +605,7 @@ export function visualRuns(
   }
   const runs: { font: PDFFont; text: string; odd: boolean }[] = [];
   for (const { char, odd } of chars) {
-    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    const font = fontFor(face, char, runs.at(-1)?.font);
     if (font === undefined) continue;
     const last = runs.at(-1);
     if (last?.font === font && last.odd === odd) last.text += char;
@@ -508,7 +622,7 @@ export function visualRuns(
 export function runsOf(face: Face, text: string): { font: PDFFont; text: string }[] {
   const runs: { font: PDFFont; text: string }[] = [];
   for (const char of text) {
-    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    const font = fontFor(face, char, runs.at(-1)?.font);
     if (font === undefined) continue;
     const last = runs.at(-1);
     if (last?.font === font) last.text += char;
@@ -726,15 +840,19 @@ export class Writer {
       for (;;) {
         const head = rest.slice(0, CUT_WINDOW);
         if (rest.length <= CUT_WINDOW && widthOf(face, head, size) <= width) break;
-        let low = 1;
-        let high = head.length;
+        // Only where a cut keeps letters with their signs and conjuncts
+        // whole (S-127e); at least one such piece, even if it is too wide.
+        const cuts = cutPoints(rest.slice(0, CUT_WINDOW + 32), head.length);
+        let low = 0;
+        let high = cuts.length - 1;
         while (low < high) {
           const middle = Math.ceil((low + high) / 2);
-          if (widthOf(face, head.slice(0, middle), size) <= width) low = middle;
+          if (widthOf(face, head.slice(0, cuts[middle]), size) <= width) low = middle;
           else high = middle - 1;
         }
-        lines.push(rest.slice(0, low));
-        rest = rest.slice(low);
+        const cut = cuts[low] ?? head.length;
+        lines.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
         if (rest === "") break;
       }
       line = rest;
@@ -1148,7 +1266,7 @@ export async function facesFor(
           SFNT_BYTES.set(name, sfnt);
         }
         font = await doc.embedFont(sfnt, { subset: false, customName });
-        SHAPERS.set(font, fontkit.create(sfnt));
+        SHAPERS.set(font, shaperFor(sfnt));
         const shaped = SHAPED_IN.get(doc) ?? [];
         shaped.push(font);
         SHAPED_IN.set(doc, shaped);
@@ -1159,11 +1277,17 @@ export async function facesFor(
     }
     // Control and format characters (a zero-width space, say) are never
     // drawn invisibly: they print as "?" and are counted, as in Helvetica.
+    // The joiners are the exception where a font is drawn shaped (S-127e):
+    // `fontFor` keeps one in the run it sits in, else the first such font
+    // draws it (as nothing: each font maps it to an empty glyph).
+    const joinerFont = fonts.find((f) => SHAPERS.has(f.font) && f.covers.has(0x200d))?.font;
     return {
       pick: (code) =>
-        INVISIBLE.test(String.fromCodePoint(code))
-          ? undefined
-          : fonts.find((f) => f.covers.has(code))?.font,
+        JOINERS.has(code)
+          ? joinerFont
+          : INVISIBLE.test(String.fromCodePoint(code))
+            ? undefined
+            : fonts.find((f) => f.covers.has(code))?.font,
     };
   };
   return { regular: await build(400), bold: await build(700), font: "noto-sans" };

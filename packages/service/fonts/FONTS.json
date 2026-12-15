@@ -162,6 +162,168 @@
       "licenseFile": "NotoSansDevanagari-OFL.txt",
       "source": "npm @fontsource/noto-sans-devanagari 5.3.2 (files/noto-sans-devanagari-devanagari-700-normal.woff), from notofonts/devanagari, unmodified (renamed)",
       "sha256": "67bc1b8c6f6056896bacfb032061b68680ef157715c02ecbf57a80bc8ef95393"
+    },
+    "noto-sans-bengali-400-normal.woff": {
+      "family": "Noto Sans Bengali",
+      "weight": 400,
+      "subset": "bengali",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansBengali-OFL.txt",
+      "source": "npm @fontsource/noto-sans-bengali 5.3.1 (files/noto-sans-bengali-bengali-400-normal.woff), from notofonts/bengali, unmodified (renamed)",
+      "sha256": "c480dd5f1c21af4e5d5e9ecbffc4d164f4375b5fd76ac7949bce08098de18dd6"
+    },
+    "noto-sans-bengali-700-normal.woff": {
+      "family": "Noto Sans Bengali",
+      "weight": 700,
+      "subset": "bengali",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansBengali-OFL.txt",
+      "source": "npm @fontsource/noto-sans-bengali 5.3.1 (files/noto-sans-bengali-bengali-700-normal.woff), from notofonts/bengali, unmodified (renamed)",
+      "sha256": "f9a16ae5d595001cbffb2bbef9a82113b8b3e096e0b206d08d7409cd339ad069"
+    },
+    "noto-sans-gurmukhi-400-normal.woff": {
+      "family": "Noto Sans Gurmukhi",
+      "weight": 400,
+      "subset": "gurmukhi",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansGurmukhi-OFL.txt",
+      "source": "npm @fontsource/noto-sans-gurmukhi 5.3.1 (files/noto-sans-gurmukhi-gurmukhi-400-normal.woff), from notofonts/gurmukhi, unmodified (renamed)",
+      "sha256": "ae6584cdeae0a7c9bd262f8627e019bdc01ce1a2d10906e39df3727ca6f0c4e1"
+    },
+    "noto-sans-gurmukhi-700-normal.woff": {
+      "family": "Noto Sans Gurmukhi",
+      "weight": 700,
+      "subset": "gurmukhi",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansGurmukhi-OFL.txt",
+      "source": "npm @fontsource/noto-sans-gurmukhi 5.3.1 (files/noto-sans-gurmukhi-gurmukhi-700-normal.woff), from notofonts/gurmukhi, unmodified (renamed)",
+      "sha256": "7932cd4b4f34617cbb898d2f069cb59bb94ec364f5cb9ebb40576cab268324dd"
+    },
+    "noto-sans-gujarati-400-normal.woff": {
+      "family": "Noto Sans Gujarati",
+      "weight": 400,
+      "subset": "gujarati",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansGujarati-OFL.txt",
+      "source": "npm @fontsource/noto-sans-gujarati 5.3.1 (files/noto-sans-gujarati-gujarati-400-normal.woff), from notofonts/gujarati, unmodified (renamed)",
+      "sha256": "f3ee171f0a4afca40a09367f5c64f9e869599990c0eb8351c23d9c41945ed50e"
+    },
+    "noto-sans-gujarati-700-normal.woff": {
+      "family": "Noto Sans Gujarati",
+      "weight": 700,
+      "subset": "gujarati",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansGujarati-OFL.txt",
+      "source": "npm @fontsource/noto-sans-gujarati 5.3.1 (files/noto-sans-gujarati-gujarati-700-normal.woff), from notofonts/gujarati, unmodified (renamed)",
+      "sha256": "0cbf06cdd70328cb0419adf9093374b771723c91d907754e7a376b861781f839"
+    },
+    "noto-sans-oriya-400-normal.woff": {
+      "family": "Noto Sans Oriya",
+      "weight": 400,
+      "subset": "oriya",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansOriya-OFL.txt",
+      "source": "npm @fontsource/noto-sans-oriya 5.3.1 (files/noto-sans-oriya-oriya-400-normal.woff), from notofonts/oriya, unmodified (renamed)",
+      "sha256": "8fae29d5f67df00335abbd5b4bb6fa5c7695c4d09eef2b49d03881fd00541880"
+    },
+    "noto-sans-oriya-700-normal.woff": {
+      "family": "Noto Sans Oriya",
+      "weight": 700,
+      "subset": "oriya",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansOriya-OFL.txt",
+      "source": "npm @fontsource/noto-sans-oriya 5.3.1 (files/noto-sans-oriya-oriya-700-normal.woff), from notofonts/oriya, unmodified (renamed)",
+      "sha256": "dd3234f135c8c8b8d81f18b4276d4d3bb3146434032e9a6f5fc69639740910fa"
+    },
+    "noto-sans-tamil-400-normal.woff": {
+      "family": "Noto Sans Tamil",
+      "weight": 400,
+      "subset": "tamil",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansTamil-OFL.txt",
+      "source": "npm @fontsource/noto-sans-tamil 5.3.1 (files/noto-sans-tamil-tamil-400-normal.woff), from notofonts/tamil, unmodified (renamed)",
+      "sha256": "dccaddb038c53bb8c702cf2208bf40631fee347c8d2b27eaf2ce3551f4a52dfa"
+    },
+    "noto-sans-tamil-700-normal.woff": {
+      "family": "Noto Sans Tamil",
+      "weight": 700,
+      "subset": "tamil",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansTamil-OFL.txt",
+      "source": "npm @fontsource/noto-sans-tamil 5.3.1 (files/noto-sans-tamil-tamil-700-normal.woff), from notofonts/tamil, unmodified (renamed)",
+      "sha256": "365b66156af8de7998161174bc3d7c797c0cab5db569f721ddae546e42938ff2"
+    },
+    "noto-sans-telugu-400-normal.woff": {
+      "family": "Noto Sans Telugu",
+      "weight": 400,
+      "subset": "telugu",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansTelugu-OFL.txt",
+      "source": "npm @fontsource/noto-sans-telugu 5.3.1 (files/noto-sans-telugu-telugu-400-normal.woff), from notofonts/telugu, unmodified (renamed)",
+      "sha256": "434b7e15cc869d315029f6b1c815abb9dd036da7a76e08d6d7f2013243808223"
+    },
+    "noto-sans-telugu-700-normal.woff": {
+      "family": "Noto Sans Telugu",
+      "weight": 700,
+      "subset": "telugu",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansTelugu-OFL.txt",
+      "source": "npm @fontsource/noto-sans-telugu 5.3.1 (files/noto-sans-telugu-telugu-700-normal.woff), from notofonts/telugu, unmodified (renamed)",
+      "sha256": "d6877c9ca7b7413f7513da58f9aaa88885ce8d1c67f2ae72a98bb4b09225c18f"
+    },
+    "noto-sans-kannada-400-normal.woff": {
+      "family": "Noto Sans Kannada",
+      "weight": 400,
+      "subset": "kannada",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansKannada-OFL.txt",
+      "source": "npm @fontsource/noto-sans-kannada 5.3.1 (files/noto-sans-kannada-kannada-400-normal.woff), from notofonts/kannada, unmodified (renamed)",
+      "sha256": "8377aba08f88a58436d2aab91b654e9bcadeb63acf23252a55776535a9f3248a"
+    },
+    "noto-sans-kannada-700-normal.woff": {
+      "family": "Noto Sans Kannada",
+      "weight": 700,
+      "subset": "kannada",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansKannada-OFL.txt",
+      "source": "npm @fontsource/noto-sans-kannada 5.3.1 (files/noto-sans-kannada-kannada-700-normal.woff), from notofonts/kannada, unmodified (renamed)",
+      "sha256": "6a2dd50223fb69a4ed9e479f19a51b1922be3fa848aef8048c0bb7a9c914d81b"
+    },
+    "noto-sans-malayalam-400-normal.woff": {
+      "family": "Noto Sans Malayalam",
+      "weight": 400,
+      "subset": "malayalam",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansMalayalam-OFL.txt",
+      "source": "npm @fontsource/noto-sans-malayalam 5.3.1 (files/noto-sans-malayalam-malayalam-400-normal.woff), from notofonts/malayalam, unmodified (renamed)",
+      "sha256": "80d78888f433378a75416c8d7378bf1d0b6b58e7e404bb620427351b16b87e0a"
+    },
+    "noto-sans-malayalam-700-normal.woff": {
+      "family": "Noto Sans Malayalam",
+      "weight": 700,
+      "subset": "malayalam",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansMalayalam-OFL.txt",
+      "source": "npm @fontsource/noto-sans-malayalam 5.3.1 (files/noto-sans-malayalam-malayalam-700-normal.woff), from notofonts/malayalam, unmodified (renamed)",
+      "sha256": "13a8d033b8213052aa3e43d25fd608d4c8abf9ceeac9384334965268cb2c90a5"
+    },
+    "noto-sans-sinhala-400-normal.woff": {
+      "family": "Noto Sans Sinhala",
+      "weight": 400,
+      "subset": "sinhala",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansSinhala-OFL.txt",
+      "source": "npm @fontsource/noto-sans-sinhala 5.3.1 (files/noto-sans-sinhala-sinhala-400-normal.woff), from notofonts/sinhala, unmodified (renamed)",
+      "sha256": "b548b569290e86b72c2211f7e43b70c84a4078a04811d871affcb6d43a4031af"
+    },
+    "noto-sans-sinhala-700-normal.woff": {
+      "family": "Noto Sans Sinhala",
+      "weight": 700,
+      "subset": "sinhala",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansSinhala-OFL.txt",
+      "source": "npm @fontsource/noto-sans-sinhala 5.3.1 (files/noto-sans-sinhala-sinhala-700-normal.woff), from notofonts/sinhala, unmodified (renamed)",
+      "sha256": "4702e27e7b95f640389c452a2424cca008b6e88ba9da7e7dfbbc6567c1dc9c40"
     }
   }
 }
