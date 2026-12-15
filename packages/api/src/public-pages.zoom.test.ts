@@ -164,7 +164,7 @@ describe("the item page's pictures (T-058d)", () => {
   it("puts the picture in the HTML first, with its controls on it, one image (S-429)", () => {
     const body = pageOf(serviceOf(1300, 700)).body;
     // A plain image before any script: it shows with scripts off, and stays if zoom fails.
-    const picture = body.indexOf('<img\n            class="zoom-picture"');
+    const picture = body.search(/<img\s+class="zoom-picture"/);
     expect(picture).toBeGreaterThan(-1);
     expect(picture).toBeLessThan(body.indexOf("<script"));
     expect(body).toContain(`src="${SERVICE}/full/650,350/0/default.jpg"`);

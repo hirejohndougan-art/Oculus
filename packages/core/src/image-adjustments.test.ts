@@ -14,6 +14,7 @@ import {
   IMAGE_ORIENTATION_STEPS,
   NO_IMAGE_ADJUSTMENT,
   parseImageAdjustment,
+  straightenedSize,
   uncappedRegion,
   type ImageAdjustment,
   type ImageOrientationStep,
@@ -402,5 +403,111 @@ describe("adjustedDrawing", () => {
     expect(
       adjustedDrawing(ok({ turns: 1, crop: { x: 0, y: 0, width: 5, height: 1 } }), size),
     ).toBeUndefined();
+  });
+});
+
+describe("straightening (S-437d)", () => {
+  it("reads an angle of up to 10 degrees either way, and keys it", () => {
+    expect(ok({ angle: 2.345 }).angle).toBe(2.35);
+    expect(ok({ angle: 0 })).not.toHaveProperty("angle");
+    expect(imageAdjustmentKey(ok({ turns: 1, angle: -3 }))).toBe("a1-o1-s-3");
+    for (const angle of [10.5, -11, "2", Number.NaN]) {
+      const parsed = parseImageAdjustment({ angle });
+      expect(parsed.ok).toBe(false);
+    }
+  });
+
+  it("keeps the largest upright rectangle inside, the same either way, sides swapping with the picture's", () => {
+    expect(straightenedSize({ width: 100, height: 100 }, 45)).toEqual({ width: 70, height: 70 });
+    expect(straightenedSize({ width: 1300, height: 700 }, 0)).toEqual({ width: 1300, height: 700 });
+    const a = straightenedSize({ width: 1300, height: 700 }, 5);
+    expect(straightenedSize({ width: 1300, height: 700 }, -5)).toEqual(a);
+    expect(straightenedSize({ width: 700, height: 1300 }, 5)).toEqual({
+      width: a.height,
+      height: a.width,
+    });
+    expect(a.width).toBeLessThan(1300);
+    expect(a.height).toBeLessThan(700);
+    // Its corners, turned back, are inside the picture.
+    const rad = (5 * Math.PI) / 180;
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      const dx = (sx * a.width) / 2;
+      const dy = (sy * a.height) / 2;
+      const x = 650 + dx * Math.cos(rad) + dy * Math.sin(rad);
+      const y = 350 - dx * Math.sin(rad) + dy * Math.cos(rad);
+      expect(x).toBeGreaterThanOrEqual(-1e-6);
+      expect(x).toBeLessThanOrEqual(1300 + 1e-6);
+      expect(y).toBeGreaterThanOrEqual(-1e-6);
+      expect(y).toBeLessThanOrEqual(700 + 1e-6);
+    }
+    expect(adjustedImageSize(ok({ turns: 1, angle: 5 }), { width: 1300, height: 700 })).toEqual({
+      width: a.height,
+      height: a.width,
+    });
+  });
+
+  it("maps a region to the upright box around it, with the decoder's turn and cut", () => {
+    const size = { width: 1300, height: 700 };
+    const a = ok({ angle: 5 });
+    const shown = adjustedImageSize(a, size);
+    if (shown === undefined) throw new Error("no size");
+    const whole = imageSourceRegion(a, size, { x: 0, y: 0, ...shown }, shown.width, shown.height);
+    if (whole?.straighten === undefined) throw new Error("not straightened");
+    // The whole straightened picture comes from (nearly) the whole original, cut at its centre.
+    expect(whole.region.x).toBeLessThanOrEqual(1);
+    expect(whole.region.width).toBeGreaterThanOrEqual(1298);
+    expect(whole.straighten).toMatchObject({ angle: 5, width: shown.width, height: shown.height });
+    expect(Math.abs(whole.straighten.x - whole.width / 2)).toBeLessThan(2);
+    // A small region at half size: its box is about the region's, scaled the same.
+    const part = imageSourceRegion(a, size, { x: 100, y: 100, width: 200, height: 100 }, 100, 50);
+    if (part?.straighten === undefined) throw new Error("not straightened");
+    expect(part.straighten).toMatchObject({ width: 100, height: 50 });
+    expect(part.width).toBeGreaterThanOrEqual(100);
+    expect(part.height).toBeGreaterThanOrEqual(50);
+    expect(part.straighten.x).toBeGreaterThan(0);
+    expect(part.straighten.x).toBeLessThan(part.width);
+    // Turned a quarter: the box's sides swap before turning, as for any region.
+    const turned = imageSourceRegion(
+      ok({ turns: 1, angle: 5 }),
+      size,
+      { x: 0, y: 0, width: 50, height: 80 },
+      50,
+      80,
+    );
+    expect(turned?.straighten).toMatchObject({ width: 50, height: 80 });
+  });
+
+  it("turns with the picture, and the other way when it is mirrored", () => {
+    const a = ok({ angle: 4, crop: { x: 10, y: 20, width: 100, height: 50 } });
+    const size = { width: 1300, height: 700 };
+    const flipped = applyImageSteps(a, ["flip_horizontal"], size);
+    expect(flipped.angle).toBe(-4);
+    const turned = applyImageSteps(a, ["rotate_right"], size);
+    expect(turned.angle).toBe(4);
+    expect(turned.crop).toMatchObject({ width: 50, height: 100 });
+    // Back again: the same recipe.
+    expect(applyImageSteps(flipped, ["flip_horizontal"], size)).toEqual(a);
+    expect(applyImageSteps(turned, ["rotate_left"], size)).toEqual(a);
+  });
+
+  it("draws a straightened picture with the same turn about the centres", () => {
+    const size = { width: 1300, height: 700 };
+    const a = ok({ angle: 5 });
+    const drawing = adjustedDrawing(a, size);
+    const shown = adjustedImageSize(a, size);
+    if (drawing === undefined || shown === undefined) throw new Error("no drawing");
+    expect(drawing.viewBox).toBe(`0 0 ${String(shown.width)} ${String(shown.height)}`);
+    const m = drawing.transform.slice(7, -1).split(" ").map(Number);
+    const [ma = 0, mb = 0, mc = 0, md = 0, me = 0, mf = 0] = m;
+    // The original's centre lands on the straightened picture's centre.
+    expect(ma * 650 + mc * 350 + me).toBeCloseTo(shown.width / 2, 3);
+    expect(mb * 650 + md * 350 + mf).toBeCloseTo(shown.height / 2, 3);
+    expect(ma).toBeCloseTo(Math.cos((5 * Math.PI) / 180), 5);
+    expect(mb).toBeCloseTo(Math.sin((5 * Math.PI) / 180), 5);
   });
 });

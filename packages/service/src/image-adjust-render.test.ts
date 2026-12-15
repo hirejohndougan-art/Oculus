@@ -4,7 +4,7 @@
 // mapped back to the original's, and the recipe in the cache key. The
 // stored original is never changed.
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { closeSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -447,6 +447,137 @@ describe("the name watermark (T-158d)", () => {
       const midB = await iiifImage(store, renderer, marked, request("520,300,260,100", "260,"));
       if (!midA.ok || !midB.ok) throw new Error("not rendered");
       expect(Buffer.from(midB.value.jpeg).equals(Buffer.from(midA.value.jpeg))).toBe(false);
+    },
+  );
+});
+
+describe("straightening in the decoder and the image service (S-437d)", () => {
+  let dir: string;
+  let store: FileStore;
+  let renderer: ThumbnailRenderer;
+  const org: OrganizationId = newOrganizationId();
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-straight-"));
+    store = await openFileStore({ dir });
+    renderer = createThumbnailRenderer();
+  });
+  afterAll(async () => {
+    await renderer.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const request = (region: string, size: string) => ({
+    region,
+    size,
+    rotation: "0",
+    quality: "default",
+    format: "jpg",
+  });
+
+  it("keeps the picture as it is for no angle, and turns about the centre given", () => {
+    const image = labelled();
+    const same = applyPostSteps(image, {
+      turns: 0,
+      flip: false,
+      greyscale: false,
+      straighten: { angle: 0, x: 1.5, y: 1, width: 3, height: 2 },
+    });
+    expect(pixel(same, 0, 0)).toEqual(pixel(labelled(), 0, 0));
+    expect(pixel(same, 2, 1)).toEqual(pixel(labelled(), 2, 1));
+    expect(() =>
+      checkPostSteps({
+        turns: 0,
+        flip: false,
+        greyscale: false,
+        straighten: { angle: 20, x: 1, y: 1, width: 3, height: 2 },
+      }),
+    ).toThrow(ImageRefused);
+    expect(() =>
+      checkPostSteps({
+        turns: 0,
+        flip: false,
+        greyscale: false,
+        straighten: { angle: 2, x: 1, y: 1, width: 0.5, height: 2 },
+      }),
+    ).toThrow(ImageRefused);
+  });
+
+  it(
+    "renders the straightened picture, a tile of it matching the whole, and its thumbnail",
+    { timeout: 60_000 },
+    async () => {
+      forgetIiifMemory();
+      const bytes = makeJpeg(1300, 700);
+      async function* one(): AsyncIterable<Uint8Array> {
+        await Promise.resolve();
+        yield bytes;
+      }
+      const got = await store.receive(org, one());
+      if (!got.ok) throw new Error(got.code);
+      await store.place(got.file);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const source: IiifSource = {
+        organizationId: org,
+        sha256,
+        size: bytes.length,
+        mediaType: "image/jpeg",
+        adjust: recipe({ angle: 6 }),
+      };
+      const info = await iiifInformation(store, source, "https://archive.example.org/iiif/3/s1");
+      if (!info.ok) throw new Error("no info");
+      expect(info.value.width).toBeLessThan(1300);
+      expect(info.value.height).toBeLessThan(700);
+      const { width: W, height: H } = info.value;
+      const whole = await iiifImage(store, renderer, source, request("full", "max"));
+      if (!whole.ok) throw new Error(`not rendered ${JSON.stringify(whole)}`);
+      const full = decodeJpeg(whole.value.jpeg);
+      expect([full.width, full.height]).toEqual([W, H]);
+      // The centre keeps the original centre's colour (red and green about half).
+      const [r = 0, g = 0] = pixel(full, Math.floor(W / 2), Math.floor(H / 2));
+      expect(Math.abs(r - 128)).toBeLessThan(20);
+      expect(Math.abs(g - 128)).toBeLessThan(20);
+      // Turned clockwise, the top left corner comes from lower down the
+      // original than the top right (green grows down the original).
+      const [, gLeft = 0] = pixel(full, 2, 2);
+      const [, gRight = 0] = pixel(full, W - 3, 2);
+      expect(gLeft).toBeGreaterThan(gRight + 10);
+      // A tile is the same part of the whole.
+      const tile = await iiifImage(store, renderer, source, request("300,200,256,128", "256,"));
+      if (!tile.ok) throw new Error("tile not rendered");
+      const t = decodeJpeg(tile.value.jpeg);
+      let diff = 0;
+      for (let y = 4; y < 124; y += 8) {
+        for (let x = 4; x < 252; x += 8) {
+          const a = pixel(t, x, y);
+          const b = pixel(full, 300 + x, 200 + y);
+          diff += Math.abs((a[0] ?? 0) - (b[0] ?? 0)) + Math.abs((a[1] ?? 0) - (b[1] ?? 0));
+        }
+      }
+      expect(diff / (15 * 31 * 2)).toBeLessThan(6);
+      // The thumbnail is straightened too (a region job).
+      const fd = await store.openContentDescriptor(org, sha256, bytes.length);
+      if (fd === undefined) throw new Error("no copy");
+      const { renderAdjustedThumbnail } = await import("./adjusted-thumbnails.js");
+      try {
+        const thumb = await renderAdjustedThumbnail({
+          renderer,
+          store,
+          organizationId: org,
+          sha256,
+          bytes: bytes.length,
+          mediaType: "image/jpeg",
+          fd,
+          box: 200,
+          adjust: source.adjust,
+        });
+        if (!thumb.ok) throw new Error(`no thumbnail ${thumb.code}`);
+        const small = decodeJpeg(thumb.jpeg);
+        expect(small.width).toBe(200);
+        expect(Math.abs(small.height - Math.round((200 * H) / W))).toBeLessThanOrEqual(1);
+      } finally {
+        closeSync(fd);
+      }
     },
   );
 });

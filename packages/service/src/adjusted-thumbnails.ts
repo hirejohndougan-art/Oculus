@@ -72,7 +72,8 @@ export async function renderAdjustedThumbnail(input: {
 }): Promise<AdjustedRenderResult> {
   const { renderer, adjust } = input;
   const post = adjust === undefined ? undefined : imagePostSteps(adjust);
-  if (adjust?.crop === undefined) {
+  // A crop or a straightening (S-437d) is a region job; anything else a plain thumbnail.
+  if (adjust === undefined || (adjust.crop === undefined && (adjust.angle ?? 0) === 0)) {
     return renderer.render(input.mediaType, { fd: input.fd }, input.box, post);
   }
   const head = await input.store.readContent(
@@ -112,6 +113,11 @@ export async function renderAdjustedThumbnail(input: {
       height: mapped.height,
     },
     undefined,
-    post,
+    mapped.straighten === undefined
+      ? post
+      : {
+          ...(post ?? { turns: 0, flip: false, greyscale: false }),
+          straighten: mapped.straighten,
+        },
   );
 }

@@ -3027,40 +3027,54 @@ function drawnPicture(
   },
 ): SafeHtml {
   const filtered = drawn.greyscale || drawn.tone !== undefined;
-  return html`<svg
-    class="${options.className} drawn-picture"
-    viewBox="${drawn.viewBox}"
-    width="${options.width}"
-    height="${options.height}"
-    preserveAspectRatio="xMidYMid meet"
-    ${options.alt === "" ? html`aria-hidden="true"` : html`role="img" aria-label="${options.alt}"`}
-    focusable="false"
-  >
-    ${
-      filtered
-        ? html`<filter id="${options.id}" color-interpolation-filters="sRGB">
-            ${drawn.greyscale ? html`<feColorMatrix type="saturate" values="0" />` : ""}
-            ${
-              drawn.tone === undefined
-                ? ""
-                : html`<feComponentTransfer>
-                    <feFuncR type="table" tableValues="${drawn.tone}" />
-                    <feFuncG type="table" tableValues="${drawn.tone}" />
-                    <feFuncB type="table" tableValues="${drawn.tone}" />
-                  </feComponentTransfer>`
-            }
-          </filter>`
-        : ""
-    }
-    <image
-      href="${url}"
-      width="${original.width}"
-      height="${original.height}"
-      preserveAspectRatio="none"
-      ${drawn.transform === "" ? "" : html`transform="${drawn.transform}"`}
-      ${filtered ? html`filter="url(#${options.id})"` : ""}
-    />
+  const table = { type: "table", tableValues: drawn.tone ?? "" };
+  const filter = filtered
+    ? html`<filter ${attributes({ id: options.id, "color-interpolation-filters": "sRGB" })}
+        >${
+          drawn.greyscale
+            ? html`<feColorMatrix ${attributes({ type: "saturate", values: "0" })} />`
+            : ""
+        }${
+          drawn.tone === undefined
+            ? ""
+            : html`<feComponentTransfer
+                ><feFuncR ${attributes(table)} /><feFuncG ${attributes(table)} /><feFuncB
+                  ${attributes(table)}
+              /></feComponentTransfer>`
+        }</filter
+      >`
+    : "";
+  const svg = attributes({
+    class: `${options.className} drawn-picture`,
+    viewBox: drawn.viewBox,
+    width: options.width,
+    height: options.height,
+    preserveAspectRatio: "xMidYMid meet",
+    ...(options.alt === ""
+      ? { "aria-hidden": "true" }
+      : { role: "img", "aria-label": options.alt }),
+    focusable: "false",
+  });
+  const image = attributes({
+    href: url,
+    width: original.width,
+    height: original.height,
+    preserveAspectRatio: "none",
+    ...(drawn.transform === "" ? {} : { transform: drawn.transform }),
+    ...(filtered ? { filter: `url(#${options.id})` } : {}),
+  });
+  return html`<svg ${svg}>
+    ${filter}
+    <image ${image} />
   </svg>`;
+}
+
+/**
+ * Attributes from names and values, each value escaped as the page's
+ * template escapes it (for markup whose attributes are chosen in code).
+ */
+function attributes(pairs: Readonly<Record<string, string | number>>): SafeHtml {
+  return html`${Object.entries(pairs).map(([name, value]) => html`${name}="${value}" `)}`;
 }
 
 /** The size a drawn picture is shown at: its own, within `PAGE_PICTURE_SIDE`. */
@@ -3199,7 +3213,7 @@ function picturesOf(
             const label = pt(language, "public.image.show", { n: n + 1, total: count });
             if (image.drawn !== undefined) {
               return html`<li>
-                <button type="button" data-show="${n}" aria-label="${label}">
+                <button ${attributes({ type: "button", "data-show": n, "aria-label": label })}>
                   ${drawnPicture(image.drawn, image, file.url, {
                     id: `drawn-${String(n + 1)}-small`,
                     className: "gallery-thumb",
@@ -3239,7 +3253,7 @@ function picturesOf(
       return html`<figure
         class="zoom"
         id="item-image-${n + 1}"
-        ${image.drawn === undefined ? html`data-zoom="${image.service}"` : html`data-drawn="1"`}
+        ${attributes(image.drawn === undefined ? { "data-zoom": image.service } : { "data-drawn": "1" })}
         data-width="${image.width}"
         data-height="${image.height}"
         data-tile="${image.tileWidth}"

@@ -351,12 +351,22 @@ export async function iiifImage(
                 h: mapped.region.height,
                 width: mapped.width,
                 height: mapped.height,
+                ...(mapped.straighten === undefined ? {} : { straighten: mapped.straighten }),
               };
         })();
   if (job === undefined)
     return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
-  const steps =
+  const recipeSteps =
     adjust === undefined || math === undefined ? undefined : math.imagePostSteps(adjust);
+  // A straightened recipe's rendering is turned and cut by the decoder (S-437d).
+  const straightening = "straighten" in job ? job.straighten : undefined;
+  const steps =
+    straightening === undefined
+      ? recipeSteps
+      : {
+          ...(recipeSteps ?? { turns: 0 as const, flip: false, greyscale: false }),
+          straighten: straightening,
+        };
   const mark =
     layout === undefined || marking === undefined
       ? undefined
