@@ -48,6 +48,7 @@
       "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],
       "@oculus/service/omeka-import": ["../service/src/omeka-import-entry.ts"],
+      "@oculus/service/cjk-fonts": ["../service/src/cjk-fonts.ts"],
       "@oculus/service": ["../service/src/index.ts"]
     }
   },
