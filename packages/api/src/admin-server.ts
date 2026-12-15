@@ -78,7 +78,7 @@ import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   databaseIdentity,
   hostCheckDue,
@@ -220,6 +220,17 @@ export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
  * logo or site name change shows on the public site within this long.
  * Anything else refuses to start, naming the variable.
  */
+/**
+ * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
+ * absolute path; unset or relative, the import isn't offered.
+ */
+export function omekaDirFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const dir = (env.OCULUS_OMEKA_DIR ?? "").trim();
+  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+}
+
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
   const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
   if (value === "") return PUBLIC_LOOK_CACHE_MS;
@@ -1341,6 +1352,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         mailAvailable: realMail,
         ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
       },
+      // The Omeka S import's folder (T-099b, D-528): none, none offered.
+      omekaImport: { dir: omekaDirFrom(env) },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },

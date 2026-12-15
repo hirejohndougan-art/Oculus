@@ -251,8 +251,10 @@ import { submissionOperations, type SubmissionOperations } from "./site-submissi
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import {
   omekaDetailOperations,
+  omekaImportOperations,
   starterLinkOperations,
   type OmekaDetailOperations,
+  type OmekaImportOperations,
   type StarterLinkOperations,
 } from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
@@ -968,6 +970,7 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
+    OmekaImportOperations,
     StarterLinkOperations,
     AuthorityOperations,
     CollectionOperations,
@@ -6832,6 +6835,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
+    // The Omeka S import's identifier lookup (T-093c, D-527).
+    ...omekaImportOperations(run),
     ...starterLinkOperations(run),
     // The Authorities screen (T-138a, D-293).
     // Collection management events (T-159a, D-331).

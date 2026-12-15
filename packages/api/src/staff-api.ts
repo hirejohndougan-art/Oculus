@@ -202,6 +202,8 @@ import type { PathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
+import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
+import type { RawGet } from "./public-download.js";
 import {
   checkCsrfToken,
   cleanFileName,
@@ -312,6 +314,25 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
 export const BOOK_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
   { method: "POST", path: "/api/book-imports", upload: { maxBytes: 4 * 2 ** 20 } },
+] as const);
+
+/** The Omeka S import's routes (T-099b, D-528), their module loaded on first use. */
+export const OMEKA_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/omeka-import" },
+  { method: "POST", path: "/api/omeka-import/read" },
+  { method: "GET", path: "/api/omeka-import/mapping" },
+  { method: "PUT", path: "/api/omeka-import/mapping" },
+  { method: "POST", path: "/api/omeka-import/dry-run" },
+  { method: "POST", path: "/api/omeka-import/run" },
+  { method: "POST", path: "/api/omeka-import/stop" },
+  { method: "GET", path: "/api/omeka-import/report" },
+] as const);
+
+/** Files only from Omeka S (T-121a, D-529), their module loaded on first use. */
+export const OMEKA_FILES_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/omeka-files/items" },
+  { method: "POST", path: "/api/omeka-files/media" },
+  { method: "POST", path: "/api/omeka-files/copy" },
 ] as const);
 
 /** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
@@ -605,6 +626,17 @@ export interface StaffApiOptions {
    * files_unavailable`.
    */
   readonly files?: FileStore;
+  /**
+   * The Omeka S import (T-099b, D-528): its folder (`OCULUS_OMEKA_DIR`;
+   * left out, the screen says how to set it up) and, for tests, the reader.
+   */
+  readonly omekaImport?: {
+    readonly dir?: string | undefined;
+    readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
+    /** For tests: the GET the files-only copy uses (T-121a), and its pause. */
+    readonly get?: RawGet;
+    readonly sleep?: (ms: number) => Promise<void>;
+  };
   /**
    * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
    * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
@@ -3411,6 +3443,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         service,
         log,
         signedIn,
+      }),
+    ),
+    // The Omeka S import (T-099b, D-528): system managers only.
+    ...lazyRoutes(OMEKA_IMPORT_ROUTES, async () =>
+      (await import("./omeka-import-api.js")).omekaImportApiRoutes({
+        service,
+        log,
+        signedIn,
+        omekaDir: options.omekaImport?.dir,
+        ...(options.files === undefined ? {} : { files: options.files }),
+        ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
+      }),
+    ),
+    // Files only from Omeka S, as scans of the item being edited (T-121a, D-529).
+    ...lazyRoutes(OMEKA_FILES_ROUTES, async () =>
+      (await import("./omeka-files-api.js")).omekaFilesApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.files === undefined ? {} : { files: options.files }),
+        ...(options.omekaImport?.get === undefined ? {} : { get: options.omekaImport.get }),
+        ...(options.omekaImport?.sleep === undefined ? {} : { sleep: options.omekaImport.sleep }),
       }),
     ),
     // Saved sets of records (T-147a, D-353).

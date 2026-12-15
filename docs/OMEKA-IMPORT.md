@@ -106,6 +106,59 @@ private gets no redirect (D-133: it answers 404 like a missing one).
   gigabytes, and a full read at the default pace takes about an hour plus
   the downloads.
 
+## Running it (T-099)
+
+- **Set up:** `OCULUS_OMEKA_DIR` names a folder on the server (an absolute
+  path) with room for the originals; restart Oculus. Each organization gets
+  a folder in it holding `snapshot/`, `mapping.json` and `report.json`
+  (D-528). Unset, the import isn't offered.
+- **System settings → Import from Omeka S** (system managers only): read
+  the site (address and key; the key is used for that read and never kept),
+  check the mapping (a table, and the mapping file to change it), do a dry
+  run, then import into the site you are working in. A read or an import
+  can be stopped and started again. The last import's report can be
+  downloaded.
+- **An offline export** (for hosts that block the API): until the screen
+  takes an upload (S-525), copy the snapshot folder (`snapshot.json`, the
+  page files and `files/`) to `<OCULUS_OMEKA_DIR>/<organization ID>/snapshot/`
+  on the server; the screen then shows it as read.
+- **The mapping used is kept** after the first import, so running it again
+  maps the same way.
+
+## The dry run on the Society's data (T-100, John)
+
+On a **test install**, never the live Oculus and never by a build:
+
+1. Make a read-only user in the Society's Omeka S (role "Researcher" or a
+   custom read-only role) and an API key for it. Keep the key out of chats,
+   tickets and files.
+2. On the test install, set `OCULUS_OMEKA_DIR` and restart. Make (or
+   restore) the template the items will use, and a site for the archive.
+3. Sign in as a system manager, choose that site, open System settings →
+   Import from Omeka S, paste the Omeka address and the key, and **Read the
+   Omeka site**. At the default pace this takes about an hour plus the
+   downloads; it can be stopped and resumed.
+4. **Check the mapping**, then **Do a dry run**. Note the counts, the
+   unmapped properties, the records that would be drafts (no rights
+   statement), unsupported rights addresses and lost files.
+5. Optionally **Import** on the test install and look through a sample of
+   records, files and old links as [CUTOVER.md](CUTOVER.md) describes.
+6. Write down what didn't map or came out wrong; each fix goes in as a new
+   task.
+
+Rights (Q-29) are John's call: the default keeps Omeka's rights words as a
+note; a rights text can be mapped to a statement in the mapping's
+`rights.statements`.
+
+## Files only (T-121)
+
+On an item's Files panel, **From Omeka S** copies chosen media originals of
+one Omeka item in as scans of the item being edited (D-529): address and an
+optional read-only key, search the items, tick the files, Copy. Each file
+goes through the normal upload with its checksum checked. Rights: Omeka's
+rights words are kept as a note unless "use Omeka's rights address as the
+rights statement" is ticked. Nothing else comes over.
+
 ## What is out of scope
 
 Omeka modules' own data (mapping, annotations, collecting forms…), sites,

@@ -99,6 +99,7 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { OmekaImport } from "./settings/OmekaImport";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
@@ -403,6 +404,8 @@ export const ROUTES: RouteObject[] = [
               // Fixity checks (T-144b2).
               { path: "fixity", element: <PreservationFixity /> },
               { path: "backups", element: <Backups /> },
+              // Import from Omeka S (T-099c, D-528).
+              { path: "omeka-import", element: <OmekaImport /> },
             ],
           },
         ],
