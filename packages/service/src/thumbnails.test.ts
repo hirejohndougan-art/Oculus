@@ -65,6 +65,7 @@ import {
   hugeJpeg,
   makeGif,
   makeJpeg,
+  makeLogoPng,
   makePng,
   pngBombs,
   pngOf,
@@ -1295,6 +1296,22 @@ describe("the decoder process", () => {
     });
     const bombs = await pngBombs(64);
     expect(await renderer.render("image/png", bombs.interlaced, 160)).toMatchObject({
+      ok: false,
+      code: "refused",
+    });
+  });
+
+  it("decodes a logo for its watermark cells, transparency kept, fitted to 768 × 192 (T-158d2b2b2)", async () => {
+    const renderer = createThumbnailRenderer();
+    renderers.push(renderer);
+    const answer = await renderer.renderLogo?.("image/png", makeLogoPng(1600, 200));
+    if (answer?.ok !== true || answer.pixels === undefined) throw new Error("no pixels");
+    expect(answer.jpeg.byteLength).toBe(0);
+    expect([answer.pixels.width, answer.pixels.height]).toEqual([768, 96]);
+    // A transparent corner and an opaque middle.
+    expect(answer.pixels.data[3]).toBe(0);
+    expect(answer.pixels.data[(48 * 768 + 384) * 4 + 3]).toBe(255);
+    expect(await renderer.renderLogo?.("image/png", makeJpeg(30, 20))).toMatchObject({
       ok: false,
       code: "refused",
     });

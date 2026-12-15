@@ -8499,7 +8499,20 @@ export function publicPages(options: PublicPageOptions): {
                 files.store,
                 file.watermark === undefined
                   ? undefined
-                  : { text: watermarkTextOf(site), mark: file.watermark },
+                  : file.watermark.kind === "logo"
+                    ? // The logo's cells when made (T-158d2b2b2), loaded only for a logo.
+                      await (
+                        await import("./logo-watermark.js")
+                      ).pictureMarkOf({
+                        store: files.store,
+                        text: watermarkTextOf(site),
+                        mark: file.watermark,
+                        organizationId: site.organizationId,
+                        owner: site.organizationId,
+                        logo: async () => (await read(site))?.logo,
+                        scanLimitBytes: files.scanLimitBytes,
+                      })
+                    : { text: watermarkTextOf(site), mark: file.watermark },
               );
               if (card !== undefined) {
                 // S-258: the web server keeps a copy only of a site open to

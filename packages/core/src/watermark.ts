@@ -368,6 +368,49 @@ export function logoWatermarkKey(cells: readonly string[], mark: ImageWatermark)
 }
 
 /**
+ * Whether a value is a logo's cells as `logoCells` makes them (T-158d2b2b2):
+ * at least one row, every row as long, only `w`, `s` and `.`, at most one
+ * more row and column than `LOGO_CELL_ROWS` and `LOGO_CELL_COLUMNS` (the
+ * shadow), and at least one `w`. What a store reads back is checked with it.
+ */
+export function isLogoCells(value: unknown): value is readonly string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > LOGO_CELL_ROWS + 1) {
+    return false;
+  }
+  const first: unknown = value[0];
+  if (typeof first !== "string") return false;
+  const width = first.length;
+  if (width < 1 || width > LOGO_CELL_COLUMNS + 1) return false;
+  return (
+    value.every((row) => typeof row === "string" && row.length === width && /^[ws.]+$/.test(row)) &&
+    value.some((row) => (row as string).includes("w"))
+  );
+}
+
+/**
+ * The watermark a picture gets (T-158d2b2b2): the logo's cells when the
+ * mark is the logo's and its cells are made, otherwise the name (as it is
+ * while the logo's cells are being made, or for a site with no logo).
+ */
+export function markLayout(
+  text: string,
+  mark: ImageWatermark,
+  size: ImageSize,
+  logo?: readonly string[],
+): WatermarkLayout | undefined {
+  return mark.kind === "logo" && logo !== undefined && logo.length > 0
+    ? logoWatermarkLayout(logo, mark, size)
+    : watermarkLayout(text, mark, size);
+}
+
+/** The cache key of what `markLayout` draws: the logo's when it draws the logo, else the name's. */
+export function markKey(text: string, mark: ImageWatermark, logo?: readonly string[]): string {
+  return mark.kind === "logo" && logo !== undefined && logo.length > 0
+    ? logoWatermarkKey(logo, mark)
+    : watermarkKey(text, mark);
+}
+
+/**
  * A stable text naming a watermark and the text it draws, for cache keys:
  * the same mark on the same picture has the same key. It may hold any
  * character: callers hash it before it goes into any name.
