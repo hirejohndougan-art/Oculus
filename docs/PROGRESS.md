@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 05:08 CT · merge train M3, train-M3-10 (round 3, eighth batch)
+
+Merged 2 task lines: N14 (T-155b3b, unreviewed, closing T-155b3, T-155b and T-155) and N17 (T-144b4, reviewed by its builder, marked MERGED, REVIEWED). REVIEW-LATER.md has a line for each. Both branches had merged main before train-M3-8 landed their earlier work, so a plain merge replayed old conflicts; the train applied only what was new on each (N14: T-155b3b, D-524, from its merge commit's own changes and 45883a04; N17: e097bb22) and recorded both branches as merged. This run had built the same batch as the other M3 run's train-M3-9 in parallel (it started at 02:18 CT with the lock FREE); that run landed first, so this one rebuilt on main with N14 and N17 only.
+- Fixed in the train: migrations renumbered above main's 0572 (N14 0518 to 0573, N17 0537 to 0574; every reference; fingerprints rewritten); T-144b4's three English words in en-admin.ts (main keeps the preservation history's there since train-M3-9); the preservation history's exports in on-demand.ts once.
+- Sonnet review: none in this batch (N5, N6, N9 and N11 had nothing new to merge).
+- Gate: full `npm run gate` on train-M3-10 (main 5a442908 with N14's T-155b3b and N17's T-144b4) passed: case, Prettier, ESLint, typecheck, 10,990 tests, build, budgets (admin first load 537 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (12 low, all in ESLint's chain, below the gate's level), licenses, baseline (raised from 10,937 to 10,990). An earlier run stopped at ESLint when the machine ran out of memory; rerun as it was.
+- Given: next free migration 0575.
+- Left for later trains: N6, N9 and N11 have only waiting notes; N1's T-156c was dropped by John; N3's T-157, N8's T-196c2 to c5 and T-194, N10's T-167, N12's T-140c/d3, T-171b, T-173b/c and T-174 are still being built or waiting.
+
 ## 2026-12-15 02:43 CT · merge train M3, train-M3-9 (round 3, seventh batch)
 
 Merged 36 task lines (and 4 parents part merged), unreviewed (Stage 2b): N1 (S-422, S-420, S-421a, S-410, T-156a, T-156b; S-421 and T-156 part merged), N3 (S-437b4, S-437b4b, S-437d, T-158c, T-158d1, T-158d2a, T-158d2b1), N5 (S-397, T-139a2, T-139a3, T-139b, T-139c, T-139d), N7 (T-170c2b, closing T-170c2, T-170c and T-170), N8 (T-149e2, closing T-149e and T-149; T-196a, T-196b, T-196c1, with T-196 and T-196c part merged), N10 (T-162d), N12 (T-140d1, T-140d2, S-508, T-173a, T-173d) and N16 (S-127e). REVIEW-LATER.md has a line per task group. Sonnet review: N5's earlier findings (train-M3-1) were fixed on its branch; the train read the held-fix commit (the admin's English words as their own chunk, loaded before the first screen) and found nothing to send back. N9 and N11 had only waiting notes; N6 (waiting notes) and N14 were pushed within 20 minutes of the start and wait for the next train.
