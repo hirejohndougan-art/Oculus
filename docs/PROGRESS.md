@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 11:56 CT · merge train M3, train-M3-13 (round 3, eleventh batch)
+
+Merged 3 task lines, unreviewed (Stage 2b): N3 (T-158d2b2b2, closing T-158d2b2b and with it T-158d and T-158), N7 (T-176a; T-176 part merged, T-176b and T-176c to build) and N12 (S-509). REVIEW-LATER.md has a line for each.
+- Fixed in the train: only the roadmap conflict between N12's lines and N7's T-176 lines (both kept). No migrations in this batch.
+- Left out: N6, N11 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review.
+- Gate: full `npm run gate` on train-M3-13 (main 606935d6 with N3, N7, N12) passed on the first run: case, Prettier, ESLint, typecheck, 11,120 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low: minimatch), licenses, baseline (raised to 11,120). Main's later docs-only commit (9e2cc6e7) merged in before the push.
+
 ## 2026-12-15 10:48 CT · merge train M3, train-M3-12 (round 3, tenth batch)
 
 Merged 1 task line, builder-reviewed (Stage 2b): N17 (T-144b5, BagIt export). REVIEW-LATER.md has its line.
