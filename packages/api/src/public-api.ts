@@ -141,8 +141,8 @@ import {
   findingAidPdf,
   iiifImage,
   iiifInformation,
-  PLAY_TYPES,
   MAX_THUMBNAIL_SOURCE_BYTES,
+  PLAY_TYPES,
   shownScanState,
   thumbnailAdjustKeyOf,
   THUMBNAIL_RETRY_MS,
@@ -2212,10 +2212,18 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         throw error;
       }
       const { file, owner } = found;
+      if (play && !PLAY_TYPES.has(file.mediaType)) {
+        lookedUp();
+        throw NOT_FOUND();
+      }
       // Under a largest public side (T-158b, D-432) the original stays
       // staff-only: the download is the capped copy (T-158c), and there
       // is none until the background job has made it.
       if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+        if (play) {
+          lookedUp();
+          throw NOT_FOUND();
+        }
         let copy: Awaited<ReturnType<typeof cappedCopy>>;
         try {
           copy = await cappedCopy(owner, file, true, watermarkTextOf(site));
@@ -2231,10 +2239,6 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           disposition: "attachment",
           ended: release,
         });
-      }
-      if (play && !PLAY_TYPES.has(file.mediaType)) {
-        lookedUp();
-        throw NOT_FOUND();
       }
       const checking = files.store.openContent(owner, file.sha256, file.size);
       // Settled when the check itself is, not when the wait is given up.

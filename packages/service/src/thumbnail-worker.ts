@@ -2919,8 +2919,12 @@ export function straighten(image: Rgba, step: StraightenStep): Rgba {
   return { width: ow, height: oh, data };
 }
 
-/** The most rows and columns of watermark cells a job may carry. */
-const MAX_MARK_ROWS = 16;
+/**
+ * The most rows and columns of watermark cells a job may carry: a name's
+ * 8 rows, or a logo's (core's `logoCells`, at most 48 rows and 192
+ * columns and their shadow, T-158d2b2b).
+ */
+const MAX_MARK_ROWS = 64;
 const MAX_MARK_COLUMNS = 512;
 
 /** A job's watermark checked here; anything else is `bad_adjustment`. */
