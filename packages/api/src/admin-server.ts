@@ -120,6 +120,7 @@ import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
+import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
@@ -1764,6 +1765,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let cleanup: ReturnType<typeof startCleanup> | undefined;
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
+  let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -1820,6 +1822,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           cleanup?.stop(),
           notices?.stop(),
           jobNotice?.then((job) => job.stop()),
+          itemMessageAlerts?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
       },
@@ -1958,6 +1961,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
+      // Messages from the public (T-196c3): each site's managers, when its
+      // setting is on; urgent ones at once, the rest at most hourly. Loaded
+      // when needed: one-request start-up stays within its module budget.
+      const deliverItemMessages = mailer.deliverItemMessages;
+      itemMessageAlerts = import("./item-message-alerts.js").then(({ startItemMessageAlerts }) =>
+        startItemMessageAlerts({
+          db: options.db,
+          deliver: deliverItemMessages,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
       // The update job stopped (T-127b): system managers, once a day, with the fix.
       if (gitStatusFile !== undefined) {
         const deliverStopped = mailer.deliverUpdateJobStopped;

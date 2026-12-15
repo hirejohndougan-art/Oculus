@@ -109,12 +109,18 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
-/** The writer's grants on 0570's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
+/** The writer's grants on 0570's and 0575's tables (T-196a, T-196c5): messages from the public about an item, and their chosen readers. Here, not in item-messages.ts, so start-up never loads that file. */
 export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Sent by INSERT (what was sent never changes, 0570's trigger); staff's
     // state and note set by UPDATE; deleted by staff.
     item_messages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The people a site's managers choose to read them (0575, T-196c5):
+    // chosen by INSERT, removed by DELETE, never changed.
+    item_message_readers: Object.freeze(["INSERT", "DELETE"]),
+    // Whether a site's managers are emailed (0576, T-196c3): set by INSERT and
+    // UPDATE; the background job moves what was emailed forward by UPDATE.
+    item_message_alerts: Object.freeze(["INSERT", "UPDATE"]),
   });
 
 /**

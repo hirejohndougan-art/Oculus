@@ -1179,6 +1179,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "phototags.box_w": "Width (%)",
   "phototags.box_h": "Height (%)",
   "phototags.who": "Who is it?",
+  "phototags.from_message": "from a message from the public",
   "phototags.who_person": "A person record",
   "phototags.who_name": "A name (no record yet)",
   "phototags.who_unidentified": "Not known yet",

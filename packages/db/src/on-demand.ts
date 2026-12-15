@@ -576,14 +576,30 @@ export {
 } from "./sign-in-providers.js";
 export {
   ITEM_MESSAGE_TABLE_PRIVILEGES,
+  addItemMessageReader,
+  claimItemMessageAlert,
   countItemMessagesOfRecord,
   countRecentItemMessages,
   deleteItemMessage,
+  dueItemMessageAlerts,
   insertItemMessage,
+  itemMessageCoversAsset,
+  itemMessageReaderCandidates,
+  itemMessageReaderSites,
   itemMessageRecordTitle,
+  listItemMessageReaders,
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
+  readItemMessageAlertSetting,
+  removeItemMessageReader,
+  saveItemMessageAlertSetting,
   updateItemMessage,
 } from "./item-messages.js";
-export type { ItemMessageCursor, StoredItemMessage } from "./item-messages.js";
+export type {
+  DueItemMessageAlert,
+  ItemMessageAlertSetting,
+  ItemMessageCursor,
+  ItemMessagePerson,
+  StoredItemMessage,
+} from "./item-messages.js";

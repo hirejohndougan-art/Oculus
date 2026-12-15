@@ -6705,6 +6705,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "updateItemMessage",
         "deleteItemMessage",
         "itemMessageCount",
+        "itemMessageAccess",
+        "listItemMessageReaders",
+        "addItemMessageReader",
+        "removeItemMessageReader",
+        "itemMessageAlertSetting",
+        "setItemMessageAlertSetting",
       ],
     ),
     // Visitor groups and cultural protocols (T-172a, D-502).
