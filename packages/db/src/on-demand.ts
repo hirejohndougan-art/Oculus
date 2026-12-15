@@ -645,3 +645,25 @@ export type {
   BagSettings,
   BagState,
 } from "./bag-exports.js";
+
+// Inventory checks (T-148a).
+export {
+  INVENTORY_OUTCOMES,
+  MAX_INVENTORY_ENTRIES,
+  closeInventory,
+  countInventoryEntries,
+  insertInventory,
+  listInventories,
+  markEntriesApplied,
+  markPendingMissing,
+  readInventory,
+  readInventoryEntries,
+  readMissingRecords,
+  saveInventoryEntry,
+  touchInventory,
+  type InventoryOutcome,
+  type InventoryScope,
+  type MissingRecord,
+  type StoredInventory,
+  type StoredInventoryEntry,
+} from "./inventories.js";

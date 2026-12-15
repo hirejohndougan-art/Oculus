@@ -439,6 +439,12 @@ export function Frame() {
                     {t("scan_move.title")}
                   </NavLink>
                 </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/inventories`}>
+                    <NavIcon id="barcode-label" />
+                    {t("frame.nav.inventories")}
+                  </NavLink>
+                </li>
                 {abilities.data?.createKinds.includes("object") === true ? (
                   <li>
                     <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
