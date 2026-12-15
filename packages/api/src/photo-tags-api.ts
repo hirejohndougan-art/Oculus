@@ -88,7 +88,7 @@ export function photoTagApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/photo-tags/:id",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["tag", "expectedVersion"], reply);
+        const extra = onlyKeys(body, ["tag", "expectedVersion", "fromMessage"], reply);
         if (extra) return extra;
         const result = await service.savePhotoTag(context, request.params.id ?? "", body);
         if (!result.ok) {

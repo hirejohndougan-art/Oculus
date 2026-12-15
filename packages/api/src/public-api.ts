@@ -105,6 +105,7 @@ import {
   withEadSettings,
   type BookPlaceKey,
   type DublinCoreValues,
+  type PublicLinkRelation,
   type RecordId,
   agentToEacCpf,
   writeEacCpf,
@@ -121,6 +122,7 @@ import {
   readPublicHiddenAsset,
   readPublicPageTexts,
   readPublicPhotoTags,
+  readPublicRelationLabels,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -139,8 +141,8 @@ import {
   findingAidPdf,
   iiifImage,
   iiifInformation,
-  PLAY_TYPES,
   MAX_THUMBNAIL_SOURCE_BYTES,
+  PLAY_TYPES,
   shownScanState,
   thumbnailAdjustKeyOf,
   THUMBNAIL_RETRY_MS,
@@ -253,6 +255,17 @@ export interface PublicItemView {
    * shelf, from the public output (minus the fields the site hides).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /**
+   * Its public record links' relationship labels (T-155b3b, D-524): the
+   * Dublin Core term, the value's place in that term's list, and the label
+   * read from this record ("photographed"). Only links its public output
+   * writes, labels through the public reader's 0573.
+   */
+  readonly relations?: readonly {
+    readonly term: string;
+    readonly index: number;
+    readonly label: string;
+  }[];
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2123,6 +2136,40 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    * `play` (T-141e1, D-523), a recording of `PLAY_TYPES` inline with byte
    * ranges for the item page's player. The same checks and counts either way.
    */
+  /**
+   * The relationship labels of a public output's links (T-155b3b, D-524),
+   * read through the public reader's 0573 for the keys the output names
+   * only: each as the term, the value's place and the label read from the
+   * record holding the link. A key the organization lacks, or a read that
+   * fails, leaves the value without a label (the page still shows it).
+   */
+  const relationLabelsOf = async (
+    site: PublicSite,
+    named: readonly PublicLinkRelation[] | undefined,
+    limit: { readonly timeLimitMs?: number },
+  ): Promise<{ term: string; index: number; label: string }[]> => {
+    if (named === undefined || named.length === 0) return [];
+    try {
+      const labels = await readPublicRelationLabels(
+        options.db,
+        site.organizationId,
+        named.map((r) => r.relation),
+        limit,
+      );
+      return named.flatMap((r) => {
+        const found = labels.get(r.relation);
+        return found === undefined ? [] : [{ term: r.term, index: r.index, label: found.label }];
+      });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicRelationLabels",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return [];
+    }
+  };
+
   const servePublicFile = async (
     request: OculusRequest,
     use: "download" | "play",
@@ -2173,6 +2220,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // staff-only: the download is the capped copy (T-158c), and there
       // is none until the background job has made it.
       if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+        if (play) {
+          lookedUp();
+          throw NOT_FOUND();
+        }
         let copy: Awaited<ReturnType<typeof cappedCopy>>;
         try {
           copy = await cappedCopy(owner, file, true, watermarkTextOf(site));
@@ -2623,6 +2674,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 });
               }
             }
+            // Its links' relationship labels (T-155b3b), only for the
+            // relations its public output names; none when they can't be read.
+            const relations = await relationLabelsOf(site, out.relations, limit);
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
@@ -2634,6 +2688,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(inPerson ? { inPerson } : {}),
               ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
+              ...(relations.length === 0 ? {} : { relations }),
             });
             if (shown !== undefined) return shown;
           }

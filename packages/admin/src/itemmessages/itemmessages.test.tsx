@@ -7,11 +7,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import {
+  MemoryRouter,
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+} from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, type Handler, type Reply } from "../testing.fixtures";
 import { ItemMessages } from "./ItemMessages";
 import { ItemMessageCount } from "./lazy";
+import { fromItemMessage } from "../records/RecordEditor";
 
 afterEach(() => {
   cleanup();
@@ -45,6 +52,12 @@ const message = (over: Record<string, unknown>) => ({
 });
 
 const LIST = `/api/sites/${SITE_1}/item-messages?limit=25&state=new`;
+const ACCESS = `/api/sites/${SITE_1}/item-message-access`;
+const READERS = `/api/sites/${SITE_1}/item-message-readers`;
+const MANAGER: Reply = [200, { read: true, manage: true }];
+const READER: Reply = [200, { read: true, manage: false }];
+const U1 = "44444444-4444-4444-8444-444444444444";
+const U2 = "55555555-5555-4555-8555-555555555555";
 
 function show(routes: Record<string, Reply | Handler>, path = "") {
   const sent = fakeServer(routes);
@@ -108,6 +121,7 @@ describe("ItemMessages", () => {
     const user = userEvent.setup();
     const sent = show({
       [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
       [`PUT /api/sites/${SITE_1}/item-messages/${M1}`]: (s) => [
         200,
         { message: message({ ...(s.body as object) }) },
@@ -177,10 +191,147 @@ describe("ItemMessages", () => {
     );
     expect(
       await screen.findByText(
-        "Only this site’s managers and system managers can read its item messages.",
+        "Only this site’s managers, system managers and the people the managers choose can read its item messages.",
       ),
     ).toBeTruthy();
-    expect(sent[0]?.path).toBe(`/api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`);
+    expect(
+      sent.some((s) => s.path === `/api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`),
+    ).toBe(true);
+  });
+
+  it("lets a chosen reader mark and note, with no Delete and no readers list (T-196c5)", async () => {
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    expect(await screen.findByRole("button", { name: "Mark as answered" })).toBeTruthy();
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === ACCESS)).toBe(true);
+    });
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Who else reads these" })).toBeNull();
+    expect(sent.some((s) => s.path === READERS)).toBe(false);
+  });
+
+  it("lets a manager choose who else reads them, and stop them (T-196c5)", async () => {
+    const user = userEvent.setup();
+    const kim = { userId: U1, displayName: "Invented Kim", email: "kim@example.org" };
+    const lee = { userId: U2, displayName: "Invented Lee", email: "lee@example.org" };
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
+      [`GET ${READERS}`]: [
+        200,
+        { readers: [{ ...kim, addedAt: "2026-12-14T10:00:00.000000Z" }], candidates: [kim, lee] },
+      ],
+      [`DELETE ${READERS}/${U1}`]: [200, { readers: [], candidates: [kim, lee] }],
+      [`PUT ${READERS}/${U2}`]: [
+        200,
+        { readers: [{ ...lee, addedAt: "2026-12-15T10:00:00.000000Z" }], candidates: [kim, lee] },
+      ],
+    });
+    expect(await screen.findByRole("heading", { name: "Who else reads these" })).toBeTruthy();
+    expect(screen.getByText("Invented Kim (kim@example.org)")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stop Invented Kim reading these" }));
+    expect(
+      await screen.findByText("Invented Kim no longer reads this site’s item messages."),
+    ).toBeTruthy();
+    expect(screen.getByText("No one else is chosen.")).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE" && s.path === `${READERS}/${U1}`)).toBe(true);
+    // The add button waits for a choice.
+    expect(
+      screen.getByRole("button", { name: "Let them read these" }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+});
+
+describe("from a message to the tagger and a person record (T-196c4)", () => {
+  it("links to the record's tagger with the message, and starts a person record with the name", async () => {
+    const user = userEvent.setup();
+    const sent = fakeServer({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    const context = {
+      me: me([
+        {
+          siteId: SITE_1,
+          organizationId: ORG_A,
+          siteName: "Invented Archive",
+          organizationName: "Invented Society",
+          publicOrigin: null,
+        } as never,
+      ]),
+    };
+    function Started() {
+      const location = useLocation();
+      return <p>{`new ${location.search} ${JSON.stringify(location.state)}`}</p>;
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: <Outlet context={context} />,
+          children: [
+            { path: "sites/:siteId/item-messages", element: <ItemMessages /> },
+            { path: "sites/:siteId/records/new", element: <Started /> },
+          ],
+        },
+      ],
+      { initialEntries: [`/sites/${SITE_1}/item-messages`] },
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const tagLink = await screen.findByRole("link", {
+      name: "Tag people in its photos, with this message beside them",
+    });
+    expect(tagLink.getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${RECORD}?itemMessage=${M1}`,
+    );
+    await user.click(screen.getByRole("button", { name: "Make a person record for the sender" }));
+    expect(
+      await screen.findByText(`new ?kind=agent {"fromItemMessage":{"name":"Invented Visitor"}}`),
+    ).toBeTruthy();
+    // Only the name travels: never the email or phone.
+    expect(screen.queryByText(/visitor@example.org/)).toBeNull();
+    expect(sent.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the email setting (T-196c3)", () => {
+  it("lets a manager turn the email on", async () => {
+    const user = userEvent.setup();
+    const ALERTS = `/api/sites/${SITE_1}/item-message-alerts`;
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
+      [`GET ${ALERTS}`]: [200, { emailManagers: false }],
+      [`PUT ${ALERTS}`]: (s) => [200, s.body],
+    });
+    const box = await screen.findByRole("checkbox", {
+      name: "Email this site’s managers when visitors send messages",
+    });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ emailManagers: true });
+    });
+    await waitFor(() => {
+      expect((box as HTMLInputElement).checked).toBe(true);
+    });
+  });
+
+  it("isn't offered to a chosen reader", async () => {
+    show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    expect(await screen.findByText("Nothing new.", { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
 
@@ -210,5 +361,18 @@ describe("ItemMessageCount", () => {
     count([200, { all: 0, unread: 0 }]);
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText(/from the public/)).toBeNull();
+  });
+});
+
+describe("fromItemMessage (T-196c4)", () => {
+  it("takes the sender's name only, and nothing else", () => {
+    expect(fromItemMessage({ fromItemMessage: { name: "Invented Visitor" } })).toBe(
+      "Invented Visitor",
+    );
+    expect(fromItemMessage({ fromItemMessage: { name: "" } })).toBeUndefined();
+    expect(fromItemMessage({ fromItemMessage: { name: 3 } })).toBeUndefined();
+    expect(fromItemMessage({ fromItemMessage: { name: "x".repeat(201) } })).toBeUndefined();
+    expect(fromItemMessage(null)).toBeUndefined();
+    expect(fromItemMessage({ other: true })).toBeUndefined();
   });
 });

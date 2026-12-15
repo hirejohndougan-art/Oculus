@@ -386,10 +386,14 @@ describe("the name watermark (T-158d)", () => {
       { ...good, opacity: 2 },
       { ...good, x: Number.NaN },
       { ...good, cells: ["w".repeat(600)] },
+      { ...good, cells: Array.from({ length: 65 }, () => "w") },
     ]) {
       expect(() => checkPostSteps({ ...base, mark })).toThrow(ImageRefused);
     }
     expect(checkPostSteps({ ...base, mark: good })).toMatchObject({ mark: good });
+    // A logo's cells (T-158d2b2b): up to 48 rows and their shadow pass.
+    const logo = { ...good, cells: Array.from({ length: 49 }, () => "w".repeat(193)) };
+    expect(checkPostSteps({ ...base, mark: logo })).toMatchObject({ mark: logo });
   });
 
   it(

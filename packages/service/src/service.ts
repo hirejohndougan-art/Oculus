@@ -236,6 +236,7 @@ import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
 import type { PreservationOperations } from "./preservation.js";
+import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -990,6 +991,7 @@ export interface RecordService
     RecordingTrackOperations,
     FileTextOperations,
     PreservationOperations,
+    PreservationCopyOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6703,6 +6705,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "updateItemMessage",
         "deleteItemMessage",
         "itemMessageCount",
+        "itemMessageAccess",
+        "listItemMessageReaders",
+        "addItemMessageReader",
+        "removeItemMessageReader",
+        "itemMessageAlertSetting",
+        "setItemMessageAlertSetting",
       ],
     ),
     // Visitor groups and cultural protocols (T-172a, D-502).
@@ -6969,6 +6977,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
       ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+    ),
+    // Preservation copies (T-144b4, D-546): the background pass, and a file's copy.
+    ...onDemand<PreservationCopyOperations>(
+      async () =>
+        (await import("./preservation-copies.js")).preservationCopyOperations(
+          db,
+          run,
+          (tx, who, recordId, rowLock, all, any) =>
+            mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+          options.files,
+          scanQueue,
+          fileWarning,
+        ),
+      ["makePreservationCopies", "preservationCopy", "preservationCopyContent"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

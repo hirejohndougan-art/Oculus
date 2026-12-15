@@ -307,3 +307,54 @@ export async function readPublicPhotosOfPerson(
     );
   });
 }
+
+/** The most relationship types one public page asks the labels of (0573's limit). */
+export const MAX_PUBLIC_RELATION_KEYS = 50;
+
+/** A relationship type's two labels as public pages read them (T-155b3b). */
+export interface PublicRelationLabels {
+  /** Read from the record that holds the link: "photographed". */
+  readonly label: string;
+  /** Read from the record linked to: "photographed by". */
+  readonly inverseLabel: string;
+}
+
+/**
+ * The labels of these relationship types of the organization, through the
+ * public reader's `public_relationship_labels` only (T-155b3b, D-524, 0573):
+ * for the keys a public output names (`PublicOutput.relations`), never more
+ * than MAX_PUBLIC_RELATION_KEYS. A key the organization doesn't have is
+ * left out; so is anything that isn't two strings.
+ */
+export async function readPublicRelationLabels(
+  db: Database,
+  organizationId: OrganizationId,
+  keys: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<string, PublicRelationLabels>> {
+  const wanted = [...new Set(keys)].filter((k) => /^[a-z][a-z0-9_]{0,63}$/.test(k));
+  if (!isOrganizationId(organizationId) || wanted.length === 0) return new Map();
+  const asked = wanted.slice(0, MAX_PUBLIC_RELATION_KEYS);
+  const timeLimitMs = timeLimitOf(options.timeLimitMs);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ labels: unknown }>(sql`
+      SELECT public.public_relationship_labels(${organizationId}::uuid,
+        ${asked}::text[]) AS labels`);
+    const labels = rows[0]?.labels;
+    const out = new Map<string, PublicRelationLabels>();
+    if (typeof labels !== "object" || labels === null || Array.isArray(labels)) return out;
+    for (const key of asked) {
+      const pair = (labels as Record<string, unknown>)[key];
+      if (!Array.isArray(pair) || pair.length !== 2) continue;
+      const [label, inverseLabel] = pair as unknown[];
+      if (typeof label !== "string" || typeof inverseLabel !== "string") continue;
+      if (label.trim() === "" || inverseLabel.trim() === "") continue;
+      out.set(key, Object.freeze({ label, inverseLabel }));
+    }
+    return out;
+  });
+}

@@ -29,7 +29,12 @@ export const LEGAL_FEATURES: readonly { readonly id: LegalFeature; readonly labe
   { id: "password", label: "A visitor password (the site's public access is Password)" },
   { id: "popups", label: "Popups that visitors close" },
   { id: "maps", label: "Maps" },
-  { id: "forms", label: "A contact, research request or donation offer form" },
+  {
+    id: "forms",
+    // Item messages are such a form (T-196c5): every public site offers them.
+    label:
+      "A contact, research request or donation offer form, or messages about an item (“Do you know more about this item?”, on every public item page)",
+  },
   { id: "deedForm", label: "The online deed of gift form" },
 ];
 

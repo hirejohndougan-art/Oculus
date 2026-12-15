@@ -129,3 +129,45 @@ describe("a page's image origin (T-086b1)", () => {
     ).toBe(PAGE_SECURITY_HEADERS);
   });
 });
+
+describe("embed pages' framing (T-167, D-493)", () => {
+  const page = html`<!doctype html><title>x</title>`;
+
+  it("lets the site and the listed websites frame the page, nothing else changed", () => {
+    const reply = pageReply(200, page, {
+      frameAncestors: ["https://wp.example.org", "https://www.example.org:8443"],
+    });
+    const csp = pageSecurityHeaders(reply)["content-security-policy"] ?? "";
+    expect(csp).toBe(
+      (PAGE_SECURITY_HEADERS["content-security-policy"] ?? "").replace(
+        "frame-ancestors 'none'",
+        "frame-ancestors 'self' https://wp.example.org https://www.example.org:8443",
+      ),
+    );
+    expect(pageSecurityHeaders(pageReply(200, page))).toBe(PAGE_SECURITY_HEADERS);
+  });
+
+  it("refuses anything that isn't 1 to 20 https origins", () => {
+    for (const frameAncestors of [
+      [],
+      ["http://wp.example.org"],
+      ["*"],
+      ["'self'"],
+      ["https://wp.example.org/page"],
+      ["https://wp.example.org; script-src *"],
+      Array.from({ length: 21 }, (_, i) => `https://s${String(i)}.example.org`),
+    ]) {
+      expect(() => pageReply(200, page, { frameAncestors }), String(frameAncestors)).toThrow(
+        TypeError,
+      );
+    }
+    // A look-alike reply never loosens the frame rule.
+    expect(
+      pageSecurityHeaders({
+        status: 200,
+        body: "",
+        frameAncestors: ["https://x.org; script-src *"],
+      }),
+    ).toBe(PAGE_SECURITY_HEADERS);
+  });
+});

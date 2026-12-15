@@ -345,6 +345,26 @@ export interface PublicOutput {
    * there are none (any record whose template lacks these fields).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /**
+   * The public record links among `dublinCore`'s values that name a
+   * relationship type (T-155b3b, D-524): the term, the value's place in that
+   * term's list, the type's key and the linked record's URL (the one the
+   * JSON-LD already holds). Only links the output already writes (D-045);
+   * never in the three forms, so exports don't change. For the public item
+   * page, which shows the type's labels. Absent when there are none.
+   */
+  readonly relations?: readonly PublicLinkRelation[];
+}
+
+/** One public record link's relationship type (T-155b3b): see `PublicOutput.relations`. */
+export interface PublicLinkRelation {
+  readonly term: DublinCoreTerm;
+  /** Its place in `dublinCore[term]`. */
+  readonly index: number;
+  /** The relationship type's key. */
+  readonly relation: string;
+  /** The linked record's public URL. */
+  readonly url: string;
 }
 
 /**
@@ -482,21 +502,37 @@ interface OutValue {
   readonly labelled: boolean;
   /** A DCMI Type Vocabulary name (`StillImage`), for a list choice whose code is one. */
   readonly dcmiType: string | undefined;
+  /** A public record link's relationship type key (T-155b3b), for the item page only. */
+  readonly relation: string | undefined;
 }
 
-function outValue(text: string, iri?: string, labelled = false, dcmiType?: string): OutValue {
+function outValue(
+  text: string,
+  iri?: string,
+  labelled = false,
+  dcmiType?: string,
+  relation?: string,
+): OutValue {
   const value = Object.create(null) as {
     text: string;
     iri: string | undefined;
     labelled: boolean;
     dcmiType: string | undefined;
+    relation: string | undefined;
   };
   value.text = text;
   value.iri = iri;
   value.labelled = labelled;
   value.dcmiType = dcmiType;
+  value.relation = relation;
   return Object.freeze(value);
 }
+
+/**
+ * A relationship type's key (record-links.ts's `RELATIONSHIP_KEY`, written
+ * out here so the public output loads no module more, D-273).
+ */
+const RELATION_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 
 /** The DCMI Type Vocabulary's classes, as the digital asset preset's type codes use them. */
 const DCMI_TYPE_NAMES: ReadonlySet<string> = new Set([
@@ -731,7 +767,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   // After the type checks, so a staff type is reported as such first.
   stillHeld(identifiers, view, effective, template);
   const types = typesFor(view.kind, origin, terms.get("type") ?? []);
-  const dublinCore = dublinCoreValues(terms, recordUrl, types);
+  const { dublinCore, relations } = dublinCoreValues(terms, recordUrl, types);
   const jsonLd = jsonLdDocument(recordUrl, types, terms);
   const jsonLdText = writeJson(jsonLd);
   const bookPlace = bookPlaceOf(entries, byKey, hiddenFields, budget);
@@ -743,6 +779,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     oaiDcXml: oaiDc(dublinCore),
     staffWarnings,
     ...(bookPlace === undefined ? {} : { bookPlace }),
+    ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
   });
 }
 
@@ -1560,9 +1597,18 @@ function valueOf(
       if (!isRecordId(recordId)) return invalid();
       // Nothing at all, not even the label, unless the record may be named
       // (D-045): the label may be copied from a private record.
-      return ctx.linkable(def, recordId)
-        ? outValue(label, ctx.baseUrl + recordId, true)
-        : undefined;
+      if (!ctx.linkable(def, recordId)) return undefined;
+      // The relationship type's key (T-155b3b), kept beside the value for
+      // the item page only (never in Dublin Core, JSON-LD or OAI-DC); one
+      // that isn't a key's shape is left out, never refused.
+      const relation = link.get("relation");
+      return outValue(
+        label,
+        ctx.baseUrl + recordId,
+        true,
+        undefined,
+        typeof relation === "string" && RELATION_KEY.test(relation) ? relation : undefined,
+      );
     }
   }
 }
@@ -1679,12 +1725,18 @@ function dublinCoreValues(
   terms: ReadonlyMap<DublinCoreTerm, readonly OutValue[]>,
   recordUrl: string,
   types: readonly string[],
-): DublinCoreValues {
+): { dublinCore: DublinCoreValues; relations: PublicLinkRelation[] } {
   const lists = new Map<DublinCoreTerm, string[]>();
-  const add = (term: DublinCoreTerm, text: string): void => {
+  const relations: PublicLinkRelation[] = [];
+  /** Adds the text and gives its place in its term's list. */
+  const add = (term: DublinCoreTerm, text: string): number => {
     const list = lists.get(term);
-    if (list === undefined) lists.set(term, [text]);
-    else list.push(text);
+    if (list === undefined) {
+      lists.set(term, [text]);
+      return 0;
+    }
+    list.push(text);
+    return list.length - 1;
   };
   for (const v of terms.get("title") ?? []) add("title", v.text);
   add("identifier", recordUrl);
@@ -1697,11 +1749,19 @@ function dublinCoreValues(
   let chars = 0;
   for (const [term, values] of terms) {
     if (term === "title") continue;
-    for (const v of values) add(term, v.text);
+    for (const v of values) {
+      const index = add(term, v.text);
+      if (v.relation !== undefined && v.iri !== undefined) {
+        relations.push(Object.freeze({ term, index, relation: v.relation, url: v.iri }));
+      }
+    }
   }
   for (const list of lists.values()) for (const text of list) chars += text.length;
   capped(chars, "dublinCore");
-  return nullObject([...lists].map(([term, list]) => [term, Object.freeze(list)]));
+  return {
+    dublinCore: nullObject([...lists].map(([term, list]) => [term, Object.freeze(list)])),
+    relations,
+  };
 }
 
 /**

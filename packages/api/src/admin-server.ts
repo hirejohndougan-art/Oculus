@@ -120,6 +120,7 @@ import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
+import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
@@ -305,6 +306,10 @@ export const FORMAT_EVERY_MS = 300_000;
 const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
 /** How often a server that stays up checks stored files' fixity (T-144b2): as cron does. */
 export const FIXITY_EVERY_MS = 300_000;
+/** How often a server that stays up makes preservation copies (T-144b4): as cron does. */
+export const COPY_EVERY_MS = 300_000;
+/** How long that server's pass may spend: it shares its event loop with visitors. */
+const COPY_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1287,6 +1292,42 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Preservation copies (T-144b4, D-546): a baseline TIFF of each record
+  // file whose image format is at risk, made in the background job only,
+  // for at most 10 seconds a cron run (5 on a server that stays up, which
+  // shares its event loop with visitors). Loaded only when it runs (S-188).
+  const copyPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              await service.makePreservationCopies({
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "copyPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, COPY_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -1724,6 +1765,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let cleanup: ReturnType<typeof startCleanup> | undefined;
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
+  let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -1765,6 +1807,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await syncPass?.stop();
         await formatPass?.stop();
         await fixityPass?.stop();
+        await copyPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and
@@ -1779,6 +1822,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           cleanup?.stop(),
           notices?.stop(),
           jobNotice?.then((job) => job.stop()),
+          itemMessageAlerts?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
       },
@@ -1917,6 +1961,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
+      // Messages from the public (T-196c3): each site's managers, when its
+      // setting is on; urgent ones at once, the rest at most hourly. Loaded
+      // when needed: one-request start-up stays within its module budget.
+      const deliverItemMessages = mailer.deliverItemMessages;
+      itemMessageAlerts = import("./item-message-alerts.js").then(({ startItemMessageAlerts }) =>
+        startItemMessageAlerts({
+          db: options.db,
+          deliver: deliverItemMessages,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
       // The update job stopped (T-127b): system managers, once a day, with the fix.
       if (gitStatusFile !== undefined) {
         const deliverStopped = mailer.deliverUpdateJobStopped;

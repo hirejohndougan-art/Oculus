@@ -101,7 +101,10 @@
  * (T-144b3, D-545): `GET /api/records/:id/files/:fileId/history` (its format,
  * last fixity check and PREMIS events, newest first) and `GET
  * /api/records/:id/files/:fileId/premis.xml` (the same as PREMIS 3.0 XML),
- * for whoever may list the asset's files.
+ * for whoever may list the asset's files; its preservation copy (T-144b4,
+ * D-546), a baseline TIFF, downloaded with `GET
+ * /api/records/:id/files/:fileId/preservation-copy` (`404
+ * no_preservation_copy` when it has none), under the same virus-scan rule.
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -472,6 +475,12 @@ export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "DELETE", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "GET", path: "/api/records/:id/item-messages/count" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-access" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-readers" },
+  { method: "PUT", path: "/api/sites/:siteId/item-message-readers/:userId" },
+  { method: "DELETE", path: "/api/sites/:siteId/item-message-readers/:userId" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-alerts" },
+  { method: "PUT", path: "/api/sites/:siteId/item-message-alerts" },
 ] as const);
 
 /** Custom working stages' routes (T-193), their module loaded on first use. */
@@ -635,6 +644,8 @@ export interface ApiLogRecord {
     | "mail_dev"
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
+    // The email to sites' managers about messages from the public (item-message-alerts.ts, T-196c3): emails handed over, as `code`.
+    | "item_message_alerts"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"
     // A cleanup table stopped at its batch cap with rows left (S-220): `code` is the batch count.
@@ -1090,6 +1101,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   const codes = new Set(result.issues.map((i) => i.code));
   // A file the asset doesn't have: the same reply as a missing record.
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
+  // A file with no preservation copy (T-144b4).
+  if (codes.has("no_preservation_copy")) return new Refusal(404, "no_preservation_copy");
   if (codes.has("not_viewable")) return new Refusal(422, "not_viewable");
   // Not a recording a browser plays (T-141a): downloaded instead.
   if (codes.has("not_playable")) return new Refusal(422, "not_playable");
@@ -2142,6 +2155,34 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           disposition: "attachment",
         });
       }),
+    },
+    {
+      // A file's preservation copy (T-144b4, D-546), downloaded: the
+      // baseline TIFF the background pass made, as any file is sent.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/preservation-copy",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        countedDownload(request, session, "download", async (send) => {
+          const result = await service.preservationCopyContent(
+            context,
+            recordId(request),
+            request.params.fileId ?? "",
+          );
+          if (!result.ok) {
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
+          const { copy, fileName, open } = result.value;
+          return send({
+            open,
+            size: copy.size,
+            mediaType: copy.mediaType,
+            fileName,
+            disposition: "attachment",
+          });
+        }),
+      ),
     },
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
