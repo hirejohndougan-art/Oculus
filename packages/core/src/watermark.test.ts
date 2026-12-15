@@ -6,6 +6,7 @@ import {
   watermarkCells,
   watermarkKey,
   watermarkLayout,
+  watermarkPaths,
   watermarkStep,
   watermarkText,
 } from "./watermark.js";
@@ -93,5 +94,21 @@ describe("watermarkLayout and watermarkStep", () => {
       watermarkKey("Invented Society", { ...mark, opacity: 60 }),
     );
     expect(watermarkKey("Invented Society", mark)).not.toBe(watermarkKey("Other Society", mark));
+  });
+});
+
+describe("watermarkPaths (T-158d2b)", () => {
+  it("draws each run of cells as one rectangle, moved by the view box's corner", () => {
+    const layout = {
+      cells: ["ww.w", ".ss."],
+      x: 10,
+      y: 20,
+      dot: 2,
+      opacity: 0.5,
+    };
+    expect(watermarkPaths(layout, 5, 1)).toEqual({
+      white: "M15 21h4v2h-4zM21 21h2v2h-2z",
+      shadow: "M17 23h4v2h-4z",
+    });
   });
 });

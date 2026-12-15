@@ -5,7 +5,12 @@
 // The record and image are invented.
 import { describe, expect, it } from "vitest";
 import { iiifImageInformation } from "@oculus/core";
-import { adjustedDrawing, parseImageAdjustment } from "@oculus/core/image-adjustments";
+import {
+  adjustedDrawing,
+  NO_IMAGE_ADJUSTMENT,
+  parseImageAdjustment,
+} from "@oculus/core/image-adjustments";
+import { watermarkLayout, watermarkPaths } from "@oculus/core/watermark";
 import type { PublicImageService } from "./public-api.js";
 import { DEFAULT_LOOK, PAGE_PICTURE_SIDE, itemPage } from "./public-pages.js";
 
@@ -106,6 +111,25 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toMatch(/class="zoom-picture drawn-picture"[^>]*width="500"\s+height="900"/);
     expect(page.body).not.toContain("data-zoom=");
     expect(page.body).toContain('data-drawn="1"');
+  });
+
+  it("draws a watermark over a picture shown directly (T-158d2b)", () => {
+    const drawn = adjustedDrawing(NO_IMAGE_ADJUSTMENT, { width: 1300, height: 700 });
+    const layout = watermarkLayout(
+      "Invented Harbour Society",
+      { kind: "name", position: "bottom_right", opacity: 50 },
+      { width: 1300, height: 700 },
+    );
+    if (drawn === undefined || layout === undefined) throw new Error("no drawing");
+    const page = pageOf({
+      ...serviceOf(1300, 700),
+      direct: true,
+      drawn,
+      marked: { ...watermarkPaths(layout), opacity: layout.opacity },
+    });
+    expect(page.body).toMatch(/<path\s+d="M[0-9][^"]*"\s+fill="#fff"\s+fill-opacity="0.5"/);
+    expect(page.body).toMatch(/fill="#000"\s+fill-opacity="0.3"/);
+    expect(page.body).not.toMatch(/ style="/);
   });
 
   it("shares the original with its own type and size where it is shown directly (S-399)", () => {

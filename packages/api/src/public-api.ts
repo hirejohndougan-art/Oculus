@@ -275,6 +275,11 @@ export interface PublicImageService {
    * turned, mirrored, cropped and toned (the size above is the original's).
    */
   readonly drawn?: AdjustedDrawing;
+  /**
+   * Shown directly with a watermark (T-158d2b): the mark the page draws
+   * over the picture (core's `watermarkPaths`, in the drawing's view box).
+   */
+  readonly marked?: { readonly white: string; readonly shadow: string; readonly opacity: number };
 }
 
 /**
@@ -1282,13 +1287,26 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
     // Loaded only for a picture with a recipe shown directly (never at start-up).
-    const drawn =
-      where === "in-process" && !capped && file.adjust !== undefined
-        ? (await import("@oculus/core/image-adjustments")).adjustedDrawing(file.adjust, {
-            width: info.value.width,
-            height: info.value.height,
-          })
-        : undefined;
+    // Shown directly with a recipe or a watermark (S-437b4, T-158d2b): the
+    // page draws it (loaded only then, never at start-up).
+    const draws =
+      where === "in-process" &&
+      !capped &&
+      (file.adjust !== undefined || file.watermark !== undefined);
+    const math = draws ? await import("@oculus/core/image-adjustments") : undefined;
+    const drawn = math?.adjustedDrawing(file.adjust ?? math.NO_IMAGE_ADJUSTMENT, {
+      width: info.value.width,
+      height: info.value.height,
+    });
+    let marked: PublicImageService["marked"];
+    if (drawn !== undefined && file.watermark !== undefined) {
+      const { watermarkLayout, watermarkPaths } = await import("@oculus/core/watermark");
+      const layout = watermarkLayout(watermarkTextOf(site), file.watermark, drawn);
+      if (layout !== undefined) {
+        const [vx = 0, vy = 0] = drawn.viewBox.split(" ").map(Number);
+        marked = { ...watermarkPaths(layout, vx, vy), opacity: layout.opacity };
+      }
+    }
     return {
       service,
       width: info.value.width,
@@ -1298,6 +1316,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
       ...(where === "in-process" ? { direct: true } : {}),
       ...(drawn === undefined ? {} : { drawn }),
+      ...(marked === undefined ? {} : { marked }),
     };
   };
 

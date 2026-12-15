@@ -238,3 +238,38 @@ export function watermarkStep(
 export function watermarkKey(text: string, mark: ImageWatermark): string {
   return `w1|${mark.position}|${String(mark.opacity)}|${watermarkText(text)}`;
 }
+
+/**
+ * The layout as two SVG paths (T-158d2b), for a page that draws a picture
+ * itself (where pictures are shown directly): the white dots and their
+ * shadow, each a run of cells in a row as one rectangle, in the picture's
+ * pixels moved by (`dx`, `dy`) (a view box's corner).
+ */
+export function watermarkPaths(
+  layout: WatermarkLayout,
+  dx = 0,
+  dy = 0,
+): { readonly white: string; readonly shadow: string } {
+  const n = (v: number): string => String(Math.round(v * 100) / 100);
+  const runs = (kind: string): string => {
+    const parts: string[] = [];
+    layout.cells.forEach((row, y) => {
+      let x = 0;
+      while (x < row.length) {
+        if (row[x] !== kind) {
+          x++;
+          continue;
+        }
+        const start = x;
+        while (row[x] === kind) x++;
+        const left = layout.x + dx + start * layout.dot;
+        const top = layout.y + dy + y * layout.dot;
+        parts.push(
+          `M${n(left)} ${n(top)}h${n((x - start) * layout.dot)}v${n(layout.dot)}h${n(-(x - start) * layout.dot)}z`,
+        );
+      }
+    });
+    return parts.join("");
+  };
+  return { white: runs("w"), shadow: runs("s") };
+}

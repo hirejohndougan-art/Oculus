@@ -3029,6 +3029,7 @@ function drawnPicture(
     readonly alt: string;
     readonly width: number;
     readonly height: number;
+    readonly marked?: PublicImageService["marked"];
   },
 ): SafeHtml {
   const filtered = drawn.greyscale || drawn.tone !== undefined;
@@ -3068,9 +3069,22 @@ function drawnPicture(
     ...(drawn.transform === "" ? {} : { transform: drawn.transform }),
     ...(filtered ? { filter: `url(#${options.id})` } : {}),
   });
+  // A watermark (T-158d2b), drawn over the picture where it is shown directly.
+  const marked = options.marked;
+  const shadow = marked && {
+    d: marked.shadow,
+    fill: "#000",
+    "fill-opacity": Math.round(marked.opacity * 60) / 100,
+  };
+  const white = marked && { d: marked.white, fill: "#fff", "fill-opacity": marked.opacity };
+  const mark =
+    shadow === undefined || white === undefined
+      ? ""
+      : html`<path ${attributes(shadow)} /><path ${attributes(white)} />`;
   return html`<svg ${svg}>
     ${filter}
     <image ${image} />
+    ${mark}
   </svg>`;
 }
 
@@ -3223,6 +3237,7 @@ function picturesOf(
                     id: `drawn-${String(n + 1)}-small`,
                     className: "gallery-thumb",
                     alt: "",
+                    marked: image.marked,
                     ...drawnSize(image.drawn, Math.max(small.width, small.height)),
                   })}
                 </button>
@@ -3281,6 +3296,7 @@ function picturesOf(
                   id: `drawn-${String(n + 1)}`,
                   className: "zoom-picture",
                   alt,
+                  marked: image.marked,
                   ...drawnSize(image.drawn, PAGE_PICTURE_SIDE),
                 })
           }
