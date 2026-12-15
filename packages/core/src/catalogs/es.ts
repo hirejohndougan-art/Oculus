@@ -324,6 +324,12 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.file": "Archivo {file, number}",
   "public.item.file_page": "Archivo {file, number}, página {page, number}",
   "public.item.machine_read": "Leído por una máquina; puede contener errores.",
+  "public.item.find_words": "Buscar palabras en las imágenes",
+  "public.item.find": "Buscar",
+  "public.item.words_found":
+    "{count, plural, one {# lugar en las imágenes} other {# lugares en las imágenes}} para «{q}»:",
+  "public.item.words_none": "Ningún lugar de las imágenes está marcado para «{q}».",
+  "public.item.word_on_picture": "{word}, imagen {n}",
   "public.search.narrow": "Acotar los resultados",
   "public.search.chosen": "Elegidos",
   "public.search.remove": "Quitar",

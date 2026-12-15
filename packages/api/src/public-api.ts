@@ -257,6 +257,20 @@ export interface PublicItemView {
    */
   readonly pageTexts?: readonly PublicPageText[];
   /**
+   * The words a visitor looked for on its pictures (`?q=`, T-157c): where
+   * each is on its shown picture, as fractions of it (left, top, width,
+   * height), in file and reading order. Present when it was asked and the
+   * page has text; `hits` empty when no place is marked.
+   */
+  readonly wordHits?: {
+    readonly query: string;
+    readonly hits: readonly {
+      readonly fileId: string;
+      readonly box: readonly [number, number, number, number];
+      readonly word: string;
+    }[];
+  };
+  /**
    * A published asset standing for it (itself, or a scan of it) is hidden
    * from the public (T-132c, D-404): with no picture to show, the page draws
    * "Available to view in person".
@@ -282,6 +296,8 @@ export interface PublicItemView {
 
 /** The most published page text an item page shows, in characters (T-117e). */
 export const MAX_ITEM_PAGE_TEXT = 50_000;
+/** The most places an item page marks for the words looked for (T-157c). */
+export const MAX_ITEM_WORD_HITS = 200;
 /** The most pages of text an item page shows (T-117e). */
 export const MAX_ITEM_TEXT_PAGES = 50;
 
@@ -2627,6 +2643,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           if (pages !== undefined) {
             // The first images' services (T-058d), for the picture and its zoom.
             const shownFiles = [];
+            // Pictures with a recipe (S-437): words aren't marked on them yet (S-453).
+            const adjustedIds = new Set<string>();
             let images = 0;
             for (const f of listed ?? []) {
               let image: PublicImageService | undefined;
@@ -2644,6 +2662,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 }
                 if (image !== undefined) images++;
               }
+              if (f.adjust !== undefined) adjustedIds.add(f.id);
               shownFiles.push({
                 id: f.id,
                 url: `${site.origin}/records/${id}/files/${f.id}`,
@@ -2718,6 +2737,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                       image = await imageServiceOf(site, scanId, f).catch(() => undefined);
                       if (image !== undefined) images++;
                     }
+                    if (f.adjust !== undefined) adjustedIds.add(f.id);
                     shownFiles.push({
                       id: f.id,
                       url: `${site.origin}/records/${scanId}/files/${f.id}`,
@@ -2799,6 +2819,60 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
+            // `?q=` (T-157c): where those words are on the shown pictures,
+            // from the boxes OCR kept (T-157a), by the same read as the IIIF
+            // search; only asked when the page has text to look in.
+            const askedWords =
+              typeof request.query.q === "string"
+                ? request.query.q.slice(0, MAX_CONTENT_SEARCH_QUERY).trim()
+                : "";
+            let wordHits: PublicItemView["wordHits"];
+            if (askedWords !== "" && pageTexts.length > 0) {
+              try {
+                const { readPublicWordHits } = await import("@oculus/db/on-demand");
+                const pictured = new Set(
+                  shownFiles.filter((f) => f.image !== undefined).map((f) => f.id),
+                );
+                const hits: NonNullable<PublicItemView["wordHits"]>["hits"][number][] = [];
+                for (const owner of owners) {
+                  for (const hit of await readPublicWordHits(
+                    options.db,
+                    site.organizationId,
+                    site.siteId,
+                    owner,
+                    askedWords,
+                    { maxHits: MAX_ITEM_WORD_HITS, timeLimitMs: limit.timeLimitMs },
+                  )) {
+                    if (hits.length >= MAX_ITEM_WORD_HITS) break;
+                    if (
+                      hit.page !== 1 ||
+                      !pictured.has(hit.fileId) ||
+                      adjustedIds.has(hit.fileId)
+                    ) {
+                      continue;
+                    }
+                    hits.push({
+                      fileId: hit.fileId,
+                      box: [
+                        hit.x / hit.width,
+                        hit.y / hit.height,
+                        hit.w / hit.width,
+                        hit.h / hit.height,
+                      ],
+                      word: hit.word,
+                    });
+                  }
+                }
+                wordHits = { query: askedWords, hits };
+              } catch (error) {
+                // The page still shows the record, its files and its text.
+                log({
+                  event: "service_error",
+                  operation: "readPublicWordHits",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+              }
+            }
             // No picture to show: "Available to view in person" when a
             // published asset standing for it is hidden (T-132c, D-404),
             // that asset's own public output read first (a held scan is
@@ -2849,6 +2923,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(tab === undefined ? {} : { tab }),
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
+              ...(wordHits === undefined ? {} : { wordHits }),
               ...(inPerson ? { inPerson } : {}),
               ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
               ...(relations.length === 0 ? {} : { relations }),

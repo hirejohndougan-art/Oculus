@@ -19,7 +19,12 @@ import {
   type Queryable,
 } from "@oculus/db";
 import { readPublicWordHits, saveFileTextWords } from "@oculus/db/on-demand";
-import { createService, openFileStore, type FileStore } from "@oculus/service";
+import {
+  createInProcessRenderer,
+  createService,
+  openFileStore,
+  type FileStore,
+} from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
@@ -27,7 +32,8 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { contentSearchPage } from "./iiif.js";
 import { pageWordsFromTsv, withWords, type OcrResult } from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
-import { publicApiRoutes } from "./public-api.js";
+import { publicApiRoutes, type PublicItemView } from "./public-api.js";
+import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -327,6 +333,96 @@ describe("searching inside a published item (T-157b)", () => {
       await readPublicWordHits(reader, w.a, w.a2, ids.ledger as never, "ferry", { maxHits: 10 }),
     ).toEqual([]);
     expect((await get(`/iiif/${ids.photo ?? ""}/search?q=ferry`)).statusCode).toBe(404);
+  });
+
+  it("marks the words looked for on the item page's pictures (T-157c)", async () => {
+    let seen: PublicItemView | undefined;
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const pages = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        files: { store, iiif: createInProcessRenderer({ maxQueued: 8, regions: false }) },
+        pages: {
+          item: (_site, view) => {
+            seen = view;
+            return Promise.resolve(undefined);
+          },
+          notFound: () => Promise.resolve(undefined),
+        },
+      }),
+    });
+    try {
+      const ask = (q?: string) =>
+        pages.inject({
+          method: "GET",
+          url: `/records/${ids.ledger ?? ""}${q === undefined ? "" : `?q=${encodeURIComponent(q)}`}`,
+          headers: { host: "127.0.0.1", accept: "text/html" },
+        });
+      expect((await ask("galveston")).statusCode).toBe(200);
+      expect(seen?.wordHits).toEqual({
+        query: "galveston",
+        hits: [{ fileId: ids.page, box: [0.1, 0.24, 0.09, 0.06], word: "Galveston" }],
+      });
+      await ask("steamboat");
+      expect(seen?.wordHits).toEqual({ query: "steamboat", hits: [] });
+      await ask();
+      expect(seen?.wordHits).toBeUndefined();
+      // A picture with no text to look in: nothing asked.
+      await pages.inject({
+        method: "GET",
+        url: `/records/${ids.photo ?? ""}?q=ferry`,
+        headers: { host: "127.0.0.1", accept: "text/html" },
+      });
+      expect(seen?.wordHits).toBeUndefined();
+    } finally {
+      await pages.close();
+    }
+    const recordId = ids.ledger ?? "";
+    const file = ids.page ?? "";
+    const view = {
+      id: `https://archive.example.org/records/${recordId}`,
+      recordId,
+      dublinCore: { title: ["An invented ledger"] },
+      files: [
+        {
+          id: file,
+          url: `/records/${recordId}/files/${file}`,
+          size: 10,
+          mediaType: "image/jpeg",
+          image: {
+            service: `/records/${recordId}/files/${file}/iiif`,
+            width: 1000,
+            height: 500,
+            tileWidth: 512,
+            scaleFactors: [1],
+            sizes: [{ width: 1000, height: 500 }],
+          },
+        },
+      ],
+      pageTexts: [{ fileId: file, page: 1, text: "Ferry ledger", machine: true }],
+    };
+    const look = { ...DEFAULT_LOOK, siteName: "Invented Society", logo: undefined };
+    const plain = itemPage(look, view).body;
+    expect(plain).toContain("Find words on the pictures");
+    expect(plain).not.toContain("/site/tags.js");
+    const marked = itemPage(look, {
+      ...view,
+      wordHits: {
+        query: "<ferry>",
+        hits: [{ fileId: file, box: [0.1, 0.25, 1 / 3, 0], word: "Ferry" }],
+      },
+    }).body;
+    expect(marked).toContain("1 place on the pictures for “&lt;ferry&gt;”");
+    expect(marked).toMatch(
+      new RegExp(`data-file="${file}"\\s+data-box="0\\.100000,0\\.250000,0\\.333333,0"`),
+    );
+    expect(marked).toContain("Ferry, picture 1");
+    expect(marked).toContain("/site/tags.js");
+    const none = itemPage(look, { ...view, wordHits: { query: "ferry", hits: [] } }).body;
+    expect(none).toContain("No place on the pictures is marked for “ferry”.");
   });
 
   it("uses no boxes once a person has corrected the page's text", async () => {

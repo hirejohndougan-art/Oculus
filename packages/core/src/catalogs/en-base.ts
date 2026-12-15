@@ -942,6 +942,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.item.file": "File {file, number}",
   "public.item.file_page": "File {file, number}, page {page, number}",
   "public.item.machine_read": "Read by machine; may contain mistakes.",
+  "public.item.find_words": "Find words on the pictures",
+  "public.item.find": "Find",
+  "public.item.words_found":
+    "{count, plural, one {# place on the pictures} other {# places on the pictures}} for “{q}”:",
+  "public.item.words_none": "No place on the pictures is marked for “{q}”.",
+  "public.item.word_on_picture": "{word}, picture {n}",
   "public.search.narrow": "Narrow the results",
   "public.search.chosen": "Chosen",
   "public.search.remove": "Remove",

@@ -1014,6 +1014,8 @@ export function siteCss(look: Look): string {
     // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
     `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
     `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
+    // Words looked for on the pictures (T-157c): the same outline, by /site/tags.js.
+    `.word-find{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:0 0 ${unit(1)}}.word-hits{margin:0 0 ${unit(1)};padding-left:1.4em}.word-hits li[data-file]{cursor:default}.word-hits li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",
     ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
@@ -3647,7 +3649,8 @@ export function itemPage(
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
         ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
         ${
-          tagged !== undefined && tagged.tags.length > 0
+          (tagged !== undefined && tagged.tags.length > 0) ||
+          (view.wordHits !== undefined && view.wordHits.hits.length > 0)
             ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
             : ""
         }
@@ -3691,6 +3694,7 @@ function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
     <h2 id="item-page-text">
       ${pt(language, several ? "public.item.text_pages" : "public.item.text_page")}
     </h2>
+    ${shownPictures(view).length > 0 ? wordFindHtml(view, language) : ""}
     ${texts.map(
       (t) =>
         html`<section class="page-text">
@@ -3714,6 +3718,60 @@ function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
         </section>`,
     )}
   </section>`;
+}
+
+/**
+ * "Find words on the pictures" (T-157c): a form that asks the item page
+ * again with `?q=`, and the places found, each on its numbered picture and
+ * carrying its file and box for `/site/tags.js` to outline (the first one
+ * at once); without the script the list says where each word is. Only the
+ * pictures the page shows, without a recipe (S-453), have places.
+ */
+function wordFindHtml(view: PublicItemView, language?: string): SafeHtml {
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const found = view.wordHits;
+  const fraction = (n: number): string => {
+    const clamped = Math.min(1, Math.max(0, n));
+    return clamped === 0 || clamped === 1 ? String(clamped) : clamped.toFixed(6);
+  };
+  return html`<form class="word-find" method="get" action="/records/${view.recordId}" role="search">
+      <label
+        >${pt(language, "public.item.find_words")}
+        <input type="search" name="q" maxlength="200" value="${found?.query ?? ""}"
+      /></label>
+      <button type="submit">${pt(language, "public.item.find")}</button>
+    </form>
+    ${
+      found === undefined
+        ? ""
+        : found.hits.length === 0
+          ? html`<p class="word-hits-none" role="status">
+              ${pt(language, "public.item.words_none", { q: found.query })}
+            </p>`
+          : html`<p role="status">
+                ${pt(language, "public.item.words_found", {
+                  count: found.hits.length,
+                  q: found.query,
+                })}
+              </p>
+              <ol class="word-hits">
+                ${found.hits.map((hit) => {
+                  const attributes: Record<string, string> = {
+                    "data-file": hit.fileId,
+                    "data-box": hit.box.map(fraction).join(","),
+                    tabindex: "0",
+                  };
+                  return html`<li
+                    ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+                  >
+                    ${pt(language, "public.item.word_on_picture", {
+                      word: hit.word,
+                      n: pictures.indexOf(hit.fileId) + 1,
+                    })}
+                  </li>`;
+                })}
+              </ol>`
+    }`;
 }
 
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
