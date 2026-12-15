@@ -1,6 +1,6 @@
 -- Cultural protocols on every public listing (T-172b, D-506).
 --
--- 0504 made record_public_on_site refuse a record a protocol hides, so every
+-- 0553 made record_public_on_site refuse a record a protocol hides, so every
 -- public read of a record says "page not found". The public lists that are
 -- built by the background pass (the search index with its counts and
 -- facets, OAI-PMH's stored datestamps with the browse, people and places

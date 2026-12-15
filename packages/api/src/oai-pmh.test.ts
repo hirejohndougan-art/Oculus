@@ -2411,4 +2411,16 @@ describe("sets: one per record type the site shows (S-298, D-478)", () => {
     expect(head).toContain('status="deleted"');
     expect(head).toContain("<setSpec>type:s298-ledger</setSpec>");
   }, 120_000);
+
+  it("ListSets pages through more types than one read of them holds, each named once (M3's review)", async () => {
+    const keys = Array.from({ length: 12 }, (_, i) => `s298-paged-${String(i).padStart(2, "0")}`);
+    for (const key of keys) {
+      await type(key, `Invented paged type ${key}`);
+      await make(`Invented record of ${key}`, key, true);
+    }
+    await stamps.check();
+    const specs = setSpecs(await allSetPages());
+    expect(new Set(specs).size).toBe(specs.length);
+    for (const key of keys) expect(specs).toContain(`type:${key}`);
+  }, 240_000);
 });

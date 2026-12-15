@@ -22,7 +22,6 @@ import { LabelPrinter } from "../storage/Labels";
 import { t } from "../i18n";
 import { setKey, type SetView } from "./queries";
 import { DEFAULT_CALL_SIZE, callSizeOf, sendInCalls } from "./batch-calls";
-import { t } from "../i18n";
 
 interface Issue {
   readonly path: readonly (string | number)[];

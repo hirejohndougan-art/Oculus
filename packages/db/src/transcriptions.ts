@@ -1,10 +1,10 @@
 /**
- * Volunteer transcription in storage (T-140a, D-504; migration 0505): the
+ * Volunteer transcription in storage (T-140a, D-504; migration 0554): the
  * records a site opens for transcription, what volunteers send (their email
  * address staff-only), the review, and where each page stands. Nothing here
  * decides who may do what: the service does, after core's checks
  * (`@oculus/core/transcriptions`). Structured transcription (T-140b, D-509;
- * migration 0508): a record opened with columns, and sends kept as tables.
+ * migration 0557): a record opened with columns, and sends kept as tables.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -20,7 +20,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0505's tables, kept in roles.ts so start-up never loads this file. */
+/** The writer's grants on 0554's tables, kept in roles.ts so start-up never loads this file. */
 export { TRANSCRIPTION_TABLE_PRIVILEGES } from "./roles.js";
 
 const ISO = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
@@ -185,7 +185,7 @@ export async function lockTranscriptionPage(
     pg_catalog.hashtextextended(${`transcription-page:${organizationId}:${fileId}:${String(page)}`}, 0))`);
 }
 
-/** Whether a record is public on a site now (0504's `record_public_on_site`). */
+/** Whether a record is public on a site now (0553's `record_public_on_site`). */
 export async function recordPublicOnSite(
   db: Queryable,
   organizationId: OrganizationId,
@@ -351,7 +351,7 @@ export async function readTranscription(
   return row === undefined ? undefined : stored(row);
 }
 
-/** Records the review of a pending transcription (0505 refuses a second one). */
+/** Records the review of a pending transcription (0554 refuses a second one). */
 export async function reviewTranscription(
   tx: Queryable,
   organizationId: OrganizationId,

@@ -29,7 +29,7 @@ ALTER TABLE public.transcriptions
                AND jsonb_typeof(table_data -> 'rows') = 'array'
                AND jsonb_array_length(table_data -> 'rows') BETWEEN 1 AND 500));
 
--- 0505's check, with the table among what never changes.
+-- 0554's check, with the table among what never changes.
 CREATE OR REPLACE FUNCTION public.transcriptions_check() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp

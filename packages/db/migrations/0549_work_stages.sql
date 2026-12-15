@@ -1,5 +1,5 @@
 -- Custom working stages beside the publishing states (T-193, D-470; core:
--- work-stages.ts). Numbered 0480, the first of N8's round-3 range.
+-- work-stages.ts). Numbered 0549, the first of N8's round-3 range.
 --
 -- stage_sets: an organization's stage sets, one per record kind and
 -- optional record type (`definition` is core's StageSetDefinition; `kind`

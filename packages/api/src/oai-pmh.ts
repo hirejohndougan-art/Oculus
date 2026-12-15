@@ -1264,7 +1264,12 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
             break;
           }
           typeAfter = type.key;
-          if (!shownType) continue;
+          if (!shownType) {
+            // A type the site doesn't show still moves the page on, so a run of
+            // them never seals the same token twice (M3's review of S-298).
+            lastType = type.key;
+            continue;
+          }
           if (sets.length >= OAI_SETS_PAGE) {
             moreTypes = true;
             break;
@@ -1275,6 +1280,9 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           lastType = type.key;
         }
       }
+      // Stopped at the page's read limit with types still unread: a token, so
+      // the rest are listed on the next page (M3's review of S-298).
+      if (!typesDone && !moreTypes) moreTypes = true;
     }
     if (sets.length === 0 && exhausted && !moreTypes && token === undefined) {
       return fail("noSetHierarchy");

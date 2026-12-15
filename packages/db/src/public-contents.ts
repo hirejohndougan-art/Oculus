@@ -157,7 +157,7 @@ export async function readPublicRecordsNaming(
   });
 }
 
-/** A tag as the public sites get it (0481's `public_photo_tags`, T-195). */
+/** A tag as the public sites get it (0550's `public_photo_tags`, T-195). */
 export interface PublicPhotoTag {
   readonly id: string;
   readonly assetId: string;
@@ -174,7 +174,7 @@ export interface PublicPhotoTag {
   readonly note?: string;
 }
 
-/** One public photo a person is tagged in (0481's `public_photos_of_person`, T-195). */
+/** One public photo a person is tagged in (0550's `public_photos_of_person`, T-195). */
 export interface PublicTaggedPhoto {
   readonly tagId: string;
   readonly assetId: string;
@@ -214,7 +214,7 @@ function boxOk(v: Record<string, unknown>): boolean {
 /**
  * The public tags on the photos of `recordId` (itself a digital asset, or
  * the record its assets show) on a site, through the public reader only
- * (T-195b; 0481's `public_photo_tags`: not staff-only, on public files of
+ * (T-195b; 0550's `public_photo_tags`: not staff-only, on public files of
  * public assets, naming only agents public on the site), at most
  * `MAX_PUBLIC_PHOTO_TAGS`. Rows of an unexpected shape are left out.
  */
@@ -260,7 +260,7 @@ export async function readPublicPhotoTags(
 
 /**
  * One page of the public photos agent `personId` is tagged in on a site
- * (T-195b; 0481's `public_photos_of_person`, at most 100 a page), through
+ * (T-195b; 0550's `public_photos_of_person`, at most 100 a page), through
  * the public reader only. Empty when the agent isn't public on the site.
  */
 export async function readPublicPhotosOfPerson(

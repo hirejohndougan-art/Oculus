@@ -410,7 +410,7 @@ export type {
   FixityQueryOptions,
   FixitySummary,
 } from "./file-fixity.js";
-// Visitor groups and cultural protocols (T-172a, D-502; migration 0504).
+// Visitor groups and cultural protocols (T-172a, D-502; migration 0553).
 export {
   CULTURAL_PROTOCOL_NAME_TAKEN,
   CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
@@ -435,7 +435,7 @@ export {
   type StoredRecordProtocol,
   type StoredVisitorGroup,
 } from "./cultural-protocols.js";
-// Volunteer transcription (T-140a, D-504; migration 0505).
+// Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,
   countRecentTranscriptions,

@@ -1,9 +1,9 @@
 /**
- * People tagged in a photo (T-195, D-471): the rows of `0481_photo_tags.sql`.
+ * People tagged in a photo (T-195, D-471): the rows of `0550_photo_tags.sql`.
  * Core checks a tag (photo-tags.ts); who may see or change one is the
  * service's (photo-tags.ts there). Every add, change and removal is logged
  * in the same statement's transaction. The two public reads go through
- * 0481's SECURITY DEFINER functions, which the public reader may call.
+ * 0550's SECURITY DEFINER functions, which the public reader may call.
  * Loaded on demand.
  */
 import { randomUUID } from "node:crypto";

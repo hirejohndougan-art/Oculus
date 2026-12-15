@@ -1,6 +1,6 @@
 /**
  * Visitor groups and cultural protocols through the service (T-172a,
- * D-502; core: `@oculus/core/cultural-protocols`; storage: migration 0504).
+ * D-502; core: `@oculus/core/cultural-protocols`; storage: migration 0553).
  *
  * **Who.**
  * - A site's *groups and protocols* are listed, made, changed and removed

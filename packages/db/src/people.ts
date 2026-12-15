@@ -727,7 +727,7 @@ export type AuditEntry =
     }
   | {
       /**
-       * A picture's adjustments set or reset (S-437b5, D-430; 0450's log),
+       * A picture's adjustments set or reset (S-437b5, D-430; 0546's log),
        * scoped like file events.
        */
       readonly type: "image_adjustment";
@@ -957,7 +957,7 @@ export type AuditEntry =
        * A site's visitor groups and cultural protocols made, changed and
        * removed (for whole-organization viewers only), and records put
        * under a protocol or taken off one (scoped as record events are)
-       * (T-172f, D-502; 0504's log). The name is the group's or
+       * (T-172f, D-502; 0553's log). The name is the group's or
        * protocol's at the time.
        */
       readonly type: "cultural_protocol";

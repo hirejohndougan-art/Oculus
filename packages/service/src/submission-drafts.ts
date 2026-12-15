@@ -1,6 +1,6 @@
 /**
  * A public submission becomes a draft record (T-165, D-505; storage:
- * migration 0506), as Omeka's Collecting module does.
+ * migration 0555), as Omeka's Collecting module does.
  *
  * **Who.** A site's managers (`site.settings` there, who read its
  * submissions), working in that site, and only when they may also make

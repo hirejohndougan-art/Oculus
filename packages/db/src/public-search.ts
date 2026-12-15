@@ -1104,7 +1104,7 @@ export async function searchPortal(
  * Which of these records a protocol hides now (T-172b, D-506), read at
  * write time by the background pass's writers: a record hidden after the
  * pass took its snapshot is left out of what it writes back, so the pass
- * never puts back what 0507's triggers just took out. One short probe when
+ * never puts back what 0556's triggers just took out. One short probe when
  * the organization has no protocol that can hide.
  */
 export async function protocolHiddenAmong(

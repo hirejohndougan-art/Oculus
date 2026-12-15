@@ -1,5 +1,5 @@
 -- People tagged in a photo (T-195, D-471; core: photo-tags.ts). Numbered
--- 0481, in N8's round-3 range.
+-- 0550, in N8's round-3 range.
 --
 -- photo_tags: a box on one stored file (one page of it, for a document),
 -- in fractions of the image, naming an agent record (`person_id`), a plain

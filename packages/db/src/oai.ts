@@ -360,7 +360,7 @@ export async function writeOaiStamps(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
     // A record a protocol hid since the pass's snapshot stays out (T-172b,
-    // D-506): marked deleted, as 0507's trigger left it.
+    // D-506): marked deleted, as 0556's trigger left it.
     const hidden = await protocolHiddenAmong(tx, organizationId, ids);
     const keep = ids.map((id) => !hidden.has(id));
     const moved = await writeIn(

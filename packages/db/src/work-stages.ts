@@ -1,5 +1,5 @@
 /**
- * Custom working stages (T-193, D-470): the rows of `0480_work_stages.sql`.
+ * Custom working stages (T-193, D-470): the rows of `0549_work_stages.sql`.
  * Core checks a stage set and plans a move (work-stages.ts); who may change
  * a set or move a record is the service's (work-stages.ts there). Loaded on
  * demand.

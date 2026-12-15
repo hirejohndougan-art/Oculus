@@ -1,6 +1,6 @@
 /**
  * Visitor groups and cultural protocols in storage (T-172a, D-502;
- * migration 0504). A site's groups of public visitors, its protocols, and
+ * migration 0553). A site's groups of public visitors, its protocols, and
  * the protocol a record is under; `record_public_on_site` (every public
  * read) leaves out a record a protocol keeps from the public. Every change
  * is logged. Nothing here decides who may change what: the service does,
@@ -20,13 +20,13 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0504's tables, kept in roles.ts so start-up never loads this file. */
+/** The writer's grants on 0553's tables, kept in roles.ts so start-up never loads this file. */
 export { CULTURAL_PROTOCOL_TABLE_PRIVILEGES } from "./roles.js";
 
-/** The unique indexes 0504 raises for a name already used on the site. */
+/** The unique indexes 0553 raises for a name already used on the site. */
 export const VISITOR_GROUP_NAME_TAKEN = "visitor_groups_name";
 export const CULTURAL_PROTOCOL_NAME_TAKEN = "cultural_protocols_name";
-/** The constraint 0504 raises for a record put under another site's protocol. */
+/** The constraint 0553 raises for a record put under another site's protocol. */
 export const RECORD_PROTOCOL_OTHER_SITE = "record_protocols_site";
 
 export interface StoredVisitorGroup {
@@ -527,7 +527,7 @@ export async function listProtocolRecords(
 }
 
 /**
- * Whether a protocol keeps a record from the public now (0504's
+ * Whether a protocol keeps a record from the public now (0553's
  * `record_protocol_hides`): the record, one it is filed below, or the one
  * it represents is under a protocol that isn't open and in season.
  */

@@ -1,6 +1,6 @@
 /**
  * Volunteer transcription through the service (T-140a, D-504; core:
- * `@oculus/core/transcriptions`; storage: migration 0505).
+ * `@oculus/core/transcriptions`; storage: migration 0554).
  *
  * - **Opening a record** for transcription invites the public to read and
  *   type up its pages, so it takes `records.publish` where the record is

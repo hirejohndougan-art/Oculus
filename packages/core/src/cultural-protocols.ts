@@ -272,7 +272,7 @@ export interface ProtocolRule {
  * Whether a public visitor may see a record under `protocol` today
  * ("MM-DD", the organization's day). `visitor` is `null` for someone not
  * signed in; otherwise the IDs of the site's groups they belong to. The
- * same rule the database applies (migration 0504).
+ * same rule the database applies (migration 0553).
  */
 export function protocolAllows(
   protocol: ProtocolRule,

@@ -2684,7 +2684,7 @@ function shownValues(term: string, values: unknown, address: string): unknown {
 
 /** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
 export interface ItemTags {
-  /** Public tags on the record's photos (0481's `public_photo_tags`). */
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
   readonly tags: readonly PublicPhotoTag[];
   /** For a person, family or organization: the public photos they are tagged in. */
   readonly photosOf?: readonly PublicTaggedPhoto[];

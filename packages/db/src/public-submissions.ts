@@ -245,9 +245,9 @@ export async function setSubmissionStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Draft records made from submissions (T-165, D-505; migration 0506)
+// Draft records made from submissions (T-165, D-505; migration 0555)
 
-/** The writer's grants on 0506's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0555's table (D-067 allow-list, roles.ts). */
 export const SUBMISSION_RECORD_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Added when a draft is made; gone with its record.

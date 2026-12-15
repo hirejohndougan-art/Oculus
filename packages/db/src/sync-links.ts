@@ -404,7 +404,7 @@ export async function listSyncConflicts(
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
 
-/** A copy left part-way while its files arrive (T-162c4a, D-490, 0496). */
+/** A copy left part-way while its files arrive (T-162c4a, D-490, 0552). */
 export interface SyncPartialCopy {
   readonly id: RecordId;
   /** Which side received the copy. */

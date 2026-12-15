@@ -1,4 +1,4 @@
-// S-437b (D-430; migration 0450): a digital asset's image files keep their
+// S-437b (D-430; migration 0546): a digital asset's image files keep their
 // adjustments as a recipe per file, never written into the file. Who may
 // change them, every way a change is asked for, the change log, and the
 // public file read carrying the recipe. Every record here is invented.
