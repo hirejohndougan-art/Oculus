@@ -219,6 +219,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/archivematica">
+              {t("preservation.archivematica.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/omeka-import">
               {t("omeka_import.tab")}
             </NavLink>

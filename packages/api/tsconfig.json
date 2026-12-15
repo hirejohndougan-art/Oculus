@@ -40,6 +40,7 @@
       "@oculus/core/file-formats": ["../core/src/file-formats.ts"],
       "@oculus/core/premis": ["../core/src/premis.ts"],
       "@oculus/core/bagit": ["../core/src/bagit.ts"],
+      "@oculus/core/archivematica": ["../core/src/archivematica.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],

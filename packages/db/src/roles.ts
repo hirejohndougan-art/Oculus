@@ -357,6 +357,14 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   bag_export_items: ["INSERT", "UPDATE", "DELETE"],
   bag_export_entries: ["INSERT", "DELETE"],
   bag_export_events: ["INSERT"],
+  // Two-way Archivematica (T-144b6, D-548): the settings saved; a transfer
+  // asked for and moved on by the job; its file list deleted once it is
+  // finished; links made and given their DIP; events insert-only.
+  archivematica_settings: ["INSERT", "UPDATE"],
+  archivematica_transfers: ["INSERT", "UPDATE"],
+  archivematica_transfer_files: ["INSERT", "DELETE"],
+  archivematica_links: ["INSERT", "UPDATE"],
+  archivematica_events: ["INSERT"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 14:57 CT · merge train M3, train-M3-14 (round 3, twelfth batch)
+
+Merged 1 task line (reviewed by its builder): N17 (T-144b6, two-way Archivematica; T-144b7 and the S-537 to S-540 follow-ups still open). REVIEW-LATER.md has its line.
+- Fixed in the train: migration 0539 renumbered 0581 (main had reached 0580 with the OAI sets renumbering while this batch's gate ran) and every reference with it, catalog fingerprints written again; the T-144b4 preservation-copy words restored to en-admin (N17's merge had removed main's copy and main had removed N17's, so the plain merge lost both and PreservationPanel's test failed); archivematica_links and archivematica_transfer_files sorted as neither in stored-content-kinds; "archivematica" reserved from sites' path names (an admin route).
+- Left out: N6, N11 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review. N3, N7 and N12 had already gone in with train-M3-13 (a second M3 run built the same batch at the same time; its copy was dropped).
+- Gate: full `npm run gate` on train-M3-14 passed (11,161 tests; baseline raised to 11,161) after the fixes; one run before that stopped in ESLint when the container ran out of memory, and passed on rerun. After main's 0580 commit came in: the migration, upgrade, fingerprint, stored-content and Archivematica tests (127), typecheck and Prettier passed.
+
 ## 2026-12-15 11:56 CT · merge train M3, train-M3-13 (round 3, eleventh batch)
 
 Merged 3 task lines, unreviewed (Stage 2b): N3 (T-158d2b2b2, closing T-158d2b2b and with it T-158d and T-158), N7 (T-176a; T-176 part merged, T-176b and T-176c to build) and N12 (S-509). REVIEW-LATER.md has a line for each.

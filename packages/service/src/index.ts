@@ -326,6 +326,16 @@ export type {
   BagView,
 } from "./bags.js";
 export type {
+  ArchivematicaClient,
+  ArchivematicaOperations,
+  ArchivematicaPassOptions,
+  ArchivematicaPassResult,
+  ArchivematicaReply,
+  ArchivematicaSettingsInput,
+  ArchivematicaSettingsView,
+  TransferView,
+} from "./archivematica.js";
+export type {
   CopyPassOptions,
   CopyPassResult,
   PreservationCopyOperations,

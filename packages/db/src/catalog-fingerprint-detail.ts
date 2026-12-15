@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0580_oai_set_of_each_record_type.sql";
+export const CATALOG_DETAIL_MIGRATION = "0581_archivematica.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -17,6 +17,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accessions: "3b789b667cc91fe3",
     api_keys: "8da51b8a6949cfdd",
     approval_step_events: "8f0f5689818d4eca",
+    archivematica_events: "075b6def6a8e5dcd",
+    archivematica_links: "fe6aaee71fbe5bd8",
+    archivematica_settings: "7e7366af7d8657da",
+    archivematica_transfer_files: "c26c1f679bb905f9",
+    archivematica_transfers: "4b38bc1bbf8b1fbc",
     assistant_actions: "d894268a8c6d9a14",
     assistant_conversations: "ee63b006c8b7bb91",
     assistant_events: "9ce1f2a427847277",
@@ -276,6 +281,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accessions: "7335e43e1f06b63d",
     api_keys: "3f1dd53a21424a18",
     approval_step_events: "fc80e089811049b9",
+    archivematica_events: "45661049722f74fe",
+    archivematica_links: "6f8ae59761fe7ea8",
+    archivematica_settings: "1f07d688b1ce51bf",
+    archivematica_transfer_files: "4bf5cf9a5824a044",
+    archivematica_transfers: "42f5fbaa8fd00046",
     assistant_actions: "7e85609028b8f67c",
     assistant_conversations: "0b472aebdeea223a",
     assistant_events: "53eb5b6c210951ef",
@@ -529,6 +539,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accessions: "99e3b7c6d9f81ac0",
     api_keys: "957ccea0e3c4dd19",
     approval_step_events: "7f141bec5e281f6b",
+    archivematica_events: "94933795c07fd059",
+    archivematica_links: "b1307c19f98124b0",
+    archivematica_settings: "63986dc3e22230d7",
+    archivematica_transfer_files: "52690062106006c5",
+    archivematica_transfers: "2fbc7e27e6106329",
     assistant_actions: "9ecf8dd8b02a4986",
     assistant_conversations: "8d7c9ad65fb4c63c",
     assistant_events: "d4dad6cbc64a61e3",
@@ -779,6 +794,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accessions: "755fc73b66e6c547",
     api_keys: "494700396c05dd4b",
     approval_step_events: "167fde7aa70a0c17",
+    archivematica_events: "a3702632de70da4a",
+    archivematica_links: "6f1940d3749df866",
+    archivematica_settings: "ab87da03291e12ec",
+    archivematica_transfer_files: "4833fe010be2dd88",
+    archivematica_transfers: "fba8c189cab7d63a",
     assistant_actions: "ffa209606fa9fea2",
     assistant_conversations: "f4129aa2b1093501",
     assistant_events: "13e434f86aa247ff",
@@ -1379,6 +1399,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accessions: "d571d56f17df0f61",
     api_keys: "ed379b3ee8fd7f53",
     approval_step_events: "f671a8c8a7e12224",
+    archivematica_events: "83860a71532b7f3d",
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
     authority_merges: "43f273493acdfaad",
