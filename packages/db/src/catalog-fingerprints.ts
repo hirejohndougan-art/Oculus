@@ -2333,7 +2333,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "7c0a8e8f55092023470b59d3dd3879ccde6801898ac6fa6687c8c59776bc6b0c",
   },
   "0559_site_advanced_design.sql": {
-    file: "b77413b6e59d40460d6991df8b739b8fbbff77988991dc859691ae250e72bfb0",
+    file: "ccc47be53316f486f71641e74f778132d5c6152c29b3b537960b223bd70f3c84",
     tables: "f6e3ad3d2ac72326bb6cc605e587834065f3d27e6709080eaed61b4c44872f57",
     columns: "79db7dff052eda7079076f012ed9a3503f022e97dffef71e885e49ef073de840",
     constraints: "b9f093f3ec7d5c21c2de7e83b772f528c5fdbd7544f1ef4f04aa4a800bbd0fa0",
@@ -2345,7 +2345,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "7c0a8e8f55092023470b59d3dd3879ccde6801898ac6fa6687c8c59776bc6b0c",
   },
   "0560_public_site_page_builder_globals.sql": {
-    file: "89c6ae63f214b168538cdea0987acadcc65257274a8d7afc3ef2daffb3fab6e0",
+    file: "fc2ff18498d75c2fbd5dd557837011f46dd66d7597b25429f66267254bea42ea",
     tables: "f6e3ad3d2ac72326bb6cc605e587834065f3d27e6709080eaed61b4c44872f57",
     columns: "79db7dff052eda7079076f012ed9a3503f022e97dffef71e885e49ef073de840",
     constraints: "b9f093f3ec7d5c21c2de7e83b772f528c5fdbd7544f1ef4f04aa4a800bbd0fa0",
@@ -2357,7 +2357,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "7c0a8e8f55092023470b59d3dd3879ccde6801898ac6fa6687c8c59776bc6b0c",
   },
   "0561_site_page_revisions.sql": {
-    file: "7ccc750247b97889f824e513d921dd1556e66875164436e4fb38d6ffdc076486",
+    file: "451ca94235509b1075ac6e00fc39d6e80cf23858a5e3f0c7cc4e8df10437edee",
     tables: "82156a02fbddb89b883c5bea1c488b2de24e3c6677783f5b49ef8f6f543c11e7",
     columns: "9e3e19712ccfdb371beb70f4c6cc81119efae3013cda699c6e3fafa548cd219e",
     constraints: "a97b83e9ca14178209f97f8c6f18a10fa4535f1f4f5efbf0e5923ca1c21f4c4a",
@@ -2369,7 +2369,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "7c0a8e8f55092023470b59d3dd3879ccde6801898ac6fa6687c8c59776bc6b0c",
   },
   "0562_site_builder_templates.sql": {
-    file: "d64893183d2fea55629ca5857d14733358ac7888371a168c22b81c14ccaa22fe",
+    file: "65ab5e0c57c1f7a6d414bba28d3deb9fb7835bbd515c2bb3f3b48175bde5d7fe",
     tables: "c79baca78c4ebe362ec4a4b68e63eb1c9aaec0095833ae2d1da20dc3ae20ced9",
     columns: "d87fec37221853bd8bc5432b4fc440c16f3aab328189bcfe4f85cd9d408ae0c7",
     constraints: "1cb0297b95b702937b5b3a51ff50efe40cb53bc87025903ce67fdc35ce3af23d",

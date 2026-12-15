@@ -1,4 +1,4 @@
--- The page builder's library (T-131l, D-511). Renumbered 0562 by train-M3-8 (built as 0513), in N13's
+-- The page builder's library (T-131l, D-511). Numbered 0562, in N13's
 -- round 3 range (docs/SPRINT.md).
 --
 -- site_builder_templates: a site's saved sections and pages, each a name, a

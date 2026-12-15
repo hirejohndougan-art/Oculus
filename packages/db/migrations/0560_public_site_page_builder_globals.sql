@@ -1,5 +1,5 @@
 -- Global blocks placed on builder pages, on the public host (T-131d,
--- D-247). Built as 0511 in N13's range; renumbered 0560 by train-M3-8.
+-- D-247). Numbered 0560, in N13's round 3 range (docs/SPRINT.md).
 --
 -- A builder page keeps its widgets in its `layout` (core's
 -- builder-layout.ts) and its `blocks` list empty, so 0240's

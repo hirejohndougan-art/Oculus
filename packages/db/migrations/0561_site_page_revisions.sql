@@ -1,4 +1,4 @@
--- Revisions of builder pages (T-131c2, D-247). Renumbered 0561 by train-M3-8 (built as 0512), in N13's
+-- Revisions of builder pages (T-131c2, D-247). Numbered 0561, in N13's
 -- round 3 range (docs/SPRINT.md).
 --
 -- site_page_revisions: each builder page's layout as it was published, one
