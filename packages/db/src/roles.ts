@@ -260,6 +260,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // deleted. Their history is the migration's trigger's.
   membership_levels: ["INSERT", "UPDATE"],
   memberships: ["INSERT", "UPDATE"],
+  // Inventory checks (T-148a, 0498): made and changed while open, never deleted.
+  inventories: ["INSERT", "UPDATE"],
+  inventory_entries: ["INSERT", "UPDATE"],
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.

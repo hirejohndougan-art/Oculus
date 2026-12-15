@@ -1,0 +1,737 @@
+/**
+ * Inventory checks (T-148a, D-501): check what is really on the shelves, as
+ * Spectrum's inventory control procedure and PastPerfect's Inventory Manager
+ * describe (designed to the procedure's steps; none of its text is copied).
+ *
+ * **Start** an inventory of a site, a place (a room, shelf or box and
+ * everything in it) or a saved set: the records of that site that should be
+ * there, each with the place storage says it is in (never more than 5,000).
+ * **Mark** each as found (the person says where they are: the place storage
+ * has it in, or one that contains it, is "in place", any other is "elsewhere"
+ * and where) or missing; a record found that wasn't listed is added; a mark
+ * can be taken back while the inventory is open. **Finish** (confirmed): what
+ * was never found becomes missing, and, when asked, each "elsewhere" record's
+ * new place is written down as an ordinary storage move (reason correction,
+ * today, in the same transaction and with storage's own checks), then the
+ * inventory is kept for good with its day and who did it. A record is
+ * flagged missing from its latest finished inventory until a later storage
+ * move or inventory finds it.
+ *
+ * **Who:** starting, marking and finishing need the right to edit every
+ * record of the inventory's site; seeing needs the right to view them.
+ * Another site's records, or ones the person can't see, never appear. An
+ * inventory a person may not see answers as a missing one.
+ *
+ * STAFF ONLY. Loaded on first use (service.ts `onDemand`).
+ */
+import {
+  DEFAULT_STORAGE_LEVELS,
+  createStorageMove,
+  holdsForWholeCatalog,
+  indexLocations,
+  indexMoves,
+  isIsoDay,
+  isLocationId,
+  isRecordId,
+  issue,
+  locationContents,
+  locationLabel,
+  storageLocation,
+  whereabouts,
+  withMove,
+  type Access,
+  type LocationId,
+  type MoveLog,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+} from "@oculus/core";
+import {
+  insertStorageMove,
+  lockStorage,
+  readStorage,
+  sql,
+  storageNow,
+  type Queryable,
+} from "@oculus/db";
+import {
+  MAX_INVENTORY_ENTRIES,
+  closeInventory,
+  insertInventory,
+  listInventories,
+  markEntriesApplied,
+  markPendingMissing,
+  readInventory,
+  readInventoryEntries,
+  readMissingRecords,
+  readRecordSet,
+  saveInventoryEntry,
+  touchInventory,
+  type InventoryOutcome,
+  type InventoryScope,
+  type MissingRecord,
+  type StoredInventory,
+} from "@oculus/db/on-demand";
+import { readAccess } from "./access.js";
+import { hasOnly, own } from "./admin.js";
+import type { SiteRunner } from "./authorities.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { randomUUID } from "node:crypto";
+
+export const MAX_INVENTORY_NAME_LENGTH = 200;
+export const MAX_INVENTORY_NOTE_LENGTH = 2000;
+
+/** An inventory as listed. */
+export interface InventorySummary {
+  readonly id: string;
+  readonly siteId: string;
+  readonly name: string;
+  readonly scope: InventoryScope;
+  /** The place an inventory of a place checks, as its path ("Archive › Shelf A"). */
+  readonly scopeLabel: string | null;
+  readonly state: "open" | "finished";
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+  readonly movesApplied: boolean;
+  readonly version: number;
+  readonly counts: StoredInventory["counts"];
+}
+
+export interface InventoryEntryView {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly expectedLabel: string | null;
+  readonly outcome: InventoryOutcome;
+  readonly foundLocationId: string | null;
+  readonly foundLabel: string | null;
+  readonly note: string | null;
+  /** Where it was found has been written down as a storage move. */
+  readonly applied: boolean;
+}
+
+export interface InventoryView extends InventorySummary {
+  readonly entries: readonly InventoryEntryView[];
+  /** Records the person's site doesn't own, or the person can't edit, left off when it started. */
+  readonly skipped: number;
+}
+
+export interface MissingView {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly siteId: string;
+  readonly inventoryId: string;
+  readonly inventoryName: string;
+  readonly since: string;
+  readonly expectedLabel: string | null;
+}
+
+export interface InventoryOperations {
+  /** The inventories of the sites the person sees whole, newest first. */
+  listInventories(context: unknown): Promise<ServiceResult<readonly InventorySummary[]>>;
+  /** One inventory with its entries. */
+  readInventory(context: unknown, id: unknown): Promise<ServiceResult<InventoryView>>;
+  /**
+   * `{ siteId, name, scope: { kind: "site" } | { kind: "location", locationId } |
+   * { kind: "set", setId } }`: starts an inventory and lists what should be there.
+   */
+  startInventory(context: unknown, input: unknown): Promise<ServiceResult<InventoryView>>;
+  /**
+   * `{ recordId, action: "found" | "missing" | "undo", locationId?, note? }`:
+   * `found` needs the place the person is standing in.
+   */
+  markInventoryRecord(
+    context: unknown,
+    id: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<InventoryView>>;
+  /** `{ expectedVersion, confirm: true, applyMoves }`: see the module's text. */
+  finishInventory(
+    context: unknown,
+    id: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<InventoryView>>;
+  /** Records flagged missing at the sites the person sees whole; `recordIds` narrows it. */
+  missingRecords(context: unknown, input?: unknown): Promise<ServiceResult<readonly MissingView[]>>;
+}
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const MISSING = (): ServiceRefusal =>
+  refusal(["id"], "unknown_inventory", "There is no such inventory.");
+const NOT_PERMITTED = (): ServiceRefusal =>
+  refusal(["context"], "not_permitted", "You don't have permission to do that.");
+
+function nameOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  // eslint-disable-next-line no-control-regex
+  if (text.length < 1 || text.length > MAX_INVENTORY_NAME_LENGTH || /[\x00-\x1f\x7f]/.test(text)) {
+    return undefined;
+  }
+  return text;
+}
+
+function noteOf(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (text === "") return null;
+  // eslint-disable-next-line no-control-regex
+  if (text.length > MAX_INVENTORY_NOTE_LENGTH || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) {
+    return undefined;
+  }
+  return text;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function mayEdit(access: Access, site: SiteId): boolean {
+  return access.systemManager || holdsForWholeCatalog(access, "records.edit", site);
+}
+
+function mayView(access: Access, site: SiteId): boolean {
+  return access.systemManager || holdsForWholeCatalog(access, "records.view", site);
+}
+
+/**
+ * The sites whose records the person may view: "all" for a system manager,
+ * otherwise the list, so a list's LIMIT counts only what they may see
+ * (train-M3-16's review: filtered after the LIMIT, a site-only reader's list
+ * came back short once other sites had more).
+ */
+async function viewableSites(
+  tx: Queryable,
+  org: OrganizationId,
+  access: Access,
+): Promise<"all" | readonly SiteId[]> {
+  if (access.systemManager) return "all";
+  const rows = await tx.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`);
+  return rows.map((r) => r.id as SiteId).filter((site) => mayView(access, site));
+}
+
+/** The organization's places and moves as core reads them, or a refusal. */
+async function placesOf(
+  tx: Queryable,
+  org: OrganizationId,
+  options: { readonly lock: boolean },
+): Promise<
+  | { ok: true; index: ReturnType<typeof indexLocations> & { ok: true }; log: MoveLog }
+  | ServiceRefusal
+> {
+  const stored = await readStorage(tx, org, { lock: options.lock });
+  const index = indexLocations(
+    stored.levels?.definition ?? { organizationId: org, levels: [...DEFAULT_STORAGE_LEVELS] },
+    stored.locations.map((l) => l.definition),
+    stored.profiles.map((p) => p.definition),
+  );
+  const log = index.ok ? indexMoves(index.value, stored.moves) : undefined;
+  if (!index.ok || log?.ok !== true) {
+    return refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
+  }
+  return { ok: true, index, log: log.value };
+}
+
+export function inventoryOperations(run: SiteRunner): InventoryOperations {
+  function viewOf(
+    inventory: StoredInventory,
+    labelOf: (id: string | null) => string | null,
+  ): InventorySummary {
+    return Object.freeze({
+      id: inventory.id,
+      siteId: inventory.siteId,
+      name: inventory.name,
+      scope: inventory.scope,
+      scopeLabel: inventory.scope.kind === "location" ? labelOf(inventory.scope.locationId) : null,
+      state: inventory.state,
+      startedAt: inventory.startedAt,
+      finishedAt: inventory.finishedAt,
+      movesApplied: inventory.movesApplied,
+      version: inventory.version,
+      counts: inventory.counts,
+    });
+  }
+
+  /** The inventory with its entries, labelled with the places as they are named now. */
+  async function full(
+    tx: Queryable,
+    org: OrganizationId,
+    inventory: StoredInventory,
+    skipped: number,
+  ): Promise<ServiceResult<InventoryView>> {
+    const places = await placesOf(tx, org, { lock: false });
+    const label = (id: string | null): string | null =>
+      id === null || !places.ok || !isLocationId(id)
+        ? null
+        : (locationLabel(places.index.value, id) ?? null);
+    const entries = await readInventoryEntries(tx, org, inventory.id);
+    return {
+      ok: true,
+      value: Object.freeze({
+        ...viewOf(inventory, label),
+        skipped,
+        entries: Object.freeze(
+          entries.map((e) =>
+            Object.freeze({
+              recordId: e.recordId,
+              title: e.title,
+              expectedLabel: label(e.expectedLocationId),
+              outcome: e.outcome,
+              foundLocationId: e.foundLocationId,
+              foundLabel: label(e.foundLocationId),
+              note: e.note,
+              applied: e.applied,
+            }),
+          ),
+        ),
+      }),
+    };
+  }
+
+  async function today(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? "";
+  }
+
+  /** The site's records, of the given IDs, that exist. */
+  async function ofSite(
+    tx: Queryable,
+    org: OrganizationId,
+    site: string,
+    ids: readonly string[],
+  ): Promise<readonly string[]> {
+    if (ids.length === 0) return [];
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.records
+      WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid
+        AND id = ANY(${[...ids]}::uuid[])`);
+    return rows.map((r) => r.id);
+  }
+
+  return {
+    listInventories(context) {
+      return run("listInventories", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const all = access.value.systemManager;
+        const sites = await viewableSites(tx, who.organizationId, access.value);
+        const rows = await listInventories(tx, who.organizationId, sites);
+        const seen = rows.filter((r) => all || mayView(access.value, r.siteId as SiteId));
+        const places = await placesOf(tx, who.organizationId, { lock: false });
+        const label = (id: string | null): string | null =>
+          id === null || !places.ok || !isLocationId(id)
+            ? null
+            : (locationLabel(places.index.value, id) ?? null);
+        return { ok: true, value: Object.freeze(seen.map((r) => viewOf(r, label))) };
+      });
+    },
+
+    readInventory(context, id) {
+      return run("readInventory", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof id !== "string") return MISSING();
+        const found = await readInventory(tx, who.organizationId, id);
+        if (found === undefined || !mayView(access.value, found.siteId as SiteId)) return MISSING();
+        return full(tx, who.organizationId, found, 0);
+      });
+    },
+
+    startInventory(context, input) {
+      return run("startInventory", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!hasOnly(input, ["siteId", "name", "scope"])) {
+          return refusal(
+            ["inventory"],
+            "invalid_request",
+            "An inventory is given as siteId, name and scope.",
+          );
+        }
+        const siteId = own(input, "siteId");
+        const name = nameOf(own(input, "name"));
+        if (typeof siteId !== "string" || !UUID.test(siteId)) {
+          return refusal(["siteId"], "invalid_site", "Choose the site to check.");
+        }
+        if (name === undefined) {
+          return refusal(
+            ["name"],
+            "invalid_name",
+            "Give the inventory a name of 1 to 200 characters on one line.",
+          );
+        }
+        const [site] = await tx.rows<{ id: string }>(sql`
+          SELECT id::text AS id FROM public.sites
+          WHERE organization_id = ${who.organizationId}::uuid AND id = ${siteId}::uuid`);
+        if (site === undefined)
+          return refusal(["siteId"], "unknown_site", "There is no such site.");
+        if (!mayEdit(access.value, siteId as SiteId)) return NOT_PERMITTED();
+        const scopeInput = own(input, "scope");
+        const kind = own(scopeInput, "kind");
+
+        await lockStorage(tx, who.organizationId);
+        const places = await placesOf(tx, who.organizationId, { lock: false });
+        if (!places.ok) return places;
+        let scope: InventoryScope;
+        let candidates: readonly string[];
+        let skipped = 0;
+        if (kind === "site" && hasOnly(scopeInput, ["kind"])) {
+          scope = { kind: "site" };
+          const rows = await tx.rows<{ id: string }>(sql`
+            SELECT DISTINCT r.id::text AS id
+            FROM public.storage_moves m
+            JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.record_id
+            WHERE m.organization_id = ${who.organizationId}::uuid AND r.site_id = ${siteId}::uuid
+            LIMIT ${MAX_INVENTORY_ENTRIES + 1}`);
+          // Too many before any is dropped (on loan, no place), so the list
+          // is never cut short without saying so (train-M3-16's review).
+          if (rows.length > MAX_INVENTORY_ENTRIES) {
+            return refusal(
+              ["scope"],
+              "too_many_records",
+              `An inventory holds at most ${MAX_INVENTORY_ENTRIES} records: choose a place or a saved set.`,
+            );
+          }
+          candidates = rows.map((r) => r.id);
+        } else if (kind === "location" && hasOnly(scopeInput, ["kind", "locationId"])) {
+          const locationId = own(scopeInput, "locationId");
+          if (
+            !isLocationId(locationId) ||
+            storageLocation(places.index.value, locationId) === undefined
+          ) {
+            return refusal(["scope", "locationId"], "unknown_location", "There is no such place.");
+          }
+          scope = { kind: "location", locationId };
+          const inside = locationContents(places.log, locationId, { within: true });
+          if (!inside.ok) return refusal(["scope"], "unknown_location", "There is no such place.");
+          const mine = await ofSite(tx, who.organizationId, siteId, inside.value);
+          skipped = inside.value.length - mine.length;
+          candidates = mine;
+        } else if (kind === "set" && hasOnly(scopeInput, ["kind", "setId"])) {
+          const setId = own(scopeInput, "setId");
+          if (typeof setId !== "string" || !UUID.test(setId)) {
+            return refusal(["scope", "setId"], "unknown_set", "There is no such set.");
+          }
+          const set = await readRecordSet(tx, who.organizationId, setId);
+          const shared = set?.sharedSiteId;
+          if (
+            set === undefined ||
+            !(
+              set.ownerId === access.userId ||
+              (shared !== null && shared !== undefined && mayView(access.value, shared as SiteId))
+            )
+          ) {
+            return refusal(["scope", "setId"], "unknown_set", "There is no such set.");
+          }
+          scope = { kind: "set", setId };
+          const ids = ((set.definition as { recordIds?: unknown }).recordIds ?? []) as unknown[];
+          const wanted = ids.filter((x): x is string => typeof x === "string" && UUID.test(x));
+          const mine = await ofSite(tx, who.organizationId, siteId, wanted);
+          skipped = wanted.length - mine.length;
+          candidates = mine;
+        } else {
+          return refusal(
+            ["scope"],
+            "invalid_scope",
+            "Choose what to check: the site, a place, or a saved set.",
+          );
+        }
+        // What storage says: a record on loan or otherwise outside the organization isn't on the shelves.
+        const entries: { recordId: string; expectedLocationId: string | null }[] = [];
+        for (const recordId of candidates) {
+          if (!isRecordId(recordId)) continue;
+          const where = whereabouts(places.log, recordId);
+          const current = where.ok ? where.value : null;
+          if (current !== null && current.current.kind === "external") {
+            skipped += 1;
+            continue;
+          }
+          if (current === null && scope.kind !== "set") continue;
+          entries.push({
+            recordId,
+            expectedLocationId: current === null ? null : current.current.id,
+          });
+        }
+        if (entries.length > MAX_INVENTORY_ENTRIES) {
+          return refusal(
+            ["scope"],
+            "too_many_records",
+            `An inventory lists at most ${String(MAX_INVENTORY_ENTRIES)} records. Check a smaller place or a set instead.`,
+          );
+        }
+        const id = randomUUID();
+        await insertInventory(tx, who.organizationId, {
+          id,
+          siteId,
+          name,
+          scope,
+          startedBy: access.userId,
+          entries,
+        });
+        const stored = await readInventory(tx, who.organizationId, id);
+        if (stored === undefined) return MISSING();
+        return full(tx, who.organizationId, stored, skipped);
+      });
+    },
+
+    markInventoryRecord(context, id, input) {
+      return run("markInventoryRecord", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof id !== "string") return MISSING();
+        const found = await readInventory(tx, who.organizationId, id, { lock: true });
+        if (found === undefined || !mayView(access.value, found.siteId as SiteId)) return MISSING();
+        if (!mayEdit(access.value, found.siteId as SiteId)) return NOT_PERMITTED();
+        if (found.state !== "open") {
+          return refusal(
+            ["id"],
+            "inventory_finished",
+            "This inventory is finished and can't change.",
+          );
+        }
+        if (!hasOnly(input, ["recordId", "action", "locationId", "note"])) {
+          return refusal(
+            ["mark"],
+            "invalid_request",
+            "A mark is given as recordId, action, locationId and note.",
+          );
+        }
+        const recordId = own(input, "recordId");
+        const action = own(input, "action");
+        const note = noteOf(own(input, "note"));
+        if (typeof recordId !== "string" || !isRecordId(recordId)) {
+          return refusal(
+            ["recordId"],
+            "unknown_record",
+            "There is no such record in this inventory.",
+          );
+        }
+        if (action !== "found" && action !== "missing" && action !== "undo") {
+          return refusal(["action"], "invalid_action", "The action is found, missing or undo.");
+        }
+        if (note === undefined) {
+          return refusal(["note"], "invalid_note", "A note is up to 2,000 characters.");
+        }
+        const entries = await readInventoryEntries(tx, who.organizationId, id);
+        const entry = entries.find((e) => e.recordId === recordId);
+        let expected = entry?.expectedLocationId ?? null;
+        const places = await placesOf(tx, who.organizationId, { lock: false });
+        if (!places.ok) return places;
+        if (entry === undefined) {
+          // Found but not listed: only a record of this site that exists, and (while there are entries to spare) its recorded place.
+          if (action === "undo") {
+            return refusal(
+              ["recordId"],
+              "unknown_record",
+              "There is no such record in this inventory.",
+            );
+          }
+          if (entries.length >= MAX_INVENTORY_ENTRIES) {
+            return refusal(["recordId"], "too_many_records", "This inventory is full.");
+          }
+          const mine = await ofSite(tx, who.organizationId, found.siteId, [recordId]);
+          if (mine.length === 0) {
+            return refusal(["recordId"], "unknown_record", "There is no such record at this site.");
+          }
+          const where = whereabouts(places.log, recordId);
+          expected = where.ok && where.value !== null ? where.value.current.id : null;
+        }
+        let outcome: InventoryOutcome = "missing";
+        let foundAt: string | null = null;
+        if (action === "undo") outcome = "pending";
+        if (action === "found") {
+          const locationId = own(input, "locationId");
+          if (
+            !isLocationId(locationId) ||
+            storageLocation(places.index.value, locationId) === undefined
+          ) {
+            return refusal(["locationId"], "unknown_location", "Say which place you found it in.");
+          }
+          const inside = locationContents(places.log, locationId, { within: true });
+          const here = inside.ok && inside.value.includes(recordId);
+          outcome = here ? "in_place" : "elsewhere";
+          foundAt = here ? null : locationId;
+        }
+        await saveInventoryEntry(tx, who.organizationId, id, {
+          recordId,
+          expectedLocationId: expected,
+          outcome,
+          foundLocationId: foundAt,
+          note,
+          userId: access.userId,
+        });
+        await touchInventory(tx, who.organizationId, id);
+        const stored = await readInventory(tx, who.organizationId, id);
+        if (stored === undefined) return MISSING();
+        return full(tx, who.organizationId, stored, 0);
+      });
+    },
+
+    finishInventory(context, id, input) {
+      return run("finishInventory", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof id !== "string") return MISSING();
+        // Storage first (the storage lock is taken before any inventory row, as moves do).
+        await lockStorage(tx, who.organizationId);
+        const found = await readInventory(tx, who.organizationId, id, { lock: true });
+        if (found === undefined || !mayView(access.value, found.siteId as SiteId)) return MISSING();
+        if (!mayEdit(access.value, found.siteId as SiteId)) return NOT_PERMITTED();
+        if (!hasOnly(input, ["expectedVersion", "confirm", "applyMoves"])) {
+          return refusal(
+            ["finish"],
+            "invalid_request",
+            "Finishing is given as expectedVersion, confirm and applyMoves.",
+          );
+        }
+        if (own(input, "confirm") !== true) {
+          return refusal(
+            ["confirm"],
+            "confirmation_needed",
+            "Finishing marks everything not found as missing and keeps the inventory as it is. Confirm to go on.",
+          );
+        }
+        const applyMoves = own(input, "applyMoves");
+        if (applyMoves !== undefined && typeof applyMoves !== "boolean") {
+          return refusal(["applyMoves"], "invalid_request", "applyMoves is true or false.");
+        }
+        if (found.state !== "open") {
+          return refusal(["id"], "inventory_finished", "This inventory is already finished.");
+        }
+        if (own(input, "expectedVersion") !== found.version) {
+          return {
+            ok: false,
+            issues: [
+              issue(
+                ["expectedVersion"],
+                "version_conflict",
+                "This inventory changed. Look again, then finish it.",
+              ),
+            ],
+          };
+        }
+        const apply = applyMoves === true;
+        await markPendingMissing(tx, who.organizationId, id, access.userId);
+        if (apply) {
+          const places = await placesOf(tx, who.organizationId, { lock: false });
+          if (!places.ok) return places;
+          let log = places.log;
+          const day = await today(tx, who.organizationId);
+          if (!isIsoDay(day))
+            return refusal(["applyMoves"], "invalid_time", "Today's date can't be read now.");
+          const now = new Date(await storageNow(tx));
+          const entries = await readInventoryEntries(tx, who.organizationId, id);
+          const done: string[] = [];
+          for (const e of entries) {
+            if (e.outcome !== "elsewhere" || e.foundLocationId === null) continue;
+            const made = createStorageMove(
+              {
+                organizationId: who.organizationId,
+                recordId: e.recordId as RecordId,
+                locationId: e.foundLocationId as LocationId,
+                movedOn: day,
+                reason: "correction",
+                note: `Found in the inventory "${found.name}"`.slice(0, 2000),
+              },
+              now,
+            );
+            if (!made.ok) return { ok: false, issues: made.issues };
+            const next = withMove(log, made.value, now);
+            if (!next.ok) {
+              return refusal(
+                ["applyMoves"],
+                "move_refused",
+                `Where "${e.title ?? e.recordId}" was found can't be written down: ${next.issues[0]?.message ?? "storage refused it"}`,
+              );
+            }
+            log = next.value;
+            const saved = await insertStorageMove(
+              tx,
+              who.organizationId,
+              made.value.id,
+              made.value,
+              access.userId,
+              made.value.recordedAt,
+            );
+            if (!saved.ok) {
+              return refusal(
+                ["applyMoves"],
+                "move_refused",
+                `"${e.title ?? e.recordId}" no longer exists.`,
+              );
+            }
+            done.push(e.recordId);
+          }
+          await markEntriesApplied(tx, who.organizationId, id, done);
+        }
+        const closed = await closeInventory(
+          tx,
+          who.organizationId,
+          id,
+          access.userId,
+          found.version,
+          apply,
+        );
+        if (!closed) {
+          return {
+            ok: false,
+            issues: [
+              issue(
+                ["expectedVersion"],
+                "version_conflict",
+                "This inventory changed. Look again, then finish it.",
+              ),
+            ],
+          };
+        }
+        const stored = await readInventory(tx, who.organizationId, id);
+        if (stored === undefined) return MISSING();
+        return full(tx, who.organizationId, stored, 0);
+      });
+    },
+
+    missingRecords(context, input) {
+      return run("missingRecords", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (input !== undefined && !hasOnly(input, ["recordIds"])) {
+          return refusal(["missing"], "invalid_request", "Narrow the list with recordIds only.");
+        }
+        const wanted = own(input, "recordIds");
+        if (wanted !== undefined && (!Array.isArray(wanted) || wanted.length > 500)) {
+          return refusal(["recordIds"], "invalid_request", "recordIds is a list of up to 500 IDs.");
+        }
+        const sites = await viewableSites(tx, who.organizationId, access.value);
+        const rows = await readMissingRecords(tx, who.organizationId, sites, {
+          ...(wanted === undefined ? {} : { recordIds: wanted as string[] }),
+        });
+        const seen = rows.filter((r) => mayView(access.value, r.siteId as SiteId));
+        const places = await placesOf(tx, who.organizationId, { lock: false });
+        const label = (id: string | null): string | null =>
+          id === null || !places.ok || !isLocationId(id)
+            ? null
+            : (locationLabel(places.index.value, id) ?? null);
+        return {
+          ok: true,
+          value: Object.freeze(
+            seen.map((r: MissingRecord) =>
+              Object.freeze({
+                recordId: r.recordId,
+                title: r.title,
+                siteId: r.siteId,
+                inventoryId: r.inventoryId,
+                inventoryName: r.inventoryName,
+                since: r.since,
+                expectedLabel: label(r.expectedLocationId),
+              }),
+            ),
+          ),
+        };
+      });
+    },
+  };
+}

@@ -226,6 +226,7 @@ import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
+import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
@@ -983,6 +984,7 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     RecordSetOperations,
+    InventoryOperations,
     WizardDraftOperations,
     WorkStageOperations,
     PhotoTagOperations,
@@ -6888,6 +6890,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // Inventory checks (T-148a, D-501).
+    ...onDemand<InventoryOperations>(
+      async () => (await import("./inventories.js")).inventoryOperations(run),
+      [
+        "listInventories",
+        "readInventory",
+        "startInventory",
+        "markInventoryRecord",
+        "finishInventory",
+        "missingRecords",
+      ],
     ),
     // System setup's facts (T-189, D-407).
     ...onDemand<SystemSetupOperations>(

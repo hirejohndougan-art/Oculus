@@ -1,0 +1,617 @@
+// Inventory checks through the service (T-148a, D-501), over a fresh database
+// as the writer role: an inventory of a place lists what storage says is in
+// it; marks are found in place, found elsewhere (and where) or missing; a
+// record found that wasn't listed is added; finishing needs confirmation and
+// the version that was read, turns what was never found into missing, and
+// can write the new places down as storage moves; a finished inventory
+// never changes; a record is flagged missing until a later move; who may do
+// what. Every person, place and record here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  type CatalogRecord,
+  type Issue,
+  type OrganizationId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  insertOrganization,
+  insertTemplateVersion,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { randomUUID } from "node:crypto";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  reader: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+function as(url: string, role: string): Database {
+  const u = new URL(url);
+  u.username = role;
+  return openDatabase(u.toString(), { max: 4 });
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const suffix = newRecordId().slice(0, 8);
+    const roles = [`oculus_t148_writer_${suffix}`, `oculus_t148_reader_${suffix}`];
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      for (const role of roles) {
+        await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+      }
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction(async (q) => {
+      await grantWriterRole(q, roles[0] ?? "");
+      await grantPublicReaderRole(q, roles[1] ?? "");
+    });
+    return {
+      testDb,
+      owner,
+      writer: as(testDb.url, roles[0] ?? ""),
+      reader: as(testDb.url, roles[1] ?? ""),
+      roles,
+    };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.reader, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+interface World {
+  org: OrganizationId;
+  site: SiteId;
+  vase: CatalogRecord;
+  conservator: CatalogRecord;
+  cataloger: UserId;
+  reader: UserId;
+  root: UserId;
+}
+
+let count = 0;
+async function world(): Promise<World> {
+  count += 1;
+  const tag = String(count);
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name: `Invented Museum ${tag}` }));
+  for (const [key, appliesTo] of [
+    ["t-object", ["object"]],
+    ["t-agent", ["agent"]],
+  ] as const) {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key,
+        organizationId: org,
+        label: key,
+        appliesTo: [...appliesTo],
+        fields: [
+          {
+            key: "description",
+            label: "Description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+  }
+  const root = folks.root;
+  const site = await makeSite(service, root, org, `Invented site ${tag}`);
+  const person = async (name: string, role: string) => {
+    const userId = await folks.member(org, `${name}-${tag}`);
+    await grant(service, root, org, { userId, role, siteId: site });
+    return userId;
+  };
+  const cataloger = await person("cataloger", "cataloger");
+  const reader = await person("reader", "read_only");
+  const at = { organizationId: org, actor: actorOf(root), siteId: site };
+  const vase = ok(
+    await service.createRecord(at, {
+      kind: "object",
+      title: "Invented blue vase",
+      templateKey: "t-object",
+      fields: {},
+    }),
+  ).record;
+  const conservator = ok(
+    await service.createRecord(at, {
+      kind: "agent",
+      agentType: "organization",
+      title: "Invented Paper Conservation Studio",
+      templateKey: "t-agent",
+      fields: {},
+    }),
+  ).record;
+  return { org, site, vase, conservator, cataloger, reader, root };
+}
+
+const ctx = (w: World, who: UserId) => ({ organizationId: w.org, actor: actorOf(who) });
+
+async function place(w: World, name: string) {
+  return ok(
+    await service.saveStorageLocation(
+      ctx(w, w.cataloger),
+      null,
+      { kind: "storage", name, level: 0 },
+      { expectedVersion: 0 },
+    ),
+  ).location;
+}
+
+async function newVase(w: World, title: string, at: string | null) {
+  const made = ok(
+    await service.createRecord(
+      { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+      { kind: "object", title, templateKey: "t-object", fields: {} },
+    ),
+  ).record;
+  if (at !== null) {
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: made.id,
+        locationId: at,
+        movedOn: "2026-12-01",
+        reason: "placement",
+      }),
+    );
+  }
+  return made;
+}
+
+describe("inventory checks (T-148a)", () => {
+  it("lists what storage says is in a place, and marks found, elsewhere and missing", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const b = await place(w, "Invented Room B");
+    const one = await newVase(w, "Invented jug", a.id);
+    const two = await newVase(w, "Invented bowl", a.id);
+    const three = await newVase(w, "Invented lamp", b.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A, December",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    expect(started.entries.map((e) => e.title)).toEqual(["Invented bowl", "Invented jug"]);
+    expect(started.counts.pending).toBe(2);
+    expect(started.scopeLabel).toBe("Invented Room A");
+    const id = started.id;
+    // In place: the place it is recorded in.
+    let seen = ok(
+      await service.markInventoryRecord(ctx(w, w.cataloger), id, {
+        recordId: one.id,
+        action: "found",
+        locationId: a.id,
+      }),
+    );
+    expect(seen.entries.find((e) => e.recordId === one.id)?.outcome).toBe("in_place");
+    // Elsewhere: found in Room B (and where is kept).
+    seen = ok(
+      await service.markInventoryRecord(ctx(w, w.cataloger), id, {
+        recordId: two.id,
+        action: "found",
+        locationId: b.id,
+        note: "On the sill",
+      }),
+    );
+    const bowl = seen.entries.find((e) => e.recordId === two.id);
+    expect(bowl).toMatchObject({
+      outcome: "elsewhere",
+      foundLabel: "Invented Room B",
+      note: "On the sill",
+    });
+    // A record not on the list, found here: added, elsewhere, with its recorded place kept.
+    seen = ok(
+      await service.markInventoryRecord(ctx(w, w.cataloger), id, {
+        recordId: three.id,
+        action: "found",
+        locationId: a.id,
+      }),
+    );
+    expect(seen.entries.find((e) => e.recordId === three.id)).toMatchObject({
+      outcome: "elsewhere",
+      expectedLabel: "Invented Room B",
+      foundLabel: "Invented Room A",
+    });
+    // A mark can be taken back.
+    seen = ok(
+      await service.markInventoryRecord(ctx(w, w.cataloger), id, {
+        recordId: two.id,
+        action: "undo",
+      }),
+    );
+    expect(seen.entries.find((e) => e.recordId === two.id)?.outcome).toBe("pending");
+    expect(seen.counts).toEqual({ pending: 1, in_place: 1, elsewhere: 1, missing: 0 });
+  });
+
+  it("checks a whole site (records with a place), and a saved set", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Shelf");
+    const one = await newVase(w, "Invented plate", a.id);
+    await newVase(w, "Invented cup with no place", null);
+    const site = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Whole site",
+        scope: { kind: "site" },
+      }),
+    );
+    expect(site.entries.map((e) => e.recordId)).toEqual([one.id]);
+    const set = ok(
+      await service.saveRecordSet(ctx(w, w.cataloger), randomUUID(), {
+        name: "Two to check",
+        shared: false,
+        contents: { recordIds: [one.id] },
+        expectedVersion: 0,
+      }),
+    );
+    const bySet = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "From a set",
+        scope: { kind: "set", setId: set.id },
+      }),
+    );
+    expect(bySet.entries.map((e) => e.recordId)).toEqual([one.id]);
+    // Another person's private set is no set.
+    expect(
+      codes(
+        await service.startInventory(ctx(w, w.root), {
+          siteId: w.site,
+          name: "Not mine",
+          scope: { kind: "set", setId: set.id },
+        }),
+      ),
+    ).toEqual(["unknown_set"]);
+  });
+
+  it("finishes only when confirmed and current, marks the rest missing, and can write places down", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const b = await place(w, "Invented Room B");
+    const found = await newVase(w, "Invented found jug", a.id);
+    const moved = await newVase(w, "Invented moved bowl", a.id);
+    const gone = await newVase(w, "Invented lost lamp", a.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const mark = (recordId: string, locationId: string) =>
+      service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
+        recordId,
+        action: "found",
+        locationId,
+      });
+    ok(await mark(found.id, a.id));
+    const afterMoved = ok(await mark(moved.id, b.id));
+    expect(
+      codes(
+        await service.finishInventory(ctx(w, w.cataloger), started.id, {
+          expectedVersion: afterMoved.version,
+        }),
+      ),
+    ).toEqual(["confirmation_needed"]);
+    // A mark made after the version was read is not lost under a finish.
+    expect(
+      codes(
+        await service.finishInventory(ctx(w, w.cataloger), started.id, {
+          expectedVersion: started.version,
+          confirm: true,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    const done = ok(
+      await service.finishInventory(ctx(w, w.cataloger), started.id, {
+        expectedVersion: afterMoved.version,
+        confirm: true,
+        applyMoves: true,
+      }),
+    );
+    expect(done.state).toBe("finished");
+    expect(done.movesApplied).toBe(true);
+    expect(done.counts).toEqual({ pending: 0, in_place: 1, elsewhere: 1, missing: 1 });
+    expect(done.entries.find((e) => e.recordId === moved.id)?.applied).toBe(true);
+    // The bowl's place is now Room B (an ordinary correction move); the lamp is flagged missing.
+    const bowl = ok(await service.recordStorage(ctx(w, w.cataloger), moved.id));
+    expect(bowl.whereabouts?.currentLabel).toBe("Invented Room B");
+    expect(bowl.whereabouts?.reason).toBe("correction");
+    const flagged = ok(await service.missingRecords(ctx(w, w.cataloger)));
+    expect(flagged.map((m) => m.recordId)).toEqual([gone.id]);
+    expect(flagged[0]).toMatchObject({ inventoryName: "Room A", expectedLabel: "Invented Room A" });
+    // Nothing changes in a finished inventory.
+    expect(
+      codes(
+        await service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
+          recordId: gone.id,
+          action: "undo",
+        }),
+      ),
+    ).toEqual(["inventory_finished"]);
+    expect(
+      codes(
+        await service.finishInventory(ctx(w, w.cataloger), started.id, {
+          expectedVersion: done.version,
+          confirm: true,
+        }),
+      ),
+    ).toEqual(["inventory_finished"]);
+    // A later move of the lamp lifts the flag.
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: gone.id,
+        locationId: b.id,
+        movedOn: "2026-12-15",
+        reason: "correction",
+      }),
+    );
+    expect(ok(await service.missingRecords(ctx(w, w.cataloger)))).toEqual([]);
+  });
+
+  it("keeps a finished inventory and its entries as they were, whoever writes (0498's triggers)", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const bowl = await newVase(w, "Invented bowl", a.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const done = ok(
+      await service.finishInventory(ctx(w, w.cataloger), started.id, {
+        expectedVersion: started.version,
+        confirm: true,
+      }),
+    );
+    expect(done.counts.missing).toBe(1);
+    await expect(
+      s.writer.execute(
+        sql`UPDATE public.inventories SET name = 'Renamed' WHERE id = ${started.id}::uuid`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      s.writer.execute(
+        sql`UPDATE public.inventory_entries SET outcome = 'pending', checked_at = NULL, checked_by = NULL
+            WHERE inventory_id = ${started.id}::uuid AND record_id = ${bowl.id}::uuid`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      s.writer.execute(
+        sql`INSERT INTO public.inventory_entries (organization_id, inventory_id, record_id)
+            VALUES (${w.org}::uuid, ${started.id}::uuid, ${randomUUID()}::uuid)`,
+      ),
+    ).rejects.toThrow();
+    // Never deleted by the writer.
+    await expect(
+      s.writer.execute(
+        sql`DELETE FROM public.inventory_entries WHERE inventory_id = ${started.id}::uuid`,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("leaves the places alone when not asked to write them down", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const b = await place(w, "Invented Room B");
+    const bowl = await newVase(w, "Invented bowl", a.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const marked = ok(
+      await service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
+        recordId: bowl.id,
+        action: "found",
+        locationId: b.id,
+      }),
+    );
+    const done = ok(
+      await service.finishInventory(ctx(w, w.cataloger), started.id, {
+        expectedVersion: marked.version,
+        confirm: true,
+      }),
+    );
+    expect(done.movesApplied).toBe(false);
+    expect(
+      ok(await service.recordStorage(ctx(w, w.cataloger), bowl.id)).whereabouts?.currentLabel,
+    ).toBe("Invented Room A");
+  });
+
+  it("lets a reader look but not start, mark or finish, and hides inventories from people without the site", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    await newVase(w, "Invented bowl", a.id);
+    expect(
+      codes(
+        await service.startInventory(ctx(w, w.reader), {
+          siteId: w.site,
+          name: "Not allowed",
+          scope: { kind: "location", locationId: a.id },
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const seen = ok(await service.readInventory(ctx(w, w.reader), started.id));
+    expect(seen.entries).toHaveLength(1);
+    expect(ok(await service.listInventories(ctx(w, w.reader))).map((i) => i.id)).toEqual([
+      started.id,
+    ]);
+    const entry = seen.entries[0];
+    expect(
+      codes(
+        await service.markInventoryRecord(ctx(w, w.reader), started.id, {
+          recordId: entry?.recordId,
+          action: "missing",
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.finishInventory(ctx(w, w.reader), started.id, {
+          expectedVersion: seen.version,
+          confirm: true,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    // Someone working at another site only is told there is no such inventory.
+    const other = await makeSite(service, w.root, w.org, "Invented other site");
+    const stranger = await folks.member(w.org, "stranger-" + String(Math.random()).slice(2, 8));
+    await grant(service, w.root, w.org, { userId: stranger, role: "cataloger", siteId: other });
+    expect(codes(await service.readInventory(ctx(w, stranger), started.id))).toEqual([
+      "unknown_inventory",
+    ]);
+    expect(
+      codes(
+        await service.markInventoryRecord(ctx(w, stranger), started.id, {
+          recordId: entry?.recordId,
+          action: "missing",
+        }),
+      ),
+    ).toEqual(["unknown_inventory"]);
+    expect(ok(await service.listInventories(ctx(w, stranger)))).toEqual([]);
+    // A list's limit counts only the sites the person may see (train-M3-16):
+    // 201 newer inventories at the other site don't push this one out.
+    await s.owner.execute(sql`
+      INSERT INTO public.inventories (organization_id, id, site_id, name, scope, started_by)
+      SELECT ${w.org}::uuid, gen_random_uuid(), ${other}::uuid, 'Invented ' || n,
+             '{"kind":"site"}'::jsonb, ${w.cataloger}::uuid
+      FROM generate_series(1, 201) AS n`);
+    expect(ok(await service.listInventories(ctx(w, w.reader))).map((i) => i.id)).toEqual([
+      started.id,
+    ]);
+  });
+
+  it("refuses odd input: unknown place, wrong keys, a name that isn't one", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const bad = (input: unknown) => service.startInventory(ctx(w, w.cataloger), input);
+    expect(
+      codes(
+        await bad({
+          siteId: w.site,
+          name: "x",
+          scope: { kind: "location", locationId: randomUUID() },
+        }),
+      ),
+    ).toEqual(["unknown_location"]);
+    expect(codes(await bad({ siteId: w.site, name: " ", scope: { kind: "site" } }))).toEqual([
+      "invalid_name",
+    ]);
+    expect(codes(await bad({ siteId: w.site, name: "x", scope: { kind: "everything" } }))).toEqual([
+      "invalid_scope",
+    ]);
+    expect(
+      codes(
+        await bad({
+          siteId: w.site,
+          name: "x",
+          scope: { kind: "location", locationId: a.id, extra: 1 },
+        }),
+      ),
+    ).toEqual(["invalid_scope"]);
+    expect(
+      codes(await bad({ siteId: w.site, name: "x", scope: { kind: "site" }, more: 1 })),
+    ).toEqual(["invalid_request"]);
+    expect(codes(await bad({ siteId: randomUUID(), name: "x", scope: { kind: "site" } }))).toEqual([
+      "unknown_site",
+    ]);
+  });
+});

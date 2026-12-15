@@ -1,5 +1,5 @@
 /**
- * Where a page's words are on its image (T-157a; `0452_file_text_words.sql`):
+ * Where a page's words are on its image (T-157a; `0584_file_text_words.sql`, built as 0452):
  * saved by the OCR pass beside the page's text, and the words a visitor
  * searched for on a record's public pages, with their boxes (T-157b, IIIF
  * Content Search). Loaded on demand (`@oculus/db/on-demand`, S-188's

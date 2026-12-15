@@ -1,6 +1,6 @@
 -- Where a page's words are on its image (T-157a; page text is 0427's
--- file_texts, read by OCR in 0435's pass). Numbered from N3's range (0450 to
--- 0455); the merge train renumbers it above main's highest.
+-- file_texts, read by OCR in 0435's pass). Built as 0452 in N3's range (0450 to
+-- 0455), renumbered 0584 by train-M3-16.
 --
 -- STAFF ONLY: the public reader (D-080) has no privilege here. What of it a
 -- visitor may see goes through public_page_word_hits below, and only for a

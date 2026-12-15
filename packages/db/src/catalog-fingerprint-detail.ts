@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0581_archivematica.sql";
+export const CATALOG_DETAIL_MIGRATION = "0585_inventories.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -112,6 +112,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_records: "1bde6bcf38369a2a",
     intake_versions: "1d78d3ebcd35ac3e",
     intakes: "720078210a649a7e",
+    inventories: "82c732f9a537536c",
+    inventory_entries: "e2d249fc5992c5e6",
     invitations: "894509c385e7b727",
     item_message_alerts: "1b8c3fbd7acc3a1b",
     item_message_readers: "74fc5f612f3b9a79",
@@ -371,6 +373,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_records: "44e09892ec00c891",
     intake_versions: "e554474a79bd3124",
     intakes: "85ee1d77f6fa3dce",
+    inventories: "fa698675f241b414",
+    inventory_entries: "fa1fc05c9fb5bb0e",
     invitations: "8584ea16a182c86a",
     item_message_alerts: "3fe03aaee7093e77",
     item_message_readers: "b58edc731ef74453",
@@ -627,6 +631,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_records: "0378e317a4b95e12",
     intake_versions: "e63fd7e7c887c3f1",
     intakes: "577e4ac944b92215",
+    inventories: "5f7918e51a44ebd2",
+    inventory_entries: "91a3d76a38186e09",
     invitations: "f70524b07d3b46b6",
     item_message_alerts: "05f118ad06839212",
     item_message_readers: "9ab8515d0db1ff7c",
@@ -881,6 +887,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_records: "60603edf5b75c545",
     intake_versions: "ca7866b71b24b25a",
     intakes: "59c5aa760c9b0e66",
+    inventories: "c2061cdee573e79c",
+    inventory_entries: "e612d5470f124842",
     invitations: "6cb530dd75c0e7b7",
     item_message_alerts: "10f471bf8dd9d4d5",
     item_message_readers: "3c8d047eaff62063",
@@ -1127,6 +1135,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     insurance_policies_guard: "f56511a590eded41",
     intakes_after: "3990f9c36b015448",
     intakes_guard: "31078ed50131e3b6",
+    inventories_guard: "f594587000ed08d3",
+    inventory_entries_guard: "7290a318f8060b61",
     invitations_check_new: "0abf6a587e5d669c",
     invitations_settle_once: "3c05499c55a6b4e2",
     item_message_alerts_check: "103c6228dc9201d6",
@@ -1449,6 +1459,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_rights_events: "50122af3534b5a62",
     insurance_policies: "2c95b7706661f3fa",
     intakes: "dec0b5a812ebc174",
+    inventories: "30eddc9dbc6d02ce",
+    inventory_entries: "b2834bc392eec809",
     invitations: "e4cc4ca8578c72f7",
     item_message_alerts: "a2c74e5ccb3f9553",
     item_message_readers: "d7a59c005ab56acf",
