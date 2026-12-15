@@ -138,6 +138,7 @@ import {
   findingAidPdf,
   iiifImage,
   iiifInformation,
+  PLAY_TYPES,
   shownScanState,
   THUMBNAIL_TYPES,
   viewDimensions,
@@ -160,7 +161,13 @@ import { createHash } from "node:crypto";
 import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
-import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
+import {
+  fileReply,
+  iiifImageReply,
+  iiifInfoReply,
+  vttReply,
+  type ByteSlice,
+} from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
@@ -1985,6 +1992,127 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    * request asks for a page (D-133, D-147), byte for byte the same as an
    * unknown path's; data requests keep the JSON 404.
    */
+  /**
+   * One published file (T-058a, D-131): full size as a download, or, for
+   * `play` (T-141e1, D-523), a recording of `PLAY_TYPES` inline with byte
+   * ranges for the item page's player. The same checks and counts either way.
+   */
+  const servePublicFile = async (
+    request: OculusRequest,
+    use: "download" | "play",
+  ): Promise<unknown> => {
+    const { site, id, fileId } = fileRequest(request);
+    // Played inline only for a recording a browser plays (T-141e1, D-523), by sniffed type.
+    const play = use === "play";
+    if (files === undefined) throw NOT_FOUND();
+    const client = `client:${clientKey(request.ip)}`;
+    if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
+    // Every address together (S-101b): busy, and tried again.
+    if (streams.count(ALL_DOWNLOADS) >= allClients) throw new Refusal(503, "busy");
+    // Counted from here, before any waiting, until the reply is over
+    // (the server calls `ended`), so requests arriving together can't
+    // all pass the checks above, and a small file a slow client leaves
+    // in the server's buffers still counts while its connection is open.
+    const release = streams.hold([client, ALL_DOWNLOADS]);
+    // Freed too if the request ends while this handler still waits
+    // (S-081), but only once what it was waiting for has settled
+    // (S-101b): a client that leaves and comes back can't have more
+    // lookups running than its cap.
+    const lookedUp = releaseWhenAbandoned(request.signal, release);
+    let stillChecking: Promise<unknown> | undefined;
+    try {
+      let found: Awaited<ReturnType<typeof publicFile>>;
+      let open: Awaited<ReturnType<FileStore["openContent"]>>;
+      try {
+        found = await publicFile(site, id, fileId);
+        // The client has gone meanwhile: nothing more is started for it
+        // (the answer goes nowhere).
+        if (request.signal.aborted) throw new Refusal(503, "busy");
+        // While earlier checks hang, no new one starts (S-101b): each
+        // would hold another of Node's few file threads.
+        if (!hungChecks.free) {
+          log({ event: "service_error", operation: "publicFile", name: "checks_hung" });
+          throw new Refusal(503, "busy");
+        }
+      } catch (error) {
+        lookedUp();
+        throw error;
+      }
+      const { file, owner } = found;
+      if (play && !PLAY_TYPES.has(file.mediaType)) {
+        lookedUp();
+        throw NOT_FOUND();
+      }
+      // Under a largest public side (T-158b, D-432) the original stays
+      // staff-only: no public download until the capped copy (T-158c).
+      if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+        lookedUp();
+        throw NOT_FOUND();
+      }
+      const checking = files.store.openContent(owner, file.sha256, file.size);
+      // Settled when the check itself is, not when the wait is given up.
+      checking.then(lookedUp, lookedUp);
+      try {
+        // Within a time limit (S-081): a storage mount that has stopped
+        // answering is busy, not a handler left waiting.
+        open = await within(checking, openMs);
+      } catch (error) {
+        const late = error instanceof WaitTimeout;
+        if (late) {
+          hungChecks.gaveUp(checking);
+          // Its count is kept until the check comes back, as its file
+          // thread is (S-101b).
+          stillChecking = checking;
+        }
+        log({
+          event: "service_error",
+          operation: "publicFile",
+          // The class name only, as `fault` logs it: never the message (a path).
+          name: late
+            ? "timeout"
+            : error instanceof Error
+              ? error.constructor.name.slice(0, 40)
+              : "unknown",
+        });
+        throw new Refusal(503, late ? "busy" : "unavailable");
+      }
+      if (open === undefined) {
+        // The stored copy is missing or isn't right: a fault, not the visitor's.
+        log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
+        throw new Refusal(503, "unavailable");
+      }
+      // No longer than a file of its size can take at the minimum rate (S-081).
+      const deadlineMs = streams.deadlineMs(file.size);
+      const opener = open;
+      return fileReply({
+        // Kept to the minimum rate; the count is `release`'s.
+        body: streams.wrap([], () => opener()),
+        size: file.size,
+        mediaType: file.mediaType,
+        fileName: publicFileName(file),
+        disposition: play ? "inline" : "attachment",
+        ended: release,
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
+        // One byte range of a played recording (T-141a's D-356 rules:
+        // one range, at most MAX_RANGE_REPLY_BYTES, 206 or 416), kept to
+        // the same minimum rate.
+        ...(play
+          ? {
+              ranges: {
+                range: request.headers.range,
+                ifRange: request.headers["if-range"],
+                openSlice: (slice: ByteSlice) => streams.wrap([], () => opener(slice))(),
+              },
+            }
+          : {}),
+      });
+    } catch (error) {
+      if (stillChecking === undefined) release();
+      else stillChecking.then(release, release);
+      throw error;
+    }
+  };
+
   const pageOr404 =
     (handler: (request: OculusRequest, reply: OculusReply) => Promise<unknown>) =>
     async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
@@ -2625,98 +2753,48 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // One published file, full size, as a download (T-058a, D-131).
       method: "GET",
       path: "/records/:id/files/:fileId",
+      handler: pageOr404((request) => servePublicFile(request, "download")),
+    },
+    {
+      // A published recording played on its item page (T-141e1, D-523).
+      method: "GET",
+      path: "/records/:id/files/:fileId/play",
+      handler: pageOr404((request) => servePublicFile(request, "play")),
+    },
+    {
+      // One track of a published recording, for its player's `<track>`
+      // (T-141e1, D-523): only after the file was found public on this site
+      // (the same check as its download), read with the staff connection
+      // (the public reader has no right to recording_tracks, D-363) and sent
+      // as core wrote it out (vttReply). Anything else is the unknown 404.
+      method: "GET",
+      path: "/records/:id/files/:fileId/tracks/:trackId",
       handler: pageOr404(async (request) => {
         const { site, id, fileId } = fileRequest(request);
-        if (files === undefined) throw NOT_FOUND();
-        const client = `client:${clientKey(request.ip)}`;
-        if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
-        // Every address together (S-101b): busy, and tried again.
-        if (streams.count(ALL_DOWNLOADS) >= allClients) throw new Refusal(503, "busy");
-        // Counted from here, before any waiting, until the reply is over
-        // (the server calls `ended`), so requests arriving together can't
-        // all pass the checks above, and a small file a slow client leaves
-        // in the server's buffers still counts while its connection is open.
-        const release = streams.hold([client, ALL_DOWNLOADS]);
-        // Freed too if the request ends while this handler still waits
-        // (S-081), but only once what it was waiting for has settled
-        // (S-101b): a client that leaves and comes back can't have more
-        // lookups running than its cap.
-        const lookedUp = releaseWhenAbandoned(request.signal, release);
-        let stillChecking: Promise<unknown> | undefined;
+        const trackId = request.params.trackId ?? "";
+        const staffDb = options.staffDb;
+        if (staffDb === undefined || !FILE_ID.test(trackId)) throw NOT_FOUND();
+        const { file, owner } = await publicFile(site, id, fileId);
+        // The site's own items only, as the item page plays them (a shared
+        // item's recordings stay on its home site's page).
+        if (!PLAY_TYPES.has(file.mediaType) || owner !== site.organizationId) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let vtt: string | undefined;
         try {
-          let found: Awaited<ReturnType<typeof publicFile>>;
-          let open: Awaited<ReturnType<FileStore["openContent"]>>;
-          try {
-            found = await publicFile(site, id, fileId);
-            // The client has gone meanwhile: nothing more is started for it
-            // (the answer goes nowhere).
-            if (request.signal.aborted) throw new Refusal(503, "busy");
-            // While earlier checks hang, no new one starts (S-101b): each
-            // would hold another of Node's few file threads.
-            if (!hungChecks.free) {
-              log({ event: "service_error", operation: "publicFile", name: "checks_hung" });
-              throw new Refusal(503, "busy");
-            }
-          } catch (error) {
-            lookedUp();
-            throw error;
-          }
-          const { file, owner } = found;
-          // Under a largest public side (T-158b, D-432) the original stays
-          // staff-only: no public download until the capped copy (T-158c).
-          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
-            lookedUp();
-            throw NOT_FOUND();
-          }
-          const checking = files.store.openContent(owner, file.sha256, file.size);
-          // Settled when the check itself is, not when the wait is given up.
-          checking.then(lookedUp, lookedUp);
-          try {
-            // Within a time limit (S-081): a storage mount that has stopped
-            // answering is busy, not a handler left waiting.
-            open = await within(checking, openMs);
-          } catch (error) {
-            const late = error instanceof WaitTimeout;
-            if (late) {
-              hungChecks.gaveUp(checking);
-              // Its count is kept until the check comes back, as its file
-              // thread is (S-101b).
-              stillChecking = checking;
-            }
-            log({
-              event: "service_error",
-              operation: "publicFile",
-              // The class name only, as `fault` logs it: never the message (a path).
-              name: late
-                ? "timeout"
-                : error instanceof Error
-                  ? error.constructor.name.slice(0, 40)
-                  : "unknown",
-            });
-            throw new Refusal(503, late ? "busy" : "unavailable");
-          }
-          if (open === undefined) {
-            // The stored copy is missing or isn't right: a fault, not the visitor's.
-            log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
-            throw new Refusal(503, "unavailable");
-          }
-          // No longer than a file of its size can take at the minimum rate (S-081).
-          const deadlineMs = streams.deadlineMs(file.size);
-          return fileReply({
-            // Kept to the minimum rate; the count is `release`'s.
-            body: streams.wrap([], open),
-            size: file.size,
-            mediaType: file.mediaType,
-            fileName: publicFileName(file),
-            disposition: "attachment",
-            ended: release,
-            ...(deadlineMs === undefined ? {} : { deadlineMs }),
+          const { readFileTrack } = await import("@oculus/db/on-demand");
+          vtt = await staffDb.transaction(async (q) => {
+            await q.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return (await readFileTrack(q, owner, id, fileId, trackId))?.vtt;
           });
         } catch (error) {
-          if (stillChecking === undefined) release();
-          else stillChecking.then(release, release);
-          throw error;
+          throw fault("readRecordingTrack", error);
+        } finally {
+          slots.give();
         }
+        if (vtt === undefined) throw NOT_FOUND();
+        return vttReply(vtt);
       }),
     },
   ];

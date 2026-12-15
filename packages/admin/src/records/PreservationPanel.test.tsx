@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+// A file's preservation history in the admin (T-144b3, D-545): "History of
+// …" on every file, its format and last check, its events newest first in
+// words, a virus's name and a failure's finding shown as text, the PREMIS
+// download, and the focus back on the button when it closes. Every name is
+// invented.
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setCsrfToken } from "../api";
+import { SITE_1 } from "../testing.fixtures";
+import { FilesPanel } from "./FilesPanel";
+import { RECORD_ID } from "./records.fixtures";
+
+const FILE = {
+  id: "44444444-4444-4444-8444-444444444444",
+  name: "invented-letter.tif",
+  size: 4096,
+  mediaType: "image/tiff",
+  createdAt: "2026-12-14T12:00:00.000Z",
+  scan: "clean",
+};
+const FILES = `/api/records/${RECORD_ID}/files`;
+const SHA = "ab".repeat(32);
+const event = (over: Record<string, unknown>) => ({
+  id: "x",
+  type: "ingestion",
+  at: "2026-12-01T10:00:00.000000Z",
+  outcome: "success",
+  agent: "system:fixity",
+  agentName: null,
+  code: null,
+  location: null,
+  signature: null,
+  format: null,
+  relatedSha256: null,
+  note: null,
+  ...over,
+});
+const HISTORY = {
+  file: { sha256: SHA },
+  format: {
+    puid: "fmt/353",
+    name: "Tagged Image File Format",
+    version: null,
+    risk: "acceptable",
+    identifier: "oculus-signatures 1",
+    identifiedAt: "2026-12-02T10:00:00.000000Z",
+  },
+  fixity: { outcome: "mismatch", checkedAt: "2026-12-10T10:00:00.000000Z", lastOkAt: null },
+  events: [
+    event({
+      id: "f",
+      type: "fixity check",
+      outcome: "failure",
+      code: "mismatch",
+      location: "primary",
+    }),
+    event({
+      id: "s",
+      type: "virus check",
+      outcome: "failure",
+      agent: "system:scanner",
+      signature: "<b>Invented-Test-Signature</b>",
+    }),
+    event({
+      id: "fmt",
+      type: "format identification",
+      agent: "siegfried 1.11.1",
+      format: {
+        puid: "fmt/353",
+        name: "Tagged Image File Format",
+        version: "6",
+        risk: "acceptable",
+      },
+    }),
+    event({
+      id: "a",
+      agent: "user:11111111-1111-4111-8111-111111111111",
+      agentName: "Bea Invented",
+    }),
+  ],
+  more: false,
+};
+
+function server() {
+  setCsrfToken("c".repeat(43));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => {
+      const json = (status: number, value: unknown) =>
+        Promise.resolve(
+          new Response(JSON.stringify(value), {
+            status,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      if (path === FILES) return json(200, { files: [FILE] });
+      if (path === `${FILES}/${FILE.id}/history`) return json(200, HISTORY);
+      return json(404, { error: "not_found" });
+    }),
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("a file's preservation history (T-144b3)", () => {
+  it("shows the format, the last check and every event in words, newest first", async () => {
+    server();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    const open = await screen.findByRole("button", { name: "History of invented-letter.tif" });
+    await userEvent.click(open);
+    const heading = await screen.findByRole("heading", {
+      name: "Preservation history of invented-letter.tif",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(
+      await screen.findByText(
+        /Format: Tagged Image File Format \(PRONOM ID fmt\/353; acceptable\)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/found that its stored copy has changed/)).toBeTruthy();
+    expect(screen.getByText(SHA)).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Events, newest first" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    const row = (i: number): HTMLElement => {
+      const found = rows[i];
+      if (found === undefined) throw new Error(`no row ${String(i)}`);
+      return found;
+    };
+    expect(rows.map((r) => within(r).getAllByRole("cell")[1]?.textContent)).toEqual([
+      "Fixity check",
+      "Virus scan",
+      "Format identified",
+      "Stored",
+    ]);
+    expect(within(row(0)).getByText("The stored copy had changed.")).toBeTruthy();
+    // A virus's name is text, never markup.
+    expect(within(row(1)).getByText("Virus found: <b>Invented-Test-Signature</b>.")).toBeTruthy();
+    expect(document.querySelector("td b")).toBeNull();
+    expect(within(row(2)).getByText("siegfried 1.11.1")).toBeTruthy();
+    expect(within(row(3)).getByText("Bea Invented")).toBeTruthy();
+    const download = screen.getByRole("link", { name: "Download as PREMIS XML" });
+    expect(download.getAttribute("href")).toBe(`${FILES}/${FILE.id}/premis.xml`);
+    await userEvent.click(screen.getByRole("button", { name: "Close the history" }));
+    expect(screen.queryByRole("heading", { name: /Preservation history/ })).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "History of invented-letter.tif" }),
+      );
+    });
+  });
+});

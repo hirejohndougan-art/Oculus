@@ -183,6 +183,7 @@ import {
   updateCheckerFromEnv,
   type UpdateChecker,
 } from "./update-github.js";
+import type { DirectoryReader } from "./directory.js";
 import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import { runDownloadJob } from "./connector-uploads.js";
 import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
@@ -750,15 +751,42 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // (S-150's review): it trusts nothing and says so in the log. A malformed
   // variable still stops the start, and with an updates folder
   // updateManagerFromEnv has already refused a broken file.
+  // Read once (the checker and the add-on directory share them).
+  let checkerKeys: { keys: ReturnType<typeof updateKeysFromEnv> } | undefined;
   const updateKeysForChecker = () => {
+    if (checkerKeys !== undefined) return checkerKeys.keys;
     try {
-      return updateKeysFromEnv(env);
+      checkerKeys = { keys: updateKeysFromEnv(env) };
     } catch (error) {
       if ((env.OCULUS_UPDATE_KEYS?.trim() ?? "") !== "" || updates !== undefined) throw error;
       log({ event: "startup_warning", code: "update_keys_file" });
-      return undefined;
+      checkerKeys = { keys: undefined };
     }
+    return checkerKeys.keys;
   };
+
+  // The add-on directory of themes and packs (T-123c, D-283): read only when
+  // a system manager opens it, from the same source with the same keys.
+  // Off wherever the update check is off (tests pass null for both).
+  // A stand-in that loads directory.ts when first opened, not at start-up (S-188).
+  const addOnDirectory = ((): DirectoryReader | undefined => {
+    if (updates === null || options.updateChecker === null) return undefined;
+    const source = githubSourceFromEnv(env);
+    const keys = updateKeysForChecker();
+    if (source === undefined || keys === undefined || keys.length === 0) return undefined;
+    let made: Promise<DirectoryReader> | undefined;
+    const open = (): Promise<DirectoryReader> =>
+      (made ??= import("./directory.js").then((m) => {
+        const directory = m.directoryFromEnv(env, keys);
+        if (directory === undefined) throw new Error("The directory has no source.");
+        return directory;
+      }));
+    return {
+      name: `${source.owner}/${source.repo}`,
+      list: async () => (await open()).list(),
+      fetch: async (kind, key) => (await open()).fetch(kind, key),
+    };
+  })();
 
   // Updates from GitHub (T-106, D-207): checked in the background once the
   // server is up, only when update keys are set (nothing else could be
@@ -1406,6 +1434,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 notifySystemManagers(options.db, mailer.deliverSystemManagerNotice, notice),
             }),
       },
+      // The add-on directory (T-123c, D-283): the release check's source and keys.
+      ...(addOnDirectory === undefined ? {} : { directory: addOnDirectory }),
       ...(updates === null
         ? {}
         : {

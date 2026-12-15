@@ -239,6 +239,11 @@ describe("a site's media", () => {
     expect(saved.json<{ settings: { favicon?: string } }>().settings.favicon).toBe(square.id);
     const read = await call("GET", `/api/sites/${w.a1}/search`, "root");
     expect(read.json<{ settings: { favicon?: string } }>().settings.favicon).toBe(square.id);
+    // The public host reads it too, through public_site_search (0564; train-M3-8).
+    const [shown] = await w.db.rows<{ settings: { favicon?: string } | null }>(
+      sql`SELECT public.public_site_search(${w.a}::uuid, ${w.a1}::uuid) AS settings`,
+    );
+    expect(shown?.settings?.favicon).toBe(square.id);
     // Someone who can't manage the site's settings can't choose it.
     expect((await put(w.a1, square.id, '"v1"', "cataloger")).statusCode).toBe(404);
     // Back to none: the Oculus icon.

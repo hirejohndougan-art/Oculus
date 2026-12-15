@@ -11,6 +11,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 7. **[Backups](backups.md)** (system managers): backups on a schedule, downloading one, keeping copies somewhere other than the server, and putting one back.
 8. **[Library catalogues: MARC records and WorldCat](worldcat-and-marc.md)**: a collection as a MARC record, importing one, and having your published collections harvested into WorldCat.
 9. **[Collections: fonds, series, files and items](collections.md)**: the Collections screen, a collection's tree, making a collection or a part, and moving units.
+10. **[The page builder](the-page-builder.md)**: building a site's pages, header and footer by drag and drop, phones and tablets, the library, shortcuts, the accessibility check, Advanced design, and drop-down menus.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

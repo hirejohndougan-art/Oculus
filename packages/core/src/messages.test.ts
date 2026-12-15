@@ -3,6 +3,7 @@
 // nothing throws; a translation is checked against English.
 import { describe, expect, it } from "vitest";
 import { EN } from "./catalogs/en.js";
+import { EN_BUILDER } from "./catalogs/en-builder.js";
 import {
   catalogProblems,
   formatMessage,
@@ -85,6 +86,14 @@ describe("formatMessage (T-139a)", () => {
     for (const [key, text] of Object.entries(EN)) {
       expect(key).toMatch(/^[a-z_]+(\.[a-z0-9_]+)+$/);
       expect(isReadableMessage(text)).toBe(true);
+    }
+  });
+
+  it("has the page builder's own words apart, reading whole, none of them in the shared catalog (D-515)", () => {
+    for (const [key, text] of Object.entries(EN_BUILDER)) {
+      expect(key).toMatch(/^builder(\.[a-z0-9_]+)+$/);
+      expect(isReadableMessage(text)).toBe(true);
+      expect(Object.hasOwn(EN, key), key).toBe(false);
     }
   });
 });

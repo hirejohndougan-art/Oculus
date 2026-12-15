@@ -135,6 +135,25 @@ import {
   loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
+  layoutCss,
+  pageBlocks,
+  type LayoutNode,
+  type PageLayout,
+  type RichBlock,
+  type RichRun,
+  type HeaderFooterWidget,
+  type SiteMenuItem,
+  SPACER_SIZES,
+  builderBlockMediaIds,
+  builderBlockPictures,
+  isBuilderBlockType,
+  videoEmbedUrl,
+  type BuilderBlock,
+  type Panel,
+  type Picture,
+  type StyleTheme,
+  type WidgetNode,
+  MAX_PAGE_PICTURES,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
@@ -210,6 +229,7 @@ import {
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
+  PLAY_TYPES,
   shownScanState,
   PUBLIC_FORM_ACTOR,
   type FileStore,
@@ -370,6 +390,16 @@ export interface DrawnLink {
   readonly href: string;
 }
 
+/** A main menu's drop-down as drawn (T-131v): its heading, its own link if any, its links. */
+export interface DrawnDropDown {
+  readonly label: string;
+  readonly href?: string;
+  readonly children: readonly DrawnLink[];
+}
+
+/** A menu's item as drawn: a link, or a drop-down. */
+export type DrawnMenuItem = DrawnLink | DrawnDropDown;
+
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
 export interface Look {
   readonly siteName: string;
@@ -391,7 +421,10 @@ export interface Look {
       }
     | undefined;
   /** The site's menus as drawn (T-084d3): links that may be shown only. */
-  readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  readonly menus?: {
+    readonly main: readonly DrawnMenuItem[];
+    readonly footer: readonly DrawnMenuItem[];
+  };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
   /**
@@ -403,6 +436,17 @@ export interface Look {
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
+    /**
+     * A header or footer built in the page builder (T-131p, D-514): its
+     * layout, drawn with the records public on the site and the live pages'
+     * addresses (links that may be shown only).
+     */
+    readonly built?: {
+      readonly header?: PageLayout;
+      readonly footer?: PageLayout;
+      readonly records: ReadonlySet<string>;
+      readonly addresses: Readonly<Record<string, string>>;
+    };
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
@@ -509,6 +553,8 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
+  const header = checked.value.header.layout;
+  const footer = checked.value.footer.layout;
   return Object.freeze({
     header: Object.freeze(
       checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
@@ -516,6 +562,16 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
     footer: Object.freeze(
       checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
     ),
+    ...(header === undefined && footer === undefined
+      ? {}
+      : {
+          built: Object.freeze({
+            ...(header === undefined ? {} : { header }),
+            ...(footer === undefined ? {} : { footer }),
+            records,
+            addresses,
+          }),
+        }),
   });
 }
 
@@ -560,6 +616,32 @@ export function drawnLinks(
   return Object.freeze(out);
 }
 
+/**
+ * A menu's items as drawn (T-131v): links that may be shown, and drop-downs
+ * with the links of theirs that may; a drop-down left with none becomes its
+ * own link, or nothing.
+ */
+export function drawnMenu(
+  items: readonly SiteMenuItem[],
+  records: ReadonlySet<string>,
+  addresses: Readonly<Record<string, string>>,
+): readonly DrawnMenuItem[] {
+  const out: DrawnMenuItem[] = [];
+  for (const item of items) {
+    const href = item.link === undefined ? undefined : hrefOf(item.link, records, addresses);
+    const children =
+      item.children === undefined ? [] : drawnLinks(item.children, records, addresses);
+    if (children.length > 0) {
+      out.push(
+        Object.freeze({ label: item.label, ...(href === undefined ? {} : { href }), children }),
+      );
+    } else if (href !== undefined) {
+      out.push(Object.freeze({ label: item.label, href }));
+    }
+  }
+  return Object.freeze(out);
+}
+
 /** The site's stored menus as drawn: checked by core again; none when core refuses them. */
 function menusOf(stored: PublicSiteLook): Look["menus"] {
   if (stored.menus === null || stored.menus === undefined) return undefined;
@@ -568,8 +650,8 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
   return Object.freeze({
-    main: drawnLinks(menus.value.main, records, addresses),
-    footer: drawnLinks(menus.value.footer, records, addresses),
+    main: drawnMenu(menus.value.main, records, addresses),
+    footer: drawnMenu(menus.value.footer, records, addresses),
   });
 }
 
@@ -770,6 +852,18 @@ export const PUBLIC_LOOK_CACHE_MS = 2_000;
 export const MAX_LOOK_CACHE_MS = 10_000;
 
 /** The site's stylesheet, from checked values only (never text a person typed). */
+/** A spacer's height for each theme spacing step, in rem before the theme's spacing scales it. */
+const SPACER_REM: Readonly<Record<string, number>> = Object.freeze({
+  "1": 0.25,
+  "2": 0.5,
+  "3": 0.75,
+  "4": 1,
+  "5": 1.5,
+  "6": 2,
+  "7": 3,
+  "8": 4,
+});
+
 export function siteCss(look: Look): string {
   const c = look.colors;
   const space = SPACING.get(look.shape.spacing) ?? 1;
@@ -866,6 +960,21 @@ export function siteCss(look: Look): string {
     `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
     "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
     `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // The page builder's own widgets (T-131n, D-513): theme values only.
+    `.page-button{margin:${unit(1)} 0}.page-button a.button,.page-hero a.button{display:inline-block;padding:${unit(0.5)} ${unit(1.25)};background:${color(c.accent)};color:${color(c.onAccent)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};text-decoration:none;font-weight:700}`,
+    `.page-button a.button.secondary{background:transparent;color:${color(c.link)};border-color:${color(c.link)}}`,
+    ...SPACER_SIZES.map((n) => `.spacer-${n}{height:${unit(SPACER_REM[n] ?? 1)}}`),
+    `.page-divider{border:0;border-top:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};margin:${unit(1.5)} 0}`,
+    `.page-gallery{margin:${unit(1.25)} 0}.gallery{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:${unit(1)}}.gallery figure{margin:0}.gallery img{display:block;width:100%;height:auto}.gallery figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-video{margin:${unit(1.25)} 0}.page-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:${unit(0.5)}}`,
+    `.page-video summary,.page-accordion summary,.page-tabs summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
+    `.page-accordion details,.page-tabs details{border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)}}`,
+    `.page-accordion,.page-tabs{margin:${unit(1.25)} 0}`,
+    `.page-icons{list-style:none;padding:0;margin:${unit(1)} 0;display:grid;gap:${unit(0.75)}}.page-icons li{display:flex;align-items:center;gap:${unit(0.75)}}.page-icons svg{flex:0 0 2.5rem;width:2.5rem;height:2.5rem}`,
+    `.page-hero{position:relative;margin:${unit(1.25)} 0;display:grid}.page-hero>img{grid-area:1/1;width:100%;height:100%;min-height:16rem;object-fit:cover}`,
+    // The words sit on the theme's surface colour, never straight on the picture, so they read as the theme does.
+    `.page-hero .hero-words{grid-area:1/1;align-self:end;margin:${unit(1)};max-width:36rem;background:${color(c.surface)};color:${color(c.text)};padding:${unit(1)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.page-hero .hero-words h2{margin-top:0}`,
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
@@ -945,6 +1054,13 @@ export function siteCss(look: Look): string {
     `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    // Drop-downs in the main menu (T-131v, D-516): a details opened by click, tap or keys; on
+    // wide screens a panel under its heading, also opened on hover where details content can be
+    // shown by CSS; in the phone's menu a list under its heading.
+    `.site-nav .has-sub{position:relative}.site-nav summary{cursor:pointer;min-height:24px;text-decoration:underline;text-underline-offset:0.2em}.site-nav summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-nav .sub-menu{display:flex;flex-direction:column;gap:${unit(0.4)};padding:${unit(0.5)} 0 0 ${unit(1)}}`,
+    `@media (min-width:48rem){.site-nav .sub-menu{position:absolute;top:100%;left:0;z-index:20;min-width:14rem;padding:${unit(0.75)};background:${color(c.headerBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.site-footer .site-nav .sub-menu{position:static;background:none;border:0}}`,
+    "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
     `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
@@ -1015,7 +1131,7 @@ export function siteCss(look: Look): string {
     // The phone menu (S-437): below 48rem the main menu folds behind a
     // "Menu" button beside the site's name and opens as a list.
     ".menu-toggle,.menu-button{display:none}",
-    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
+    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.site-header .nav-always .site-nav{display:block}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
     // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
     ...searchAndItemCss({
       color: (v) => color(v),
@@ -1032,17 +1148,51 @@ export function siteCss(look: Look): string {
         ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
         : []),
     "",
+    // A header or footer built in the page builder (T-131p, D-514): laid out by its own rules.
+    `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
+    `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
+    ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
+      built === undefined ? [] : [layoutCss(built, styleThemeOf(look))],
+    ),
   ].join("\n");
 }
 
 /** A menu as a navigation landmark; nothing when it has no links to show. */
-function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | string {
+function nav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
   if (links === undefined || links.length === 0) return "";
   return html`<nav class="site-nav" aria-label="${name}">
     <ul>
-      ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+      ${links.map((l) => ("children" in l ? dropDownHtml(l) : html`<li><a href="${l.href}">${l.label}</a></li>`))}
     </ul>
   </nav>`;
+}
+
+/**
+ * A menu with no Menu button of its own (T-131t review): kept shown on
+ * phones, where the header hides the menu its button opens.
+ */
+function shownNav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
+  const drawn = nav(name, links);
+  return drawn === "" ? "" : html`<div class="nav-always">${drawn}</div>`;
+}
+
+/**
+ * A drop-down in a menu (T-131v, D-516), with no script: a \`details\` whose
+ * summary opens it by click, tap, Enter or Space (its state announced as
+ * expanded or collapsed), on wide screens also on hover where the browser
+ * can show a details' content by CSS; inside the phone's menu it opens as
+ * a list. The heading's own link, when it has one, is its first entry.
+ */
+function dropDownHtml(item: DrawnDropDown): SafeHtml {
+  return html`<li class="has-sub">
+    <details>
+      <summary>${item.label}</summary>
+      <ul class="sub-menu">
+        ${item.href === undefined ? "" : html`<li><a href="${item.href}">${item.label}</a></li>`}
+        ${item.children.map((c) => html`<li><a href="${c.href}">${c.label}</a></li>`)}
+      </ul>
+    </details>
+  </li>`;
 }
 
 /** The project's repository, which every public site's footer links to unless turned off (T-108). */
@@ -1130,6 +1280,8 @@ export function layout(
      * `false` leaves it out.
      */
     readonly banner?: boolean;
+    /** A builder page's own stylesheet (T-131d): a path on the site, from 'self'. */
+    readonly stylesheet?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -1152,6 +1304,63 @@ export function layout(
             <meta property="og:image:height" content="${page.share.image.height}" />
             <meta property="og:image:alt" content="${page.share.image.alt}" />`
     }`;
+  // A header or footer built in the page builder (T-131p, D-514): each
+  // widget drawn here, from the site's own name, logo and menus.
+  const built = look.headerFooter?.built;
+  // The phone's Menu button (its ID is the page's one) belongs to the
+  // header's first main menu; a header not built draws its own.
+  let mainMenuDrawn = built?.header === undefined;
+  const drawBuilt = (
+    widget: WidgetNode,
+    part: "header" | "footer",
+  ): readonly (SafeHtml | string)[] => {
+    const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
+    const records = built?.records ?? new Set<string>();
+    const addresses = built?.addresses ?? {};
+    switch (block.type) {
+      case "logo":
+        return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
+      case "menu": {
+        // A menu with no Menu button of its own is always shown, phones included.
+        if (block.menu === "footer") return [shownNav("Footer", look.menus?.footer)];
+        const links =
+          look.menus === undefined || look.menus.main.length === 0
+            ? DEFAULT_MAIN_MENU
+            : look.menus.main;
+        if (mainMenuDrawn || part === "footer") return [shownNav("Main", links)];
+        mainMenuDrawn = true;
+        return [
+          html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+              for="menu-toggle"
+              class="menu-button"
+              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+            >${nav("Main", links)}`,
+        ];
+      }
+      case "sitesearch":
+        return [
+          // The box sits inside its label, so it needs no ID of its own.
+          html`<form class="site-search" action="/search" method="get" role="search">
+            <label
+              >${block.label ?? pt(look.language, "public.search.label")}
+              <input name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+            /></label>
+            <button type="submit">${pt(look.language, "public.search.submit")}</button>
+          </form>`,
+        ];
+      case "heading":
+      case "text":
+      case "links":
+        return [blockHtml(drawnBlock(block, records, addresses))];
+      case "richtext":
+        return [richTextHtml(block.content, records, addresses)];
+      case "button":
+      case "spacer":
+      case "divider":
+      case "icons":
+        return [builderBlockHtml(block, look.language, records, addresses, new Map(), new Map())];
+    }
+  };
   const logo =
     look.logo === undefined
       ? ""
@@ -1175,6 +1384,7 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${iconLinks(search.favicon)}
       </head>
       <body class="header-${look.header.style}">
@@ -1195,23 +1405,35 @@ export function layout(
             : ""
         }
         <div class="site-shell">
-          <header class="site-header" role="banner">
-            <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-            >${
-              // The phone menu (John, 2026-12-10, S-437): a "Menu" button
-              // that opens the main menu. A checkbox and its label, so it
-              // works with no script on every page.
-              ""
-            }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-              for="menu-toggle"
-              class="menu-button"
-              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
-            ${blocksHtml(look.headerFooter?.header)}
-          </header>
+          ${
+            built?.header === undefined
+              ? html`<header class="site-header" role="banner">
+                  <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
+                  >${
+                    // The phone menu (John, 2026-12-10, S-437): a "Menu" button
+                    // that opens the main menu. A checkbox and its label, so it
+                    // works with no script on every page.
+                    ""
+                  }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+                    for="menu-toggle"
+                    class="menu-button"
+                    >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+                  >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
+                  ${blocksHtml(look.headerFooter?.header)}
+                </header>`
+              : html`<header class="site-header site-header-built" role="banner">
+                  ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
+                </header>`
+          }
           <main id="main" tabindex="-1">${page.main}</main>
           <footer class="site-footer" role="contentinfo">
-            ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+            ${
+              built?.footer === undefined
+                ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+                : html`<div class="site-footer-built">
+                    ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
+                  </div>`
+            }
             ${nav("Legal", look.legal)}
             <p>${look.siteName}</p>
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
@@ -1224,8 +1446,12 @@ export function layout(
 /** A stored file's ID (as T-058a's download route checks it). */
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The most image blocks' records read for one page (T-084d4). */
-export const MAX_PAGE_IMAGES = 20;
+/**
+ * The most image blocks' records (and site images) read for one page
+ * (T-084d4): core's cap on a builder page's pictures (T-131t review), so a
+ * gallery and a banner on one page all show.
+ */
+export const MAX_PAGE_IMAGES = MAX_PAGE_PICTURES;
 
 /** An image block's picture: the record's file to show (T-084d4). */
 export interface PageImage {
@@ -1262,6 +1488,8 @@ export interface PageCollections {
   readonly map?: PageMap;
   /** The site's top-level collections, for a Collections block (S-370): read only when the page has one. */
   readonly collectionCards?: readonly CollectionCard[];
+  /** Each "Random items" block's records (S-189b), by the block's place on the page. */
+  readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
 }
 
 /**
@@ -1501,9 +1729,244 @@ export const MAX_PAGE_FEATURES = 12;
  */
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
   const blocksOf = globalBlocksOf(found);
-  return page.blocks.flatMap((block) =>
+  // A builder page's widgets count as its blocks (T-131d), in reading order.
+  return pageBlocks(page).flatMap((block) =>
     block.type === "global" ? [...blocksOf(block.globalId)] : [block],
   );
+}
+
+/**
+ * Formatted text (T-131o, D-247): paragraphs and lists the server writes
+ * itself, each piece of text escaped, bold as `strong`, italic as `em`, and
+ * a link only where the menus' rules would show it (a record public on the
+ * site, a live page); a link that may not be shown is drawn as its words.
+ */
+export function richTextHtml(
+  content: readonly RichBlock[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): SafeHtml {
+  const run = (r: RichRun): SafeHtml => {
+    let out: SafeHtml = html`${r.text}`;
+    if (r.italic === true) out = html`<em>${out}</em>`;
+    if (r.bold === true) out = html`<strong>${out}</strong>`;
+    const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
+    return href === undefined ? out : html`<a href="${href}">${out}</a>`;
+  };
+  return html`<div class="rich-text">
+    ${content.map((b) =>
+      b.type === "paragraph"
+        ? html`<p>${b.runs.map(run)}</p>`
+        : b.ordered
+          ? html`<ol>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ol>`
+          : html`<ul>
+              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            </ul>`,
+    )}
+  </div>`;
+}
+
+/** A site image's width and height attributes. */
+function sized(size: PageMedia): SafeHtml {
+  return html`width="${size.width}" height="${size.height}"`;
+}
+
+/**
+ * The page builder's own widgets (T-131n, D-513), each from markup the
+ * server writes itself, every word escaped, and no script: a button is a
+ * link (drawn only where its link may be shown); a gallery and a hero show
+ * only pictures the public file rules serve; accordions and tabs are
+ * `details` (tabs as a row of them, each opening its panel); a video is
+ * loaded only when its `details` is opened (a lazy iframe in a closed
+ * `details` isn't fetched), from the provider's privacy-enhanced address,
+ * with a link to its transcript where it has one; icons are the artifact
+ * icons' fixed drawings beside their words.
+ */
+export function builderBlockHtml(
+  block: BuilderBlock,
+  language: string | undefined,
+  records: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+  images: ReadonlyMap<string, PageImage>,
+  media: ReadonlyMap<string, PageMedia>,
+): SafeHtml | "" {
+  // One <img> for both kinds of picture; its address is worked out first.
+  const img = (src: string, alt: string, size?: PageMedia): SafeHtml =>
+    html`<img src="${src}" alt="${alt}" ${size === undefined ? "" : sized(size)} />`;
+  const picture = (p: Picture): SafeHtml | "" => {
+    if ("recordId" in p) {
+      const image = records.has(p.recordId) ? images.get(p.recordId) : undefined;
+      return image === undefined
+        ? ""
+        : img(`/site/images/${image.recordId}/${image.fileId}`, p.description);
+    }
+    const shown = media.get(p.mediaId);
+    return shown === undefined
+      ? ""
+      : img(`/site/media/${shown.mediaId}?v=${String(shown.version)}`, p.description, shown);
+  };
+  const link = (label: string, to: MenuItem["link"], className: string): SafeHtml | "" => {
+    const href = hrefOf(to, records, pageAddresses);
+    return href === undefined ? "" : html`<a href="${href}" class="${className}">${label}</a>`;
+  };
+  const panel = (item: Panel): SafeHtml => html`${item.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+  switch (block.type) {
+    case "button":
+      return html`<p class="page-button">
+        ${link(block.label, block.link, block.look === "secondary" ? "button secondary" : "button")}
+      </p>`;
+    case "spacer":
+      return html`<div aria-hidden="true" class="page-spacer spacer-${block.size}"></div>`;
+    case "divider":
+      return html`<hr class="page-divider" />`;
+    case "gallery": {
+      const shown = block.items.flatMap((item) => {
+        const img = picture(item);
+        return img === ""
+          ? []
+          : [
+              html`<li>
+                <figure>
+                  ${img}${
+                    item.caption === undefined ? "" : html`<figcaption>${item.caption}</figcaption>`
+                  }
+                </figure>
+              </li>`,
+            ];
+      });
+      if (shown.length === 0) return "";
+      return html`<section class="page-gallery">
+        ${block.heading === undefined ? "" : html`<h2>${block.heading}</h2>`}
+        <ul class="gallery">
+          ${shown}
+        </ul>
+      </section>`;
+    }
+    case "video":
+      return html`<section class="page-video">
+        <details>
+          <summary>${pt(language, "public.builder.play_video", { title: block.title })}</summary>
+          <iframe
+            loading="lazy"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="fullscreen; picture-in-picture"
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+            src="${videoEmbedUrl(block)}"
+            title="${block.title}"
+          ></iframe>
+        </details>
+        ${
+          block.transcript === undefined
+            ? ""
+            : html`<p>
+                ${link(pt(language, "public.builder.transcript"), block.transcript, "transcript")}
+              </p>`
+        }
+      </section>`;
+    case "accordion":
+      return html`<div class="page-accordion">
+        ${block.items.map(
+          (item) =>
+            html`<details>
+              <summary>${item.title}</summary>
+              ${panel(item)}
+            </details>`,
+        )}
+      </div>`;
+    case "tabs":
+      return html`<div class="page-tabs">
+        ${block.items.map(
+          // The first tab is open, the others closed: each opens its own panel.
+          (item, i) =>
+            i === 0
+              ? html`<details open>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`
+              : html`<details>
+                  <summary>${item.title}</summary>
+                  ${panel(item)}
+                </details>`,
+        )}
+      </div>`;
+    case "icons":
+      return html`<ul class="page-icons">
+        ${block.items.map((item) => html`<li>${artifactIconHtml(item.icon, 40)}<span>${item.text}</span></li>`)}
+      </ul>`;
+    case "hero": {
+      const img = picture(block.picture);
+      return html`<section class="page-hero${img === "" ? " no-picture" : ""}">
+        ${img}
+        <div class="hero-words">
+          <h2>${block.heading}</h2>
+          ${block.text === undefined ? "" : html`<p>${block.text}</p>`}
+          ${
+            block.button === undefined
+              ? ""
+              : html`<p>${link(block.button.label, block.button.link, "button")}</p>`
+          }
+        </div>
+      </section>`;
+    }
+  }
+}
+
+/** The theme values a builder page's stylesheet is written with (T-131d, D-247). */
+export function styleThemeOf(look: Look): StyleTheme {
+  return {
+    colors: look.colors,
+    fontStack: (role) => fontStack(look.fonts[role]),
+    spacing: SPACING.get(look.shape.spacing) ?? 1,
+    corner: look.shape.corner,
+    borderWidth: look.shape.borderWidth,
+  };
+}
+
+/** Where a builder page's stylesheet is served (T-131d). */
+export const PAGE_STYLES_PATH = "/site/page-styles";
+
+/** A builder page's stylesheet and its version, worked out once per checked layout. */
+const layoutStyles = new WeakMap<PageLayout, WeakMap<Look, { css: string; version: string }>>();
+export function pageStyles(layout: PageLayout, look: Look): { css: string; version: string } {
+  let byLook = layoutStyles.get(layout);
+  if (byLook === undefined) {
+    byLook = new WeakMap();
+    layoutStyles.set(layout, byLook);
+  }
+  let styles = byLook.get(look);
+  if (styles === undefined) {
+    const css = layoutCss(layout, styleThemeOf(look));
+    styles = { css, version: assetVersion(css) };
+    byLook.set(look, styles);
+  }
+  return styles;
+}
+
+/**
+ * A builder page's sections, columns, boxes and widgets (T-131d, D-247):
+ * each node a plain element with its class (`bl-<id>`, styled by the page's
+ * stylesheet, never inline), sections as `<section>`, every widget drawn by
+ * `drawWidget` exactly as the simple editor's block is.
+ */
+export function builderLayoutHtml(
+  layout: PageLayout,
+  drawWidget: (widget: WidgetNode) => readonly (SafeHtml | string)[],
+): SafeHtml {
+  const node = (n: LayoutNode): SafeHtml => {
+    const className = `bl bl-${n.id}`;
+    switch (n.kind) {
+      case "section":
+        return html`<section class="${className}">${n.children.map(node)}</section>`;
+      case "widget":
+        return html`<div class="${className}">${drawWidget(n)}</div>`;
+      case "column":
+      case "box":
+        return html`<div class="${className}">${n.children.map(node)}</div>`;
+    }
+  };
+  return html`<div class="builder-page">${layout.sections.map(node)}</div>`;
 }
 
 /** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
@@ -1552,6 +2015,8 @@ export function sitePage(
       case "text":
       case "links":
         return blockHtml(drawnBlock(block, records, found.pageAddresses));
+      case "richtext":
+        return richTextHtml(block.content, records, found.pageAddresses);
       case "image": {
         const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";
@@ -1616,6 +2081,15 @@ export function sitePage(
           <h2>${block.heading ?? "Recent additions"}</h2>
           ${homeCards(entries)}
           <p><a href="/browse">Browse the whole collection</a></p>
+        </section>`;
+      }
+      case "random": {
+        // A few public records at random (S-189b), as the home page's "From the collection".
+        const entries = collections.random?.get(index) ?? [];
+        if (entries.length === 0) return "";
+        return html`<section class="page-random home-section">
+          <h2>${block.heading ?? pt(look.language, "public.home.random")}</h2>
+          ${homeCards(entries)}
         </section>`;
       }
       case "facets":
@@ -1727,9 +2201,33 @@ export function sitePage(
       case "form":
         // Drawn only where forms are taken (T-088h2, D-173), with its seal.
         return form === undefined ? "" : formHtml(block, page.id, form);
+      case "button":
+      case "spacer":
+      case "divider":
+      case "gallery":
+      case "video":
+      case "accordion":
+      case "tabs":
+      case "icons":
+      case "hero":
+        return builderBlockHtml(block, look.language, records, found.pageAddresses, images, media);
     }
   };
-  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // Each block drawn gets the next number (search boxes' IDs), in reading order.
+  let drawn = 0;
+  const drawNext = (block: PageBlock) => draw(block, drawn++);
+  const blocksOf = globalBlocksOf(found);
+  const blocks =
+    page.layout === undefined
+      ? pageBlocksWithGlobals(page, found).map(drawNext)
+      : [
+          builderLayoutHtml(page.layout, (w) =>
+            (w.widget === "global"
+              ? blocksOf(String(w.settings.globalId))
+              : [{ ...w.settings, type: w.widget } as unknown as PageBlock]
+            ).map(drawNext),
+          ),
+        ];
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
   // content, so it is read after it and covers nothing for screen readers.
   // Its Close button posts a plain form (no script) that sets one small
@@ -1741,7 +2239,7 @@ export function sitePage(
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
-          ${shown.map((block, i) => draw(block, blocks.length + i))}
+          ${shown.map(drawNext)}
           <p class="popup-note muted">
             Closing this box saves one small cookie in your browser, so it doesn't come back. The
             cookie holds only which boxes you closed, and is used for nothing else.
@@ -1767,10 +2265,19 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+      ...(page.layout === undefined
+        ? {}
+        : {
+            stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${pageStyles(page.layout, look).version}`,
+          }),
     }),
     {
       editPageId: page.id,
+      // A builder page's Edit page opens the builder (T-131q).
+      ...(page.layout === undefined ? {} : { editInBuilder: true }),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
+      // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
+      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
       ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
         ? { script: true }
@@ -2132,6 +2639,9 @@ export interface HomeContent {
   /** The site's public types, subjects and decades, with counts. */
   readonly facets?: SearchFacets;
 }
+
+/** How many "Random items" blocks one page reads (S-189b); later ones show nothing. */
+export const MAX_PAGE_RANDOM_BLOCKS = 3;
 
 /** How many records the home page's "From the collection" shows (S-189). */
 export const HOME_RANDOM_COUNT = 4;
@@ -2744,6 +3254,129 @@ function photoTagsHtml(
   </section>`;
 }
 
+/** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
+export interface ExhibitionShown {
+  readonly title: string;
+  readonly opensOn?: string;
+  readonly closesOn?: string;
+}
+
+/** The most exhibitions an item page lists (S-274). */
+export const MAX_ITEM_EXHIBITIONS = 20;
+
+/** The most characters of a recording's transcript an item page shows (T-141e1 review). */
+export const MAX_TRANSCRIPT_CHARACTERS = 50_000;
+
+const SHOWN_TRACK_KINDS: ReadonlySet<string> = new Set([
+  "captions",
+  "subtitles",
+  "descriptions",
+  "chapters",
+]);
+
+/** Whether a stored track's kind is one a `<track>` takes (all of D-363's). */
+function isShownTrackKind(kind: string): boolean {
+  return SHOWN_TRACK_KINDS.has(kind);
+}
+
+/** One `<track>` of a recording on a public item page (T-141e1). */
+export interface RecordingTrackShown {
+  readonly id: string;
+  readonly kind: "captions" | "subtitles" | "descriptions" | "chapters";
+  /** `""` for chapters in no particular language. */
+  readonly language: string;
+  readonly label: string;
+}
+
+/** One of the collection's own recordings on its public item page (T-141e1, D-523). */
+export interface RecordingShown {
+  readonly fileId: string;
+  /** The sniffed type, one of the service's `PLAY_TYPES`. */
+  readonly mediaType: string;
+  readonly tracks: readonly RecordingTrackShown[];
+  /** The first captions track's words, cue by cue, as plain text (D-363: the transcript). */
+  readonly transcript: readonly string[];
+}
+
+/**
+ * The recordings a public item page plays (T-141e1, D-523): the browser's
+ * own player with its controls (no script), the file from this host's
+ * `/play` address with byte ranges, each track from `/tracks/<id>`, the
+ * first captions track on by default, and the transcript as plain text in
+ * a `details` under it.
+ */
+export function recordingsHtml(
+  look: Look,
+  recordId: string,
+  recordings: readonly RecordingShown[],
+): SafeHtml | "" {
+  if (recordings.length === 0) return "";
+  const lang = look.language;
+  const base = (fileId: string): string => `/records/${recordId}/files/${fileId}`;
+  return html`<section class="item-recordings" aria-labelledby="item-recordings">
+    <h2 id="item-recordings">${pt(lang, "public.item.recordings")}</h2>
+    ${recordings.map((r, n) => {
+      const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
+      const tracks = r.tracks.map(
+        (t) =>
+          html`<track
+            kind="${t.kind}"
+            src="${base(r.fileId)}/tracks/${t.id}"
+            label="${t.label}"
+            ${t.language === "" ? "" : html`srclang="${t.language}"`}
+            ${t.id === firstCaptions ? "default" : ""}
+          />`,
+      );
+      const name = pt(lang, "public.item.recording_n", { n: n + 1 });
+      const fallback = html`<a href="${base(r.fileId)}" download
+        >${pt(lang, "public.item.recording_download")}</a
+      >`;
+      const player = r.mediaType.startsWith("video/")
+        ? html`<video controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </video>`
+        : html`<audio controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
+            ${tracks}${fallback}
+          </audio>`;
+      return html`<figure class="item-recording">
+        ${player}
+        <figcaption>${name}</figcaption>
+        ${
+          r.transcript.length === 0
+            ? ""
+            : html`<details class="item-transcript">
+                <summary>${pt(lang, "public.item.transcript")}</summary>
+                ${r.transcript.map((line) => html`<p>${line}</p>`)}
+              </details>`
+        }
+      </figure>`;
+    })}
+  </section>`;
+}
+
+/** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
+export function exhibitionHistoryHtml(
+  look: Look,
+  exhibitions: readonly ExhibitionShown[],
+): SafeHtml | "" {
+  if (exhibitions.length === 0) return "";
+  const when = (e: ExhibitionShown): string =>
+    e.opensOn === undefined
+      ? ""
+      : e.closesOn === undefined
+        ? pt(look.language, "public.item.exhibition_from", { from: e.opensOn })
+        : pt(look.language, "public.item.exhibition_dates", { from: e.opensOn, to: e.closesOn });
+  return html`<section class="item-exhibitions" aria-labelledby="item-exhibitions">
+    <h3 id="item-exhibitions">${pt(look.language, "public.item.exhibitions")}</h3>
+    <ul>
+      ${exhibitions.map((e) => {
+        const dates = when(e);
+        return html`<li>${e.title}${dates === "" ? "" : html`, ${dates}`}</li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 /** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
 const BOOK_PLACE_LABELS = [
   ["lc_call_number", "public.books.lc_call_number"],
@@ -2809,6 +3442,10 @@ export function itemPage(
   origin?: string,
   /** The people tagged in its photos, and the photos a person is tagged in (T-195b). */
   tagged?: ItemTags,
+  /** The exhibitions it was in (S-274): titles and dates only, oldest first. */
+  exhibitions: readonly ExhibitionShown[] = [],
+  /** Its recordings the page plays (T-141e1), the site's own items only. */
+  recordings: readonly RecordingShown[] = [],
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -2858,10 +3495,14 @@ export function itemPage(
       size: sizeText(f.size),
     })),
     manifest: images,
-    // Only an archival unit's page has contents; only units have an EAD.
+    // Only an archival unit's page has contents; only units have an EAD,
+    // and a MARC record beside it (S-237, T-135a's route).
     ead: contents !== undefined,
+    marcLabel: pt(look.language, "public.item.marc"),
+    // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
+    printLabel: pt(look.language, "public.item.print_finding_aid"),
   });
-  const about = aboutPanel(dc, noun, contact);
+  const about = html`${aboutPanel(dc, noun, contact)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -2901,6 +3542,7 @@ export function itemPage(
           // 2026-12-09, S-432), its "Label: value" lines as tiles.
           story === "" ? "" : html`<div class="item-story">${story}</div>`
         }
+        ${recordingsHtml(look, view.recordId, recordings)}
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
@@ -2944,7 +3586,7 @@ export function itemPage(
         <script src="/site/search.js?v=${SEARCH_VERSION}"></script>
       </article>`,
     }),
-    { script: hasScript },
+    { script: hasScript, recordings: recordings.length > 0 },
   );
 }
 
@@ -2989,9 +3631,17 @@ function pageTextsHtml(view: PublicItemView): SafeHtml | "" {
 
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
 export function contactOf(look: Look): string | undefined {
-  return [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].find(
+  // Drop-downs' links too (T-131v).
+  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].flatMap(
+    (item): readonly { label: string; href?: string }[] =>
+      "children" in item ? [item, ...item.children] : [item],
+  );
+  return links.find(
     (link) =>
-      /contact/i.test(link.label) && link.href.startsWith("/") && !link.href.startsWith("//"),
+      link.href !== undefined &&
+      /contact/i.test(link.label) &&
+      link.href.startsWith("/") &&
+      !link.href.startsWith("//"),
   )?.href;
 }
 
@@ -4749,6 +5399,154 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /**
+   * The exhibitions a published object was in (S-274), for a site that
+   * chose to show them: read with the staff connection (the public reader
+   * has no privilege on exhibitions) for this record only, after the public
+   * reader showed the record; only installed and closed ones, and only
+   * their titles and opening and closing days. A failure shows none.
+   */
+  // A published record's recordings (T-141e1, D-523): only files the public
+  // reader already served on this page (`view.files`), of a type a browser
+  // plays; their tracks read with the staff connection after that, as the
+  // exhibitions are. A failure shows the players without tracks, never an error.
+  const recordingsOf = async (
+    site: PublicSite,
+    view: PublicItemView,
+    language: string,
+  ): Promise<readonly RecordingShown[]> => {
+    const played = view.files.filter((f) => PLAY_TYPES.has(f.mediaType));
+    if (played.length === 0 || !isRecordId(view.recordId)) return [];
+    const { MAX_PAGE_RECORDINGS, readFileTrack, readTracksOfFiles } =
+      await import("@oculus/db/on-demand");
+    const shown = played.slice(0, MAX_PAGE_RECORDINGS);
+    const plain = shown.map((f) =>
+      Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: [], transcript: [] }),
+    );
+    const listDb = options.listDb;
+    if (listDb === undefined) return plain;
+    try {
+      const { cueText, readWebVtt } = await import("@oculus/core/webvtt");
+      return await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        const org = site.organizationId;
+        const recordId = view.recordId as RecordId;
+        const tracks = await readTracksOfFiles(
+          tx,
+          org,
+          recordId,
+          shown.map((f) => f.id),
+        );
+        const out: RecordingShown[] = [];
+        for (const f of shown) {
+          const own = tracks
+            .filter((t) => t.fileId === f.id && isShownTrackKind(t.kind))
+            .map((t) =>
+              Object.freeze({
+                id: t.id,
+                kind: t.kind as RecordingTrackShown["kind"],
+                language: t.language,
+                label: t.label,
+              }),
+            );
+          // The page's own language first (then the first in order): the
+          // default captions and the transcript.
+          const primary = language.toLowerCase().split("-")[0] ?? "";
+          const captions =
+            own.find(
+              (t) => t.kind === "captions" && t.language.toLowerCase().split("-")[0] === primary,
+            ) ?? own.find((t) => t.kind === "captions");
+          if (captions !== undefined) {
+            own.splice(own.indexOf(captions), 1);
+            own.unshift(captions);
+          }
+          let transcript: readonly string[] = [];
+          if (captions !== undefined) {
+            const stored = await readFileTrack(tx, org, recordId, f.id, captions.id);
+            const read = stored === undefined ? undefined : readWebVtt(stored.vtt);
+            if (read?.ok === true) {
+              // At most MAX_TRANSCRIPT_CHARACTERS on the page (review): the
+              // whole text stays in the captions track itself.
+              let left = MAX_TRANSCRIPT_CHARACTERS;
+              const lines: string[] = [];
+              for (const cue of read.cues) {
+                const line = cueText(cue.text);
+                if (line === "") continue;
+                if (line.length > left) break;
+                lines.push(line);
+                left -= line.length;
+              }
+              transcript = lines;
+            }
+          }
+          out.push(
+            Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: own, transcript }),
+          );
+        }
+        return out;
+      });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemRecordings",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return plain;
+    }
+  };
+
+  const exhibitionHistory = async (
+    site: PublicSite,
+    recordId: string,
+  ): Promise<readonly ExhibitionShown[]> => {
+    const listDb = options.listDb;
+    if (listDb === undefined || !isRecordId(recordId)) return [];
+    try {
+      const { exhibitionsOfRecord } = await import("@oculus/db/on-demand");
+      const stored = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return exhibitionsOfRecord(tx, site.organizationId, recordId);
+      });
+      const day = (v: unknown): string | undefined =>
+        typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+      const out: ExhibitionShown[] = [];
+      for (const row of stored) {
+        const d = row.definition as Readonly<Record<string, unknown>> | null;
+        if (d === null || typeof d !== "object") continue;
+        if (d.status !== "installed" && d.status !== "closed") continue;
+        if (typeof d.title !== "string" || d.title.trim() === "") continue;
+        const opensOn = day(d.opensOn);
+        const closesOn = day(d.closesOn);
+        out.push({
+          title: d.title,
+          ...(opensOn === undefined ? {} : { opensOn }),
+          ...(closesOn === undefined || d.status !== "closed" ? {} : { closesOn }),
+        });
+        if (out.length >= MAX_ITEM_EXHIBITIONS) break;
+      }
+      return out.sort((a, b) => (a.opensOn ?? "").localeCompare(b.opensOn ?? ""));
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemExhibitions",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return [];
+    }
+  };
+
   const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
     const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
@@ -4809,6 +5607,11 @@ export function publicPages(options: PublicPageOptions): {
     const wantsFacets = blocks.some((b) => b.type === "facets");
     const wantsDecades = blocks.some((b) => b.type === "decades");
     const wantsCollectionCards = blocks.some((b) => b.type === "collections");
+    // "Random items" blocks (S-189b), the first few only.
+    const randomBlocks = blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => b.type === "random")
+      .slice(0, MAX_PAGE_RANDOM_BLOCKS);
     // The maps' places public here (at most 50 in all).
     const placeIds = [
       ...new Set(
@@ -4840,7 +5643,8 @@ export function publicPages(options: PublicPageOptions): {
       !wantsCollectionCards &&
       unitBlocks.length === 0 &&
       frameIds.length === 0 &&
-      placeIds.length === 0
+      placeIds.length === 0 &&
+      randomBlocks.length === 0
     ) {
       return NO_COLLECTIONS;
     }
@@ -4877,7 +5681,44 @@ export function publicPages(options: PublicPageOptions): {
         });
       }
     }
-    if (!slots.take()) return { featured, recent, units };
+    // Each "Random items" block (S-189b): candidates picked at random as the
+    // home page's (staff-listed, bounded by the time limit), each read again
+    // through the public reader; a failure leaves that block empty, never the page.
+    const random = new Map<number, HomeCard[]>();
+    const randomDb = options.listDb;
+    if (randomDb !== undefined) {
+      for (const { b, index } of randomBlocks) {
+        if (b.type !== "random") continue;
+        if (!slots.take()) break;
+        try {
+          const ids = await randomDb.transaction(async (tx) => {
+            await tx.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return listRandomShownOnSite(tx, site.organizationId, site.siteId, b.count, b.kind);
+          });
+          const cards: HomeCard[] = [];
+          for (const id of ids) {
+            const entry = await entryOf(site, id);
+            if (entry !== undefined) cards.push(await cardOf(site, entry, false));
+          }
+          random.set(index, await withPlaceholders(site, cards));
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "pageRandom",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+        } finally {
+          slots.give();
+        }
+      }
+    }
+    if (!slots.take()) return { featured, recent, units, random };
     try {
       // Each frame read as its own page reads it, with its first image the
       // public file rules serve; one without either is left out.
@@ -4965,6 +5806,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
+      random,
     };
   };
 
@@ -5467,7 +6309,11 @@ export function publicPages(options: PublicPageOptions): {
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
           records.has(b.recordId)
             ? [b.recordId]
-            : [],
+            : isBuilderBlockType(b.type)
+              ? builderBlockPictures(b as BuilderBlock).flatMap((p) =>
+                  "recordId" in p && records.has(p.recordId) ? [p.recordId] : [],
+                )
+              : [],
         ),
       ),
     ].slice(0, MAX_PAGE_IMAGES);
@@ -5505,7 +6351,15 @@ export function publicPages(options: PublicPageOptions): {
     // The blocks as drawn, global blocks' and the popup's too (S-177).
     const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
-      ...new Set(drawn.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+      ...new Set(
+        drawn.flatMap((b) =>
+          b.type === "media"
+            ? [b.mediaId]
+            : isBuilderBlockType(b.type)
+              ? builderBlockMediaIds(b as BuilderBlock)
+              : [],
+        ),
+      ),
     ].slice(0, MAX_PAGE_IMAGES);
     if (wanted.length === 0) return out;
     if (!slots.take()) return "unavailable";
@@ -6353,6 +7207,32 @@ export function publicPages(options: PublicPageOptions): {
             disposition: "inline",
             ownAsset: true,
           });
+        },
+      },
+      {
+        // A builder page's stylesheet (T-131d, D-247): written from the live
+        // page's checked layout and the site's theme, never from a draft.
+        method: "GET",
+        path: `${PAGE_STYLES_PATH}/:file`,
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const file = request.params.file ?? "";
+          const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
+          const addresses = stored.pageAddresses ?? {};
+          const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+          if (address === undefined || !isSitePageAddress(address)) {
+            throw new Refusal(404, "not_found");
+          }
+          const found = await readPage(site, address);
+          if (found === "unavailable") throw new Refusal(503, "unavailable");
+          const checked = found === undefined ? undefined : validateSitePage(found.page);
+          const layoutOf =
+            checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
+          if (layoutOf === undefined) throw new Refusal(404, "not_found");
+          reply.type("text/css; charset=utf-8");
+          return pageStyles(layoutOf, lookOf(stored, logoServed(stored), now())).css;
         },
       },
       {
@@ -7260,8 +8140,18 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
+        // The exhibitions a published object was in (S-274), when the site chose to show them.
+        const exhibitions =
+          view.sharedFrom === undefined && look.search?.exhibitionHistory === true
+            ? await exhibitionHistory(site, view.recordId)
+            : [];
+        // Its recordings (T-141e1), tracks read once the public reader showed it.
+        const recordings =
+          view.sharedFrom === undefined
+            ? await recordingsOf(site, view, look.language ?? "en")
+            : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(look, view, contents, naming, site.origin, tagged);
+        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings);
       },
       async notFound(site) {
         const stored = await read(site);
@@ -7285,6 +8175,7 @@ export function publicPages(options: PublicPageOptions): {
           adminOrigin: editor.adminOrigin,
           siteId: site.siteId,
           ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+          ...(page.editInBuilder === true ? { builder: true } : {}),
         }),
       );
     },

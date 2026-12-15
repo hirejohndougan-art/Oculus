@@ -60,6 +60,8 @@ export const ES: MessageCatalog = Object.freeze({
     "{shown, plural, one {Se muestra la primera parte} other {Se muestran las primeras # partes}}",
   "public.part.cut": "No se muestran aquí todas las partes.",
   "public.close": "Cerrar",
+  "public.builder.play_video": "Ver el vídeo: {title}",
+  "public.builder.transcript": "Subtítulos y transcripción",
   "public.image.previous": "Imagen anterior",
   "public.image.next": "Imagen siguiente",
   "public.image.zoom": "Ampliar",
@@ -93,6 +95,18 @@ export const ES: MessageCatalog = Object.freeze({
   "public.portal.held_by": "{site}, {organization}",
   "public.portal.previous": "Resultados anteriores",
   "public.portal.next": "Más resultados",
+  // A unit's MARC record and printable finding aid (S-237, T-152d), and an
+  // object's exhibition history (S-274); drafted by N14, for the review too.
+  "public.item.marc": "Registro MARC (MARCXML)",
+  "public.item.print_finding_aid": "Imprimir este instrumento de descripción (PDF)",
+  "public.item.exhibitions": "Historial de exposiciones",
+  "public.item.exhibition_dates": "del {from} al {to}",
+  "public.item.exhibition_from": "desde el {from}",
+  "public.item.recordings": "Escuchar y ver",
+  "public.item.recording_n": "Grabación {n}",
+  "public.item.recording_download":
+    "Este navegador no puede reproducir la grabación aquí. Descárguela.",
+  "public.item.transcript": "Transcripción",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
   "common.save": "Guardar",

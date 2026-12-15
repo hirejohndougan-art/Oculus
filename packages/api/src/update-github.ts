@@ -541,6 +541,33 @@ export class GitHubReleases {
     return (parsed as unknown[]).map(releaseOf).filter((r): r is ReleaseInfo => r !== undefined);
   }
 
+  /**
+   * One file of the repository's add-on directory (T-123c, D-283):
+   * `directory/<path>` on `ref`, through the contents API as raw bytes, at
+   * most `max`, with the same hosts, redirects, token rule and limits as
+   * every other request here. `path` is letters, digits, `-`, `_`, `.` and
+   * `/` only, never `..`.
+   */
+  async directoryFile(
+    path: string,
+    ref: string,
+    max: number,
+    signal: AbortSignal,
+  ): Promise<Buffer> {
+    if (
+      !/^[a-z0-9][a-z0-9._/-]{0,199}$/.test(path) ||
+      path.split("/").some((part) => part === "" || part === "." || part === "..") ||
+      !/^[A-Za-z0-9._/-]{1,100}$/.test(ref)
+    ) {
+      throw refusal("bad_path", "That isn't a file of the directory.");
+    }
+    const url = this.apiUrl(`/contents/directory/${path}`);
+    url.searchParams.set("ref", ref);
+    const reply = await this.request(url, "application/vnd.github.raw", signal);
+    if (reply.status !== 200) throw this.statusRefusal(reply);
+    return this.readAll(reply, max, signal);
+  }
+
   private assetUrl(asset: ReleaseAsset): URL {
     return this.apiUrl(`/releases/assets/${String(asset.id)}`);
   }

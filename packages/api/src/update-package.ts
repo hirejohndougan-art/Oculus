@@ -311,6 +311,32 @@ function signatureOf(bytes: Buffer): { keyId: string; signature: Buffer } {
 }
 
 /**
+ * The one signature check (D-092, D-207): `bytes` must be signed, in the
+ * `{ keyId, signature }` file `signatureBytes`, by a key in `trusted`.
+ * Returns the key's ID; throws `PackageError` (`unknown_key`,
+ * `bad_signature`). The update manifest and the add-on directory's index
+ * (T-123c, D-283) both go through it; callers parse the bytes only after.
+ */
+export function verifySignedBytes(
+  bytes: Buffer,
+  signatureBytes: Buffer,
+  trusted: readonly TrustedKey[],
+): string {
+  if (signatureBytes.length > MAX_SIGNATURE_BYTES) {
+    throw new PackageError("bad_signature", "The signature file can't be read.");
+  }
+  const { keyId, signature } = signatureOf(signatureBytes);
+  const key = trusted.find((k) => k.keyId === keyId);
+  if (key === undefined) {
+    throw new PackageError("unknown_key", "The package wasn't signed by a key this server trusts.");
+  }
+  if (!verify(null, bytes, key.key, signature)) {
+    throw new PackageError("bad_signature", "The package's signature isn't valid.");
+  }
+  return keyId;
+}
+
+/**
  * The one place a manifest becomes trusted (D-092): its exact bytes must be
  * signed by a key in `trusted`, checked **before** they are parsed, and the
  * parsed manifest must have the exact shape. Used for the manifest inside a
@@ -326,14 +352,7 @@ export function checkSignedManifest(
   if (manifestBytes.length > MAX_MANIFEST_BYTES || signatureBytes.length > MAX_SIGNATURE_BYTES) {
     throw new PackageError("bad_manifest", "The manifest is too large.");
   }
-  const { keyId, signature } = signatureOf(signatureBytes);
-  const key = trusted.find((k) => k.keyId === keyId);
-  if (key === undefined) {
-    throw new PackageError("unknown_key", "The package wasn't signed by a key this server trusts.");
-  }
-  if (!verify(null, manifestBytes, key.key, signature)) {
-    throw new PackageError("bad_signature", "The package's signature isn't valid.");
-  }
+  const keyId = verifySignedBytes(manifestBytes, signatureBytes, trusted);
   // Only now, with the bytes known to be the publisher's, is the manifest parsed.
   let parsed: unknown;
   try {
