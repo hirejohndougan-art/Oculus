@@ -12,6 +12,20 @@ import { t } from "../i18n";
 import records from "../records/Records.module.css";
 
 const Screen = lazy(() => import("./ItemMessages").then((m) => ({ default: m.ItemMessages })));
+const BesideScreen = lazy(() => import("./Beside").then((m) => ({ default: m.Beside })));
+
+/** The message beside the photo tagger on a record's page (T-196c4), fetched when opened. */
+export function ItemMessageBeside(props: {
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly messageId: string;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <BesideScreen {...props} />
+    </Suspense>
+  );
+}
 
 /** `/sites/:siteId/item-messages`. */
 export function ItemMessagesLazy() {

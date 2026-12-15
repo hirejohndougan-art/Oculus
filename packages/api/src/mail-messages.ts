@@ -51,7 +51,8 @@ export type MailKind =
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
-  | "setup_test";
+  | "setup_test"
+  | "item_messages";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -1166,5 +1167,112 @@ export function renderSetupTest(input: SetupTestMailInput, origin: string): Rend
     ],
     [],
     at + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderItemMessages` needs (T-196c3): never a message's text or a sender's details. */
+export interface ItemMessagesMailInput {
+  /** A site manager's address. */
+  readonly email: string;
+  readonly siteName: string;
+  readonly siteId: string;
+  /** How many of each kind arrived. */
+  readonly kinds: Readonly<Partial<Record<ItemMessageMailKind, number>>>;
+  /** How many of them are urgent (harmful content, privacy or takedown). */
+  readonly urgent: number;
+  /** The items' titles, newest first ("" for an untitled one); at most 10 are named. */
+  readonly items: readonly string[];
+  /** How many items in all. */
+  readonly itemCount: number;
+}
+
+export type ItemMessageMailKind = "know_more" | "wrong" | "broken" | "harmful" | "privacy";
+
+const ITEM_MESSAGE_KIND_WORDS: readonly (readonly [ItemMessageMailKind, string])[] = [
+  ["privacy", "Privacy or takedown request"],
+  ["harmful", "Harmful or offensive content"],
+  ["wrong", "Something is wrong"],
+  ["broken", "Broken image or link"],
+  ["know_more", "Knows more about it"],
+];
+
+const SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MAX_TITLE_IN_MAIL = 120;
+const MAX_ITEMS_IN_MAIL = 10;
+
+/** An item's title as the email names it: one line, no controls, shortened. */
+function titleInMail(value: unknown): string {
+  if (typeof value !== "string") throw new MailContentError("bad_value");
+  const flat = value
+    .replace(new RegExp(TEXT_REFUSED.source, "gu"), " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (flat === "") return "Untitled item";
+  return flat.length > MAX_TITLE_IN_MAIL ? `${flat.slice(0, MAX_TITLE_IN_MAIL - 1)}…` : flat;
+}
+
+function countOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new MailContentError("bad_value");
+  }
+  return value;
+}
+
+/**
+ * The email to a site's managers when messages from the public arrive
+ * (T-196c3): how many of each kind, which items, and a link to the Item
+ * messages screen. Never a message's text or a sender's details (D-474's
+ * T-196c3 bullet): those are only on that screen.
+ */
+export function renderItemMessages(input: ItemMessagesMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const site = checkName(input.siteName);
+  if (typeof input.siteId !== "string" || !SITE_ID.test(input.siteId)) {
+    throw new MailContentError("bad_value");
+  }
+  const urgent = countOf(input.urgent);
+  const itemCount = countOf(input.itemCount);
+  const counted = ITEM_MESSAGE_KIND_WORDS.map(
+    ([kind, words]) => [words, countOf(input.kinds[kind] ?? 0)] as const,
+  ).filter(([, n]) => n > 0);
+  const total = counted.reduce((sum, [, n]) => sum + n, 0);
+  if (total === 0 || urgent > total || !Array.isArray(input.items)) {
+    throw new MailContentError("bad_value");
+  }
+  const named = input.items.slice(0, MAX_ITEMS_IN_MAIL).map(titleInMail);
+  const more = Math.max(0, itemCount - named.length);
+  const parts: Part[] = [
+    {
+      text:
+        total === 1
+          ? `A visitor sent a message about an item on ${site}.`
+          : `Visitors sent ${String(total)} messages about items on ${site}.`,
+    },
+    { text: counted.map(([words, n]) => `${words}: ${String(n)}`).join(". ") + "." },
+  ];
+  if (urgent > 0) {
+    parts.push({
+      text: `${urgent === 1 ? "One of them is urgent" : `${String(urgent)} of them are urgent`} (harmful content, or a privacy or takedown request). From the message you can take the item off the public sites while you look into it.`,
+    });
+  }
+  parts.push({
+    text: `About: ${named.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}.`,
+  });
+  parts.push({
+    text: "What they wrote and who they are are only on the site's Item messages screen:",
+  });
+  parts.push({ link: `${origin}/sites/${input.siteId}/item-messages` });
+  parts.push({
+    text: "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
+  });
+  return build(
+    "item_messages",
+    to,
+    urgent > 0
+      ? `Urgent: a report from the public on ${site}`
+      : `New messages from the public on ${site}`,
+    parts,
+    [],
+    Date.now() + NOTICE_LIFE_MS,
   );
 }

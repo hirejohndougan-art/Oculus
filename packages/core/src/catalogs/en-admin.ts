@@ -3525,9 +3525,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.bags.download_part": "Part {part} of {parts}",
   "preservation.bags.kept":
     "Finished bags are kept for 14 days, then deleted from the server. A large bag downloads in parts: put the parts back together in order (on a Mac or Linux, cat part-* > bag.tar) before unpacking it.",
-  "preservation.history.copy":
-    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
-  "preservation.history.copy_download": "Download the preservation copy",
   "preservation.history.caption": "Events, newest first",
   "preservation.history.col.when": "When",
   "preservation.history.col.event": "Event",
@@ -3656,6 +3653,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "search.exhibition_history": "Show the exhibitions an object was in on its public page",
   "search.exhibition_history_help":
     "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
+  // Design › Search and sharing › Show on other websites (T-167, D-493).
+  "embed.title": "Show on other websites",
+  "embed.lead":
+    "Let another website, such as your organization's WordPress site, show this site's search, newest records, a collection or one item in a frame. Only what this site already shows the public appears, and every record opens here in a new tab.",
+  "embed.origins": "Websites that may show this site",
+  "embed.origins_help":
+    "One address a line, such as https://www.example.org (https only, no page after the name). At most {max}. Save to apply.",
+  "embed.off": "No website is listed, so no other website can show this site.",
+  "embed.kind": "What to show",
+  "embed.kind.search": "Search the collection",
+  "embed.kind.browse": "Newest records",
+  "embed.kind.set": "One collection",
+  "embed.kind.item": "One item",
+  "embed.set": "The collection's name",
+  "embed.set_help": "As its records show it under Collection on the public site.",
+  "embed.item": "The item's ID",
+  "embed.item_help": "The ID at the end of the item's public address (…/records/ID).",
+  "embed.code": "Embed code",
+  "embed.code_help":
+    "Paste it into a Custom HTML block or an HTML widget on a website listed above. It works only there, after you save.",
+  "embed.code_waiting": "Fill in the box above to get the embed code.",
+  "embed.no_address":
+    "This site has no public address yet, so there's no embed code. A system manager gives it one under System settings › Sites.",
+  "embed.frame_title": "{site}'s collection",
   // A research request from the public site made into reading-room requests (T-198f).
   "research_request.open": "Make reading-room requests",
   "research_request.title": "Reading-room requests from this research request",
@@ -3790,6 +3811,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.message.about": "About: {title}",
   "public.message.intro":
     "Send the people who look after this collection what you know, or tell them about a problem. They may contact you about it. Your name and contact details are never published.",
+  "public.message.who_reads":
+    "Only the staff who look after this site read what you send, and they keep it until they delete it.",
+  "public.message.privacy": "Our privacy page says more.",
   "public.message.kind": "What is your message about?",
   "public.message.kind.know_more": "I know more about this (a name, date, place or story)",
   "public.message.kind.wrong": "Something is wrong (a correction)",
@@ -3829,11 +3853,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "itemmessages.title": "Item messages",
   "itemmessages.title_site": "Item messages: {site}",
   "itemmessages.lead":
-    "What visitors sent from “Do you know more about this item? · Report a problem” on this site’s public pages. Their names and contact details are personal: they are shown only here, to the site’s managers. Nothing a visitor sends changes a record by itself.",
+    "What visitors sent from “Do you know more about this item? · Report a problem” on this site’s public pages. Their names and contact details are personal: they are shown only here, to the site’s managers and the people they choose. Nothing a visitor sends changes a record by itself.",
   "itemmessages.one_item": "Showing the messages about one item.",
   "itemmessages.every_item": "Show every item’s messages",
   "itemmessages.managers_only":
-    "Only this site’s managers and system managers can read its item messages.",
+    "Only this site’s managers, system managers and the people the managers choose can read its item messages.",
   "itemmessages.which": "Which messages",
   "itemmessages.state.new": "New",
   "itemmessages.state.read": "Read",
@@ -3883,6 +3907,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "itemmessages.hide_reason": "Unpublished while staff look into a report from the public: {kind}.",
   "itemmessages.hidden": "The item is off the public sites. Its change log says why.",
   "itemmessages.not_published": "The item isn’t published, so nothing changed.",
+  "itemmessages.tag_photos": "Tag people in its photos, with this message beside them",
+  "itemmessages.contact.make": "Make a person record for the sender",
+  "itemmessages.contact.prefilled":
+    "From a message from the public: the sender’s name, {name}, is filled in when you start. Once the record is saved, copy their email or phone from the message’s card into its contact details.",
+  "itemmessages.beside.title": "Message from {name}",
+  "itemmessages.beside.tags_name_it":
+    "Tags you add or change while it is open name this message in the tag’s change log (never public, never the sender).",
+  "itemmessages.beside.back": "Back to this item’s messages",
+  "itemmessages.beside.gone": "That message is no longer here, or isn’t about this item.",
+  "itemmessages.alerts.title": "Email when messages arrive",
+  "itemmessages.alerts.label": "Email this site’s managers when visitors send messages",
+  "itemmessages.alerts.help":
+    "Urgent reports go at once; others at most once an hour, so a burst sends one email. The email names the kinds of message and the items, never what was written or who sent it. It needs this server’s email to be set up.",
+  "itemmessages.readers.title": "Who else reads these",
+  "itemmessages.readers.lead":
+    "Besides this site’s managers, the people chosen here can read these messages, mark them and write notes, while they have a role on this site. Only managers delete messages and choose readers.",
+  "itemmessages.readers.none": "No one else is chosen.",
+  "itemmessages.readers.choose": "Person with a role on this site",
+  "itemmessages.readers.choose_placeholder": "Choose someone",
+  "itemmessages.readers.add": "Let them read these",
+  "itemmessages.readers.remove": "Stop {name} reading these",
+  "itemmessages.readers.added": "{name} can read this site’s item messages now.",
+  "itemmessages.readers.removed": "{name} no longer reads this site’s item messages.",
   // Words from N10 (merged by train-M3-9).
   // System settings › Sync conflicts (T-162d, D-492).
   "settings.tab.sync_conflicts": "Sync conflicts",
@@ -3968,6 +4015,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "transcribe.card.reject": "Reject",
   "transcribe.card.approved": "Approved: the page's text is saved.",
   "transcribe.card.rejected": "Rejected.",
+  "transcribe.card.image": "The page",
+  "transcribe.card.current": "Its text now",
+  "transcribe.card.no_text": "This page has no text yet.",
+  "transcribe.card.sent": "What the volunteer sent",
+  "transcribe.card.open_file": "Open {name} to see page {page}",
+  "transcribe.credits.title": "Credited volunteers",
+  "transcribe.credits.none": "No credited volunteer yet.",
+  "transcribe.credits.one": "{name}: {pages} pages",
   "labels.record.title": "TK and BC Labels",
   "labels.record.help":
     "Local Contexts Labels a community applied to this record, and Notices placed while it hasn't yet. They inform; they hide nothing (a cultural protocol does).",
@@ -3979,4 +4034,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.record.add": "Add",
   "labels.record.remove": "Remove {name}",
   "labels.record.saved": "Saved.",
+  // Preservation copies (T-144b4, D-546).
+  "preservation.formats.copies":
+    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
+  "preservation.history.copy":
+    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
+  "preservation.history.copy_download": "Download the preservation copy",
 });

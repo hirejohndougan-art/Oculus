@@ -1,0 +1,10 @@
+The MARC 21 slim XML Schema (MARC21slim.xsd) was written by the Library of
+Congress (prepared by Corey Keith, 2002; later revisions by the Network
+Development and MARC Standards Office). It is a work of the United States
+Government, prepared by an officer or employee of the United States
+Government as part of that person's official duties, and is therefore not
+subject to copyright protection in the United States (17 U.S.C. section 105).
+It is in the public domain in the United States.
+
+It is kept here, unchanged, only so Oculus's tests can check the MARCXML
+Oculus writes against it. Nothing Oculus ships reads it.

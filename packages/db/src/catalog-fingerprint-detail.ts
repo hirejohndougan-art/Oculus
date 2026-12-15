@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0572_cultural_labels.sql";
+export const CATALOG_DETAIL_MIGRATION = "0577_public_site_embed_origins.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -107,6 +107,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_versions: "1d78d3ebcd35ac3e",
     intakes: "720078210a649a7e",
     invitations: "894509c385e7b727",
+    item_message_alerts: "1b8c3fbd7acc3a1b",
+    item_message_readers: "74fc5f612f3b9a79",
     item_messages: "d49a580c224af78f",
     loan_records: "8ded01cbbcdf0281",
     loan_versions: "3718afd854f11b5c",
@@ -358,6 +360,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_versions: "e554474a79bd3124",
     intakes: "85ee1d77f6fa3dce",
     invitations: "8584ea16a182c86a",
+    item_message_alerts: "3fe03aaee7093e77",
+    item_message_readers: "b58edc731ef74453",
     item_messages: "441ac6d51828a20a",
     loan_records: "780284f567a6abe4",
     loan_versions: "850e81b688f97679",
@@ -606,6 +610,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_versions: "e63fd7e7c887c3f1",
     intakes: "577e4ac944b92215",
     invitations: "f70524b07d3b46b6",
+    item_message_alerts: "05f118ad06839212",
+    item_message_readers: "9ab8515d0db1ff7c",
     item_messages: "28d44c1d62e0c2a0",
     loan_records: "4396768fcf60253f",
     loan_versions: "ae400be1ffb63698",
@@ -852,6 +858,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intake_versions: "ca7866b71b24b25a",
     intakes: "59c5aa760c9b0e66",
     invitations: "6cb530dd75c0e7b7",
+    item_message_alerts: "10f471bf8dd9d4d5",
+    item_message_readers: "3c8d047eaff62063",
     item_messages: "731fb70d910816ca",
     loan_records: "b81ca6dddbeb1bfc",
     loan_versions: "dd8ebb2006a1d258",
@@ -1096,6 +1104,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes_guard: "31078ed50131e3b6",
     invitations_check_new: "0abf6a587e5d669c",
     invitations_settle_once: "3c05499c55a6b4e2",
+    item_message_alerts_check: "103c6228dc9201d6",
+    item_message_readers_check: "77d0bbb511b720ec",
     item_messages_check: "55dbe33ca703076f",
     loans_after: "5d58c584076ddb68",
     loans_guard: "7ec136cb8c5f39ab",
@@ -1141,6 +1151,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_record_files: "a5ee83c75752ec6a",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
+    public_relationship_labels: "92ea87b560e6a328",
+    public_site_embed_origins: "2758154d51e78533",
     public_site_event: "68e647194e7d2fc8",
     public_site_events: "bfdfd376b736e78f",
     public_site_footer_credit: "f1e881e2d5d64e39",
@@ -1410,6 +1422,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     insurance_policies: "2c95b7706661f3fa",
     intakes: "dec0b5a812ebc174",
     invitations: "e4cc4ca8578c72f7",
+    item_message_alerts: "a2c74e5ccb3f9553",
+    item_message_readers: "d7a59c005ab56acf",
     item_messages: "e2bd0debcd5f42ee",
     loans: "63657de961271778",
     membership_levels: "4b1154737903de1a",

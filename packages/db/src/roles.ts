@@ -109,12 +109,18 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
-/** The writer's grants on 0570's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
+/** The writer's grants on 0570's and 0575's tables (T-196a, T-196c5): messages from the public about an item, and their chosen readers. Here, not in item-messages.ts, so start-up never loads that file. */
 export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Sent by INSERT (what was sent never changes, 0570's trigger); staff's
     // state and note set by UPDATE; deleted by staff.
     item_messages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The people a site's managers choose to read them (0575, T-196c5):
+    // chosen by INSERT, removed by DELETE, never changed.
+    item_message_readers: Object.freeze(["INSERT", "DELETE"]),
+    // Whether a site's managers are emailed (0576, T-196c3): set by INSERT and
+    // UPDATE; the background job moves what was emailed forward by UPDATE.
+    item_message_alerts: Object.freeze(["INSERT", "UPDATE"]),
   });
 
 /**
@@ -1100,6 +1106,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_hidden_fields(uuid, uuid, text)",
   // T-088c1 (D-169): a site's search and sharing settings, for its public host.
   "public.public_site_search(uuid, uuid)",
+  // T-167 (D-493): the websites that may frame a site's embed pages.
+  "public.public_site_embed_origins(uuid, uuid)",
   // T-108 (D-218): whether a site's footer shows "Powered by Oculus".
   "public.public_site_footer_credit(uuid, uuid)",
   // T-088e2 (D-171): one image of a site's own media.
@@ -1112,6 +1120,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
+  // T-155b3b (D-524): the labels of the relationship types a public output names.
+  "public.public_relationship_labels(uuid, text[])",
 ]);
 
 /**

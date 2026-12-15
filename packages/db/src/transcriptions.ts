@@ -58,6 +58,14 @@ export interface StoredTranscription {
   readonly reviewNote: string | null;
   /** The rows sent (T-140b), or null for free text. */
   readonly table: TranscriptionTable | null;
+  /**
+   * The record the file belongs to (T-140d3): the record itself, or the
+   * scan (a digital asset that represents it) the page came from. Its
+   * page text and image are read through this record.
+   */
+  readonly fileRecordId: RecordId | null;
+  readonly fileMediaType: string | null;
+  readonly fileName: string | null;
 }
 
 function strings(value: unknown): readonly string[] | null {
@@ -283,13 +291,24 @@ interface Row {
   reviewed_at: string | null;
   review_note: string | null;
   table_data: unknown;
+  file_record_id: RecordId | null;
+  file_media_type: string | null;
+  file_name: string | null;
 }
 
 const COLUMNS = sql`t.id::text AS id, t.site_id::text AS site_id, t.record_id::text AS record_id,
   r.title AS record_title, t.file_id::text AS file_id, t.page, t.text, t.volunteer_name,
   t.volunteer_email, t.credit, to_char(t.received_at AT TIME ZONE 'UTC', ${ISO}) AS received_at,
   t.state, t.reviewed_by::text AS reviewed_by,
-  to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS reviewed_at, t.review_note, t.table_data`;
+  to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS reviewed_at, t.review_note, t.table_data,
+  f.record_id::text AS file_record_id, f.media_type AS file_media_type,
+  f.original_name AS file_name`;
+
+/** The joins COLUMNS reads from: the record's title and the file's owner, type and name. */
+const JOINS = sql`
+    LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+    LEFT JOIN public.stored_files f
+      ON f.organization_id = t.organization_id AND f.id = t.file_id`;
 
 function stored(row: Row): StoredTranscription {
   return Object.freeze({
@@ -309,6 +328,9 @@ function stored(row: Row): StoredTranscription {
     reviewedAt: row.reviewed_at,
     reviewNote: row.review_note,
     table: tableOf(row.table_data),
+    fileRecordId: row.file_record_id,
+    fileMediaType: row.file_media_type,
+    fileName: row.file_name,
   });
 }
 
@@ -324,8 +346,7 @@ export async function listTranscriptions(
   if (!isSiteId(siteId)) throw new TypeError("not an ID");
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS}
-    FROM public.transcriptions t
-    LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+    FROM public.transcriptions t ${JOINS}
     WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
       AND t.state = ${state}
     ORDER BY t.received_at DESC, t.id
@@ -344,8 +365,7 @@ export async function readTranscription(
   if (!isRecordId(id)) return undefined;
   const [row] = await db.rows<Row>(sql`
     SELECT ${COLUMNS}
-    FROM public.transcriptions t
-    LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+    FROM public.transcriptions t ${JOINS}
     WHERE t.organization_id = ${organizationId}::uuid AND t.id = ${id}::uuid
     ${options.lock === true ? sql`FOR UPDATE OF t` : sql``}`);
   return row === undefined ? undefined : stored(row);

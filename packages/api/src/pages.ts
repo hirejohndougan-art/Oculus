@@ -139,6 +139,12 @@ export interface PageReply {
   readonly videos?: true;
   /** The page plays the collection's own recordings (T-141e1): media from this host only. */
   readonly recordings?: true;
+  /**
+   * An embed page (T-167, D-493): the other websites (https origins,
+   * checked by `pageReply`) that may show it in a frame, besides the site
+   * itself. Left out, the page can't be framed at all.
+   */
+  readonly frameAncestors?: readonly string[];
 }
 
 /** Sent with a script of this server's own (T-067c2a). */
@@ -225,17 +231,32 @@ export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Recor
           "content-security-policy": `${base["content-security-policy"] ?? ""}; media-src 'self'`,
         })
       : base;
+  // An embed page (T-167, D-493) may be framed by its site and the websites it lists, no others.
+  const ancestors = page?.frameAncestors;
+  const framed: Readonly<Record<string, string>> =
+    ancestors !== undefined && ancestors.length > 0 && ancestors.every((a) => HTTPS_ORIGIN.test(a))
+      ? Object.freeze({
+          ...played,
+          "content-security-policy": (played["content-security-policy"] ?? "").replace(
+            "frame-ancestors 'none'",
+            `frame-ancestors 'self' ${ancestors.join(" ")}`,
+          ),
+        })
+      : played;
   const origin = page?.imageOrigin;
-  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return played;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return framed;
   return Object.freeze({
-    ...played,
+    ...framed,
     "referrer-policy": "strict-origin",
-    "content-security-policy": (played["content-security-policy"] ?? "").replace(
+    "content-security-policy": (framed["content-security-policy"] ?? "").replace(
       "img-src 'self'",
       `img-src 'self' ${origin}`,
     ),
   });
 }
+
+/** The most websites one embed page names as allowed to frame it (core's MAX_EMBED_ORIGINS). */
+const MAX_FRAME_ANCESTORS = 20;
 
 const made = new WeakSet<object>();
 const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404, 422, 429]);
@@ -260,6 +281,7 @@ export function pageReply(
     readonly script?: boolean;
     readonly videos?: boolean;
     readonly recordings?: boolean;
+    readonly frameAncestors?: readonly string[];
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
@@ -272,6 +294,15 @@ export function pageReply(
   if (origin !== undefined && !HTTPS_ORIGIN.test(origin)) {
     throw new TypeError("An image origin is https://host[:port].");
   }
+  const ancestors = options.frameAncestors;
+  if (
+    ancestors !== undefined &&
+    (ancestors.length === 0 ||
+      ancestors.length > MAX_FRAME_ANCESTORS ||
+      !ancestors.every((a) => typeof a === "string" && HTTPS_ORIGIN.test(a)))
+  ) {
+    throw new TypeError(`Frame ancestors are 1 to ${String(MAX_FRAME_ANCESTORS)} https origins.`);
+  }
   const reply = Object.freeze({
     status,
     body,
@@ -281,6 +312,7 @@ export function pageReply(
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
     ...(options.recordings === true ? { recordings: true as const } : {}),
+    ...(ancestors === undefined ? {} : { frameAncestors: Object.freeze([...ancestors]) }),
   });
   made.add(reply);
   return reply;

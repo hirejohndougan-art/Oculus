@@ -434,7 +434,12 @@ describe("publicOutput: record links", () => {
       "@id": BASE + agent.id,
       "rdfs:label": "Dickinson, John",
     });
-    expect(JSON.stringify(o)).not.toContain("photographed");
+    // Never in the three forms; since T-155b3b the key is kept beside them
+    // for the item page only (public-output.relations.test.ts).
+    expect(JSON.stringify([o.dublinCore, o.jsonLd, o.oaiDcXml])).not.toContain("photographed");
+    expect(o.relations).toEqual([
+      { term: "creator", index: 0, relation: "photographed", url: BASE + agent.id },
+    ]);
   });
 
   it("writes none of a link's details, and never its note (T-155c)", () => {

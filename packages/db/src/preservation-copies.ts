@@ -1,5 +1,5 @@
 /**
- * Preservation copies' tables (T-144b4, D-546; migration 0537): a baseline
+ * Preservation copies' tables (T-144b4, D-546; migration 0574): a baseline
  * TIFF made from a record file whose image format is at risk, one per
  * original content, kept in the files store beside it. The background
  * pass asks for the originals waiting (`contentsToCopy`), notes those it

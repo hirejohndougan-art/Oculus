@@ -221,7 +221,11 @@ export function SiteDesign() {
       ) : known.path === "menus" ? (
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
       ) : known.path === "search" ? (
-        <SearchTab siteId={siteId} />
+        <SearchTab
+          siteId={siteId}
+          siteName={site?.siteName ?? ""}
+          publicOrigin={site?.publicOrigin}
+        />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "exhibits" ? (

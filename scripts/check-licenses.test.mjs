@@ -190,7 +190,7 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
     expect(checkVendored(root)[0]).toMatch(/x\.xsd: license .* not allowed/);
   });
 
-  it("finds the EAD3 and PREMIS schemas, the WebP decoder and the OCR models in this repository, passing", () => {
+  it("finds the EAD3, MARCXML and PREMIS schemas, the WebP decoder and the OCR models in this repository, passing", () => {
     const root = join(import.meta.dirname, "..");
     expect(
       findVendoredFiles(root)
@@ -200,6 +200,7 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
       join("packages", "api", "vendor", "tessdata", "eng.traineddata"),
       join("packages", "api", "vendor", "tessdata", "spa.traineddata"),
       join("packages", "core", "vendor", "ead3", "ead3.xsd"),
+      join("packages", "core", "vendor", "marcxml", "MARC21slim.xsd"),
       join("packages", "core", "vendor", "premis", "premis-v3-0.xsd"),
       join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
     ]);
