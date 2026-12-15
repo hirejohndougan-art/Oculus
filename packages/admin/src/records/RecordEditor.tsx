@@ -39,6 +39,7 @@ import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-rou
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
@@ -452,6 +453,10 @@ function Editor(props: EditorProps) {
   const [askDelete, setAskDelete] = useState(false);
   // Publishing an imported staff-only unit asks first (S-096b, D-188).
   const [askStaffOnly, setAskStaffOnly] = useState(false);
+  // Publishing with a recording that has no captions asks first (T-141e2):
+  // the server's words for each recording, or nothing while not asking.
+  const [askNoCaptions, setAskNoCaptions] = useState<readonly string[]>([]);
+  const [noCaptionsStaffOnly, setNoCaptionsStaffOnly] = useState(false);
   // A save the approval step held (S-098b): the offer to propose it instead,
   // with the reason typed so far and why the last try wasn't taken.
   const [propose, setPropose] = useState<{ reason: string; problem?: string }>();
@@ -680,7 +685,7 @@ function Editor(props: EditorProps) {
     await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
   }
 
-  async function move(which: WorkflowMove, confirmedStaffOnly = false) {
+  async function move(which: WorkflowMove, confirmedStaffOnly = false, confirmedWarnings = false) {
     if (reply === undefined || busy) return;
     // An imported unit its finding aid marked staff-only: the server
     // publishes it only with the person's word that they have read it.
@@ -694,7 +699,10 @@ function Editor(props: EditorProps) {
     try {
       await api(`${base}/${which}`, {
         method: "POST",
-        body: confirmedStaffOnly ? { confirmStaffOnlyRead: true } : {},
+        body: {
+          ...(confirmedStaffOnly ? { confirmStaffOnlyRead: true } : {}),
+          ...(confirmedWarnings ? { confirm: true } : {}),
+        },
         ifMatch: reply.version,
         site: siteId,
       });
@@ -718,6 +726,21 @@ function Editor(props: EditorProps) {
       ) {
         // The page didn't know yet (it was loaded before the import's mark was read): ask now.
         setAskStaffOnly(true);
+      } else if (
+        which === "publish" &&
+        !confirmedWarnings &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "confirmation_required"
+      ) {
+        // A recording without captions (T-141e2, D-027): a warning to confirm, never a block.
+        setAskNoCaptions(
+          issuesIn(error.body)
+            .filter((i) => i.code === "confirmation_required")
+            .map((i) => i.message),
+        );
+        // Kept for the second try: the staff-only confirmation already given.
+        setNoCaptionsStaffOnly(confirmedStaffOnly);
       } else if (error instanceof ApiError && error.code === "review_required") {
         // The approval step was turned on since this page read it: say so
         // in the server's words and read the setting again, so Publish goes.
@@ -876,6 +899,27 @@ function Editor(props: EditorProps) {
           identifiers and links are in ordinary fields, so publishing puts them on the public site.
           Your confirmation is kept in the record's history with your name.
         </p>
+      </ConfirmPanel>
+      <ConfirmPanel
+        isOpen={askNoCaptions.length > 0}
+        title={t("records.no_captions.title")}
+        confirmLabel={t("records.no_captions.confirm")}
+        cancelLabel={t("records.no_captions.cancel")}
+        busy={busy}
+        onCancel={() => {
+          setAskNoCaptions([]);
+        }}
+        onConfirm={() => {
+          setAskNoCaptions([]);
+          void move("publish", noCaptionsStaffOnly, true);
+        }}
+      >
+        <p>{t("records.no_captions.lead")}</p>
+        <ul>
+          {askNoCaptions.map((said, n) => (
+            <li key={n}>{said}</li>
+          ))}
+        </ul>
       </ConfirmPanel>
       {reviewFirst ? <p className={styles.meta}>{REVIEW_FIRST}</p> : null}
       {unmapped && (state === "published" || can.publish) ? (

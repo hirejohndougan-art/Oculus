@@ -239,6 +239,10 @@ const COVERED = [
   // transcriptions.table_data, NULL (free text) for every stored row, with
   // checks that pass NULL: 0554's tables came after the seed, which has none.
   "0557_transcription_tables.sql",
+  // 0563 (T-123b, N14; built as 0516, renumbered by train-M3-8) adds the packs table and lets definition_events hold
+  // the subject `pack` (no organization): its checks are widened, never
+  // narrowed, so every stored event keeps.
+  "0563_packs.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

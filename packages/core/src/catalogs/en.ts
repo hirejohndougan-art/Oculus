@@ -93,6 +93,46 @@ export const EN: MessageCatalog = Object.freeze({
   "preservation.fixity.held_by": "{count, plural, one {in # file} other {in # files}}",
   "preservation.fixity.repair_help":
     "Put the file back from a backup you know is good; attaching the same file to another record also replaces a copy that has changed. A failed file is checked again each week.",
+  // A file's preservation history (T-144b3, D-545): the file's panel.
+  "preservation.history.open": "History of {name}",
+  "preservation.history.title": "Preservation history of {name}",
+  "preservation.history.lead":
+    "What Oculus has done with this file since it was stored: its format, the virus scans, and each time its stored copy was read again and compared with the checksum made at upload. Each check that found a problem is kept; of the checks that found it unchanged, only the last.",
+  "preservation.history.premis": "Download as PREMIS XML",
+  "preservation.history.close": "Close the history",
+  "preservation.history.unreadable": "The history couldn't be read: {problem}",
+  "preservation.history.format_none": "Format: not identified yet.",
+  "preservation.history.format":
+    "Format: {name} (PRONOM ID {puid}; {risk, select, preferred {preferred} acceptable {acceptable} at_risk {at risk} other {not identified}}), identified {when, date, medium}.",
+  "preservation.history.fixity_none":
+    "Its stored copy hasn't been read again since its upload yet.",
+  "preservation.history.fixity_ok":
+    "Its stored copy was last read again and found unchanged {when, date, medium}.",
+  "preservation.history.fixity_failed":
+    "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
+  "preservation.history.checksum": "SHA-256 checksum:",
+  "preservation.history.caption": "Events, newest first",
+  "preservation.history.col.when": "When",
+  "preservation.history.col.event": "Event",
+  "preservation.history.col.outcome": "Outcome",
+  "preservation.history.col.by": "By",
+  "preservation.history.col.found": "Found",
+  "preservation.history.type":
+    "{type, select, ingestion {Stored} virus_check {Virus scan} format_identification {Format identified} fixity_check {Fixity check} replication {Copied to the second location} migration {Preservation copy made} validation {Checked against its format} other {Other}}",
+  "preservation.history.outcome":
+    "{outcome, select, success {Done} failure {Problem found} other {Couldn't be done}}",
+  "preservation.history.agent.person": "A former staff member",
+  "preservation.history.agent.oculus": "Oculus",
+  "preservation.history.found_format":
+    "{name} (PRONOM ID {puid}; {risk, select, preferred {preferred} acceptable {acceptable} at_risk {at risk} other {not identified}}).",
+  "preservation.history.fixity_failure":
+    "{location, select, second {In the second location: } other {}}{failure, select, mismatch {The stored copy had changed.} missing {The stored copy was missing.} other {The stored copy couldn't be read.}}",
+  "preservation.history.signature": "Virus found: {signature}.",
+  "preservation.history.scan_failure":
+    "{failure, select, timeout {The scanner took too long.} unavailable {The scanner couldn't be reached.} too_large {Too large for the scanner.} other {The scan couldn't be finished.}}",
+  "preservation.history.related": "The copy's checksum starts {content}.",
+  "preservation.history.more":
+    "Only the 500 most recent events are shown; the PREMIS download holds the same.",
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
@@ -271,6 +311,12 @@ export const EN: MessageCatalog = Object.freeze({
   "assessment.report_download": "Download as CSV",
   "assessment.report_title_column": "Record",
   // A digital asset hidden from the public (T-132b, D-403).
+  // Publishing a record with a recording that has no captions (T-141e2, D-522).
+  "records.no_captions.title": "Publish without captions?",
+  "records.no_captions.lead":
+    "People who are deaf or hard of hearing follow a recording through its captions. You can add them on the recording's Play panel, or publish now and add them later.",
+  "records.no_captions.confirm": "Publish anyway",
+  "records.no_captions.cancel": "Don't publish yet",
   "hidden.title": "Hide from the public",
   "hidden.help":
     "A hidden asset can stay published: its title and description show, but its files are never shown or downloaded on the public sites. Visitors see “Available to view in person” in their place.",
@@ -822,6 +868,20 @@ export const EN: MessageCatalog = Object.freeze({
   "public.home.empty": "Records appear here as they are published.",
   "public.home.recent": "Recent additions",
   "public.home.random": "From the collection",
+  // The collection's MARC record beside its EAD finding aid (S-237).
+  "public.item.marc": "MARC record (MARCXML)",
+  // The exhibitions a published object was in (S-274).
+  "public.item.exhibitions": "Exhibition history",
+  "public.item.exhibition_dates": "{from} to {to}",
+  "public.item.exhibition_from": "from {from}",
+  // The collection's own recordings played on a public item page (T-141e1, D-523).
+  "public.item.recordings": "Listen and watch",
+  "public.item.recording_n": "Recording {n}",
+  "public.item.recording_download":
+    "This browser can't play the recording here. Download it instead.",
+  "public.item.transcript": "Transcript",
+  // A unit's finding aid as a PDF (T-152d).
+  "public.item.print_finding_aid": "Print this finding aid (PDF)",
   "public.password.throttled":
     "Too many tries. Wait {minutes, plural, one {# minute} other {# minutes}}, then try again.",
   "public.password.error_prefix": "Error: ",
@@ -841,6 +901,9 @@ export const EN: MessageCatalog = Object.freeze({
   "public.part.shown": "{shown, plural, one {First part shown} other {First # parts shown}}",
   "public.part.cut": "Not every part is shown here.",
   "public.close": "Close",
+  // The page builder's video widget (T-131n).
+  "public.builder.play_video": "Play the video: {title}",
+  "public.builder.transcript": "Captions and transcript",
   "public.image.previous": "Previous image",
   "public.image.next": "Next image",
   "public.image.zoom": "Zoom",
@@ -906,6 +969,122 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
+  "templates.public_opt_in.label": "Allow this field on public pages",
+  "templates.public_opt_in.locked":
+    "Money, email addresses and phone numbers are staff only unless you allow this field on public pages below.",
+  "templates.public_opt_in.on":
+    "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
+  "templates.public_opt_in.off":
+    "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // Exhibition history on public item pages (S-274).
+  "search.exhibition_history": "Show the exhibitions an object was in on its public page",
+  "search.exhibition_history_help":
+    "Each exhibition's title and its opening and closing days, once it has been installed. Never its curators, notes, cases or positions.",
+  // A research request from the public site made into reading-room requests (T-198f).
+  "research_request.open": "Make reading-room requests",
+  "research_request.title": "Reading-room requests from this research request",
+  "research_request.lead":
+    "Choose who is asking, then the boxes, folders or items they want. Each becomes a request waiting in Checkouts, and this submission is archived.",
+  "research_request.add_researcher": "Add {name} as a new researcher",
+  "research_request.researcher": "Researcher: {name}",
+  "research_request.record": "Box, folder or item asked for",
+  "research_request.none_yet": "Nothing chosen yet.",
+  "research_request.remove": "Remove {title}",
+  "research_request.send":
+    "{count, plural, =0 {Make the requests} one {Make # request} other {Make # requests}}",
+  "research_request.note": "From the public site's research request of {day}",
+  "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
+  // A "Random items" block (S-189b).
+  "pages.block.random": "Random items",
+  "pages.random.heading": 'Heading (optional; "From the collection" when empty)',
+  "pages.random.count": "How many records",
+  "pages.random.count_help":
+    "1 to {max}: different ones, picked at random, each time someone opens the page.",
+  "pages.random.kind": "Kind of record",
+  "pages.random.kind_any": "Any",
+  "pages.random.kind_object": "Objects",
+  "pages.random.kind_archival_unit": "Archival units",
+  "pages.random.kind_agent": "People and organizations",
+  "pages.random.kind_place": "Places",
+  "pages.random.kind_event": "Events",
+  "pages.random.lead":
+    "A few of the site's public records at random, as cards with their pictures, like the home page's \"From the collection\". Only records public on this site are ever shown.",
+  // Widget and section packs, and the directory of themes and packs (T-123b, T-123c, D-283).
+  "packs.title": "Packs of sections and widgets",
+  "packs.lead":
+    "Ready-made sections and widgets for the page builder, made only of the builder's own widgets and the theme's colours and sizes. Every pack is checked before it is installed; nothing in one can run code or link anywhere.",
+  "packs.none": "No packs are installed.",
+  "packs.unreadable":
+    "This pack can't be read by this version of Oculus. Install a newer version of it.",
+  "packs.version": "Version {version}, {count, plural, one {# preset} other {# presets}}",
+  "packs.install_file": "Install a pack from a file",
+  "packs.open_directory": "Open the directory",
+  "packs.directory_title": "Directory of themes and packs",
+  "packs.directory_loading": "Opening the directory…",
+  "packs.directory_empty": "The directory lists nothing yet.",
+  "packs.kind_pack": "Pack, version {version}",
+  "packs.kind_theme": "Theme, version {version}",
+  "packs.up_to_date": "Installed, this version.",
+  "packs.install": "Install {name}",
+  "packs.update": "Update {name} (installed: {version})",
+  "packs.installed": "{name} is installed.",
+  "packs.reauth_reason": "To install a pack or a theme",
+  // A site's Advanced design for the page builder (T-131f, D-247).
+  "advanced_design.title": "Advanced design",
+  "advanced_design.help":
+    "Lets this site's pages use colours, sizes and spacing outside its theme in the page builder. Off, every choice comes from the theme and pages that fail accessibility checks can't be published.",
+  "advanced_design.on_locked": "On for this site. Only a system manager can turn it off.",
+  "advanced_design.off_locked": "Off for this site. Only a system manager can turn it on.",
+  "advanced_design.turn_on": "Turn on Advanced design for this site",
+  "advanced_design.warning":
+    "Choices outside the theme can make pages hard or impossible to use for people with disabilities, and leave the site out of step with the ADA. The builder warns about each one, but won't stop it. Turn it on only if someone will check every warning.",
+  "advanced_design.understood": "I understand, and someone will check every warning",
+  "advanced_design.turning_off":
+    "Pages keep their custom values, but a page holding one can't be published until each is replaced with one of the theme's values. The builder lists them.",
+  "advanced_design.saved": "Saved.",
+  "advanced_design.save": "Save Advanced design",
+  // The page builder's words used outside it (T-131g, T-131p, T-131q); the rest are en-builder.ts.
+  "builder.pages.builder_page": "This page is built in the page builder.",
+  "builder.pages.open": "Open it in the builder",
+  "builder.pages.open_in_builder": "Open in the page builder",
+  // The switch-over (T-131u, D-247).
+  "builder.pages.switch_all_lead":
+    "{count, plural, one {# page still uses the simple editor.} other {# pages still use the simple editor.}} Switching moves each into the page builder, drawn the same; save, then publish, to keep it.",
+  "builder.pages.switch_all": "Switch every page to the page builder",
+  "builder.pages.switched_all":
+    "Every page is now in the page builder. Save pages, then publish, to keep the switch.",
+  // The simple block editor retired from Site Design (T-131u2, D-247).
+  "builder.pages.simple_page":
+    "This page still uses the simple editor ({count, plural, one {# block} other {# blocks}}), which is retired. Switch it to the page builder, drawn the same, to change what it shows.",
+  "builder.pages.switch_page": "Switch this page to the page builder",
+  "builder.pages.save_first": "Save pages first, then open it in the builder.",
+  "builder.pages.fix_in_builder":
+    "Something on this page needs fixing: open it in the builder, where each problem is shown on its element.",
+  "builder.hf.built": "This is built in the page builder.",
+  "builder.hf.open_header": "Build the header in the page builder",
+  "builder.hf.open_footer": "Build the footer in the page builder",
+  "builder.hf.open_built_header": "Open the header in the builder",
+  "builder.hf.open_built_footer": "Open the footer in the builder",
+  // The main menu's drop-downs (T-131v, D-516).
+  "menus.heading_only": "Only a heading for its drop-down (no link of its own)",
+  "menus.heading_label": "Heading",
+  "menus.indent": "Into the drop-down above",
+  "menus.indent_label": "Put {name} into the drop-down of the item above",
+  "menus.outdent": "Out of the drop-down",
+  "menus.outdent_label": "Take {name} out of the drop-down",
+  "menus.remove": "Remove",
+  "menus.remove_label": "Remove {name}",
+  "menus.move_up": "Move up",
+  "menus.move_down": "Move down",
+  "menus.item_n": "Link {n}",
+  "menus.drop_down_of": "The drop-down of {name}",
+  "menus.sub_item": "{name} › {child}",
+  "menus.add_sub": "Add a link to the drop-down of {name}",
+  "menus.order": "The main menu's order",
+  "menus.order_help":
+    "Drag an item by its handle before, after or onto another (into its drop-down), or press Enter on the handle and use the arrow keys. A drop-down holds links only, one level deep.",
+  "menus.drag": "Move {name}",
   // "Ask GitHub now" on the Updates tab (T-125a).
   // A largest public side and a watermark (T-158b2, D-432, D-436).
   "image_rights.title": "Picture size and watermark",
@@ -1511,14 +1690,6 @@ export const EN: MessageCatalog = Object.freeze({
   "omeka_files.results": "Copied files",
   "omeka_files.copied": "Copied.",
   "omeka_files.not_copied": "Not copied ({code}).",
-  // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
-  "templates.public_opt_in.label": "Allow this field on public pages",
-  "templates.public_opt_in.locked":
-    "Money, email addresses and phone numbers are staff only unless you allow this field on public pages below.",
-  "templates.public_opt_in.on":
-    "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
-  "templates.public_opt_in.off":
-    "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
   // A site's records shown on its organization's other sites, and theirs shown here (S-231, D-288).
   "showings.title": "Shown across sites",
   "showings.lead":

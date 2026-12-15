@@ -81,6 +81,10 @@ In production the server refuses to start with neither. Without one of them ever
 | `OCULUS_OAI_ADMIN_EMAIL` | Turns on OAI-PMH harvesting at `/oai` on the public sites, and is the contact address harvesters are shown. Unset: no OAI-PMH. Browse, search and "recent additions" work either way. |
 | `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` | How many files one address may be sent at the same time (1 to 256; default 8). Raise it if many visitors share one address, such as a reading room or a school. |
 
+### Advanced design (in the admin, not a server setting)
+
+Each site's **Advanced design** is set in the admin, not in the server's settings: a system manager turns it on in the site's **Site settings** (site managers see it but can't change it). Off, the default, the page builder offers only the theme's colours, sizes and spacing, and a page with a serious accessibility problem can't be published, which keeps the site in step with the ADA. On, the builder also takes custom colours, sizes and spacing within fixed limits and turns those problems into warnings that someone must check. It never allows HTML, CSS or scripts on public pages. Turning it on asks you to confirm; each change is in the audit trail. Turning it off keeps pages as they are, but a page holding a custom value can't be published until it is replaced. Staff guide: [the page builder](../staff/the-page-builder.md#accessibility-and-advanced-design).
+
 ## Email
 
 Oculus sends invitations, password resets and notices by SMTP. In production it refuses to start without a mail server.

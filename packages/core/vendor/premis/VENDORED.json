@@ -1,0 +1,11 @@
+{
+  "note": "The PREMIS 3.0 W3C XML Schema (Library of Congress, 2016-01-18 revision), unchanged, for the tests that check PREMIS exports (T-144b3, D-545). Nothing in the product reads it. See README.md.",
+  "files": {
+    "premis-v3-0.xsd": {
+      "license": "LicenseRef-US-Government-Work",
+      "licenseFile": "LICENSE",
+      "source": "https://www.loc.gov/standards/premis/v3/premis-v3-0.xsd (Library of Congress); this copy taken byte for byte from the E-ARK eatb 0.2.9 wheel on PyPI (eatb/resources/schemas/premis-v3-0.xsd), because loc.gov can't be reached from the build sandbox",
+      "sha256": "03b8a77a20b32b882ad799e12262671d07ad18210c60233f4e613a1289491cba"
+    }
+  }
+}

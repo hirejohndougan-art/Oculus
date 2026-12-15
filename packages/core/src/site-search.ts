@@ -39,6 +39,11 @@ export interface SiteSearchSettings {
    */
   readonly categoryIcons?: Readonly<Record<string, string>>;
   /**
+   * Whether a published object's public page lists the exhibitions it was
+   * in (S-274): their titles and dates only. Left out, it doesn't.
+   */
+  readonly exhibitionHistory?: true;
+  /**
    * The site's own icon (S-161, D-499): the ID of one of the site's media
    * (a square PNG, JPEG or WebP). Absent: the Oculus icon.
    */
@@ -118,7 +123,8 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       key !== "indexing" &&
       key !== "description" &&
       key !== "categoryIcons" &&
-      key !== "favicon"
+      key !== "favicon" &&
+      key !== "exhibitionHistory"
     ) {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
@@ -190,6 +196,12 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       issue(["favicon"], "invalid_favicon", "The icon is one of the site's images (its ID)."),
     );
   }
+  const history = input.exhibitionHistory;
+  if (history !== undefined && typeof history !== "boolean") {
+    issues.push(
+      issue(["exhibitionHistory"], "not_a_choice", "Showing exhibition history is true or false."),
+    );
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -198,6 +210,7 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       description,
       ...(typeof favicon === "string" ? { favicon } : {}),
       ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
+      ...(history === true ? { exhibitionHistory: true as const } : {}),
     }),
   };
 }

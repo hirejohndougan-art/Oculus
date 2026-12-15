@@ -38,6 +38,8 @@ Save or discard your changes before changing the status; Oculus asks you to. Eac
 
 Fix what the message names and try again. There is no way to publish past the check, for anyone.
 
+One thing is a warning, not a refusal: a **recording without captions**. If a sound or video file on the record has no captions track (subtitles in another language don't count), Publish names each such recording and asks **Publish without captions?** Choose **Publish anyway** to go ahead, or **Don't publish yet** and add captions from the recording's Play panel first. Captions are how deaf and hard-of-hearing visitors follow a recording, so add them when you can. Publishing several records at once never confirms this for you: such a record is left unpublished with the same warning, to publish from its own page.
+
 ### What becomes public, and what never does
 
 - Only fields the template marks as **public** are shown. A **Staff only** field is never shown, on any page, feed or download.

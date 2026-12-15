@@ -166,7 +166,31 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
     expect(checkVendored(tree(entry({ sha256: "0".repeat(64) })))[0]).toMatch(/SHA-256/);
   });
 
-  it("finds the EAD3 schema, the WebP decoder and the OCR models in this repository, passing", () => {
+  it("takes a US Government work for a schema file only, never for WebAssembly (D-545)", () => {
+    const government = entry({ license: "LicenseRef-US-Government-Work" });
+    expect(checkVendored(tree(government))[0]).toMatch(/not allowed/);
+    const root = tree(undefined);
+    const vendor = join(root, "vendor", "x");
+    const schema = Buffer.from("<xs:schema/>");
+    writeFileSync(join(vendor, "x.xsd"), schema);
+    const listing = (license) =>
+      JSON.stringify({
+        files: {
+          "x.wasm": { license: "BSD-3-Clause", licenseFile: "COPYING", sha256: sha },
+          "x.xsd": {
+            license,
+            licenseFile: "COPYING",
+            sha256: createHash("sha256").update(schema).digest("hex"),
+          },
+        },
+      });
+    writeFileSync(join(vendor, "VENDORED.json"), listing("LicenseRef-US-Government-Work"));
+    expect(checkVendored(root)).toEqual([]);
+    writeFileSync(join(vendor, "VENDORED.json"), listing("LicenseRef-Anything-Else"));
+    expect(checkVendored(root)[0]).toMatch(/x\.xsd: license .* not allowed/);
+  });
+
+  it("finds the EAD3 and PREMIS schemas, the WebP decoder and the OCR models in this repository, passing", () => {
     const root = join(import.meta.dirname, "..");
     expect(
       findVendoredFiles(root)
@@ -176,6 +200,7 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
       join("packages", "api", "vendor", "tessdata", "eng.traineddata"),
       join("packages", "api", "vendor", "tessdata", "spa.traineddata"),
       join("packages", "core", "vendor", "ead3", "ead3.xsd"),
+      join("packages", "core", "vendor", "premis", "premis-v3-0.xsd"),
       join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
     ]);
     expect(checkVendored(root)).toEqual([]);

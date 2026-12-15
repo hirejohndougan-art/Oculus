@@ -884,9 +884,17 @@ export async function listRandomShownOnSite(
   organizationId: string,
   siteId: string,
   limit: number,
+  /** Only records of this kind (S-189b's "Random items" block); left out, any. */
+  kind?: "object" | "archival_unit" | "agent" | "place" | "event",
 ): Promise<string[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   if (!Number.isInteger(limit) || limit < 1 || limit > 24) bad();
+  if (
+    kind !== undefined &&
+    !["object", "archival_unit", "agent", "place", "event"].includes(kind)
+  ) {
+    bad();
+  }
   const rows = await db.rows<{ id: string }>(sql`
     SELECT d.record_id::text AS id
     FROM public.oai_datestamps d
@@ -898,6 +906,14 @@ export async function listRandomShownOnSite(
         WHERE a.organization_id = d.organization_id AND a.id = d.record_id
           AND a.kind = 'digital_asset'
           AND p.workflow_state = 'published' AND p.site_id = d.site_id)
+      ${
+        kind === undefined
+          ? sql``
+          : sql`AND EXISTS (
+              SELECT 1 FROM public.records k
+              WHERE k.organization_id = d.organization_id AND k.id = d.record_id
+                AND k.kind = ${kind})`
+      }
     ORDER BY random()
     LIMIT ${limit}`);
   return rows.map((row) => row.id);

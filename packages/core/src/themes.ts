@@ -24,6 +24,8 @@
  */
 import { IssueList, readPlainData, type ReadLimits } from "./plain-data.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
+import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
+import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, contrastRatio } from "./contrast.js";
 
 /** The `format` every theme file names. */
 export const THEME_FORMAT = "oculus-theme";
@@ -57,28 +59,7 @@ export const PAGE_TEMPLATE_LAYOUTS: Readonly<Record<PageTemplate, readonly strin
 };
 
 /** The named colours of a theme. Every one is required. */
-export const THEME_COLOR_ROLES = [
-  "page",
-  "surface",
-  "text",
-  "heading",
-  "muted",
-  "accent",
-  "onAccent",
-  "highlight",
-  "link",
-  "border",
-  "inputBorder",
-  "inputBackground",
-  "headerBackground",
-  "headerText",
-  "headerTitle",
-  "footerBackground",
-  "footerText",
-  "placeholderBackground",
-  "placeholderText",
-] as const;
-export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
+export { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 
 /**
  * The fonts a theme may name: only fonts Oculus serves itself (D-073, each
@@ -145,10 +126,12 @@ export const THEME_LICENSES = [
   "CC-BY-4.0",
 ] as const;
 
-/** WCAG 2.2 AA, 1.4.3: the least contrast for text. */
-export const MIN_TEXT_CONTRAST = 4.5;
-/** WCAG 2.2 AA, 1.4.11: the least contrast for the boundary of a control. */
-export const MIN_UI_CONTRAST = 3;
+export {
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
+  contrastRatio,
+  relativeLuminance,
+} from "./contrast.js";
 
 /**
  * Every colour pair a theme is checked for: what is drawn on what, and the
@@ -489,28 +472,6 @@ export function contrastProblems(
     }
   }
   return problems;
-}
-
-/** One sRGB channel (0–255) as linear light, as WCAG 2.2 defines relative luminance. */
-function linear(channel: number): number {
-  const c = channel / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** The relative luminance of a `#rrggbb` colour (WCAG 2.2). */
-export function relativeLuminance(color: string): number {
-  if (!COLOR_PATTERN.test(color)) throw new RangeError("not a #rrggbb colour");
-  const r = Number.parseInt(color.slice(1, 3), 16);
-  const g = Number.parseInt(color.slice(3, 5), 16);
-  const b = Number.parseInt(color.slice(5, 7), 16);
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-}
-
-/** The contrast ratio of two `#rrggbb` colours, 1 to 21 (WCAG 2.2), unrounded. */
-export function contrastRatio(a: string, b: string): number {
-  const x = relativeLuminance(a);
-  const y = relativeLuminance(b);
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 function unknownKeys(
