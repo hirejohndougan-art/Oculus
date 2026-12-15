@@ -1528,7 +1528,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Renewal reminders to members (T-142g2): only with mail set up.
       ...(mailer === undefined
         ? {}
-        : { memberships: { remind: mailer.deliverMembershipReminder } }),
+        : {
+            memberships: { remind: mailer.deliverMembershipReminder },
+            // Policy renewal reminders to staff (T-170c2b).
+            insurance: { remind: mailer.deliverPolicyReminder },
+          }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {

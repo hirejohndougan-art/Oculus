@@ -47,6 +47,7 @@ export type MailKind =
   | "deed_form_link"
   | "deed_copy"
   | "membership_reminder"
+  | "policy_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
@@ -1001,6 +1002,80 @@ export function renderMembershipReminder(input: MembershipReminderMailInput): Re
     "membership_reminder",
     to,
     `Your ${organization} membership`,
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
+/** The most policies one staff reminder lists (T-170c2b). */
+export const MAX_POLICY_REMINDER_LINES = 100;
+
+/** What `renderPolicyReminder` needs (T-170c2b, D-469). */
+export interface PolicyReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** The policies in the batch this person may read: never the cover, objects or loans. */
+  readonly policies: readonly {
+    readonly insurer: string;
+    readonly policyNumber: string;
+    /** `YYYY-MM-DD`. */
+    readonly endsOn: string;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/**
+ * Insurance policies due for renewal (T-170c2b), to one member of staff who
+ * may read every policy listed: each policy's insurer, number and end day,
+ * then the sender's own words as plain paragraphs, then a link to sign in.
+ * No cover, objects or loans. Control characters refused.
+ */
+export function renderPolicyReminder(input: PolicyReminderMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.policies;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_POLICY_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const lines = input.policies.map((p) => {
+    const insurer = checkName(p.insurer);
+    const number = checkName(p.policyNumber);
+    if (typeof p.endsOn !== "string" || !DAY.test(p.endsOn)) {
+      throw new MailContentError("bad_value");
+    }
+    return { text: `${insurer}, policy ${number}: ends on ${p.endsOn}.` };
+  });
+  const one = lines.length === 1;
+  const parts: Part[] = [
+    {
+      text: one
+        ? `An insurance policy of ${organization} is due for renewal:`
+        : `These insurance policies of ${organization} are due for renewal:`,
+    },
+    ...lines,
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({
+    text: "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+  });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(
+    "policy_reminder",
+    to,
+    one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,

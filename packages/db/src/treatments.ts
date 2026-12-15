@@ -408,3 +408,98 @@ export async function readOpenExhibitionObjects(
     ),
   );
 }
+
+// ---------------------------------------------------------------------------
+// Policy renewal reminders sent (T-170c2b, D-469; `0558_policy_reminders.sql`)
+
+/** The most policies one batch of reminders names. */
+export const MAX_REMINDER_POLICIES = 100;
+
+/**
+ * Records a batch of policy reminders sent by `userId` to `recipients`
+ * people (insert only; neither the note nor the addresses are kept).
+ */
+export async function insertPolicyReminderBatch(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  userId: string,
+  policyIds: readonly string[],
+  recipients: number,
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isRecordId(id)) throw new TypeError("Bad batch.");
+  if (
+    policyIds.length < 1 ||
+    policyIds.length > MAX_REMINDER_POLICIES ||
+    !policyIds.every((p) => isRecordId(p))
+  ) {
+    throw new TypeError(`A batch names 1 to ${String(MAX_REMINDER_POLICIES)} policies.`);
+  }
+  if (!Number.isInteger(recipients) || recipients < 1 || recipients > 2_000) {
+    throw new TypeError("A batch reaches 1 to 2,000 people.");
+  }
+  await db.execute(sql`
+    INSERT INTO public.policy_reminders (organization_id, id, sent_by, policy_ids, recipients)
+    VALUES (${organizationId}::uuid, ${id}::uuid, ${userId}::uuid, ${[...policyIds]}::uuid[],
+            ${recipients}::integer)`);
+}
+
+/** When each of `policyIds` was last reminded, by ID (those never reminded left out). */
+export async function lastPolicyReminders(
+  db: Queryable,
+  organizationId: OrganizationId,
+  policyIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(policyIds)].filter((p) => isRecordId(p)).slice(0, MAX_POLICIES);
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; at: string }>(sql`
+    SELECT p.id::text AS id,
+           to_char(max(r.sent_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+    FROM public.policy_reminders r
+    CROSS JOIN LATERAL unnest(r.policy_ids) AS p(id)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.policy_ids && ${ids}::uuid[]
+      AND p.id = ANY(${ids}::uuid[])
+    GROUP BY p.id`);
+  return new Map(rows.map((r) => [r.id, r.at]));
+}
+
+/** One batch of policy reminders as staff see it. */
+export interface PolicyReminderBatch {
+  readonly sentBy: string;
+  readonly sentAt: string;
+  readonly policyIds: readonly string[];
+  readonly recipients: number;
+}
+
+/** The organization's latest batches of policy reminders (at most 50), newest first. */
+export async function readPolicyReminderBatches(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly PolicyReminderBatch[]> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    sent_by: string;
+    sent_at: string;
+    policy_ids: string[];
+    recipients: number;
+  }>(sql`
+    SELECT u.display_name AS sent_by,
+           to_char(r.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at,
+           r.policy_ids::text[] AS policy_ids, r.recipients
+    FROM public.policy_reminders r
+    JOIN public.users u ON u.id = r.sent_by
+    WHERE r.organization_id = ${organizationId}::uuid
+    ORDER BY r.sent_at DESC, r.id
+    LIMIT 50`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        sentBy: r.sent_by,
+        sentAt: r.sent_at,
+        policyIds: Object.freeze([...r.policy_ids]),
+        recipients: r.recipients,
+      }),
+    ),
+  );
+}
