@@ -176,6 +176,17 @@ export type AuditEntry =
       readonly label: string;
     }
   | {
+      /** A sign-in picture chosen, its credit changed or taken away (S-420): system managers only. */
+      readonly type: "sign_in_picture";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "chosen" | "credit_changed" | "removed";
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
       /** A page's text added, changed, published, taken off or removed (S-394). */
       readonly type: "page_text";
       readonly at: string;
@@ -202,6 +213,15 @@ export type AuditEntry =
       readonly hidden: boolean;
       readonly recordId: string;
       readonly title: string | null;
+    }
+  | {
+      /** Two-step sign-in reset by the person's own emailed link (S-422): system managers only. */
+      readonly type: "two_step_reset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "lost_code_link";
     }
   | {
       /** A picture's adjustments set or reset (S-437b5, D-430). */
@@ -373,6 +393,17 @@ export type AuditEntry =
       readonly actorName: string | null;
       readonly eventId: string;
       readonly hiddenCount: number;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
+      /** A site's Advanced design turned on or off (T-131f, D-247). */
+      readonly type: "site_advanced_design";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly enabled: boolean;
       readonly siteId: string;
       readonly version: number;
     }

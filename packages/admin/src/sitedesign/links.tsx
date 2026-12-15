@@ -7,6 +7,7 @@
 import { ApiError } from "../api";
 import { Choice, TextInput } from "../records/controls";
 import type { MenuItem, SitePage } from "./types";
+import { t } from "../i18n";
 
 export type LinkType = MenuItem["link"]["type"];
 
@@ -95,7 +96,7 @@ export function LinkFields(props: {
   return (
     <>
       <TextInput
-        label="Label"
+        label={t("admin.sitedesign.links.label")}
         value={row.label}
         maxLength={props.maxLabel}
         isRequired
@@ -104,7 +105,7 @@ export function LinkFields(props: {
         }}
       />
       <Choice
-        label="Goes to"
+        label={t("admin.sitedesign.links.goes_to")}
         value={row.type}
         options={LINK_CHOICES}
         onChange={(value) => {
@@ -114,9 +115,13 @@ export function LinkFields(props: {
       />
       {row.type === "home" ? null : row.type === "page" ? (
         <Choice
-          label="The page"
+          label={t("admin.sitedesign.links.the_page")}
           value={row.value}
-          placeholder={pages.length === 0 ? "This site has no pages yet" : "Choose a page"}
+          placeholder={
+            pages.length === 0
+              ? t("admin.sitedesign.links.this_site_has_no_pages")
+              : t("admin.sitedesign.links.choose_a_page")
+          }
           options={pages.map((p) => ({ id: p.id, label: `${p.title} (${p.address})` }))}
           onChange={(value) => {
             props.onChange({ ...row, value });

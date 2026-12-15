@@ -22,6 +22,7 @@ import {
   createService,
   createInProcessRenderer,
   createThumbnailRenderer,
+  makeWantedThumbnails,
   openFileStore,
   type FileStore,
   type ThumbnailRenderer,
@@ -31,7 +32,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { decodeJpeg, makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { iiifImageReply, iiifInfoReply, isFileReply, isIiifReply } from "./file-replies.js";
-import { publicApiRoutes } from "./public-api.js";
+import { publicApiRoutes, watermarkTextOf } from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -103,6 +104,13 @@ async function upload(
 const get = (url: string, host = "127.0.0.1") =>
   app.inject({ method: "GET", url, headers: { host } });
 const base = (record: string, file: string) => `/records/${record}/files/${file}/iiif`;
+
+/** The first canvas's painted image in a manifest. */
+function paintedBody(manifest: unknown): unknown {
+  const canvas = (manifest as { items?: { items?: { items?: { body?: unknown }[] }[] }[] })
+    .items?.[0];
+  return canvas?.items?.[0]?.items?.[0]?.body;
+}
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -757,6 +765,18 @@ describe("an adjusted image on a public host (S-437b2, D-430)", () => {
       const download = await get(`/records/${record}/files/${file}`);
       expect(download.statusCode).toBe(200);
       expect(Buffer.from(download.rawPayload).equals(original)).toBe(true);
+      // The manifest paints the turned picture (S-437b4): the service's whole
+      // picture at its adjusted size, and names the service.
+      const manifest = await get(`/iiif/${record}/manifest`);
+      expect(manifest.statusCode, manifest.body).toBe(200);
+      const body = paintedBody(manifest.json());
+      expect(body).toMatchObject({
+        id: `http://127.0.0.1${base(record, file)}/full/max/0/default.jpg`,
+        format: "image/jpeg",
+        width: 700,
+        height: 1300,
+        service: [{ id: `http://127.0.0.1${base(record, file)}`, type: "ImageService3" }],
+      });
       // Reset: the original's size again (a new recipe key, nothing stale).
       ok(
         await w.service.setImageAdjustments(
@@ -790,8 +810,53 @@ describe("a largest public side on a public host (T-158b, D-432)", () => {
       expect(full.statusCode).toBe(200);
       const picture = decodeJpeg(full.rawPayload);
       expect([picture.width, picture.height]).toEqual([650, 350]);
-      // The original isn't downloaded publicly under a cap (T-158c makes a copy).
+      // The manifest paints the capped picture, never the original (S-437b4).
+      const manifest = await get(`/iiif/${record}/manifest`);
+      expect(manifest.statusCode, manifest.body).toBe(200);
+      expect(paintedBody(manifest.json())).toMatchObject({
+        id: `http://127.0.0.1${base(record, file)}/full/max/0/default.jpg`,
+        width: 650,
+        height: 350,
+      });
+      expect(manifest.body).not.toContain(`/files/${file}"`);
+      // The original isn't downloaded publicly under a cap: none until the
+      // background job has made the capped copy (T-158c), which the asking
+      // noted for it.
       expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(404);
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [w.a] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+      const copy = await get(`/records/${record}/files/${file}`);
+      expect(copy.statusCode).toBe(200);
+      expect(String(copy.headers["content-disposition"])).toContain(`${file}.jpg`);
+      expect(Buffer.from(copy.rawPayload).equals(original)).toBe(false);
+      const copied = decodeJpeg(copy.rawPayload);
+      expect([copied.width, copied.height]).toEqual([650, 350]);
+      // Where pictures are shown directly (in process), the manifest paints
+      // the capped copy at the file's own address, at the cap's size.
+      const inProcess = createInProcessRenderer({ maxQueued: 8, regions: false });
+      const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+      const here = await buildServer({
+        env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+        logger: false,
+        routes: publicApiRoutes({ db: reader, sites, files: { store, iiif: inProcess } }),
+      });
+      try {
+        const direct = await here.inject({
+          method: "GET",
+          url: `/iiif/${record}/manifest`,
+          headers: { host: "127.0.0.1" },
+        });
+        expect(direct.statusCode, direct.body).toBe(200);
+        expect(paintedBody(direct.json())).toMatchObject({
+          id: `http://127.0.0.1/records/${record}/files/${file}`,
+          format: "image/jpeg",
+          width: 650,
+          height: 350,
+        });
+      } finally {
+        await here.close();
+        await inProcess.close();
+      }
       // Cleared: full size and the original's download again.
       ok(
         await w.service.setImageRights(
@@ -808,4 +873,42 @@ describe("a largest public side on a public host (T-158b, D-432)", () => {
       expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(200);
     },
   );
+});
+
+describe("a watermark on a public host (T-158d)", () => {
+  it(
+    "draws the site's name on the image service's renderings, never on the download",
+    { timeout: 60_000 },
+    async () => {
+      const record = await makeAs(w, w.a, w.a1, asset("An invented scan with a watermark"));
+      const original = makeJpeg(1300, 700);
+      const file = await upload(record, original, "marked.jpg");
+      await publishAs(w, w.a, record);
+      const root = { organizationId: w.a, actor: actorOf(w.root) };
+      const plain = await get(`${base(record, file)}/full/650,/0/default.jpg`);
+      expect(plain.statusCode).toBe(200);
+      ok(
+        await w.service.setImageRights(
+          root,
+          { recordId: record },
+          { watermark: { kind: "name", position: "center", opacity: 100 } },
+        ),
+      );
+      const marked = await get(`${base(record, file)}/full/650,/0/default.jpg`);
+      expect(marked.statusCode).toBe(200);
+      expect(Buffer.from(marked.rawPayload).equals(Buffer.from(plain.rawPayload))).toBe(false);
+      // The size the service describes is unchanged; the download is the master.
+      const info = (await get(`${base(record, file)}/info.json`)).json<Record<string, unknown>>();
+      expect([info.width, info.height]).toEqual([1300, 700]);
+      const download = await get(`/records/${record}/files/${file}`);
+      expect(Buffer.from(download.rawPayload).equals(original)).toBe(true);
+    },
+  );
+
+  it("takes the site's name, else its host", () => {
+    expect(watermarkTextOf({ siteName: " Invented Society ", origin: PUBLIC })).toBe(
+      "Invented Society",
+    );
+    expect(watermarkTextOf({ origin: "https://archive.example.org" })).toBe("archive.example.org");
+  });
 });

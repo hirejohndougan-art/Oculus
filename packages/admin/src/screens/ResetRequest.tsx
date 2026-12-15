@@ -6,7 +6,7 @@
 import { useState, type SubmitEvent } from "react";
 import { api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
-import { EN } from "@oculus/core/i18n";
+import { EN_BASE as EN } from "@oculus/core/i18n";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 

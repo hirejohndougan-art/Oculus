@@ -11,6 +11,7 @@ import { sendProblem } from "../screens/SetUp";
 import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
+import { t } from "../i18n";
 
 export function Reauth(props: {
   readonly onDone: () => void;
@@ -86,14 +87,14 @@ export function Reauth(props: {
       onSubmit={(event) => void submit(event)}
     >
       <h2 id="reauth-title" className={styles.confirmTitle}>
-        Confirm it's you
+        {t("admin.people.reauth.confirm_it_s_you")}
       </h2>
       <p>
-        {props.what ?? "For changes to people"}, enter your password
-        {passwordOnly ? "" : " and a code"} again.
+        {props.what ?? t("admin.people.reauth.for_changes_to_people")}, enter your password
+        {passwordOnly ? "" : t("admin.people.reauth.and_a_code")} again.
       </p>
       <Field
-        label="Your password"
+        label={t("admin.people.reauth.your_password")}
         name="password"
         type="password"
         autoComplete="current-password"
@@ -103,7 +104,7 @@ export function Reauth(props: {
       />
       {passwordOnly ? null : (
         <Field
-          label="Code from your app, or a recovery code"
+          label={t("admin.people.reauth.code_from_your_app_or")}
           name="code"
           autoComplete="one-time-code"
           value={code}
@@ -118,14 +119,14 @@ export function Reauth(props: {
       )}
       <div className={styles.actions}>
         <Button type="submit" variant="dark" isDisabled={busy || password === ""}>
-          Confirm and continue
+          {t("admin.people.reauth.confirm_and_continue")}
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>
-          Cancel
+          {t("admin.people.reauth.cancel")}
         </Button>
         {passwordOnly ? null : (
           <Button variant="link" onPress={() => void emailCode()}>
-            Email me a code
+            {t("admin.people.reauth.email_me_a_code")}
           </Button>
         )}
       </div>

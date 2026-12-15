@@ -170,6 +170,7 @@ import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
 import {
+  PLAY_TYPES,
   fileOperations,
   scanRefusalFor,
   scanStalled,
@@ -204,6 +205,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { SyncKeyOperations } from "./sync-keys.js";
 import type { SyncLinkOperations } from "./sync-links.js";
+import type { SyncConflictOperations } from "./sync-conflicts.js";
 import type { PortalOperations } from "./portal-sites.js";
 import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
@@ -213,8 +215,11 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
+import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
+import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
@@ -240,6 +245,7 @@ import type { SavedReportOperations } from "./saved-reports.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import type { RelationshipTypeOperations } from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import type { PackOperations } from "./packs.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
 import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
@@ -262,6 +268,9 @@ import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
+import type { AdvancedDesignOperations } from "./site-advanced-design.js";
+import type { PageRevisionOperations } from "./site-page-revisions.js";
+import type { BuilderTemplateOperations } from "./site-builder-templates.js";
 import { rightsChoicesOperations, type RightsChoicesOperations } from "./site-rights-choices.js";
 import { siteShowingOperations, type SiteShowingOperations } from "./site-showings.js";
 import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
@@ -573,6 +582,13 @@ export interface WorkflowOptions {
    * confirmation is stored with who and when, once, with the publish.
    */
   readonly confirmStaffOnlyRead?: boolean;
+  /**
+   * Publish only (T-141e2, D-522): `true` says the person has been warned
+   * that a recording on this record has no captions (D-027: a warning, never
+   * a block) and publishes anyway. Without it such a publish is refused
+   * (`confirmation_required`, one issue per recording naming its file).
+   */
+  readonly confirm?: boolean;
 }
 
 /** A change of a record's workflow state, as stored. */
@@ -925,12 +941,16 @@ export interface RecordService
     StorageOperations,
     RelationshipTypeOperations,
     ThemeOperations,
+    PackOperations,
     SitePublicAccessOperations,
     SubmissionOperations,
     SiteLogoOperations,
     SiteNewsOperations,
     SiteSearchOperations,
     FooterCreditOperations,
+    AdvancedDesignOperations,
+    PageRevisionOperations,
+    BuilderTemplateOperations,
     RightsChoicesOperations,
     SiteShowingOperations,
     SiteRedirectOperations,
@@ -942,13 +962,17 @@ export interface RecordService
     ImageAdjustmentOperations,
     ImageRightsOperations,
     SignInPictureOperations,
+    SignInProviderOperations,
     CulturalProtocolOperations,
+    CulturalLabelOperations,
     TranscriptionOperations,
+    ItemMessageOperations,
     SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
     SyncLinkOperations,
+    SyncConflictOperations,
     PortalOperations,
     SyncOperations,
     DeaccessionOperations,
@@ -2613,7 +2637,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const opts = readOptions(
           workflowOptions,
           action === "publish"
-            ? ["expectedVersion", "reason", "confirmStaffOnlyRead"]
+            ? ["expectedVersion", "reason", "confirmStaffOnlyRead", "confirm"]
             : ["expectedVersion", "reason"],
         );
         if (!opts.ok) return opts;
@@ -2624,6 +2648,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "invalid_option",
             "confirmStaffOnlyRead is true or false.",
           );
+        }
+        const warnedOk = own(opts.value, "confirm");
+        if (warnedOk !== undefined && typeof warnedOk !== "boolean") {
+          return refusal(["options", "confirm"], "invalid_option", "confirm is true or false.");
         }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
@@ -2706,6 +2734,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (publisher !== undefined) {
             const hidden = await hiddenSourcesRefusal(tx, publisher, org, recordId);
             if (hidden) return hidden;
+          }
+          // A recording without captions (T-141e2, D-027, D-522): a warning
+          // the person confirms, never a block. Asked last, once the publish
+          // would otherwise go through; the refusal rolls the change back.
+          if (warnedOk !== true) {
+            const { recordingsWithoutCaptions } = await import("@oculus/db/on-demand");
+            const uncaptioned = await recordingsWithoutCaptions(tx, org, recordId, [...PLAY_TYPES]);
+            if (uncaptioned.length > 0) {
+              return {
+                ok: false,
+                issues: uncaptioned.map((file) =>
+                  issue(
+                    ["files", file.fileId],
+                    "confirmation_required",
+                    `The recording "${file.name}" has no captions, so people who can't hear it can't follow it. Add captions, or confirm to publish it anyway.`,
+                  ),
+                ),
+              };
+            }
           }
         }
         const version = changed.value;
@@ -6562,6 +6609,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (await import("./relationship-types.js"))
         .relationshipTypeOperations(run)
         .saveRelationshipType(context, key, type, options),
+    // Packs (T-123b, D-283): loaded when first used, not at start-up (D-273).
+    listPacks: async (context) =>
+      (await import("./packs.js")).packOperations(run).listPacks(context),
+    installPack: async (context, file, options) =>
+      (await import("./packs.js")).packOperations(run).installPack(context, file, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
@@ -6578,6 +6630,21 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...siteSearchOperations(run),
     // "Powered by Oculus" in a site's footer (T-108, D-218).
     ...footerCreditOperations(run),
+    // A site's Advanced design setting (T-131f): its own screen only, loaded when used (T-131t).
+    ...onDemand<AdvancedDesignOperations>(
+      async () => (await import("./site-advanced-design.js")).advancedDesignOperations(run),
+      ["readAdvancedDesign", "saveAdvancedDesign"],
+    ),
+    // Builder pages' revisions (T-131c2) and the page builder's library
+    // (T-131l, D-511): staff screens only, loaded when used (T-131t).
+    ...onDemand<PageRevisionOperations>(
+      async () => (await import("./site-page-revisions.js")).pageRevisionOperations(run),
+      ["listPageRevisions", "readPageRevision", "restorePageRevision"],
+    ),
+    ...onDemand<BuilderTemplateOperations>(
+      async () => (await import("./site-builder-templates.js")).builderTemplateOperations(run),
+      ["listBuilderTemplates", "saveBuilderTemplate", "deleteBuilderTemplate"],
+    ),
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
     // A digital asset's files hidden from the public (T-132a, D-391).
@@ -6625,6 +6692,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionTables",
       ],
     ),
+    // Messages from the public about an item (T-196a).
+    ...onDemand<ItemMessageOperations>(
+      async () => (await import("./item-messages.js")).itemMessageOperations(run, clock),
+      [
+        "itemMessageTarget",
+        "receiveItemMessage",
+        "listItemMessages",
+        "readItemMessage",
+        "updateItemMessage",
+        "deleteItemMessage",
+        "itemMessageCount",
+      ],
+    ),
     // Visitor groups and cultural protocols (T-172a, D-502).
     ...onDemand<CulturalProtocolOperations>(
       async () =>
@@ -6650,10 +6730,31 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "setRecordProtocol",
       ],
     ),
+    // TK and BC Labels and Notices on records (T-173a).
+    ...onDemand<CulturalLabelOperations>(
+      async () =>
+        (await import("./cultural-labels.js")).culturalLabelOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      ["recordLabels", "setRecordLabels", "recordLabelHistory"],
+    ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
       ["listSignInPictures", "setSignInPicture", "removeSignInPicture"],
+    ),
+    // Single sign-on providers (T-156a, D-417).
+    ...onDemand<SignInProviderOperations>(
+      async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
+      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
@@ -6683,6 +6784,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<SyncLinkOperations>(
       async () => (await import("./sync-links.js")).syncLinkOperations(run),
       ["listSyncLinks", "makeSyncLink", "changeSyncLink", "removeSyncLink"],
+    ),
+    // Sync conflicts shown to a person and settled by one (T-162d, D-492).
+    ...onDemand<SyncConflictOperations>(
+      async () => (await import("./sync-conflicts.js")).syncConflictOperations(run),
+      ["listSyncConflicts", "readSyncConflict", "settleSyncConflict", "retrySyncCopy"],
     ),
     // The install's portal: which sites an organization puts in it (T-161, D-489).
     ...onDemand<PortalOperations>(
@@ -6819,6 +6925,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "policiesDue",
         "policyHistory",
         "savePolicy",
+        "policyReminderPlan",
+        "recordPolicyReminders",
+        "policyReminderBatches",
         "valueAtRisk",
       ],
     ),
@@ -6850,10 +6959,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
     ),
     // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
-    // D-543) and the Fixity report (T-144b2, D-544).
+    // D-543), the Fixity report (T-144b2, D-544) and a file's preservation
+    // history (T-144b3, D-545).
     ...onDemand<PreservationOperations>(
-      async () => (await import("./preservation.js")).preservationOperations(run),
-      ["formatReport", "identifyFormatsAgain", "fixityReport"],
+      async () =>
+        (await import("./preservation.js")).preservationOperations(
+          run,
+          (tx, who, recordId, rowLock, all, any) =>
+            mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+        ),
+      ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

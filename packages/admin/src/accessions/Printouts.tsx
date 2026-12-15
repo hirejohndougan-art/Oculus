@@ -39,6 +39,7 @@ import {
   type LetterDraft,
 } from "./printoutData";
 import { ACCESSIONS_KEY, contactKey, listAccessions, readContact, useAccession } from "./queries";
+import { t } from "../i18n";
 
 /** At most this many pages of 100 are gathered for one register. */
 export const REGISTER_MAX_PAGES = 100;
@@ -113,31 +114,30 @@ export function AccessionRegister() {
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
           <TextLink href="/accessions">← Accessions</TextLink>
-          <h1 className={frame.pageTitle}>Accession register</h1>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.accession_register")}</h1>
           <p className={frame.lead}>
-            Every accession in the order it arrived, with its deed of gift: the record of what came
-            in, from whom and when. Print it for the files or download it as a spreadsheet.
+            {t("admin.accessions.printouts.every_accession_in_the_order")}
           </p>
         </div>
       </div>
       {whole.error !== null ? (
         refusal(whole.error)
       ) : whole.data === undefined ? (
-        <p role="status">Loading the whole register…</p>
+        <p role="status">{t("admin.accessions.printouts.loading_the_whole_register")}</p>
       ) : (
         <>
           <div className={`${print.controls} ${print.screenOnly}`}>
             <TextInput
-              label="Received from"
+              label={t("admin.accessions.printouts.received_from")}
               value={from}
               onChange={setFrom}
-              help="A day such as 2026-01-31. Leave empty to start at the first accession."
+              help={t("admin.accessions.printouts.a_day_such_as_2026")}
             />
             <TextInput
-              label="Received to"
+              label={t("admin.accessions.printouts.received_to")}
               value={to}
               onChange={setTo}
-              help="A day such as 2026-12-31. Leave empty to go to the latest."
+              help={t("admin.accessions.printouts.a_day_such_as_2026_2")}
             />
             <div className={`${styles.actions} ${print.wide}`}>
               <Button
@@ -146,7 +146,7 @@ export function AccessionRegister() {
                   window.print();
                 }}
               >
-                Print the register
+                {t("admin.accessions.printouts.print_the_register")}
               </Button>
               <Button
                 variant="secondary"
@@ -155,7 +155,7 @@ export function AccessionRegister() {
                   download(registerCsv(rows), registerFileName(me.organizationName, today));
                 }}
               >
-                Download as CSV
+                {t("admin.accessions.printouts.download_as_csv")}
               </Button>
             </div>
           </div>
@@ -171,14 +171,19 @@ export function AccessionRegister() {
               {me.organizationName}: accession register
             </h2>
             <p className={print.sheetMeta}>
-              {range} · {rows.length === 1 ? "1 accession" : `${String(rows.length)} accessions`} ·
-              Printed {dayText(today)} by {me.displayName}
+              {range} ·{" "}
+              {rows.length === 1
+                ? t("admin.accessions.printouts.1_accession")
+                : `${String(rows.length)} accessions`}{" "}
+              · Printed {dayText(today)} by {me.displayName}
             </p>
             {rows.length === 0 ? (
-              <p>No accessions received in these days.</p>
+              <p>{t("admin.accessions.printouts.no_accessions_received_in_these")}</p>
             ) : (
               <table className={print.register}>
-                <caption className="visually-hidden">Accessions in the order received</caption>
+                <caption className="visually-hidden">
+                  {t("admin.accessions.printouts.accessions_in_the_order_received")}
+                </caption>
                 <thead>
                   <tr>
                     {REGISTER_COLUMNS.map((c) => (
@@ -209,7 +214,7 @@ export function AccessionRegister() {
               </table>
             )}
             <p className={print.staffOnly}>
-              Staff only: this register names donors. Keep printed copies with the accession files.
+              {t("admin.accessions.printouts.staff_only_this_register_names")}
             </p>
           </section>
         </>
@@ -249,13 +254,21 @@ export function ThankYouLetter() {
     return (
       <>
         {back}
-        <h1 className={frame.pageTitle}>{missing ? "No such accession" : "Thank-you letter"}</h1>
-        {missing ? <p>This accession doesn't exist, or you can't see it.</p> : refusal(reply.error)}
+        <h1 className={frame.pageTitle}>
+          {missing
+            ? t("admin.accessions.printouts.no_such_accession")
+            : t("admin.accessions.printouts.thank_you_letter")}
+        </h1>
+        {missing ? (
+          <p>{t("admin.accessions.printouts.this_accession_doesn_t_exist")}</p>
+        ) : (
+          refusal(reply.error)
+        )}
       </>
     );
   }
   if (reply.data === undefined || (contact.data === undefined && contact.error === null)) {
-    return <p role="status">Loading…</p>;
+    return <p role="status">{t("admin.accessions.printouts.loading")}</p>;
   }
   const accession = reply.data.accession;
   const start = defaultLetter({
@@ -276,7 +289,7 @@ export function ThankYouLetter() {
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
           {back}
-          <h1 className={frame.pageTitle}>Thank-you letter</h1>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.thank_you_letter")}</h1>
           <p className={frame.lead}>
             A letter thanking {accession.sourceAgent.label} for accession {accession.number.value}.
             Change any of it, then print it on your letterhead or save it as a PDF from the print
@@ -288,31 +301,31 @@ export function ThankYouLetter() {
         <div className={print.screenOnly}>
           <Note tone="amber">
             {contact.error instanceof ApiError && contact.error.status === 403
-              ? "The donor's saved address isn't shown to you, so the letter starts without it. Type it in below."
+              ? t("admin.accessions.printouts.the_donor_s_saved_address")
               : `The donor's saved address couldn't be read, so the letter starts without it. ${problemText(contact.error)}`}
           </Note>
         </div>
       )}
       <div className={`${print.controls} ${print.screenOnly}`}>
         <TextInput
-          label="Date"
+          label={t("admin.accessions.printouts.date")}
           value={letter.date}
           onChange={(v) => {
             set({ date: v });
           }}
         />
         <TextInput
-          label="Name and address"
+          label={t("admin.accessions.printouts.name_and_address")}
           multiline
           value={letter.address}
           onChange={(v) => {
             set({ address: v });
           }}
-          help="One line each, as it goes on the envelope."
+          help={t("admin.accessions.printouts.one_line_each_as_it")}
         />
         <TextInput
           className={print.wide}
-          label="Greeting"
+          label={t("admin.accessions.printouts.greeting")}
           value={letter.salutation}
           onChange={(v) => {
             set({ salutation: v });
@@ -320,35 +333,35 @@ export function ThankYouLetter() {
         />
         <TextInput
           className={print.wide}
-          label="Letter"
+          label={t("admin.accessions.printouts.letter")}
           multiline
           value={letter.body}
           onChange={(v) => {
             set({ body: v });
           }}
-          help="Leave an empty line between paragraphs."
+          help={t("admin.accessions.printouts.leave_an_empty_line_between")}
         />
         <TextInput
-          label="Closing"
+          label={t("admin.accessions.printouts.closing")}
           value={letter.closing}
           onChange={(v) => {
             set({ closing: v });
           }}
         />
         <TextInput
-          label="Signed by"
+          label={t("admin.accessions.printouts.signed_by")}
           value={letter.signer}
           onChange={(v) => {
             set({ signer: v });
           }}
         />
         <TextInput
-          label="Their title"
+          label={t("admin.accessions.printouts.their_title")}
           value={letter.signerTitle}
           onChange={(v) => {
             set({ signerTitle: v });
           }}
-          help="Such as Collections manager. Optional."
+          help={t("admin.accessions.printouts.such_as_collections_manager_optional")}
         />
         <div className={`${styles.actions} ${print.wide}`}>
           <Button
@@ -357,7 +370,7 @@ export function ThankYouLetter() {
               window.print();
             }}
           >
-            Print the letter
+            {t("admin.accessions.printouts.print_the_letter")}
           </Button>
           <Button
             variant="secondary"
@@ -366,11 +379,14 @@ export function ThankYouLetter() {
               setDraft(undefined);
             }}
           >
-            Start again
+            {t("admin.accessions.printouts.start_again")}
           </Button>
         </div>
       </div>
-      <section className={`${print.sheet} ${print.letter}`} aria-label="The letter as it prints">
+      <section
+        className={`${print.sheet} ${print.letter}`}
+        aria-label={t("admin.accessions.printouts.the_letter_as_it_prints")}
+      >
         <p className={print.letterhead}>{me.organizationName}</p>
         <p>{letter.date}</p>
         <p className={print.lines}>{letter.address}</p>

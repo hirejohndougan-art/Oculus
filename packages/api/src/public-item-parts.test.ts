@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { aboutPanel, itemAside, itemStory, readableSubjects } from "./public-item-parts.js";
+import {
+  aboutPanel,
+  detailsPanel,
+  itemAside,
+  itemStory,
+  readableSubjects,
+} from "./public-item-parts.js";
 
 describe("itemStory's description (S-428)", () => {
   it("keeps paragraphs and line breaks, and shows Label: paragraphs as facts", () => {
@@ -62,5 +68,43 @@ describe("Topics are words, not web addresses (S-432)", () => {
   it("shows a heading's label once when a local subject has the same words (D-413)", () => {
     const dc = { subject: ["Portraits", "Railroads--History", "portraits", " Portraits "] };
     expect(readableSubjects(dc)).toEqual(["Portraits", "Railroads--History"]);
+  });
+});
+
+describe('"Download MARC" beside "Download EAD" (S-237)', () => {
+  const base = {
+    dc: { title: ["An invented fonds"] },
+    recordId: "00000000-0000-4000-8000-000000000001",
+    siteName: "An invented archive",
+    files: [],
+    manifest: false,
+  };
+  it("is shown for a unit's finding aid, in the page's words, and never without the EAD link", () => {
+    const unit = String(detailsPanel({ ...base, ead: true, marcLabel: "MARC <record>" }));
+    expect(unit).toContain(
+      '<li><a href="/records/00000000-0000-4000-8000-000000000001/marc">MARC &lt;record&gt;</a></li>',
+    );
+    expect(unit.indexOf("/ead")).toBeLessThan(unit.indexOf("/marc"));
+    expect(String(detailsPanel({ ...base, ead: false, marcLabel: "MARC" }))).not.toContain("/marc");
+    expect(String(detailsPanel({ ...base, ead: true }))).not.toContain("/marc");
+  });
+});
+
+describe('"Print this finding aid" (T-152d)', () => {
+  const base = {
+    dc: { title: ["An invented fonds"] },
+    recordId: "00000000-0000-4000-8000-000000000001",
+    siteName: "An invented archive",
+    files: [],
+    manifest: false,
+  };
+  it("links a unit's page to its finding aid's PDF, in the page's words, and nothing else's", () => {
+    const unit = String(detailsPanel({ ...base, ead: true, printLabel: "Print <this>" }));
+    expect(unit).toContain(
+      '<a download href="/records/00000000-0000-4000-8000-000000000001/finding-aid.pdf">Print &lt;this&gt;</a>',
+    );
+    expect(String(detailsPanel({ ...base, ead: false, printLabel: "Print" }))).not.toContain(
+      "finding-aid.pdf",
+    );
   });
 });

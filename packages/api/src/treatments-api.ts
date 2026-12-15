@@ -29,6 +29,11 @@
  * - `GET /api/value-at-risk?by=location|exhibition` (T-170c2a): the current
  *   valuations summed by storage place or by open exhibition, for the sites
  *   the person holds Finances for.
+ * - `POST /api/policy-reminders` `{ policyIds, note? }` (T-170c2b, D-469):
+ *   renewal reminders to the staff who may read each policy, one email per
+ *   person listing their policies (insurer, number, end day), through the
+ *   outbox's bulk lane; `{ sent, reminded, skipped }`. Without mail set up,
+ *   `409 mail_not_set_up`. `GET /api/policy-reminders`: `{ batches }`.
  *
  * A missing, unseen or other organization's record or treatment is `404`.
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
@@ -37,12 +42,15 @@
 import { issue } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import { MAX_REMINDER_NOTE, type PolicyReminderMailInput } from "./mail-messages.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
 
 interface Shared {
   readonly service: RecordService;
+  /** Queues a policy renewal reminder (T-170c2b); absent when Oculus has no mail set up. */
+  readonly remind?: ((message: PolicyReminderMailInput) => Promise<void>) | undefined;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
     bucket: RateBucket,
@@ -295,6 +303,78 @@ export function treatmentApiRoutes(shared: Shared): OculusRoute[] {
         if (typeof by !== "string") throw new Refusal(400, "invalid_query");
         const result = await service.valueAtRisk(context, by);
         return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/policy-reminders",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.policyReminderBatches(context);
+        return result.ok ? { batches: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/policy-reminders",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["policyIds", "note"], reply);
+        if (extra) return extra;
+        const note = body.note;
+        if (note !== undefined && (typeof note !== "string" || note.length > MAX_REMINDER_NOTE)) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["note"],
+                "invalid_note",
+                `The note is text of at most ${String(MAX_REMINDER_NOTE)} characters.`,
+              ),
+            ],
+          };
+        }
+        if (shared.remind === undefined) throw new Refusal(409, "mail_not_set_up");
+        const plan = await service.policyReminderPlan(context, body.policyIds);
+        if (!plan.ok) return refused(plan, reply, log);
+        const skipped: { policyId: string; why: string }[] = plan.value.skipped.map((s) => ({
+          policyId: s.policyId,
+          why: s.why,
+        }));
+        const reminded = new Set<string>();
+        let sent = 0;
+        for (const r of plan.value.recipients) {
+          try {
+            await shared.remind({
+              email: r.email,
+              organizationName: plan.value.organizationName,
+              policies: r.policies.map((p) => ({
+                insurer: p.insurer,
+                policyNumber: p.policyNumber,
+                endsOn: p.endsOn,
+              })),
+              ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
+            });
+            sent += 1;
+            for (const p of r.policies) reminded.add(p.policyId);
+          } catch {
+            // Refused by the outbox (full, or this person already had one this hour).
+          }
+        }
+        // A policy no one could be emailed about is reported, not recorded.
+        for (const r of plan.value.recipients) {
+          for (const p of r.policies) {
+            if (!reminded.has(p.policyId) && !skipped.some((s) => s.policyId === p.policyId)) {
+              skipped.push({ policyId: p.policyId, why: "not_sent" });
+            }
+          }
+        }
+        // Who sent which, to how many (D-469): never the note or the addresses.
+        if (reminded.size > 0) {
+          const recorded = await service.recordPolicyReminders(context, [...reminded], sent);
+          if (!recorded.ok) return refused(recorded, reply, log);
+        }
+        return { sent, reminded: reminded.size, skipped };
       }),
     },
     {

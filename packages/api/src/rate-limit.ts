@@ -47,7 +47,8 @@ export type RateBucket =
   | "oai"
   | "ead"
   | "import"
-  | "iiif";
+  | "iiif"
+  | "signInPictures";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -73,6 +74,11 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   // list and, at most, queues a decode (the decoder's own share per
   // address is public-api.ts's).
   iiif: 900,
+  // The sign-in screens' pictures (S-421): signed-out reads per client
+  // address, apart from the sign-in posts' bucket (a page that shows them
+  // must not use up the room to sign in). A sign-in page asks for the list
+  // once and each picture once (at most 12 listed).
+  signInPictures: 120,
 });
 
 const WINDOW_MS = 60_000;

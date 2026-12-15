@@ -441,6 +441,84 @@ describe("sign-in rules", () => {
     ).toEqual(["password", "email", "authenticator"]);
   });
 
+  it("turns resetting a lost code by email off, with its warning shown while on (S-422)", async () => {
+    const sent = server({
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Allow resetting a lost code by email",
+    });
+    expect(box.checked).toBe(true);
+    expect(screen.getByText(/can read their email can get in/)).toBeTruthy();
+    await user.click(box);
+    expect(screen.queryByText(/can read their email can get in/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(
+      (sent.find((s) => s.method === "PUT")?.body as { settings: Record<string, unknown> }).settings
+        .lostCodeByEmail,
+    ).toBe(false);
+  });
+
+  it("adds a single sign-on provider, the secret sent once and never shown (T-156b)", async () => {
+    const sent = server({
+      "POST /api/system/sign-in-providers": (s) => [
+        201,
+        {
+          ...(s.body as object),
+          id: "0b7d3c1e-1111-4222-8333-444455556666",
+          secretHint: "WXYZ",
+          version: 1,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    expect(await screen.findByText(/\/api\/sign-in\/provider\/callback/)).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Add a provider" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Name on the sign-in button/ }),
+      "Invented Workspace",
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Issuer/ }),
+      "https://accounts.example.org",
+    );
+    await user.type(screen.getByRole("textbox", { name: /^Client ID/ }), "invented-client");
+    await user.type(
+      screen.getByRole("textbox", { name: /^Client secret/ }),
+      "an-invented-secret-WXYZ",
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Email domains/ }),
+      "example.org, example.net",
+    );
+    await user.click(screen.getByRole("checkbox", { name: /manages the addresses/ }));
+    expect(screen.getByText(/Tick this only for a provider/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save provider" }));
+    await waitFor(() => {
+      expect(
+        sent.some((r) => r.path === "/api/system/sign-in-providers" && r.method === "POST"),
+      ).toBe(true);
+    });
+    expect(sent.find((r) => r.method === "POST")?.body).toEqual({
+      label: "Invented Workspace",
+      issuer: "https://accounts.example.org",
+      clientId: "invented-client",
+      clientSecret: "an-invented-secret-WXYZ",
+      emailDomains: ["example.org", "example.net"],
+      trustUnverifiedEmail: true,
+      enabled: true,
+    });
+  });
+
   it("reads a stored list, and never saves no way to sign in (S-309)", async () => {
     const sent = server({
       "GET /api/system-settings": [

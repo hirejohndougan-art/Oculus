@@ -22,6 +22,7 @@ import styles from "./Records.module.css";
 import { Choice } from "./controls";
 import { recordPath, type FieldDefinition } from "./model";
 import { useRecord, useTemplates } from "./queries";
+import { t } from "../i18n";
 
 /** The field kinds a grid cell can take: one line of text. */
 const CELL_KINDS: ReadonlySet<string> = new Set(["text", "long_text", "date"]);
@@ -128,15 +129,17 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
         {problemText(parent.error ?? templates.error)}
       </Note>
     ) : (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.records.rapid_entry.loading")}</p>
     );
   }
   const parentRecord = parent.data.record;
   if (parentRecord.kind !== "archival_unit") {
-    return <Note tone="amber">Rapid entry adds records below an archival unit.</Note>;
+    return (
+      <Note tone="amber">{t("admin.records.rapid_entry.rapid_entry_adds_records_below")}</Note>
+    );
   }
   if (chosen === undefined) {
-    return <Note tone="amber">No template here applies to archival units.</Note>;
+    return <Note tone="amber">{t("admin.records.rapid_entry.no_template_here_applies_to")}</Note>;
   }
 
   const allColumns: { key: string; label: string }[] = [
@@ -245,13 +248,11 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>Add records below {parentRecord.title}</h1>
-          <p className={frame.lead}>
-            One row per file or item. Each row is saved as a draft. Leave a row empty to skip it.
-          </p>
+          <p className={frame.lead}>{t("admin.records.rapid_entry.one_row_per_file_or")}</p>
         </div>
       </div>
       <Choice
-        label="Template"
+        label={t("admin.records.rapid_entry.template")}
         value={chosen.key}
         options={units.map((t) => ({ id: t.key, label: t.template.label }))}
         onChange={setTemplateKey}
@@ -259,11 +260,13 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
       />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className="visually-hidden">New records</caption>
+          <caption className="visually-hidden">
+            {t("admin.records.rapid_entry.new_records")}
+          </caption>
           <thead>
             <tr>
-              <th scope="col">Row</th>
-              <th scope="col">Level</th>
+              <th scope="col">{t("admin.records.rapid_entry.row")}</th>
+              <th scope="col">{t("admin.records.rapid_entry.level")}</th>
               {allColumns.map((c) => (
                 <th scope="col" key={c.key}>
                   {c.label}{" "}
@@ -278,7 +281,7 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                   </Button>
                 </th>
               ))}
-              <th scope="col">Result</th>
+              <th scope="col">{t("admin.records.rapid_entry.result")}</th>
             </tr>
           </thead>
           <tbody>
@@ -322,14 +325,14 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                   <td>
                     {done ? (
                       savedPath === undefined ? (
-                        "Saved"
+                        t("admin.records.rapid_entry.saved")
                       ) : (
-                        <TextLink href={savedPath}>Saved</TextLink>
+                        <TextLink href={savedPath}>{t("admin.records.rapid_entry.saved")}</TextLink>
                       )
                     ) : r.problem !== undefined ? (
                       <span role="alert">{r.problem}</span>
                     ) : r.checked === true ? (
-                      "Looks right"
+                      t("admin.records.rapid_entry.looks_right")
                     ) : (
                       ""
                     )}
@@ -348,15 +351,15 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
             setRows([...rows, emptyRow(), emptyRow(), emptyRow(), emptyRow(), emptyRow()]);
           }}
         >
-          Add five rows
+          {t("admin.records.rapid_entry.add_five_rows")}
         </Button>
         <Button variant="secondary" onPress={() => void check()} isDisabled={busy}>
-          Check
+          {t("admin.records.rapid_entry.check")}
         </Button>
         <Button variant="primary" onPress={() => void save()} isDisabled={busy}>
-          Save the rows as drafts
+          {t("admin.records.rapid_entry.save_the_rows_as_drafts")}
         </Button>
-        {busy ? <span role="status">Working…</span> : null}
+        {busy ? <span role="status">{t("admin.records.rapid_entry.working")}</span> : null}
       </div>
       {note === null ? null : <Note tone="green">{note}</Note>}
     </>

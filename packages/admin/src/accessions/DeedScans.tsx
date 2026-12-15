@@ -43,6 +43,7 @@ import {
   readDeedOfGift,
   removeAccessionFile,
 } from "./queries";
+import { t } from "../i18n";
 
 /** Plain images the server shows inline (by the sniffed type, never the name). */
 const VIEWABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -95,12 +96,12 @@ function ScanTable(props: {
         <caption>{props.caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Size</th>
-            <th scope="col">Type</th>
-            <th scope="col">Added</th>
-            <th scope="col">Virus scan</th>
-            <th scope="col">Actions</th>
+            <th scope="col">{t("admin.accessions.deed_scans.name")}</th>
+            <th scope="col">{t("admin.accessions.deed_scans.size")}</th>
+            <th scope="col">{t("admin.accessions.deed_scans.type")}</th>
+            <th scope="col">{t("admin.accessions.deed_scans.added")}</th>
+            <th scope="col">{t("admin.accessions.deed_scans.virus_scan")}</th>
+            <th scope="col">{t("admin.accessions.deed_scans.actions")}</th>
           </tr>
         </thead>
         <tbody>
@@ -270,12 +271,9 @@ export function AccessionScans(props: { readonly accessionId: string }) {
   return (
     <section className={styles.panel} aria-labelledby="deed-files-title">
       <h2 id="deed-files-title" className={styles.sectionTitle}>
-        Signed deed and other papers
+        {t("admin.accessions.deed_scans.signed_deed_and_other_papers")}
       </h2>
-      <p className={styles.meta}>
-        The scanned deed, extra pages or letters kept with this accession. A scan is optional. Staff
-        only: these files are never shown on the public sites.
-      </p>
+      <p className={styles.meta}>{t("admin.accessions.deed_scans.the_scanned_deed_extra_pages")}</p>
       <div className={styles.actions}>
         <FileTrigger
           allowsMultiple
@@ -285,7 +283,7 @@ export function AccessionScans(props: { readonly accessionId: string }) {
           }}
         >
           <Button variant="secondary" isDisabled={busy}>
-            Add files
+            {t("admin.accessions.deed_scans.add_files")}
           </Button>
         </FileTrigger>
         {busy ? (
@@ -295,7 +293,7 @@ export function AccessionScans(props: { readonly accessionId: string }) {
               cancel.current?.abort();
             }}
           >
-            Cancel upload
+            {t("admin.accessions.deed_scans.cancel_upload")}
           </Button>
         ) : null}
       </div>
@@ -322,24 +320,18 @@ export function AccessionScans(props: { readonly accessionId: string }) {
           if (removing !== undefined) void remove(removing);
         }}
       >
-        <p>
-          It is taken off this accession. The deed status doesn&rsquo;t change. Its copy on the
-          server is deleted once nothing uses it.
-        </p>
+        <p>{t("admin.accessions.deed_scans.it_is_taken_off_this")}</p>
       </ConfirmPanel>
       {list.isPending ? (
-        <p role="status">Loading the files…</p>
+        <p role="status">{t("admin.accessions.deed_scans.loading_the_files")}</p>
       ) : list.isError ? (
         <Note tone="amber">The files couldn&apos;t be loaded. {problemText(list.error)}</Note>
       ) : files.length === 0 ? (
-        <p className={styles.empty}>No files yet.</p>
+        <p className={styles.empty}>{t("admin.accessions.deed_scans.no_files_yet")}</p>
       ) : (
         <>
           {files.some((f) => f.scan === "not_scanned") ? (
-            <Note tone="amber">
-              These files have not been scanned for viruses: this server has no virus scanner set
-              up. Open them only if you trust where they came from.
-            </Note>
+            <Note tone="amber">{t("admin.accessions.deed_scans.these_files_have_not_been")}</Note>
           ) : null}
           <ScanTable
             accessionId={accessionId}
@@ -374,17 +366,17 @@ export function DeedOfGiftPanel(props: { readonly recordId: string; readonly sit
   return (
     <section className={styles.panel} aria-labelledby="deed-of-gift-title">
       <h2 id="deed-of-gift-title" className={styles.sectionTitle}>
-        Deed of gift
+        {t("admin.accessions.deed_scans.deed_of_gift")}
       </h2>
       {accession === null ? (
         <p className={styles.meta}>
-          No accession names this record, so there is no deed of gift for it here.
+          {t("admin.accessions.deed_scans.no_accession_names_this_record")}
         </p>
       ) : (
         <>
           <p className={styles.meta}>
             {accession.deedStatus === null ? (
-              "No deed status is recorded. "
+              t("admin.accessions.deed_scans.no_deed_status_is_recorded")
             ) : (
               <>
                 <DeedPill status={accession.deedStatus} />{" "}
@@ -394,12 +386,14 @@ export function DeedOfGiftPanel(props: { readonly recordId: string; readonly sit
               ? `Signed on ${dayText(accession.signing.signedOn)}. `
               : ""}
             <TextLink href={`/accessions/${accession.id}/deed`}>
-              Open the accession&rsquo;s deed
+              {t("admin.accessions.deed_scans.open_the_accession_s_deed")}
             </TextLink>
           </p>
-          <p className={styles.meta}>Staff only: never shown on the public sites.</p>
+          <p className={styles.meta}>
+            {t("admin.accessions.deed_scans.staff_only_never_shown_on")}
+          </p>
           {accession.files.length === 0 ? (
-            <p className={styles.empty}>No scan of the deed is kept.</p>
+            <p className={styles.empty}>{t("admin.accessions.deed_scans.no_scan_of_the_deed")}</p>
           ) : (
             <ScanTable
               accessionId={accession.id}

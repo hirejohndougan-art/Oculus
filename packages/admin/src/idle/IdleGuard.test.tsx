@@ -131,6 +131,26 @@ async function frame() {
   await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
 }
 
+/**
+ * Waits, in real time, until the page has sent nothing new for two checks
+ * in a row: a record page's panels load as chunks of their own, and their
+ * first reads are the person's use of the session (not background), so
+ * the idle clock is started only once they are all in. Without this a slow
+ * machine loads them after the clock was moved on, and they keep it alive.
+ */
+async function quiet(sent: readonly unknown[]): Promise<void> {
+  let seen = -1;
+  let still = 0;
+  await waitFor(
+    () => {
+      still = sent.length === seen ? still + 1 : 0;
+      seen = sent.length;
+      if (still < 2) throw new Error("the page is still loading");
+    },
+    { interval: 400, timeout: 15_000 },
+  );
+}
+
 /** Moves time on until the warning shows (other replies move the last use by a few milliseconds). */
 async function untilWarning(): Promise<HTMLElement> {
   await act(() => vi.advanceTimersByTimeAsync(29 * MINUTE - 5_000));
@@ -376,6 +396,7 @@ describe("the idle warning", () => {
     await waitFor(() => {
       expect(hasUnsavedChanges()).toBe(true);
     });
+    await quiet(sent);
     const dialog = await untilWarning();
     expect(within(dialog).getByText(/changes that aren't saved/).textContent).toMatch(
       /will be lost/,

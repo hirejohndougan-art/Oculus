@@ -29,6 +29,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Problems, RowButton } from "./Settings";
 import { TEMPLATE_KEY, confirmationOf, issuesOf, type Confirmation } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /**
  * The DCMI terms a field can go out as: core's `DUBLIN_CORE_TERMS`, in the
@@ -211,13 +212,19 @@ export function DublinCoreScreen() {
     return (
       <Note tone="amber">
         There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">Back to the templates</TextLink>
+        <TextLink href="/settings/templates">
+          {t("admin.settings.dublin_core_editor.back_to_the_templates")}
+        </TextLink>
       </Note>
     );
   }
   if (template.data === undefined || mapping.data === undefined) {
     const error = template.error ?? mapping.error;
-    return error === null ? <p role="status">Loading…</p> : <Problems error={error} />;
+    return error === null ? (
+      <p role="status">{t("admin.settings.dublin_core_editor.loading")}</p>
+    ) : (
+      <Problems error={error} />
+    );
   }
   return (
     <MappingForm
@@ -369,35 +376,41 @@ function MappingForm(props: {
 
   return (
     <>
-      <form className={records.layout} onSubmit={submit} aria-label="Dublin Core mapping">
+      <form
+        className={records.layout}
+        onSubmit={submit}
+        aria-label={t("admin.settings.dublin_core_editor.dublin_core_mapping")}
+      >
         <div className={records.panel}>
           <div>
             <TextLink href={`/settings/templates/${templateKey}`}>← {templateName}</TextLink>
             <h2 className={records.sectionTitle}>Dublin Core for {templateName}</h2>
             <p className={records.meta}>
-              Public sites share each published record&apos;s public fields as Dublin Core, so other
-              catalogs and search engines can read them. Choose which field goes out as which term.
-              The record&apos;s title always goes out as Title. Staff-only fields are never shared.
+              {t("admin.settings.dublin_core_editor.public_sites_share_each_published")}
             </p>
             {hasMapping ? <p className={records.meta}>Version {stored.version}</p> : null}
           </div>
           {hasMapping ? null : (
             <Note tone="amber">
-              This template has no Dublin Core mapping yet, so no public site shows its records,
-              even published ones. Save a mapping to show them.
+              {t("admin.settings.dublin_core_editor.this_template_has_no_dublin")}
             </Note>
           )}
           {noPublicFields ? (
             <p className={records.meta}>
               {hasMapping
-                ? "This template has no public fields left. Remove the mapped fields and save, or make a field public in the template again. If its records need their rights to be published, make the rights field public again: a mapping without it can't be saved."
-                : "This template has no public fields yet. Make a field public in the template first."}
+                ? t("admin.settings.dublin_core_editor.this_template_has_no_public")
+                : t("admin.settings.dublin_core_editor.this_template_has_no_public_2")}
             </p>
           ) : null}
           {rows.length === 0 ? (
-            <p className={records.meta}>No fields are mapped yet.</p>
+            <p className={records.meta}>
+              {t("admin.settings.dublin_core_editor.no_fields_are_mapped_yet")}
+            </p>
           ) : (
-            <ol className={styles.fieldList} aria-label="Mapped fields">
+            <ol
+              className={styles.fieldList}
+              aria-label={t("admin.settings.dublin_core_editor.mapped_fields")}
+            >
               {rows.map((row, index) => (
                 <li key={row.uid} className={styles.row}>
                   <Choice
@@ -424,7 +437,7 @@ function MappingForm(props: {
                       change(rows.filter((r) => r.uid !== row.uid));
                     }}
                   >
-                    Remove
+                    {t("admin.settings.dublin_core_editor.remove")}
                   </RowButton>
                 </li>
               ))}
@@ -447,24 +460,21 @@ function MappingForm(props: {
                   change(suggestions);
                 }}
               >
-                Fill in from the fields&apos; standards
+                {t("admin.settings.dublin_core_editor.fill_in_from_the_fields")}
               </Button>
             ) : null}
           </div>
         </div>
 
         <div className={records.panel}>
-          <h2 className={records.sectionTitle}>Save</h2>
+          <h2 className={records.sectionTitle}>{t("admin.settings.dublin_core_editor.save")}</h2>
           <p className={records.meta}>
-            The server checks the mapping against the template before saving. If records using this
-            template are published, the change shows on the public sites at once, and you&apos;re
-            asked to confirm first.
+            {t("admin.settings.dublin_core_editor.the_server_checks_the_mapping")}
           </p>
           {conflict ? (
             <div role="alert">
               <Note tone="amber">
-                Someone else saved this mapping while you were editing. Your changes weren&apos;t
-                saved.{" "}
+                {t("admin.settings.dublin_core_editor.someone_else_saved_this_mapping")}{" "}
                 <Button
                   variant="link"
                   onPress={() => {
@@ -473,14 +483,14 @@ function MappingForm(props: {
                     });
                   }}
                 >
-                  Load the latest version
+                  {t("admin.settings.dublin_core_editor.load_the_latest_version")}
                 </Button>
               </Note>
             </div>
           ) : lines.length > 0 ? (
             <div role="alert">
               <Note tone="amber">
-                {"The mapping wasn't saved. These need fixing:"}
+                {t("admin.settings.dublin_core_editor.the_mapping_wasn_t_saved")}
                 <ul className={records.issues}>
                   {lines.map((line, i) => (
                     <li key={i}>{line}</li>
@@ -494,7 +504,7 @@ function MappingForm(props: {
           {saved === undefined ? null : (
             <div aria-live="polite">
               <Note tone="green">
-                Saved.
+                {t("admin.settings.dublin_core_editor.saved")}
                 {saved.shownOn > 0
                   ? ` The public sites show it now on ${String(saved.shownOn)} published ${saved.shownOn === 1 ? "record" : "records"}.`
                   : ""}
@@ -503,7 +513,7 @@ function MappingForm(props: {
           )}
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
-            title="Leave without saving?"
+            title={t("admin.settings.dublin_core_editor.leave_without_saving")}
             confirmLabel="Leave and discard my changes"
             cancelLabel="Stay on this mapping"
             danger
@@ -514,11 +524,11 @@ function MappingForm(props: {
               blocker.proceed?.();
             }}
           >
-            <p>You have changes to this mapping that are not saved.</p>
+            <p>{t("admin.settings.dublin_core_editor.you_have_changes_to_this")}</p>
           </ConfirmPanel>
           <ConfirmPanel
             isOpen={asked !== undefined}
-            title="Confirm this change"
+            title={t("admin.settings.dublin_core_editor.confirm_this_change")}
             confirmLabel="Save and update the public sites"
             busy={save.isPending}
             onConfirm={() => {
@@ -532,14 +542,14 @@ function MappingForm(props: {
             {/* A status, so a new number on a second ask is announced too (S-039 review). */}
             <p role="status">
               This change shows at once on {(asked?.publishedRecords ?? 0).toLocaleString()}{" "}
-              published {asked?.publishedRecords === 1 ? "record" : "records"} using this template.
+              published{" "}
+              {asked?.publishedRecords === 1
+                ? t("admin.settings.dublin_core_editor.record")
+                : t("admin.settings.dublin_core_editor.records")}{" "}
+              using this template.
             </p>
             {asked?.counted === true ? (
-              <p>
-                That is too many to list one by one, so check the mapping itself before you save. If
-                records are published or unpublished meanwhile, you will be asked again with the new
-                number.
-              </p>
+              <p>{t("admin.settings.dublin_core_editor.that_is_too_many_to")}</p>
             ) : null}
           </ConfirmPanel>
           <div className={records.actions}>
@@ -548,9 +558,11 @@ function MappingForm(props: {
               variant="primary"
               isDisabled={save.isPending || (noPublicFields && !hasMapping)}
             >
-              Save mapping
+              {t("admin.settings.dublin_core_editor.save_mapping")}
             </Button>
-            <TextLink href={`/settings/templates/${templateKey}`}>Back to the template</TextLink>
+            <TextLink href={`/settings/templates/${templateKey}`}>
+              {t("admin.settings.dublin_core_editor.back_to_the_template")}
+            </TextLink>
           </div>
         </div>
       </form>

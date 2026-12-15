@@ -41,10 +41,13 @@ export type MailKind =
   | "two_step_code"
   | "two_step_alert"
   | "two_step_changed"
+  | "two_step_lost_code"
+  | "two_step_reset_by_link"
   | "invitation"
   | "deed_form_link"
   | "deed_copy"
   | "membership_reminder"
+  | "policy_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
@@ -606,6 +609,100 @@ export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: str
   );
 }
 
+/** What `renderLostCodeLink` needs: `@oculus/db`'s `LostCodeLinkMessage` (S-422). */
+export interface LostCodeLinkMailInput {
+  readonly email: string;
+  readonly token: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * "Lost your code?" (S-422, D-414): the single-use link that starts two-step
+ * sign-in over, to the account's own address. The token is in the fragment,
+ * as a password reset's (D-081); the subject holds nothing about it.
+ */
+export function renderLostCodeLink(input: LostCodeLinkMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const token = checkToken(input.token);
+  const at = checkExpiry(input.expiresAt);
+  return build(
+    "two_step_lost_code",
+    to,
+    "Start your Oculus two-step sign-in over",
+    [
+      {
+        text: "Someone signed in to the Oculus account that uses this email address with its password and said they lost their two-step sign-in code. If it was you, open this link to set up two-step sign-in again (you type your password again if that browser isn't waiting for your code):",
+      },
+      { link: `${origin}/lost-code#${token}` },
+      {
+        text: `The link works once and stops working at ${expiryText(at)}. Opening it stops your old authenticator app or emailed codes and your recovery codes from working, and signs you out everywhere else.`,
+      },
+      {
+        text: "If it wasn't you, don't open the link: someone knows your password. Choose a new password and tell your administrator.",
+      },
+    ],
+    [token],
+    at,
+  );
+}
+
+/** What `renderLostCodeReset` needs: `@oculus/db`'s `LostCodeResetMessage` (S-422). */
+export type LostCodeResetMailInput =
+  | { readonly to: "person"; readonly email: string; readonly at: string }
+  | {
+      readonly to: "system_admin";
+      readonly email: string;
+      readonly at: string;
+      readonly person: string;
+    };
+
+/**
+ * After two-step sign-in was reset by an emailed link (S-422, D-414): to the
+ * person, and to each other system manager (naming the account by address
+ * only). No token; the only link is the sign-in page.
+ */
+export function renderLostCodeReset(input: LostCodeResetMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.at);
+  if (input.to === "person") {
+    return build(
+      "two_step_reset_by_link",
+      to,
+      "Your Oculus two-step sign-in was reset",
+      [
+        {
+          text: `At ${expiryText(at)}, the two-step sign-in of the Oculus account that uses this email address was reset by the link emailed to it, after its password was typed. The old authenticator app or emailed codes and the old recovery codes no longer work, and every other session of the account was signed out.`,
+        },
+        { text: "If that was you, finish setting up two-step sign-in. Sign in here:" },
+        { link: `${origin}/sign-in` },
+        {
+          text: "If it wasn't you, someone knows your password and can read your email: choose a new password, secure your email account, and tell your administrator at once.",
+        },
+      ],
+      [],
+      at + NOTICE_LIFE_MS,
+    );
+  }
+  if ((input.to as unknown) !== "system_admin") throw new MailContentError("bad_value");
+  const person = checkAddress(input.person);
+  return build(
+    "two_step_reset_by_link",
+    to,
+    "Oculus: a two-step sign-in was reset by email link",
+    [
+      {
+        text: `At ${expiryText(at)}, ${person} reset their own two-step sign-in with the "Lost your code?" link emailed to them, after typing their password. Their old codes and recovery codes no longer work and their other sessions were signed out; they are setting up again.`,
+      },
+      {
+        text: "If that wasn't expected, confirm with them another way. If it wasn't them, end their sessions and reset their password and two-step sign-in. Resetting by email can be turned off in System settings, Sign-in rules.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
+  );
+}
+
 /** What `renderUpdateRolledBack` needs (S-168, D-209's amendment). */
 export interface UpdateRolledBackMailInput {
   /** A system manager's address. */
@@ -905,6 +1002,80 @@ export function renderMembershipReminder(input: MembershipReminderMailInput): Re
     "membership_reminder",
     to,
     `Your ${organization} membership`,
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
+/** The most policies one staff reminder lists (T-170c2b). */
+export const MAX_POLICY_REMINDER_LINES = 100;
+
+/** What `renderPolicyReminder` needs (T-170c2b, D-469). */
+export interface PolicyReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** The policies in the batch this person may read: never the cover, objects or loans. */
+  readonly policies: readonly {
+    readonly insurer: string;
+    readonly policyNumber: string;
+    /** `YYYY-MM-DD`. */
+    readonly endsOn: string;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/**
+ * Insurance policies due for renewal (T-170c2b), to one member of staff who
+ * may read every policy listed: each policy's insurer, number and end day,
+ * then the sender's own words as plain paragraphs, then a link to sign in.
+ * No cover, objects or loans. Control characters refused.
+ */
+export function renderPolicyReminder(input: PolicyReminderMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.policies;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_POLICY_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const lines = input.policies.map((p) => {
+    const insurer = checkName(p.insurer);
+    const number = checkName(p.policyNumber);
+    if (typeof p.endsOn !== "string" || !DAY.test(p.endsOn)) {
+      throw new MailContentError("bad_value");
+    }
+    return { text: `${insurer}, policy ${number}: ends on ${p.endsOn}.` };
+  });
+  const one = lines.length === 1;
+  const parts: Part[] = [
+    {
+      text: one
+        ? `An insurance policy of ${organization} is due for renewal:`
+        : `These insurance policies of ${organization} are due for renewal:`,
+    },
+    ...lines,
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({
+    text: "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+  });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(
+    "policy_reminder",
+    to,
+    one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,

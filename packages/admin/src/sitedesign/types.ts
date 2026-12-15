@@ -4,6 +4,7 @@
  * the theme's closed lists with their names for people. The server checks
  * everything again; these lists only build the form.
  */
+import type { PageLayout } from "@oculus/core/builder";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
 export const COLOR_ROLES = [
@@ -226,8 +227,17 @@ export interface MenuItem {
 
 export const MENU_NAMES = ["main", "footer"] as const;
 export type MenuName = (typeof MENU_NAMES)[number];
-export type SiteMenus = Readonly<Record<MenuName, readonly MenuItem[]>>;
+
+/** A menu's item (T-131v): a link; in the main menu it may hold a drop-down, and be only its heading. */
+export interface SiteMenuItem {
+  readonly label: string;
+  readonly link?: MenuLink;
+  readonly children?: readonly MenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
 export const MAX_MENU_ITEMS = 30;
+export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LABEL = 60;
 
 /** The site's live menus (`GET /api/sites/:id/menus`). */
@@ -279,7 +289,9 @@ export type CollectionBlockType =
   | "postcard"
   | "map"
   // The site's collections as cards (S-370).
-  | "collections";
+  | "collections"
+  // A few public records at random (S-189b).
+  | "random";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
@@ -297,6 +309,12 @@ export type CollectionBlock =
   // The theme blocks (T-086a).
   | { readonly type: "decades"; readonly heading?: string }
   | { readonly type: "collections"; readonly heading?: string }
+  | {
+      readonly type: "random";
+      readonly heading?: string;
+      readonly count: number;
+      readonly kind?: RandomKind;
+    }
   | {
       readonly type: "filmstrip";
       readonly heading?: string;
@@ -320,6 +338,10 @@ export type CollectionBlock =
 export const MAX_SEARCH_LABEL = 60;
 export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
+/** A "Random items" block's most records, and the kinds it may keep to (S-189b). */
+export const MAX_RANDOM_ITEMS = 12;
+export const RANDOM_KINDS = ["object", "archival_unit", "agent", "place", "event"] as const;
+export type RandomKind = (typeof RANDOM_KINDS)[number];
 export const MAX_FILMSTRIP_ITEMS = 12;
 export const MAX_POSTCARD_MESSAGE = 500;
 export const MAX_MAP_PLACES = 50;
@@ -347,6 +369,8 @@ export interface SitePage {
   readonly blocks: readonly SitePageBlock[];
   /** A global block shown over the page in a closable box (T-088g, D-177). */
   readonly popup?: { readonly globalId: string; readonly title: string };
+  /** A builder page's layout (T-131b, D-247): its blocks are then empty. */
+  readonly layout?: PageLayout;
 }
 
 export const MAX_POPUP_TITLE = 80;
@@ -417,8 +441,9 @@ export const MAX_NOTICE_TEXT = 300;
 
 /** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */
 export interface SiteHeaderFooter {
-  readonly header: { readonly blocks: readonly PageBlock[] };
-  readonly footer: { readonly blocks: readonly PageBlock[] };
+  /** A part built in the page builder has a layout and no blocks (T-131p). */
+  readonly header: { readonly blocks: readonly PageBlock[]; readonly layout?: PageLayout };
+  readonly footer: { readonly blocks: readonly PageBlock[]; readonly layout?: PageLayout };
   /** Absent: no notice (and from a server before T-088b). */
   readonly notice?: SiteNotice | null;
   /** The item page's tab labels, if renamed (S-213): `{type}` stands for the item's type. */

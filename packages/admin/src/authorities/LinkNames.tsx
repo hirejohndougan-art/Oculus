@@ -24,6 +24,7 @@ import {
 } from "../records/model";
 import { proposeChange, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { t } from "../i18n";
 
 interface GroupRecord {
   readonly recordId: string;
@@ -220,7 +221,9 @@ function GroupCard(props: {
       <h2>{group.names[0]?.name ?? group.key}</h2>
       <p className={styles.meta}>
         Typed as {group.names.map((n) => `“${n.name}” (${String(n.records)})`).join(", ")} on{" "}
-        {group.recordCount === 1 ? "1 record" : `${String(group.recordCount)} records`}
+        {group.recordCount === 1
+          ? t("admin.authorities.link_names.1_record")
+          : `${String(group.recordCount)} records`}
         {group.recordCount > group.records.length
           ? `; the first ${String(group.records.length)} are linked at a time`
           : ""}
@@ -238,7 +241,7 @@ function GroupCard(props: {
         {group.records.length > 5 ? <li>and {String(group.records.length - 5)} more</li> : null}
       </ul>
       <Choice
-        label="Link them to"
+        label={t("admin.authorities.link_names.link_them_to")}
         value={choice}
         onChange={setChoice}
         options={[
@@ -249,8 +252,8 @@ function GroupCard(props: {
       />
       {choice === "other" ? (
         <TextInput
-          label="The record's ID"
-          help="Open the authority and copy the ID from its address."
+          label={t("admin.authorities.link_names.the_record_s_id")}
+          help={t("admin.authorities.link_names.open_the_authority_and_copy")}
           value={typed}
           onChange={setTyped}
         />
@@ -306,7 +309,7 @@ function GroupCard(props: {
           }}
         >
           {busy
-            ? "Linking…"
+            ? t("admin.authorities.link_names.linking")
             : `Link ${group.records.length === 1 ? "this record" : `these ${String(group.records.length)} records`}`}
         </Button>
       </div>
@@ -334,7 +337,7 @@ function WaitingNote(props: { readonly count: number }) {
   return (
     <Note tone="amber">
       {props.count === 1
-        ? "1 record with a name to link is left out: a change of it is waiting for review."
+        ? t("admin.authorities.link_names.1_record_with_a_name")
         : `${String(props.count)} records with a name to link are left out: a change of each is waiting for review.`}{" "}
       Approve, reject or withdraw those changes, then look again.
     </Note>
@@ -385,7 +388,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Link typed names</h1>
+          <h1 className={styles.pageTitle}>{t("admin.authorities.link_names.link_typed_names")}</h1>
           <p className={styles.lead}>
             Names typed as plain text on {props.siteName}&apos;s records, grouped when they are
             likely one person, family, organization, place or event. Link each group to its
@@ -395,13 +398,15 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/authorities`}>Back to authorities</TextLink>
+          <TextLink href={`/sites/${siteId}/authorities`}>
+            {t("admin.authorities.link_names.back_to_authorities")}
+          </TextLink>
         </div>
       </div>
 
       <div className={styles.filters}>
         <Choice
-          label="Template"
+          label={t("admin.authorities.link_names.template")}
           value={templateKey}
           onChange={(v) => {
             setTemplateKey(v);
@@ -415,7 +420,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
           ]}
         />
         <Choice
-          label="Names typed in"
+          label={t("admin.authorities.link_names.names_typed_in")}
           value={textField}
           isDisabled={template === undefined}
           onChange={(v) => {
@@ -428,7 +433,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
           ]}
         />
         <Choice
-          label="Link them in"
+          label={t("admin.authorities.link_names.link_them_in")}
           value={linkField}
           isDisabled={template === undefined}
           onChange={(v) => {
@@ -443,23 +448,20 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
       </div>
 
       {template !== undefined && linkFields.length === 0 ? (
-        <Note tone="amber">
-          This template has no link field to fill. Add one in Templates (a link to authorities)
-          first.
-        </Note>
+        <Note tone="amber">{t("admin.authorities.link_names.this_template_has_no_link")}</Note>
       ) : null}
 
       {!ready ? (
-        <p>Choose a template, the field where names were typed, and the link field to fill.</p>
+        <p>{t("admin.authorities.link_names.choose_a_template_the_field")}</p>
       ) : groups.isPending ? (
-        <p role="status">Loading names…</p>
+        <p role="status">{t("admin.authorities.link_names.loading_names")}</p>
       ) : groups.isError ? (
         <Note tone="amber" alert>
           The names couldn&apos;t be loaded. {problemText(groups.error)}
         </Note>
       ) : groups.data.groups.length === 0 ? (
         <>
-          <p>No names left to link in this field: every record with one already links somewhere.</p>
+          <p>{t("admin.authorities.link_names.no_names_left_to_link")}</p>
           <WaitingNote count={groups.data.waitingForReview ?? 0} />
         </>
       ) : (
@@ -467,7 +469,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
           <WaitingNote count={groups.data.waitingForReview ?? 0} />
           {groups.data.truncated ? (
             <Note tone="amber">
-              This template has more records than are read at once: link these, then look again.
+              {t("admin.authorities.link_names.this_template_has_more_records")}
             </Note>
           ) : null}
           {groups.data.groups.map((g) => (
@@ -484,7 +486,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
               }}
             />
           ))}
-          <nav className={styles.pager} aria-label="Pages">
+          <nav className={styles.pager} aria-label={t("admin.authorities.link_names.pages")}>
             <Button
               variant="secondary"
               isDisabled={pages.length <= 1}
@@ -492,7 +494,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
                 setPages(pages.slice(0, -1));
               }}
             >
-              Previous page
+              {t("admin.authorities.link_names.previous_page")}
             </Button>
             <Button
               variant="secondary"
@@ -500,7 +502,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
                 void groups.refetch();
               }}
             >
-              Look again
+              {t("admin.authorities.link_names.look_again")}
             </Button>
             <Button
               variant="secondary"
@@ -510,7 +512,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
                 if (next !== null) setPages([...pages, next]);
               }}
             >
-              Next page
+              {t("admin.authorities.link_names.next_page")}
             </Button>
           </nav>
         </>

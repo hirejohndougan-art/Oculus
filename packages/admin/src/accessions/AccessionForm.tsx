@@ -46,6 +46,7 @@ import {
   useDonors,
   useIdentifierTypes,
 } from "./queries";
+import { t } from "../i18n";
 
 const DAY_HELP = "A day written YYYY-MM-DD, such as 2026-11-30.";
 
@@ -136,10 +137,14 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
     return (
       <>
         <TextLink href="/accessions">← Accessions</TextLink>
-        <h1 className={frame.pageTitle}>{missing ? "No such accession" : "Accession"}</h1>
+        <h1 className={frame.pageTitle}>
+          {missing
+            ? t("admin.accessions.accession_form.no_such_accession")
+            : t("admin.accessions.accession_form.accession")}
+        </h1>
         <Note tone="amber">
           {missing
-            ? "There is no such accession you can see here."
+            ? t("admin.accessions.accession_form.there_is_no_such_accession")
             : refused
               ? DONOR_ONLY
               : problemText(reply.error)}
@@ -147,7 +152,8 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
       </>
     );
   }
-  if (reply.data === undefined) return <p role="status">Loading…</p>;
+  if (reply.data === undefined)
+    return <p role="status">{t("admin.accessions.accession_form.loading")}</p>;
   return <AccessionForm key={reply.data.accession.id} view={reply.data} />;
 }
 
@@ -329,8 +335,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           <h1 className={frame.pageTitle}>{title}</h1>
           {view === undefined ? (
             <p className={frame.lead}>
-              Log the arrival as a whole: a box of donated materials is one accession. You catalog
-              the items inside later.
+              {t("admin.accessions.accession_form.log_the_arrival_as_a")}
             </p>
           ) : (
             <p className={styles.meta}>
@@ -342,10 +347,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         {view === undefined ? null : (
           <div className={styles.actions}>
             <TextLink href={`/accessions/${view.accession.id}/deed`}>
-              Deed of gift and files
+              {t("admin.accessions.accession_form.deed_of_gift_and_files")}
             </TextLink>
             <TextLink href={`/accessions/${view.accession.id}/thank-you`}>
-              Thank-you letter
+              {t("admin.accessions.accession_form.thank_you_letter")}
             </TextLink>
           </div>
         )}
@@ -366,12 +371,11 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         {conflict ? (
           <div className={styles.panel} role="alert">
             <Note tone="amber">
-              Someone else changed this accession since you opened it. Nothing was overwritten, and
-              your changes here are not saved.
+              {t("admin.accessions.accession_form.someone_else_changed_this_accession")}
             </Note>
             <div className={styles.actions}>
               <Button variant="dark" onPress={() => void reload()}>
-                Reload the latest version
+                {t("admin.accessions.accession_form.reload_the_latest_version")}
               </Button>
               <Button
                 variant="secondary"
@@ -379,19 +383,23 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
                   setConflict(false);
                 }}
               >
-                Keep my changes on screen
+                {t("admin.accessions.accession_form.keep_my_changes_on_screen")}
               </Button>
             </div>
             <p className={styles.meta}>
-              Reloading discards your changes. To keep them, copy them first, reload, then make them
-              again.
+              {t("admin.accessions.accession_form.reloading_discards_your_changes_to")}
             </p>
           </div>
         ) : null}
         {issues.length === 0 ? null : (
           <div role="alert">
-            <Note tone="amber">Not saved: fix these problems.</Note>
-            <ul className={styles.issues} aria-label="Problems">
+            <Note tone="amber">
+              {t("admin.accessions.accession_form.not_saved_fix_these_problems")}
+            </Note>
+            <ul
+              className={styles.issues}
+              aria-label={t("admin.accessions.accession_form.problems")}
+            >
               {issues.map((i, n) => (
                 <li key={`${String(n)}:${i.code}`}>{i.message}</li>
               ))}
@@ -406,10 +414,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         onSubmit={(event) => void save(event)}
         noValidate
       >
-        <Section title="Donor">
+        <Section title={t("admin.accessions.accession_form.donor")}>
           {knownDonors.length === 0 ? null : (
             <Pick
-              label="Someone who has given before"
+              label={t("admin.accessions.accession_form.someone_who_has_given_before")}
               value={knownDonors.some((d) => d.agentId === draft.sourceId) ? draft.sourceId : ""}
               options={[
                 { id: "", label: "Choose one, or fill in below" },
@@ -423,7 +431,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             />
           )}
           <CatalogPicker
-            label="Find the donor in the catalog"
+            label={t("admin.accessions.accession_form.find_the_donor_in_the")}
             want="agent"
             verb="Choose"
             onChoose={(hit) => {
@@ -431,7 +439,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             }}
           />
           <TextInput
-            label="Donor's name (required)"
+            label={t("admin.accessions.accession_form.donor_s_name_required")}
             value={draft.sourceLabel}
             isRequired
             maxLength={500}
@@ -441,8 +449,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             errors={errors.sourceLabel}
           />
           <TextInput
-            label="Donor's agent record ID (required)"
-            help="The donor, vendor or transferring body's record under Authorities."
+            label={t("admin.accessions.accession_form.donor_s_agent_record_id")}
+            help={t("admin.accessions.accession_form.the_donor_vendor_or_transferring")}
             value={draft.sourceId}
             isRequired
             onChange={(v) => {
@@ -452,9 +460,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
-        <Section title="When and how">
+        <Section title={t("admin.accessions.accession_form.when_and_how")}>
           <TextInput
-            label="Accession number (required)"
+            label={t("admin.accessions.accession_form.accession_number_required")}
             value={draft.numberValue}
             isRequired
             onChange={(v) => {
@@ -464,8 +472,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
           {types.data === undefined ? (
             <TextInput
-              label="Number type"
-              help="The identifier type's key, such as accession_number."
+              label={t("admin.accessions.accession_form.number_type")}
+              help={t("admin.accessions.accession_form.the_identifier_type_s_key")}
               value={draft.numberType}
               onChange={(v) => {
                 update({ numberType: v });
@@ -473,7 +481,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             />
           ) : (
             <Pick
-              label="Number type"
+              label={t("admin.accessions.accession_form.number_type")}
               value={numberType}
               options={typeOptions}
               onChange={(v) => {
@@ -482,7 +490,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             />
           )}
           <TextInput
-            label="Date received (required)"
+            label={t("admin.accessions.accession_form.date_received_required")}
             help={DAY_HELP}
             value={draft.receivedOn}
             isRequired
@@ -492,7 +500,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             errors={errors.receivedOn}
           />
           <Pick
-            label="How it was acquired"
+            label={t("admin.accessions.accession_form.how_it_was_acquired")}
             value={draft.method}
             options={METHODS.map((m) => ({ id: m, label: METHOD_LABELS[m] ?? m }))}
             onChange={(v) => {
@@ -502,11 +510,11 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
-        <Section title="Materials">
+        <Section title={t("admin.accessions.accession_form.materials")}>
           <TextInput
             className={styles.wide}
-            label="Description of the materials (required)"
-            help="Describe the whole group as it arrived."
+            label={t("admin.accessions.accession_form.description_of_the_materials_required")}
+            help={t("admin.accessions.accession_form.describe_the_whole_group_as")}
             multiline
             value={draft.materials}
             isRequired
@@ -518,10 +526,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
-        <Section title="Restrictions">
+        <Section title={t("admin.accessions.accession_form.restrictions")}>
           <Pick
-            label="Access restriction"
-            help="Holds the records back from the public site while it is in force."
+            label={t("admin.accessions.accession_form.access_restriction")}
+            help={t("admin.accessions.accession_form.holds_the_records_back_from")}
             value={draft.restrictionKind}
             options={[
               { id: "", label: "None" },
@@ -535,7 +543,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
           {draft.restrictionKind === "closed_until" ? (
             <TextInput
-              label="Closed until (required)"
+              label={t("admin.accessions.accession_form.closed_until_required")}
               help={`Nothing from this accession will be published before then. ${DAY_HELP}`}
               value={draft.closedUntil}
               isRequired
@@ -546,8 +554,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           ) : null}
           <TextInput
             className={styles.wide}
-            label="Notes about restrictions"
-            help="What the donor asked for, in their words. Notes hold nothing back."
+            label={t("admin.accessions.accession_form.notes_about_restrictions")}
+            help={t("admin.accessions.accession_form.what_the_donor_asked_for")}
             multiline
             value={draft.restrictions}
             maxLength={4000}
@@ -558,10 +566,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
-        <Section title="Deed of gift">
+        <Section title={t("admin.accessions.accession_form.deed_of_gift")}>
           <Pick
-            label="Deed status"
-            help="A missing or unsigned deed holds the records back from the public site."
+            label={t("admin.accessions.accession_form.deed_status")}
+            help={t("admin.accessions.accession_form.a_missing_or_unsigned_deed")}
             value={draft.deedStatus}
             options={DEED_STATUSES.map((s) => ({ id: s, label: DEED_LABELS[s] ?? s }))}
             onChange={(v) => {
@@ -571,7 +579,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
           {draft.deedStatus === "signed" ? (
             <TextInput
-              label="Signed on"
+              label={t("admin.accessions.accession_form.signed_on")}
               help={`If known. ${DAY_HELP}`}
               value={draft.deedSignedOn}
               onChange={(v) => {
@@ -583,10 +591,11 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         </Section>
 
         <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Records cataloged from it</legend>
+          <legend className={styles.legend}>
+            {t("admin.accessions.accession_form.records_cataloged_from_it")}
+          </legend>
           <p className={styles.meta}>
-            The objects, archival units and digital assets cataloged from this accession, by their
-            record IDs.
+            {t("admin.accessions.accession_form.the_objects_archival_units_and")}
           </p>
           {errors.records === undefined ? null : (
             <p className={styles.issues}>{errors.records.join(" ")}</p>
@@ -626,7 +635,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           ))}
           <div className={styles.grid}>
             <CatalogPicker
-              label="Find a record cataloged from it"
+              label={t("admin.accessions.accession_form.find_a_record_cataloged_from")}
               want="record"
               verb="Add"
               onChoose={(hit) => {
@@ -648,15 +657,15 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
                 update({ records: [...draft.records, { recordId: "", label: "" }] });
               }}
             >
-              Add a record by its ID
+              {t("admin.accessions.accession_form.add_a_record_by_its")}
             </Button>
           </div>
         </fieldset>
 
-        <Section title="Staff note">
+        <Section title={t("admin.accessions.accession_form.staff_note")}>
           <TextInput
             className={styles.wide}
-            label="Note"
+            label={t("admin.accessions.accession_form.note")}
             multiline
             value={draft.note}
             maxLength={4000}
@@ -667,17 +676,21 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
-        <Note tone="blue">Accessions and donors are staff only: none of this is ever public.</Note>
+        <Note tone="blue">
+          {t("admin.accessions.accession_form.accessions_and_donors_are_staff")}
+        </Note>
         <div className={styles.actions}>
           <Button type="submit" variant="primary" isDisabled={busy}>
-            {view === undefined ? "Save accession" : "Save changes"}
+            {view === undefined
+              ? t("admin.accessions.accession_form.save_accession")
+              : t("admin.accessions.accession_form.save_changes")}
           </Button>
         </div>
       </form>
 
       <ConfirmPanel
         isOpen={blocker.state === "blocked"}
-        title="Leave without saving?"
+        title={t("admin.accessions.accession_form.leave_without_saving")}
         confirmLabel="Leave and discard my changes"
         cancelLabel="Stay on this accession"
         danger
@@ -688,7 +701,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           blocker.proceed?.();
         }}
       >
-        <p>You have changes to this accession that are not saved.</p>
+        <p>{t("admin.accessions.accession_form.you_have_changes_to_this")}</p>
       </ConfirmPanel>
     </>
   );

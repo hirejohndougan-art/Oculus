@@ -159,3 +159,66 @@ describe("Public submissions (T-088h3a)", () => {
     expect(within(nav).queryByRole("link", { name: "Public submissions" })).toBeNull();
   });
 });
+
+describe("a research request made into reading-room requests (T-198f)", () => {
+  const RESEARCHER = "55555555-5555-4555-8555-555555555555";
+  const REC = "66666666-6666-4666-8666-666666666666";
+  it("adds the visitor as a researcher, enters each record asked for, and archives the submission", async () => {
+    let added = false;
+    const sent = server({
+      [`GET ${BASE}?limit=25&status=new`]: [200, { submissions: [RESEARCH], next: null }],
+      [`GET /api/researchers?siteId=${SITE_1}`]: () =>
+        [
+          200,
+          {
+            researchers: added
+              ? [{ researcher: { id: RESEARCHER, name: "Invented Researcher" }, version: 1 }]
+              : [],
+            more: false,
+          },
+        ] as Reply,
+      "POST /api/researchers": () => {
+        added = true;
+        return [201, { researcher: { id: RESEARCHER, name: "Invented Researcher" }, version: 1 }];
+      },
+      "GET /api/records?q=mill&limit=25": [
+        200,
+        { records: [{ recordId: REC, title: "Invented mill race photographs" }], next: null },
+      ],
+      [`POST /api/researchers/${RESEARCHER}/requests`]: [201, { checkout: { id: "x" } }],
+      [`PUT ${BASE}/${RESEARCH.id}/status`]: [
+        200,
+        { submission: { ...RESEARCH, status: "archived" } },
+      ],
+    });
+    renderAt(PAGE);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Make reading-room requests" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add Invented Researcher as a new researcher" }),
+    );
+    expect(await screen.findByText("Researcher: Invented Researcher")).toBeTruthy();
+    expect(sent.find((x) => x.path === "/api/researchers" && x.method === "POST")?.body).toEqual({
+      researcher: {
+        siteId: SITE_1,
+        name: "Invented Researcher",
+        email: "researcher@example.org",
+        topic: "The invented mill",
+      },
+    });
+    await userEvent.type(await screen.findByLabelText(/words to search for/), "mill");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Choose: Invented mill/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Make 1 request" }));
+    expect(
+      await screen.findByText(
+        "The requests are waiting in Checkouts, and the submission is archived.",
+      ),
+    ).toBeTruthy();
+    expect(sent.find((x) => x.path.endsWith("/requests"))?.body).toEqual({
+      request: { recordId: REC, note: "From the public site's research request of 2026-11-30" },
+    });
+    expect(sent.find((x) => x.path.endsWith("/status"))?.body).toEqual({ status: "archived" });
+  });
+});

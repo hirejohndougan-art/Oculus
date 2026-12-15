@@ -35,6 +35,7 @@ import {
 } from "./photoMetadata";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 /** The most files one plan may hold (the server reads at most this many names a call). */
 export const MAX_BATCH_FILES = 500;
@@ -484,43 +485,37 @@ export function BatchUpload(props: { readonly siteId: string }) {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>Back to item records</TextLink>
-          <h1 className={styles.pageTitle}>Add many files</h1>
+          <TextLink href={`/sites/${siteId}`}>
+            {t("admin.records.batch_upload.back_to_item_records")}
+          </TextLink>
+          <h1 className={styles.pageTitle}>{t("admin.records.batch_upload.add_many_files")}</h1>
           <p className={styles.lead}>
-            Choose photos, scans or recordings, or a whole folder. Oculus reads each file&apos;s
-            name for an ID number: a file named with the number of a record on this site goes onto
-            that record, and every other file becomes a new draft. You see the plan first and can
-            change any of it; nothing is saved until you start, and nothing is published.
+            {t("admin.records.batch_upload.choose_photos_scans_or_recordings")}
           </p>
         </div>
       </div>
 
-      {loading ? <p role="status">Loading…</p> : null}
+      {loading ? <p role="status">{t("admin.records.batch_upload.loading")}</p> : null}
       {!loading && !canCreate ? (
-        <Note tone="amber">Your role on this site doesn&apos;t include making records.</Note>
+        <Note tone="amber">{t("admin.records.batch_upload.your_role_on_this_site")}</Note>
       ) : null}
       {!loading && canCreate && objectTemplates.length === 0 ? (
-        <Note tone="amber">
-          There is no template for objects yet, so new drafts can&apos;t be made. A system manager
-          adds templates.
-        </Note>
+        <Note tone="amber">{t("admin.records.batch_upload.there_is_no_template_for")}</Note>
       ) : null}
       {!loading && canCreate && scanTemplates.length === 0 ? (
-        <Note tone="amber">
-          No template allows scans and recordings, so files can&apos;t be added yet. A system
-          manager can allow them on a template in Settings.
-        </Note>
+        <Note tone="amber">{t("admin.records.batch_upload.no_template_allows_scans_and")}</Note>
       ) : null}
 
       {!loading && canCreate && scanTemplates.length > 0 ? (
         <section className={styles.panel} aria-labelledby="batch-files">
           <h2 id="batch-files" className={styles.sectionTitle}>
-            The files
+            {t("admin.records.batch_upload.the_files")}
           </h2>
           <p className={styles.meta}>
             At most {String(MAX_BATCH_FILES)} files at a time. Only their names are read before you
             start. Name a file with its record&apos;s number to add it there, for example{" "}
-            <code>DS5C740014_back.tif</code> or <code>DS5C740014 (2).jpg</code>.
+            <code>{t("admin.records.batch_upload.ds5c740014_back_tif")}</code> or{" "}
+            <code>{t("admin.records.batch_upload.ds5c740014_2_jpg")}</code>.
           </p>
           <div className={styles.actions}>
             <FileTrigger
@@ -531,7 +526,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
               }}
             >
               <Button variant="secondary" isDisabled={running || reading}>
-                Choose files
+                {t("admin.records.batch_upload.choose_files")}
               </Button>
             </FileTrigger>
             <FileTrigger
@@ -542,12 +537,16 @@ export function BatchUpload(props: { readonly siteId: string }) {
               }}
             >
               <Button variant="secondary" isDisabled={running || reading}>
-                Choose a folder
+                {t("admin.records.batch_upload.choose_a_folder")}
               </Button>
             </FileTrigger>
           </div>
-          {reading ? <p role="status">Reading the files&apos; names…</p> : null}
-          {readingDetails ? <p role="status">Reading the files&apos; own details…</p> : null}
+          {reading ? (
+            <p role="status">{t("admin.records.batch_upload.reading_the_files_names")}</p>
+          ) : null}
+          {readingDetails ? (
+            <p role="status">{t("admin.records.batch_upload.reading_the_files_own_details")}</p>
+          ) : null}
           {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
         </section>
       ) : null}
@@ -555,7 +554,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
       {rows.length > 0 ? (
         <section className={styles.panel} aria-labelledby="batch-plan">
           <h2 id="batch-plan" className={styles.sectionTitle}>
-            {planning ? "The plan" : "What happened"}
+            {planning
+              ? t("admin.records.batch_upload.the_plan")
+              : t("admin.records.batch_upload.what_happened")}
           </h2>
           <p className={styles.meta} role="status">
             {planning
@@ -565,7 +566,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
           {planning && counts.new > 0 ? (
             <div className={styles.grid}>
               <Choice
-                label="Record type for new drafts"
+                label={t("admin.records.batch_upload.record_type_for_new_drafts")}
                 value={recordType}
                 onChange={setRecordType}
                 options={[
@@ -575,7 +576,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
               />
               {chosenType === undefined ? (
                 <Choice
-                  label="Template for new drafts"
+                  label={t("admin.records.batch_upload.template_for_new_drafts")}
                   value={templateKey}
                   onChange={setItemTemplate}
                   options={objectTemplates.map((t) => ({
@@ -585,12 +586,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 />
               ) : null}
               <Choice
-                label="Number in the file's name"
+                label={t("admin.records.batch_upload.number_in_the_file_s")}
                 value={giveNumbers ? "give" : "leave"}
                 onChange={(v) => {
                   setGiveNumbers(v === "give");
                 }}
-                help="When no record here has it yet."
+                help={t("admin.records.batch_upload.when_no_record_here_has")}
                 options={[
                   { id: "give", label: "Give the new draft that number" },
                   { id: "leave", label: "Leave the new draft without a number" },
@@ -598,12 +599,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
               />
               {anyDetails ? (
                 <Choice
-                  label="The files' own details"
+                  label={t("admin.records.batch_upload.the_files_own_details")}
                   value={useDetails ? "use" : "leave"}
                   onChange={(v) => {
                     setUseDetails(v === "use");
                   }}
-                  help="The title, date, caption, keywords and creator written into a photo, for its new draft's empty fields."
+                  help={t("admin.records.batch_upload.the_title_date_caption_keywords")}
                   options={[
                     { id: "use", label: "Fill new drafts from them" },
                     { id: "leave", label: "Leave them out" },
@@ -614,12 +615,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
           ) : null}
           <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <caption>Each file and what happens to it</caption>
+              <caption>{t("admin.records.batch_upload.each_file_and_what_happens")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">File</th>
-                  <th scope="col">What happens</th>
-                  <th scope="col">Note</th>
+                  <th scope="col">{t("admin.records.batch_upload.file")}</th>
+                  <th scope="col">{t("admin.records.batch_upload.what_happens")}</th>
+                  <th scope="col">{t("admin.records.batch_upload.note")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -679,7 +680,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
                         {path === undefined ? null : (
                           <>
                             {" "}
-                            <TextLink href={path}>Open the record</TextLink>
+                            <TextLink href={path}>
+                              {t("admin.records.batch_upload.open_the_record")}
+                            </TextLink>
                           </>
                         )}
                       </td>
@@ -709,15 +712,15 @@ export function BatchUpload(props: { readonly siteId: string }) {
                   setRows([]);
                 }}
               >
-                Start again
+                {t("admin.records.batch_upload.start_again")}
               </Button>
             </div>
           ) : null}
           {finished ? (
             <Note tone={counts.failed === 0 ? "green" : "amber"}>
               {counts.failed === 0
-                ? "Done. New drafts and their files wait on this site's item records; publish each one when it is ready."
-                : "Done, but some files failed: each says why. Open its record to try again."}
+                ? t("admin.records.batch_upload.done_new_drafts_and_their")
+                : t("admin.records.batch_upload.done_but_some_files_failed")}
               {eventsMissed === 0
                 ? ""
                 : ` The "Digitized" event couldn't be added to ${String(eventsMissed)} ${

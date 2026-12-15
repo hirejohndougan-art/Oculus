@@ -7,6 +7,7 @@ import frame from "../frame/Frame.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
 import { when } from "./types";
+import { t } from "../i18n";
 
 export function PeopleList() {
   const { me } = useOutletContext<FrameContext>();
@@ -15,45 +16,48 @@ export function PeopleList() {
   if (people.error !== null) {
     return (
       <>
-        <h1 className={frame.pageTitle}>People</h1>
+        <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>
         <Note tone="amber">
           {refused(people.error)
-            ? "Only system managers and site managers can see people."
+            ? t("admin.people.people_list.only_system_managers_and_site")
             : problemText(people.error)}
         </Note>
       </>
     );
   }
-  if (people.data === undefined) return <p role="status">Loading…</p>;
+  if (people.data === undefined)
+    return <p role="status">{t("admin.people.people_list.loading")}</p>;
   const { rights } = people.data;
   return (
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>People</h1>
+          <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>
           <p className={frame.lead}>
             {rights.systemManager
-              ? "Everyone in this organization."
-              : "People who work on the sites you manage, and people with no role yet."}
+              ? t("admin.people.people_list.everyone_in_this_organization")
+              : t("admin.people.people_list.people_who_work_on_the")}
           </p>
         </div>
-        {rights.manageAccounts ? <TextLink href="/people/invite">Invite someone</TextLink> : null}
+        {rights.manageAccounts ? (
+          <TextLink href="/people/invite">{t("admin.people.people_list.invite_someone")}</TextLink>
+        ) : null}
       </div>
       {people.data.truncated ? (
-        <Note tone="blue">Only the first 2,000 people are listed.</Note>
+        <Note tone="blue">{t("admin.people.people_list.only_the_first_2_000")}</Note>
       ) : null}
       <table className={styles.table}>
         <caption className={styles.muted}>
           {people.data.people.length === 1
-            ? "1 person"
+            ? t("admin.people.people_list.1_person")
             : `${String(people.data.people.length)} people`}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Email</th>
-            <th scope="col">Roles</th>
-            <th scope="col">Last signed in</th>
+            <th scope="col">{t("admin.people.people_list.name")}</th>
+            <th scope="col">{t("admin.people.people_list.email")}</th>
+            <th scope="col">{t("admin.people.people_list.roles")}</th>
+            <th scope="col">{t("admin.people.people_list.last_signed_in")}</th>
           </tr>
         </thead>
         <tbody>
@@ -62,18 +66,26 @@ export function PeopleList() {
               <td>
                 <TextLink href={`/people/${p.userId}`}>{p.displayName}</TextLink>
                 {p.disabled ? (
-                  <span className={`${styles.pill} ${styles.pillRed}`}>Disabled</span>
+                  <span className={`${styles.pill} ${styles.pillRed}`}>
+                    {t("admin.people.people_list.disabled")}
+                  </span>
                 ) : null}
                 {p.systemAdmin === true ? (
-                  <span className={styles.pill}>System manager</span>
+                  <span className={styles.pill}>
+                    {t("admin.people.people_list.system_manager")}
+                  </span>
                 ) : null}
               </td>
               <td>
-                {p.nameOnly === true ? <span className={styles.muted}>Not shown</span> : p.email}
+                {p.nameOnly === true ? (
+                  <span className={styles.muted}>{t("admin.people.people_list.not_shown")}</span>
+                ) : (
+                  p.email
+                )}
               </td>
               <td>
                 {p.roles.length === 0 ? (
-                  <span className={styles.muted}>No role</span>
+                  <span className={styles.muted}>{t("admin.people.people_list.no_role")}</span>
                 ) : (
                   p.roles.map((g) => (
                     <span key={g.id} className={styles.pill}>
@@ -84,7 +96,7 @@ export function PeopleList() {
               </td>
               <td>
                 {p.nameOnly === true ? (
-                  <span className={styles.muted}>Not shown</span>
+                  <span className={styles.muted}>{t("admin.people.people_list.not_shown")}</span>
                 ) : (
                   when(p.lastSignInAt ?? null)
                 )}

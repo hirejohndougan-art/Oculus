@@ -60,6 +60,10 @@
       "types": "./dist/transcriptions.d.ts",
       "import": "./dist/transcriptions.js"
     },
+    "./cultural-labels": {
+      "types": "./dist/cultural-labels.d.ts",
+      "import": "./dist/cultural-labels.js"
+    },
     "./cultural-protocols": {
       "types": "./dist/cultural-protocols.d.ts",
       "import": "./dist/cultural-protocols.js"
@@ -67,6 +71,10 @@
     "./batch-edit": {
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"
+    },
+    "./builder-revisions": {
+      "types": "./dist/builder-revisions.d.ts",
+      "import": "./dist/builder-revisions.js"
     },
     "./intakes": {
       "types": "./dist/intakes.d.ts",
@@ -80,6 +88,18 @@
       "types": "./dist/edtf-text.d.ts",
       "import": "./dist/edtf-text.js"
     },
+    "./builder": {
+      "types": "./dist/builder-layout.d.ts",
+      "import": "./dist/builder-layout.js"
+    },
+    "./builder-words": {
+      "types": "./dist/catalogs/en-builder.d.ts",
+      "import": "./dist/catalogs/en-builder.js"
+    },
+    "./builder-accessibility": {
+      "types": "./dist/builder-accessibility.d.ts",
+      "import": "./dist/builder-accessibility.js"
+    },
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"
@@ -92,6 +112,10 @@
       "types": "./dist/image-rights.d.ts",
       "import": "./dist/image-rights.js"
     },
+    "./watermark": {
+      "types": "./dist/watermark.d.ts",
+      "import": "./dist/watermark.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"
@@ -100,9 +124,21 @@
       "types": "./dist/file-formats.d.ts",
       "import": "./dist/file-formats.js"
     },
+    "./premis": {
+      "types": "./dist/premis.d.ts",
+      "import": "./dist/premis.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"
+    },
+    "./packs": {
+      "types": "./dist/packs.d.ts",
+      "import": "./dist/packs.js"
+    },
+    "./item-messages": {
+      "types": "./dist/item-messages.d.ts",
+      "import": "./dist/item-messages.js"
     }
   },
   "scripts": {

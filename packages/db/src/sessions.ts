@@ -467,7 +467,7 @@ export interface SessionOptions extends SessionCallOptions {
  * they were never changed, can't be read or are out of bounds. Never throws:
  * a sign-in is never refused because of the settings.
  */
-async function policyFromSettings(db: Queryable): Promise<SessionPolicy> {
+export async function policyFromSettings(db: Queryable): Promise<SessionPolicy> {
   try {
     const stored = await readSystemSettings(db);
     if (!stored.ok) return DEFAULT_SESSION_POLICY;

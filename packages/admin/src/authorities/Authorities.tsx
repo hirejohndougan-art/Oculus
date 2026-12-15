@@ -27,6 +27,7 @@ import {
   type AuthorityKind,
   type AuthorityParams,
 } from "./queries";
+import { t } from "../i18n";
 
 const START: AuthorityParams = { kind: "agent", attention: "", q: "", after: undefined };
 
@@ -44,7 +45,8 @@ export function authorityPath(siteId: string, recordId: string): string | undefi
 }
 
 export function AttentionMarks(props: { readonly attention: readonly Attention[] }) {
-  if (props.attention.length === 0) return <span className={styles.meta}>Nothing</span>;
+  if (props.attention.length === 0)
+    return <span className={styles.meta}>{t("admin.authorities.authorities.nothing")}</span>;
   return (
     <>
       {props.attention.map((a, i) => (
@@ -88,7 +90,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>Authorities</h1>
+          <h1 className={styles.pageTitle}>{t("admin.authorities.authorities.authorities")}</h1>
           <p className={styles.lead}>
             The people, families, organizations, places and events of {props.siteName} that records
             link to as creators, donors, subjects and places. Find the ones that need attention, and
@@ -102,10 +104,14 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           </TextLink>
           {/* The same, one question at a time (T-138g). */}
           <TextLink href={`/sites/${props.siteId}/wizards/add-person`}>
-            Add a person, guided
+            {t("admin.authorities.authorities.add_a_person_guided")}
           </TextLink>
-          <TextLink href={`/sites/${siteId}/data-cleaning`}>Data cleaning</TextLink>
-          <TextLink href={`/sites/${siteId}/link-names`}>Link typed names</TextLink>
+          <TextLink href={`/sites/${siteId}/data-cleaning`}>
+            {t("admin.authorities.authorities.data_cleaning")}
+          </TextLink>
+          <TextLink href={`/sites/${siteId}/link-names`}>
+            {t("admin.authorities.authorities.link_typed_names")}
+          </TextLink>
         </div>
       </div>
       <EacCpfImport siteId={props.siteId} />
@@ -113,14 +119,14 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
       <form
         className={styles.filters}
         role="search"
-        aria-label="Authorities"
+        aria-label={t("admin.authorities.authorities.authorities")}
         onSubmit={(event) => {
           event.preventDefault();
           filter({ q: words });
         }}
       >
         <Choice
-          label="Kind"
+          label={t("admin.authorities.authorities.kind")}
           value={params.kind}
           onChange={(kind) => {
             if ((AUTHORITY_KINDS as readonly string[]).includes(kind)) {
@@ -130,7 +136,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           options={AUTHORITY_KINDS.map((k) => ({ id: k, label: `${KIND_NAMES[k]}${count(k)}` }))}
         />
         <Choice
-          label="Needs attention"
+          label={t("admin.authorities.authorities.needs_attention")}
           value={params.attention}
           onChange={(attention) => {
             filter({
@@ -150,14 +156,14 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
         <div className={styles.search}>
           <TextInput
             className={styles.searchField}
-            label="Search by name"
-            help="Words of the name, in any order."
+            label={t("admin.authorities.authorities.search_by_name")}
+            help={t("admin.authorities.authorities.words_of_the_name_in")}
             value={words}
             onChange={setWords}
             name="q"
           />
           <Button variant="dark" type="submit">
-            Search
+            {t("admin.authorities.authorities.search")}
           </Button>
           {params.q.trim() === "" ? null : (
             <Button
@@ -167,22 +173,19 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
                 filter({ q: "" });
               }}
             >
-              Clear search
+              {t("admin.authorities.authorities.clear_search")}
             </Button>
           )}
         </div>
       </form>
 
       {data?.truncated === true ? (
-        <Note tone="amber">
-          This site has more of these than the list can check at once: only the first 20,000 by name
-          are shown, searched and checked.
-        </Note>
+        <Note tone="amber">{t("admin.authorities.authorities.this_site_has_more_of")}</Note>
       ) : null}
 
       <div aria-live="polite" aria-busy={list.isFetching}>
         {list.isPending ? (
-          <p role="status">Loading authorities…</p>
+          <p role="status">{t("admin.authorities.authorities.loading_authorities")}</p>
         ) : list.isError ? (
           <div className={styles.actions}>
             <Note tone="amber" alert>
@@ -194,14 +197,14 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
                 void list.refetch();
               }}
             >
-              Load them again
+              {t("admin.authorities.authorities.load_them_again")}
             </Button>
           </div>
         ) : authorities.length === 0 ? (
           <div className={styles.empty}>
             <EmptyPicture icons={["address-book", "catalog-card", "map"]} />
             {filtered ? (
-              <p>None match. Try other words, or show all.</p>
+              <p>{t("admin.authorities.authorities.none_match_try_other_words")}</p>
             ) : (
               <p>This site has no {KIND_NAMES[params.kind].toLowerCase()} yet.</p>
             )}
@@ -214,10 +217,10 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Used by</th>
-                  <th scope="col">Needs attention</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">{t("admin.authorities.authorities.name")}</th>
+                  <th scope="col">{t("admin.authorities.authorities.used_by")}</th>
+                  <th scope="col">{t("admin.authorities.authorities.needs_attention")}</th>
+                  <th scope="col">{t("admin.authorities.authorities.status")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -232,7 +235,9 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
                         )}
                       </td>
                       <td>
-                        {a.linkedRecords === 1 ? "1 record" : `${String(a.linkedRecords)} records`}
+                        {a.linkedRecords === 1
+                          ? t("admin.authorities.authorities.1_record")
+                          : `${String(a.linkedRecords)} records`}
                       </td>
                       <td>
                         <AttentionMarks attention={a.attention} />
@@ -250,7 +255,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
       </div>
 
       {pages.length > 1 || (data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label="Pages">
+        <nav className={styles.pager} aria-label={t("admin.authorities.authorities.pages")}>
           <Button
             variant="secondary"
             isDisabled={pages.length <= 1}
@@ -259,7 +264,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
               update({ ...params, after: back.at(-1) }, back);
             }}
           >
-            Previous page
+            {t("admin.authorities.authorities.previous_page")}
           </Button>
           <Button
             variant="secondary"
@@ -270,7 +275,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
               update({ ...params, after: next }, [...pages, next]);
             }}
           >
-            Next page
+            {t("admin.authorities.authorities.next_page")}
           </Button>
         </nav>
       ) : null}

@@ -18,7 +18,7 @@
  * authenticators (D-215). An authenticator is recommended, never required.
  */
 import { useEffect, useState, type SubmitEvent } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { endSession } from "../session";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
@@ -27,7 +27,7 @@ import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { OrganizationPicker } from "../components/OrganizationPicker";
 import { QrCode } from "../components/QrCode";
 import { Button, Field, Note } from "../components/ui";
-import type { OrganizationChoice } from "../types";
+import type { LostCodeState, OrganizationChoice } from "../types";
 import { usePendingSession } from "./pending";
 import styles from "./SetUp.module.css";
 import { t } from "../i18n";
@@ -76,6 +76,19 @@ export function SetUp() {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const pending = usePendingSession();
+  // S-422 (D-414): after a "Lost your code?" link was used, its token is the
+  // set-up code. It comes in the router's state and is kept in this screen's
+  // memory only: the history entry is replaced at once (independent review),
+  // so a reload or a restored session doesn't hold it.
+  const location = useLocation();
+  const held = (location.state as LostCodeState | null)?.lostCodeLink;
+  const [linkFromEmail] = useState(() =>
+    typeof held === "string" && held !== "" ? held : undefined,
+  );
+  useEffect(() => {
+    if (held !== undefined) void navigate(location.pathname, { replace: true, state: null });
+  }, [held, location.pathname, navigate]);
+  const [lostNote, setLostNote] = useState<string>();
   const [link, setLink] = useState("");
   const [secret, setSecret] = useState<Secret>();
   const [sent, setSent] = useState<Sent>();
@@ -128,7 +141,8 @@ export function SetUp() {
 
   async function start(method: "authenticator" | "email") {
     if (busy) return;
-    if (pending?.setUpLinkRequired === true && link.trim() === "") {
+    const given = linkFromEmail ?? link.trim();
+    if (pending?.setUpLinkRequired === true && given === "") {
       setProblem(t("auth.setup.type_link"));
       return;
     }
@@ -136,7 +150,7 @@ export function SetUp() {
     setProblem(undefined);
     try {
       const body = {
-        ...(pending?.setUpLinkRequired === true ? { setUpLink: link.trim() } : {}),
+        ...(pending?.setUpLinkRequired === true ? { setUpLink: given } : {}),
         ...(method === "email" ? { method } : {}),
       };
       if (method === "email") {
@@ -177,6 +191,16 @@ export function SetUp() {
       await failed(error);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function lostCode() {
+    setProblem(undefined);
+    try {
+      await api("/api/sign-in/lost-code", { body: {} });
+      setLostNote(t("auth.code.lost_sent"));
+    } catch (error) {
+      setProblem(sendProblem(error));
     }
   }
 
@@ -333,7 +357,9 @@ export function SetUp() {
         {pending?.emailWarning === true ? (
           <EmailCodesWarning authenticatorOffered={methods.includes("authenticator")} />
         ) : null}
-        {pending?.setUpLinkRequired === true ? (
+        {pending?.setUpLinkRequired === true && linkFromEmail !== undefined ? (
+          <Note tone="blue">{t("auth.setup.from_lost_link")}</Note>
+        ) : pending?.setUpLinkRequired === true ? (
           <Field
             label={t("auth.setup.link_label")}
             name="setUpLink"
@@ -369,6 +395,17 @@ export function SetUp() {
             {t("auth.setup.start_email_instead")}
           </Button>
         ) : null}
+        {pending?.setUpLinkRequired === true &&
+        linkFromEmail === undefined &&
+        pending.lostCode === true ? (
+          // S-422: the set-up code's email lost too: start over by a new link.
+          <div className={authStyles.row}>
+            <Button variant="link" onPress={() => void lostCode()}>
+              {t("auth.setup.lost")}
+            </Button>
+          </div>
+        ) : null}
+        {lostNote === undefined ? null : <Note tone="blue">{lostNote}</Note>}
       </form>
     </AuthLayout>
   );
