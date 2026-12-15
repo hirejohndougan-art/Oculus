@@ -98,6 +98,7 @@ const ALL_TABLES = [
   "file_store_epochs",
   "file_text_events",
   "file_text_wanted",
+  "file_text_words",
   "file_texts",
   "fixity_contents",
   "former_identifiers",

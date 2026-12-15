@@ -138,6 +138,7 @@ import {
   sql,
   type PublicSiteMedia,
 } from "@oculus/db";
+import type { PublicWordHit } from "@oculus/db/on-demand";
 import {
   cappedCopySize,
   findingAidPdf,
@@ -179,7 +180,15 @@ import {
 } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
 import type { AdjustedDrawing } from "@oculus/core/image-adjustments";
-import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
+import {
+  buildManifest,
+  contentSearchPage,
+  MANIFEST_IMAGE_TYPES,
+  MAX_CONTENT_SEARCH_HITS,
+  MAX_CONTENT_SEARCH_QUERY,
+  MAX_MANIFEST_CANVASES,
+  type ManifestImage,
+} from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -1436,6 +1445,94 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       throw new Refusal(429, "rate_limited");
     }
     return site;
+  };
+
+  /**
+   * The canvases of a record's manifest (T-058b) from its served files: the
+   * pictures a browser decodes, each at its size (read from its header, only
+   * a few at once), painted with the image service's whole picture where it
+   * has a recipe or a cap. Shared by the manifest and its search (T-157b).
+   * Throws `NOT_FOUND` when no picture can be shown.
+   */
+  const manifestPictures = async (
+    site: PublicSite,
+    id: string,
+    listed: readonly PublicFile[],
+  ): Promise<{ images: ManifestImage[]; adjusted: ReadonlySet<string> }> => {
+    const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
+    if (pictures.length === 0) throw NOT_FOUND();
+    // Reading headers from storage is the costly part and an anonymous
+    // visitor can ask for it: only a few manifests do it at once.
+    const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
+    if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
+    const images: ManifestImage[] = [];
+    // Pictures with a recipe (S-437): their canvases are the adjusted picture.
+    const adjusted = new Set<string>();
+    if (reads) sizings += 1;
+    try {
+      for (const file of pictures) {
+        if (images.length >= MAX_MANIFEST_CANVASES) break;
+        const size = await sizeOf(site, file);
+        if (size === undefined) continue;
+        // A picture with a recipe or under a largest public side (S-437b4,
+        // T-158b): painted with the image service's whole picture, at its
+        // size (adjusted, capped), never the original. Where pictures are
+        // shown directly there is no such service: a recipe leaves the
+        // original as it is; a cap paints the capped copy once it is made
+        // (T-158c), and leaves the picture out until then.
+        if (file.adjust !== undefined) adjusted.add(file.id);
+        if (file.adjust !== undefined || file.largestSide !== undefined) {
+          const service = await imageServiceOf(site, id, file);
+          if (service !== undefined && service.direct !== true) {
+            images.push({
+              id: file.id,
+              url: `${site.origin}${service.service}/full/max/0/default.jpg`,
+              mediaType: "image/jpeg",
+              width: service.width,
+              height: service.height,
+              service: `${site.origin}${service.service}`,
+            });
+            continue;
+          }
+          if (file.largestSide !== undefined) {
+            // Shown directly: the capped copy, at the file's address, once made (T-158c).
+            if (service?.direct === true) {
+              images.push({
+                id: file.id,
+                url: `${site.origin}/records/${id}/files/${file.id}`,
+                mediaType: "image/jpeg",
+                width: service.width,
+                height: service.height,
+              });
+            }
+            continue;
+          }
+        }
+        images.push({
+          id: file.id,
+          url: `${site.origin}/records/${id}/files/${file.id}`,
+          mediaType: file.mediaType,
+          ...size,
+        });
+      }
+    } catch (error) {
+      // The stored copy is missing or isn't right, or storage failed: a
+      // fault, not the visitor's, and never a manifest with pages missing.
+      log({
+        event: "service_error",
+        operation: "publicManifest",
+        name:
+          error instanceof MissingCopy
+            ? "missing_copy"
+            : error instanceof Error
+              ? error.constructor.name.slice(0, 40)
+              : "unknown",
+      });
+      throw new Refusal(503, "unavailable");
+    } finally {
+      if (reads) sizings -= 1;
+    }
+    return { images, adjusted };
   };
 
   /** The files the public may have of a record public on the site (its output already read). */
@@ -2902,6 +2999,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
         let tags: readonly PublicPhotoTag[] = [];
+        let searchable = false;
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2931,6 +3029,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
+            // A search inside the item (T-157b) is offered where it has text
+            // marked public. A failed read leaves it out.
+            try {
+              searchable =
+                (
+                  await readPublicPageTexts(options.db, site.organizationId, site.siteId, id, {
+                    maxChars: 1,
+                    timeLimitMs: limits.limit.timeLimitMs,
+                  })
+                ).length > 0;
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPageTexts",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2939,76 +3054,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           slots.give();
         }
         if (output === undefined) throw NOT_FOUND();
-        const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
-        if (pictures.length === 0) throw NOT_FOUND();
-        // Reading headers from storage is the costly part and an anonymous
-        // visitor can ask for it: only a few manifests do it at once.
-        const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
-        if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
-        const images = [];
-        if (reads) sizings += 1;
-        try {
-          for (const file of pictures) {
-            if (images.length >= MAX_MANIFEST_CANVASES) break;
-            const size = await sizeOf(site, file);
-            if (size === undefined) continue;
-            // A picture with a recipe or under a largest public side (S-437b4,
-            // T-158b): painted with the image service's whole picture, at its
-            // size (adjusted, capped), never the original. Where pictures are
-            // shown directly there is no such service: a recipe leaves the
-            // original as it is; a cap paints the capped copy once it is made
-            // (T-158c), and leaves the picture out until then.
-            if (file.adjust !== undefined || file.largestSide !== undefined) {
-              const service = await imageServiceOf(site, id, file);
-              if (service !== undefined && service.direct !== true) {
-                images.push({
-                  id: file.id,
-                  url: `${site.origin}${service.service}/full/max/0/default.jpg`,
-                  mediaType: "image/jpeg",
-                  width: service.width,
-                  height: service.height,
-                  service: `${site.origin}${service.service}`,
-                });
-                continue;
-              }
-              if (file.largestSide !== undefined) {
-                // Shown directly: the capped copy, at the file's address, once made (T-158c).
-                if (service?.direct === true) {
-                  images.push({
-                    id: file.id,
-                    url: `${site.origin}/records/${id}/files/${file.id}`,
-                    mediaType: "image/jpeg",
-                    width: service.width,
-                    height: service.height,
-                  });
-                }
-                continue;
-              }
-            }
-            images.push({
-              id: file.id,
-              url: `${site.origin}/records/${id}/files/${file.id}`,
-              mediaType: file.mediaType,
-              ...size,
-            });
-          }
-        } catch (error) {
-          // The stored copy is missing or isn't right, or storage failed: a
-          // fault, not the visitor's, and never a manifest with pages missing.
-          log({
-            event: "service_error",
-            operation: "publicManifest",
-            name:
-              error instanceof MissingCopy
-                ? "missing_copy"
-                : error instanceof Error
-                  ? error.constructor.name.slice(0, 40)
-                  : "unknown",
-          });
-          throw new Refusal(503, "unavailable");
-        } finally {
-          if (reads) sizings -= 1;
-        }
+        const { images } = await manifestPictures(site, id, listed);
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
@@ -3020,6 +3066,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          ...(searchable ? { searchUrl: `${site.origin}/iiif/${id}/search` } : {}),
           tagPixels,
           tags: tags
             .filter((t) => t.page === undefined)
@@ -3040,6 +3087,74 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 : { personUrl: `${site.origin}/records/${t.personId}` }),
               ...(t.note === undefined ? {} : { note: t.note }),
             })),
+        });
+      }),
+    },
+    {
+      // IIIF Content Search 2.0 inside one published item (T-157b): the
+      // words of `q` on its pages marked public, each where it is on its
+      // canvas, from the boxes OCR kept (T-157a). The manifest names it
+      // where the item has text marked public.
+      method: "GET",
+      path: "/iiif/:id/search",
+      anyOrigin: true,
+      handler: pageOr404(async (request, reply) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        const asked = request.query.q;
+        const q = typeof asked === "string" ? asked.slice(0, MAX_CONTENT_SEARCH_QUERY) : "";
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let found = false;
+        let listed: readonly PublicFile[] = [];
+        let hits: readonly PublicWordHit[] = [];
+        let operation = "readPublicRecord";
+        const limits = outputLimits(site, id);
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...limits.limit,
+          });
+          if (result.ok) {
+            limits.answered();
+            found = true;
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+            if (q.trim() !== "") {
+              operation = "readPublicWordHits";
+              const { readPublicWordHits } = await import("@oculus/db/on-demand");
+              hits = await readPublicWordHits(options.db, site.organizationId, site.siteId, id, q, {
+                maxHits: MAX_CONTENT_SEARCH_HITS,
+                timeLimitMs: limits.limit.timeLimitMs,
+              });
+            }
+          }
+        } catch (error) {
+          limits.timedOut(operation, error);
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (!found) throw NOT_FOUND();
+        // Only a picture painted whole on its own canvas has its words there:
+        // a single image's page (a TIFF's or a PDF's pages are no canvases),
+        // not turned or cropped by a recipe (whose mapping waits, S-453).
+        const shown = hits.filter((hit) => hit.page === 1);
+        let canvases = new Map<string, ManifestImage>();
+        let adjusted: ReadonlySet<string> = new Set();
+        if (shown.length > 0) {
+          const pictures = await manifestPictures(site, id, listed);
+          canvases = new Map(pictures.images.map((image) => [image.id, image]));
+          adjusted = pictures.adjusted;
+        }
+        reply.type("application/ld+json; charset=utf-8");
+        return contentSearchPage({
+          searchUrl: `${site.origin}/iiif/${id}/search`,
+          canvasBase: `${site.origin}/iiif/${id}/canvas/`,
+          query: q,
+          hits: shown.filter((hit) => !adjusted.has(hit.fileId)),
+          canvases,
         });
       }),
     },

@@ -171,6 +171,8 @@ export {
   wantFileText,
   wantedFileTexts,
 } from "./file-texts.js";
+export { MAX_WORD_SEARCH_TERMS, readPublicWordHits, saveFileTextWords } from "./file-text-words.js";
+export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
   FileTextProblem,
   FileTextReading,
