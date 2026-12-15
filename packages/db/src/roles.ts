@@ -89,6 +89,15 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0509's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
+export const CULTURAL_LABEL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // A record's list replaced whole: its rows deleted and added.
+    record_cultural_labels: Object.freeze(["INSERT", "DELETE"]),
+    // The change log: insert only (0509's guard).
+    record_label_events: Object.freeze(["INSERT"]),
+  });
+
 /** The writer's grants on 0554's tables (D-067 allow-list, roles.ts). */
 export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -348,6 +357,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Volunteer transcription (T-140a, D-504): records opened and closed,
   // what volunteers send (only the review set, once), pages' states.
   ...TRANSCRIPTION_TABLE_PRIVILEGES,
+  // TK and BC Labels (T-173a): a record's list replaced whole; the log
+  // insert only.
+  ...CULTURAL_LABEL_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place

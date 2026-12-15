@@ -69,6 +69,10 @@ export default defineConfig({
       "@oculus/core/transcriptions": fileURLToPath(
         new URL("./packages/core/src/transcriptions.ts", import.meta.url),
       ),
+      // TK and BC Labels (T-173a): loaded only with their operations.
+      "@oculus/core/cultural-labels": fileURLToPath(
+        new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
+      ),
       "@oculus/core/cultural-protocols": fileURLToPath(
         new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
       ),

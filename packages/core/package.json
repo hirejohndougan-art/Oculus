@@ -60,6 +60,10 @@
       "types": "./dist/transcriptions.d.ts",
       "import": "./dist/transcriptions.js"
     },
+    "./cultural-labels": {
+      "types": "./dist/cultural-labels.d.ts",
+      "import": "./dist/cultural-labels.js"
+    },
     "./cultural-protocols": {
       "types": "./dist/cultural-protocols.d.ts",
       "import": "./dist/cultural-protocols.js"
