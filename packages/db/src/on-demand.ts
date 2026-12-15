@@ -440,6 +440,7 @@ export {
   contentStillStored,
   contentsDueForFixity,
   dropFixityProgress,
+  FIXITY_HOLDERS_BESIDE_VIEW,
   dropOrphanFixityProgress,
   failingContents,
   fixitySummary,
@@ -457,6 +458,36 @@ export type {
   FixityQueryOptions,
   FixitySummary,
 } from "./file-fixity.js";
+// The preservation history (T-144b3, D-545): one record file's PREMIS events.
+export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
+export type {
+  FileHistory,
+  HistoryEvent,
+  HistoryEventType,
+  HistoryOutcome,
+} from "./file-history.js";
+// Preservation copies (T-144b4, D-546): baseline TIFFs of at-risk images.
+export {
+  MAX_COPY_BATCH,
+  clearPreservationCopyWait,
+  contentsToCopy,
+  deletePreservationCopy,
+  dropGoneCopyWaits,
+  insertMigrationEvent,
+  insertPreservationCopy,
+  insertPreservationCopyEvent,
+  notePreservationCopyWait,
+  orphanedPreservationCopies,
+  preservationCopySummary,
+  readPreservationCopy,
+  recordFilesHold,
+} from "./preservation-copies.js";
+export type {
+  ContentToCopy,
+  PreservationCopy,
+  PreservationCopySummary,
+  PreservationCopyWaitReason,
+} from "./preservation-copies.js";
 // Visitor groups and cultural protocols (T-172a, D-502; migration 0553).
 export {
   CULTURAL_PROTOCOL_NAME_TAKEN,

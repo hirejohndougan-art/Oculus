@@ -44,6 +44,12 @@ export interface FormatReport {
   readonly waiting: number;
   readonly lastIdentifiedAt: string | null;
   readonly atRisk: readonly ContentAtRisk[];
+  /** Preservation copies (T-144b4, D-546); absent from an older server. */
+  readonly copies?: {
+    readonly copies: number;
+    readonly bytes: number;
+    readonly waiting: Readonly<Record<string, number>>;
+  };
 }
 
 /** The most files the server lists by name (MAX_FORMAT_LIST). */
@@ -140,6 +146,18 @@ export function PreservationFormats() {
           ? t("preservation.formats.never")
           : t("preservation.formats.last", { when: new Date(r.lastIdentifiedAt) })}
       </p>
+      {r.copies === undefined ? null : (
+        <p className={styles.muted}>
+          {t("preservation.formats.copies", {
+            count: r.copies.copies,
+            size: size(r.copies.bytes),
+            unsupported: r.copies.waiting.unsupported ?? 0,
+            large: r.copies.waiting.too_large ?? 0,
+            damaged: r.copies.waiting.damaged ?? 0,
+            later: (r.copies.waiting.unreadable ?? 0) + (r.copies.waiting.no_room ?? 0),
+          })}
+        </p>
+      )}
       {r.formats.length === 0 ? (
         <p>{t("preservation.formats.empty")}</p>
       ) : (

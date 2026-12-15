@@ -84,7 +84,7 @@ const HISTORY = {
   more: false,
 };
 
-function server() {
+function server(history: unknown = HISTORY) {
   setCsrfToken("c".repeat(43));
   vi.stubGlobal(
     "fetch",
@@ -97,7 +97,7 @@ function server() {
           }),
         );
       if (path === FILES) return json(200, { files: [FILE] });
-      if (path === `${FILES}/${FILE.id}/history`) return json(200, HISTORY);
+      if (path === `${FILES}/${FILE.id}/history`) return json(200, history);
       return json(404, { error: "not_found" });
     }),
   );
@@ -158,5 +158,34 @@ describe("a file's preservation history (T-144b3)", () => {
         screen.getByRole("button", { name: "History of invented-letter.tif" }),
       );
     });
+  });
+
+  it("offers the preservation copy made from an at-risk original (T-144b4)", async () => {
+    server({
+      ...HISTORY,
+      fixity: null,
+      preservationCopy: {
+        sha256: "cd".repeat(32),
+        size: 3 * 1024 * 1024,
+        width: 2000,
+        height: 1500,
+        madeWith: "oculus-tiff 1",
+        madeAt: "2026-12-12T10:00:00.000000Z",
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "History of invented-letter.tif" }),
+    );
+    expect(
+      await screen.findByText(/Preservation copy: a baseline TIFF, 2,?000 × 1,?500 pixels/),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Download the preservation copy" });
+    expect(link.getAttribute("href")).toBe(`${FILES}/${FILE.id}/preservation-copy`);
   });
 });
