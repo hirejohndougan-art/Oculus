@@ -72,6 +72,11 @@ const REPORT = {
       files: 2,
     },
   ],
+  copies: {
+    copies: 4,
+    bytes: 12 * 1024 * 1024,
+    waiting: { unsupported: 2, too_large: 1, damaged: 0, unreadable: 0, no_room: 0 },
+  },
 };
 
 function server(report: Reply, extra: Record<string, Reply | ((s: Sent) => Reply)> = {}): Sent[] {
@@ -107,6 +112,12 @@ describe("Settings › File formats", () => {
       screen.getByRole("link", { name: "invented-phone-photo.heic" }).getAttribute("href"),
     ).toBe(`/sites/${SITE_1}/records/${RECORD}`);
     expect(screen.getByText(/3 stored files are not identified yet/)).toBeTruthy();
+    // Preservation copies (T-144b4): how many, and why the rest weren't made.
+    expect(
+      screen.getByText(
+        /Preservation copies: 4 baseline TIFFs made \(12\.0 MB\).*2 in a kind of image Oculus can't read, 1 too large/,
+      ),
+    ).toBeTruthy();
     // No claim of safety anywhere.
     expect(document.body.textContent).not.toMatch(/\b(is|are) preserved|\bsafe\b|\bcertified\b/i);
   });

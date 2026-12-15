@@ -302,6 +302,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
+  // Preservation copies (T-144b4, D-546): a copy made, and deleted when no
+  // record file holds its original (its trigger refuses a change in place);
+  // the purge's log of copies insert-only; the originals waiting.
+  preservation_copies: ["INSERT", "DELETE"],
+  preservation_copy_events: ["INSERT"],
+  preservation_copy_waits: ["INSERT", "UPDATE", "DELETE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

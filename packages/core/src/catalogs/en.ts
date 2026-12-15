@@ -41,6 +41,8 @@ export const EN: MessageCatalog = Object.freeze({
     "{count, plural, =0 {Every stored file has been identified.} one {# stored file is not identified yet: the background job reads it soon, after its virus scan if scanning is on.} other {# stored files are not identified yet: the background job reads them soon, after their virus scan if scanning is on.}}",
   "preservation.formats.last": "Last identified {when, date, medium}.",
   "preservation.formats.never": "Nothing has been identified yet.",
+  "preservation.formats.copies":
+    "Preservation copies: {count, plural, =0 {none made yet} one {# baseline TIFF made} other {# baseline TIFFs made}} ({size}) from images whose format is at risk; the originals are kept as they were. Not copied: {unsupported, number} in a kind of image Oculus can't read, {large, number} too large, {damaged, number} that couldn't be read, {later, number} to try again later.",
   "preservation.formats.empty": "No stored file has been identified yet.",
   "preservation.formats.caption": "Stored files by format",
   "preservation.formats.col.format": "Format",
@@ -111,6 +113,9 @@ export const EN: MessageCatalog = Object.freeze({
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  "preservation.history.copy":
+    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
+  "preservation.history.copy_download": "Download the preservation copy",
   "preservation.history.caption": "Events, newest first",
   "preservation.history.col.when": "When",
   "preservation.history.col.event": "Event",

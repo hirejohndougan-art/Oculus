@@ -305,6 +305,12 @@ export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from 
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type { FormatReport, PreservationOperations } from "./preservation.js";
 export type {
+  CopyPassOptions,
+  CopyPassResult,
+  PreservationCopyOperations,
+  PreservationCopyView,
+} from "./preservation-copies.js";
+export type {
   RecordingTrack,
   RecordingTrackOperations,
   RecordingTrackSummary,

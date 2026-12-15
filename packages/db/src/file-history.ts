@@ -86,6 +86,15 @@ export interface FileHistory {
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
   } | null;
+  /** The baseline TIFF made from the content (T-144b4, D-546), if one was. */
+  readonly preservationCopy: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly width: number;
+    readonly height: number;
+    readonly madeWith: string;
+    readonly madeAt: string;
+  } | null;
   /** Newest first, at most MAX_HISTORY_EVENTS. */
   readonly events: readonly HistoryEvent[];
   /** True when older events were left out. */
@@ -151,6 +160,19 @@ export async function fileHistory(
     FROM public.file_fixity
     WHERE organization_id = ${org} AND sha256 = ${sha} AND location = 'primary'`,
   );
+
+  const copies = await db.rows<{
+    sha256: string;
+    byte_size: string | number;
+    width: number;
+    height: number;
+    made_with: string;
+    made_at: string;
+  }>(sql`
+    SELECT sha256, byte_size, width, height, made_with,
+           to_char(made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS made_at
+    FROM public.preservation_copies
+    WHERE organization_id = ${org} AND source_sha256 = ${sha}`);
 
   // Every source, newest first; one more than the cap, to know there are more.
   const rows = await db.rows<EventRow>(sql`
@@ -226,6 +248,7 @@ export async function fileHistory(
   );
   const f = formats[0];
   const x = fixities[0];
+  const c = copies[0];
   return Object.freeze({
     file,
     format:
@@ -244,6 +267,17 @@ export async function fileHistory(
       x === undefined
         ? null
         : Object.freeze({ outcome: x.outcome, checkedAt: x.checked_at, lastOkAt: x.last_ok_at }),
+    preservationCopy:
+      c === undefined
+        ? null
+        : Object.freeze({
+            sha256: c.sha256,
+            size: Number(c.byte_size),
+            width: c.width,
+            height: c.height,
+            madeWith: c.made_with,
+            madeAt: c.made_at,
+          }),
     events: Object.freeze(events),
     more,
   });
