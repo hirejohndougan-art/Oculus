@@ -3505,7 +3505,17 @@ export function itemPage(
   const relations: ItemRelations | undefined =
     view.relations === undefined || view.relations.length === 0
       ? undefined
-      : new Map(view.relations.map((r) => [relationKey(r.term, r.index), r.label]));
+      : new Map(
+          view.relations.flatMap((r) => {
+            if (r.term !== "identifier") return [[relationKey(r.term, r.index), r.label] as const];
+            // The page's own address is taken out of Identifier (shownValues),
+            // so a value's place there moves up by each address before it.
+            const ids = view.dublinCore.identifier ?? [];
+            if (ids[r.index] === view.id) return [];
+            const before = ids.slice(0, r.index).filter((v) => v === view.id).length;
+            return [[relationKey(r.term, r.index - before), r.label] as const];
+          }),
+        );
   // Both tabs' panels are drawn; the one not asked for is hidden until the
   // script switches to it (John, 2026-12-07).
   const details = detailsPanel({
