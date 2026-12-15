@@ -1013,12 +1013,15 @@ export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,
   MAX_PUBLIC_PHOTO_TAGS,
+  MAX_PUBLIC_RELATION_KEYS,
   readPublicPhotoTags,
+  readPublicRelationLabels,
   readPublicPhotosOfPerson,
   readPublicRecordContents,
   readPublicRecordsNaming,
 } from "./public-contents.js";
 export type {
+  PublicRelationLabels,
   PublicContents,
   PublicNaming,
   PublicPhotoTag,

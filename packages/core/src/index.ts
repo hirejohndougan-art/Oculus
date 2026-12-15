@@ -493,6 +493,7 @@ export type {
   BookPlaceKey,
   PublishOptions,
   PublicOutput,
+  PublicLinkRelation,
   DublinCoreValues,
 } from "./public-output.js";
 

@@ -175,6 +175,8 @@ import {
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
+  readPublicRelationLabels,
+  type PublicRelationLabels,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
   listSitemapRecords,
@@ -330,6 +332,8 @@ import {
   itemTabs,
   IN_PERSON_STYLE,
   inPersonHtml,
+  relationKey,
+  type ItemRelations,
 } from "./public-item-parts.js";
 import {
   MAX_CHIP_COUNTS,
@@ -3173,10 +3177,19 @@ function contentsHtml(
 export interface EntityNaming {
   /** "person", "organization", "family" or "place". */
   readonly noun: string;
-  readonly records: readonly ContentsPart[];
+  readonly records: readonly NamingPart[];
   readonly page: number;
   readonly previous: boolean;
   readonly next: boolean;
+}
+
+/**
+ * One record that names a person, group or place, with the inverse labels
+ * of the relationship types its public links to it name (T-155b3b, D-524):
+ * "photographed by" on the photographer's page.
+ */
+export interface NamingPart extends ContentsPart {
+  readonly relations?: readonly string[];
 }
 
 function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
@@ -3184,7 +3197,14 @@ function namingHtml(recordId: string, naming: EntityNaming, language?: string): 
   return html`<section class="panel" aria-labelledby="item-naming">
     <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
     <ul class="contents">
-      ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+      ${naming.records.map((p) =>
+        p.relations === undefined || p.relations.length === 0
+          ? html`<li><a href="/records/${p.id}">${p.title}</a></li>`
+          : html`<li>
+              <span class="relation">${p.relations.join(", ")}:</span>
+              <a href="/records/${p.id}">${p.title}</a>
+            </li>`,
+      )}
     </ul>
     ${naming.records.length === 0 ? html`<p class="muted">${pt(language, "public.naming.none_more")}</p>` : ""}
     ${
@@ -3219,68 +3239,6 @@ function namingHtml(recordId: string, naming: EntityNaming, language?: string): 
 function shownValues(term: string, values: unknown, address: string): unknown {
   if (term !== "identifier" || !Array.isArray(values)) return values;
   return (values as unknown[]).filter((v) => v !== address);
-}
-
-/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
-export interface ItemTags {
-  /** Public tags on the record's photos (0550's `public_photo_tags`). */
-  readonly tags: readonly PublicPhotoTag[];
-  /** For a person, family or organization: the public photos they are tagged in. */
-  readonly photosOf?: readonly PublicTaggedPhoto[];
-}
-
-/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
-function tagName(language: string | undefined, tag: PublicPhotoTag): string {
-  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
-}
-
-/**
- * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
- * reader gives them, with the person's page linked when the tag names one
- * public on the site, the name typed, or "Unidentified" and its note. Each
- * item carries its file and box for `/site/tags.js` to outline; without the
- * script the list shows the same names and links. Tags on a file the page
- * doesn't show as a picture (a PDF's pages) are listed without a box.
- */
-function photoTagsHtml(
-  language: string | undefined,
-  view: PublicItemView,
-  tags: readonly PublicPhotoTag[],
-): SafeHtml | "" {
-  if (tags.length === 0) return "";
-  const pictures = shownPictures(view).map((p) => p.file.id);
-  const files = new Set(tags.map((t) => t.fileId));
-  const several = files.size > 1;
-  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
-    <h2 id="item-photo-tags">
-      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
-    </h2>
-    <ul>
-      ${tags.map((tag) => {
-        const n = pictures.indexOf(tag.fileId);
-        const boxed = n >= 0 && tag.page === undefined;
-        const name = tagName(language, tag);
-        const where =
-          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
-        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
-        // Built as data, so the page's own words stay in the catalogs.
-        const attributes: Record<string, string> = boxed
-          ? {
-              "data-file": tag.fileId,
-              "data-box": box,
-              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
-            }
-          : {};
-        return html`<li
-          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
-        >
-          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
-          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
-          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
-        </li>`;
-      })}
-    </ul>
-  </section>`;
 }
 
 /** One exhibition as a public item page lists it (S-274): never curators, notes, cases or positions. */
@@ -3406,6 +3364,68 @@ export function exhibitionHistoryHtml(
   </section>`;
 }
 
+/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
+export interface ItemTags {
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
+  readonly tags: readonly PublicPhotoTag[];
+  /** For a person, family or organization: the public photos they are tagged in. */
+  readonly photosOf?: readonly PublicTaggedPhoto[];
+}
+
+/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
+function tagName(language: string | undefined, tag: PublicPhotoTag): string {
+  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
+}
+
+/**
+ * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
+ * reader gives them, with the person's page linked when the tag names one
+ * public on the site, the name typed, or "Unidentified" and its note. Each
+ * item carries its file and box for `/site/tags.js` to outline; without the
+ * script the list shows the same names and links. Tags on a file the page
+ * doesn't show as a picture (a PDF's pages) are listed without a box.
+ */
+function photoTagsHtml(
+  language: string | undefined,
+  view: PublicItemView,
+  tags: readonly PublicPhotoTag[],
+): SafeHtml | "" {
+  if (tags.length === 0) return "";
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const files = new Set(tags.map((t) => t.fileId));
+  const several = files.size > 1;
+  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
+    <h2 id="item-photo-tags">
+      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
+    </h2>
+    <ul>
+      ${tags.map((tag) => {
+        const n = pictures.indexOf(tag.fileId);
+        const boxed = n >= 0 && tag.page === undefined;
+        const name = tagName(language, tag);
+        const where =
+          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
+        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
+        // Built as data, so the page's own words stay in the catalogs.
+        const attributes: Record<string, string> = boxed
+          ? {
+              "data-file": tag.fileId,
+              "data-box": box,
+              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
+            }
+          : {};
+        return html`<li
+          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+        >
+          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
+          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
+          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
 /** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
 const BOOK_PLACE_LABELS = [
   ["lc_call_number", "public.books.lc_call_number"],
@@ -3512,10 +3532,26 @@ export function itemPage(
   const kind = itemKind(dc);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
+  // Its public links' relationship labels (T-155b3b, D-524).
+  const relations: ItemRelations | undefined =
+    view.relations === undefined || view.relations.length === 0
+      ? undefined
+      : new Map(
+          view.relations.flatMap((r) => {
+            if (r.term !== "identifier") return [[relationKey(r.term, r.index), r.label] as const];
+            // The page's own address is taken out of Identifier (shownValues),
+            // so a value's place there moves up by each address before it.
+            const ids = view.dublinCore.identifier ?? [];
+            if (ids[r.index] === view.id) return [];
+            const before = ids.slice(0, r.index).filter((v) => v === view.id).length;
+            return [[relationKey(r.term, r.index - before), r.label] as const];
+          }),
+        );
   // Both tabs' panels are drawn; the one not asked for is hidden until the
   // script switches to it (John, 2026-12-07).
   const details = detailsPanel({
     dc,
+    ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
     siteName: look.siteName,
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
@@ -3534,7 +3570,7 @@ export function itemPage(
     printLabel: pt(look.language, "public.item.print_finding_aid"),
     language: look.language,
   });
-  const about = html`${aboutPanel(dc, noun, contact, look.language)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
@@ -6125,7 +6161,7 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (naming === undefined) return undefined;
       const link = `${site.origin}/records/${recordId}`;
-      const records: ContentsPart[] = [];
+      const records: { id: string; title: string; keys: string[] }[] = [];
       for (const id of naming.records) {
         const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
           baseUrl: `${site.origin}/records/`,
@@ -6134,15 +6170,33 @@ export function publicPages(options: PublicPageOptions): {
         if (!out.ok) continue;
         const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
         if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
-        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled" });
+        // The relationship types of its public links to this record (T-155b3b):
+        // only links its public output writes, matched by this record's URL.
+        const keys = [
+          ...new Set(
+            (out.value.relations ?? []).filter((r) => r.url === link).map((r) => r.relation),
+          ),
+        ];
+        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled", keys });
       }
+      const named = records.flatMap((r) => r.keys);
+      const labels =
+        named.length === 0
+          ? new Map<string, PublicRelationLabels>()
+          : await readPublicRelationLabels(options.db, site.organizationId, named, timeLimit).catch(
+              () => new Map<string, PublicRelationLabels>(),
+            );
+      const parts: NamingPart[] = records.map(({ id, title, keys }) => {
+        const inverse = [...new Set(keys.flatMap((k) => labels.get(k)?.inverseLabel ?? []))];
+        return inverse.length === 0 ? { id, title } : { id, title, relations: inverse };
+      });
       const noun =
         naming.kind === "place"
           ? "place"
           : naming.agentType === "organization" || naming.agentType === "family"
             ? naming.agentType
             : "person";
-      return { noun, records, page, previous: page > 1, next: naming.more };
+      return { noun, records: parts, page, previous: page > 1, next: naming.more };
     } catch (error) {
       log({
         event: "service_error",

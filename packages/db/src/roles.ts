@@ -1097,6 +1097,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
+  // T-155b3b (D-524): the labels of the relationship types a public output names.
+  "public.public_relationship_labels(uuid, text[])",
 ]);
 
 /**
