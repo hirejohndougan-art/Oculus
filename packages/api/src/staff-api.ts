@@ -308,7 +308,12 @@ import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
-import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  SessionRateLimiter,
+  databaseCounts,
+  type RateBucket,
+} from "./rate-limit.js";
 
 /** Saved reports' routes (T-143b), their module loaded on first use. */
 export const SAVED_REPORT_ROUTES = Object.freeze([
@@ -3493,7 +3498,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     workflowRoute("/api/records/:id/withdraw", "withdraw"),
     ...(options.people === undefined
       ? []
-      : peopleApiRoutes(options.people, { service, log, signedIn })),
+      : peopleApiRoutes(options.people, {
+          // S-418: staff-repeatable links counted in the database.
+          counts: databaseCounts(db),
+          service,
+          log,
+          signedIn,
+        })),
     ...(options.updates === undefined
       ? []
       : updateApiRoutes(options.updates, { service, log, signedIn })),

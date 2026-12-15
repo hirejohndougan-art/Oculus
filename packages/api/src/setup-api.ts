@@ -12,8 +12,9 @@
  * - `POST /api/system/setup/test-email`: a test message to the asking
  *   system manager's own address (fixed words), at most
  *   `SETUP_TESTS_PER_HOUR` an hour per person counted in the database, in
- *   the mail's bulk lane so it never takes a security notice's room. `202`
- *   when it is queued; `409 mail_not_set_up` without a real sender; `429`
+ *   the mail's bulk lane so it never takes a security notice's room; each
+ *   one queued is in the change log, who asked and when, never the address
+ *   (S-418). `202` when it is queued; `409 mail_not_set_up` without a real sender; `429`
  *   past the limit.
  * - `PUT /api/system/setup/organization` (T-189b, D-534): the
  *   organization's postal address and contact email (`contactAddress`,
@@ -22,7 +23,7 @@
  * - `POST /api/system/setup/finish` (T-189b): marks the setup finished, so
  *   the admin stops offering it; finishing again keeps the first time.
  */
-import type { Queryable } from "@oculus/db";
+import { insertSystemEvent, type Queryable } from "@oculus/db";
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { MailContentError, type SetupTestMailInput } from "./mail-messages.js";
@@ -119,7 +120,7 @@ export function setupApiRoutes(options: SetupApiOptions, shared: Shared): Oculus
     {
       method: "POST",
       path: "/api/system/setup/test-email",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const extra = onlyKeys(objectBody(request), [], reply);
         if (extra) return extra;
         const facts = await service.systemSetupFacts(context);
@@ -136,6 +137,16 @@ export function setupApiRoutes(options: SetupApiOptions, shared: Shared): Oculus
           if (error instanceof MailRefusedError) throw new Refusal(429, "rate_limited");
           if (error instanceof MailContentError) throw new Refusal(503, "mail_refused");
           throw error;
+        }
+        // In the change log (S-418, D-563): who asked and when, never the address.
+        try {
+          await insertSystemEvent(shared.db, { actorId: session.userId, kind: "setup_test_mail" });
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "setupTestMailLog",
+            name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+          });
         }
         reply.status(202);
         return { queued: true };

@@ -393,6 +393,8 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     // Automatic updates (T-106b, D-208).
     if (entry.kind === "automatic_updates_on") return "Turned automatic updates on";
     if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
+    // "Check my setup" (S-418, D-563): who asked and when, never the address.
+    if (entry.kind === "setup_test_mail") return "Sent a test message from Check my setup";
     // Scheduled backups (T-130, D-284).
     if (entry.kind === "backups_changed")
       return "Changed backups (the schedule, or a backup asked for)";

@@ -58,7 +58,8 @@ import type {
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import type { RateBucket } from "./rate-limit.js";
+import { MailRefusedError } from "./mail-outbox.js";
+import type { RateBucket, SharedCounts } from "./rate-limit.js";
 import {
   objectBody,
   onlyKeys,
@@ -94,7 +95,17 @@ export interface SystemManagerNotice {
   readonly action?: "demote" | "disable";
 }
 
+/**
+ * Links staff can send again and again (invitations, set-up links after a
+ * reset, password reset links) one person may be sent in an hour, counted in
+ * the database (S-418, D-563): the outbox's own limit (10 an hour) lives in
+ * memory, and in one-request mode every request starts it empty.
+ */
+export const STAFF_LINKS_PER_HOUR = 10;
+
 interface Shared {
+  /** Counts kept across requests (the database's); without them, the outbox's limit only. */
+  readonly counts?: SharedCounts;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -190,6 +201,34 @@ function sourceOf(request: OculusRequest, log: (record: ApiLogRecord) => void): 
 export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
 
+  /**
+   * A delivery counted per recipient in the database first (S-418): past the
+   * limit it refuses as the outbox does (`MailRefusedError`), so the service
+   * treats the link as not sent. Only links really handed over count.
+   */
+  function counted<M extends { readonly email: string }, R extends unknown[]>(
+    deliver: ((message: M, ...rest: R) => Promise<void>) | undefined,
+  ): ((message: M, ...rest: R) => Promise<void>) | undefined {
+    const counts = shared.counts;
+    if (deliver === undefined || counts === undefined) return deliver;
+    return async (message, ...rest) => {
+      if (
+        !(await counts.take(
+          "staffLink",
+          message.email.toLowerCase(),
+          STAFF_LINKS_PER_HOUR,
+          3_600_000,
+        ))
+      ) {
+        throw new MailRefusedError("recipient_limit");
+      }
+      await deliver(message, ...rest);
+    };
+  }
+  const deliverInvitation = counted(options.deliverInvitation);
+  const deliverEnrolment = counted(options.deliverEnrolment);
+  const deliverReset = counted(options.deliverReset);
+
   function answer<T>(
     result: ServiceResult<T>,
     reply: OculusReply,
@@ -280,7 +319,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         const extra = onlyKeys(body, ["email", "expiresInDays"], reply);
         if (extra) return extra;
         if (typeof body.email !== "string") throw new Refusal(400, "bad_body");
-        const deliver = options.deliverInvitation;
+        const deliver = deliverInvitation;
         if (deliver === undefined) throw new Refusal(503, "delivery_unavailable");
         const result = await service.invitePerson(changeContext(request, context), body, deliver);
         return answer(result, reply, (value) => {
@@ -496,7 +535,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         ) {
           throw new Refusal(400, "bad_body");
         }
-        const deliver = options.deliverEnrolment;
+        const deliver = deliverEnrolment;
         if (deliver === undefined) throw new Refusal(503, "delivery_unavailable");
         const source = sourceOf(request, log);
         const result = await service.resetPersonSecondStep(
@@ -519,7 +558,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const read = bodyOf(request, reply, ["confirmMailboxOnly"]);
         if ("refusal" in read) return read.refusal;
-        const deliver = options.deliverReset;
+        const deliver = deliverReset;
         if (deliver === undefined) throw new Refusal(503, "delivery_unavailable");
         const result = await service.sendPersonPasswordReset(
           changeContext(request, context),

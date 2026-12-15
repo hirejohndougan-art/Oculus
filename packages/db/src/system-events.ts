@@ -36,6 +36,8 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "backups_changed",
   "backup_link_made",
   "backup_downloaded",
+  // S-418 (D-563): a "Check my setup" test message, who asked and when (migration 0587).
+  "setup_test_mail",
 ] as const);
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[number];
 
@@ -70,10 +72,13 @@ export interface NewAutomaticUpdateEvent {
   readonly source: "automatic";
 }
 
-/** A system manager turned automatic updates on or off (T-106b). */
+/**
+ * A system manager turned automatic updates on or off (T-106b), or asked
+ * for a "Check my setup" test message (S-418: never the address).
+ */
 export interface NewAutomaticSettingEvent {
   readonly actorId: UserId;
-  readonly kind: "automatic_updates_on" | "automatic_updates_off";
+  readonly kind: "automatic_updates_on" | "automatic_updates_off" | "setup_test_mail";
 }
 
 /** A purge run's change (S-052): no version, a count and a size. */
@@ -99,7 +104,11 @@ export async function insertSystemEvent(
   if (event.actorId !== null && !isUserId(event.actorId)) {
     throw new TypeError("insertSystemEvent: a malformed event.");
   }
-  if (event.kind === "automatic_updates_on" || event.kind === "automatic_updates_off") {
+  if (
+    event.kind === "automatic_updates_on" ||
+    event.kind === "automatic_updates_off" ||
+    event.kind === "setup_test_mail"
+  ) {
     // Checked as data too: a caller in plain JavaScript could send anything.
     if ((event.actorId as unknown) === null) {
       throw new TypeError("insertSystemEvent: a malformed event.");

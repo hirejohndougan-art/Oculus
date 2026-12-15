@@ -255,6 +255,9 @@ const COVERED = [
   // adds a delete guard: every stored row keeps. The table is 0554's, after
   // the seed's schema, so the seed holds none.
   "0586_transcription_purge.sql",
+  // 0587 (S-418, N18) rewrites system_events' kind and shape checks with
+  // `setup_test_mail`, wider: every stored event passes them.
+  "0587_setup_test_mail_log.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

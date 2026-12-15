@@ -29,6 +29,7 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { signInRoutes } from "./sign-in-api.js";
+import { STAFF_LINKS_PER_HOUR } from "./people-api.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
 import {
   actorOf,
@@ -734,6 +735,26 @@ describe("invitations", () => {
     expect(r.res.body).not.toContain(token);
     expect(JSON.stringify(logged)).not.toContain(token);
     expect(await events("invited")).toBe(1);
+  });
+
+  it("counts the links staff can send again and again per person in the database (S-418)", async () => {
+    const { takeRequestCount } = await import("@oculus/db");
+    const email = "busy.invitee@example.org";
+    // This hour's room for that address used up, as by earlier requests
+    // (each its own process in one-request mode).
+    for (let i = 0; i < STAFF_LINKS_PER_HOUR; i += 1) {
+      await takeRequestCount(w.db, "staffLink", email, STAFF_LINKS_PER_HOUR, 3600);
+    }
+    const before = invitations.length;
+    const r = await call("POST", "/api/invitations", { as: "root", body: { email } });
+    expect(r.status).not.toBe(201);
+    expect(invitations).toHaveLength(before);
+    // Another address still gets one.
+    const other = await call("POST", "/api/invitations", {
+      as: "root",
+      body: { email: "calm.invitee@example.org" },
+    });
+    expect(other.status).toBe(201);
   });
 
   it("says nothing about whether an address has an account in another organization", async () => {
