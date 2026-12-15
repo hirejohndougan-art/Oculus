@@ -16,7 +16,8 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
-import { Button, Field, Note } from "../components/ui";
+import { Button, Field, Note, TextLink } from "../components/ui";
+import { t } from "../i18n";
 import { Choice } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
@@ -195,8 +196,15 @@ function Form(props: {
     const itemTabs = itemTabsOf(tabs.about, tabs.details);
     save.mutate(
       {
-        header: { blocks: rows.header.map(blockOf) },
-        footer: { blocks: rows.footer.map(blockOf) },
+        // A part built in the page builder goes back as it was read (T-131p).
+        header:
+          props.start.header.layout === undefined
+            ? { blocks: rows.header.map(blockOf) }
+            : { blocks: [], layout: props.start.header.layout },
+        footer:
+          props.start.footer.layout === undefined
+            ? { blocks: rows.footer.map(blockOf) }
+            : { blocks: [], layout: props.start.footer.layout },
         ...(dated === undefined ? {} : { notice: dated }),
         ...(itemTabs === undefined ? {} : { itemTabs }),
       },
@@ -297,77 +305,98 @@ function Form(props: {
         <fieldset key={part} className={styles.menu}>
           <legend className={records.sectionTitle}>{PART_TITLES[part]}</legend>
           <p className={records.meta}>{PART_HELP[part]}</p>
-          {rows[part].length === 0 ? <p className={records.meta}>No blocks yet.</p> : null}
-          <ol className={styles.menuList}>
-            {rows[part].map((block, b) => {
-              const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);
-              return (
-                <li
-                  key={block.key}
-                  className={styles.menuRow}
-                  role="group"
-                  aria-label={`${PART_TITLES[part]} block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
+          {props.start[part].layout !== undefined ? (
+            // Built in the page builder (T-131p): edited there, kept here as read.
+            <Note tone="blue">
+              {t("builder.hf.built")}{" "}
+              <TextLink href={`/sites/${siteId}/design/headers-footers/${part}/builder`}>
+                {part === "header"
+                  ? t("builder.hf.open_built_header")
+                  : t("builder.hf.open_built_footer")}
+              </TextLink>
+            </Note>
+          ) : (
+            <>
+              <p>
+                <TextLink href={`/sites/${siteId}/design/headers-footers/${part}/builder`}>
+                  {part === "header" ? t("builder.hf.open_header") : t("builder.hf.open_footer")}
+                </TextLink>
+              </p>
+              {rows[part].length === 0 ? <p className={records.meta}>No blocks yet.</p> : null}
+              <ol className={styles.menuList}>
+                {rows[part].map((block, b) => {
+                  const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);
+                  return (
+                    <li
+                      key={block.key}
+                      className={styles.menuRow}
+                      role="group"
+                      aria-label={`${PART_TITLES[part]} block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
+                    >
+                      <BlockFields
+                        block={block}
+                        pages={props.pages}
+                        onChange={(changed) => {
+                          change(part, (list) =>
+                            list.map((x) => (x.key === block.key ? changed : x)),
+                          );
+                        }}
+                      />
+                      <div className={settings.row}>
+                        <Button
+                          variant="secondary"
+                          isDisabled={b === 0}
+                          onPress={() => {
+                            change(part, (list) => swap(list, b, -1));
+                          }}
+                        >
+                          Move up
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          isDisabled={b === rows[part].length - 1}
+                          onPress={() => {
+                            change(part, (list) => swap(list, b, 1));
+                          }}
+                        >
+                          Move down
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onPress={() => {
+                            change(part, (list) => list.filter((x) => x.key !== block.key));
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                      {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className={settings.row}>
+                <Choice
+                  label={`A new ${part} block`}
+                  value={adding[part]}
+                  options={CHOICES}
+                  onChange={(value) => {
+                    const type = CHOICES.find((c) => c.id === value)?.id ?? "text";
+                    setAdding((old) => ({ ...old, [part]: type }));
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  isDisabled={rows[part].length >= MAX_HEADER_FOOTER_BLOCKS}
+                  onPress={() => {
+                    change(part, (list) => [...list, emptyBlock(adding[part])]);
+                  }}
                 >
-                  <BlockFields
-                    block={block}
-                    pages={props.pages}
-                    onChange={(changed) => {
-                      change(part, (list) => list.map((x) => (x.key === block.key ? changed : x)));
-                    }}
-                  />
-                  <div className={settings.row}>
-                    <Button
-                      variant="secondary"
-                      isDisabled={b === 0}
-                      onPress={() => {
-                        change(part, (list) => swap(list, b, -1));
-                      }}
-                    >
-                      Move up
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      isDisabled={b === rows[part].length - 1}
-                      onPress={() => {
-                        change(part, (list) => swap(list, b, 1));
-                      }}
-                    >
-                      Move down
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        change(part, (list) => list.filter((x) => x.key !== block.key));
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                  {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
-                </li>
-              );
-            })}
-          </ol>
-          <div className={settings.row}>
-            <Choice
-              label={`A new ${part} block`}
-              value={adding[part]}
-              options={CHOICES}
-              onChange={(value) => {
-                const type = CHOICES.find((c) => c.id === value)?.id ?? "text";
-                setAdding((old) => ({ ...old, [part]: type }));
-              }}
-            />
-            <Button
-              variant="secondary"
-              isDisabled={rows[part].length >= MAX_HEADER_FOOTER_BLOCKS}
-              onPress={() => {
-                change(part, (list) => [...list, emptyBlock(adding[part])]);
-              }}
-            >
-              {part === "header" ? "Add to the header" : "Add to the footer"}
-            </Button>
-          </div>
+                  {part === "header" ? "Add to the header" : "Add to the footer"}
+                </Button>
+              </div>
+            </>
+          )}
         </fieldset>
       ))}
       <Problems error={save.error} />

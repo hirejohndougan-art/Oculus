@@ -293,6 +293,7 @@ export {
   ISAAR_CPF_AGENT_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  LIBRARY_BOOK_PRESET,
   DIGITAL_ASSET_PRESET,
   STANDARD_PRESETS,
   standardPreset,
@@ -310,6 +311,7 @@ export {
   AGENT_DUBLIN_CORE,
   PLACE_DUBLIN_CORE,
   SPECTRUM_DUBLIN_CORE,
+  LIBRARY_BOOK_DUBLIN_CORE,
   DIGITAL_ASSET_DUBLIN_CORE,
   isDublinCoreTerm,
   dublinCoreTermUri,
@@ -481,11 +483,18 @@ export {
   OAI_DC_NAMESPACE,
   OAI_DC_SCHEMA,
   MAX_BASE_URL_LENGTH,
+  BOOK_PLACE_KEYS,
+  MAX_BOOK_PLACE_CHARS,
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
 } from "./public-output.js";
-export type { PublishOptions, PublicOutput, DublinCoreValues } from "./public-output.js";
+export type {
+  BookPlaceKey,
+  PublishOptions,
+  PublicOutput,
+  DublinCoreValues,
+} from "./public-output.js";
 
 export {
   LOCATION_KINDS,
@@ -1148,6 +1157,9 @@ export type {
 export {
   EMPTY_MENUS,
   MAX_MENU_ITEMS,
+  MAX_MENU_LINKS,
+  MAX_MENU_SUBITEMS,
+  menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
@@ -1157,7 +1169,7 @@ export {
   menuRecordIds,
   validateSiteMenus,
 } from "./site-menus.js";
-export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
+export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,
@@ -1166,6 +1178,7 @@ export {
   MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
+  MAX_PAGE_PICTURES,
   MAX_PAGE_TITLE,
   MAX_PAGES,
   COLLECTION_BLOCK_TYPES,
@@ -1187,11 +1200,14 @@ export {
   pageAt,
   pageForm,
   pageLinkIds,
+  pageBlocks,
+  switchedSitePages,
   pageMediaIds,
   pageRecordIds,
   placedGlobalIds,
   validateGlobalBlock,
   validateExhibit,
+  validatePageLayout,
   validateSitePage,
   validateSitePages,
   MAX_EXHIBITS,
@@ -1238,6 +1254,10 @@ export {
   HEADER_FOOTER_PARTS,
   MAX_HEADER_FOOTER_BLOCKS,
   headerFooterLinks,
+  HEADER_FOOTER_WIDGET_TYPES,
+  MAX_HEADER_FOOTER_SECTIONS,
+  checkHeaderFooterWidget,
+  headerFooterWidgets,
   MAX_NOTICE_TEXT,
   MAX_ITEM_TAB_LABEL,
   noticeInstant,
@@ -1247,6 +1267,8 @@ export {
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
+  HeaderFooterWidget,
+  HeaderWidgetBlock,
   ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
@@ -1283,6 +1305,10 @@ export {
 export type { SiteRedirect } from "./site-redirects.js";
 export {
   validateSiteSearchSettings,
+  faviconProblem,
+  FAVICON_MAX_BYTES,
+  FAVICON_MAX_SIDE,
+  FAVICON_MIN_SIDE,
   DEFAULT_SITE_SEARCH,
   MAX_SITE_DESCRIPTION,
   SITE_INDEXING,
@@ -1560,5 +1586,127 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
+// A library catalogue for books (T-149, D-472), people tagged in a photo
+// (T-195, D-471) and custom working stages (T-193, D-470) are entry points
+// of their own: `@oculus/core/library-books`, `@oculus/core/photo-tags` and
+// `@oculus/core/work-stages`, loaded with their routes, never at start-up.
 // Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
 // the wizard routes, not at start-up.
+export {
+  BOX_ALIGNS,
+  BOX_FLOWS,
+  BOX_JUSTIFIES,
+  ALIGNS,
+  BORDERS,
+  CORNERS,
+  CUSTOM_BOUNDS,
+  DEVICES,
+  EMPTY_LAYOUT,
+  FONT_ROLES,
+  MAX_BOX_DEPTH,
+  MAX_CHILDREN,
+  MAX_COLUMNS,
+  MAX_GRID_COLUMNS,
+  MAX_LAYOUT_NODES,
+  MAX_SECTIONS,
+  MIN_HEIGHTS,
+  SIZE_SCALE,
+  SIZE_STEPS,
+  SPACE_SCALE,
+  SPACE_STEPS,
+  SPAN_TOTAL,
+  STYLE_KEYS,
+  WEIGHTS,
+  WIDGET_TYPES,
+  WIDTHS,
+  blocksFromLayout,
+  canContain,
+  checkStyle,
+  columnSpan,
+  customLengthPx,
+  customValuePaths,
+  deviceOverrides,
+  evenSpans,
+  findNode,
+  insertNode,
+  isColorRole,
+  isCustomColor,
+  isNodeId,
+  isStyleToken,
+  layoutBlocks,
+  layoutFromBlocks,
+  layoutIds,
+  layoutWidgets,
+  moveBy,
+  moveNode,
+  nearestSizeStep,
+  nearestSpaceStep,
+  newNodeId,
+  onDevice,
+  removeNode,
+  resolvedStyle,
+  sizePx,
+  sizeStepPx,
+  updateNode,
+  walkLayout,
+  widgetPaths,
+  withStyleValue,
+} from "./builder-layout.js";
+export type {
+  BoxFlow,
+  BoxNode,
+  ColumnNode,
+  ContainerNode,
+  Device,
+  LayoutNode,
+  NodeKind,
+  NodeStyle,
+  PageLayout,
+  Responsive,
+  SectionNode,
+  SizeStep,
+  SpaceStep,
+  StyleKey,
+  StyleValues,
+  TreeEdit,
+  WidgetNode,
+  WidgetType,
+} from "./builder-layout.js";
+// Builder pages' revisions (T-131c2) are `@oculus/core/builder-revisions`,
+// loaded only with publishing and the revisions screen (T-131t, S-188's budget).
+export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
+export type { StyleTheme } from "./builder-styles.js";
+export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
+export {
+  BUILDER_BLOCK_TYPES,
+  BUTTON_LOOKS,
+  MAX_GALLERY_ITEMS,
+  MAX_ICON_ITEMS,
+  MAX_PANEL_ITEMS,
+  MAX_TABS,
+  MIN_TABS,
+  SPACER_SIZES,
+  VIDEO_FRAME_ORIGINS,
+  VIDEO_PROVIDERS,
+  builderBlockLinks,
+  builderBlockMediaIds,
+  builderBlockPictures,
+  builderBlockRecordIds,
+  checkBuilderBlock,
+  isBuilderBlockType,
+  videoEmbedUrl,
+} from "./builder-blocks.js";
+export type { BuilderBlock, BuilderBlockType, Panel, Picture } from "./builder-blocks.js";
+export type { LayoutForAccessibility } from "./builder-accessibility.js";
+export {
+  MAX_LIST_ITEMS,
+  MAX_RICH_BLOCKS,
+  MAX_RICH_TEXT_TOTAL,
+  MAX_RUNS,
+  MAX_RUN_TEXT,
+  checkRichText,
+  richTextLinks,
+  richTextPlain,
+  richTextRuns,
+} from "./rich-text.js";
+export type { RichBlock, RichRun } from "./rich-text.js";

@@ -52,6 +52,7 @@ import {
   procMemory,
   spawnDecoder,
   type DecodeCheck,
+  type PostSteps,
   type RegionJob,
   type ThumbnailAnswer,
   type ThumbnailJob,
@@ -122,8 +123,16 @@ export type RenderResult =
 export type ThumbnailSource = Uint8Array | { readonly fd: number };
 
 export interface ThumbnailRenderer {
-  /** Renders a thumbnail of the file, decoded as `format`, to fit `box`. */
-  render(format: string, source: ThumbnailSource, box: number): Promise<RenderResult>;
+  /**
+   * Renders a thumbnail of the file, decoded as `format`, to fit `box`;
+   * `post`: the file's adjustments, done to the thumbnail (S-437, D-430).
+   */
+  render(
+    format: string,
+    source: ThumbnailSource,
+    box: number,
+    post?: PostSteps,
+  ): Promise<RenderResult>;
   /**
    * Renders a region of the file scaled to an exact size (IIIF, T-058c2),
    * in the same decoder processes, queue, limits and memory cap.
@@ -134,6 +143,8 @@ export interface ThumbnailRenderer {
     region: RegionJob,
     /** Aborted while the job still waits: it leaves the queue, answered `busy` (S-089b2). */
     signal?: AbortSignal,
+    /** The file's adjustments, done to the rendering (S-437, D-430). */
+    post?: PostSteps,
   ): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
@@ -438,12 +449,21 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
   }
 
   return Object.freeze({
-    render(format: string, source: ThumbnailSource, box: number): Promise<RenderResult> {
+    render(
+      format: string,
+      source: ThumbnailSource,
+      box: number,
+      post?: PostSteps,
+    ): Promise<RenderResult> {
       if (closed || queue.length >= maxQueued || now() < pausedUntil) {
         return Promise.resolve({ ok: false, code: "busy" } as const);
       }
       return new Promise<RenderResult>((resolve) => {
-        queue.push({ job: { id: nextId++, format, box }, source, done: resolve });
+        queue.push({
+          job: { id: nextId++, format, box, ...(post === undefined ? {} : { post }) },
+          source,
+          done: resolve,
+        });
         next();
       });
     },
@@ -452,13 +472,20 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
+      post?: PostSteps,
     ): Promise<RenderResult> {
       if (closed || queue.length >= maxQueued || now() < pausedUntil || signal?.aborted === true) {
         return Promise.resolve({ ok: false, code: "busy" } as const);
       }
       return new Promise<RenderResult>((resolve) => {
         const pending: Pending = {
-          job: { id: nextId++, format, box: 0, region: Object.freeze({ ...region }) },
+          job: {
+            id: nextId++,
+            format,
+            box: 0,
+            region: Object.freeze({ ...region }),
+            ...(post === undefined ? {} : { post }),
+          },
           source,
           done: (result) => {
             signal?.removeEventListener("abort", leave);

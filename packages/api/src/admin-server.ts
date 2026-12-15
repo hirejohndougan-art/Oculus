@@ -78,7 +78,7 @@ import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   databaseIdentity,
   hostCheckDue,
@@ -177,7 +177,12 @@ import {
   updateKeysFromEnv,
   type UpdateManager,
 } from "./update-manager.js";
-import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import {
+  githubSourceFromEnv,
+  runningVersionOf,
+  updateCheckerFromEnv,
+  type UpdateChecker,
+} from "./update-github.js";
 import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import { runDownloadJob } from "./connector-uploads.js";
 import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
@@ -215,6 +220,17 @@ export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
  * logo or site name change shows on the public site within this long.
  * Anything else refuses to start, naming the variable.
  */
+/**
+ * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
+ * absolute path; unset or relative, the import isn't offered.
+ */
+export function omekaDirFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const dir = (env.OCULUS_OMEKA_DIR ?? "").trim();
+  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+}
+
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
   const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
   if (value === "") return PUBLIC_LOOK_CACHE_MS;
@@ -690,6 +706,24 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
   const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
+  // Where the Updates tab's "Check now" asks GitHub (T-125a): the update
+  // source's repository, or none when checking is off. A malformed setting
+  // is the update checker's to refuse (it stops the start when it is built).
+  const gitSource = (() => {
+    if (gitStatusFile === undefined) return undefined;
+    try {
+      const settings = githubSourceFromEnv(env);
+      return settings === undefined
+        ? undefined
+        : {
+            owner: settings.owner,
+            repo: settings.repo,
+            ...(settings.token === undefined ? {} : { token: settings.token }),
+          };
+    } catch {
+      return undefined;
+    }
+  })();
   const ownerRole = env.OCULUS_OWNER_ROLE?.trim() ?? "";
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
@@ -1105,6 +1139,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 service,
                 keyring: keys,
                 env,
+                // A digital asset's files travel too (T-162c4a, D-490).
+                files,
                 signal: stop.signal,
               });
             })()
@@ -1316,6 +1352,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         mailAvailable: realMail,
         ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
       },
+      // The Omeka S import's folder (T-099b, D-528): none, none offered.
+      omekaImport: { dir: omekaDirFrom(env) },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
@@ -1375,6 +1413,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               manager: updates,
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+              ...(gitSource === undefined ? {} : { gitSource }),
+              // "Update now" starts the job at once where the host lets it
+              // (T-125b, D-435); OCULUS_UPDATE_START_NOW=off leaves it to cron.
+              ...(gitStatusFile === undefined ||
+              (env.OCULUS_UPDATE_START_NOW ?? "on").trim() === "off"
+                ? {}
+                : {
+                    // Loaded only when "Update now" is pressed (never at start-up).
+                    startJobNow: async (file: string) =>
+                      (await import("./update-start-now.js")).startUpdateJobNow(file),
+                  }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
@@ -1502,6 +1551,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slowReads,
           // Server-built pages for requests that ask for one (T-080b, D-147).
           ...(pages === undefined ? {} : { pages: pages.hooks }),
+          // Public finding aid PDFs kept in a cache folder under the files folder (S-353, D-480).
+          pdfCacheDir: join(env[FILES_DIR_ENV] ?? "", "cache", "finding-aid-pdf"),
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,

@@ -431,3 +431,78 @@ export const ZOOM_SCRIPT = `"use strict";
   })(galleries[g]);
 })();
 `;
+
+/**
+ * "Who's in this photo" on the public item page (T-195b, D-471): served as
+ * it is (`scriptAsset`) from the site's own host at `/site/tags.js`, loaded
+ * only by an item page that lists public tags (`script-src 'self'`).
+ *
+ * Pointing at, focusing or tapping a name in the list outlines that
+ * person's box on the picture: an empty box placed over the picture's
+ * `.zoom-stage` through the CSS object model (the page policy allows no
+ * inline style markup), in fractions of the picture, so it fits any size
+ * the picture is shown at. In a gallery that shows one picture at a time,
+ * tapping a name shows its picture first. Leaving the name takes the box
+ * away. It reads only data attributes it checks (a file ID, four fractions)
+ * and sends no request. Without it the list still shows every name, linked
+ * to the person's page when there is one: nothing needs the script.
+ */
+export const TAGS_SCRIPT = `"use strict";
+(function () {
+  var ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  var FRACTION = /^(?:0|1|0?\\.[0-9]{1,6})$/;
+  var shown = null;
+  function boxOf(item) {
+    var parts = (item.getAttribute("data-box") || "").split(",");
+    if (parts.length !== 4) return null;
+    for (var i = 0; i < 4; i++) if (!FRACTION.test(parts[i])) return null;
+    return parts.map(Number);
+  }
+  function figureOf(item) {
+    var file = item.getAttribute("data-file") || "";
+    if (!ID.test(file)) return null;
+    var figures = document.querySelectorAll("figure.zoom[data-original]");
+    for (var i = 0; i < figures.length; i++) {
+      var original = figures[i].getAttribute("data-original") || "";
+      if (original.slice(-(file.length + 7)) === "/files/" + file) return figures[i];
+    }
+    return null;
+  }
+  function hide() {
+    if (shown && shown.parentNode) shown.parentNode.removeChild(shown);
+    shown = null;
+  }
+  function outline(item, reveal) {
+    hide();
+    var box = boxOf(item);
+    var figure = figureOf(item);
+    if (!box || !figure) return;
+    if (reveal && figure.offsetParent === null && /^item-image-[0-9]+$/.test(figure.id)) {
+      var n = Number(figure.id.slice(11)) - 1;
+      var thumb = document.querySelector('.gallery-thumbs button[data-show="' + n + '"]');
+      if (thumb) thumb.click();
+    }
+    var stage = figure.querySelector(".zoom-stage");
+    if (!stage || stage.classList.contains("zooming")) return;
+    var mark = document.createElement("span");
+    mark.className = "tag-outline";
+    mark.setAttribute("aria-hidden", "true");
+    mark.style.left = box[0] * 100 + "%";
+    mark.style.top = box[1] * 100 + "%";
+    mark.style.width = box[2] * 100 + "%";
+    mark.style.height = box[3] * 100 + "%";
+    stage.appendChild(mark);
+    shown = mark;
+  }
+  var items = document.querySelectorAll(".photo-tags li[data-file]");
+  for (var i = 0; i < items.length; i++) {
+    (function (item) {
+      item.addEventListener("mouseenter", function () { outline(item, false); });
+      item.addEventListener("mouseleave", hide);
+      item.addEventListener("focusin", function () { outline(item, true); });
+      item.addEventListener("focusout", hide);
+      item.addEventListener("click", function () { outline(item, true); });
+    })(items[i]);
+  }
+})();
+`;

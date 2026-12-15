@@ -18,7 +18,13 @@ function files(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) out.push(...files(path));
-    else if (name.endsWith(".js") && !name.endsWith(".test.js") && !name.includes(".fixtures.")) {
+    else if (
+      name.endsWith(".js") &&
+      !name.endsWith(".test.js") &&
+      !name.includes(".fixtures.") &&
+      // The one-request bundle (S-268) is made of modules checked here already.
+      name !== "cgi.bundle.js"
+    ) {
       out.push(path);
     }
   }

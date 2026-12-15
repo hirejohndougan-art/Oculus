@@ -134,8 +134,8 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     },
     ...(
       [
-        // A preview reads and dry-runs up to ten records: the write bucket, not "check".
-        ["preview", "write", previewBatchEdit],
+        // A preview reads and dry-runs a page of records (the install's per-call limit, S-425): the write bucket, not "check".
+        ["preview", "write", withLimits(previewBatchEdit)],
         ["apply", "write", withLimits(applyBatchEdit)],
         ["undo", "write", withLimits(undoBatchEdit)],
       ] as const
@@ -154,7 +154,7 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     ...(
       [
         // A preview reads the set and up to ten records: the write bucket, as batch edits.
-        ["preview", "write", previewBatchState],
+        ["preview", "write", withLimits(previewBatchState)],
         ["apply", "write", withLimits(applyBatchState)],
       ] as const
     ).map(([step, bucket, work]): OculusRoute => ({

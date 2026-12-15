@@ -110,6 +110,8 @@ export {
   MAX_MAILING_LIST,
   membershipsDue,
   MAX_DUE_MEMBERSHIPS,
+  membershipRoster,
+  MAX_ROSTER_MEMBERSHIPS,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
@@ -218,6 +220,49 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  peopleWithoutPhotos,
+  photoTagHistory,
+  photosWithUnidentified,
+  publicPhotoTags,
+  publicPhotosOfPerson,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+} from "./photo-tags.js";
+export type {
+  PersonWithoutPhoto,
+  PhotoTagEvent,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+  StoredPhotoTag,
+  TaggableFile,
+  UnidentifiedPhoto,
+} from "./photo-tags.js";
+export {
+  deleteStageSet,
+  insertStageSet,
+  listStageSets,
+  readStageSet,
+  recordStageFacts,
+  recordStageHistory,
+  recordsInStages,
+  setRecordStage,
+  stageCounts,
+  stageQueue,
+  updateStageSet,
+} from "./work-stages.js";
+export type {
+  RecordStageFacts,
+  StageEvent,
+  StageQueueEntry,
+  StoredStageSet,
+} from "./work-stages.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,
@@ -252,18 +297,47 @@ export {
   MAX_RECORD_TREATMENTS,
   MAX_RECORD_VALUATIONS,
   MAX_TREATMENT_VERSIONS,
+  MAX_VALUED_RECORDS,
   insertPolicyVersion,
   insertTreatmentVersion,
   insertValuation,
   readPolicies,
   readPolicy,
+  readPolicyHistory,
   readRecordSites,
+  readLoanRecordIds,
+  readCurrentValuations,
+  readOpenExhibitionObjects,
   readRecordTreatments,
   readRecordValuations,
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
 export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// The page builder's saved templates (T-131l) and its pages' revisions
+// (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
+export {
+  countBuilderTemplates,
+  deleteBuilderTemplate,
+  insertBuilderTemplate,
+  listBuilderTemplates,
+  type BuilderTemplateKind,
+  type StoredBuilderTemplate,
+} from "./site-builder-templates.js";
+export {
+  insertPageRevisionRestore,
+  insertPageRevisions,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+  type StoredPageRevision,
+} from "./site-page-revisions.js";
+// A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
+export {
+  readAdvancedDesign,
+  writeAdvancedDesign,
+  type StoredAdvancedDesign,
+} from "./site-advanced-design.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,
@@ -281,15 +355,23 @@ export {
   readSyncAgreed,
   readSyncFailures,
   readSyncLink,
+  addSyncTerms,
+  readRecordTermKeys,
+  readSyncPartials,
+  readSyncRecordFiles,
+  readSyncRecordTerms,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
+  writeSyncPartials,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
   StoredSyncConflict,
   SyncLinkDirection,
   SyncLinkRow,
+  SyncPartialCopy,
+  SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
 export { openSecret, sealSecret } from "./secret-key.js";
@@ -360,3 +442,51 @@ export type {
   HistoryEventType,
   HistoryOutcome,
 } from "./file-history.js";
+// Visitor groups and cultural protocols (T-172a, D-502; migration 0553).
+export {
+  CULTURAL_PROTOCOL_NAME_TAKEN,
+  CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  RECORD_PROTOCOL_OTHER_SITE,
+  VISITOR_GROUP_NAME_TAKEN,
+  countCulturalProtocols,
+  countVisitorGroups,
+  deleteCulturalProtocol,
+  deleteVisitorGroup,
+  hidingProtocolsAbove,
+  listCulturalProtocols,
+  listProtocolRecords,
+  listVisitorGroups,
+  lockCulturalProtocol,
+  protocolHiddenAmong,
+  readRecordProtocol,
+  recordProtocolHides,
+  writeCulturalProtocol,
+  writeRecordProtocol,
+  writeVisitorGroup,
+  type StoredCulturalProtocol,
+  type StoredRecordProtocol,
+  type StoredVisitorGroup,
+} from "./cultural-protocols.js";
+// Volunteer transcription (T-140a, D-504; migration 0554).
+export {
+  TRANSCRIPTION_TABLE_PRIVILEGES,
+  countRecentTranscriptions,
+  fileOwner,
+  insertTranscription,
+  listApprovedTables,
+  listCreditedVolunteers,
+  listTranscriptions,
+  lockSiteTranscriptions,
+  lockTranscriptionPage,
+  publicPageFile,
+  readTranscription,
+  readTranscriptionCounts,
+  readTranscriptionOpening,
+  recordPublicOnSite,
+  reviewTranscription,
+  writeTranscriptionOpening,
+  writeTranscriptionPage,
+  type StoredTranscription,
+  type StoredTranscriptionOpening,
+  type TranscriptionTable,
+} from "./transcriptions.js";

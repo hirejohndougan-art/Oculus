@@ -205,7 +205,7 @@ while ($slot === null) {
 }
 
 $proc = proc_open(
-    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', $app . '/packages/api/dist/cgi.js'],
+    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', oculusCgiScript($app, $env)],
     [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
     $pipes,
     $app,
@@ -233,6 +233,26 @@ if (!is_array($answer) || !isset($answer['status'])) {
     fail(502, 'Oculus gave no answer.');
 }
 oculusSend($answer, $env);
+
+/**
+ * The file that answers one request (S-268, D-495): the bundle (the whole
+ * server in one file, built with `npm run build`) when it is there and no
+ * older than cgi.js, since a Node start spends most of its time finding and
+ * compiling about 320 module files; cgi.js with its modules otherwise (no
+ * bundle, a bundle left behind by an older build, or OCULUS_CGI_BUNDLE=off
+ * in oculus.env to turn it off).
+ */
+function oculusCgiScript($app, $env) {
+    $dir = $app . '/packages/api/dist/';
+    $plain = $dir . 'cgi.js';
+    $bundle = $dir . 'cgi.bundle.js';
+    if (strtolower(trim((string) ($env['OCULUS_CGI_BUNDLE'] ?? ''))) === 'off') return $plain;
+    if (!is_file($bundle) || is_link($bundle)) return $plain;
+    $plainTime = @filemtime($plain);
+    $bundleTime = @filemtime($bundle);
+    if ($plainTime === false || $bundleTime === false || $bundleTime < $plainTime) return $plain;
+    return $bundle;
+}
 
 /**
  * The body folder (S-199, D-282): OCULUS_BODY_DIR, else .oculus-bodies in
@@ -402,8 +422,22 @@ function oculusSend($answer, $env) {
     $setsCookie = false;
     $mark = null;
     $pathSite = null;
+    // Byte ranges are Oculus's alone (S-352, D-433). Oculus answers a Range
+    // itself where a route takes one (T-141a: a 206 with Content-Range); a
+    // 200 is the whole answer, and to a request that carried Range it is
+    // Oculus declining it (D-356). The web server must never cut a 200 into
+    // its own 206 or multipart/byteranges: "Accept-Ranges: none" stops
+    // Apache's byterange filter (and a front proxy's). Oculus's own
+    // Accept-Ranges stands only on a 200 to a request without Range.
+    $whole = (int) $answer['status'] === 200;
+    $askedRange = isset($_SERVER['HTTP_RANGE']) && (string) $_SERVER['HTTP_RANGE'] !== '';
+    $saysRanges = false;
     foreach ($headers as $name => $value) {
         $lower = strtolower($name);
+        if ($lower === 'accept-ranges') {
+            if ($whole && $askedRange) continue;
+            $saysRanges = true;
+        }
         if ($lower === 'set-cookie') $setsCookie = true;
         if ($lower === 'x-oculus-static') {
             $mark = (string) (is_array($value) ? reset($value) : $value);
@@ -426,6 +460,7 @@ function oculusSend($answer, $env) {
         header_remove('Cache-Control');
         header('Cache-Control: private, no-store');
     }
+    if ($whole && !$saysRanges) header('Accept-Ranges: none');
     oculusCheckCopies($pathSite, (int) $answer['status']);
     // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
     // a time and deleted, never held whole here.

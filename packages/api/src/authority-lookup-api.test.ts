@@ -240,3 +240,99 @@ describe("authority look-ups", () => {
     for (const r of await Promise.all(pending)) expect(r.status).toBe(200);
   });
 });
+
+async function book(query: string, server = app) {
+  const res = await server.inject({
+    method: "GET",
+    url: `/api/book-lookup${query}`,
+    headers: { origin: SAME_ORIGIN.origin, cookie: `${OCULUS_COOKIES.session}=${token}` },
+  });
+  return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+}
+
+describe("book look-ups (T-149b, D-476)", () => {
+  it("checks the ISBN, asks Open Library for it only, and gives the form's fields", async () => {
+    asked.length = 0;
+    next = () =>
+      Promise.resolve(
+        reply(
+          200,
+          JSON.stringify({
+            "ISBN:9780140328721": {
+              title: "Invented <b>Fox</b>",
+              authors: [{ name: "Invented Author" }],
+              publishers: [{ name: "Invented Press" }],
+              publish_date: "1988",
+              number_of_pages: 96,
+              identifiers: { isbn_10: ["0140328726"] },
+            },
+          }),
+        ),
+      );
+    const r = await book("?isbn=0-14-032872-6");
+    expect(r.status).toBe(200);
+    expect(r.json.book).toEqual({
+      title: "Invented <b>Fox</b>",
+      fields: {
+        authors: ["Invented Author"],
+        publisher: "Invented Press",
+        publication_date: "1988",
+        pages: "96 pages",
+        isbn: ["9780140328721"],
+      },
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.url.href).toBe(
+      "https://openlibrary.org/api/books?bibkeys=ISBN%3A9780140328721&format=json&jscmd=data",
+    );
+    expect(Object.keys(asked[0]?.headers ?? {}).sort()).toEqual(["accept", "user-agent"]);
+  });
+
+  it("refuses a bad ISBN before asking, answers 404 for an unknown book, 503 when down", async () => {
+    asked.length = 0;
+    expect((await book("?isbn=0-14-032872-5")).status).toBe(422);
+    expect(asked).toHaveLength(0);
+    next = () => Promise.resolve(reply(200, "{}"));
+    expect((await book("?isbn=9780140328721")).status).toBe(404);
+    next = () => Promise.resolve(reply(302, ""));
+    expect((await book("?isbn=9780140328721")).status).toBe(503);
+    expect(JSON.stringify(logs)).not.toContain("9780140328721");
+  });
+
+  it("searches by title words and gives results with a checked ISBN", async () => {
+    asked.length = 0;
+    next = () =>
+      Promise.resolve(
+        reply(
+          200,
+          JSON.stringify({
+            docs: [
+              {
+                title: "Invented History",
+                author_name: ["Invented Writer"],
+                first_publish_year: 1998,
+                isbn: ["123", "9780140328721"],
+              },
+            ],
+          }),
+        ),
+      );
+    const r = await book("?title=Invented%20History");
+    expect(r.json).toEqual({
+      results: [
+        {
+          title: "Invented History",
+          authors: ["Invented Writer"],
+          year: "1998",
+          isbn: "9780140328721",
+        },
+      ],
+    });
+    expect(asked[0]?.url.hostname).toBe("openlibrary.org");
+    expect(asked[0]?.url.searchParams.get("title")).toBe("Invented History");
+  });
+
+  it("is off with the other look-ups", async () => {
+    expect((await book("?isbn=9780140328721", off)).status).toBe(404);
+  });
+});

@@ -548,3 +548,59 @@ describe("mailing lists (T-142h)", () => {
     ]);
   });
 });
+
+describe("the member roster and a report over members (T-143d2)", () => {
+  it("lists every membership the person reaches, dues only with finances.view", async () => {
+    const w = await world();
+    ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    for (const [agentId, status] of [
+      [w.ada, "active"],
+      [w.ada, "lapsed"],
+      [w.bob, "active"],
+    ] as const) {
+      ok(
+        await service.saveMembership(
+          at(w.org, w.root),
+          null,
+          { agentId, levelKey: "family", joinedOn: "2026-01-01", status },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    // Donor relations on site one: Ada's two memberships, no dues.
+    const donor = ok(await service.memberRoster(at(w.org, w.donor1)));
+    expect(donor.memberships.map((m) => [m.agentTitle, m.membership.status]).sort()).toEqual([
+      ["Invented Ada Member", "active"],
+      ["Invented Ada Member", "lapsed"],
+    ]);
+    expect(donor.memberships.every((m) => m.dues === undefined)).toBe(true);
+    expect(donor.complete).toBe(true);
+    // The treasurer holds finances.view on site one: the dues come too.
+    const treasurer = ok(await service.memberRoster(at(w.org, w.treasurer)));
+    expect(treasurer.memberships.map((m) => m.dues)).toEqual([
+      { amount: "35.00", currency: "USD" },
+      { amount: "35.00", currency: "USD" },
+    ]);
+    expect(ok(await service.memberRoster(at(w.org, w.root))).memberships).toHaveLength(3);
+    expect(codes(await service.memberRoster(at(w.org, w.cataloger)))).toEqual(["not_permitted"]);
+
+    // The report over members reads the roster as the person.
+    const definition = {
+      source: "members",
+      columns: ["name", "level", "dues", "status"],
+      sort: { column: "status", direction: "asc" },
+    };
+    const report = ok(await service.runReport(at(w.org, w.donor1), definition));
+    expect(report.rows).toEqual([
+      ["Invented Ada Member", "Family", "", "Active"],
+      ["Invented Ada Member", "Family", "", "Lapsed"],
+    ]);
+    const paid = ok(await service.runReport(at(w.org, w.treasurer), definition));
+    expect(paid.rows.map((r) => r[2])).toEqual(["35.00 USD", "35.00 USD"]);
+    expect(codes(await service.runReport(at(w.org, w.cataloger), definition))).toEqual([
+      "not_permitted",
+    ]);
+  });
+});

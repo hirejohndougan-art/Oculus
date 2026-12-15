@@ -86,7 +86,7 @@ describe("GET /api/sync/records (T-162c2b1)", () => {
     }>();
     expect(body.next).toBeNull();
     expect(res.json<{ format: string; unreadable: string[] }>()).toMatchObject({
-      format: "oculus-sync-1",
+      format: "oculus-sync-2",
       unreadable: [],
     });
     expect(body.records.map((r) => r.id)).toEqual([...inSet, gone].sort());

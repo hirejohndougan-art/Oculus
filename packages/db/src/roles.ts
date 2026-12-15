@@ -29,7 +29,10 @@ import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PUBLIC_PATH_TABLE_PRIVILEGES } from "./site-public-paths.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
-import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
+import {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_RECORD_TABLE_PRIVILEGES,
+} from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
@@ -37,6 +40,8 @@ import { SITE_FOOTER_CREDIT_TABLE_PRIVILEGES } from "./site-footer-credit.js";
 import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import {
   HIDDEN_ASSET_TABLE_PRIVILEGES,
+  IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
+  IMAGE_RIGHTS_TABLE_PRIVILEGES,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
   SIGN_IN_PICTURE_TABLE_PRIVILEGES,
 } from "./record-site-showings.js";
@@ -72,6 +77,28 @@ import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
+
+/** The writer's grants on 0553's tables (T-172a, D-502): visitor groups and cultural protocols. Here, not in cultural-protocols.ts, so start-up never loads that file. */
+export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    visitor_groups: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocol_groups: Object.freeze(["INSERT", "DELETE"]),
+    record_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0553's guard).
+    cultural_protocol_events: Object.freeze(["INSERT"]),
+  });
+
+/** The writer's grants on 0554's tables (D-067 allow-list, roles.ts). */
+export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Opened by INSERT, its columns changed (0557), closed by DELETE.
+    transcription_openings: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // Sent by INSERT; only the review is set, once (0554's trigger); never deleted here.
+    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
+    // A page's state set and changed.
+    transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  });
 
 /**
  * Exactly what the writer may do to each table, beyond SELECT on every table
@@ -204,6 +231,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
   wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
+  // Custom working stages (T-193, D-470): sets made, changed and deleted by
+  // system managers; a record's stage set, moved and cleared; moves only
+  // ever added to the change log (0549's guard).
+  stage_sets: ["INSERT", "UPDATE", "DELETE"],
+  record_stages: ["INSERT", "UPDATE", "DELETE"],
+  record_stage_events: ["INSERT"],
+  // People tagged in a photo (T-195, D-471): tags made, changed and
+  // removed by staff; their change log only ever added to (0550's guard).
+  photo_tags: ["INSERT", "UPDATE", "DELETE"],
+  photo_tag_events: ["INSERT"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
@@ -215,6 +252,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_agreed: ["INSERT", "UPDATE", "DELETE"],
   sync_failures: ["INSERT", "UPDATE", "DELETE"],
   sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
+  // A copy left part-way while its files arrive (T-162c4a, D-490, 0552).
+  sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.
   portal_sites: ["INSERT", "DELETE"],
@@ -297,9 +336,20 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Assets hidden from the public (T-132a, D-391): hidden by INSERT, shown
   // by DELETE; the log insert only.
   ...HIDDEN_ASSET_TABLE_PRIVILEGES,
+  // Image adjustments (S-437b, D-430): set, changed, reset; the log insert only.
+  ...IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
+  // Image rights (T-158b, D-432): set, changed, cleared; the log insert only.
+  ...IMAGE_RIGHTS_TABLE_PRIVILEGES,
   // Sign-in pictures (T-124k, D-409): chosen, credit changed, taken away;
   // the log insert only.
   ...SIGN_IN_PICTURE_TABLE_PRIVILEGES,
+  // Visitor groups and cultural protocols (T-172a, D-502): groups and
+  // protocols made, changed and removed, a record put under one or taken
+  // off; the log insert only.
+  ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  // Volunteer transcription (T-140a, D-504): records opened and closed,
+  // what volunteers send (only the review set, once), pages' states.
+  ...TRANSCRIPTION_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place
@@ -335,6 +385,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_PAGE_TABLE_PRIVILEGES,
   // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
   ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  // Draft records made from submissions (T-165, D-505): added only.
+  ...SUBMISSION_RECORD_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
@@ -342,6 +394,17 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_SEARCH_TABLE_PRIVILEGES,
   // "Powered by Oculus" in a site's footer (T-108, D-218): made and changed; its log insert only.
   ...SITE_FOOTER_CREDIT_TABLE_PRIVILEGES,
+  // A site's Advanced design setting (T-131f, D-247): made and changed; its log insert only.
+  // Kept here, as site-advanced-design.ts is loaded on demand (T-131t).
+  site_advanced_designs: ["INSERT", "UPDATE"],
+  site_advanced_design_events: ["INSERT"],
+  // Builder pages' revisions (T-131c2, D-247): written at publish, the oldest deleted; restores logged.
+  // Kept here, as site-page-revisions.ts is loaded on demand (T-131t).
+  site_page_revisions: ["INSERT", "DELETE"],
+  site_page_revision_events: ["INSERT"],
+  // The page builder's library (T-131l, D-511): saved and deleted, never changed.
+  // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
+  site_builder_templates: ["INSERT", "DELETE"],
   // The rights a site offers in the record editor (T-112, D-223): made and changed; its log insert only.
   ...SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
   // A site's news posts and events (T-088j1, D-176): written and deleted.
@@ -993,6 +1056,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_news_post(uuid, uuid, text)",
   "public.public_site_events(uuid, uuid, timestamp with time zone, integer, integer)",
   "public.public_site_event(uuid, uuid, uuid)",
+  // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
+  "public.public_photo_tags(uuid, uuid, uuid)",
+  "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
 ]);
 
 /**

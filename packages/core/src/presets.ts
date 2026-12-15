@@ -1978,6 +1978,120 @@ export const DIGITAL_ASSET_PRESET: TemplatePreset = deepFreeze({
   fields: DIGITAL_ASSET_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// Library books (T-149, D-472): a library catalogue's form, each field
+// citing the MARC 21 bibliographic field it is copied from and to.
+
+/** MARC 21 bibliographic fields (Library of Congress). */
+function marc21(element: string): StandardMapping {
+  return { standard: "marc21", element };
+}
+
+function bookField(
+  key: string,
+  label: string,
+  kind: "text" | "long_text" | "date",
+  standards: readonly StandardMapping[],
+  extra: { help?: string; repeatable?: boolean; required?: boolean; staff?: boolean } = {},
+): FieldDefinition {
+  return {
+    key,
+    label,
+    ...(extra.help === undefined ? {} : { help: extra.help }),
+    kind,
+    required: extra.required ?? false,
+    repeatable: extra.repeatable ?? false,
+    visibility: extra.staff === true ? "staff" : "public",
+    inherited: false,
+    standards,
+  };
+}
+
+const BOOK_FIELDS: readonly FieldDefinition[] = [
+  bookField(
+    "authors",
+    "Authors",
+    "text",
+    [marc21("100 $a"), marc21("700 $a"), dcterms("creator")],
+    {
+      repeatable: true,
+      help: "As on the title page, surname first (Smith, Jane). One per line.",
+    },
+  ),
+  bookField("subtitle", "Subtitle", "text", [marc21("245 $b")]),
+  bookField("statement_of_responsibility", "Statement of responsibility", "text", [
+    marc21("245 $c"),
+  ]),
+  bookField("edition", "Edition", "text", [marc21("250 $a")], { help: "Such as 2nd ed." }),
+  bookField("publication_place", "Place of publication", "text", [marc21("264 $a")]),
+  bookField("publisher", "Publisher", "text", [marc21("264 $b"), dcterms("publisher")]),
+  bookField("publication_date", "Date of publication", "date", [marc21("264 $c"), dcterms("date")]),
+  bookField("pages", "Pages and size", "text", [marc21("300 $a"), marc21("300 $c")], {
+    help: "Such as xii, 340 pages ; 24 cm.",
+  }),
+  bookField("series", "Series", "text", [marc21("490 $a")], { repeatable: true }),
+  bookField("isbn", "ISBN", "text", [marc21("020 $a"), dcterms("identifier")], {
+    repeatable: true,
+    help: "ISBN-13 or ISBN-10; checked and kept as ISBN-13 when copied from a record.",
+  }),
+  bookField("lc_call_number", "LC call number", "text", [marc21("050 $a $b")], {
+    help: "Library of Congress Classification, such as F394.G2 S65 1998.",
+  }),
+  bookField("dewey_number", "Dewey number", "text", [marc21("082 $a")], {
+    help: "Dewey Decimal Classification, such as 976.4139.",
+  }),
+  bookField("local_call_number", "Local call number", "text", [marc21("090 $a")], {
+    help: "Your library's own number, when it shelves by neither.",
+  }),
+  bookField(
+    "subjects",
+    "Subjects",
+    "text",
+    [marc21("650 $a"), marc21("651 $a"), dcterms("subject")],
+    {
+      repeatable: true,
+      help: "Library of Congress Subject Headings where you can. One per line.",
+    },
+  ),
+  bookField("language", "Language", "text", [
+    marc21("041 $a"),
+    marc21("008/35-37"),
+    dcterms("language"),
+  ]),
+  bookField("summary", "Summary", "long_text", [marc21("520 $a"), dcterms("abstract")]),
+  bookField("general_note", "General note", "long_text", [marc21("500 $a")]),
+  bookField("copy_number", "Copy", "text", [marc21("852 $t")], {
+    help: "Which copy this is, when the library has more than one.",
+  }),
+  bookField("shelf_location", "Shelf location", "text", [marc21("852 $b"), marc21("852 $c")], {
+    help: "Where to find it, such as Research room, shelf 4.",
+  }),
+  bookField("staff_notes", "Staff notes", "long_text", [marc21("590 $a")], {
+    staff: true,
+    help: "Staff only: condition, donor, where it came from.",
+  }),
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [marc21("540 $a"), dcterms("rights")],
+  },
+];
+
+export const LIBRARY_BOOK_PRESET: TemplatePreset = deepFreeze({
+  key: "library-book",
+  label: "Library book (MARC 21)",
+  description:
+    "A library catalogue's form for books and other printed works, as in a small library or research room. Each field cites the MARC 21 field it is copied from.",
+  appliesTo: ["object"],
+  fields: BOOK_FIELDS,
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
@@ -1986,6 +2100,7 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   ISAAR_CPF_AGENT_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  LIBRARY_BOOK_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);
 

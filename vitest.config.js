@@ -12,10 +12,32 @@ export default defineConfig({
         new URL("./packages/core/src/researchers.ts", import.meta.url),
       ),
       // Deaccessions too (T-146a, D-339): loaded only with their screens.
+      // Builder pages' revisions (T-131t): loaded only with publishing and their screen.
+      "@oculus/core/builder-revisions": fileURLToPath(
+        new URL("./packages/core/src/builder-revisions.ts", import.meta.url),
+      ),
       "@oculus/core/intakes": fileURLToPath(
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
+      // The page builder's layout document (T-131g): loaded only with the builder.
+      "@oculus/core/builder-words": fileURLToPath(
+        new URL("./packages/core/src/catalogs/en-builder.ts", import.meta.url),
+      ),
+      "@oculus/core/builder-accessibility": fileURLToPath(
+        new URL("./packages/core/src/builder-accessibility.ts", import.meta.url),
+      ),
+      "@oculus/core/builder": fileURLToPath(
+        new URL("./packages/core/src/builder-layout.ts", import.meta.url),
+      ),
+      // Image adjustments (S-437): loaded only with their panel, or where a file has a recipe.
+      "@oculus/core/image-adjustments": fileURLToPath(
+        new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
+      ),
+      // Image rights (T-158b): loaded only where a file or record has some.
+      "@oculus/core/image-rights": fileURLToPath(
+        new URL("./packages/core/src/image-rights.ts", import.meta.url),
+      ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),
       ),
@@ -38,6 +60,17 @@ export default defineConfig({
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
+      // Books, photo tags and working stages (T-149, T-195, T-193): loaded
+      // only with their routes and screens, never at start-up.
+      "@oculus/core/library-books": fileURLToPath(
+        new URL("./packages/core/src/library-books.ts", import.meta.url),
+      ),
+      "@oculus/core/photo-tags": fileURLToPath(
+        new URL("./packages/core/src/photo-tags.ts", import.meta.url),
+      ),
+      "@oculus/core/work-stages": fileURLToPath(
+        new URL("./packages/core/src/work-stages.ts", import.meta.url),
+      ),
       // Conservation treatments (T-170a, D-466): loaded only with their routes.
       "@oculus/core/treatments": fileURLToPath(
         new URL("./packages/core/src/treatments.ts", import.meta.url),
@@ -46,6 +79,16 @@ export default defineConfig({
       // Unfinished wizards (T-179): loaded only with the wizard routes.
       "@oculus/core/wizard-drafts": fileURLToPath(
         new URL("./packages/core/src/wizard-drafts.ts", import.meta.url),
+      ),
+      "@oculus/core/edtf-text": fileURLToPath(
+        new URL("./packages/core/src/edtf-text.ts", import.meta.url),
+      ),
+      // Visitor groups and cultural protocols (T-172, D-502): loaded only with their operations.
+      "@oculus/core/transcriptions": fileURLToPath(
+        new URL("./packages/core/src/transcriptions.ts", import.meta.url),
+      ),
+      "@oculus/core/cultural-protocols": fileURLToPath(
+        new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
       ),
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
@@ -72,6 +115,10 @@ export default defineConfig({
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),
       "@oculus/db": fileURLToPath(new URL("./packages/db/src/index.ts", import.meta.url)),
+      // Before "@oculus/service": the Omeka S import is its own entry point (T-093, D-528).
+      "@oculus/service/omeka-import": fileURLToPath(
+        new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
+      ),
       "@oculus/service": fileURLToPath(new URL("./packages/service/src/index.ts", import.meta.url)),
     },
   },

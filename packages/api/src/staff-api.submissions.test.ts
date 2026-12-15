@@ -2,7 +2,8 @@
 // a fresh migrated database: listed newest first, by status and in pages;
 // read one; marked read or archived; only for the site's managers (a
 // cataloger, another site's manager, another organization: 404); another
-// site's submission answers as a missing one. Every name, address and
+// site's submission answers as a missing one; a draft record made from one
+// (T-165b) and listed. Every name, address and
 // message is invented.
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,7 +12,7 @@ import { PUBLIC_FORM_ACTOR } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
-import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { submissionCursor } from "./submissions-api.js";
 import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
@@ -27,16 +28,17 @@ const ids: string[] = [];
 let otherSiteSubmission = "";
 
 function call(
-  method: "GET" | "PUT",
+  method: "GET" | "PUT" | "POST",
   url: string,
   as: string,
-  options: { body?: Record<string, unknown>; csrf?: boolean } = {},
+  options: { body?: Record<string, unknown>; csrf?: boolean; site?: string } = {},
 ) {
   const token = tokens[as] ?? "";
   const headers: Record<string, string> = {
     host: "localhost",
     origin: ORIGIN,
     ...(token === "" ? {} : { cookie: `${OCULUS_COOKIES.session}=${token}` }),
+    ...(options.site === undefined ? {} : { [SITE_HEADER]: options.site }),
   };
   if (method !== "GET" && options.csrf !== false && token !== "") {
     headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
@@ -232,6 +234,71 @@ describe("a site's Public submissions over HTTP (T-088h3a)", () => {
       csrf: false,
     });
     expect(noCsrf.statusCode).toBe(403);
+  });
+});
+
+describe("a draft record from a submission over HTTP (T-165b)", () => {
+  it("is made by a site manager working in the site, and listed with the submission", async () => {
+    const id = ids[2] ?? "";
+    ok(
+      await w.service.saveTemplate(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        {
+          key: "t-letter",
+          label: "Invented letter",
+          appliesTo: ["object"],
+          fields: [
+            {
+              key: "note",
+              label: "Note",
+              kind: "long_text",
+              visibility: "public",
+              required: false,
+              repeatable: false,
+              inherited: false,
+            },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const request = { kind: "object", templateKey: "t-letter", fields: { note: "message" } };
+    // The sender's name into a public field: refused.
+    const leak = await call("POST", `${base()}/${id}/draft-record`, "manager", {
+      body: { ...request, fields: { note: "name" } },
+      site: w.a1,
+    });
+    expect(leak.statusCode).toBe(422);
+    const made = await call("POST", `${base()}/${id}/draft-record`, "manager", {
+      body: request,
+      site: w.a1,
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const recordId = made.json<{ recordId: string }>().recordId;
+    const listed = await call("GET", `${base()}/${id}/records`, "manager", { site: w.a1 });
+    expect(
+      listed.json<{ records: { recordId: string }[] }>().records.map((r) => r.recordId),
+    ).toEqual([recordId]);
+    // Unknown keys, another site's submission, and a cataloger: refused.
+    expect(
+      (
+        await call("POST", `${base()}/${id}/draft-record`, "manager", {
+          body: { ...request, publish: true },
+          site: w.a1,
+        })
+      ).statusCode,
+    ).toBe(422);
+    expect(
+      (
+        await call("POST", `${base()}/${otherSiteSubmission}/draft-record`, "root", {
+          body: request,
+          site: w.a1,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (await call("GET", `${base()}/${id}/records`, "cataloger", { site: w.a1 })).statusCode,
+    ).toBe(404);
   });
 });
 

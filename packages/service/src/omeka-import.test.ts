@@ -187,7 +187,9 @@ describe("runOmekaImport", () => {
     const letter = port.byOmeka(11);
     expect(main?.parentId).toBe(set?.recordId);
     expect(port.byOmeka(31)).toMatchObject({ represents: main?.recordId, fileId: "file-31" });
-    expect(main?.fields.related_items).toEqual([{ recordId: letter?.recordId }]);
+    expect(main?.fields.related_items).toEqual([
+      { recordId: letter?.recordId, label: letter?.title },
+    ]);
     // Item 10 and its asset have rights (the statement) and Omeka showed them: published.
     expect(main?.published).toBe(true);
     expect(port.byOmeka(31)?.published).toBe(true);

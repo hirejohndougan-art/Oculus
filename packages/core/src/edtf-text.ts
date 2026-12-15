@@ -22,9 +22,8 @@
  * "between 1920 and 1925" becomes [1920..1925], one date in that span
  * (DACS 2.4), where "from 1920 to 1925" is the whole span 1920/1925.
  */
-import { issue, type Validated } from "./issues.js";
+import { issue, shown, textProblem, type Validated } from "./issues.js";
 import { parseEdtf, type EdtfDate } from "./edtf.js";
-import { shown, textProblem } from "./plain-data.js";
 
 export interface EdtfFromTextOptions {
   /**

@@ -10,6 +10,7 @@ import { SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures
 import { A1 } from "../records/records.fixtures";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
 import { decodeItem, itemGroupOf, itemSteps } from "./AddItem";
+import { dateInWords } from "./DateInWords";
 
 afterEach(() => {
   cleanup();
@@ -118,5 +119,53 @@ describe("Catalog an item (T-180)", () => {
     const back = decodeItem({ typeKey: "", title: "T", fields: { notes: "k", nope: "x" } }, ITEM);
     expect(back?.fields.notes).toBe("k");
     expect(back?.fields).not.toHaveProperty("nope");
+  });
+
+  it("sends the new item for approval: saves it, then submits it for review", async () => {
+    const user = userEvent.setup();
+    const sent = server({
+      [`POST /api/records/${NEW_ID}/submit-for-review`]: () => [200, { ok: true }],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await screen.findByRole("heading", { name: "What is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    for (const name of ["Description", "Date", "Storage location"]) {
+      await screen.findByRole("heading", { name });
+      await user.click(screen.getByRole("button", { name: "Not sure" }));
+    }
+    await screen.findByRole("heading", { name: "Check your answers" });
+    await user.click(screen.getByRole("button", { name: "Save and send for approval" }));
+    expect(
+      await screen.findByText(/Saved Invented view as a record sent for approval/),
+    ).toBeTruthy();
+    const submit = sent.find((s) => s.path === `/api/records/${NEW_ID}/submit-for-review`);
+    expect(submit?.method).toBe("POST");
+  });
+
+  it("turns a date in words into a date, and says plainly when it can't", async () => {
+    const user = userEvent.setup();
+    server();
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await screen.findByRole("heading", { name: "What is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Description" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "Date" });
+    const words = screen.getByRole("textbox", { name: /Say it in words/ });
+    await user.type(words, "about 1920");
+    await user.click(screen.getByRole("button", { name: "Show the date" }));
+    expect(await screen.findByText("1920~")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use this date" }));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Date/ }).value).toBe("1920~");
+  });
+
+  it("dateInWords reads common forms and reports the rest", () => {
+    expect(dateInWords("about 1920")).toMatchObject({ ok: true, edtf: "1920~" });
+    expect(dateInWords("   ")).toMatchObject({ ok: false });
+    expect(dateInWords("whenever")).toMatchObject({ ok: false });
   });
 });

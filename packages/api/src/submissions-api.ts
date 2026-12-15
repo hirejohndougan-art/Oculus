@@ -11,6 +11,13 @@
  * - `GET /api/sites/:id/submissions/:submissionId`: `{ submission }`.
  * - `PUT /api/sites/:id/submissions/:submissionId/status` `{ status }`:
  *   marks it new, read or archived (`{ submission }`).
+ * - `POST /api/sites/:id/submissions/:submissionId/draft-record` `{ kind,
+ *   level?, templateKey, title?, fields }` (T-165b, D-505): makes a draft
+ *   record from it, `fields` mapping a template field to one of its
+ *   answers; `201 { recordId, version }`. Only a site manager working in
+ *   that site who may also make records there.
+ * - `GET /api/sites/:id/submissions/:submissionId/records`: `{ records }`,
+ *   the records made from it (`{ recordId, madeAt }`).
  *
  * Each submission is `{ id, pageId, kind, answers, receivedAt, status,
  * statusChangedAt }`; `answers` is absent when the stored ones no longer
@@ -103,6 +110,36 @@ export function submissionsApiRoutes(shared: Shared): OculusRoute[] {
           body.status,
         );
         return result.ok ? { submission: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/submissions/:submissionId/draft-record",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["kind", "level", "templateKey", "title", "fields"], reply);
+        if (extra) return extra;
+        const result = await service.draftFromSubmission(
+          context,
+          request.params.id ?? "",
+          request.params.submissionId ?? "",
+          body,
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/submissions/:submissionId/records",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.submissionRecords(
+          context,
+          request.params.id ?? "",
+          request.params.submissionId ?? "",
+        );
+        return result.ok ? { records: result.value } : refused(result, reply, log);
       }),
     },
   ];

@@ -27,6 +27,8 @@ import {
   type FileListReply,
 } from "./FilesPanel";
 import { ExistingScans } from "./ExistingScans";
+import { OmekaFiles } from "./OmekaFiles";
+import { t } from "../i18n";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
 
@@ -111,6 +113,7 @@ export function ItemFiles(props: Props) {
   const [adding, setAdding] = useState<readonly Adding[]>([]);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [fromOmeka, setFromOmeka] = useState(false);
   const nextKey = useRef(1);
 
   const template = scanTemplateFor(templates.data ?? [], props.templateKey);
@@ -240,6 +243,15 @@ export function ItemFiles(props: Props) {
             >
               Choose files already in Oculus
             </Button>
+            <Button
+              variant="secondary"
+              expanded={fromOmeka}
+              onPress={() => {
+                setFromOmeka((on) => !on);
+              }}
+            >
+              {t("omeka_files.open")}
+            </Button>
             {props.camera === true ? (
               <FileTrigger
                 allowsMultiple
@@ -264,6 +276,14 @@ export function ItemFiles(props: Props) {
           recordId={recordId}
           linked={new Set((scans.data?.scans ?? []).map((s) => s.id))}
           onLinked={() => queries.invalidateQueries({ queryKey: scansKey(recordId) })}
+        />
+      ) : null}
+      {props.canAdd && fromOmeka && template !== undefined ? (
+        <OmekaFiles
+          siteId={siteId}
+          recordId={recordId}
+          templateKey={template}
+          onCopied={() => void queries.invalidateQueries({ queryKey: scansKey(recordId) })}
         />
       ) : null}
       {adding.length === 0 ? null : (

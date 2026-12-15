@@ -125,6 +125,10 @@ export {
   type ImageWork,
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
+// The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
+// made or a file has a recipe, never at one-request start-up.
+export { thumbnailAdjustKeyOf } from "./file-store.js";
+export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,
   WANTED_PER_PASS,
@@ -289,6 +293,9 @@ export type { PortalOperations } from "./portal-sites.js";
 export type {
   SyncApplied,
   SyncContentBatch,
+  SyncExtraFile,
+  SyncFileEntry,
+  SyncFilePlace,
   SyncListEntry,
   SyncListPage,
   SyncOperations,
@@ -355,6 +362,9 @@ export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./sit
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
 export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
 export type { FooterCreditOperations, FooterCreditView } from "./site-footer-credit.js";
+export type { AdvancedDesignOperations, AdvancedDesignView } from "./site-advanced-design.js";
+export type { PageRevisionOperations, PageRevisionView } from "./site-page-revisions.js";
+export type { BuilderTemplateOperations, BuilderTemplateView } from "./site-builder-templates.js";
 export type { RightsChoicesOperations, RightsChoicesView } from "./site-rights-choices.js";
 export type {
   RecordSiteChoice,
@@ -394,4 +404,8 @@ export type {
   OmekaRecordMoved,
   OmekaRecordPlan,
 } from "./omeka-details.js";
+// The Omeka S import's lookup (T-093c, D-527); the import itself is the
+// `@oculus/service/omeka-import` entry point, loaded only when used.
+export { OMEKA_ID_TYPE_KEY } from "./omeka-details.js";
+export type { OmekaImportOperations } from "./omeka-details.js";
 export type { AssetHiddenView, HiddenAssetOperations } from "./hidden-assets.js";

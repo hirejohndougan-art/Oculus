@@ -34,8 +34,7 @@
  * same reason. A date whose year starts with X (`XXXX`, `XXX1`) has no sort
  * year: it sorts after every dated record.
  */
-import { issue, type Validated } from "./issues.js";
-import { shown } from "./plain-data.js";
+import { issue, shown, type Validated } from "./issues.js";
 
 /** A day in the proleptic Gregorian calendar. Year 0 is 1 BCE; -1 is 2 BCE. */
 export interface CalendarDay {

@@ -18,7 +18,12 @@
  *   same origin, no `<base>`), whatever the handler set. A page reply made
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
-import { artifactIconSvg, isArtifactIconId, redirectTarget } from "@oculus/core";
+import {
+  VIDEO_FRAME_ORIGINS,
+  artifactIconSvg,
+  isArtifactIconId,
+  redirectTarget,
+} from "@oculus/core";
 
 /** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
 let make: (text: string) => SafeHtml;
@@ -119,6 +124,8 @@ export interface PageReply {
   readonly body: string;
   /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
   readonly editPageId?: string;
+  /** The page is built in the page builder: the edit bar's Edit page opens the builder (T-131q). */
+  readonly editInBuilder?: true;
   /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
   readonly location?: string;
   /**
@@ -128,6 +135,8 @@ export interface PageReply {
   readonly imageOrigin?: string;
   /** The page loads a script of this server's own (`PAGE_SCRIPT_SECURITY_HEADERS`); left out for none. */
   readonly script?: true;
+  /** The page has a video (T-131n): frames from YouTube's and Vimeo's player addresses only. */
+  readonly videos?: true;
 }
 
 /** Sent with a script of this server's own (T-067c2a). */
@@ -197,7 +206,15 @@ const HTTPS_ORIGIN =
  */
 export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
   // A page with this server's own script (T-067c2a) starts from its headers.
-  const base = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
+  const scripted = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
+  // A page with a video (T-131n, D-513) may frame the two players' fixed origins, nothing else.
+  const base: Readonly<Record<string, string>> =
+    page?.videos === true
+      ? Object.freeze({
+          ...scripted,
+          "content-security-policy": `${scripted["content-security-policy"] ?? ""}; frame-src ${VIDEO_FRAME_ORIGINS.join(" ")}`,
+        })
+      : scripted;
   const origin = page?.imageOrigin;
   if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return base;
   return Object.freeze({
@@ -228,8 +245,10 @@ export function pageReply(
   page: SafeHtml,
   options: {
     readonly editPageId?: string;
+    readonly editInBuilder?: boolean;
     readonly imageOrigin?: string;
     readonly script?: boolean;
+    readonly videos?: boolean;
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
@@ -246,8 +265,10 @@ export function pageReply(
     status,
     body,
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
+    ...(options.editInBuilder === true ? { editInBuilder: true as const } : {}),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
+    ...(options.videos === true ? { videos: true as const } : {}),
   });
   made.add(reply);
   return reply;

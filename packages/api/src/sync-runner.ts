@@ -16,13 +16,21 @@
  * deletion that arrives is a withdrawal, never a purge; a copy that failed
  * three runs in a row is passed in `exclude` so the rest move on.
  *
+ * A digital asset's files travel in its content by SHA-256 (T-162c4a,
+ * D-490): a pulled copy's missing files are fetched from the other install
+ * and attached here by the ordinary attach (virus-scanned as any upload); a
+ * pushed copy's are sent to it, one request each. A copy whose files didn't
+ * all arrive is left part-way (`sync_partial_copies`): not a conflict, but
+ * finished by the next run while the receiver still holds just what it
+ * left, a failure counted meanwhile.
+ *
  * Nothing runs unless the link is on, its host is in `OCULUS_SYNC_HOSTS`,
  * the secret key opens its sealed key, and this install's key it acts as
  * is live (the service then checks its maker still may). The report keeps
  * counts and one reason word only: never content, addresses or keys.
  */
 import type { RecordId } from "@oculus/core";
-import { DEFAULT_SYNC_BATCH, planSync, type SyncCopy } from "@oculus/core/sync-plan";
+import { DEFAULT_SYNC_BATCH, planSync, readSyncFiles, type SyncCopy } from "@oculus/core/sync-plan";
 import type { Database, SecretKeyring } from "@oculus/db";
 import {
   claimDueSyncLink,
@@ -32,17 +40,22 @@ import {
   openSecret,
   readSyncAgreed,
   readSyncFailures,
+  readSyncPartials,
   replaceSyncConflicts,
   writeSyncAgreed,
+  writeSyncPartials,
   type ClaimedSyncLink,
+  type SyncPartialCopy,
 } from "@oculus/db/on-demand";
-import type { RecordService } from "@oculus/service";
+import type { FileStore, RecordService, SyncFileEntry } from "@oculus/service";
 import { applySyncCopyHere } from "./sync-apply.js";
 import {
   SyncTransportError,
+  httpsSyncFileTransport,
   httpsSyncTransport,
   syncHostAllowed,
   syncHostsAllowed,
+  type SyncFileTransport,
   type SyncTransport,
 } from "./sync-transport.js";
 
@@ -61,6 +74,9 @@ export interface SyncRunDeps {
   readonly keyring: SecretKeyring | undefined;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly transport?: SyncTransport;
+  /** The files folder here (T-162c4a); without one, files neither go nor come. */
+  readonly files?: FileStore;
+  readonly fileTransport?: SyncFileTransport;
   readonly signal?: AbortSignal;
 }
 
@@ -150,6 +166,7 @@ export async function runSyncLink(
   const { db, service } = deps;
   const signal = deps.signal ?? new AbortController().signal;
   const transport = deps.transport ?? httpsSyncTransport;
+  const fileTransport = deps.fileTransport ?? httpsSyncFileTransport;
   if (link.localKey === undefined) throw new Stop("local_key_revoked");
   const base = new URL(`${link.baseUrl}/`);
   if (!syncHostAllowed(base, syncHostsAllowed(deps.env))) throw new Stop("host_not_allowed");
@@ -175,6 +192,13 @@ export async function runSyncLink(
     // Never anywhere but the link's own host (a path can't change it, but check).
     if (url.host !== base.host || url.protocol !== "https:") throw new Stop("host_not_allowed");
     return transport(method, url, { "x-oculus-sync-key": remoteKey }, body, signal);
+  };
+  /** The address of one file on the other install (T-162c4a), on the link's host only. */
+  const fileUrl = (id: string, sha256: string): URL => {
+    if (signal.aborted) throw new Stop("stopped");
+    const url = new URL(`api/sync/records/${id}/files/${sha256}`, base);
+    if (url.host !== base.host || url.protocol !== "https:") throw new Stop("host_not_allowed");
+    return url;
   };
 
   // 1. Both lists.
@@ -220,14 +244,30 @@ export async function runSyncLink(
   if (local.format === "" || local.format !== other.format) throw new Stop("format_differs");
 
   // 2. The plan.
-  const agreed = await readSyncAgreed(db, org, link.id);
+  const agreed = new Map((await readSyncAgreed(db, org, link.id)).map((a) => [a.id, a.hash]));
   const failures = await readSyncFailures(db, org, link.id);
+  // Copies left part-way while their files arrived (T-162c4a, D-490): taken
+  // as agreed on what the receiver was left holding, only while it still
+  // holds exactly that, so the copy is finished, not seen as a change on
+  // both sides. A receiver changed since: forgotten, and the plan sees it.
+  const partialsDone: string[] = [];
+  const partialsNoted: SyncPartialCopy[] = [];
+  const localById = new Map(local.records.map((r) => [r.id as string, r]));
+  const otherById = new Map(other.records.map((r) => [r.id as string, r]));
+  for (const p of await readSyncPartials(db, org, link.id)) {
+    const receiver = (p.side === "here" ? localById : otherById).get(p.id);
+    if (receiver !== undefined && !receiver.deleted && receiver.hash === p.hash) {
+      agreed.set(p.id, p.hash);
+    } else {
+      partialsDone.push(p.id);
+    }
+  }
   const exclude = new Set<string>([...local.unreadable, ...other.unreadable]);
   for (const [id, n] of failures) if (n >= SYNC_FAILURES_BEFORE_EXCLUDED) exclude.add(id);
   const planned = planSync({
     local: local.records,
     remote: other.records,
-    agreed: [...agreed],
+    agreed: [...agreed].map(([id, hash]) => ({ id, hash })),
     direction: link.direction,
     batch: DEFAULT_SYNC_BATCH,
     exclude: [...exclude].filter((id) => /^[0-9a-f-]{36}$/.test(id)),
@@ -235,6 +275,7 @@ export async function runSyncLink(
   if (!planned.ok) throw new Stop("plan_refused");
   const plan = planned.value;
   await writeSyncAgreed(db, org, link.id, plan.settled);
+  for (const s of plan.settled) partialsDone.push(s.id);
 
   const conflicts = plan.conflicts.map((c) => ({
     id: c.id,
@@ -251,9 +292,25 @@ export async function runSyncLink(
     failed++;
     await noteSyncFailure(db, org, link.id, id, code);
   };
+  /**
+   * A copy whose files didn't all arrive (T-162c4a): left part-way, a
+   * failure counted, finished next run. True when that is what happened.
+   */
+  const partWay = async (
+    copy: SyncCopy,
+    hash: string,
+    missing: readonly unknown[],
+    here: boolean,
+  ): Promise<boolean> => {
+    if (hash === copy.hash || missing.length === 0 || !/^[0-9a-f]{64}$/.test(hash)) return false;
+    partialsNoted.push({ id: copy.id, side: here ? "here" : "there", hash });
+    await fail(copy.id, "files_missing");
+    return true;
+  };
   /** After a copy: agree only on what the receiver now holds (D-359). */
   const landed = (copy: SyncCopy, hash: string, version: number, here: boolean) => {
     succeeded.push(copy.id);
+    partialsDone.push(copy.id);
     if (hash === copy.hash) {
       agreedNow.push({ id: copy.id, hash });
       return;
@@ -273,7 +330,10 @@ export async function runSyncLink(
   for (let i = 0; i < plan.pull.length; i += CONTENT_BATCH) {
     const batch = plan.pull.slice(i, i + CONTENT_BATCH);
     const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
-    const contents = new Map<string, { version: number; hash: string; content: unknown }>();
+    const contents = new Map<
+      string,
+      { version: number; hash: string; content: unknown; terms?: unknown }
+    >();
     if (wanted.length > 0) {
       const got = await remote("GET", `api/sync/contents?ids=${wanted.join(",")}`);
       if (got.status === 401) throw new Stop("remote_key_refused");
@@ -286,6 +346,8 @@ export async function runSyncLink(
             version: r.version,
             hash: typeof r.hash === "string" ? r.hash : "",
             content: r.content,
+            // The stored terms it uses there, by ID (T-162c4b): checked when applied.
+            ...(r.terms === undefined ? {} : { terms: r.terms }),
           });
         }
       }
@@ -302,8 +364,21 @@ export async function runSyncLink(
         input = copy.create
           ? { create: true, content: r.content }
           : { version: copy.overVersion, content: r.content };
+        if (r.terms !== undefined) input.terms = r.terms;
       }
-      const applied = await applySyncCopyHere(service, context, setId, link.name, copy.id, input);
+      const applied = await applySyncCopyHere(service, context, setId, link.name, copy.id, input, {
+        store: deps.files,
+        signal,
+        // A file this side lacks, from the other install (T-162c4a).
+        source: async (file) => {
+          const got = await fileTransport.get(
+            fileUrl(copy.id, file.sha256),
+            { "x-oculus-sync-key": remoteKey },
+            signal,
+          );
+          return got.status === 200 ? got.chunks : undefined;
+        },
+      });
       if (!applied.ok) {
         const code = applied.issues[0]?.code ?? "refused";
         if (code === "not_permitted") throw new Stop("local_key_not_permitted");
@@ -312,16 +387,43 @@ export async function runSyncLink(
         continue;
       }
       pulled++;
+      if (await partWay(copy, applied.value.hash, applied.value.missingFiles, true)) continue;
       landed(copy, applied.value.hash, applied.value.version, true);
     }
   }
+
+  /** Sends one file's bytes to the other install; its record's hash and version there after. */
+  const sendFile = async (
+    id: string,
+    file: SyncFileEntry,
+  ): Promise<{ hash: string; version: number } | undefined> => {
+    const place = await service.syncFilePlace(context, setId, id, file.sha256);
+    if (!place.ok || place.value.fileId === null) return undefined;
+    const read = await service.fileContent(context, place.value.id, place.value.fileId, "download");
+    if (!read.ok || read.value.file.size !== file.size) return undefined;
+    const open = read.value.open;
+    const got = await fileTransport.put(
+      fileUrl(id, file.sha256),
+      { "x-oculus-sync-key": remoteKey, "x-oculus-file-name": encodeURIComponent(file.name) },
+      () => open(),
+      file.size,
+      signal,
+    );
+    if (got.status === 401) throw new Stop("remote_key_refused");
+    if (got.status !== 200 || !plain(got.json)) return undefined;
+    const { hash, version } = got.json;
+    return typeof hash === "string" && typeof version === "number" ? { hash, version } : undefined;
+  };
 
   // 4. Pushed: here → remote.
   let pushed = 0;
   for (let i = 0; i < plan.push.length; i += CONTENT_BATCH) {
     const batch = plan.push.slice(i, i + CONTENT_BATCH);
     const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
-    const contents = new Map<string, { version: number; hash: string; content: unknown }>();
+    const contents = new Map<
+      string,
+      { version: number; hash: string; content: unknown; terms?: readonly unknown[] }
+    >();
     if (wanted.length > 0) {
       const got = await service.syncRecordContents(context, setId, wanted);
       if (!got.ok) {
@@ -344,6 +446,8 @@ export async function runSyncLink(
         input = copy.create
           ? { create: true, content: r.content }
           : { version: copy.overVersion, content: r.content };
+        // The stored terms it uses here, by ID (T-162c4b, D-491).
+        if (r.terms !== undefined && r.terms.length > 0) input.terms = r.terms;
       }
       const got = await remote("PUT", `api/sync/records/${copy.id}`, { copy: input });
       if (got.status === 401) throw new Stop("remote_key_refused");
@@ -352,19 +456,34 @@ export async function runSyncLink(
         if (code !== "version_conflict") await fail(copy.id, code);
         continue;
       }
-      const hash = got.json.hash;
-      const version = got.json.version;
-      if (typeof hash !== "string" || typeof version !== "number") {
+      const replied = { hash: got.json.hash, version: got.json.version };
+      if (typeof replied.hash !== "string" || typeof replied.version !== "number") {
         await fail(copy.id, "remote_reply");
         continue;
       }
+      let hash: string = replied.hash;
+      let version: number = replied.version;
+      // The files the other install lacks (T-162c4a): only ones this copy
+      // lists, each sent from the store here.
+      const sentContent = contents.get(copy.id)?.content;
+      const ours = readSyncFiles(plain(sentContent) ? sentContent.files : undefined) ?? [];
+      const asked = readSyncFiles(got.json.missingFiles) ?? [];
+      const missing: SyncFileEntry[] = ours.filter((f) => asked.some((a) => a.sha256 === f.sha256));
+      for (const file of [...missing]) {
+        const sent = await sendFile(copy.id, file);
+        if (sent === undefined) continue;
+        missing.splice(missing.indexOf(file), 1);
+        ({ hash, version } = sent);
+      }
       pushed++;
+      if (await partWay(copy, hash, missing, false)) continue;
       landed(copy, hash, version, false);
     }
   }
 
   await writeSyncAgreed(db, org, link.id, agreedNow);
   await clearSyncFailures(db, org, link.id, succeeded);
+  await writeSyncPartials(db, org, link.id, partialsNoted, partialsDone);
   await replaceSyncConflicts(db, org, link.id, conflicts);
   return {
     report: {
