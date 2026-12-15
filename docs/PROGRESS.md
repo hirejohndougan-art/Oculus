@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 08:00 CT · merge train M3, train-M3-11 (round 3, ninth batch)
+
+Merged 9 task lines, unreviewed (Stage 2b): N3 (T-158d2b2a, T-158d2b2b1), N8 (T-196c3, T-196c4, T-196c5), N9 (S-522), N10 (T-167a, T-167b; T-167 part merged, T-167c waits on John) and N12 (T-140d3, closing T-140d). REVIEW-LATER.md has a line for each.
+- Fixed in the train: migrations renumbered above main's 0574 (N8 0483 to 0575 and 0484 to 0576, N10 0496 to 0577; every reference; fingerprints rewritten); N8's words (T-196c3 to c5) moved from its old single en.ts into main's split catalogs (en-admin, en-base, es); N3's public-file conflict settled with the play check before the capped copy; check-licenses.test.mjs's list of vendored files now includes S-522's MARC21slim.xsd (the test's list was out of date, the check unchanged).
+- Sonnet review: N9's S-522 (test-only, vendored file's hash checked): no findings. N6, N11 and N16 had only waiting notes, so nothing of theirs was merged.
+- Left out: N7 and N17, whose only new commits are their own merges of main after train-M3-9 and train-M3-10 had already merged their tasks (merging them would bring back conflict leftovers and duplicate words); they should merge main again.
+- Gate: full `npm run gate` on train-M3-11 (main 439f9128 with N3, N8, N9, N10, N12) passed on the second run: case, Prettier, ESLint, typecheck, 11,043 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low: minimatch), licenses, baseline (raised to 11,043). The first run failed only the vendored-files list above.
+- Given: migration 0578 to N8 for T-196c2; next free migration 0579.
+
 ## 2026-12-15 05:08 CT · merge train M3, train-M3-10 (round 3, eighth batch)
 
 Merged 2 task lines: N14 (T-155b3b, unreviewed, closing T-155b3, T-155b and T-155) and N17 (T-144b4, reviewed by its builder, marked MERGED, REVIEWED). REVIEW-LATER.md has a line for each. Both branches had merged main before train-M3-8 landed their earlier work, so a plain merge replayed old conflicts; the train applied only what was new on each (N14: T-155b3b, D-524, from its merge commit's own changes and 45883a04; N17: e097bb22) and recorded both branches as merged. This run had built the same batch as the other M3 run's train-M3-9 in parallel (it started at 02:18 CT with the lock FREE); that run landed first, so this one rebuilt on main with N14 and N17 only.
