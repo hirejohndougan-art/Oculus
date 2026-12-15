@@ -34,6 +34,7 @@ import {
   finishTags,
   INK,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_HEIGHT,
   PAGE_WIDTH,
   runsOf,
@@ -138,6 +139,7 @@ export async function sharedReportPdf(input: SharedReportPdfInput): Promise<Shar
   const faces = await facesFor(doc, charactersNeeded(texts));
   const w = new Writer(doc, faces.regular, faces.bold);
 
+  noteMissingCjkFonts(w, faces, true);
   w.paragraph(report.organizationName, { size: BODY });
   w.paragraph(`${heading}: ${report.title}`, { size: TITLE, bold: true, role: "H1" });
   w.paragraph(

@@ -325,5 +325,50 @@
       "source": "npm @fontsource/noto-sans-sinhala 5.3.1 (files/noto-sans-sinhala-sinhala-700-normal.woff), from notofonts/sinhala, unmodified (renamed)",
       "sha256": "4702e27e7b95f640389c452a2424cca008b6e88ba9da7e7dfbbc6567c1dc9c40"
     }
+  },
+  "downloadsNote": "Not in the repository or a release (S-127d, D-840): downloaded on request by a system manager from the source named, checked against the SHA-256 and size here (pinned again in packages/service/src/cjk-fonts.ts) and kept in the files folder's .oculus-fonts/. Kept unmodified; a form carries only the letters it uses.",
+  "downloads": {
+    "NotoSansSC-Regular.otf": {
+      "family": "Noto Sans CJK (Chinese (Simplified) subset)",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansCJK-OFL.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf",
+      "sha256": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "bytes": 8331336
+    },
+    "NotoSansTC-Regular.otf": {
+      "family": "Noto Sans CJK (Chinese (Traditional) subset)",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansCJK-OFL.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/TC/NotoSansTC-Regular.otf",
+      "sha256": "5bab0cb3c1cf89dde07c4a95a4054b195afbcfe784d69d75c340780712237537",
+      "bytes": 5683368
+    },
+    "NotoSansJP-Regular.otf": {
+      "family": "Noto Sans CJK (Japanese subset)",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansCJK-OFL.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf",
+      "sha256": "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073",
+      "bytes": 4533028
+    },
+    "NotoSansKR-Regular.otf": {
+      "family": "Noto Sans CJK (Korean subset)",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSansCJK-OFL.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/KR/NotoSansKR-Regular.otf",
+      "sha256": "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68",
+      "bytes": 4644748
+    },
+    "NotoSansCJK-OFL.txt": {
+      "license": "OFL-1.1",
+      "source": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE",
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "bytes": 4301
+    }
   }
 }

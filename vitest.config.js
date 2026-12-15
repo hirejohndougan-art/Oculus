@@ -206,6 +206,10 @@ export default defineConfig({
       "@oculus/service/omeka-import": fileURLToPath(
         new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
       ),
+      // The optional CJK fonts for the printed forms (S-127d, D-840), loaded only when used.
+      "@oculus/service/cjk-fonts": fileURLToPath(
+        new URL("./packages/service/src/cjk-fonts.ts", import.meta.url),
+      ),
       "@oculus/service": fileURLToPath(new URL("./packages/service/src/index.ts", import.meta.url)),
     },
   },

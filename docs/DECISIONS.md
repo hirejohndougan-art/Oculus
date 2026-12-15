@@ -6379,3 +6379,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Told:** each owner, lender, insurer or police force is a row with the day they were told; an incident closes only when all of them were. The lender of an object on a loan in is offered only to someone who may edit every record the loan names (D-196).
 - **Condition reports** are ordinary condition checks (reason `damage`), tied by `incident_reports` with their pictures, so the record's own history and fit-to-move answer have them.
 - **For the police:** a PDF under Object ID's ten headings, first filled from the record's fields and changed before printing; what is typed is not stored, only the object's own pictures can go in it. *Left out:* sending it anywhere; staff do.
+
+## D-840 — Chinese, Japanese and Korean on the printed forms: the fonts are an optional download (S-127d; 2026-12-23, chat L18; was D-541 on N16's branch)
+
+- **Fonts.** The regular weight of Noto Sans SC, TC, JP and KR from the Noto CJK project's own repository at tag `Sans2.004`, with its licence (OFL-1.1). Size and SHA-256 are pinned in `cjk-fonts.ts` and listed under `downloads` in `FONTS.json`; never in the repository or a release. A system manager starts each download (recent sign-in); no redirect is followed, and anything but the pinned file is thrown away. Kept in the files folder's `.oculus-fonts/`, checked again before use.
+- **In the PDF.** These fonts are CID-keyed: embedded whole by pdf-lib (as first built) some viewers drew other letters (seen in MuPDF). `cff-keep.ts` writes the font program instead: CIDs the same as places, unused outlines emptied. Right in MuPDF, PDFium and Poppler, and about 0.26 MB a form, not 4 to 8. *Rejected:* fontkit's subsetting, which damages these fonts.
+- **Not installed.** Every printed PDF with such letters says so at the top (labels: in the first sheet's margin). One made for people outside the organization doesn't mention settings.
+- **Signed deeds** now use the same fonts as the blank form, for every script; before, only Helvetica.
