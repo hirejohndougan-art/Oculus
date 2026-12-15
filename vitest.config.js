@@ -80,6 +80,10 @@ export default defineConfig({
       "@oculus/core/treatments": fileURLToPath(
         new URL("./packages/core/src/treatments.ts", import.meta.url),
       ),
+      // Reports shared outside Oculus (T-176a): loaded only by what shares them.
+      "@oculus/core/report-shares": fileURLToPath(
+        new URL("./packages/core/src/report-shares.ts", import.meta.url),
+      ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
       // Unfinished wizards (T-179): loaded only with the wizard routes.
       "@oculus/core/wizard-drafts": fileURLToPath(

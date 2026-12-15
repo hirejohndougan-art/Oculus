@@ -44,6 +44,10 @@
       "types": "./dist/treatments.d.ts",
       "import": "./dist/treatments.js"
     },
+    "./report-shares": {
+      "types": "./dist/report-shares.d.ts",
+      "import": "./dist/report-shares.js"
+    },
     "./omeka": {
       "types": "./dist/omeka.d.ts",
       "import": "./dist/omeka.js"

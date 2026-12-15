@@ -15,6 +15,7 @@
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
       "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
+      "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
