@@ -54,6 +54,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
 import { StagePanel } from "../stages/StagePanel";
 import { PhotoTagger } from "../phototags/PhotoTagger";
+import { ItemMessageCount } from "../itemmessages/lazy";
 import { SharingPanel } from "../shares/SharingPanel";
 import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -1467,6 +1468,15 @@ function Editor(props: EditorProps) {
             kind={reply.record.kind}
             title={reply.record.title}
             canEdit={can.edit}
+          />
+        ) : null}
+
+        {/* What visitors sent about it (T-196b): only when there is something to read. */}
+        {reply !== undefined ? (
+          <ItemMessageCount
+            key={`messages-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
           />
         ) : null}
 

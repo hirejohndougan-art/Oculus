@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+// A site's Item messages (T-196b): urgent first as the server lists them,
+// the kind, the item linked here and on the public site, the sender's
+// details and the message as text; marking, a note saved, delete asked
+// first; the managers-only note on 404; a record's count only when it has
+// messages. Every name and address is invented.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ORG_A, SITE_1, fakeServer, me, type Handler, type Reply } from "../testing.fixtures";
+import { ItemMessages } from "./ItemMessages";
+import { ItemMessageCount } from "./lazy";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const RECORD = "11111111-1111-4111-8111-111111111111";
+const M1 = "22222222-2222-4222-8222-222222222222";
+const M2 = "33333333-3333-4333-8333-333333333333";
+
+const message = (over: Record<string, unknown>) => ({
+  id: M1,
+  siteId: SITE_1,
+  recordId: RECORD,
+  recordTitle: "Invented <picnic> photograph",
+  kind: "know_more",
+  urgent: false,
+  senderName: "Invented Visitor",
+  senderEmail: "visitor@example.org",
+  senderPhone: "409 555 0100",
+  message: "My great-aunt <Edna> is on the left.",
+  howKnown: "Family album",
+  receivedAt: "2026-12-14T10:00:00.000000Z",
+  state: "new",
+  stateChangedBy: null,
+  stateChangedAt: null,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  ...over,
+});
+
+const LIST = `/api/sites/${SITE_1}/item-messages?limit=25&state=new`;
+
+function show(routes: Record<string, Reply | Handler>, path = "") {
+  const sent = fakeServer(routes);
+  const context = {
+    me: me([
+      {
+        siteId: SITE_1,
+        organizationId: ORG_A,
+        siteName: "Invented Archive",
+        organizationName: "Invented Society",
+        publicOrigin: "https://archive.example",
+      } as never,
+    ]),
+  };
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Outlet context={context} />,
+        children: [{ path: "sites/:siteId/item-messages", element: <ItemMessages /> }],
+      },
+    ],
+    { initialEntries: [`/sites/${SITE_1}/item-messages${path}`] },
+  );
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return sent;
+}
+
+describe("ItemMessages", () => {
+  it("lists the messages with the item, the sender and the message as text", async () => {
+    show({
+      [`GET ${LIST}`]: [
+        200,
+        {
+          messages: [message({ id: M2, kind: "privacy", urgent: true }), message({})],
+          next: null,
+        },
+      ],
+    });
+    expect(await screen.findByText("Privacy or takedown request")).toBeTruthy();
+    expect(screen.getAllByText("Urgent")).toHaveLength(1);
+    expect(screen.getByText("Knows more about it")).toBeTruthy();
+    const links = screen.getAllByRole("link", { name: "Invented <picnic> photograph" });
+    expect(links[0]?.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD}`);
+    expect(
+      screen.getAllByRole("link", { name: "On the public site" })[0]?.getAttribute("href"),
+    ).toBe(`https://archive.example/records/${RECORD}`);
+    expect(screen.getAllByText("visitor@example.org")).toHaveLength(2);
+    expect(screen.getAllByText("My great-aunt <Edna> is on the left.")).toHaveLength(2);
+    expect(screen.getAllByText("Family album")).toHaveLength(2);
+  });
+
+  it("marks one, saves a note and deletes after asking", async () => {
+    const user = userEvent.setup();
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`PUT /api/sites/${SITE_1}/item-messages/${M1}`]: (s) => [
+        200,
+        { message: message({ ...(s.body as object) }) },
+      ],
+      [`DELETE /api/sites/${SITE_1}/item-messages/${M1}`]: [204, undefined],
+    });
+    await user.click(await screen.findByRole("button", { name: "Mark as answered" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ state: "answered" });
+    await user.type(screen.getByLabelText("Note for staff"), "Phoned back.");
+    await user.click(screen.getByRole("button", { name: "Save the note" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT")).toHaveLength(2);
+    });
+    expect(sent.filter((s) => s.method === "PUT")[1]?.body).toEqual({ note: "Phoned back." });
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+    });
+  });
+
+  it("shows one item's messages from a record's page, and says when only managers may read", async () => {
+    const sent = show(
+      {
+        [`GET /api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`]: [
+          404,
+          { error: "not_found" },
+        ],
+      },
+      `?record=${RECORD}`,
+    );
+    expect(
+      await screen.findByText(
+        "Only this site’s managers and system managers can read its item messages.",
+      ),
+    ).toBeTruthy();
+    expect(sent[0]?.path).toBe(`/api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`);
+  });
+});
+
+describe("ItemMessageCount", () => {
+  function count(reply: Reply) {
+    fakeServer({ [`GET /api/records/${RECORD}/item-messages/count`]: reply });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter>
+          <ItemMessageCount siteId={SITE_1} recordId={RECORD} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("links to the record's messages when it has some", async () => {
+    count([200, { all: 3, unread: 1 }]);
+    expect(await screen.findByText(/3 messages from the public \(1 new\)/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Read them" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/item-messages?record=${RECORD}`,
+    );
+  });
+
+  it("shows nothing when it has none", async () => {
+    count([200, { all: 0, unread: 0 }]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/from the public/)).toBeNull();
+  });
+});
