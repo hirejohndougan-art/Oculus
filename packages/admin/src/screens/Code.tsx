@@ -12,7 +12,7 @@ import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { OrganizationPicker } from "../components/OrganizationPicker";
 import { Button, Field, Note } from "../components/ui";
-import { EN } from "@oculus/core/i18n";
+import { EN_BASE as EN } from "@oculus/core/i18n";
 import type { OrganizationChoice, PendingState } from "../types";
 import { usePendingSession } from "./pending";
 import { sendProblem } from "./SetUp";

@@ -113,7 +113,10 @@ export default defineConfig({
     // `*.test.tsx` are the admin's screen tests (D-073); each says
     // `// @vitest-environment jsdom` at the top.
     // The public pages' words (T-139a3), loaded as the server loads them.
-    setupFiles: ["./packages/api/src/vitest-public-words.fixtures.ts"],
+    setupFiles: [
+      "./packages/api/src/vitest-public-words.fixtures.ts",
+      "./packages/admin/src/vitest-admin-words.fixtures.ts",
+    ],
     include: [
       "packages/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.tsx",

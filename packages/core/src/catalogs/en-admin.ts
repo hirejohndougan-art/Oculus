@@ -4,7 +4,7 @@
  * catalog (en.ts spreads it in).
  */
 
-export const EN_ADMIN: Readonly<Record<string, string>> = Object.freeze({
+export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.freeze({
   "admin.accessions.accession_form.no_such_accession": "No such accession",
   "admin.accessions.accession_form.accession": "Accession",
   "admin.accessions.accession_form.there_is_no_such_accession":

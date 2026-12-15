@@ -7,9 +7,10 @@
  */
 import {
   CATALOG_LANGUAGES,
-  EN,
+  EN_BASE,
   acceptedLanguages,
   loadCatalog,
+  loadEnglishAdmin,
   bestLanguage,
   directionOf,
   translate,
@@ -21,7 +22,21 @@ import {
  * The catalogs the admin has, by language: English always; others are
  * loaded with `loadAdminCatalog` (T-139b), so they stay out of the main chunk.
  */
-const CATALOGS: Record<string, MessageCatalog> = { en: EN };
+const CATALOGS: Record<string, MessageCatalog> = { en: EN_BASE };
+
+/**
+ * English, which every other language falls back to: the words many places
+ * share at first, with the admin screens' words added by `loadAdminEnglish`
+ * (a chunk of its own, D-450, so it stays out of the first load).
+ */
+let ENGLISH: MessageCatalog = EN_BASE;
+
+/** Fetches the admin screens' English words; the admin does this before its first screen. */
+export async function loadAdminEnglish(): Promise<void> {
+  if (ENGLISH !== EN_BASE) return;
+  ENGLISH = Object.freeze({ ...(await loadEnglishAdmin()), ...EN_BASE });
+  CATALOGS.en = ENGLISH;
+}
 
 /**
  * Loads the catalog of a language other than English (a separate chunk),
@@ -44,8 +59,8 @@ export function adminLanguage(): string {
 export function t(key: string, values?: MessageValues): string {
   const language = adminLanguage();
   const own = (tag: string) => (Object.hasOwn(CATALOGS, tag) ? CATALOGS[tag] : undefined);
-  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? EN;
-  return translate(key, language, catalog, EN, values);
+  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? ENGLISH;
+  return translate(key, language, catalog, ENGLISH, values);
 }
 
 /** The languages a person may choose for the admin (those with a catalog). */
