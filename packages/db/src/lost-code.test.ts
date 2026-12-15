@@ -485,10 +485,21 @@ describe("lost code: using the link", () => {
     await ageLinks(p.userId, 120);
     expect(await lostCodeLinkOffered(db, s.token)).toBe(true);
     const second = await ask(s.token);
+    // No set-up in use (so no factor trigger fires): the use itself still
+    // ends the person's other sessions by time (S-441).
+    const other = await pending(p.userId);
+    const timeBefore = await db.rows<{ t: string }>(sql`
+      SELECT sessions_valid_after::text AS t FROM public.users WHERE id = ${p.userId}::uuid`);
     expect(await useLostCodeLink(db, s.token, second?.token, notify)).toMatchObject({
       ok: true,
       reset: false,
+      ended: 1,
     });
+    const timeAfter = await db.rows<{ moved: boolean }>(sql`
+      SELECT sessions_valid_after > ${timeBefore[0]?.t ?? ""}::timestamptz AS moved
+      FROM public.users WHERE id = ${p.userId}::uuid`);
+    expect(timeAfter[0]?.moved).toBe(true);
+    expect((await resolveSession(db, other.token)).ok).toBe(false);
     // The first link's token no longer starts a set-up: only the newest does.
     expect(
       await startEnrolment(db, keys, s.token, { enrolmentToken: first?.token ?? "" }),
@@ -566,5 +577,54 @@ describe("lost code: the database's guards (the writer role)", () => {
         VALUES (gen_random_uuid(), ${a.userId}::uuid, ${sb.sessionId}::uuid,
                 sha256('y'::bytea), now(), pg_current_xact_id(), now())`),
     ).rejects.toMatchObject({ constraint: "second_step_lost_code_links_session" });
+  });
+});
+
+describe("lost code: the sessions end by time (S-441, D-561)", () => {
+  it("moves sessions_valid_after, so an older password reset link stops working, and keeps the waiting sign-in", async () => {
+    const p = await member();
+    const other = await pending(p.userId);
+    const s = await pending(p.userId);
+    const sent = await ask(s.token);
+    // A password reset link made now would be usable (0015's rule).
+    const made = (await db.rows<{ t: string }>(sql`SELECT clock_timestamp()::text AS t`))[0]?.t;
+    const usable = async (): Promise<boolean | undefined> =>
+      (
+        await db.rows<{ ok: boolean }>(
+          sql`SELECT public.password_reset_user_ok(${p.userId}::uuid, ${made ?? ""}::timestamptz) AS ok`,
+        )
+      )[0]?.ok;
+    expect(await usable()).toBe(true);
+    const before = await db.rows<{ signed_in_at: string }>(sql`
+      SELECT signed_in_at::text FROM public.sessions WHERE id = ${s.sessionId}::uuid`);
+    expect(await useLostCodeLink(db, s.token, sent?.token, notify)).toMatchObject({
+      ok: true,
+      reset: true,
+      ended: 1,
+    });
+    // The time moved: the older link is dead, and so is any session signed
+    // in before it, even one another transaction made unseen.
+    expect(await usable()).toBe(false);
+    const rows = await db.rows<{ ok: boolean; stage: string; after: boolean; n: string }>(sql`
+      SELECT public.session_access_ok(s.user_id, s.organization_id,
+               ${before[0]?.signed_in_at ?? ""}::timestamptz) AS ok,
+             s.stage, s.signed_in_at > u.sessions_valid_after AS after,
+             (SELECT count(*) FROM public.sessions x WHERE x.user_id = s.user_id)::text AS n
+      FROM public.sessions s JOIN public.users u ON u.id = s.user_id
+      WHERE s.id = ${s.sessionId}::uuid`);
+    // The sign-in that used the link is there again, after the time, still waiting.
+    expect(rows).toEqual([{ ok: false, stage: "second_step", after: true, n: "1" }]);
+    expect((await resolveSession(db, other.token)).ok).toBe(false);
+    // And it still sets up, with the link's token.
+    const started = await startEnrolment(db, keys, s.token, { enrolmentToken: sent?.token ?? "" });
+    expect(started.ok).toBe(true);
+  });
+
+  it("is refused to the writer outside a link's own transaction", async () => {
+    const p = await member();
+    await pending(p.userId);
+    await expect(
+      writer.rows(sql`SELECT public.second_step_lost_code_end_sessions(${p.userId}::uuid)`),
+    ).rejects.toMatchObject({ constraint: "second_step_lost_code_links_use" });
   });
 });

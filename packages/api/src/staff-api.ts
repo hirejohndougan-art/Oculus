@@ -749,7 +749,7 @@ export interface StaffApiOptions {
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
-  readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  readonly publicSubjects?: Pick<PublicSubjects, "statusNow">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
   readonly authorityLookups?: AuthorityLookupOptions;
   /**
@@ -4288,7 +4288,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
               (g.siteId === null || g.siteId === siteId),
           );
         if (!manages) throw new Refusal(403, "not_permitted");
-        const status = options.publicSubjects?.statusFor(context.organizationId, siteId);
+        const status = await options.publicSubjects?.statusNow(context.organizationId, siteId);
         if (status === undefined) throw new Refusal(404, "not_found");
         return status;
       }),

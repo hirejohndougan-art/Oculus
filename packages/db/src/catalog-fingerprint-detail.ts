@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0581_archivematica.sql";
+export const CATALOG_DETAIL_MIGRATION = "0585_lost_code_ends_sessions_by_time.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -142,6 +142,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5702234202a04224",
     preservation_copy_waits: "c9d5c50d75ee332f",
     public_search_documents: "b28a32d011d8f7d7",
+    public_subject_counts: "b7de5f220275a09d",
     public_submissions: "7f373e0397987840",
     reading_room_checkouts: "dfd0cefa3eb7a862",
     reading_room_copies: "08aabef1dff34026",
@@ -400,6 +401,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "57a8bf6454bff27f",
     preservation_copy_waits: "bb56133b1764b8e7",
     public_search_documents: "340a52b428c5466b",
+    public_subject_counts: "30da9a38d277cd9c",
     public_submissions: "aa3b9d9a6b44b7e4",
     reading_room_checkouts: "d470cac2786e9dfd",
     reading_room_copies: "273631addf6005b4",
@@ -655,6 +657,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "b3e400dd60976550",
     preservation_copy_waits: "d20c55dff4131953",
     public_search_documents: "c1575816e59f0b28",
+    public_subject_counts: "2a54ddffaf4b8ad4",
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
     reading_room_copies: "844b5c16b0ecde31",
@@ -908,6 +911,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5965943f38d6fb65",
     preservation_copy_waits: "410d077c3103904c",
     public_search_documents: "6834cc02229a0fd8",
+    public_subject_counts: "9764555cc72b767e",
     public_submissions: "dcb8a04939729cd6",
     reading_room_checkouts: "104dd6a24e39d0b7",
     reading_room_copies: "b9f106c4232510f4",
@@ -1250,7 +1254,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
     second_factors_check_change: "835338b3dd8d6396",
     second_factors_check_new: "a40f4c20942a4d9a",
-    second_factors_reset_ends_sessions: "5c3c58999b9a2f74",
+    second_factors_reset_ends_sessions: "1fa033a93e34278b",
     second_step_alert_notices_check_new: "124ba0da43390360",
     second_step_alert_notices_no_change: "634ce082c2b581df",
     second_step_email_code_here: "b9285dc2f8125561",
@@ -1261,6 +1265,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_enrolment_tokens_check_change: "a9bac406c80168b4",
     second_step_enrolment_tokens_check_new: "4a7c6c295c3af91e",
     second_step_lost_code_after_reset: "3c3efc97fc3f4801",
+    second_step_lost_code_end_sessions: "775d23d93693f013",
     second_step_lost_code_here: "08fada2dcf1bd2ff",
     second_step_lost_code_links_check_change: "fb11a3fe31cb6fd5",
     second_step_lost_code_links_check_new: "bf059e010458b624",

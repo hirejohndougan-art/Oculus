@@ -13,7 +13,9 @@
  *   checked out loud.
  * - `useLostCodeLink`: from the sign-in that asked for it, or a later one of
  *   the same person (the password typed again), in one transaction: the link
- *   is used, every other session of the person ends, their set-up is
+ *   is used, every other session of the person ends by time (S-441: their
+ *   `sessions_valid_after` moves, and this waiting sign-in is made again
+ *   after it, as at a move), their set-up is
  *   revoked (so their recovery codes stop working too), their wrong-code
  *   counters are cleared, and an enrolment token (D-077) is made from the
  *   link with the same hash, so every start of the new set-up must present
@@ -263,6 +265,12 @@ export async function useLostCodeLink(
         WHERE id = ${userId}::uuid AND disabled_at IS NULL FOR NO KEY UPDATE`);
       const email = users[0]?.email;
       if (email === undefined) return undefined;
+      // Then the settings row, before the sessions (S-441): the order a
+      // sign-in rule change takes (users, settings, sessions; 0412), so the
+      // two can't deadlock. The guard reads it again, already held.
+      const allowed = await tx.rows<{ allowed: boolean }>(sql`
+        SELECT public.sign_in_lost_code_by_email_allowed() AS allowed`);
+      if (allowed[0]?.allowed !== true) return undefined;
       await tx.rows(sql`
         SELECT 1 FROM public.sessions WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`);
       // The link, by its hash, the person's own and live; the guard checks
@@ -275,9 +283,13 @@ export async function useLostCodeLink(
         RETURNING id::text AS id`);
       const linkId = links[0]?.id;
       if (linkId === undefined) return undefined;
-      const ended = await tx.execute(sql`
-        DELETE FROM public.sessions
-        WHERE user_id = ${userId}::uuid AND id <> ${sessionId}::uuid`);
+      // Every session ends by time (S-441, 0585), as at a move (0271): a
+      // password reset link sent before stops working, and a session
+      // another transaction made meanwhile is dead too. This waiting
+      // sign-in is made again after the new time, with the same token.
+      const ending = await tx.rows<{ ended: number }>(sql`
+        SELECT public.second_step_lost_code_end_sessions(${userId}::uuid) AS ended`);
+      const ended = ending[0]?.ended ?? 0;
       const reset = await tx.execute(sql`
         UPDATE public.second_factors SET state = 'revoked'
         WHERE user_id = ${userId}::uuid AND state = 'active'`);

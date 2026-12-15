@@ -23,6 +23,19 @@
  * the public can't watch staff work. `stop()` stops a count at its next
  * record.
  *
+ * One-request mode (S-447, D-560): there each request is a process of its
+ * own, so the counts kept in memory are gone before the next request. The
+ * host's cron run counts (`mode: "store"`) and keeps the last good counts in
+ * the database (`public_subject_counts`), with when it last read the marker
+ * and when it first saw a change they don't reflect; requests
+ * (`mode: "read"`) count nothing and serve the stored counts under the same
+ * rules: never a day old, nor more than `staleMs` after a change they don't
+ * reflect. A request can't see a change made since the pass last read the
+ * marker, so it counts any such change as made then: stored counts the pass
+ * hasn't vouched for within `staleMs` aren't shown either. The cron run
+ * starts from the stored counts, so a recount that changes nothing public
+ * keeps their `asOf` there too.
+ *
  * Staff see, through `/api/sites/:id/public-subjects` (staff-api.ts), when
  * the counts were made and how many of the site's public records were left
  * out of them and why, by refusal code. That never reaches a public host.
@@ -30,10 +43,13 @@
 import {
   publicOutputMarker,
   publicTermCountsForStaff,
+  readStoredPublicSubjects,
+  storePublicSubjects,
   writeOaiStamps,
   writePublicSearchDocuments,
   type Database,
   type PublicTermCount,
+  type StoredPublicSubjects,
 } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { clientKey, originOf } from "./public-api.js";
@@ -49,6 +65,13 @@ export interface PublicSubjectsOptions {
   /** A pool of its own on the staff role (one connection is enough), never the public reader. */
   readonly db: Database;
   readonly sites: readonly PublicSite[];
+  /**
+   * Where the counts live (S-447, D-560): `count` (the default) counts in the
+   * background and keeps them in memory; `store` also keeps the last good
+   * counts in the database (one-request mode's cron run); `read` counts
+   * nothing and serves those stored counts (one-request mode's requests).
+   */
+  readonly mode?: "count" | "store" | "read";
   readonly log?: (record: ApiLogRecord) => void;
   readonly clock?: () => number;
   /** How often to look for changes (default 60 000 ms). */
@@ -143,6 +166,8 @@ interface SiteState {
   /** The marker the last refused count was tried at: not tried again at it until maxAgeMs. */
   refusedAt?: string | undefined;
   counting: boolean;
+  /** `store` mode: whether the stored counts were read in (S-447). */
+  seeded?: boolean;
 }
 
 const second = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
@@ -157,6 +182,7 @@ export class PublicSubjects {
   private readonly maxAgeMs: number;
   private readonly staleMs: number;
   private readonly timeLimitMs: number;
+  private readonly mode: "count" | "store" | "read";
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private stopped = false;
@@ -173,6 +199,7 @@ export class PublicSubjects {
     this.byOrigin = byOrigin;
     this.log = options.log ?? (() => undefined);
     this.clock = options.clock ?? Date.now;
+    this.mode = options.mode ?? "count";
     this.checkEveryMs = whole(options.checkEveryMs ?? 60_000, 1000, 86_400_000, "checkEveryMs");
     this.minGapMs = whole(options.minGapMs ?? 300_000, 0, 86_400_000, "minGapMs");
     this.maxAgeMs = whole(options.maxAgeMs ?? 3_600_000, 1000, 604_800_000, "maxAgeMs");
@@ -185,7 +212,7 @@ export class PublicSubjects {
 
   /** Starts the background checks (the first at once). */
   start(): void {
-    if (this.stopped || this.timer !== undefined) return;
+    if (this.stopped || this.timer !== undefined || this.mode === "read") return;
     const loop = (): void => {
       this.running = this.check()
         .catch(() => undefined)
@@ -232,7 +259,7 @@ export class PublicSubjects {
 
   /** One pass: the marker once per organization, then each site that needs a count. */
   async check(): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.mode === "read") return;
     // One pass at a time: a second call waits for the one running.
     const running = [...this.inFlight][0];
     if (running !== undefined) return running;
@@ -248,10 +275,13 @@ export class PublicSubjects {
 
   private async pass(): Promise<void> {
     const markers = new Map<string, string | Error>();
+    // When each organization's marker was read (S-447: what the stored counts are vouched for as of).
+    const readAt = new Map<string, number>();
     for (const state of this.states.values()) {
       if (this.stopped) return;
       const org = state.site.organizationId;
       if (!markers.has(org)) {
+        readAt.set(org, this.clock());
         try {
           markers.set(org, await publicOutputMarker(this.options.db, org, MARKER_TIME_LIMIT_MS));
         } catch (error) {
@@ -263,7 +293,7 @@ export class PublicSubjects {
         this.failed(state, marker);
         continue;
       }
-      await this.checkSite(state, marker);
+      await this.checkSite(state, marker, readAt.get(org) ?? this.clock());
     }
   }
 
@@ -281,8 +311,70 @@ export class PublicSubjects {
     });
   }
 
-  private async checkSite(state: SiteState, marker: string): Promise<void> {
+  private async checkSite(state: SiteState, marker: string, readAt: number): Promise<void> {
     if (state.counting || this.stopped) return;
+    if (this.mode === "store" && state.seeded !== true) await this.seed(state);
+    await this.countSite(state, marker);
+    if (this.mode === "store") await this.store(state, readAt);
+  }
+
+  /** `store` mode: starts a site from its stored counts (S-447), once. */
+  private async seed(state: SiteState): Promise<void> {
+    const { organizationId, siteId } = state.site;
+    let stored: StoredPublicSubjects | undefined;
+    try {
+      stored = await readStoredPublicSubjects(this.options.db, organizationId, siteId);
+    } catch (error) {
+      this.logError("publicSubjectsStore", error);
+      return;
+    }
+    state.seeded = true;
+    if (stored === undefined || state.good !== undefined) return;
+    state.good = Object.freeze({
+      counts: stored.counts,
+      recordsCounted: stored.recordsCounted,
+      asOf: stored.asOf,
+      at: stored.countedAt,
+      marker: stored.marker,
+      leftOut: stored.leftOut,
+      recordsLeftOut: stored.recordsLeftOut,
+      // Not stored: only the in-process sitemap fallback reads it.
+      shown: Object.freeze([]),
+    });
+    if (stored.changedSince !== null) state.changedSince = stored.changedSince;
+  }
+
+  /** `store` mode: keeps a site's last good counts, and how fresh they are, in the database. */
+  private async store(state: SiteState, readAt: number): Promise<void> {
+    const good = state.good;
+    if (good === undefined || this.stopped) return;
+    const { organizationId, siteId } = state.site;
+    try {
+      await storePublicSubjects(this.options.db, organizationId, siteId, {
+        counts: good.counts,
+        recordsCounted: good.recordsCounted,
+        recordsLeftOut: good.recordsLeftOut,
+        leftOut: good.leftOut,
+        asOf: good.asOf,
+        countedAt: good.at,
+        marker: good.marker,
+        checkedAt: readAt,
+        changedSince: state.changedSince ?? null,
+      });
+    } catch (error) {
+      this.logError("publicSubjectsStore", error);
+    }
+  }
+
+  private logError(operation: string, error: unknown): void {
+    this.log({
+      event: "service_error",
+      operation,
+      name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+    });
+  }
+
+  private async countSite(state: SiteState, marker: string): Promise<void> {
     const now = this.clock();
     const good = state.good;
     // S-105: a record waiting for its new datestamp is a change to store too.
@@ -411,6 +503,72 @@ export class PublicSubjects {
     return { counts: good.counts, recordsCounted: good.recordsCounted, asOf: good.asOf };
   }
 
+  /** Whether the host is one of the public sites' (S-447). */
+  has(origin: string): boolean {
+    return this.byOrigin.has(origin);
+  }
+
+  /**
+   * What a public host's Subjects page shows, as `forOrigin`; in `read` mode
+   * the stored counts (S-447), under the same rules, counting a change made
+   * since the pass last read the marker as made then. Null also when they
+   * can't be read.
+   */
+  async servedFor(origin: string): Promise<PublicSubjectsResult | null | undefined> {
+    if (this.mode !== "read") return this.forOrigin(origin);
+    const state = this.byOrigin.get(origin);
+    if (state === undefined) return undefined;
+    const stored = await this.readStored(state);
+    if (stored === undefined || !this.storedShown(stored)) return null;
+    return { counts: stored.counts, recordsCounted: stored.recordsCounted, asOf: stored.asOf };
+  }
+
+  /**
+   * What staff see of a site's counts, as `statusFor`; in `read` mode from
+   * the stored counts (S-447).
+   */
+  async statusNow(
+    organizationId: string,
+    siteId: string,
+  ): Promise<PublicSubjectsStatus | undefined> {
+    if (this.mode !== "read") return this.statusFor(organizationId, siteId);
+    const state = this.states.get(siteId);
+    if (state?.site.organizationId !== organizationId) return undefined;
+    const stored = await this.readStored(state);
+    return {
+      asOf: stored?.asOf ?? null,
+      lastCounted: stored === undefined ? null : second(stored.countedAt),
+      recordsCounted: stored?.recordsCounted ?? null,
+      recordsLeftOut: stored?.recordsLeftOut ?? null,
+      leftOut: stored?.leftOut ?? {},
+      lastProblem: null,
+      counting: false,
+      shown: stored !== undefined && this.storedShown(stored),
+      oaiStampedAt: null,
+      oaiProblem: null,
+    };
+  }
+
+  private async readStored(state: SiteState): Promise<StoredPublicSubjects | undefined> {
+    try {
+      return await readStoredPublicSubjects(
+        this.options.db,
+        state.site.organizationId,
+        state.site.siteId,
+      );
+    } catch (error) {
+      this.logError("publicSubjectsStore", error);
+      return undefined;
+    }
+  }
+
+  /** `forOrigin`'s rules for stored counts. */
+  private storedShown(stored: StoredPublicSubjects): boolean {
+    const now = this.clock();
+    if (now - stored.countedAt > MAX_SERVED_MS) return false;
+    return now - (stored.changedSince ?? stored.checkedAt) <= this.staleMs;
+  }
+
   /**
    * The records public on a site as of its last good count (T-088c4a,
    * D-169), for its sitemap, under exactly the rules `forOrigin` follows
@@ -485,13 +643,16 @@ export function publicSubjectsRoutes(options: {
     {
       method: "GET",
       path: "/subjects",
-      handler: (request, reply) => {
+      handler: async (request, reply) => {
         const origin = originOf(request);
-        const result = origin === undefined ? undefined : options.subjects.forOrigin(origin);
-        if (result === undefined) throw new Refusal(404, "not_found");
+        if (origin === undefined || !options.subjects.has(origin)) {
+          throw new Refusal(404, "not_found");
+        }
         if (!limiter.take(clientKey(request.ip), "public")) {
           throw new Refusal(429, "rate_limited");
         }
+        const result = await options.subjects.servedFor(origin);
+        if (result === undefined) throw new Refusal(404, "not_found");
         if (result === null) {
           reply.status(503).header("retry-after", "30");
           return { error: "not_ready" };
