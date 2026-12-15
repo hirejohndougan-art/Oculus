@@ -321,7 +321,10 @@ more needs copying by hand.
 `deploy/siteground/update.sh --when-due`, run by cron every 5 minutes, checks
 GitHub about every half hour, or at its next run after a system manager
 presses **Check for updates now** (System settings > Updates, which leaves
-`oculus-update-request` beside the status file). It keeps the site on
+`oculus-update-request` beside the status file; where the host lets the
+web request start a process, that press also starts the job at once, and
+cron takes the request if it can't or the host stops it: T-125b, D-435;
+`OCULUS_UPDATE_START_NOW=off` leaves it to cron). It keeps the site on
 the latest `main` from GitHub (D-227; the desktop version does the same,
 D-221). It follows `main` as it is: what the nightly sessions merge there
 reaches the site within half an hour, without a review (D-003).

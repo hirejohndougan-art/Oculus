@@ -204,6 +204,29 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** A picture's adjustments set or reset (S-437b5, D-430). */
+      readonly type: "image_adjustment";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly reset: boolean;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly fileId: string;
+      /** The recipe set (as the server checked it); null for a reset or one it couldn't read. */
+      readonly adjust: {
+        readonly turns: number;
+        readonly flip: boolean;
+        readonly crop?: unknown;
+        readonly brightness: number;
+        readonly contrast: number;
+        readonly levels?: unknown;
+        readonly invert: boolean;
+        readonly greyscale: boolean;
+      } | null;
+    }
+  | {
       /** A read-only API key made or revoked (S-356): system managers only. */
       readonly type: "api_key";
       readonly at: string;

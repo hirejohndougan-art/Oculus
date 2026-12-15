@@ -30,9 +30,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note } from "../components/ui";
-import { t } from "../i18n";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
+import { t } from "../i18n";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { TextInput } from "../records/controls";
@@ -137,6 +137,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/work-stages">
+              {t("stages.settings_tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/roles">
               Custom roles
             </NavLink>
@@ -204,6 +209,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/fixity">
               {t("preservation.fixity.tab")}
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/omeka-import">
+              {t("omeka_import.tab")}
             </NavLink>
           </li>
           <li>

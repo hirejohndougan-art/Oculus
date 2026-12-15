@@ -30,6 +30,14 @@ export default defineConfig({
       "@oculus/core/builder": fileURLToPath(
         new URL("./packages/core/src/builder-layout.ts", import.meta.url),
       ),
+      // Image adjustments (S-437): loaded only with their panel, or where a file has a recipe.
+      "@oculus/core/image-adjustments": fileURLToPath(
+        new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
+      ),
+      // Image rights (T-158b): loaded only where a file or record has some.
+      "@oculus/core/image-rights": fileURLToPath(
+        new URL("./packages/core/src/image-rights.ts", import.meta.url),
+      ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),
       ),
@@ -47,6 +55,17 @@ export default defineConfig({
       ),
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
+      ),
+      // Books, photo tags and working stages (T-149, T-195, T-193): loaded
+      // only with their routes and screens, never at start-up.
+      "@oculus/core/library-books": fileURLToPath(
+        new URL("./packages/core/src/library-books.ts", import.meta.url),
+      ),
+      "@oculus/core/photo-tags": fileURLToPath(
+        new URL("./packages/core/src/photo-tags.ts", import.meta.url),
+      ),
+      "@oculus/core/work-stages": fileURLToPath(
+        new URL("./packages/core/src/work-stages.ts", import.meta.url),
       ),
       // Conservation treatments (T-170a, D-466): loaded only with their routes.
       "@oculus/core/treatments": fileURLToPath(
@@ -82,6 +101,10 @@ export default defineConfig({
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),
       "@oculus/db": fileURLToPath(new URL("./packages/db/src/index.ts", import.meta.url)),
+      // Before "@oculus/service": the Omeka S import is its own entry point (T-093, D-528).
+      "@oculus/service/omeka-import": fileURLToPath(
+        new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
+      ),
       "@oculus/service": fileURLToPath(new URL("./packages/service/src/index.ts", import.meta.url)),
     },
   },

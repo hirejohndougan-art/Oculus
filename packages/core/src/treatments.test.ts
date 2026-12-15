@@ -9,6 +9,7 @@ import {
   newValuationId,
   treatmentChange,
   validateInsurancePolicy,
+  sumAmounts,
   validateObjectValuation,
   validateTreatment,
   withoutCost,
@@ -188,6 +189,12 @@ describe("validateInsurancePolicy (T-170c1)", () => {
     expect(policyCodes(policy)).toEqual([]);
     expect(policyCodes({ ...policy, endsOn: "2025-12-31" })).toEqual(["before_start"]);
     expect(policyCodes({ ...policy, recordIds: [] })).toEqual(["invalid_records"]);
+    // T-170c2a: a policy may name loans, and then needs no record of its own.
+    const loanId = newPolicyId();
+    expect(policyCodes({ ...policy, recordIds: [], loanIds: [loanId] })).toEqual([]);
+    expect(policyCodes({ ...policy, loanIds: [loanId, loanId] })).toEqual(["duplicate"]);
+    expect(policyCodes({ ...policy, loanIds: "all" })).toEqual(["invalid_loans"]);
+    expect(policyCodes({ ...policy, recordIds: [], loanIds: [] })).toEqual(["invalid_records"]);
     expect(policyCodes({ ...policy, recordIds: [base.recordId, base.recordId] })).toEqual([
       "duplicate",
     ]);
@@ -196,5 +203,21 @@ describe("validateInsurancePolicy (T-170c1)", () => {
     ]);
     expect(policyCodes({ ...policy, kind: "warranty" })).toEqual(["invalid_choice"]);
     expect(policyCodes(without(policy, "insurer"))).toEqual(["required"]);
+  });
+});
+
+describe("sumAmounts (T-170c2a)", () => {
+  it("adds decimal text exactly, per currency, and counts what it can't read", () => {
+    expect(
+      sumAmounts([
+        { amount: "0.10", currency: "USD" },
+        { amount: "0.2", currency: "USD" },
+        { amount: "1999999999999.99", currency: "USD" },
+        { amount: "5", currency: "EUR" },
+        { amount: "1e3", currency: "USD" },
+        { amount: 7, currency: "USD" },
+      ]),
+    ).toEqual({ totals: { EUR: "5.00", USD: "2000000000000.29" }, skipped: 2 });
+    expect(sumAmounts([])).toEqual({ totals: {}, skipped: 0 });
   });
 });

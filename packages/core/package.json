@@ -28,6 +28,18 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./library-books": {
+      "types": "./dist/library-books.d.ts",
+      "import": "./dist/library-books.js"
+    },
+    "./photo-tags": {
+      "types": "./dist/photo-tags.d.ts",
+      "import": "./dist/photo-tags.js"
+    },
+    "./work-stages": {
+      "types": "./dist/work-stages.d.ts",
+      "import": "./dist/work-stages.js"
+    },
     "./treatments": {
       "types": "./dist/treatments.d.ts",
       "import": "./dist/treatments.js"
@@ -75,6 +87,14 @@
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"
+    },
+    "./image-adjustments": {
+      "types": "./dist/image-adjustments.d.ts",
+      "import": "./dist/image-adjustments.js"
+    },
+    "./image-rights": {
+      "types": "./dist/image-rights.d.ts",
+      "import": "./dist/image-rights.js"
     },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",

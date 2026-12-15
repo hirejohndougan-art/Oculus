@@ -16,7 +16,15 @@
  *
  * STAFF ONLY in effect: a key acts as a system manager, within its set.
  */
-import { isRecordId, issue, type OrganizationId, type RecordId, type SiteId } from "@oculus/core";
+import {
+  isRecordId,
+  isStoredTermId,
+  issue,
+  validateControlledTerm,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+} from "@oculus/core";
 import {
   readRecordPlace,
   readStoredRecords,
@@ -24,7 +32,15 @@ import {
   sql,
   type Queryable,
 } from "@oculus/db";
-import { readRecordSet, updateRecordSet } from "@oculus/db/on-demand";
+import {
+  addSyncTerms,
+  readRecordSet,
+  readRecordTermKeys,
+  readSyncRecordFiles,
+  readSyncRecordTerms,
+  updateRecordSet,
+  type SyncTerm,
+} from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { SavedRecord, ServiceRefusal, ServiceResult } from "./service.js";
@@ -66,6 +82,30 @@ export interface SyncRecordContent {
   readonly hash: string;
   /** What travels (D-359): the record without this install's organization, site and times. */
   readonly content: Readonly<Record<string, unknown>>;
+  /**
+   * The stored terms the record uses here, by ID (T-162c4b, D-491): beside
+   * the content, never in its hash; the receiver adds those it lacks.
+   */
+  readonly terms?: readonly SyncTerm[];
+}
+
+/** The most stored terms one copy carries beside its record. */
+const MAX_SYNC_TERMS = 500;
+
+/** A copy's `terms` as plain data, or undefined when anything is off. */
+function readTerms(value: unknown): readonly SyncTerm[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_SYNC_TERMS) return undefined;
+  const out: SyncTerm[] = [];
+  for (const item of value as unknown[]) {
+    if (!hasOnly(item, ["id", "term"])) return undefined;
+    const id = own(item, "id");
+    if (!isStoredTermId(id)) return undefined;
+    const term = validateControlledTerm(own(item, "term"));
+    if (!term.ok) return undefined;
+    out.push({ id, term: term.value });
+  }
+  return out;
 }
 
 /**
@@ -94,6 +134,20 @@ export interface SyncWriters {
   ): Promise<ServiceRefusal | undefined>;
 }
 
+/** One file as a sync carries it (T-162c4a, D-490): core's `SyncFile`. */
+export interface SyncFileEntry {
+  readonly sha256: string;
+  readonly size: number;
+  readonly name: string;
+}
+
+/** A file of the record here that the copy doesn't list (T-162c4a). */
+export interface SyncExtraFile {
+  /** Its ID here, to take it off the asset. */
+  readonly id: string;
+  readonly sha256: string;
+}
+
 /** What applying a copy did (T-162c2b2). */
 export interface SyncApplied {
   readonly id: RecordId;
@@ -112,6 +166,23 @@ export interface SyncApplied {
    * the plan's deletion carries: the record left the key's set here (S-369).
    */
   readonly hash: string;
+  /**
+   * The copy's files the record here lacks (T-162c4a, D-490): the caller
+   * brings each one's bytes (fetched, or sent by the other install) and
+   * attaches it through the ordinary attach, scanned as any upload.
+   */
+  readonly missingFiles: readonly SyncFileEntry[];
+  /** Files here the copy doesn't list: the caller takes them off (the ordinary removal). */
+  readonly extraFiles: readonly SyncExtraFile[];
+}
+
+/** Where a file of a set's record stands here (T-162c4a): for its bytes to go or come. */
+export interface SyncFilePlace {
+  readonly id: RecordId;
+  /** The record's version here (an attach's expected version). */
+  readonly version: number;
+  /** The file holding that content on the record here, if any. */
+  readonly fileId: string | null;
 }
 
 /** A record that left the key's set after a deletion arrived (S-369). */
@@ -168,6 +239,16 @@ export interface SyncOperations {
     setId: unknown,
     recordIds: unknown,
   ): Promise<ServiceResult<SyncContentBatch>>;
+  /**
+   * Where a content (by SHA-256) stands on one record of the key's set
+   * (T-162c4a): the record's version, and the file holding it, if any.
+   */
+  syncFilePlace(
+    context: unknown,
+    setId: unknown,
+    recordId: unknown,
+    sha256: unknown,
+  ): Promise<ServiceResult<SyncFilePlace>>;
   /** One record of the key's set as it travels; a tombstone answers `deleted_record`. */
   syncRecordContent(
     context: unknown,
@@ -221,6 +302,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
     ids: readonly RecordId[],
   ): Promise<Map<RecordId, Found>> {
     const stored = await readStoredRecords(tx, org, ids);
+    // The files travel with their record (T-162c4a, D-490): one read.
+    const files = await readSyncRecordFiles(tx, org, ids);
     const { syncContent, syncHash, TOMBSTONE_HASH } = await core();
     const out = new Map<RecordId, Found>();
     for (const id of ids) {
@@ -233,7 +316,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         // A record that can't be read whole isn't offered (it would travel broken).
         out.set(id, undefined);
       } else {
-        const content = syncContent(one.value.record);
+        const content = syncContent(one.value.record, files.get(id) ?? []);
         out.set(id, {
           entry: Object.freeze({
             id,
@@ -248,10 +331,35 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
     return out;
   }
 
-  /** A saved record's version and hash as they now are here. */
-  async function hashed(saved: SavedRecord): Promise<{ version: number; hash: string }> {
+  /**
+   * A saved record's version and hash as they now are here, with what its
+   * files lack against the copy's list, and what it has besides (T-162c4a).
+   */
+  async function hashed(
+    tx: Queryable,
+    org: OrganizationId,
+    saved: SavedRecord,
+    wanted: readonly SyncFileEntry[],
+  ): Promise<{
+    version: number;
+    hash: string;
+    missingFiles: readonly SyncFileEntry[];
+    extraFiles: readonly SyncExtraFile[];
+  }> {
     const { syncContent, syncHash } = await core();
-    return { version: saved.version, hash: syncHash(syncContent(saved.record)) };
+    const here = (await readSyncRecordFiles(tx, org, [saved.record.id])).get(saved.record.id) ?? [];
+    // The same content under another name is taken off and attached again.
+    const same = (a: SyncFileEntry, b: SyncFileEntry) => a.sha256 === b.sha256 && a.name === b.name;
+    return {
+      version: saved.version,
+      hash: syncHash(syncContent(saved.record, here)),
+      missingFiles: Object.freeze(wanted.filter((w) => !here.some((h) => same(h, w)))),
+      extraFiles: Object.freeze(
+        here
+          .filter((h) => !wanted.some((w) => same(h, w)))
+          .map((h) => Object.freeze({ id: h.id, sha256: h.sha256 })),
+      ),
+    };
   }
 
   return {
@@ -262,8 +370,16 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         const set = await setOf(tx, who, setId, { lock: true });
         if (!set.ok) return set;
         const org = who.organizationId;
-        if (!hasOnly(input, ["content", "version", "create"])) {
-          return refusal(["copy"], "invalid_copy", "A copy is its content, version and create.");
+        if (!hasOnly(input, ["content", "version", "create", "terms"])) {
+          return refusal(
+            ["copy"],
+            "invalid_copy",
+            "A copy is its content, version, create and terms.",
+          );
+        }
+        const terms = readTerms(own(input, "terms"));
+        if (terms === undefined) {
+          return refusal(["copy", "terms"], "invalid_copy", "A copy's terms are stored terms.");
         }
         const content = own(input, "content");
         const create = own(input, "create");
@@ -279,6 +395,16 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         }
         const name = cleanName(from);
         const reason = `Copied from ${name} (sync)`;
+        // A digital asset's files, by content hash (T-162c4a, D-490): never
+        // saved as part of the record; the caller brings what is missing.
+        const files = content === null ? [] : (await core()).readSyncFiles(own(content, "files"));
+        if (files === undefined) {
+          return refusal(
+            ["copy", "content", "files"],
+            "invalid_copy",
+            "A copy's files are a list of files.",
+          );
+        }
         if (create === true) {
           if (content === null) {
             return refusal(["copy"], "invalid_copy", "A record is made from its content.");
@@ -314,6 +440,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           }
           const draft: Record<string, unknown> = { ...content };
           delete draft.id;
+          delete draft.files;
           // The site doesn't travel (D-361): the one chosen here, never the peer's.
           delete draft.siteId;
           const saved = await writers.create(
@@ -324,6 +451,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             recordId,
           );
           if (!saved.ok) return saved;
+          await addTerms(tx, org, recordId, terms);
           // It joins the key's set, so the next run finds it agreed.
           const definition = {
             ...(set.set.definition as Record<string, unknown>),
@@ -341,7 +469,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             value: Object.freeze({
               id: recordId,
               applied: "created",
-              ...(await hashed(saved.value)),
+              ...(await hashed(tx, org, saved.value, files)),
             }),
           };
         }
@@ -393,6 +521,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
               // the sync, so the next run finds it left the set here and
               // copies nothing either way (S-369, D-399).
               hash: (await core()).DELETED_HASH,
+              missingFiles: Object.freeze([]),
+              extraFiles: Object.freeze([]),
             }),
           };
         }
@@ -401,6 +531,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           (await linksOutside(tx, org, content, set.ids, recordId));
         if (reach !== undefined) return reach;
         const draft: Record<string, unknown> = { ...content, id: recordId };
+        delete draft.files;
         // It stays on its site here: the site doesn't travel (D-361; review:
         // a peer naming a site could move a record with none onto it).
         delete draft.siteId;
@@ -413,6 +544,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           { expectedVersion: version, reason },
         );
         if (!saved.ok) return saved;
+        await addTerms(tx, org, recordId, terms);
         if (saved.value.changed) {
           // A change that reaches the public waits for review where the
           // organization reviews them: refused here, as a person's save is.
@@ -424,7 +556,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           value: Object.freeze({
             id: recordId,
             applied: saved.value.changed ? "updated" : "unchanged",
-            ...(await hashed(saved.value)),
+            ...(await hashed(tx, org, saved.value, files)),
           }),
         };
       });
@@ -477,6 +609,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           if (!wanted.includes(id)) wanted.push(id);
         }
         const found = await entriesOf(tx, who.organizationId, wanted);
+        // The stored terms each record uses, beside it (T-162c4b): one read.
+        const terms = await readSyncRecordTerms(tx, who.organizationId, wanted);
         const records: SyncRecordContent[] = [];
         const deleted: RecordId[] = [];
         const unreadable: RecordId[] = [];
@@ -491,6 +625,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
                 version: one.entry.version,
                 hash: one.entry.hash,
                 content: one.content,
+                terms: Object.freeze([...(terms.get(id) ?? [])]),
               }),
             );
           }
@@ -536,6 +671,38 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
       });
     },
 
+    syncFilePlace(context, setId, recordId, sha256) {
+      return run(
+        "syncFilePlace",
+        context,
+        async (tx, who): Promise<ServiceResult<SyncFilePlace>> => {
+          const set = await setOf(tx, who, setId);
+          if (!set.ok) return set;
+          if (!isRecordId(recordId) || !set.ids.includes(recordId)) {
+            return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
+          }
+          if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) {
+            return refusal(["sha256"], "unknown_file", "There is no such file.");
+          }
+          const place = await readRecordPlace(tx, who.organizationId, recordId);
+          if (place === undefined) {
+            return refusal(["recordId"], "deleted_record", "This record was deleted here.");
+          }
+          const here =
+            (await readSyncRecordFiles(tx, who.organizationId, [recordId])).get(recordId) ?? [];
+          const file = here.find((f) => f.sha256 === sha256);
+          return {
+            ok: true,
+            value: Object.freeze({
+              id: recordId,
+              version: place.version,
+              fileId: file?.id ?? null,
+            }),
+          };
+        },
+      );
+    },
+
     syncRecordContent(context, setId, recordId) {
       return run("syncRecordContent", context, async (tx, who) => {
         const set = await setOf(tx, who, setId);
@@ -562,6 +729,22 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
       });
     },
   };
+}
+
+/**
+ * Adds the stored terms that came with a copy (T-162c4b, D-491), under their
+ * IDs there, only those the saved record now uses (so a peer can't fill the
+ * term list with others) and only where neither the ID nor the term is
+ * stored here already. Runs after the save, in its transaction.
+ */
+async function addTerms(
+  tx: Queryable,
+  org: OrganizationId,
+  recordId: RecordId,
+  terms: readonly SyncTerm[],
+): Promise<void> {
+  if (terms.length === 0) return;
+  await addSyncTerms(tx, org, terms, await readRecordTermKeys(tx, org, recordId));
 }
 
 /** Core's sync module, its own entry point (loaded with this one, D-273). */

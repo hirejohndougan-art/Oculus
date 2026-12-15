@@ -147,6 +147,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** The record a link value names, or its JSON when it is something else. */
+function linkedId(value: JsonValue): string {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const id = (value as Readonly<Record<string, JsonValue>>).recordId;
+    if (typeof id === "string") return id;
+  }
+  return canonical(value);
+}
+
 /** Runs the plan (see the module's comment). Never throws for a refusal. */
 export async function runOmekaImport(
   plan: OmekaImportPlan,
@@ -190,6 +199,7 @@ export async function runOmekaImport(
       recordId: string;
       version: number;
       published: boolean;
+      title: string;
       fields: Readonly<Record<string, JsonValue>>;
     }
   >();
@@ -214,7 +224,12 @@ export async function runOmekaImport(
         return undefined;
       }
       created += 1;
-      made.set(p.omekaId, { ...c.value, published: false, fields: draft.fields });
+      made.set(p.omekaId, {
+        ...c.value,
+        published: false,
+        title: draft.title,
+        fields: draft.fields,
+      });
       return { ...c.value, published: false };
     }
     const r = found.value;
@@ -231,6 +246,7 @@ export async function runOmekaImport(
         recordId: r.recordId,
         version: r.version,
         published: r.published,
+        title: r.title,
         fields: r.fields,
       });
       return {
@@ -247,6 +263,7 @@ export async function runOmekaImport(
         recordId: r.recordId,
         version: r.version,
         published: r.published,
+        title: r.title,
         fields: r.fields,
       });
       return undefined;
@@ -256,6 +273,7 @@ export async function runOmekaImport(
       recordId: r.recordId,
       version: u.value.version,
       published: r.published,
+      title: draft.title,
       fields,
     });
     return {
@@ -338,20 +356,22 @@ export async function runOmekaImport(
     if (stopped()) return result(true);
     const m = made.get(p.omekaId);
     if (m === undefined) continue;
-    const byField = new Map<string, { recordId: string }[]>();
+    // A record link is `{ recordId, label }`: the label is the target's title.
+    const byField = new Map<string, { recordId: string; label: string }[]>();
     for (const link of p.links) {
       const target = made.get(link.omekaId);
       if (target === undefined) continue;
       const list = byField.get(link.field) ?? [];
-      list.push({ recordId: target.recordId });
+      list.push({ recordId: target.recordId, label: target.title });
       byField.set(link.field, list);
     }
     const fields: Record<string, JsonValue> = { ...m.fields };
     let changed = false;
     for (const [field, values] of byField) {
       const before = Array.isArray(fields[field]) ? (fields[field] as readonly JsonValue[]) : [];
-      const have = new Set(before.map((v) => canonical(v)));
-      const add = values.filter((v) => !have.has(canonical(v)));
+      // Linked already when a link names the same record, whatever its label.
+      const have = new Set(before.map(linkedId));
+      const add = values.filter((v) => !have.has(v.recordId));
       if (add.length > 0) {
         fields[field] = [...before, ...add];
         changed = true;

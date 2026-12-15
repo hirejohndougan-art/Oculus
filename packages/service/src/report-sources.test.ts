@@ -10,7 +10,10 @@ import {
 } from "@oculus/core";
 import { runSourceReport, type ReportSourceReads } from "./report-sources.js";
 import type { AccessionPage, AccessionView, DonorList } from "./accessions.js";
+import type { AssessmentReport } from "./assessments.js";
 import type { LoanView } from "./loans.js";
+import type { MemberRoster } from "./memberships.js";
+import type { StorageView } from "./storage.js";
 import type { ServiceResult } from "./service.js";
 
 const org = newOrganizationId();
@@ -68,6 +71,12 @@ function loan(restricted: boolean): LoanView {
   };
 }
 
+const room = newRecordId();
+const shelf = newRecordId();
+const profile = newRecordId();
+let valuations = true;
+let dues = true;
+
 function reads(overrides: Partial<ReportSourceReads> = {}): ReportSourceReads & {
   pages: unknown[];
 } {
@@ -103,6 +112,91 @@ function reads(overrides: Partial<ReportSourceReads> = {}): ReportSourceReads & 
     },
     listLoans() {
       return Promise.resolve({ ok: true, value: [loan(false), loan(true)] });
+    },
+    readRecord(_context, id) {
+      if (id !== agent) {
+        return Promise.resolve({
+          ok: false,
+          issues: [{ path: [], code: "unknown_record", message: "No such record." }],
+        } as never);
+      }
+      return Promise.resolve({
+        ok: true,
+        value: { record: { title: "Invented Lender" } } as never,
+      });
+    },
+    readStorage() {
+      const value: StorageView = {
+        levels: [] as never,
+        levelsVersion: 0,
+        locations: [
+          { location: { id: room, name: "Archive room", kind: "storage" } as never, version: 1 },
+          {
+            location: { id: shelf, name: "Shelf A", kind: "storage", parentId: room } as never,
+            version: 1,
+          },
+          {
+            location: {
+              id: newRecordId(),
+              name: "Box 12",
+              kind: "storage",
+              parentId: shelf,
+              container: true,
+              containerType: "Box",
+              indicator: "12",
+              barcode: "BX-12",
+              profileId: profile,
+            } as never,
+            version: 1,
+          },
+        ],
+        profiles: [{ profile: { id: profile, name: "Records box" } as never, version: 1 }],
+      };
+      return Promise.resolve({ ok: true, value });
+    },
+    assessmentReport(_context, filter) {
+      expect(filter).toBeUndefined();
+      const value: AssessmentReport = {
+        rows: [
+          {
+            target: "record",
+            targetId: agent,
+            title: "Invented papers",
+            assessment: {
+              on: "2026-03-01",
+              by: "Invented Assessor",
+              condition: "fair",
+              priority: "high",
+              linearFeet: 1.5,
+              valuation: { amount: "200", currency: "USD" },
+            } as never,
+          },
+        ],
+        totals: {} as never,
+        withValuation: valuations,
+        more: false,
+      };
+      return Promise.resolve({ ok: true, value });
+    },
+    memberRoster() {
+      const value: MemberRoster = {
+        memberships: [
+          {
+            membership: {
+              agentId: agent,
+              levelKey: "family",
+              joinedOn: "2025-01-10",
+              expiresOn: "2026-01-10",
+              status: "lapsed",
+            } as never,
+            agentTitle: "Invented Family",
+            levelName: "Family",
+            ...(dues ? { dues: { amount: "40", currency: "USD" } } : {}),
+          },
+        ],
+        complete: true,
+      };
+      return Promise.resolve({ ok: true, value });
     },
     ...overrides,
   };
@@ -145,7 +239,7 @@ describe("reports over accessions, donors and loans (T-143d)", () => {
     );
     if (!run.ok) throw new Error(JSON.stringify(run.issues));
     expect(run.value.rows).toEqual([
-      ["LO-1", agent, "1500.00 USD", "Invented insurer, policy 7", "1", "Agreed"],
+      ["LO-1", "Invented Lender", "1500.00 USD", "Invented insurer, policy 7", "1", "Agreed"],
       ["LO-2", "", "", "", "1", "Agreed"],
     ]);
   });
@@ -166,17 +260,104 @@ describe("reports over accessions, donors and loans (T-143d)", () => {
       ok: false,
       issues: [{ path: [], code: "not_permitted", message: "Not permitted." }],
     } as never;
-    for (const source of ["accessions", "donors", "loans"] as const) {
+    for (const source of [
+      "accessions",
+      "donors",
+      "loans",
+      "containers",
+      "assessments",
+      "members",
+    ] as const) {
       const run = await runSourceReport(
         reads({
           listAccessions: () => Promise.resolve(refused),
           listDonors: () => Promise.resolve(refused),
           listLoans: () => Promise.resolve(refused),
+          readStorage: () => Promise.resolve(refused),
+          assessmentReport: () => Promise.resolve(refused),
+          memberRoster: () => Promise.resolve(refused),
         }),
         {},
         def({ source, columns: ["title"] }),
       );
       expect(run.ok ? [] : run.issues.map((i) => i.code)).toEqual(["not_permitted"]);
     }
+  });
+});
+
+describe("reports over containers, assessments and members (T-143d2)", () => {
+  it("names a loan's lender only when the person may read the agent", async () => {
+    const run = await runSourceReport(
+      reads({
+        readRecord: () =>
+          Promise.resolve({
+            ok: false,
+            issues: [{ path: [], code: "not_permitted", message: "Not permitted." }],
+          } as never),
+      }),
+      {},
+      def({
+        source: "loans",
+        columns: ["number", "agent"],
+        sort: { column: "number", direction: "asc" },
+      }),
+    );
+    if (!run.ok) throw new Error(JSON.stringify(run.issues));
+    expect(run.value.rows).toEqual([
+      ["LO-1", ""],
+      ["LO-2", ""],
+    ]);
+  });
+
+  it("lists containers only, with the place they sit in and their profile", async () => {
+    const run = await runSourceReport(
+      reads(),
+      {},
+      def({
+        source: "containers",
+        columns: ["name", "container_type", "indicator", "barcode", "place", "profile"],
+      }),
+    );
+    if (!run.ok) throw new Error(JSON.stringify(run.issues));
+    expect(run.value.rows).toEqual([
+      ["Box 12", "Box", "12", "BX-12", "Archive room › Shelf A", "Records box"],
+    ]);
+  });
+
+  it("gives an assessment's valuation only where the assessment report shows it (Q-16)", async () => {
+    const definition = def({
+      source: "assessments",
+      columns: ["record", "assessed_on", "condition", "priority", "linear_feet", "valuation"],
+    });
+    valuations = true;
+    const seen = await runSourceReport(reads(), {}, definition);
+    if (!seen.ok) throw new Error(JSON.stringify(seen.issues));
+    expect(seen.value.rows).toEqual([
+      ["Invented papers", "2026-03-01", "Fair", "High", "1.5", "200 USD"],
+    ]);
+    valuations = false;
+    const hidden = await runSourceReport(reads(), {}, definition);
+    valuations = true;
+    if (!hidden.ok) throw new Error(JSON.stringify(hidden.issues));
+    expect(hidden.value.rows[0]?.[5]).toBe("");
+  });
+
+  it("gives a level's dues only when the roster carries them (finances.view, D-338)", async () => {
+    const definition = def({
+      source: "members",
+      columns: ["name", "level", "dues", "status", "joined_on", "expires_on"],
+    });
+    dues = true;
+    const seen = await runSourceReport(reads(), {}, definition);
+    if (!seen.ok) throw new Error(JSON.stringify(seen.issues));
+    expect(seen.value.rows).toEqual([
+      ["Invented Family", "Family", "40 USD", "Lapsed", "2025-01-10", "2026-01-10"],
+    ]);
+    expect(seen.value.truncated).toBe(false);
+    dues = false;
+    const hidden = await runSourceReport(reads(), {}, definition);
+    dues = true;
+    if (!hidden.ok) throw new Error(JSON.stringify(hidden.issues));
+    expect(hidden.value.rows[0]?.[2]).toBe("");
   });
 });

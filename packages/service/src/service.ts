@@ -210,6 +210,8 @@ import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
+import type { ImageAdjustmentOperations } from "./image-adjustments.js";
+import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
@@ -217,6 +219,8 @@ import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { WorkStageOperations } from "./work-stages.js";
+import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -244,8 +248,10 @@ import { submissionOperations, type SubmissionOperations } from "./site-submissi
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import {
   omekaDetailOperations,
+  omekaImportOperations,
   starterLinkOperations,
   type OmekaDetailOperations,
+  type OmekaImportOperations,
   type StarterLinkOperations,
 } from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
@@ -936,6 +942,8 @@ export interface RecordService
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
+    ImageAdjustmentOperations,
+    ImageRightsOperations,
     SignInPictureOperations,
     ExitOperations,
     ApiKeyOperations,
@@ -949,6 +957,8 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    WorkStageOperations,
+    PhotoTagOperations,
     AssessmentOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -960,6 +970,7 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
+    OmekaImportOperations,
     StarterLinkOperations,
     AuthorityOperations,
     CollectionOperations,
@@ -6557,6 +6568,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
     ),
+    // A digital asset's image files' adjustments (S-437b, D-430).
+    ...onDemand<ImageAdjustmentOperations>(
+      async () =>
+        (await import("./image-adjustments.js")).imageAdjustmentOperations(
+          run,
+          mayChangePublicOutput,
+        ),
+      ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // Image rights: a largest public side and a watermark (T-158b, D-432).
+    ...onDemand<ImageRightsOperations>(
+      async () => (await import("./image-rights.js")).imageRightsOperations(run),
+      ["imageRights", "setImageRights"],
+    ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
@@ -6614,6 +6639,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "syncRecordContents",
         "syncApplyCopy",
         "syncLeaveSet",
+        "syncFilePlace",
       ],
     ),
     // Deaccessioning (T-146a, D-339).
@@ -6654,6 +6680,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "mailingList",
         "recordReminders",
         "reminderBatches",
+        "memberRoster",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6686,6 +6713,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
     ),
+    // People tagged in a photo (T-195, D-471).
+    ...onDemand<PhotoTagOperations>(
+      async () => (await import("./photo-tags.js")).photoTagOperations(run),
+      [
+        "listPhotoTags",
+        "savePhotoTag",
+        "deletePhotoTag",
+        "photosWithUnidentified",
+        "peopleWithoutPhotos",
+      ],
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...onDemand<WorkStageOperations>(
+      async () => (await import("./work-stages.js")).workStageOperations(run),
+      [
+        "listStageSets",
+        "saveStageSet",
+        "deleteStageSet",
+        "recordStage",
+        "moveRecordStage",
+        "stageQueue",
+        "batchMoveStage",
+      ],
+    ),
     // Conservation treatments (T-170a, D-466).
     ...onDemand<TreatmentOperations>(
       async () => (await import("./treatments.js")).treatmentOperations(run),
@@ -6698,7 +6749,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addValuation",
         "listPolicies",
         "policiesDue",
+        "policyHistory",
         "savePolicy",
+        "valueAtRisk",
       ],
     ),
     // Unfinished wizards (T-179, D-385).
@@ -6714,6 +6767,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
+    // The Omeka S import's identifier lookup (T-093c, D-527).
+    ...omekaImportOperations(run),
     ...starterLinkOperations(run),
     // The Authorities screen (T-138a, D-293).
     // Collection management events (T-159a, D-331).

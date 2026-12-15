@@ -6,6 +6,7 @@
  * borrower, valuation, insurance, terms or notes and says so. Only the
  * server decides what a person may do: a refusal is shown in words.
  */
+import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -187,6 +188,8 @@ export function LoanScreen() {
         </Note>
       ) : null}
       <Summary detail={detail} names={titles} />
+      {/* The insurance policies naming it (T-170d2), for people with Finances for them. */}
+      <LoanPoliciesLazy loanId={whole.id} />
       {detail.fitWarnings.length > 0 ? (
         <Note tone="amber">
           {detail.fitWarnings

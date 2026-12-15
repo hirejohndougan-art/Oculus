@@ -513,6 +513,8 @@ export function validateObjectValuation(input: unknown, today: string): Validate
 
 /** The most objects and units one insurance policy names (T-170c1). */
 export const MAX_POLICY_RECORDS = 500;
+/** The most loans one insurance policy names (T-170c2a). */
+export const MAX_POLICY_LOANS = 200;
 
 export const POLICY_KINDS = ["insurance", "indemnity"] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
@@ -535,8 +537,17 @@ export interface InsurancePolicy {
   readonly endsOn: string;
   /** The most it pays out in all. */
   readonly cover?: TreatmentCost;
-  /** The objects and units it names: 1 to `MAX_POLICY_RECORDS`, each once. */
+  /**
+   * The objects and units it names: up to `MAX_POLICY_RECORDS`, each once.
+   * A policy names at least one record or one loan.
+   */
   readonly recordIds: readonly RecordId[];
+  /**
+   * The loans in or out it covers (T-170c2a, D-469): up to
+   * `MAX_POLICY_LOANS`, each once; every record a loan names counts as
+   * named for who may read and save the policy.
+   */
+  readonly loanIds?: readonly string[];
   readonly note?: string;
 }
 
@@ -550,15 +561,16 @@ const POLICY_KEYS = [
   "endsOn",
   "cover",
   "recordIds",
+  "loanIds",
   "note",
 ] as const;
 
 const POLICY_LIMITS = {
   maxDepth: 2,
-  maxValues: MAX_POLICY_RECORDS + 30,
+  maxValues: MAX_POLICY_RECORDS + MAX_POLICY_LOANS + 30,
   maxStringLength: MAX_STORAGE_NOTE_LENGTH,
   maxKeyLength: 64,
-  maxTotalChars: MAX_STORAGE_NOTE_LENGTH + MAX_POLICY_RECORDS * 40 + 2_000,
+  maxTotalChars: MAX_STORAGE_NOTE_LENGTH + (MAX_POLICY_RECORDS + MAX_POLICY_LOANS) * 40 + 2_000,
 } as const;
 
 export function newPolicyId(): string {
@@ -626,11 +638,12 @@ export function validateInsurancePolicy(input: unknown): Validated<InsurancePoli
       }
     }
     const ids = d.recordIds;
-    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_POLICY_RECORDS) {
+    const loans = d.loanIds;
+    if (!Array.isArray(ids) || ids.length > MAX_POLICY_RECORDS) {
       issues.add(
         ["recordIds"],
         "invalid_records",
-        `A policy names 1 to ${String(MAX_POLICY_RECORDS)} objects or units.`,
+        `A policy names up to ${String(MAX_POLICY_RECORDS)} objects or units.`,
       );
     } else {
       const seen = new Set<string>();
@@ -640,8 +653,65 @@ export function validateInsurancePolicy(input: unknown): Validated<InsurancePoli
         else seen.add(id);
       });
     }
+    if (loans !== undefined) {
+      if (!Array.isArray(loans) || loans.length > MAX_POLICY_LOANS) {
+        issues.add(
+          ["loanIds"],
+          "invalid_loans",
+          `A policy names up to ${String(MAX_POLICY_LOANS)} loans.`,
+        );
+      } else {
+        const seen = new Set<string>();
+        loans.forEach((id, i) => {
+          if (!isRecordId(id)) issues.add(["loanIds", i], "invalid_id", "Each is a loan's ID.");
+          else if (seen.has(id)) issues.add(["loanIds", i], "duplicate", "Each is named once.");
+          else seen.add(id);
+        });
+      }
+    }
+    if (Array.isArray(ids) && ids.length === 0 && (!Array.isArray(loans) || loans.length === 0)) {
+      issues.add(
+        ["recordIds"],
+        "invalid_records",
+        "A policy names at least one object, unit or loan.",
+      );
+    }
     checkNote(d.note, ["note"], "note", issues);
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as InsurancePolicy };
   }, "The policy could not be read as plain data.");
+}
+
+/**
+ * Sums decimal-text amounts exactly, per currency (T-170c2a): each amount as
+ * `validateObjectValuation` keeps it (digits, at most two after a point),
+ * added in cents as bigint, never as floats. Amounts that aren't such text
+ * are left out and counted in `skipped`.
+ */
+export function sumAmounts(
+  amounts: readonly { readonly amount: unknown; readonly currency: unknown }[],
+): { readonly totals: Readonly<Record<string, string>>; readonly skipped: number } {
+  const cents = new Map<string, bigint>();
+  let skipped = 0;
+  for (const { amount, currency } of amounts) {
+    if (
+      typeof amount !== "string" ||
+      !AMOUNT.test(amount) ||
+      typeof currency !== "string" ||
+      !CURRENCY.test(currency)
+    ) {
+      skipped += 1;
+      continue;
+    }
+    const [whole = "0", frac = ""] = amount.split(".");
+    const value = BigInt(whole) * 100n + BigInt(frac.padEnd(2, "0"));
+    cents.set(currency, (cents.get(currency) ?? 0n) + value);
+  }
+  const totals: Record<string, string> = {};
+  for (const currency of [...cents.keys()].sort()) {
+    const c = cents.get(currency) ?? 0n;
+    const fraction = String(c % 100n).padStart(2, "0");
+    totals[currency] = `${String(c / 100n)}.${fraction}`;
+  }
+  return Object.freeze({ totals: Object.freeze(totals), skipped });
 }

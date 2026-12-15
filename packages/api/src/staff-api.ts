@@ -202,6 +202,8 @@ import type { PathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
+import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
+import type { RawGet } from "./public-download.js";
 import {
   checkCsrfToken,
   cleanFileName,
@@ -252,7 +254,12 @@ import {
   releaseWhenAborted,
 } from "./download-limits.js";
 import type { SetupApiOptions } from "./setup-api.js";
-import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import {
+  MAX_UPLOAD_BYTES,
+  type OculusReply,
+  type OculusRequest,
+  type OculusRoute,
+} from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
@@ -301,6 +308,31 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/spreadsheet-imports/template" },
   { method: "POST", path: "/api/spreadsheet-imports/plan", upload: { maxBytes: 8 * 1024 * 1024 } },
   { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
+] as const);
+
+/** MARC import of books (T-149c), its module loaded on first use. */
+export const BOOK_IMPORT_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
+  { method: "POST", path: "/api/book-imports", upload: { maxBytes: 4 * 2 ** 20 } },
+] as const);
+
+/** The Omeka S import's routes (T-099b, D-528), their module loaded on first use. */
+export const OMEKA_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/omeka-import" },
+  { method: "POST", path: "/api/omeka-import/read" },
+  { method: "GET", path: "/api/omeka-import/mapping" },
+  { method: "PUT", path: "/api/omeka-import/mapping" },
+  { method: "POST", path: "/api/omeka-import/dry-run" },
+  { method: "POST", path: "/api/omeka-import/run" },
+  { method: "POST", path: "/api/omeka-import/stop" },
+  { method: "GET", path: "/api/omeka-import/report" },
+] as const);
+
+/** Files only from Omeka S (T-121a, D-529), their module loaded on first use. */
+export const OMEKA_FILES_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/omeka-files/items" },
+  { method: "POST", path: "/api/omeka-files/media" },
+  { method: "POST", path: "/api/omeka-files/copy" },
 ] as const);
 
 /** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
@@ -367,6 +399,8 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/insurance-policies" },
   { method: "POST", path: "/api/insurance-policies" },
   { method: "PUT", path: "/api/insurance-policies/:id" },
+  { method: "GET", path: "/api/insurance-policies/:id/history" },
+  { method: "GET", path: "/api/value-at-risk" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -375,6 +409,27 @@ export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts/:id" },
   { method: "PUT", path: "/api/wizard-drafts/:id" },
   { method: "DELETE", path: "/api/wizard-drafts/:id" },
+] as const);
+
+/** Photo tags' staff routes (T-195), their module loaded on first use. */
+export const PHOTO_TAG_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/photo-tags" },
+  { method: "PUT", path: "/api/photo-tags/:id" },
+  { method: "DELETE", path: "/api/photo-tags/:id" },
+  // The tagging work lists (T-195c2).
+  { method: "GET", path: "/api/photo-tags/unidentified" },
+  { method: "GET", path: "/api/photo-tags/people-without-photos" },
+] as const);
+
+/** Custom working stages' routes (T-193), their module loaded on first use. */
+export const WORK_STAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/stage-sets" },
+  { method: "PUT", path: "/api/stage-sets/:id" },
+  { method: "DELETE", path: "/api/stage-sets/:id" },
+  { method: "GET", path: "/api/stage-sets/:id/queue" },
+  { method: "GET", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/sets/:id/batch-stage" },
 ] as const);
 
 /** Saved sets' routes (T-147a), their module loaded on first use. */
@@ -430,6 +485,14 @@ export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records/:id" },
   { method: "GET", path: "/api/sync/contents" },
   { method: "PUT", path: "/api/sync/records/:id", machine: true },
+  // A digital asset's files, by content hash (T-162c4a, D-490).
+  { method: "GET", path: "/api/sync/records/:id/files/:sha256" },
+  {
+    method: "PUT",
+    path: "/api/sync/records/:id/files/:sha256",
+    machine: true,
+    upload: { maxBytes: MAX_UPLOAD_BYTES },
+  },
 ] as const);
 
 /** Sync keys and links to other installs (T-162c3, D-488), loaded on first use. */
@@ -549,6 +612,17 @@ export interface StaffApiOptions {
    * files_unavailable`.
    */
   readonly files?: FileStore;
+  /**
+   * The Omeka S import (T-099b, D-528): its folder (`OCULUS_OMEKA_DIR`;
+   * left out, the screen says how to set it up) and, for tests, the reader.
+   */
+  readonly omekaImport?: {
+    readonly dir?: string | undefined;
+    readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
+    /** For tests: the GET the files-only copy uses (T-121a), and its pause. */
+    readonly get?: RawGet;
+    readonly sleep?: (ms: number) => Promise<void>;
+  };
   /**
    * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
    * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
@@ -3315,7 +3389,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Reading a set for sync (T-162c2b1, D-361): a sync key only.
     ...lazyRoutes(SYNC_ROUTES, async () =>
-      (await import("./sync-api.js")).syncApiRoutes({ db, service, log, limiter }),
+      (await import("./sync-api.js")).syncApiRoutes({
+        db,
+        service,
+        log,
+        limiter,
+        ...(files === undefined ? {} : { files }),
+      }),
     ),
     // Sync keys and links to other installs (T-162c3, D-488): system managers only.
     ...lazyRoutes(SYNC_LINK_ROUTES, async () =>
@@ -3344,11 +3424,37 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
     ),
     // Spreadsheet import, checked first (T-116, D-378).
+    // MARC import of books (T-149c, D-477).
+    ...lazyRoutes(BOOK_IMPORT_ROUTES, async () =>
+      (await import("./book-import-api.js")).bookImportApiRoutes({ service, log, signedIn }),
+    ),
     ...lazyRoutes(SPREADSHEET_IMPORT_ROUTES, async () =>
       (await import("./spreadsheet-import-api.js")).spreadsheetImportApiRoutes({
         service,
         log,
         signedIn,
+      }),
+    ),
+    // The Omeka S import (T-099b, D-528): system managers only.
+    ...lazyRoutes(OMEKA_IMPORT_ROUTES, async () =>
+      (await import("./omeka-import-api.js")).omekaImportApiRoutes({
+        service,
+        log,
+        signedIn,
+        omekaDir: options.omekaImport?.dir,
+        ...(options.files === undefined ? {} : { files: options.files }),
+        ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
+      }),
+    ),
+    // Files only from Omeka S, as scans of the item being edited (T-121a, D-529).
+    ...lazyRoutes(OMEKA_FILES_ROUTES, async () =>
+      (await import("./omeka-files-api.js")).omekaFilesApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.files === undefined ? {} : { files: options.files }),
+        ...(options.omekaImport?.get === undefined ? {} : { get: options.omekaImport.get }),
+        ...(options.omekaImport?.sleep === undefined ? {} : { sleep: options.omekaImport.sleep }),
       }),
     ),
     // Saved sets of records (T-147a, D-353).
@@ -3359,6 +3465,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         servingMode: options.toolSetting?.servingMode,
       }),
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
+      (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...lazyRoutes(WORK_STAGE_ROUTES, async () =>
+      (await import("./work-stages-api.js")).workStageApiRoutes({ service, log, signedIn }),
     ),
     // "Check my setup" (T-189, D-407).
     ...lazyRoutes(SETUP_ROUTES, async () =>
@@ -4249,6 +4363,113 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.removeSignInPicture(context, recordId(request));
         return answer(result, reply, (value) => value);
+      }),
+    },
+    // A digital asset's image files' adjustments (S-437b, D-430): rotate,
+    // flip, crop and tone kept as a recipe per file; the service decides who
+    // may change them; an asset out of sight is 404.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.imageAdjustments(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fileId", "all", "adjust", "steps", "reset"], reply);
+        if (extra) return extra;
+        const change: Record<string, unknown> = {};
+        for (const key of ["fileId", "all", "adjust", "steps", "reset"]) {
+          if (body[key] !== undefined) change[key] = body[key];
+        }
+        const result = await service.setImageAdjustments(context, recordId(request), change);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Image rights (T-158b, D-432): a largest public side and a watermark,
+    // for a record (an item, a collection or a digital asset) or a site;
+    // the service decides who may read and change them.
+    ...(["record", "site"] as const).flatMap((kind) => {
+      const path =
+        kind === "record" ? "/api/records/:id/image-rights" : "/api/sites/:id/image-rights";
+      const target = (request: OculusRequest) =>
+        kind === "record"
+          ? { recordId: request.params.id ?? "" }
+          : { siteId: request.params.id ?? "" };
+      return [
+        {
+          method: "GET" as const,
+          path,
+          handler: signedIn("read", false, async (request, reply, { context }) => {
+            const result = await service.imageRights(context, target(request));
+            return answer(result, reply, (value) => value);
+          }),
+        },
+        {
+          method: "PUT" as const,
+          path,
+          handler: signedIn("write", true, async (request, reply, { context }) => {
+            const body = objectBody(request);
+            const extra = onlyKeys(body, ["largestSide", "watermark"], reply);
+            if (extra) return extra;
+            const result = await service.setImageRights(context, target(request), {
+              largestSide: body.largestSide ?? null,
+              watermark: body.watermark ?? null,
+            });
+            return answer(result, reply, (value) => value);
+          }),
+        },
+      ];
+    }),
+    // The adjustment screen's preview (S-437c): a thumbnail of one picture
+    // with the recipe given in `recipe` (JSON), before it is saved. Only for
+    // someone who may adjust the asset's pictures (the service's
+    // `canAdjust`), and only for one of its pictures.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments/:fileId/preview",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const size = queryText(request, "size") ?? "medium";
+        if (size !== "small" && size !== "medium") throw new Refusal(400, "bad_query");
+        const text = queryText(request, "recipe");
+        if (text === undefined || text.length > 2000) throw new Refusal(400, "bad_query");
+        // Core's recipe reader, loaded with this route only (never at start-up).
+        const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
+        let parsed: ReturnType<typeof parseImageAdjustment>;
+        try {
+          parsed = parseImageAdjustment(JSON.parse(text) as unknown);
+        } catch {
+          throw new Refusal(400, "bad_query");
+        }
+        if (!parsed.ok) return refused({ ok: false, issues: parsed.issues }, reply, log);
+        const view = await service.imageAdjustments(context, recordId(request));
+        if (!view.ok) return refused(view, reply, log);
+        const fileId = request.params.fileId ?? "";
+        if (!view.value.canAdjust) throw new Refusal(403, "not_permitted");
+        if (!view.value.files.some((f) => f.fileId === fileId)) {
+          throw new Refusal(404, "not_found");
+        }
+        const result = await service.fileThumbnail(context, recordId(request), fileId, size, {
+          preview: parsed.value,
+        });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const jpeg = result.value.jpeg;
+        return fileReply({
+          body: jpeg,
+          size: jpeg.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "preview.jpg",
+          disposition: "inline",
+        });
       }),
     },
     // A digital asset's files hidden from the public (T-132a, D-391): the

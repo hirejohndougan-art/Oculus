@@ -110,6 +110,8 @@ export {
   MAX_MAILING_LIST,
   membershipsDue,
   MAX_DUE_MEMBERSHIPS,
+  membershipRoster,
+  MAX_ROSTER_MEMBERSHIPS,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
@@ -218,6 +220,49 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  peopleWithoutPhotos,
+  photoTagHistory,
+  photosWithUnidentified,
+  publicPhotoTags,
+  publicPhotosOfPerson,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+} from "./photo-tags.js";
+export type {
+  PersonWithoutPhoto,
+  PhotoTagEvent,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+  StoredPhotoTag,
+  TaggableFile,
+  UnidentifiedPhoto,
+} from "./photo-tags.js";
+export {
+  deleteStageSet,
+  insertStageSet,
+  listStageSets,
+  readStageSet,
+  recordStageFacts,
+  recordStageHistory,
+  recordsInStages,
+  setRecordStage,
+  stageCounts,
+  stageQueue,
+  updateStageSet,
+} from "./work-stages.js";
+export type {
+  RecordStageFacts,
+  StageEvent,
+  StageQueueEntry,
+  StoredStageSet,
+} from "./work-stages.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,
@@ -252,12 +297,17 @@ export {
   MAX_RECORD_TREATMENTS,
   MAX_RECORD_VALUATIONS,
   MAX_TREATMENT_VERSIONS,
+  MAX_VALUED_RECORDS,
   insertPolicyVersion,
   insertTreatmentVersion,
   insertValuation,
   readPolicies,
   readPolicy,
+  readPolicyHistory,
   readRecordSites,
+  readLoanRecordIds,
+  readCurrentValuations,
+  readOpenExhibitionObjects,
   readRecordTreatments,
   readRecordValuations,
   readTreatment,
@@ -305,15 +355,23 @@ export {
   readSyncAgreed,
   readSyncFailures,
   readSyncLink,
+  addSyncTerms,
+  readRecordTermKeys,
+  readSyncPartials,
+  readSyncRecordFiles,
+  readSyncRecordTerms,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
+  writeSyncPartials,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
   StoredSyncConflict,
   SyncLinkDirection,
   SyncLinkRow,
+  SyncPartialCopy,
+  SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
 export { openSecret, sealSecret } from "./secret-key.js";

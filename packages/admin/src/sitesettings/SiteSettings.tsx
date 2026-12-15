@@ -25,7 +25,7 @@
  * And "Advanced design" (T-131f, D-247): AdvancedDesignSection.tsx.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
-import { useState, type SubmitEvent } from "react";
+import { Suspense, lazy, useState, type SubmitEvent } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -37,6 +37,11 @@ import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
 import { AdvancedDesignSection } from "./AdvancedDesignSection";
 import styles from "../settings/Settings.module.css";
+
+/** Picture size and watermark (T-158b2): its own chunk, loaded with Site settings' page. */
+const ImageRightsPanel = lazy(() =>
+  import("../records/ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
+);
 
 type Access = "open" | "password" | "restricted";
 
@@ -122,6 +127,12 @@ export function SiteSettings() {
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
       {state.data === undefined ? null : <AdvancedDesignSection siteId={siteId} />}
+      {/* Picture size and watermark (T-158b2, D-436). */}
+      {state.data === undefined ? null : (
+        <Suspense fallback={null}>
+          <ImageRightsPanel siteId={siteId} target={{ siteId }} />
+        </Suspense>
+      )}
     </>
   );
 }

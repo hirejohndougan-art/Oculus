@@ -520,6 +520,17 @@ describe("conservation treatments (T-170a)", () => {
       }),
     );
     expect(renewed.version).toBe(2);
+    // Its history (T-170d3): both versions, oldest first; out of sight, unknown.
+    const history = ok(await service.policyHistory(mgr, made.policy.id));
+    expect(history.versions.map((v) => [v.version, v.policy.endsOn])).toEqual([
+      [1, "2026-12-31"],
+      [2, "2027-12-31"],
+    ]);
+    expect(history.hidden).toBe(0);
+    expect(codes(await service.policyHistory(at(w.org, w.cataloger), made.policy.id))).toEqual([
+      "unknown_policy",
+    ]);
+    expect(codes(await service.policyHistory(mgr, both.policy.id))).toEqual(["unknown_policy"]);
     expect(
       codes(await service.savePolicy(mgr, made.policy.id, policy(), { expectedVersion: 1 })),
     ).toEqual(["version_conflict"]);
@@ -537,5 +548,123 @@ describe("conservation treatments (T-170a)", () => {
     expect(codes(await service.deleteRecord(root, onTwo, { expectedVersion: 1 }))).toContain(
       "has_policies",
     );
+  });
+
+  it("lets a policy name loans, with the Finances rule for every record a loan names (T-170c2a)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const root = at(w.org, folks.root);
+    const onTwo = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s2 },
+        { templateKey: "t-any", fields: {}, kind: "object", title: "Invented other-site jug" },
+      ),
+    ).record.id;
+    const loan = async (number: string, recordId: RecordId) =>
+      ok(
+        await service.saveLoan(
+          root,
+          null,
+          {
+            direction: "out",
+            number,
+            agentId: w.person,
+            beginOn: "2026-06-01",
+            endOn: "2026-10-31",
+            status: "agreed",
+            statusOn: "2026-05-20",
+            items: [{ recordId }],
+          },
+          { expectedVersion: 0 },
+        ),
+      ).loan.id;
+    const near = await loan("LO-T170-1", w.vase);
+    const far = await loan("LO-T170-2", onTwo);
+    const policy = (loanIds: string[]) => ({
+      kind: "indemnity",
+      insurer: "Invented Indemnity Board",
+      policyNumber: "GI-0001",
+      beginsOn: "2026-06-01",
+      endsOn: "2026-10-31",
+      recordIds: [],
+      loanIds,
+    });
+    const made = ok(await service.savePolicy(mgr, null, policy([near]), { expectedVersion: 0 }));
+    expect(made.policy.loanIds).toEqual([near]);
+    expect(ok(await service.listPolicies(mgr, { loanId: near })).map((v) => v.policy.id)).toEqual([
+      made.policy.id,
+    ]);
+    // Site one's manager holds no Finances where the far loan's jug is.
+    expect(
+      codes(await service.savePolicy(mgr, null, policy([near, far]), { expectedVersion: 0 })),
+    ).toEqual(["not_permitted"]);
+    // A loan that isn't one is refused alike.
+    expect(
+      codes(await service.savePolicy(mgr, null, policy([newRecordId()]), { expectedVersion: 0 })),
+    ).toEqual(["not_permitted"]);
+    // The system manager's policy over both loans is out of site one's sight.
+    ok(await service.savePolicy(root, null, policy([near, far]), { expectedVersion: 0 }));
+    expect(ok(await service.listPolicies(mgr, { loanId: near }))).toHaveLength(1);
+    expect(ok(await service.listPolicies(root, { loanId: near }))).toHaveLength(2);
+    expect(codes(await service.listPolicies(mgr, { loanId: near, recordId: w.vase }))).toEqual([
+      "invalid_request",
+    ]);
+  });
+
+  it("totals the value at risk by place and by exhibition, only where the person holds Finances (T-170c2a)", async () => {
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const onTwo = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s2 },
+        { templateKey: "t-any", fields: {}, kind: "object", title: "Invented other-site jug" },
+      ),
+    ).record.id;
+    const value = (recordId: RecordId, valuedOn: string, amount: string) =>
+      service.addValuation(root, {
+        recordId,
+        valuedOn,
+        valuer: "Invented Appraisals",
+        amount,
+        currency: "USD",
+        purpose: "insurance",
+      });
+    ok(await value(w.vase, "2025-01-01", "100.10"));
+    ok(await value(w.vase, "2026-01-01", "200.20"));
+    ok(await value(onTwo, "2026-01-01", "50"));
+    ok(
+      await service.saveExhibition(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s1 },
+        null,
+        {
+          number: "EX-T170",
+          title: "Invented harbor days",
+          type: "temporary",
+          status: "planned",
+          opensOn: "2026-03-01",
+          closesOn: "2026-06-30",
+          curatorIds: [w.person],
+          objects: [{ recordId: w.vase }],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    // The system manager counts both sites; nothing is placed yet.
+    const all = ok(await service.valueAtRisk(root, "location"));
+    expect(all.totals).toEqual({ USD: "250.20" });
+    expect(all.groups).toEqual([{ label: "", records: 2, totals: { USD: "250.20" } }]);
+    expect(all.sitesCounted).toBe(2);
+    // Site one's manager counts only site one: the vase's current valuation.
+    const one = ok(await service.valueAtRisk(at(w.org, w.manager), "exhibition"));
+    expect(one.groups).toEqual([
+      { label: "EX-T170 Invented harbor days", records: 1, totals: { USD: "200.20" } },
+    ]);
+    expect(one.totals).toEqual({ USD: "200.20" });
+    expect(one.sitesCounted).toBe(1);
+    // Without Finances anywhere, nothing.
+    expect(codes(await service.valueAtRisk(at(w.org, w.cataloger), "location"))).toEqual([
+      "not_permitted",
+    ]);
+    expect(codes(await service.valueAtRisk(root, "shelf"))).toEqual(["invalid_request"]);
   });
 });

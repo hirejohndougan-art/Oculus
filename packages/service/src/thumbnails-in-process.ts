@@ -35,6 +35,7 @@ import {
   renderRegion,
   renderThumbnail,
   type ImageLimits,
+  type PostSteps,
   type RegionJob,
 } from "./thumbnail-worker.js";
 import type { RenderResult, ThumbnailRenderer, ThumbnailSource } from "./thumbnails.js";
@@ -127,6 +128,7 @@ interface Pending {
   readonly source: ThumbnailSource;
   readonly box: number;
   readonly region?: RegionJob;
+  readonly post?: PostSteps;
   readonly done: (result: RenderResult) => void;
 }
 
@@ -165,8 +167,8 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
     try {
       const jpeg =
         job.region === undefined
-          ? await renderThumbnail(job.format, bytes, job.box, "planned", limits)
-          : await renderRegion(job.format, bytes, job.region, "planned", limits);
+          ? await renderThumbnail(job.format, bytes, job.box, "planned", limits, job.post)
+          : await renderRegion(job.format, bytes, job.region, "planned", limits, job.post);
       return { ok: true, jpeg };
     } catch (error) {
       if (error instanceof ImageRefused) {
@@ -227,13 +229,14 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
   }
 
   return Object.freeze({
-    render: (format: string, source: ThumbnailSource, box: number) =>
-      enqueue({ format, source, box }),
+    render: (format: string, source: ThumbnailSource, box: number, post?: PostSteps) =>
+      enqueue({ format, source, box, ...(post === undefined ? {} : { post }) }),
     renderRegion: (
       format: string,
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
+      post?: PostSteps,
     ) =>
       // With regions off (visitors' IIIF), nothing is made, the whole image
       // at a listed size included: a decode in a visitor's request can't be
@@ -241,7 +244,16 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
       // there instead (S-191, D-250).
       options.regions === false
         ? Promise.resolve<RenderResult>({ ok: false, code: "not_here" })
-        : enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
+        : enqueue(
+            {
+              format,
+              source,
+              box: 0,
+              region: Object.freeze({ ...region }),
+              ...(post === undefined ? {} : { post }),
+            },
+            signal,
+          ),
     processesStarted: () => 0,
     where: () => Promise.resolve("in-process" as const),
     close(): Promise<void> {
@@ -342,22 +354,30 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
   const busy: RenderResult = { ok: false, code: "busy" };
   const isClosed = (): boolean => closed;
   return Object.freeze({
-    async render(format: string, source: ThumbnailSource, box: number): Promise<RenderResult> {
+    async render(
+      format: string,
+      source: ThumbnailSource,
+      box: number,
+      post?: PostSteps,
+    ): Promise<RenderResult> {
       if (closed) return busy;
       const renderer = await current();
       // Closed while choosing: nothing more is started.
-      return isClosed() ? busy : watched(renderer, await renderer.render(format, source, box));
+      return isClosed()
+        ? busy
+        : watched(renderer, await renderer.render(format, source, box, post));
     },
     async renderRegion(
       format: string,
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
+      post?: PostSteps,
     ): Promise<RenderResult> {
       if (closed) return busy;
       const renderer = await current();
       if (isClosed() || renderer.renderRegion === undefined) return busy;
-      return watched(renderer, await renderer.renderRegion(format, source, region, signal));
+      return watched(renderer, await renderer.renderRegion(format, source, region, signal, post));
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
     // Chosen first if it hasn't been (a cached answer comes before any render).

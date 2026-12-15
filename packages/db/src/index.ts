@@ -987,10 +987,18 @@ export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,
+  MAX_PUBLIC_PHOTO_TAGS,
+  readPublicPhotoTags,
+  readPublicPhotosOfPerson,
   readPublicRecordContents,
   readPublicRecordsNaming,
 } from "./public-contents.js";
-export type { PublicContents, PublicNaming } from "./public-contents.js";
+export type {
+  PublicContents,
+  PublicNaming,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+} from "./public-contents.js";
 export {
   SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
   deleteEndedVisitorUnlocks,
@@ -1430,6 +1438,14 @@ export type { StoredRelationshipType } from "./record-checks.js";
 export {
   HIDDEN_ASSET_NOT_ASSET,
   HIDDEN_ASSET_TABLE_PRIVILEGES,
+  IMAGE_ADJUSTMENT_NOT_IMAGE,
+  IMAGE_RIGHTS_TABLE_PRIVILEGES,
+  readImageRights,
+  effectiveImageRights,
+  writeImageRights,
+  type ImageRightsTarget,
+  type StoredImageRights,
+  IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
   MAX_SIGN_IN_PICTURES,
   MAX_SIGN_IN_PICTURES_SHOWN,
   SIGN_IN_CREDIT_MAX,
@@ -1439,8 +1455,11 @@ export {
   deleteSignInPicture,
   listSignInPictures,
   readAssetHidden,
+  readImageAdjustments,
   signInPictureCandidates,
   writeAssetHidden,
+  writeImageAdjustment,
   writeSignInPicture,
+  type StoredImageAdjustment,
   type StoredSignInPicture,
 } from "./record-site-showings.js";
