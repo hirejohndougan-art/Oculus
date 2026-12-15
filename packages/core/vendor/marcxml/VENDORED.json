@@ -1,0 +1,11 @@
+{
+  "note": "The Library of Congress's MARC 21 slim (MARCXML) W3C XML Schema, version 1.2, unchanged, for the tests that check MARCXML exports (S-522, S-237 part 1). Nothing in the product reads it. See README.md.",
+  "files": {
+    "MARC21slim.xsd": {
+      "license": "LicenseRef-US-Government-Work",
+      "licenseFile": "LICENSE",
+      "source": "https://www.loc.gov/standards/marcxml/schema/MARC21slim.xsd (Library of Congress), downloaded 2026-12-15 by builder N9",
+      "sha256": "6befa853d5762985a3c23f40400a9b828fbf9b18e330c41808d072b0ed0a8d76"
+    }
+  }
+}
