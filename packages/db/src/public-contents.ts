@@ -308,7 +308,7 @@ export async function readPublicPhotosOfPerson(
   });
 }
 
-/** The most relationship types one public page asks the labels of (0518's limit). */
+/** The most relationship types one public page asks the labels of (0573's limit). */
 export const MAX_PUBLIC_RELATION_KEYS = 50;
 
 /** A relationship type's two labels as public pages read them (T-155b3b). */
@@ -321,7 +321,7 @@ export interface PublicRelationLabels {
 
 /**
  * The labels of these relationship types of the organization, through the
- * public reader's `public_relationship_labels` only (T-155b3b, D-524, 0518):
+ * public reader's `public_relationship_labels` only (T-155b3b, D-524, 0573):
  * for the keys a public output names (`PublicOutput.relations`), never more
  * than MAX_PUBLIC_RELATION_KEYS. A key the organization doesn't have is
  * left out; so is anything that isn't two strings.

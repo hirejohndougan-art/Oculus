@@ -259,7 +259,7 @@ export interface PublicItemView {
    * Its public record links' relationship labels (T-155b3b, D-524): the
    * Dublin Core term, the value's place in that term's list, and the label
    * read from this record ("photographed"). Only links its public output
-   * writes, labels through the public reader's 0518.
+   * writes, labels through the public reader's 0573.
    */
   readonly relations?: readonly {
     readonly term: string;
@@ -2138,7 +2138,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    */
   /**
    * The relationship labels of a public output's links (T-155b3b, D-524),
-   * read through the public reader's 0518 for the keys the output names
+   * read through the public reader's 0573 for the keys the output names
    * only: each as the term, the value's place and the label read from the
    * record holding the link. A key the organization lacks, or a read that
    * fails, leaves the value without a label (the page still shows it).

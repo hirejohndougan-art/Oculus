@@ -1,7 +1,7 @@
 -- Preservation copies (T-144b4, D-546): a baseline TIFF made in the
 -- background from a record file whose image format is at risk (John's
 -- answer 5: baseline TIFF only), stored beside the original and never
--- replacing it. N17's range (round 3); built as 0537 while main was past
+-- replacing it. N17's range (round 3); built as 0574 while main was past
 -- it, so the merge train renumbers it above main's highest (D-545).
 --
 -- A copy is the organization's content-addressed copy under

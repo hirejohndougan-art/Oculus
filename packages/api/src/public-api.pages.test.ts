@@ -1303,7 +1303,7 @@ describe("a person's, group's or place's page", () => {
     expect(maker.body).not.toContain("draft bench");
   });
 
-  it("gives the public reader the labels of the keys asked for only, of its organization (0518)", async () => {
+  it("gives the public reader the labels of the keys asked for only, of its organization (0573)", async () => {
     const labels = await readPublicRelationLabels(reader, w.a, [
       "made_by",
       "nothing_here",

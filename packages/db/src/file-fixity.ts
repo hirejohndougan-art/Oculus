@@ -55,9 +55,9 @@ export const FIXITY_HOLDERS_BESIDE_VIEW: readonly string[] = Object.freeze(["pre
 
 /**
  * Every content to check: the `fixity_contents` view (0544) and the
- * preservation copies (T-144b4, D-546; migration 0537) that no other kind
+ * preservation copies (T-144b4, D-546; migration 0574) that no other kind
  * of file holds, with the same columns. Written here rather than in the
- * view because 0537 is numbered in N17's range, below 0544, until the merge
+ * view because 0574 is numbered in N17's range, below 0544, until the merge
  * train renumbers it: a migration that sorts first can't rewrite a view
  * made after it (D-546). A copy is held from when it was made.
  */

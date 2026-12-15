@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0572_cultural_labels.sql";
+export const CATALOG_DETAIL_MIGRATION = "0574_preservation_copies.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -126,6 +126,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "b6343bd9db65c1b4",
     policy_reminders: "d3fbc7d9c330170b",
     portal_sites: "b30dede80b1ba029",
+    preservation_copies: "83dafdeaeb05318b",
+    preservation_copy_events: "5702234202a04224",
+    preservation_copy_waits: "c9d5c50d75ee332f",
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
     reading_room_checkouts: "dfd0cefa3eb7a862",
@@ -369,6 +372,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "0ac6c165019ccc39",
     policy_reminders: "2274d34363cd1ab3",
     portal_sites: "2c47e8df5a82aeb2",
+    preservation_copies: "1e74be85b56e1a3d",
+    preservation_copy_events: "57a8bf6454bff27f",
+    preservation_copy_waits: "bb56133b1764b8e7",
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
     reading_room_checkouts: "d470cac2786e9dfd",
@@ -609,6 +615,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "14feae5934156d34",
     policy_reminders: "bf074c61f9adc90e",
     portal_sites: "a1008ff82fe54098",
+    preservation_copies: "b0de87f70b3f3782",
+    preservation_copy_events: "b3e400dd60976550",
+    preservation_copy_waits: "d20c55dff4131953",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
@@ -847,6 +856,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "f1d9a36022163260",
     policy_reminders: "bebd9e1207760440",
     portal_sites: "5793d0db0c6ef92d",
+    preservation_copies: "06ec3b0306496851",
+    preservation_copy_events: "5965943f38d6fb65",
+    preservation_copy_waits: "410d077c3103904c",
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
     reading_room_checkouts: "104dd6a24e39d0b7",
@@ -973,8 +985,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
   },
   views: {
     fixity_contents: "750a2943921e6d68",
-    stored_content_events: "bf558e942419dfdc",
-    stored_contents: "84b1e291423d12e0",
+    stored_content_events: "25c74dab834aee10",
+    stored_contents: "d3ce549b5df8192f",
   },
   functions: {
     accession_deed_day: "2ead7b67b3ac6a22",
@@ -1096,6 +1108,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges_after: "71f592aff992ef06",
     pledges_guard: "3ab2e5b449daaf64",
     policy_reminders_stamp: "46250cf9313dc101",
+    preservation_copies_check: "cad1a4c77db17a8a",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
@@ -1108,6 +1121,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_record_files: "a5ee83c75752ec6a",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
+    public_relationship_labels: "92ea87b560e6a328",
     public_site_event: "68e647194e7d2fc8",
     public_site_events: "bfdfd376b736e78f",
     public_site_footer_credit: "f1e881e2d5d64e39",
@@ -1271,8 +1285,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets_guard: "12b37cf49ed86927",
     storage_moves_guard: "19bf1f2c6472293c",
     storage_versioned_guard: "e0e8eb5274b328fa",
-    stored_content_kept: "411a5693064ab2a6",
-    stored_content_same_size: "535b25ba5d9fc61a",
+    stored_content_kept: "f0cca2abeb0f6038",
+    stored_content_same_size: "a5d6a45ac8a7a766",
     stored_file_events_stamp: "5bb8ef7874e7342a",
     stored_file_holds_guard: "9ae3cfb62da96573",
     stored_files_append_only: "878cfb5ea629ee29",
@@ -1392,6 +1406,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     photo_tags: "7a8adf0f93f2c356",
     pledges: "37a90b2d96c2483e",
     policy_reminders: "a8acfcb1c4ff3a6f",
+    preservation_copies: "b7037e8a8aa761fb",
+    preservation_copy_events: "a4a5596ed26698a6",
     public_submissions: "1f3dc680ea956a5f",
     reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",
