@@ -2572,4 +2572,16 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
   },
+  "0580_archivematica.sql": {
+    file: "b524d34d9b88d464a7cc352d1926d213eca8dee348e2dceebf2eaf808bee134d",
+    tables: "e9c3b521e72c62a0af0861f5de2b0d2891f3140d32d1216086670e373bd1ee51",
+    columns: "b121a179e363c89d218e5c6b90c0d2e7567ec2d4a89fc6b908fe64c99d6502ba",
+    constraints: "ea17bcdd1949e5122820fe77b92f10c63bb8b8662b8bee758fe30aa735896faf",
+    indexes: "528d90b33261d388dd4cb61bc271051a9556fa915172d5b41813629ea917304b",
+    views: "97a42abc98790e58cf24c4e9b42df84c44f2a7c2ef8259b06e6d5c74d1fed12b",
+    functions: "77eccfa6be6ce6f032e38e2b7e4a954c6152a62383c8ff881fb30c25b05c6481",
+    triggers: "8d3801085da070a6395f429ff2921eb5acc806565293748db650582dcb11658a",
+    types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
+  },
 };
