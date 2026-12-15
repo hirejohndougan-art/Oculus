@@ -120,6 +120,14 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/** A record's TK and BC Labels set (S-509): how many it carries now, or none. */
+export function recordLabelsText(entry: Extract<AuditEntry, { type: "record_labels" }>): string {
+  const record = recordName(entry.title);
+  return entry.count === 0
+    ? t("audit.record_labels.cleared", { record })
+    : t("audit.record_labels.set", { record, count: entry.count });
+}
+
 /** A page's text changes (S-394): which page of which record, and what happened. */
 export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>): string {
   const values = { page: String(entry.page), record: recordName(entry.title) };
@@ -289,6 +297,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       site: (entry.siteId === null ? undefined : sites.get(entry.siteId)) ?? t("audit.a_site"),
     });
   }
+  if (entry.type === "record_labels") return recordLabelsText(entry);
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;

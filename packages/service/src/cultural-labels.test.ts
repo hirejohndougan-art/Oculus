@@ -351,3 +351,48 @@ describe("TK and BC Labels on records (T-173a)", () => {
     expect(logged?.n).toBe(1);
   });
 });
+
+describe("TK and BC Labels in the audit trail (S-509)", () => {
+  it("are record lines: how many after each change, scoped as the record is", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.setRecordLabels(who(w, w.root), w.basket, {
+        labels: [
+          { code: "tk_attribution", community: "Invented Hill Clan" },
+          { code: "notice_open_to_collaboration" },
+        ],
+      }),
+    );
+    ok(
+      await service.setRecordLabels(who(w, w.cataloger), w.draft, {
+        labels: [{ code: "notice_tk" }],
+      }),
+    );
+    ok(await service.setRecordLabels(who(w, w.cataloger), w.draft, { labels: [] }));
+    const lines = async (user: UserId, filter: Record<string, unknown> = {}) => {
+      const trail = ok(await service.auditTrail(who(w, user), filter));
+      return trail.entries.flatMap((e) =>
+        e.type === "record_labels" ? [[e.recordId, e.title, e.count, e.actor]] : [],
+      );
+    };
+    const all = [
+      [w.draft, "Invented carved paddle", 0, actorOf(w.cataloger)],
+      [w.draft, "Invented carved paddle", 1, actorOf(w.cataloger)],
+      [w.basket, "Invented woven basket", 2, actorOf(w.root)],
+    ];
+    expect(await lines(w.root)).toEqual(all);
+    // Someone who sees the site's records sees its records' lines.
+    expect(await lines(w.cataloger)).toEqual(all);
+    expect(await lines(w.root, { record: w.basket })).toEqual([all[2]]);
+    // Someone of another site sees none of them.
+    expect(await lines(w.stranger)).toEqual([]);
+    // The log outlives the record: its lines stay, with no title.
+    ok(
+      await service.deleteRecord({ organizationId: w.org, actor: actorOf(w.root) }, w.draft, {
+        expectedVersion: 1,
+      }),
+    );
+    expect((await lines(w.root)).map((l) => l[1])).toEqual([null, null, "Invented woven basket"]);
+  });
+});
