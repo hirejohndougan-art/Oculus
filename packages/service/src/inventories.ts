@@ -393,7 +393,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
             return refusal(
               ["scope"],
               "too_many_records",
-              `An inventory holds at most ${MAX_INVENTORY_ENTRIES} records: choose a place or a saved set.`,
+              `An inventory holds at most ${String(MAX_INVENTORY_ENTRIES)} records: choose a place or a saved set.`,
             );
           }
           candidates = rows.map((r) => r.id);
