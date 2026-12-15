@@ -57,7 +57,9 @@ describe("the emailed link", () => {
     });
     renderAt("/lost-code");
     // The screen is its own chunk (D-418): the hash goes once it has loaded.
-    await waitFor(() => expect(window.location.hash).toBe(""));
+    await waitFor(() => {
+      expect(window.location.hash).toBe("");
+    });
     expect(await screen.findByText(/was reset by the link from your email/)).toBeTruthy();
     // No field for the set-up code: the link's token stands for it.
     expect(screen.queryByLabelText(/Set-up code/)).toBeNull();
