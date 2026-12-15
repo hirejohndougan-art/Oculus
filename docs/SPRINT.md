@@ -622,3 +622,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 ### Admin size check counts the first load only (John, 2026-12-14 15:45 CT, S-546)
 
 `npm run budgets` now holds the admin to 570 KB gzipped for what downloads at sign-in: index.html's scripts and everything they import statically. A screen loaded with `import()` is fetched when it opens and no longer counts; the total of every chunk is still printed. On main: first load 547 KB, every chunk 567 KB. Builders held for the admin size (N1, N5, N6 and others) should load new screens with `import()` and push again; N1's and N6's saved fixes (project docs `claude/n1-held-fix-2026-12-14.md`, `claude/n6-held-fix.patch.md`) can now be pushed. Never raise the budget.
+
+### Start-up budget 340 for the page builder (John, 2026-12-14 17:59 CT)
+
+John allowed one exception to "never raise a budget": the one-request start-up budget goes from 330 to 340 modules with the page builder (autopilot/N13, T-131). Core's page check needs eight of the builder's modules (builder-layout, builder-blocks, rich-text and their browser-safe helpers) on every page read, so they can't wait for `import()`; 338 measured. The raise is in N13's branch (scripts/check-budgets.mjs, with the reason), not a train's to question. The same commit counts admin CSS at first load like JavaScript (S-546) and makes Site Design a lazy route (admin first load 543 KB of 570). Every other budget rule stands.
