@@ -238,6 +238,7 @@ import type { FileTextOperations } from "./file-texts.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
+import type { ArchivematicaOperations } from "./archivematica.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -994,6 +995,7 @@ export interface RecordService
     PreservationOperations,
     PreservationCopyOperations,
     BagOperations,
+    ArchivematicaOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6999,6 +7001,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./bags.js")).bagOperations(db, run, options.files, scanQueue, fileWarning),
       ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
+    ),
+    // Two-way Archivematica (T-144b6, D-548): the settings, bags sent, and the background pass.
+    ...onDemand<ArchivematicaOperations>(
+      async () => (await import("./archivematica.js")).archivematicaOperations(db, run),
+      [
+        "archivematicaSettings",
+        "saveArchivematicaSettings",
+        "sendBagToArchivematica",
+        "listArchivematicaTransfers",
+        "runArchivematica",
+      ],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

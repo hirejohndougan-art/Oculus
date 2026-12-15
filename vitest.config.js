@@ -55,6 +55,10 @@ export default defineConfig({
       ),
       // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
       "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
+      // Two-way Archivematica (T-144b6, D-548): loaded only by its pass and routes.
+      "@oculus/core/archivematica": fileURLToPath(
+        new URL("./packages/core/src/archivematica.ts", import.meta.url),
+      ),
       // The preservation history as PREMIS (T-144b3, D-545): loaded only with its route.
       "@oculus/core/premis": fileURLToPath(
         new URL("./packages/core/src/premis.ts", import.meta.url),

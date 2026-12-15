@@ -128,6 +128,10 @@
       "types": "./dist/bagit.d.ts",
       "import": "./dist/bagit.js"
     },
+    "./archivematica": {
+      "types": "./dist/archivematica.d.ts",
+      "import": "./dist/archivematica.js"
+    },
     "./premis": {
       "types": "./dist/premis.d.ts",
       "import": "./dist/premis.js"

@@ -4040,4 +4040,70 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.copy":
     "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
   "preservation.history.copy_download": "Download the preservation copy",
+  // Two-way Archivematica (T-144b6, D-548).
+  "preservation.history.archivematica":
+    "In the organization's Archivematica: AIP {aip}, its file {file}, linked {when, date, medium}.",
+  "preservation.history.archivematica_dip": "Access copy (DIP): {dip}.",
+  "preservation.archivematica.tab": "Archivematica",
+  "preservation.archivematica.title": "Archivematica",
+  "preservation.archivematica.lead":
+    "Send finished bags (from the Bags tab) to your organization's own Archivematica. Oculus copies a bag into the transfer folder as a zipped bag, starts the transfer with your processing configuration, follows it, and once Archivematica has stored the AIP links each file to the file Archivematica keeps of it, and to the access copy (DIP) when there is one. It takes a few minutes to start; Archivematica's own work can take much longer.",
+  "preservation.archivematica.not_permitted": "Only system managers can set up Archivematica.",
+  "preservation.archivematica.unreadable": "Archivematica's settings couldn't be read: {problem}",
+  "preservation.archivematica.reauth":
+    "Enter your password again to change Archivematica's settings or send a bag.",
+  "preservation.archivematica.no_hosts":
+    "This server can't reach any Archivematica yet: its operator lists the Dashboard's and Storage Service's hosts in OCULUS_ARCHIVEMATICA_HOSTS.",
+  "preservation.archivematica.hosts": "Hosts this server may reach: {hosts}.",
+  "preservation.archivematica.private_allowed": "Addresses on private networks are allowed.",
+  "preservation.archivematica.folder_problem":
+    "The transfer folder can't be used ({code}): the server's operator sets OCULUS_ARCHIVEMATICA_TRANSFER_DIR to a folder Archivematica reads through a transfer source location.",
+  "preservation.archivematica.settings_title": "Your Archivematica",
+  "preservation.archivematica.enabled": "Send bags to this Archivematica",
+  "preservation.archivematica.dashboard_url": "Dashboard address (https://…)",
+  "preservation.archivematica.dashboard_user": "Dashboard user name",
+  "preservation.archivematica.dashboard_key": "Dashboard API key",
+  "preservation.archivematica.storage_url": "Storage Service address (https://…)",
+  "preservation.archivematica.storage_user": "Storage Service user name",
+  "preservation.archivematica.storage_key": "Storage Service API key",
+  "preservation.archivematica.location_uuid": "Transfer source location's UUID",
+  "preservation.archivematica.location_path":
+    "The transfer folder's path inside that location (empty if it is the location itself)",
+  "preservation.archivematica.processing_config": "Processing configuration",
+  "preservation.archivematica.key_saved": "Saved, ending {hint}; leave empty to keep it",
+  "preservation.archivematica.save": "Save",
+  "preservation.archivematica.saved": "Saved.",
+  "preservation.archivematica.conflict":
+    "Someone changed these settings since you opened them. Reload the page and try again.",
+  "preservation.archivematica.two_step":
+    "This needs a two-step sign-in method in use on your account: set one up first.",
+  "preservation.archivematica.send_title": "Send a bag",
+  "preservation.archivematica.send_unavailable":
+    "Set up Archivematica and turn it on (and have the operator set the transfer folder) to send bags.",
+  "preservation.archivematica.no_bags": "No finished bags yet: make one in the Bags tab.",
+  "preservation.archivematica.contents_public": "(what the public sees)",
+  "preservation.archivematica.contents_full": "(everything)",
+  "preservation.archivematica.send": "Send to Archivematica",
+  "preservation.archivematica.asked": "Asked for. The bag is sent within a few minutes.",
+  "preservation.archivematica.one_at_a_time":
+    "One bag is sent at a time: another can be sent when this one is finished.",
+  "preservation.archivematica.list_title": "Bags sent",
+  "preservation.archivematica.none": "No bags sent yet.",
+  "preservation.archivematica.asked_at": "asked for {when, date, medium}.",
+  "preservation.archivematica.state.copying": "being copied to the transfer folder",
+  "preservation.archivematica.state.sending": "being sent",
+  "preservation.archivematica.state.transferring": "Archivematica is checking the transfer",
+  "preservation.archivematica.state.ingesting": "Archivematica is making the AIP",
+  "preservation.archivematica.state.linking": "the AIP is stored; linking the files",
+  "preservation.archivematica.state.done": "finished",
+  "preservation.archivematica.state.failed": "stopped",
+  "preservation.archivematica.waiting_for_person":
+    "Archivematica is waiting for someone to make a choice on its dashboard.",
+  "preservation.archivematica.failed_row": "Why: {code}.",
+  "preservation.archivematica.done_row":
+    "{linked, plural, one {# file} other {# files}} linked of {sent, plural, one {# sent} other {# sent}}.",
+  "preservation.archivematica.aip": "AIP:",
+  "preservation.archivematica.dip": "DIP:",
+  "preservation.archivematica.looking_for_dip":
+    "No access copy (DIP) yet; Oculus looks for one for 30 days.",
 });
