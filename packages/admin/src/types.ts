@@ -17,6 +17,8 @@ export interface Me {
   readonly organizationId: string;
   readonly organizationName: string;
   readonly systemAdmin: boolean;
+  /** A system manager whose organization hasn't finished "Check my setup" (T-189b, D-534). */
+  readonly setupUnfinished?: boolean;
   readonly displayName: string;
   readonly email: string;
   /** Their own language in the admin, or null to follow the browser (T-139a4, D-406). */

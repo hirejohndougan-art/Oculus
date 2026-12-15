@@ -42,12 +42,6 @@ import {
 } from "./sessions.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0438's table: made, then used or superseded; never deleted. */
-export const LOST_CODE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    second_step_lost_code_links: Object.freeze(["INSERT", "UPDATE"]),
-  });
-
 /** How long a reset link works (0438's check). */
 export const LOST_CODE_LINK_SECONDS = 30 * 60;
 

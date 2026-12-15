@@ -146,7 +146,8 @@ if ($method !== 'GET' && $method !== 'HEAD') {
         oculusClearCards(true);
     });
 }
-$oculusCardGen = ($method === 'GET' && oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? '')))
+$oculusCardGen = ($method === 'GET' && (oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
+        || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
     ? oculusCardGeneration()
     : null;
 $request = json_encode([
@@ -204,7 +205,7 @@ while ($slot === null) {
 }
 
 $proc = proc_open(
-    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', $app . '/packages/api/dist/cgi.js'],
+    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', oculusCgiScript($app, $env)],
     [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
     $pipes,
     $app,
@@ -215,11 +216,43 @@ fwrite($pipes[0], $request);
 fclose($pipes[0]);
 $out = stream_get_contents($pipes[1]);
 fclose($pipes[1]);
-proc_close($proc);
+$exit = proc_close($proc);
 
 $answer = json_decode($out, true);
-if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
+if (!is_array($answer) || !isset($answer['status'])) {
+    // Why there was no answer, for whoever reads the host's log (S-438):
+    // Node's exit status and how much it wrote, never the request or a path.
+    // A status of -1 or above 128 usually means the host stopped it (memory
+    // or time).
+    @file_put_contents(
+        $home . '/oculus-cgi.log',
+        gmdate('c') . ' index.php: Oculus gave no answer (exit status ' . (int) $exit
+            . ', ' . strlen((string) $out) . ' bytes written, ' . $method . ').' . "\n",
+        FILE_APPEND
+    );
+    fail(502, 'Oculus gave no answer.');
+}
 oculusSend($answer, $env);
+
+/**
+ * The file that answers one request (S-268, D-495): the bundle (the whole
+ * server in one file, built with `npm run build`) when it is there and no
+ * older than cgi.js, since a Node start spends most of its time finding and
+ * compiling about 320 module files; cgi.js with its modules otherwise (no
+ * bundle, a bundle left behind by an older build, or OCULUS_CGI_BUNDLE=off
+ * in oculus.env to turn it off).
+ */
+function oculusCgiScript($app, $env) {
+    $dir = $app . '/packages/api/dist/';
+    $plain = $dir . 'cgi.js';
+    $bundle = $dir . 'cgi.bundle.js';
+    if (strtolower(trim((string) ($env['OCULUS_CGI_BUNDLE'] ?? ''))) === 'off') return $plain;
+    if (!is_file($bundle) || is_link($bundle)) return $plain;
+    $plainTime = @filemtime($plain);
+    $bundleTime = @filemtime($bundle);
+    if ($plainTime === false || $bundleTime === false || $bundleTime < $plainTime) return $plain;
+    return $bundle;
+}
 
 /**
  * The body folder (S-199, D-282): OCULUS_BODY_DIR, else .oculus-bodies in
@@ -389,8 +422,22 @@ function oculusSend($answer, $env) {
     $setsCookie = false;
     $mark = null;
     $pathSite = null;
+    // Byte ranges are Oculus's alone (S-352, D-433). Oculus answers a Range
+    // itself where a route takes one (T-141a: a 206 with Content-Range); a
+    // 200 is the whole answer, and to a request that carried Range it is
+    // Oculus declining it (D-356). The web server must never cut a 200 into
+    // its own 206 or multipart/byteranges: "Accept-Ranges: none" stops
+    // Apache's byterange filter (and a front proxy's). Oculus's own
+    // Accept-Ranges stands only on a 200 to a request without Range.
+    $whole = (int) $answer['status'] === 200;
+    $askedRange = isset($_SERVER['HTTP_RANGE']) && (string) $_SERVER['HTTP_RANGE'] !== '';
+    $saysRanges = false;
     foreach ($headers as $name => $value) {
         $lower = strtolower($name);
+        if ($lower === 'accept-ranges') {
+            if ($whole && $askedRange) continue;
+            $saysRanges = true;
+        }
         if ($lower === 'set-cookie') $setsCookie = true;
         if ($lower === 'x-oculus-static') {
             $mark = (string) (is_array($value) ? reset($value) : $value);
@@ -413,6 +460,7 @@ function oculusSend($answer, $env) {
         header_remove('Cache-Control');
         header('Cache-Control: private, no-store');
     }
+    if ($whole && !$saysRanges) header('Accept-Ranges: none');
     oculusCheckCopies($pathSite, (int) $answer['status']);
     // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
     // a time and deleted, never held whole here.
@@ -468,7 +516,8 @@ AddType image/svg+xml .svg
 AddType image/x-icon .ico
 AddType image/png .png
 AddType image/jpeg .jpg
-<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg)$">
+AddType "text/plain; charset=utf-8" .txt
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -479,8 +528,8 @@ AddType image/jpeg .jpg
 <If "%{REQUEST_URI} =~ m#/v/[0-9a-f]{16}/#">
     Header always set Cache-Control "public, max-age=31536000, immutable"
 </If>
-# Public cards (S-258): kept by the visitor's own browser five minutes, as
-# Oculus's own answer says, never by a shared cache.
+# Public cards (S-258), and a site's sitemap kept with them (S-440b): kept
+# by the visitor's own browser five minutes, never by a shared cache.
 <If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/#">
     Header always set Cache-Control "private, max-age=300"
 </If>
@@ -548,6 +597,11 @@ function oculusUuid4() {
 /** Whether an address is a public card's: /<site>/site/images/<record>/<file>?size=card (S-258). */
 function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
+}
+
+/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b), kept with the cards. */
+function oculusIsSitemapUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.txt$#', $uri) === 1;
 }
 
 /** The card copies' generation (S-258): changes each time they are all taken away. */
@@ -653,6 +707,12 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         if (!preg_match('#^site/images/(' . oculusUuid4() . ')/(' . oculusUuid4() . ')$#', $rest, $c)) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
         $relative = $name . '/card/' . $c[1] . '/' . $c[2] . '.jpg';
+    } elseif ($mark === 'sitemap') {
+        // A path site's sitemap (S-440b): in the cards' folder, so any
+        // change takes it away with them; only under this request's generation.
+        if ($query !== '' || $rest !== 'sitemap.txt') return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/sitemap.txt';
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
         if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
@@ -708,7 +768,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
     // A card whose copies were all taken away while it was written (a
     // change, S-258) isn't left either: what it shows may be withdrawn.
-    if ($mark === 'card' && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
+    if (($mark === 'card' || $mark === 'sitemap') && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /** Whether a name's copy folder is marked for this owner (a real folder, a real file). */

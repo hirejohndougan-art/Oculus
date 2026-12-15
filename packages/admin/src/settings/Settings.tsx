@@ -24,7 +24,7 @@
  * else and say plainly what the server answered. Email, backups and updates
  * join as their tasks build them (T-040, T-051).
  */
-import { useState, type SubmitEvent } from "react";
+import { Suspense, lazy, useState, type SubmitEvent } from "react";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -32,6 +32,7 @@ import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
+import { t } from "../i18n";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { TextInput } from "../records/controls";
@@ -42,8 +43,11 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
-import { SignInProviders } from "./SignInProviders";
-import { t } from "../i18n";
+
+/** Single sign-on providers (T-156b): its own chunk, loaded with the Sign-in rules. */
+const SignInProviders = lazy(() =>
+  import("./SignInProviders").then((m) => ({ default: m.SignInProviders })),
+);
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
 export function refusalText(error: unknown): readonly string[] {
@@ -138,6 +142,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/work-stages">
+              {t("stages.settings_tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/roles">
               Custom roles
             </NavLink>
@@ -168,6 +177,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/portal">
+              {t("settings.tab.portal")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               Time zone
             </NavLink>
@@ -193,6 +207,21 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/preservation">
+              {t("preservation.formats.tab")}
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/fixity">
+              {t("preservation.fixity.tab")}
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/omeka-import">
+              {t("omeka_import.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/backups">
               Backups
             </NavLink>
@@ -210,6 +239,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/health">
               Health
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/setup">
+              {t("setup.menu")}
             </NavLink>
           </li>
         </ul>
@@ -765,7 +799,9 @@ function SignInForm(props: {
       </form>
       {reauth.form}
       {/* Single sign-on providers (T-156b, D-417). */}
-      <SignInProviders />
+      <Suspense fallback={null}>
+        <SignInProviders />
+      </Suspense>
     </>
   );
 }

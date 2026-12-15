@@ -18,7 +18,7 @@ export interface Sent {
 }
 
 export type Reply = readonly [status: number, body: unknown];
-type Handler = (sent: Sent) => Reply;
+export type Handler = (sent: Sent) => Reply;
 
 /** Replaces `fetch` with one answering `routes["METHOD /path"]`; unknown routes get 404. */
 export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {

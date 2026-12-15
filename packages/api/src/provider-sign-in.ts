@@ -27,18 +27,15 @@
  */
 import { randomBytes } from "node:crypto";
 import { clientLabel } from "@oculus/core";
+import { endSession, pendingSignInState, type Database, type SecretKeyring } from "@oculus/db";
 import {
   beginProviderSession,
   enabledSignInProviders,
-  endSession,
   openSignInProvider,
-  pendingSignInState,
   pkceChallenge,
   startProviderSignIn,
   takeProviderSignIn,
-  type Database,
-  type SecretKeyring,
-} from "@oculus/db";
+} from "@oculus/db/on-demand";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import {

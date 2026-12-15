@@ -84,9 +84,6 @@ import {
   confirmAuthenticatorMove,
   confirmEnrolment,
   endOtherSessions,
-  lostCodeLinkOffered,
-  requestLostCodeLink,
-  useLostCodeLink,
   endSession,
   lockedSites,
   organizationChoices,
@@ -95,6 +92,7 @@ import {
   readOrganization,
   readSiteProtection,
   reauthenticate,
+  organizationSetupUnfinished,
   readPendingSession,
   readSignedInPerson,
   savePersonLanguage,
@@ -126,7 +124,7 @@ import type { FileStore, RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { publicOriginKey } from "./public-sites.js";
-import { providerSignInRoutes, type ProviderSignInOptions } from "./provider-sign-in.js";
+import type { ProviderRouteDeps, ProviderSignInOptions } from "./provider-sign-in.js";
 import {
   DEFAULT_RATE_LIMITS,
   RATE_WINDOW_MS,
@@ -505,6 +503,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   ): Promise<boolean> {
     if (deliverLostCode === undefined) return false;
     if (view.next !== "code" && !(view.next === "set_up" && linkRequired)) return false;
+    const { lostCodeLinkOffered } = await import("@oculus/db/on-demand");
     return lostCodeLinkOffered(db, token, { onError: onError("lostCodeLinkOffered") });
   }
   const log = options.log ?? defaultLog;
@@ -843,6 +842,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         textBody(request, []);
         await limitAddress(source);
         if (deliverLostCode === undefined) throw fixedAnswer("method_not_allowed");
+        const { requestLostCodeLink } = await import("@oculus/db/on-demand");
         const asked = await requestLostCodeLink(db, token, deliverLostCode, {
           onError: onError("requestLostCodeLink"),
         });
@@ -864,6 +864,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const body = textBody(request, ["link"]);
         await limitAddress(source);
         if (body.link === undefined) throw new Refusal(400, "bad_body");
+        const { useLostCodeLink } = await import("@oculus/db/on-demand");
         const used = await useLostCodeLink(db, token, body.link, notifyLostCode, {
           onError: onError("useLostCodeLink"),
         });
@@ -1546,8 +1547,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           (await redacted("accountEnrolmentLinkRequired", () =>
             accountEnrolmentLinkRequired(db, session.userId),
           ));
+        // T-189b (D-534): system managers are offered "Check my setup" until
+        // one of them finishes it.
+        const setupUnfinished =
+          session.systemAdmin &&
+          (await redacted("organizationSetupUnfinished", () =>
+            organizationSetupUnfinished(db, session.organizationId),
+          ));
         return {
           ...sessionView(session, token),
+          setupUnfinished,
           displayName: person.displayName,
           email: person.email,
           // Their own language in the admin, or null to follow the browser (T-139a4, D-406).
@@ -1738,7 +1747,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     // Signing in with the organization's own accounts (T-156a, D-417).
-    ...providerSignInRoutes({
+    ...lazyProviderRoutes({
       db,
       keys,
       options: options.desktop === true ? undefined : options.providerSignIn,
@@ -1766,4 +1775,43 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       }),
     };
   });
+}
+
+/**
+ * T-156a's routes as stand-ins whose handlers load provider-sign-in.ts (and
+ * openid-connect.ts with it) on first use, so one-request start-up never
+ * loads them (S-188's module budget, D-273). Each entry repeats its route's
+ * method, path and body kind; provider-sign-in.test.ts checks they match.
+ */
+export const PROVIDER_ROUTE_SHAPES: readonly Pick<
+  OculusRoute,
+  "method" | "path" | "credentials"
+>[] = [
+  { method: "GET", path: "/api/sign-in/providers" },
+  { method: "POST", path: "/api/sign-in/providers/:id/start", credentials: true },
+  { method: "GET", path: "/api/sign-in/provider/callback" },
+];
+
+function lazyProviderRoutes(deps: ProviderRouteDeps): OculusRoute[] {
+  let loaded: Promise<OculusRoute[]> | undefined;
+  function routes(): Promise<OculusRoute[]> {
+    loaded ??= import("./provider-sign-in.js").then(
+      (module) => module.providerSignInRoutes(deps),
+      (error: unknown) => {
+        loaded = undefined;
+        throw error;
+      },
+    );
+    return loaded;
+  }
+  return PROVIDER_ROUTE_SHAPES.map((shape) => ({
+    ...shape,
+    handler: async (request, reply) => {
+      const route = (await routes()).find(
+        (r) => r.method === shape.method && r.path === shape.path,
+      );
+      if (route === undefined) throw new Refusal(404, "not_found");
+      return route.handler(request, reply);
+    },
+  }));
 }

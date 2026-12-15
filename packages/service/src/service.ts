@@ -118,6 +118,7 @@ import {
   MAX_REPORT_ROWS,
   REPORT_EVENT_COLUMNS,
   type ReportRecord,
+  isReportOtherSource,
   validateReportDefinition,
   type ReportField,
   type ReportResult,
@@ -202,23 +203,35 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { SyncKeyOperations } from "./sync-keys.js";
+import type { SyncLinkOperations } from "./sync-links.js";
+import type { PortalOperations } from "./portal-sites.js";
 import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
+import type { ImageAdjustmentOperations } from "./image-adjustments.js";
+import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
+import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { TranscriptionOperations } from "./transcriptions.js";
+import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { WorkStageOperations } from "./work-stages.js";
+import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { TreatmentOperations } from "./treatments.js";
+import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
+import type { PreservationOperations } from "./preservation.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -239,8 +252,10 @@ import { submissionOperations, type SubmissionOperations } from "./site-submissi
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import {
   omekaDetailOperations,
+  omekaImportOperations,
   starterLinkOperations,
   type OmekaDetailOperations,
+  type OmekaImportOperations,
   type StarterLinkOperations,
 } from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
@@ -326,6 +341,8 @@ import {
   accessionUses,
   childrenOffSite,
   readWorkflowState,
+  heldAmong,
+  organizationDay,
   recordsInState,
   recordCheckIssues,
   refreshRecordTerms,
@@ -923,11 +940,18 @@ export interface RecordService
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
+    ImageAdjustmentOperations,
+    ImageRightsOperations,
     SignInPictureOperations,
     SignInProviderOperations,
+    CulturalProtocolOperations,
+    TranscriptionOperations,
+    SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
+    SyncLinkOperations,
+    PortalOperations,
     SyncOperations,
     DeaccessionOperations,
     MembershipOperations,
@@ -935,14 +959,20 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    WorkStageOperations,
+    PhotoTagOperations,
     AssessmentOperations,
+    TreatmentOperations,
+    SystemSetupOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
+    PreservationOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
+    OmekaImportOperations,
     StarterLinkOperations,
     AuthorityOperations,
     CollectionOperations,
@@ -1898,6 +1928,10 @@ function positionOf(record: Placed): RecordPosition {
  * see the record, and so its parent); going to a place they can't see is
  * refused as a missing parent or represented record would be, and to a
  * site they have no role on as a site that doesn't exist.
+ *
+ * S-380 (D-535): `leavingHold`, asked when a unit or item changes parent
+ * after the permission checks above pass, refuses taking a published one
+ * out of a unit an accession holds back without `records.publish`.
  */
 async function moveIssues(
   tx: Queryable,
@@ -1905,6 +1939,7 @@ async function moveIssues(
   recordId: RecordId,
   before: Placed,
   after: CatalogRecord,
+  leavingHold?: (from: RecordId, to: RecordId | null) => Promise<Refusal | undefined>,
 ): Promise<Refusal | undefined> {
   const from = positionOf(before);
   const to = positionOf(after);
@@ -1919,6 +1954,43 @@ async function moveIssues(
   if (await checker.intoPlace(from, permissions, true)) return notPermitted();
   const into = await checker.intoPlace(to, permissions, true);
   if (into) return into;
+  // Out from under a cultural protocol (T-172b, D-506): a record filed below
+  // a record under a protocol that can hide, or a scan of one, is hidden by
+  // it; taking it out could show it and what is below it again, so it takes
+  // permission to publish where it leaves, as taking a protocol off does.
+  if (from.parentId !== to.parentId || from.represents !== to.represents) {
+    const org = after.organizationId;
+    // Loaded only for a move, never at one-request start-up (D-273).
+    const { hidingProtocolsAbove, readRecordProtocol } = await import("@oculus/db/on-demand");
+    const before = await hidingProtocolsAbove(
+      tx,
+      org,
+      from.parentId ?? null,
+      from.represents ?? null,
+    );
+    if (before.length > 0) {
+      // Still covered where it goes, or by the same protocol on itself.
+      const kept = new Set(
+        await hidingProtocolsAbove(tx, org, to.parentId ?? null, to.represents ?? null),
+      );
+      const own = await readRecordProtocol(tx, org, recordId);
+      if (own !== undefined) kept.add(own.protocolId);
+      if (
+        before.some((id) => !kept.has(id)) &&
+        (await checker.intoPlace(from, ["records.publish"], true))
+      ) {
+        return refusal(
+          [from.represents !== to.represents ? "represents" : "parentId"],
+          "not_permitted",
+          "A cultural protocol keeps this record from the public where it is. Moving it out takes permission to publish there.",
+        );
+      }
+    }
+  }
+  if (leavingHold !== undefined && from.parentId != null && from.parentId !== to.parentId) {
+    const held = await leavingHold(from.parentId, to.parentId ?? null);
+    if (held) return held;
+  }
   if (siteChange) {
     const org = after.organizationId;
     // Grants scoped to a unit on the site it leaves would follow it nowhere
@@ -2253,6 +2325,41 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     }
     // Anything else from the hook is a refusal too (fail closed).
     return refusal([], "not_permitted", "You don't have permission to do this.");
+  }
+
+  /**
+   * S-380 (D-535; John, 2026-12-14 03:58 CT): taking a published unit or
+   * item out of a unit an accession holds back (to another parent that
+   * isn't held, or to none) lifts that hold, so it needs the publish
+   * permission where the record is (the hook's "publish" question, asked
+   * before the move is written); without it the move is refused. A draft,
+   * in review or withdrawn record moves as before: it goes through the
+   * publish check when it is published.
+   */
+  function leavingHoldCheck(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+  ): (from: RecordId, to: RecordId | null) => Promise<ServiceRefusal | undefined> {
+    return async (from, to) => {
+      const state = await readWorkflowState(tx, who.organizationId, recordId);
+      if (state?.state !== "published") return undefined;
+      const today = (await organizationDay(tx, who.organizationId)) ?? "";
+      const held = await heldAmong(
+        tx,
+        who.organizationId,
+        to === null ? [from] : [from, to],
+        today,
+      );
+      if (!held.has(from) || (to !== null && held.has(to))) return undefined;
+      const denied = await publicChangeRefused(tx, who, recordId, "publish");
+      if (denied === undefined) return undefined;
+      return refusal(
+        ["parentId"],
+        "leaves_held_unit",
+        "This record is published and the collection it is in is held back by an accession. Taking it out lifts that hold, so it needs permission to publish.",
+      );
+    };
   }
 
   /**
@@ -3057,7 +3164,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!watch.ok) return watch;
     const dependentsBefore = watch.watched;
     if (old !== undefined) {
-      const moved = await moveIssues(tx, checker, recordId, place, old);
+      const moved = await moveIssues(
+        tx,
+        checker,
+        recordId,
+        place,
+        old,
+        leavingHoldCheck(tx, who, recordId),
+      );
       if (moved) return moved;
       hiddenParent = await parentHidden(checker, old);
       const below = await hiddenChildrenIssue(tx, checker, place, old, place.siteId);
@@ -3275,7 +3389,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     const record = valid.value;
     // Moving it (another parent, another represented record) needs the
     // permission where it leaves and where it goes.
-    const moved = await moveIssues(tx, checker, recordId, before, record);
+    const moved = await moveIssues(
+      tx,
+      checker,
+      recordId,
+      before,
+      record,
+      leavingHoldCheck(tx, who, recordId),
+    );
     if (moved) return moved;
     // What the published records below it (and scans of them) show from
     // other records now (S-020), if the edit can change what they
@@ -4261,7 +4382,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: { made: noted, units: units.length, notices } };
   }
 
-  return Object.freeze({
+  // The composed service, for the operations that read through others'
+  // (a report over accessions, donors or loans, T-143d): set just below.
+  const composed: RecordService = Object.freeze({
     async duplicateRecord(context, recordId) {
       return run("duplicateRecord", context, async (tx, who) => {
         if (!isRecordId(recordId)) {
@@ -5913,7 +6036,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // and permission step the save takes (moveIssues), before any check
         // reads the place, so a parent or record out of sight is answered
         // exactly as a missing one (D-072, D-074), never checked for its level.
-        const moved = await moveIssues(tx, allowed.checker, recordId, before, record);
+        const moved = await moveIssues(
+          tx,
+          allowed.checker,
+          recordId,
+          before,
+          record,
+          leavingHoldCheck(tx, who, recordId),
+        );
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
@@ -6102,6 +6232,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async runReport(context, definitionInput) {
+      const checked = validateReportDefinition(definitionInput);
+      if (checked.ok && isReportOtherSource(checked.value.source)) {
+        // Accessions, donors or loans (T-143d, D-465): the screens' own
+        // reads, as the person, so each keeps its permission and what it hides.
+        const source = checked.value.source;
+        const { runSourceReport } = await import("./report-sources.js");
+        return runSourceReport(composed, context, { ...checked.value, source });
+      }
       return run("runReport", context, async (tx, who): Promise<ServiceResult<ReportRun>> => {
         const org = who.organizationId;
         const definition = validateReportDefinition(definitionInput);
@@ -6450,6 +6588,70 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
       ["assetHidden", "setAssetHidden"],
     ),
+    // A digital asset's image files' adjustments (S-437b, D-430).
+    ...onDemand<ImageAdjustmentOperations>(
+      async () =>
+        (await import("./image-adjustments.js")).imageAdjustmentOperations(
+          run,
+          mayChangePublicOutput,
+        ),
+      ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // Image rights: a largest public side and a watermark (T-158b, D-432).
+    ...onDemand<ImageRightsOperations>(
+      async () => (await import("./image-rights.js")).imageRightsOperations(run),
+      ["imageRights", "setImageRights"],
+    ),
+    // A public submission becomes a draft record (T-165, D-505): made by
+    // createRecord's own work, every check of it, in this transaction.
+    ...onDemand<SubmissionDraftOperations>(
+      async () =>
+        (await import("./submission-drafts.js")).submissionDraftOperations(
+          run,
+          (tx, who, draft, reason) => createOne(tx, who as Who, draft, undefined, reason),
+        ),
+      ["draftFromSubmission", "submissionRecords"],
+    ),
+    // Volunteer transcription (T-140a, D-504).
+    ...onDemand<TranscriptionOperations>(
+      async () => (await import("./transcriptions.js")).transcriptionOperations(run, clock),
+      [
+        "transcriptionOpening",
+        "setTranscriptionOpening",
+        "receiveTranscription",
+        "listTranscriptions",
+        "approveTranscription",
+        "rejectTranscription",
+        "transcriptionCredits",
+        "transcriptionProgress",
+        "transcriptionTables",
+      ],
+    ),
+    // Visitor groups and cultural protocols (T-172a, D-502).
+    ...onDemand<CulturalProtocolOperations>(
+      async () =>
+        (await import("./cultural-protocols.js")).culturalProtocolOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      [
+        "listVisitorGroups",
+        "saveVisitorGroup",
+        "removeVisitorGroup",
+        "listCulturalProtocols",
+        "saveCulturalProtocol",
+        "removeCulturalProtocol",
+        "recordProtocol",
+        "setRecordProtocol",
+      ],
+    ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(
       async () => (await import("./sign-in-pictures.js")).signInPictureOperations(run),
@@ -6484,6 +6686,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./sync-keys.js")).syncKeyOperations(run),
       ["listSyncKeys", "makeSyncKey", "revokeSyncKey"],
     ),
+    // Links to other installs that the background job syncs with (T-162c3, D-488).
+    ...onDemand<SyncLinkOperations>(
+      async () => (await import("./sync-links.js")).syncLinkOperations(run),
+      ["listSyncLinks", "makeSyncLink", "changeSyncLink", "removeSyncLink"],
+    ),
+    // The install's portal: which sites an organization puts in it (T-161, D-489).
+    ...onDemand<PortalOperations>(
+      async () => (await import("./portal-sites.js")).portalOperations(run),
+      ["portalChoices", "setPortalSite"],
+    ),
     // Reading a set for sync (T-162c2b1, D-361).
     ...onDemand<SyncOperations>(
       async () =>
@@ -6502,6 +6714,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "syncRecordContents",
         "syncApplyCopy",
         "syncLeaveSet",
+        "syncFilePlace",
       ],
     ),
     // Deaccessioning (T-146a, D-339).
@@ -6542,6 +6755,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "mailingList",
         "recordReminders",
         "reminderBatches",
+        "memberRoster",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6564,10 +6778,56 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
     ),
+    // System setup's facts (T-189, D-407).
+    ...onDemand<SystemSetupOperations>(
+      async () => (await import("./system-setup.js")).systemSetupOperations(run),
+      ["systemSetupFacts", "saveOrganizationContact", "finishSystemSetup"],
+    ),
     // Collection assessments (T-134, D-405).
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // People tagged in a photo (T-195, D-471).
+    ...onDemand<PhotoTagOperations>(
+      async () => (await import("./photo-tags.js")).photoTagOperations(run),
+      [
+        "listPhotoTags",
+        "savePhotoTag",
+        "deletePhotoTag",
+        "photosWithUnidentified",
+        "peopleWithoutPhotos",
+      ],
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...onDemand<WorkStageOperations>(
+      async () => (await import("./work-stages.js")).workStageOperations(run),
+      [
+        "listStageSets",
+        "saveStageSet",
+        "deleteStageSet",
+        "recordStage",
+        "moveRecordStage",
+        "stageQueue",
+        "batchMoveStage",
+      ],
+    ),
+    // Conservation treatments (T-170a, D-466).
+    ...onDemand<TreatmentOperations>(
+      async () => (await import("./treatments.js")).treatmentOperations(run),
+      [
+        "treatments",
+        "readTreatment",
+        "treatmentHistory",
+        "saveTreatment",
+        "valuations",
+        "addValuation",
+        "listPolicies",
+        "policiesDue",
+        "policyHistory",
+        "savePolicy",
+        "valueAtRisk",
+      ],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(
@@ -6582,6 +6842,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
+    // The Omeka S import's identifier lookup (T-093c, D-527).
+    ...omekaImportOperations(run),
     ...starterLinkOperations(run),
     // The Authorities screen (T-138a, D-293).
     // Collection management events (T-159a, D-331).
@@ -6593,6 +6855,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordingTrackOperations>(
       async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
+    ),
+    // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
+    // D-543) and the Fixity report (T-144b2, D-544).
+    ...onDemand<PreservationOperations>(
+      async () => (await import("./preservation.js")).preservationOperations(run),
+      ["formatReport", "identifyFormatsAgain", "fixityReport"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(
@@ -6849,4 +7117,5 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
     },
   } satisfies RecordService);
+  return composed;
 }

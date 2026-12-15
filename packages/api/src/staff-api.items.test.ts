@@ -318,13 +318,22 @@ describe("GET /api/record-types and /api/working-site", () => {
     const all = ["object", "archival_unit", "digital_asset", "agent", "place", "event"];
     const expected: Record<
       string,
-      { createKinds: string[]; review: boolean; design: boolean; view: boolean; roles: string[] }
+      {
+        createKinds: string[];
+        edit: boolean;
+        review: boolean;
+        design: boolean;
+        view: boolean;
+        roles: string[];
+      }
     > = {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
-      // `view`: sees the whole site, for the Authorities link (S-242).
-      root: { createKinds: all, review: true, design: true, view: true, roles: [] },
+      // `view`: sees the whole site, for the Authorities link (S-242);
+      // `edit`: holds records.edit somewhere on the site, for Move (S-315).
+      root: { createKinds: all, edit: true, review: true, design: true, view: true, roles: [] },
       manager: {
         createKinds: all,
+        edit: true,
         review: true,
         design: true,
         view: true,
@@ -332,6 +341,7 @@ describe("GET /api/record-types and /api/working-site", () => {
       },
       reviewer: {
         createKinds: all,
+        edit: true,
         review: true,
         design: false,
         view: true,
@@ -339,6 +349,7 @@ describe("GET /api/record-types and /api/working-site", () => {
       },
       cataloger: {
         createKinds: all,
+        edit: true,
         review: false,
         design: false,
         view: true,
@@ -346,12 +357,20 @@ describe("GET /api/record-types and /api/working-site", () => {
       },
       scanner: {
         createKinds: ["digital_asset"],
+        edit: false,
         review: false,
         design: false,
         view: true,
         roles: ["scanner"],
       },
-      reader: { createKinds: [], review: false, design: false, view: true, roles: ["read_only"] },
+      reader: {
+        createKinds: [],
+        edit: false,
+        review: false,
+        design: false,
+        view: true,
+        roles: ["read_only"],
+      },
     };
     for (const [who, abilities] of Object.entries(expected)) {
       const r = await get("/api/working-site", who, w.a1);

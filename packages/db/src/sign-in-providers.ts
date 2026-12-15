@@ -46,15 +46,6 @@ import {
 } from "./sessions.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0440's tables. */
-export const SIGN_IN_PROVIDER_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    sign_in_providers: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    sign_in_provider_states: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    sign_in_provider_accounts: Object.freeze(["INSERT"]),
-    sign_in_provider_events: Object.freeze(["INSERT"]),
-  });
-
 /** How long a started sign-in with a provider may take (0440's check). */
 export const PROVIDER_SIGN_IN_SECONDS = 10 * 60;
 

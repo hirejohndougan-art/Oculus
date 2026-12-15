@@ -688,13 +688,16 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
               "An approval is recorded by the person saving it.",
             );
           }
-          // Never the proposer, even to record a board decision (D-339;
-          // whether one person may do both is S-311, for John).
-          if (next.proposedBy === may.userId) {
+          // A second person's approval is never the proposer's (D-339). The
+          // proposer may record the board's decision, with the meeting's day
+          // and minute reference (S-311, D-464; core requires both for a
+          // board decision); the version then names them as proposer and
+          // recorder. 0475 checks the same.
+          if (next.proposedBy === may.userId && approval.kind !== "board") {
             return refusal(
               ["deaccession", "approval"],
               "second_person",
-              "Someone other than the proposer approves it, or records the board's decision.",
+              "Someone other than the proposer approves it. The one who proposed it may only record the board's decision, with the meeting's date and minute.",
             );
           }
           const blocked = await checkBeforeDecision(tx, org, next, "approve", may.access);

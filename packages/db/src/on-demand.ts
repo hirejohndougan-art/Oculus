@@ -110,6 +110,8 @@ export {
   MAX_MAILING_LIST,
   membershipsDue,
   MAX_DUE_MEMBERSHIPS,
+  membershipRoster,
+  MAX_ROSTER_MEMBERSHIPS,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
@@ -146,6 +148,7 @@ export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-t
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
+  FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
   dropWantedFileText,
   fileHasText,
@@ -154,6 +157,7 @@ export {
   readFileTextReading,
   readFileTexts,
   readSiteOcrLanguages,
+  releaseWantedFileTexts,
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
@@ -216,6 +220,49 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  agentTitles,
+  countFileTags,
+  deletePhotoTag,
+  insertPhotoTag,
+  peopleWithoutPhotos,
+  photoTagHistory,
+  photosWithUnidentified,
+  publicPhotoTags,
+  publicPhotosOfPerson,
+  readPhotoTag,
+  taggableFile,
+  tagsOnRecord,
+  updatePhotoTag,
+} from "./photo-tags.js";
+export type {
+  PersonWithoutPhoto,
+  PhotoTagEvent,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+  StoredPhotoTag,
+  TaggableFile,
+  UnidentifiedPhoto,
+} from "./photo-tags.js";
+export {
+  deleteStageSet,
+  insertStageSet,
+  listStageSets,
+  readStageSet,
+  recordStageFacts,
+  recordStageHistory,
+  recordsInStages,
+  setRecordStage,
+  stageCounts,
+  stageQueue,
+  updateStageSet,
+} from "./work-stages.js";
+export type {
+  RecordStageFacts,
+  StageEvent,
+  StageQueueEntry,
+  StoredStageSet,
+} from "./work-stages.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,
@@ -244,3 +291,197 @@ export {
   readAssessments,
   readSiteCurrentAssessments,
 } from "./assessments.js";
+// Conservation treatments (T-170a, D-466).
+export {
+  MAX_POLICIES,
+  MAX_RECORD_TREATMENTS,
+  MAX_RECORD_VALUATIONS,
+  MAX_TREATMENT_VERSIONS,
+  MAX_VALUED_RECORDS,
+  insertPolicyVersion,
+  insertTreatmentVersion,
+  insertValuation,
+  readPolicies,
+  readPolicy,
+  readPolicyHistory,
+  readRecordSites,
+  readLoanRecordIds,
+  readCurrentValuations,
+  readOpenExhibitionObjects,
+  readRecordTreatments,
+  readRecordValuations,
+  readTreatment,
+  readTreatmentHistory,
+} from "./treatments.js";
+export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// Syncs with other installs (T-162c3, D-488).
+export {
+  MAX_SYNC_CONFLICTS_KEPT,
+  MAX_SYNC_LINKS,
+  SYNC_LEASE_SECONDS,
+  SYNC_LINK_DIRECTIONS,
+  claimDueSyncLink,
+  clearSyncFailures,
+  deleteSyncLink,
+  finishSyncRun,
+  insertSyncLink,
+  listSyncConflicts,
+  listSyncLinks,
+  noteSyncFailure,
+  readSyncAgreed,
+  readSyncFailures,
+  readSyncLink,
+  addSyncTerms,
+  readRecordTermKeys,
+  readSyncPartials,
+  readSyncRecordFiles,
+  readSyncRecordTerms,
+  replaceSyncConflicts,
+  updateSyncLink,
+  writeSyncAgreed,
+  writeSyncPartials,
+} from "./sync-links.js";
+export type {
+  ClaimedSyncLink,
+  StoredSyncConflict,
+  SyncLinkDirection,
+  SyncLinkRow,
+  SyncPartialCopy,
+  SyncTerm,
+} from "./sync-links.js";
+// A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
+export { openSecret, sealSecret } from "./secret-key.js";
+// The install's portal (T-161, D-489).
+export { joinPortal, leavePortal, portalChoices, portalMembers } from "./portal-sites.js";
+export type { PortalMember, PortalSiteChoice } from "./portal-sites.js";
+// T-189b (D-534): the organization's contact details and finishing its setup.
+export {
+  MAX_CONTACT_ADDRESS_LENGTH,
+  MAX_CONTACT_ADDRESS_LINES,
+  cleanContactAddress,
+  cleanContactEmail,
+  finishOrganizationSetup,
+  readOrganizationSetup,
+  writeOrganizationContact,
+  type OrganizationSetup,
+} from "./organization-setup.js";
+// Format identification (T-144b1, D-543): the background pass and the Formats report.
+export {
+  MAX_FORMAT_LIST,
+  MAX_IDENTIFY_BATCH,
+  contentsAtRisk,
+  contentsToIdentify,
+  formatSummary,
+  noteUnreadableContent,
+  requestFormatIdentification,
+  saveFileFormat,
+} from "./file-formats.js";
+export type {
+  ContentAtRisk,
+  ContentToIdentify,
+  FormatCount,
+  FormatSummary,
+  SavedFileFormat,
+} from "./file-formats.js";
+// Scheduled fixity checks (T-144b2, D-544): the background pass and the Fixity report.
+export {
+  FIXITY_CYCLE_DAYS,
+  FIXITY_DUE_DAYS,
+  FIXITY_RETRY_DAYS,
+  MAX_FIXITY_BATCH,
+  MAX_FIXITY_LIST,
+  contentStillStored,
+  contentsDueForFixity,
+  dropFixityProgress,
+  dropOrphanFixityProgress,
+  failingContents,
+  fixitySummary,
+  overdueFixityCount,
+  saveFixityCheck,
+  saveFixityProgress,
+} from "./file-fixity.js";
+export type {
+  ContentDueForFixity,
+  FailingContent,
+  FixityFailure,
+  FixityFound,
+  FixityOutcome,
+  FixityProgress,
+  FixityQueryOptions,
+  FixitySummary,
+} from "./file-fixity.js";
+// Visitor groups and cultural protocols (T-172a, D-502; migration 0553).
+export {
+  CULTURAL_PROTOCOL_NAME_TAKEN,
+  CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  RECORD_PROTOCOL_OTHER_SITE,
+  VISITOR_GROUP_NAME_TAKEN,
+  countCulturalProtocols,
+  countVisitorGroups,
+  deleteCulturalProtocol,
+  deleteVisitorGroup,
+  hidingProtocolsAbove,
+  listCulturalProtocols,
+  listProtocolRecords,
+  listVisitorGroups,
+  lockCulturalProtocol,
+  protocolHiddenAmong,
+  readRecordProtocol,
+  recordProtocolHides,
+  writeCulturalProtocol,
+  writeRecordProtocol,
+  writeVisitorGroup,
+  type StoredCulturalProtocol,
+  type StoredRecordProtocol,
+  type StoredVisitorGroup,
+} from "./cultural-protocols.js";
+// Volunteer transcription (T-140a, D-504; migration 0554).
+export {
+  TRANSCRIPTION_TABLE_PRIVILEGES,
+  countRecentTranscriptions,
+  fileOwner,
+  insertTranscription,
+  listApprovedTables,
+  listCreditedVolunteers,
+  listTranscriptions,
+  lockSiteTranscriptions,
+  lockTranscriptionPage,
+  publicPageFile,
+  readTranscription,
+  readTranscriptionCounts,
+  readTranscriptionOpening,
+  recordPublicOnSite,
+  reviewTranscription,
+  writeTranscriptionOpening,
+  writeTranscriptionPage,
+  type StoredTranscription,
+  type StoredTranscriptionOpening,
+  type TranscriptionTable,
+} from "./transcriptions.js";
+// "Lost your code?" (S-422, D-414): only the two-step screens and the reset
+// link's routes need it. Its types stay in the index.
+export {
+  LOST_CODE_LINK_SECONDS,
+  LOST_CODE_SET_UP_SECONDS,
+  lostCodeLinkOffered,
+  requestLostCodeLink,
+  useLostCodeLink,
+} from "./lost-code.js";
+// Single sign-on (T-156a, D-417): only the provider routes and the Sign-in
+// providers settings need it. Its types stay in the index.
+export {
+  MAX_SIGN_IN_PROVIDERS,
+  PROVIDER_SIGN_IN_FAILED,
+  PROVIDER_SIGN_IN_SECONDS,
+  beginProviderSession,
+  deleteSignInProvider,
+  enabledSignInProviders,
+  listSignInProviders,
+  openSignInProvider,
+  pkceChallenge,
+  providerSecretHint,
+  readSignInProvider,
+  startProviderSignIn,
+  takeProviderSignIn,
+  writeSignInProvider,
+} from "./sign-in-providers.js";

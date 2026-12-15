@@ -63,13 +63,113 @@ export const REPORT_EVENT_FIELDS: readonly ReportField[] = Object.freeze([
   Object.freeze({ key: "event_outcome", label: "Outcome", kind: "text" as const }),
 ]);
 
+/**
+ * Sources that aren't records (T-143d, D-465): each row is one accession,
+ * donor, loan, container, current assessment or membership as its own
+ * screen shows it to the person running the report, with the columns `REPORT_SOURCE_FIELDS` names. No record type,
+ * no workflow state.
+ */
+export const REPORT_OTHER_SOURCES = [
+  "accessions",
+  "donors",
+  "loans",
+  "containers",
+  "assessments",
+  "members",
+] as const;
+export type ReportOtherSource = (typeof REPORT_OTHER_SOURCES)[number];
+
+export function isReportOtherSource(value: unknown): value is ReportOtherSource {
+  return (REPORT_OTHER_SOURCES as readonly unknown[]).includes(value);
+}
+
+const sourceField = (key: string, label: string, kind: FieldKind): ReportField =>
+  Object.freeze({ key, label, kind });
+
+/**
+ * The columns of each source that isn't records (T-143d). Besides these,
+ * `title` is the row's name (the accession's or loan's number, the donor's
+ * name) and `updated` when it last changed (accessions only; empty for
+ * donors and loans).
+ */
+export const REPORT_SOURCE_FIELDS: Readonly<Record<ReportOtherSource, readonly ReportField[]>> =
+  Object.freeze({
+    accessions: Object.freeze([
+      sourceField("number", "Accession number", "text"),
+      sourceField("received_on", "Received", "date"),
+      sourceField("method", "Method", "text"),
+      sourceField("source_agent", "Source", "text"),
+      sourceField("materials", "Materials", "long_text"),
+      sourceField("deed_status", "Deed of gift", "text"),
+      sourceField("deed_signed_on", "Deed signed", "date"),
+      sourceField("records", "Records", "number"),
+      sourceField("restrictions", "Restrictions", "long_text"),
+      sourceField("note", "Note", "long_text"),
+    ]),
+    donors: Object.freeze([
+      sourceField("name", "Donor", "text"),
+      sourceField("accessions", "Accessions", "number"),
+      sourceField("last_received_on", "Last received", "date"),
+      sourceField("has_contact", "Contact details saved", "yes_no"),
+    ]),
+    loans: Object.freeze([
+      sourceField("number", "Loan number", "text"),
+      sourceField("direction", "Direction", "text"),
+      sourceField("agent", "Lender or borrower", "text"),
+      sourceField("begin_on", "Begins", "date"),
+      sourceField("end_on", "Due back", "date"),
+      sourceField("status", "Agreement", "text"),
+      sourceField("phase", "Where it stands", "text"),
+      sourceField("purpose", "Purpose", "text"),
+      sourceField("items", "Items", "number"),
+      sourceField("valuation", "Valuation", "text"),
+      sourceField("insurance", "Insurance", "long_text"),
+    ]),
+    // T-143d2: storage containers, current assessments and memberships.
+    containers: Object.freeze([
+      sourceField("name", "Container", "text"),
+      sourceField("container_type", "Kind", "text"),
+      sourceField("indicator", "Number", "text"),
+      sourceField("barcode", "Barcode", "text"),
+      sourceField("place", "Where", "text"),
+      sourceField("profile", "Profile", "text"),
+      sourceField("note", "Note", "long_text"),
+    ]),
+    assessments: Object.freeze([
+      sourceField("record", "Assessed", "text"),
+      sourceField("assessed_on", "Assessed on", "date"),
+      sourceField("assessed_by", "Assessed by", "text"),
+      sourceField("condition", "Condition", "text"),
+      sourceField("priority", "Priority", "text"),
+      sourceField("processing", "Processing", "text"),
+      sourceField("research_value", "Research value", "text"),
+      sourceField("linear_feet", "Linear feet", "number"),
+      sourceField("items", "Items", "number"),
+      sourceField("valuation", "Valuation", "text"),
+      sourceField("note", "Note", "long_text"),
+    ]),
+    members: Object.freeze([
+      sourceField("name", "Member", "text"),
+      sourceField("level", "Level", "text"),
+      sourceField("dues", "Dues", "text"),
+      sourceField("status", "Status", "text"),
+      sourceField("joined_on", "Joined", "date"),
+      sourceField("renewed_on", "Renewed", "date"),
+      sourceField("expires_on", "Ends", "date"),
+    ]),
+  });
+
 export interface ReportDefinition {
   /**
-   * What each row is: a record (the default), or one collection management
-   * event of a record (T-159b3), which adds `REPORT_EVENT_COLUMNS`.
+   * What each row is: a record (the default), one collection management
+   * event of a record (T-159b3), which adds `REPORT_EVENT_COLUMNS`, or one
+   * accession, donor or loan (T-143d), with `REPORT_SOURCE_FIELDS`' columns.
    */
-  readonly source?: "events";
-  /** The record type the report lists (for events: whose events). */
+  readonly source?: "events" | ReportOtherSource;
+  /**
+   * The record type the report lists (for events: whose events). Empty for
+   * a source that isn't records.
+   */
   readonly recordType: string;
   /** Up to `MAX_REPORT_COLUMNS` columns: built-in columns or field keys. */
   readonly columns: readonly string[];
@@ -150,13 +250,26 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
     }
   }
   const source = input.source;
-  if (source !== undefined && source !== "events") {
+  const other = isReportOtherSource(source);
+  if (source !== undefined && source !== "events" && !other) {
     issues.push(
-      issue(["source"], "invalid_source", 'The source is left out (records) or "events".'),
+      issue(
+        ["source"],
+        "invalid_source",
+        `The source is left out (records), "events", or one of ${REPORT_OTHER_SOURCES.map((x) => `"${x}"`).join(", ")}.`,
+      ),
     );
   }
   const recordType = input.recordType;
-  if (typeof recordType !== "string" || !KEY.test(recordType)) {
+  if (other) {
+    // Accessions, donors and loans have no record type and no workflow state (T-143d).
+    if (recordType !== undefined && recordType !== "") {
+      issues.push(issue(["recordType"], "invalid_record_type", "This source has no record type."));
+    }
+    if (input.state !== undefined) {
+      issues.push(issue(["state"], "invalid_state", "This source has no workflow state."));
+    }
+  } else if (typeof recordType !== "string" || !KEY.test(recordType)) {
     issues.push(issue(["recordType"], "invalid_record_type", "Choose a record type."));
   }
   const columns = input.columns;
@@ -252,8 +365,8 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
   return {
     ok: true,
     value: Object.freeze({
-      ...(source === "events" ? { source: "events" as const } : {}),
-      recordType: recordType as string,
+      ...(source === "events" || other ? { source } : {}),
+      recordType: other ? "" : (recordType as string),
       columns: Object.freeze([...(columns as string[])]),
       filters: Object.freeze(filters),
       ...(state === undefined ? {} : { state: state as WorkflowState }),
@@ -275,8 +388,10 @@ export function unknownReportColumns(
   definition: ReportDefinition,
   fields: readonly ReportField[],
 ): string[] {
+  const other = isReportOtherSource(definition.source);
   const known = new Set<string>([
-    ...REPORT_BUILT_IN_COLUMNS,
+    // A source that isn't records has no workflow state (T-143d).
+    ...REPORT_BUILT_IN_COLUMNS.filter((c) => !other || c !== "state"),
     ...fields.map((f) => f.key),
     ...(definition.source === "events" ? REPORT_EVENT_COLUMNS : []),
   ]);
@@ -459,8 +574,10 @@ export function runReport(
   // An events report's own columns (T-159b3) come before a template field
   // of the same key: each row's `fields` carry them (the caller's).
   const eventKeys = new Set<string>(REPORT_EVENT_COLUMNS);
-  const fields =
-    definition.source === "events"
+  const fields = isReportOtherSource(definition.source)
+    ? // The source's own columns, whatever fields the caller gives (T-143d).
+      REPORT_SOURCE_FIELDS[definition.source]
+    : definition.source === "events"
       ? [...templateFields.filter((f) => !eventKeys.has(f.key)), ...REPORT_EVENT_FIELDS]
       : templateFields;
   const unknown = unknownReportColumns(definition, fields);
@@ -471,7 +588,7 @@ export function runReport(
         issue(
           ["columns"],
           "unknown_columns",
-          `This record type has no field ${unknown.map((c) => `"${c}"`).join(", ")}.`,
+          `${isReportOtherSource(definition.source) ? "This source has no column" : "This record type has no field"} ${unknown.map((c) => `"${c}"`).join(", ")}.`,
         ),
       ],
     };

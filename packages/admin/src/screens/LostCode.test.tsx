@@ -5,7 +5,7 @@
 // the fragment once, used in the waiting sign-in, and then stands for the
 // set-up code; without a waiting sign-in the person signs in first and the
 // link goes on; a link that can't be used says so.
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PENDING, fakeServer, renderAt } from "../testing.fixtures";
@@ -56,7 +56,8 @@ describe("the emailed link", () => {
       ],
     });
     renderAt("/lost-code");
-    expect(window.location.hash).toBe("");
+    // The screen is its own chunk (D-418): the hash goes once it has loaded.
+    await waitFor(() => expect(window.location.hash).toBe(""));
     expect(await screen.findByText(/was reset by the link from your email/)).toBeTruthy();
     // No field for the set-up code: the link's token stands for it.
     expect(screen.queryByLabelText(/Set-up code/)).toBeNull();

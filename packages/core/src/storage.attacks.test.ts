@@ -282,6 +282,9 @@ describe("storage stays staff-only", () => {
       .filter((f) => f !== "storage.ts")
       .filter((f) => mentions.test(readFileSync(join(here, f), "utf8")));
     expect(importers.sort()).toEqual([
+      // Collection assessments are staff-only too (T-134, D-405): added
+      // here when N7 found main failing.
+      "assessments.ts",
       "collection-events.ts",
       "condition-checks.ts",
       // Deaccessions are staff-only too (T-146a, D-339).
@@ -298,6 +301,8 @@ describe("storage stays staff-only", () => {
       "loans.ts",
       "memberships.ts",
       "researchers.ts",
+      // Conservation treatments are staff-only too (T-170a, D-466).
+      "treatments.ts",
       "volunteers.ts",
     ]);
     expect(mentions.test('await import("./storage")')).toBe(true);

@@ -55,6 +55,21 @@ import {
 
 type Line = (line: string) => void;
 
+/**
+ * Dependencies of which a release carries only the files Oculus loads
+ * (T-117c, D-438): tesseract.js-core ships six builds of the engine (45 MB);
+ * Node always has WebAssembly SIMD, so only the SIMD LSTM build is used.
+ */
+export const RELEASE_TRIMMED: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "tesseract.js-core": Object.freeze([
+    "LICENSE",
+    "README.md",
+    "package.json",
+    "tesseract-core-simd-lstm.js",
+    "tesseract-core-simd-lstm.wasm",
+  ]),
+});
+
 /** The repository root, from this file (packages/api/dist or src). */
 export const REPO_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..");
 
@@ -231,6 +246,14 @@ export async function collectRelease(
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
+    // Others' work the server reads from disk, with its licenses and
+    // VENDORED.json: the WebP decoder (service, S-057) and the OCR models
+    // for the built-in engine (api, T-117c, D-438).
+    if ((p === "api" || p === "service") && (await isDirectory(join(base, "vendor")))) {
+      for (const f of await walk(join(base, "vendor"), base, false)) {
+        files.set(`${at}/${f}`, await readFile(join(base, f)));
+      }
+    }
     // The public sites' bundled fonts, their licenses and FONTS.json (T-081b).
     if (p === "api" && (await isDirectory(join(base, "fonts")))) {
       for (const f of await walk(join(base, "fonts"), base, false)) {
@@ -245,7 +268,12 @@ export async function collectRelease(
   }
   await workspace("admin", "packages/admin");
   for (const dep of await productionDependencies(root)) {
-    for (const f of await walk(join(root, ...dep.split("/")), root, true)) await add(f);
+    const name = dep.slice(dep.lastIndexOf("node_modules/") + "node_modules/".length);
+    const keep = Object.hasOwn(RELEASE_TRIMMED, name) ? RELEASE_TRIMMED[name] : undefined;
+    for (const f of await walk(join(root, ...dep.split("/")), root, true)) {
+      if (keep !== undefined && !keep.includes(f.slice(dep.length + 1))) continue;
+      await add(f);
+    }
   }
   const unsafe = [...files.keys()].filter((f) => zipNameProblem(f) !== undefined);
   if (unsafe.length > 0) {

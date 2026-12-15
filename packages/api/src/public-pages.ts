@@ -136,6 +136,7 @@ import {
   type OrganizationId,
   ARTIFACT_ICONS,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
   countSearch,
   wordsOfSite,
@@ -156,6 +157,9 @@ import {
   sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  listSitemapRecords,
+  MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
   MAX_FILES_BATCH,
@@ -192,11 +196,16 @@ import {
   type PublicSitePage,
   readPublicMapTiles,
   readPublicPlacePoints,
+  readPublicPhotoTags,
+  readPublicPhotosOfPerson,
+  type PublicPhotoTag,
+  type PublicTaggedPhoto,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
-  CARD_THUMBNAIL_SIZE,
+  THUMBNAIL_BOXES,
+  thumbnailAdjustKeyOf,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -227,7 +236,7 @@ import {
 } from "./deed-form-words.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
-import { ZOOM_SCRIPT } from "./zoom-script.js";
+import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
@@ -334,6 +343,8 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
+/** "Who's in this photo"'s outlines (T-195b), made once. */
+const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
  * The scripts' and stylesheet's versions in their links (S-186a, D-254): a
  * new version is a new address, so a copy kept by the web server or a
@@ -341,6 +352,7 @@ const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
  */
 const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
+const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
 export function siteCssVersion(look: Look): string {
@@ -566,6 +578,11 @@ export const CONTENTS_PAGE = 25;
 /** A finding aid's tree: at most this many parts, this many levels deep. */
 export const TREE_PARTS = 150;
 export const TREE_DEPTH = 3;
+/**
+ * A finding aid's tree: at most this many parts read, shown or skipped as
+ * not public (S-412), so hidden parts cost against a bound too.
+ */
+export const TREE_PART_READS = 2 * TREE_PARTS;
 /**
  * The most parts of one series (or other part with parts) a finding aid's
  * tree shows (John, 2026-12-09, S-432): the rest are a link away, on the
@@ -871,6 +888,9 @@ export function siteCss(look: Look): string {
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
+    `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
+    `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",
     ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
@@ -1040,13 +1060,20 @@ export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
 }
 
 /**
- * The Oculus icon in every public page's head (T-109, D-219): a site has no
- * favicon of its own yet (S-161), so the Oculus icon, served by the site's
- * own host (public-icons.ts).
+ * The icon in every public page's head (T-109, D-219; S-161, D-499): the
+ * site's own image when its managers chose one (served as a site image, by
+ * its ID, under the scan rules, so a copy that is gone is just no icon),
+ * else the Oculus icon, served by the site's own host (public-icons.ts).
  */
-const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
+const OCULUS_ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+
+function iconLinks(favicon: string | undefined): SafeHtml {
+  if (favicon === undefined || !isRecordId(favicon)) return OCULUS_ICON_LINKS;
+  return html`<link rel="icon" href="/site/media/${favicon}" />
+    <link rel="apple-touch-icon" href="/site/media/${favicon}" />`;
+}
 
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
@@ -1148,7 +1175,7 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
-        ${ICON_LINKS}
+        ${iconLinks(search.favicon)}
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
@@ -2292,6 +2319,15 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
 }
 
 /**
+ * The thumbnail a card shows under a largest public side (T-158b, D-432):
+ * the 480-pixel one, or the 160-pixel one when the cap is smaller (the
+ * smallest cap, 200, is above it), so a card never shows more than the cap.
+ */
+export function cardSizeUnder(largestSide: number | undefined): "medium" | "small" {
+  return largestSide !== undefined && largestSide < THUMBNAIL_BOXES.medium ? "small" : "medium";
+}
+
+/**
  * A public card's picture (S-194, D-270): the content's cached medium
  * thumbnail (480 pixels, M-003's cache), or `undefined`, and then the
  * original is served. Nothing is decoded here: a miss (or a placeholder
@@ -2299,12 +2335,21 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
  */
 async function cardPicture(
   organizationId: OrganizationId,
-  file: { readonly sha256: string; readonly size: number; readonly mediaType: string },
+  file: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly mediaType: string;
+    /** The file's recipe (S-437b3, D-430): the card is the adjusted picture. */
+    readonly adjust?: ImageAdjustment | undefined;
+    /** A largest public side (T-158b): below the card's 480 pixels, the small one. */
+    readonly largestSide?: number | undefined;
+  },
   store: FileStore,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
+  const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE)
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2312,9 +2357,10 @@ async function cardPicture(
     (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
   if (!waiting) {
     await store
-      .wantThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE, {
+      .wantThumbnail(organizationId, file.sha256, size, {
         mediaType: file.mediaType,
         bytes: file.size,
+        adjust: file.adjust,
       })
       .catch(() => undefined);
   }
@@ -2343,6 +2389,14 @@ export function notFoundPage(look: Look): PageReply {
  * loads the logo with a page, but never without end.
  */
 export const MAX_LOGO_STREAMS = 16;
+
+/**
+ * Streams of a site's own images (`/site/media`, `/site/images`) one
+ * client address may have open at once (S-412): a page loads many at once
+ * (a gallery, a page of cards), so more than the logo's, but never without
+ * end; each kept to the minimum rate as the logo is.
+ */
+export const MAX_SITE_IMAGE_STREAMS = 32;
 
 /** "14 KB", "3.1 MB": a file's size for people. */
 function sizeText(bytes: number): string {
@@ -2516,7 +2570,29 @@ function treeHtml(look: Look, parts: readonly ContentsPart[]): SafeHtml {
 }
 
 /** The contents section of an archival unit's page. */
-function contentsHtml(look: Look, recordId: string, contents: UnitContents): SafeHtml {
+/**
+ * "Search this collection" (S-433): the site's search, narrowed to the
+ * unit by its public title, which the search index holds as a collection
+ * of every record the site shows below it. Nothing for a title the search
+ * wouldn't take as a collection.
+ */
+function unitSearchHtml(look: Look, collection: string | undefined): SafeHtml | "" {
+  if (!isFacetValue(collection)) return "";
+  return html`<form class="page-search unit-search" action="/search" method="get" role="search">
+    <label for="unit-search">${pt(look.language, "public.unit_search.label")}</label>
+    <input id="unit-search" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+    <input type="hidden" name="collection" value="${collection}" />
+    <button type="submit">${pt(look.language, "public.search.submit")}</button>
+  </form>`;
+}
+
+function contentsHtml(
+  look: Look,
+  recordId: string,
+  contents: UnitContents,
+  /** The unit's public title, for "Search this collection" (S-433). */
+  collection?: string,
+): SafeHtml {
   if (contents.parts.length === 0 && !contents.previous) return html``;
   const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
   const body =
@@ -2550,7 +2626,7 @@ function contentsHtml(look: Look, recordId: string, contents: UnitContents): Saf
           }`;
   return html`<section class="panel" aria-labelledby="item-contents">
     <h2 id="item-contents">${contents.kind === "tree" ? "Finding aid" : "Contents"}</h2>
-    ${body}
+    ${unitSearchHtml(look, collection)} ${body}
   </section>`;
 }
 
@@ -2606,6 +2682,120 @@ function shownValues(term: string, values: unknown, address: string): unknown {
   return (values as unknown[]).filter((v) => v !== address);
 }
 
+/** The people tagged in an item's photos, and a person's own tagged photos (T-195b, D-471). */
+export interface ItemTags {
+  /** Public tags on the record's photos (0550's `public_photo_tags`). */
+  readonly tags: readonly PublicPhotoTag[];
+  /** For a person, family or organization: the public photos they are tagged in. */
+  readonly photosOf?: readonly PublicTaggedPhoto[];
+}
+
+/** A tag's name as the public reads it: the person's title, the name typed, or "Unidentified". */
+function tagName(language: string | undefined, tag: PublicPhotoTag): string {
+  return tag.personTitle ?? tag.name ?? pt(language, "public.tags.unidentified");
+}
+
+/**
+ * "Who's in this photo" (T-195b, D-471): every public tag, in the order the
+ * reader gives them, with the person's page linked when the tag names one
+ * public on the site, the name typed, or "Unidentified" and its note. Each
+ * item carries its file and box for `/site/tags.js` to outline; without the
+ * script the list shows the same names and links. Tags on a file the page
+ * doesn't show as a picture (a PDF's pages) are listed without a box.
+ */
+function photoTagsHtml(
+  language: string | undefined,
+  view: PublicItemView,
+  tags: readonly PublicPhotoTag[],
+): SafeHtml | "" {
+  if (tags.length === 0) return "";
+  const pictures = shownPictures(view).map((p) => p.file.id);
+  const files = new Set(tags.map((t) => t.fileId));
+  const several = files.size > 1;
+  return html`<section class="photo-tags" aria-labelledby="item-photo-tags">
+    <h2 id="item-photo-tags">
+      ${pt(language, several ? "public.tags.title_many" : "public.tags.title")}
+    </h2>
+    <ul>
+      ${tags.map((tag) => {
+        const n = pictures.indexOf(tag.fileId);
+        const boxed = n >= 0 && tag.page === undefined;
+        const name = tagName(language, tag);
+        const where =
+          several && n >= 0 ? pt(language, "public.tags.picture", { n: n + 1 }) : undefined;
+        const box = [tag.x, tag.y, tag.w, tag.h].map(String).join(",");
+        // Built as data, so the page's own words stay in the catalogs.
+        const attributes: Record<string, string> = boxed
+          ? {
+              "data-file": tag.fileId,
+              "data-box": box,
+              ...(tag.personId === undefined ? { tabindex: "0" } : {}),
+            }
+          : {};
+        return html`<li
+          ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
+        >
+          ${tag.personId === undefined ? name : html`<a href="/records/${tag.personId}">${name}</a>`}
+          ${tag.note === undefined ? "" : html`<span class="muted">(${tag.note})</span>`}
+          ${where === undefined ? "" : html`<span class="muted">${where}</span>`}
+        </li>`;
+      })}
+    </ul>
+  </section>`;
+}
+
+/** "Where to find it" on a book's page (T-149e): call numbers by scheme, copy, shelf. */
+const BOOK_PLACE_LABELS = [
+  ["lc_call_number", "public.books.lc_call_number"],
+  ["dewey_number", "public.books.dewey_number"],
+  ["local_call_number", "public.books.local_call_number"],
+  ["copy_number", "public.books.copy_number"],
+  ["shelf_location", "public.books.shelf_location"],
+] as const;
+
+function bookPlaceHtml(language: string | undefined, view: PublicItemView): SafeHtml | "" {
+  const place = view.bookPlace;
+  if (place === undefined) return "";
+  const rows = BOOK_PLACE_LABELS.flatMap(([key, label]) => {
+    const value = place[key];
+    return value === undefined || value === "" ? [] : [{ label, value }];
+  });
+  if (rows.length === 0) return "";
+  return html`<section class="panel book-place" aria-labelledby="item-book-place">
+    <h2 id="item-book-place">${pt(language, "public.books.where")}</h2>
+    <dl>
+      ${rows.map(
+        (r) =>
+          html`<dt>${pt(language, r.label)}</dt>
+            <dd>${r.value}</dd>`,
+      )}
+    </dl>
+  </section>`;
+}
+
+/** The public photos a person, family or organization is tagged in (T-195b), on their page. */
+function photosOfHtml(
+  language: string | undefined,
+  photos: readonly PublicTaggedPhoto[],
+): SafeHtml | "" {
+  if (photos.length === 0) return "";
+  const seen = new Set<string>();
+  const links = photos.filter((p) => {
+    const id = p.itemId ?? p.assetId;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  return html`<section class="panel" aria-labelledby="item-tagged-in">
+    <h2 id="item-tagged-in">${pt(language, "public.tags.photos_of")}</h2>
+    <ul class="contents">
+      ${links.map(
+        (p) => html`<li><a href="/records/${p.itemId ?? p.assetId}">${p.assetTitle}</a></li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
 export function itemPage(
   look: Look,
   view: PublicItemView,
@@ -2617,6 +2807,8 @@ export function itemPage(
    * no `og:image`.
    */
   origin?: string,
+  /** The people tagged in its photos, and the photos a person is tagged in (T-195b). */
+  tagged?: ItemTags,
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -2700,7 +2892,8 @@ export function itemPage(
                     Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)}
+            ${itemFacts(dc)} ${bookPlaceHtml(look.language, view)}
+            ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
           </div>
         </div>
         ${
@@ -2735,8 +2928,14 @@ export function itemPage(
           ${itemAside(dc, contact)}
         </div>
         ${pageTextsHtml(view)}
-        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
+        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${
+          tagged !== undefined && tagged.tags.length > 0
+            ? html`<script src="/site/tags.js?v=${TAGS_VERSION}"></script>`
+            : ""
+        }
         ${
           view.files.some((f) => f.image !== undefined)
             ? html`<script src="/site/zoom.js?v=${ZOOM_VERSION}"></script>`
@@ -3091,6 +3290,69 @@ export const LISTINGS: readonly Listing[] = Object.freeze([
  * has one) and page numbers at the bottom. Every title is the record's
  * public title, escaped.
  */
+/** The install's portal page (T-161b, D-489): a search box and one page of results. */
+export function portalPage(
+  look: Look,
+  q: string,
+  page: number,
+  found: {
+    readonly results: readonly {
+      readonly url: string;
+      readonly title: string;
+      readonly organization: string;
+      readonly site: string;
+    }[];
+    readonly more: boolean;
+  },
+): PageReply {
+  const lang = look.language;
+  const title = pt(lang, "public.portal.title");
+  const href = (n: number) =>
+    `/portal?${new URLSearchParams({ ...(q === "" ? {} : { q }), page: String(n) }).toString()}`;
+  const list =
+    found.results.length === 0
+      ? html`<p class="muted">
+          ${pt(lang, page > 1 ? "public.portal.no_more" : "public.portal.none")}
+        </p>`
+      : html`<ol class="portal-results">
+          ${found.results.map(
+            (r) =>
+              html`<li>
+                <a href="${r.url}"
+                  >${r.title === "" ? pt(lang, "public.portal.untitled") : r.title}</a
+                >
+                <span class="muted"
+                  >${pt(lang, "public.portal.held_by", {
+                    site: r.site,
+                    organization: r.organization,
+                  })}</span
+                >
+              </li>`,
+          )}
+        </ol>`;
+  const pager =
+    page > 1 || found.more
+      ? html`<nav class="pager" aria-label="${pt(lang, "public.pager.label")}">
+          ${page > 1 ? html`<a href="${href(page - 1)}" rel="prev">${pt(lang, "public.portal.previous")}</a>` : ""}
+          ${found.more ? html`<a href="${href(page + 1)}" rel="next">${pt(lang, "public.portal.next")}</a>` : ""}
+        </nav>`
+      : "";
+  return pageReply(
+    200,
+    layout(look, {
+      title: page === 1 ? title : pt(lang, "public.portal.title_page", { page }),
+      main: html`<h1>${title}</h1>
+        <p class="muted">${pt(lang, "public.portal.lead")}</p>
+        <form role="search" method="get" action="/portal">
+          <label for="portal-q">${pt(lang, "public.portal.label")}</label>
+          <input id="portal-q" name="q" type="search" maxlength="200" value="${q}" />
+          <button type="submit">${pt(lang, "public.search.submit")}</button>
+        </form>
+        ${list} ${pager}`,
+    }),
+  );
+}
+
 export function browsePage(
   look: Look,
   cards: readonly HomeCard[],
@@ -3780,11 +4042,15 @@ export interface PublicPageOptions {
    */
   readonly cardCopies?: boolean;
   readonly sites: readonly PublicSite[];
+  /** The install's portal site (T-161, D-489): only its host answers `/portal`. */
+  readonly portalSiteId?: string;
   /** The files folder, and the scanner's limit while scanning is on, for the logo. */
   readonly files?: {
     readonly store: FileStore;
     readonly scanLimitBytes?: number;
     /** Limits on the logo's streams (defaults: `MAX_LOGO_STREAMS` a client, the staff side's minimum rate); tests change them. */
+    /** The site's own images' per-client count (S-412); default `MAX_SITE_IMAGE_STREAMS`. */
+    readonly imageStreams?: { readonly perClient?: number };
     readonly logoStreams?: {
       readonly perClient?: number;
       readonly minBytes?: number;
@@ -3796,6 +4062,13 @@ export interface PublicPageOptions {
   readonly clock?: () => number;
   /** Counts kept in the database in one-request mode (T-111b, D-236): the deed form's limits. */
   readonly sharedCounts?: SharedCounts;
+  /**
+   * One request per process (shared hosting, D-225): nothing kept between
+   * requests, so the no-results page leaves out what costs a scan of the
+   * site's words each time (S-412): the spelling suggestion, the subjects
+   * nearest the words typed and the decades.
+   */
+  readonly oneRequest?: boolean;
   /**
    * The public record routes' limiter (`publicApiRoutes({ limiter })`), so
    * pages, the stylesheet and the logo count against the same per-client
@@ -4044,6 +4317,25 @@ export function publicPages(options: PublicPageOptions): {
     minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
+  // A site's own images (S-412): counted per client and kept to the
+  // minimum rate, as the logo's streams are.
+  const imageStreams = new StreamCounter({
+    minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
+    windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
+  });
+  const perClientImages = options.files?.imageStreams?.perClient ?? MAX_SITE_IMAGE_STREAMS;
+  /**
+   * Holds one of the client's image streams (S-412) until the reply is
+   * over: `release` (given to the reply as `ended`, or called when nothing
+   * is sent), or 429 past the client's count.
+   */
+  const holdImageStream = (request: OculusRequest): (() => void) => {
+    const client = `client:${clientKey(request.ip)}`;
+    if (imageStreams.count(client) >= perClientImages) {
+      throw new Refusal(429, "too_many_downloads");
+    }
+    return imageStreams.hold([client]);
+  };
   const fonts = options.fonts ?? loadPublicFonts();
   const icons = loadPublicIcons();
   const forms = options.forms;
@@ -4307,6 +4599,10 @@ export function publicPages(options: PublicPageOptions): {
         };
       }
       let budget = TREE_PARTS;
+      // Reads of parts, shown or skipped (S-412): a part that isn't public
+      // costs its read too, so a unit of mostly hidden parts can't make the
+      // tree read on without end.
+      let reads = TREE_PART_READS;
       let cut = false;
       const level = async (
         id: RecordId,
@@ -4330,11 +4626,12 @@ export function publicPages(options: PublicPageOptions): {
         const parts: ContentsPart[] = [];
         let more = contents.more;
         for (const child of contents.children) {
-          if (budget <= 0) {
+          if (budget <= 0 || reads <= 0) {
             cut = true;
             more = true;
             break;
           }
+          reads -= 1;
           const text = await partText(site, child.id);
           if (text === undefined) continue;
           budget -= 1;
@@ -4397,7 +4694,9 @@ export function publicPages(options: PublicPageOptions): {
       .filter((w) => w.length >= 3)
       .slice(0, 3);
     let suggestion: string | undefined;
-    if (state.q.trim() !== "") {
+    // In one-request mode nothing is kept between requests (S-412).
+    const scans = options.oneRequest !== true;
+    if (scans && state.q.trim() !== "") {
       try {
         // A read that fails or runs out of time is kept as none, so a large
         // site doesn't scan its words again on every search that finds nothing.
@@ -4412,7 +4711,7 @@ export function publicPages(options: PublicPageOptions): {
       }
     }
     const subjects = new Map<string, number>();
-    for (const word of typedWords) {
+    for (const word of scans ? typedWords : []) {
       try {
         const found = await cached(`near-subjects ${word}`, () =>
           facetChoices(listDb, site.organizationId, site.siteId, "subjects", word, {
@@ -4425,11 +4724,13 @@ export function publicPages(options: PublicPageOptions): {
         // Left out.
       }
     }
-    let decades: readonly FacetCount[];
+    let decades: readonly FacetCount[] = [];
     try {
-      decades = await cached("site-decades", () =>
-        decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit),
-      );
+      if (scans) {
+        decades = await cached("site-decades", () =>
+          decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+        );
+      }
     } catch {
       decades = [];
     }
@@ -4603,9 +4904,11 @@ export function publicPages(options: PublicPageOptions): {
         for (const candidate of shown) {
           if (recent.length >= recentCount) break;
           const entry = await entryOf(site, candidate.id);
-          // A card with the record's main photo, as on Browse (S-193).
-          if (entry !== undefined) recent.push(await cardOf(site, entry));
+          // A card with the record's main photo, as on Browse (S-193); the
+          // placeholders for all of them in one read below (S-416).
+          if (entry !== undefined) recent.push(await cardOf(site, entry, false));
         }
+        recent.splice(0, recent.length, ...(await withPlaceholders(site, recent)));
       }
       if (wantsFacets && listDb !== undefined) {
         facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
@@ -4796,6 +5099,54 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * The public tags on a record's photos, and for a person, family or
+   * organization the public photos they are tagged in (T-195b, D-471),
+   * through the public reader's functions only. A shared item's tags stay
+   * with its home site. `undefined` when the reads are busy or fail: the
+   * page is drawn without them.
+   */
+  const itemTags = async (
+    site: PublicSite,
+    view: PublicItemView,
+    agent: boolean,
+  ): Promise<ItemTags | undefined> => {
+    if (view.sharedFrom !== undefined || !isRecordId(view.recordId)) return undefined;
+    if (!slots.take()) return undefined;
+    try {
+      const tags = await readPublicPhotoTags(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        view.recordId,
+        timeLimit,
+      );
+      const photosOf = agent
+        ? await readPublicPhotosOfPerson(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            view.recordId,
+            {
+              offset: 0,
+              limit: 100,
+              ...timeLimit,
+            },
+          )
+        : undefined;
+      return { tags, ...(photosOf === undefined ? {} : { photosOf }) };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicPhotoTags",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The site a request's host names, if it is one of the public sites. */
   const siteAt = (protocol: string, host: string): PublicSite | undefined => {
     let origin: string | undefined;
@@ -4844,6 +5195,7 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   const accessDb = options.accessDb;
+  const RATE_LIMITED: PublicGateAnswer = { status: 429, json: { error: "rate_limited" } };
   const gate =
     accessDb === undefined
       ? undefined
@@ -4866,17 +5218,24 @@ export function publicPages(options: PublicPageOptions): {
             return undefined;
           }
           if (request.method === "POST" && request.path === UNLOCK_PATH) return undefined;
+          // The public rate limit first (S-412): a client past it costs no
+          // read of the site's access (nor its look). Only looked at here,
+          // not counted: a request let through is counted by its route.
+          const client = clientKey(request.ip);
+          if (limiter.atLimit(client, "public")) return RATE_LIMITED;
           const state = await readPublicAccess(accessDb, site.organizationId, site.siteId);
-          // A site that can't be found any more: closed, never open.
-          if (state === undefined) return closedAnswer(site, "restricted", request);
-          if (state.effective === "open") return undefined;
-          if (state.effective === "password") {
+          if (state?.effective === "open") return undefined;
+          if (state?.effective === "password") {
             const token = readOculusCookie(request.cookie, OCULUS_COOKIES.visitor);
             if (await visitorUnlocked(accessDb, site.organizationId, site.siteId, token)) {
               return undefined;
             }
           }
-          return closedAnswer(site, state.effective, request);
+          // Answered here, so no route counts it: counted now, once, before
+          // the closed page's look is read.
+          if (!limiter.take(client, "public")) return RATE_LIMITED;
+          // A site that can't be found any more: closed, never open.
+          return closedAnswer(site, state?.effective ?? "restricted", request);
         };
 
   /**
@@ -4989,6 +5348,51 @@ export function publicPages(options: PublicPageOptions): {
     return output.ok;
   };
 
+  /**
+   * A page of cards' "Available to view in person" placeholders (T-132c,
+   * D-404) in one read (S-416): the picture-less cards' records asked
+   * together (`readPublicHiddenAssets`), then, for each one an asset other
+   * than itself stands for, that asset's own public output, as
+   * `inPersonFor` does. A failure leaves the cards as they are.
+   */
+  const withPlaceholders = async (
+    site: PublicSite,
+    cards: readonly HomeCard[],
+  ): Promise<HomeCard[]> => {
+    const bare = cards
+      .filter((c) => c.fileId === undefined && c.inPerson !== true && isRecordId(c.id))
+      .map((c) => c.id)
+      .slice(0, MAX_HIDDEN_ASSET_IDS);
+    if (options.files === undefined || bare.length === 0) return [...cards];
+    try {
+      const found = await readPublicHiddenAssets(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        bare,
+        timeLimit,
+      );
+      const shown = new Set<string>();
+      for (const [recordId, assetId] of found) {
+        if (assetId === recordId) {
+          shown.add(recordId);
+          continue;
+        }
+        const output = await readPublicRecord(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          assetId,
+          { baseUrl: `${site.origin}/records/`, ...timeLimit },
+        );
+        if (output.ok) shown.add(recordId);
+      }
+      return cards.map((c) => (shown.has(c.id) ? { ...c, inPerson: true } : c));
+    } catch {
+      return [...cards];
+    }
+  };
+
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
@@ -5022,8 +5426,9 @@ export function publicPages(options: PublicPageOptions): {
           });
           for (const id of ids) {
             const entry = await entryOf(site, id);
-            if (entry !== undefined) random.push(await cardOf(site, entry));
+            if (entry !== undefined) random.push(await cardOf(site, entry, false));
           }
+          random.splice(0, random.length, ...(await withPlaceholders(site, random)));
         } catch {
           random.length = 0;
         }
@@ -5684,16 +6089,44 @@ export function publicPages(options: PublicPageOptions): {
           )
         : {};
     const now = formClock();
+    const client = `client:${clientKey(request.ip)}`;
+    const whole = `site:${site.siteId}`;
+    // One-request mode (S-177): counted in the database, as the deed form's
+    // limits are (each try counts there), since this process's own counts
+    // start empty on every request; otherwise counted here once taken.
+    const shared = options.sharedCounts;
+    /**
+     * A refused post counted for its address (S-412): true while the
+     * address is within `refusedPerAddressPerHour`, so the page is drawn
+     * again whole; false past it (or when the count can't be kept).
+     */
+    const refusedCounted = async (): Promise<boolean> => {
+      const key = `refused:${client}`;
+      const limit = FORM_LIMITS.refusedPerAddressPerHour;
+      try {
+        if (shared !== undefined)
+          return await shared.take("siteFormRefused", key, limit, 3_600_000);
+        if (!formCounts.allows(key, limit, 3_600_000)) return false;
+        formCounts.count(key);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     const again = async (
       problems: Record<string, readonly string[]>,
       status: 422 | 429 = 422,
     ): Promise<PageReply> => {
-      if (page.address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
-      const images = await pageImages(site, page, found);
+      // Counted first (S-412): past the address's refusals, the page and
+      // the form again without the reads of its pictures, media and
+      // collections.
+      const drawn = await refusedCounted();
+      if (drawn && page.address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
+      const images = drawn ? await pageImages(site, page, found) : "unavailable";
       // The page's other blocks as a visit draws them (the site's media,
       // T-088e2; the collection and theme blocks, T-085 and T-086).
-      const media = await pageMedia(site, page, found);
-      const collections = await pageCollections(site, page, found, look);
+      const media = drawn ? await pageMedia(site, page, found) : "unavailable";
+      const collections = drawn ? await pageCollections(site, page, found, look) : undefined;
       return sitePage(
         look,
         page,
@@ -5702,7 +6135,7 @@ export function publicPages(options: PublicPageOptions): {
         media === "unavailable" ? new Map() : media,
         collections,
         { token: seal.seal(site.siteId, page.id, now), fields, problems },
-        status,
+        drawn ? status : 429,
         closedPopups(request.cookies[OCULUS_COOKIES.popups]),
       );
     };
@@ -5721,12 +6154,6 @@ export function publicPages(options: PublicPageOptions): {
         "": ["This form was opened too long ago, or on another page. Check it and send it again."],
       });
     }
-    const client = `client:${clientKey(request.ip)}`;
-    const whole = `site:${site.siteId}`;
-    // One-request mode (S-177): counted in the database, as the deed form's
-    // limits are (each try counts there), since this process's own counts
-    // start empty on every request; otherwise counted here once taken.
-    const shared = options.sharedCounts;
     const allowed =
       shared === undefined
         ? formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) &&
@@ -5840,7 +6267,43 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
-          const records = options.shownRecords?.(site.origin) ?? [];
+          // Its records (S-440): what Browse lists, kept in the database by
+          // the background pass (so one-request mode has them too), each
+          // still public now; the background count's in-process list only
+          // where there is no listing connection.
+          let records: readonly string[];
+          const listDb = options.listDb;
+          if (listDb !== undefined) {
+            if (!slots.take()) throw new Refusal(503, "busy");
+            try {
+              records = await listSitemapRecords(listDb, site.organizationId, site.siteId, {
+                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+              });
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "sitemapRecords",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+              throw new Refusal(503, "unavailable");
+            } finally {
+              slots.give();
+            }
+          } else {
+            records = options.shownRecords?.(site.origin) ?? [];
+          }
+          // S-440b: the web server may keep it with the cards (taken away
+          // with them by any change, and by the cron run within the hour),
+          // only for a site open to everyone, as a card (S-258).
+          if (
+            options.cardCopies === true &&
+            (options.accessDb === undefined ||
+              (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                .then((a) => a?.effective === "open")
+                .catch(() => false)))
+          ) {
+            reply.header("x-oculus-card-copy", "1");
+          }
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },
@@ -5990,8 +6453,10 @@ export function publicPages(options: PublicPageOptions): {
             if (page <= pages) {
               for (const candidate of shown) {
                 const entry = await entryOf(site, candidate.id);
-                if (entry !== undefined) cards.push(await cardOf(site, entry));
+                if (entry !== undefined) cards.push(await cardOf(site, entry, false));
               }
+              // The page's placeholders in one read (S-416).
+              cards.splice(0, cards.length, ...(await withPlaceholders(site, cards)));
             }
           } catch (error) {
             throw failed("browse", error);
@@ -6002,6 +6467,43 @@ export function publicPages(options: PublicPageOptions): {
           return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
         },
       })),
+      {
+        // The install's portal (T-161b, D-489): on the portal site's host only,
+        // the sites organizations put in it, read as `/portal.json` reads them.
+        method: "GET",
+        path: "/portal",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (
+            options.portalSiteId === undefined ||
+            site.siteId !== options.portalSiteId ||
+            listDb === undefined ||
+            !wantsPage(request.headers.accept)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const { portalQuery, readPortal } = await import("./public-portal.js");
+          const asked = portalQuery(request.query.q, request.query.page);
+          if (asked === undefined) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored), now());
+          if (!slots.take()) throw new Refusal(503, "busy");
+          try {
+            const found = await readPortal(
+              { reader: options.db, staffDb: listDb, sites: options.sites, ...timeLimit },
+              asked.q,
+              asked.page,
+            );
+            return portalPage(look, asked.q, asked.page, found);
+          } catch (error) {
+            throw failed("portal", error);
+          } finally {
+            slots.give();
+          }
+        },
+      },
       {
         // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155):
         // a page, or its CSV (S-203). Search first, narrow after (S-203, D-268).
@@ -6180,8 +6682,12 @@ export function publicPages(options: PublicPageOptions): {
             for (const id of ids.slice(0, RESULTS_PAGE_SIZE)) {
               const entry = await entryOf(site, id);
               if (entry !== undefined) {
-                entries.push(format === "csv" ? entry : await cardOf(site, entry));
+                entries.push(format === "csv" ? entry : await cardOf(site, entry, false));
               }
+            }
+            // The page's placeholders in one read (S-416).
+            if (format !== "csv") {
+              entries.splice(0, entries.length, ...(await withPlaceholders(site, entries)));
             }
           } catch (error) {
             slots.give();
@@ -6435,43 +6941,56 @@ export function publicPages(options: PublicPageOptions): {
           if (files === undefined) throw new Refusal(404, "not_found");
           const mediaId = request.params.mediaId ?? "";
           if (!isRecordId(mediaId)) throw new Refusal(404, "not_found");
-          if (!slots.take()) throw new Refusal(503, "busy");
-          let image: PublicSiteMedia | undefined;
+          const release = holdImageStream(request);
           try {
-            image = await readPublicSiteMedia(
-              options.db,
+            if (!slots.take()) throw new Refusal(503, "busy");
+            let image: PublicSiteMedia | undefined;
+            try {
+              image = await readPublicSiteMedia(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                mediaId,
+                timeLimit,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "publicMedia",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+              throw new Refusal(503, "unavailable");
+            } finally {
+              slots.give();
+            }
+            if (image === undefined || !imageServed(image)) throw new Refusal(404, "not_found");
+            const open = await files.store.openContent(
               site.organizationId,
-              site.siteId,
-              mediaId,
-              timeLimit,
+              image.sha256,
+              image.size,
             );
-          } catch (error) {
-            log({
-              event: "service_error",
-              operation: "publicMedia",
-              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            if (open === undefined) {
+              log({ event: "service_error", operation: "publicMedia", name: "missing_copy" });
+              throw new Refusal(503, "unavailable");
+            }
+            return fileReply({
+              body: imageStreams.wrap([], open),
+              size: image.size,
+              mediaType: image.mediaType,
+              fileName: "image",
+              disposition: "inline",
+              ended: release,
+              // S-177: as the logo (S-188d): page blocks name the image's
+              // version, so the current one is kept a day by the browser
+              // instead of a Node start per image per view on a shared host.
+              ...(request.query.v === String(image.version)
+                ? { browserCache: "day" as const }
+                : {}),
             });
-            throw new Refusal(503, "unavailable");
-          } finally {
-            slots.give();
+          } catch (error) {
+            release();
+            throw error;
           }
-          if (image === undefined || !imageServed(image)) throw new Refusal(404, "not_found");
-          const open = await files.store.openContent(site.organizationId, image.sha256, image.size);
-          if (open === undefined) {
-            log({ event: "service_error", operation: "publicMedia", name: "missing_copy" });
-            throw new Refusal(503, "unavailable");
-          }
-          return fileReply({
-            body: open,
-            size: image.size,
-            mediaType: image.mediaType,
-            fileName: "image",
-            disposition: "inline",
-            // S-177: as the logo (S-188d): page blocks name the image's
-            // version, so the current one is kept a day by the browser
-            // instead of a Node start per image per view on a shared host.
-            ...(request.query.v === String(image.version) ? { browserCache: "day" as const } : {}),
-          });
         },
       },
       {
@@ -6485,71 +7004,82 @@ export function publicPages(options: PublicPageOptions): {
           const recordId = request.params.recordId ?? "";
           const fileId = request.params.fileId ?? "";
           if (!isRecordId(recordId) || !FILE_ID.test(fileId)) throw new Refusal(404, "not_found");
-          if (!slots.take()) throw new Refusal(503, "busy");
-          let file: PublicFile | undefined;
+          const release = holdImageStream(request);
           try {
-            file = (await publicImages(site, recordId, files.scanLimitBytes)).find(
-              (f) => f.id === fileId,
-            );
-          } catch (error) {
-            log({
-              event: "service_error",
-              operation: "pageImage",
-              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-            });
-            throw new Refusal(503, "unavailable");
-          } finally {
-            slots.give();
-          }
-          if (file === undefined) throw new Refusal(404, "not_found");
-          // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
-          // made in the background job, never here; until it exists, the
-          // original, and a note so the job makes it.
-          if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
-            const card = await cardPicture(site.organizationId, file, files.store);
-            if (card !== undefined) {
-              // S-258: the web server keeps a copy only of a site open to
-              // everyone (never one behind a password or restricted).
-              let copy = false;
-              // With scanning on, only a content found clean (a later infected
-              // verdict takes the copies away, S-258's onInfected).
-              if (
-                options.cardCopies === true &&
-                (files.scanLimitBytes === undefined || file.scan?.state === "clean")
-              ) {
-                copy =
-                  options.accessDb === undefined ||
-                  (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
-                    .then((a) => a?.effective === "open")
-                    .catch(() => false));
-              }
-              return fileReply({
-                webServerCopy: copy,
-                body: card,
-                size: card.byteLength,
-                mediaType: "image/jpeg",
-                fileName: "image",
-                disposition: "inline",
-                // S-188d: the visitor's browser keeps it five minutes (paging
-                // back, the next visit to the same cards); a withdrawal
-                // reaches it within them, as IIIF's images (S-089b2).
-                browserCache: "short",
+            if (!slots.take()) throw new Refusal(503, "busy");
+            let file: PublicFile | undefined;
+            try {
+              file = (await publicImages(site, recordId, files.scanLimitBytes)).find(
+                (f) => f.id === fileId,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "pageImage",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
+              throw new Refusal(503, "unavailable");
+            } finally {
+              slots.give();
             }
+            if (file === undefined) throw new Refusal(404, "not_found");
+            // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
+            // made in the background job, never here; until it exists, the
+            // original, and a note so the job makes it.
+            if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
+              const card = await cardPicture(site.organizationId, file, files.store);
+              if (card !== undefined) {
+                // S-258: the web server keeps a copy only of a site open to
+                // everyone (never one behind a password or restricted).
+                let copy = false;
+                // With scanning on, only a content found clean (a later infected
+                // verdict takes the copies away, S-258's onInfected).
+                if (
+                  options.cardCopies === true &&
+                  (files.scanLimitBytes === undefined || file.scan?.state === "clean")
+                ) {
+                  copy =
+                    options.accessDb === undefined ||
+                    (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                      .then((a) => a?.effective === "open")
+                      .catch(() => false));
+                }
+                return fileReply({
+                  webServerCopy: copy,
+                  body: card,
+                  size: card.byteLength,
+                  mediaType: "image/jpeg",
+                  fileName: "image",
+                  disposition: "inline",
+                  ended: release,
+                  // S-188d: the visitor's browser keeps it five minutes (paging
+                  // back, the next visit to the same cards); a withdrawal
+                  // reaches it within them, as IIIF's images (S-089b2).
+                  browserCache: "short",
+                });
+              }
+            }
+            // Under a largest public side (T-158b, D-432) the original stays
+            // staff-only: a card's thumbnail or nothing.
+            if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
+            const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+            if (open === undefined) {
+              log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
+              throw new Refusal(503, "unavailable");
+            }
+            return fileReply({
+              body: imageStreams.wrap([], open),
+              size: file.size,
+              mediaType: file.mediaType,
+              fileName: "image",
+              disposition: "inline",
+              browserCache: "short",
+              ended: release,
+            });
+          } catch (error) {
+            release();
+            throw error;
           }
-          const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
-          if (open === undefined) {
-            log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
-            throw new Refusal(503, "unavailable");
-          }
-          return fileReply({
-            body: open,
-            size: file.size,
-            mediaType: file.mediaType,
-            fileName: "image",
-            disposition: "inline",
-            browserCache: "short",
-          });
         },
       },
       // The drawing pad's script (T-067c2a): the only script a public page loads.
@@ -6618,6 +7148,15 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return SEARCH_ASSET;
+        },
+      },
+      // "Who's in this photo"'s outlines (T-195b), loaded only by a page that lists tags.
+      {
+        method: "GET",
+        path: "/site/tags.js",
+        handler: (request) => {
+          siteOf(request);
+          return TAGS_ASSET;
         },
       },
       // The site's subjects, types or decades holding what was typed, for
@@ -6721,7 +7260,8 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
-        return itemPage(look, view, contents, naming, site.origin);
+        const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
+        return itemPage(look, view, contents, naming, site.origin, tagged);
       },
       async notFound(site) {
         const stored = await read(site);

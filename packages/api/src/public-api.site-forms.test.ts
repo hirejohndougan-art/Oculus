@@ -249,6 +249,20 @@ describe("a form on a site's page", () => {
     expect(await stored()).toBe(before);
   });
 
+  it(`draws the page again whole for at most ${String(FORM_LIMITS.refusedPerAddressPerHour)} refused posts an hour from one address (S-412)`, async () => {
+    const statuses: number[] = [];
+    for (let n = 0; n < FORM_LIMITS.refusedPerAddressPerHour; n++) {
+      statuses.push((await post(CONTACT, { ...GOOD, t: "nonsense" }, "198.51.100.41")).statusCode);
+    }
+    expect(statuses.every((s) => s === 422)).toBe(true);
+    // Past it: 429, the form and what was typed still there, nothing else read.
+    const past = await post(CONTACT, { ...GOOD, t: "nonsense" }, "198.51.100.41");
+    expect(past.statusCode).toBe(429);
+    expect(past.body).toContain('value="Invented Visitor"');
+    // Another address is answered as before.
+    expect((await post(CONTACT, { ...GOOD, t: "nonsense" }, "198.51.100.42")).statusCode).toBe(422);
+  });
+
   it("shows core's problems by the field, linked to it", async () => {
     const t = await sealOf("/contact");
     now += FORM_LIMITS.minFillSeconds * 1000;

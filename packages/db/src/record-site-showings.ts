@@ -18,6 +18,8 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type { ImageRights } from "@oculus/core/image-rights";
 import type { Queryable } from "./client.js";
 import { sql, type Sql } from "./sql.js";
 
@@ -28,6 +30,9 @@ export const RECORD_SITE_SHOWING_TABLE_PRIVILEGES: Readonly<Record<string, reado
     record_site_showings: Object.freeze(["INSERT", "DELETE"]),
     // The change log: insert only (0298's guard).
     record_site_showing_events: Object.freeze(["INSERT"]),
+    // The copy a withdrawal keeps (0493's trigger writes it, any change of
+    // state or home drops it, the access-holds pass reads it back; S-232).
+    record_site_showings_held: Object.freeze(["INSERT", "DELETE"]),
   });
 
 /** The most showings one list gives (a site's lists in the admin). */
@@ -144,6 +149,79 @@ export async function deleteShowing(
   if (gone.length === 0) return false;
   await logShowing(tx, organizationId, recordId, siteId, "stopped", stoppedBy);
   return true;
+}
+
+/** A showing a withdrawal kept (S-232, 0493): where, and who chose it. */
+export interface HeldShowing {
+  readonly siteId: SiteId;
+  readonly homeSiteId: SiteId;
+  readonly shownBy: UserId;
+}
+
+/**
+ * The showings the record's last withdrawal kept (0493): empty unless the
+ * record went from published to withdrawn and nothing has changed its state
+ * or home since. Read it before publishing the record again: the change of
+ * state drops the copy.
+ */
+export async function heldShowings(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly HeldShowing[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) bad();
+  const rows = await tx.rows<{ site_id: string; home_site_id: string; shown_by: string }>(sql`
+    SELECT site_id::text AS site_id, home_site_id::text AS home_site_id,
+           shown_by::text AS shown_by
+    FROM public.record_site_showings_held
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY site_id`);
+  const out: HeldShowing[] = [];
+  for (const row of rows) {
+    if (isSiteId(row.site_id) && isSiteId(row.home_site_id) && isUserId(row.shown_by)) {
+      out.push(
+        Object.freeze({ siteId: row.site_id, homeSiteId: row.home_site_id, shownBy: row.shown_by }),
+      );
+    }
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Puts back showings a withdrawal kept, for the access-holds pass only
+ * (S-232, D-487), once it has published the record again in this
+ * transaction: each row whose home is still the record's home, as chosen by
+ * the person who first chose it, logged `restored` with no actor. The
+ * database's insert check still refuses a record that isn't published, or
+ * its home site. Returns how many were put back.
+ */
+export async function restoreHeldShowings(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  held: readonly HeldShowing[],
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) bad();
+  let restored = 0;
+  for (const h of held) {
+    if (!isSiteId(h.siteId) || !isSiteId(h.homeSiteId) || !isUserId(h.shownBy)) bad();
+    const added = await tx.rows<{ one: number }>(sql`
+      INSERT INTO public.record_site_showings (organization_id, record_id, site_id, shown_by)
+      SELECT r.organization_id, r.id, ${h.siteId}::uuid, ${h.shownBy}::uuid
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid
+        AND r.site_id = ${h.homeSiteId}::uuid AND r.site_id <> ${h.siteId}::uuid
+      ON CONFLICT (organization_id, record_id, site_id) DO NOTHING
+      RETURNING 1 AS one`);
+    if (added.length === 0) continue;
+    await tx.execute(sql`
+      INSERT INTO public.record_site_showing_events
+        (organization_id, id, record_id, site_id, action, actor_id)
+      VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid,
+              ${h.siteId}::uuid, 'restored', NULL)`);
+    restored++;
+  }
+  return restored;
 }
 
 async function logShowing(
@@ -492,4 +570,255 @@ async function signInPictureEvent(
     INSERT INTO public.sign_in_picture_events (organization_id, id, record_id, action, actor_id)
     VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${action},
             ${actor}::uuid)`);
+}
+
+// ---------------------------------------------------------------------------
+// Image adjustments (S-437b, D-430; migration 0546), kept here beside the
+// other per-record public-visibility tables so the one-request start-up
+// loads no extra module: a recipe per image file of a digital asset
+// (rotate, flip, crop, tone), kept beside the file and never written into
+// it. Each change is logged in `image_adjustment_events` with the recipe it
+// set (null for a reset). Nothing here decides who may adjust: the service
+// does, and checks the recipe with core's `parseImageAdjustment` first.
+
+/** The writer's grants on 0546's tables (D-067 allow-list, roles.ts). */
+export const IMAGE_ADJUSTMENT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Set by INSERT … ON CONFLICT DO UPDATE, reset by DELETE.
+    image_adjustments: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0546's guard).
+    image_adjustment_events: Object.freeze(["INSERT"]),
+  });
+
+/** The constraint 0546 raises for a file that isn't an image of a digital asset. */
+export const IMAGE_ADJUSTMENT_NOT_IMAGE = "image_adjustments_image_file";
+
+/** One file's stored recipe. */
+export interface StoredImageAdjustment {
+  readonly fileId: string;
+  readonly adjust: ImageAdjustment;
+  /** When it was last set (UTC). */
+  readonly adjustedAt: string;
+}
+
+const FILE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/**
+ * The recipes of a record's files, by file ID. A stored recipe that no
+ * longer reads as one (a newer Oculus's, say) is left out: the file shows
+ * as uploaded.
+ */
+export async function readImageAdjustments(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<ReadonlyMap<string, StoredImageAdjustment>> {
+  ids(organizationId, recordId);
+  const rows = await db.rows<{ file_id: string; recipe: unknown; adjusted_at: string }>(sql`
+    SELECT file_id::text AS file_id, recipe,
+           to_char(adjusted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS adjusted_at
+    FROM public.image_adjustments
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  const out = new Map<string, StoredImageAdjustment>();
+  if (rows.length === 0) return out;
+  // Core's recipe reader, loaded only when a file has a recipe (never at start-up).
+  const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
+  for (const row of rows) {
+    const parsed = parseImageAdjustment(row.recipe);
+    if (!parsed.ok) continue;
+    out.set(
+      row.file_id,
+      Object.freeze({ fileId: row.file_id, adjust: parsed.value, adjustedAt: row.adjusted_at }),
+    );
+  }
+  return out;
+}
+
+/** The recipe as stored: only what differs from no change. */
+function stored(adjust: ImageAdjustment): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (adjust.turns !== 0) out.turns = adjust.turns;
+  if (adjust.flip) out.flip = true;
+  if (adjust.crop !== undefined) out.crop = { ...adjust.crop };
+  if (adjust.brightness !== 0) out.brightness = adjust.brightness;
+  if (adjust.contrast !== 0) out.contrast = adjust.contrast;
+  if (adjust.levels !== undefined) out.levels = { ...adjust.levels };
+  if (adjust.invert) out.invert = true;
+  if (adjust.greyscale) out.greyscale = true;
+  return out;
+}
+
+/**
+ * Sets a file's recipe, or resets it to the original (`undefined`, or a
+ * recipe that changes nothing), and logs the change; nothing happens (and
+ * nothing is logged) when it is already so. Returns whether anything
+ * changed. Run in the caller's transaction, after its permission check and
+ * the record's lock; the recipe must already be checked.
+ */
+export async function writeImageAdjustment(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  fileId: string,
+  actor: UserId,
+  adjust: ImageAdjustment | undefined,
+): Promise<boolean> {
+  ids(organizationId, recordId);
+  if (!FILE_UUID.test(fileId) || !isUserId(actor)) throw new TypeError("not an ID");
+  const now = (await readImageAdjustments(tx, organizationId, recordId)).get(fileId);
+  const { imageAdjustmentKey } = await import("@oculus/core/image-adjustments");
+  const wanted = adjust === undefined ? "" : imageAdjustmentKey(adjust);
+  const had = now === undefined ? "" : imageAdjustmentKey(now.adjust);
+  if (wanted === had) return false;
+  const recipe = wanted === "" || adjust === undefined ? undefined : JSON.stringify(stored(adjust));
+  if (recipe === undefined) {
+    await tx.execute(sql`
+      DELETE FROM public.image_adjustments
+      WHERE organization_id = ${organizationId}::uuid AND file_id = ${fileId}::uuid`);
+  } else {
+    await tx.execute(sql`
+      INSERT INTO public.image_adjustments
+        (organization_id, file_id, record_id, recipe, adjusted_by)
+      VALUES (${organizationId}::uuid, ${fileId}::uuid, ${recordId}::uuid, ${recipe}::jsonb,
+              ${actor}::uuid)
+      ON CONFLICT (organization_id, file_id) DO UPDATE
+        SET recipe = EXCLUDED.recipe, adjusted_by = EXCLUDED.adjusted_by,
+            adjusted_at = clock_timestamp()`);
+  }
+  await tx.execute(sql`
+    INSERT INTO public.image_adjustment_events
+      (organization_id, id, record_id, file_id, recipe, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${fileId}::uuid,
+            ${recipe ?? null}::jsonb, ${actor}::uuid)`);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Image rights (T-158b, D-432; migration 0547): a largest public side and a
+// watermark for a site or a record (an item, a collection or a digital
+// asset). Each change is logged in `image_rights_events`. Nothing here
+// decides who may set them: the service does, and checks the settings with
+// core's `parseImageRights` first.
+
+/** The writer's grants on 0547's tables (D-067 allow-list, roles.ts). */
+export const IMAGE_RIGHTS_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Set by INSERT … ON CONFLICT DO UPDATE, cleared by DELETE.
+    image_rights: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0547's guard).
+    image_rights_events: Object.freeze(["INSERT"]),
+  });
+
+/** What image rights are set for: a site, or a record. */
+export type ImageRightsTarget =
+  | { readonly kind: "site"; readonly id: SiteId }
+  | { readonly kind: "record"; readonly id: RecordId };
+
+/** Stored image rights, with when they were set. */
+export interface StoredImageRights {
+  readonly rights: ImageRights;
+  readonly setAt: string;
+}
+
+function targetChecked(organizationId: OrganizationId, target: ImageRightsTarget): void {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (target.kind === "site" ? !isSiteId(target.id) : !isRecordId(target.id)) {
+    throw new TypeError("not an ID");
+  }
+}
+
+/** Reads a stored row's settings, checked again; one that no longer reads sets nothing. */
+async function rightsOf(largestSide: number | null, watermark: unknown): Promise<ImageRights> {
+  // Core's reader, loaded only where rights are read (never at start-up).
+  const { parseImageRights } = await import("@oculus/core/image-rights");
+  const parsed = parseImageRights({ largestSide, watermark });
+  return parsed.ok ? parsed.value : {};
+}
+
+/** The image rights set for a site or record, or `undefined` for none. */
+export async function readImageRights(
+  db: Queryable,
+  organizationId: OrganizationId,
+  target: ImageRightsTarget,
+): Promise<StoredImageRights | undefined> {
+  targetChecked(organizationId, target);
+  const rows = await db.rows<{ largest_side: number | null; watermark: unknown; set_at: string }>(
+    sql`
+    SELECT largest_side, watermark,
+           to_char(set_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS set_at
+    FROM public.image_rights
+    WHERE organization_id = ${organizationId}::uuid AND target_kind = ${target.kind}
+      AND target_id = ${target.id}::uuid`,
+  );
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    rights: await rightsOf(row.largest_side, row.watermark),
+    setAt: row.set_at,
+  });
+}
+
+/**
+ * The image rights that apply to a record's pictures on a site (0547's
+ * `image_rights_for`: the record's own, else the record it represents, else
+ * its collections up the arrangement, else the site's); `{}` for none.
+ */
+export async function effectiveImageRights(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+): Promise<ImageRights> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    throw new TypeError("not an ID");
+  }
+  const rows = await db.rows<{ rights: unknown }>(sql`
+    SELECT public.image_rights_for(${organizationId}::uuid, ${siteId}::uuid,
+      ${recordId}::uuid) AS rights`);
+  const { parseImageRights } = await import("@oculus/core/image-rights");
+  const parsed = parseImageRights(rows[0]?.rights ?? {});
+  return parsed.ok ? parsed.value : {};
+}
+
+/**
+ * Sets a site's or record's image rights, or clears them (settings that set
+ * nothing), and logs the change; nothing happens (and nothing is logged)
+ * when they are already so. Returns whether anything changed. Run in the
+ * caller's transaction after its permission check; the settings must
+ * already be checked.
+ */
+export async function writeImageRights(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  target: ImageRightsTarget,
+  actor: UserId,
+  rights: ImageRights,
+): Promise<boolean> {
+  targetChecked(organizationId, target);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const now = (await readImageRights(tx, organizationId, target))?.rights ?? {};
+  if (JSON.stringify(now) === JSON.stringify(rights)) return false;
+  const side = rights.largestSide ?? null;
+  const watermark = rights.watermark === undefined ? null : JSON.stringify(rights.watermark);
+  if (side === null && watermark === null) {
+    await tx.execute(sql`
+      DELETE FROM public.image_rights
+      WHERE organization_id = ${organizationId}::uuid AND target_kind = ${target.kind}
+        AND target_id = ${target.id}::uuid`);
+  } else {
+    await tx.execute(sql`
+      INSERT INTO public.image_rights
+        (organization_id, target_kind, target_id, largest_side, watermark, set_by)
+      VALUES (${organizationId}::uuid, ${target.kind}, ${target.id}::uuid, ${side}::integer,
+              ${watermark}::jsonb, ${actor}::uuid)
+      ON CONFLICT (organization_id, target_kind, target_id) DO UPDATE
+        SET largest_side = EXCLUDED.largest_side, watermark = EXCLUDED.watermark,
+            set_by = EXCLUDED.set_by, set_at = clock_timestamp()`);
+  }
+  await tx.execute(sql`
+    INSERT INTO public.image_rights_events
+      (organization_id, id, target_kind, target_id, largest_side, watermark, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${target.kind}, ${target.id}::uuid,
+            ${side}::integer, ${watermark}::jsonb, ${actor}::uuid)`);
+  return true;
 }

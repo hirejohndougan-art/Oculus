@@ -211,6 +211,8 @@ describe("themes", () => {
     // Saved, then put live at once: only the theme, nothing else waiting.
     const publish = sent.find((s) => s.method === "POST");
     expect(publish?.body).toEqual({ only: ["theme"] });
+    // The theme's draft as saved (S-413, D-423): a draft changed since isn't published.
+    expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
     expect(screen.queryByText(/Not published yet/)).toBeNull();
@@ -331,7 +333,8 @@ describe("publishing", () => {
   });
 
   it("says why a publish was refused, and discards only after asking", async () => {
-    let draft: unknown = DRAFT({});
+    const drafted = 4;
+    let draft: unknown = DRAFT({}, drafted);
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
       [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
@@ -362,6 +365,11 @@ describe("publishing", () => {
     await user.click(screen.getByRole("button", { name: "Throw them away" }));
     expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+    // Both took the drafts' tag as this editor saw them (S-413, D-423).
+    const tags = sent
+      .filter((s) => s.method === "DELETE" || s.method === "POST")
+      .map((s) => s.headers["if-match"]);
+    expect(new Set(tags)).toEqual(new Set([`"d-theme.${String(drafted)}"`]));
   });
 
   it("shows the accessibility check's warnings and publishes anyway only when asked (T-083)", async () => {
@@ -3139,6 +3147,55 @@ describe("search and sharing (T-088c3)", () => {
     const body = puts[0]?.body as { categoryIcons?: Record<string, string> };
     expect(Object.keys(body.categoryIcons ?? {})).toEqual(["image"]);
     expect(typeof body.categoryIcons?.image).toBe("string");
+  });
+
+  it("offers only fitting images as the site's own icon, and saves the choice (S-161)", async () => {
+    const puts: Sent[] = [];
+    const image = (id: string, description: string, width: number, height: number, size = 900) => ({
+      id,
+      size,
+      mediaType: "image/png",
+      width,
+      height,
+      description,
+      version: 1,
+      setAt: "2026-12-14T09:00:00.000Z",
+      scan: "clean",
+    });
+    const EMBLEM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            image(EMBLEM, "Emblem <b>", 64, 64),
+            image("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "Banner", 1600, 400),
+            image("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "Tiny", 16, 16),
+            image("dddddddd-dddd-4ddd-8ddd-dddddddddddd", "Heavy", 256, 256, 300_000),
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "" }, version: 2 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 3 }];
+      },
+    });
+    renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: /The site's icon/ }));
+    // Only the square one that fits, its description as text, and the way back to none.
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual(["No icon chosen: the Oculus icon", "Emblem <b> (64 × 64)"]);
+    await userEvent.click(screen.getByRole("option", { name: /Emblem/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.body).toEqual({ indexing: "allow", description: "", favicon: EMBLEM });
   });
 
   it("shows stored settings as text, and the server's reasons by the field", async () => {

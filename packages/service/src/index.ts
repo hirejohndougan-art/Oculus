@@ -125,6 +125,10 @@ export {
   type ImageWork,
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
+// The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
+// made or a file has a recipe, never at one-request start-up.
+export { thumbnailAdjustKeyOf } from "./file-store.js";
+export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,
   WANTED_PER_PASS,
@@ -228,6 +232,7 @@ export type {
   ThemeDraftView,
   ThemeOperations,
 } from "./themes.js";
+export { designDraftTag } from "./themes.js";
 export type {
   EadImportOperations,
   EadImportInput,
@@ -283,9 +288,22 @@ export type { IntakeOperations, IntakeVersion, IntakeView } from "./intakes.js";
 export type { ExitOperations, ExitVersion, ExitView } from "./exits.js";
 export type { ApiKeyOperations, MadeApiKey } from "./api-keys.js";
 export type { MadeSyncKey, SyncKeyOperations } from "./sync-keys.js";
-export type { SyncListEntry, SyncListPage, SyncOperations, SyncRecordContent } from "./sync.js";
+export type { SealSyncKey, SyncLinkOperations } from "./sync-links.js";
+export type { PortalOperations } from "./portal-sites.js";
+export type {
+  SyncApplied,
+  SyncContentBatch,
+  SyncExtraFile,
+  SyncFileEntry,
+  SyncFilePlace,
+  SyncListEntry,
+  SyncListPage,
+  SyncOperations,
+  SyncRecordContent,
+} from "./sync.js";
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
+export type { FormatReport, PreservationOperations } from "./preservation.js";
 export type {
   RecordingTrack,
   RecordingTrackOperations,
@@ -383,4 +401,8 @@ export type {
   OmekaRecordMoved,
   OmekaRecordPlan,
 } from "./omeka-details.js";
+// The Omeka S import's lookup (T-093c, D-527); the import itself is the
+// `@oculus/service/omeka-import` entry point, loaded only when used.
+export { OMEKA_ID_TYPE_KEY } from "./omeka-details.js";
+export type { OmekaImportOperations } from "./omeka-details.js";
 export type { AssetHiddenView, HiddenAssetOperations } from "./hidden-assets.js";

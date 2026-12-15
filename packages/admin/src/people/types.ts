@@ -187,6 +187,23 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** A page's text added, changed, published, taken off or removed (S-394). */
+      readonly type: "page_text";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind:
+        "added" | "replaced" | "published" | "unpublished" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly page: number;
+      readonly source: "machine" | "person";
+      readonly public: boolean;
+      readonly length: number;
+    }
+  | {
       /** A digital asset's files hidden from the public or shown again (T-132b). */
       readonly type: "hidden_asset";
       readonly at: string;
@@ -205,6 +222,29 @@ export type AuditEntry =
       readonly actorName: string | null;
       readonly eventId: string;
       readonly kind: "lost_code_link";
+    }
+  | {
+      /** A picture's adjustments set or reset (S-437b5, D-430). */
+      readonly type: "image_adjustment";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly reset: boolean;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly fileId: string;
+      /** The recipe set (as the server checked it); null for a reset or one it couldn't read. */
+      readonly adjust: {
+        readonly turns: number;
+        readonly flip: boolean;
+        readonly crop?: unknown;
+        readonly brightness: number;
+        readonly contrast: number;
+        readonly levels?: unknown;
+        readonly invert: boolean;
+        readonly greyscale: boolean;
+      } | null;
     }
   | {
       /** A read-only API key made or revoked (S-356): system managers only. */
@@ -319,6 +359,31 @@ export type AuditEntry =
       readonly kind: string;
       readonly siteId: string;
       readonly version: number;
+    }
+  | {
+      /**
+       * A visitor group or cultural protocol made, changed or removed, or a
+       * record put under a protocol or taken off (T-172f): the name at the
+       * time; the record's title now (null once deleted).
+       */
+      readonly type: "cultural_protocol";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "group_made"
+        | "group_changed"
+        | "group_removed"
+        | "protocol_made"
+        | "protocol_changed"
+        | "protocol_removed"
+        | "record_set"
+        | "record_cleared";
+      readonly name: string;
+      readonly siteId: string | null;
+      readonly recordId: string | null;
+      readonly title: string | null;
     }
   | {
       /** A site's rights choices changed (T-112): how many it now hides. */

@@ -27,6 +27,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.pager.older": "Más antiguas",
   "public.search.label": "Buscar en la colección",
   "public.search.submit": "Buscar",
+  "public.unit_search.label": "Buscar en esta colección",
   "public.search.placeholder": "Nombres, lugares, temas, números de identificación",
   "public.search.type": "Tipo",
   "public.search.all_types": "Todos los tipos",
@@ -79,6 +80,19 @@ export const ES: MessageCatalog = Object.freeze({
   "public.search.more": "Más resultados",
   "public.search.back_to_first": "Volver a los primeros resultados",
   "public.search.browse_every": "Explorar todos los registros",
+  // The install's portal page (T-161b, D-489); drafted by train M3, for the
+  // fluent-speaker review like the rest.
+  "public.portal.title": "Buscar en todas las colecciones",
+  "public.portal.title_page": "Buscar en todas las colecciones, página {page}",
+  "public.portal.lead":
+    "Registros publicados por las organizaciones de este portal. Cada resultado se abre en el sitio de su propia organización.",
+  "public.portal.label": "Buscar en todas las colecciones",
+  "public.portal.none": "No se encontró nada. Pruebe con otras palabras.",
+  "public.portal.no_more": "No hay más resultados.",
+  "public.portal.untitled": "Sin título",
+  "public.portal.held_by": "{site}, {organization}",
+  "public.portal.previous": "Resultados anteriores",
+  "public.portal.next": "Más resultados",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
   "common.save": "Guardar",
@@ -249,4 +263,16 @@ export const ES: MessageCatalog = Object.freeze({
   "frame.second_step_alert":
     'Alguien escribió códigos de dos pasos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días{last}. Si no fue usted, es posible que otra persona conozca su contraseña: cierre sesión, elija una contraseña nueva con "¿Olvidó su contraseña?" y avise a su administrador del sistema.',
   "frame.second_step_alert_last": " (la última, {when})",
+  // "Who's in this photo" (T-195b, D-471).
+  "public.tags.title": "Quién aparece en esta foto",
+  "public.tags.title_many": "Quién aparece en estas fotos",
+  "public.tags.unidentified": "Sin identificar",
+  "public.tags.picture": "imagen {n}",
+  "public.tags.photos_of": "Fotos en las que aparece",
+  "public.books.where": "Dónde encontrarlo",
+  "public.books.lc_call_number": "Signatura (Biblioteca del Congreso)",
+  "public.books.dewey_number": "Signatura (Dewey)",
+  "public.books.local_call_number": "Signatura",
+  "public.books.copy_number": "Ejemplar",
+  "public.books.shelf_location": "Estante",
 });

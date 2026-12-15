@@ -72,6 +72,9 @@ import {
 /** At most this many records public on one site are counted (more refuses). */
 export const MAX_PUBLIC_COUNT_RECORDS = 10_000;
 
+/** The most units above a record looked at for its collections (S-433); deeper ones are left out. */
+export const MAX_ANCESTOR_DEPTH = 20;
+
 /** How many of a site's public records show one term. */
 export interface PublicTermCount {
   /** The label most of the counted records' public output shows. */
@@ -415,17 +418,45 @@ async function countIn(
       addText(row.id, row.text);
       if (row.represents !== null) addText(row.represents, row.text);
     }
+    // The units above each shown record (S-433): its parent, theirs and so
+    // on, nearest first. Only those the site shows lend their (public)
+    // title to its collections, so a draft or staff-only unit is never
+    // named. Same snapshot.
+    if (!(await remaining())) return tooSlow();
+    const ancestors = new Map<string, string[]>();
+    for (const row of await tx.rows<{ id: string; ancestor: string }>(sql`
+      WITH RECURSIVE up(id, ancestor, depth) AS (
+        SELECT r.id, r.parent_id, 1
+        FROM public.records r
+        WHERE r.organization_id = ${organizationId}::uuid AND r.id = ANY (${shownIds}::uuid[])
+          AND r.parent_id IS NOT NULL
+        UNION ALL
+        SELECT up.id, p.parent_id, up.depth + 1
+        FROM up
+        JOIN public.records p
+          ON p.organization_id = ${organizationId}::uuid AND p.id = up.ancestor
+        WHERE p.parent_id IS NOT NULL AND up.depth < ${MAX_ANCESTOR_DEPTH}::integer
+      )
+      SELECT id::text AS id, ancestor::text AS ancestor FROM up ORDER BY id, depth`)) {
+      const title = shownDublinCore.get(row.ancestor)?.title?.[0];
+      if (title === undefined) continue;
+      const list = ancestors.get(row.id) ?? [];
+      list.push(title);
+      ancestors.set(row.id, list);
+    }
     for (const [id, dublinCore] of shownDublinCore) {
       // Only what the public output shows (T-080d2, T-080d3): its Dublin
       // Core, and the page text staff published (T-117e).
       const sortFields = sortKeys.get(id);
       const pageText = pageTexts.get(id)?.join("\n").slice(0, MAX_PUBLIC_PAGE_TEXT);
+      const above = ancestors.get(id);
       searchDocuments.set(
         id,
         publicSearchDocument(dublinCore, {
           hasImage: pictured.has(id),
           ...(sortFields === undefined ? {} : { sortFields }),
           ...(pageText === undefined ? {} : { pageText }),
+          ...(above === undefined ? {} : { ancestors: above }),
         }),
       );
     }
@@ -570,7 +601,19 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
          FROM public.file_scans WHERE organization_id = ${org}::uuid),
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
-         FROM public.stored_file_holds WHERE organization_id = ${org}::uuid)
+         FROM public.stored_file_holds WHERE organization_id = ${org}::uuid),
+      -- T-172b (D-506): cultural protocols, the records under them and,
+      -- while one has a time of year, the organization's day (a season
+      -- starting or ending changes what is public with no row changed).
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.record_protocols WHERE organization_id = ${org}::uuid),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.cultural_protocols WHERE organization_id = ${org}::uuid),
+      (SELECT to_char(now() AT TIME ZONE o.time_zone, 'MM-DD')
+         FROM public.organizations o
+         WHERE o.id = ${org}::uuid
+           AND EXISTS (SELECT 1 FROM public.cultural_protocols c
+                       WHERE c.organization_id = o.id AND c.season_from IS NOT NULL))
     ) AS marker`);
   return row?.marker ?? "";
 }

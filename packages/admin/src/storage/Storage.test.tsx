@@ -327,6 +327,27 @@ describe("a container's page (T-133c2)", () => {
     expect(sent.filter((x) => x.path === "/api/storage/labels")[2]?.body).toEqual({
       labels: { stock: "avery-5160", start: 1, locationIds: [], recordIds: [LETTERS], qr: true },
     });
+    // An exhibit label or an object tag is chosen, and the credit line (staff-only, may name a donor) only when ticked (T-166).
+    await userEvent.click(
+      within(items).getByRole("button", { name: /What each item label shows/ }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: /Exhibit label/ }));
+    await userEvent.click(within(items).getByRole("checkbox", { name: /credit line/ }));
+    await userEvent.click(within(items).getByRole("button", { name: /Download the label/ }));
+    await waitFor(() => {
+      expect(sent.filter((x) => x.path === "/api/storage/labels")).toHaveLength(4);
+    });
+    expect(sent.filter((x) => x.path === "/api/storage/labels")[3]?.body).toEqual({
+      labels: {
+        stock: "avery-5160",
+        start: 1,
+        locationIds: [],
+        recordIds: [LETTERS],
+        qr: true,
+        layout: "exhibit",
+        creditLine: true,
+      },
+    });
   });
 
   it("finds a box by its barcode, and says when none has it", async () => {

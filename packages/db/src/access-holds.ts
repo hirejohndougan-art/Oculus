@@ -7,7 +7,7 @@
  *
  * STAFF ONLY: run on the writer's connection, never the public reader's.
  */
-import { isOrganizationId, type OrganizationId, type RecordId } from "@oculus/core";
+import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -39,6 +39,47 @@ export async function organizationDay(
     sql`SELECT public.organization_local_day(${organizationId}::uuid) AS today`,
   );
   return row?.today ?? undefined;
+}
+
+/**
+ * Which of `ids` an accession holds back on `today` (S-380, D-535): those
+ * produced by an accession whose deed isn't signed (`missing` or `sent`) or
+ * whose access restriction is in force (anything but a `closed_until` whose
+ * day has come), or filed (`parent_id`) anywhere below such a record: the
+ * same reading as core's `accessionHoldsOn` and `publishedPerhapsHeld`
+ * above, walked upward from each record. An empty `today` (the
+ * organization's zone no longer known) counts every restriction as in
+ * force, so a record is never taken as free by a guess.
+ */
+export async function heldAmong(
+  db: Queryable,
+  organizationId: OrganizationId,
+  ids: readonly RecordId[],
+  today: string,
+): Promise<ReadonlySet<RecordId>> {
+  const wanted = ids.filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || wanted.length === 0) return new Set();
+  const rows = await db.rows<{ id: string }>(sql`
+    WITH RECURSIVE up(start, id, depth) AS (
+      SELECT s, s, 0 FROM unnest(${wanted}::uuid[]) AS s
+      UNION
+      SELECT up.start, r.parent_id, up.depth + 1
+      FROM public.records r JOIN up ON r.organization_id = ${organizationId}::uuid
+        AND r.id = up.id
+      WHERE r.parent_id IS NOT NULL AND up.depth < 64
+    )
+    SELECT DISTINCT up.start::text AS id
+    FROM up
+    JOIN public.accession_records ar
+      ON ar.organization_id = ${organizationId}::uuid AND ar.record_id = up.id
+    JOIN public.accessions a
+      ON a.organization_id = ar.organization_id AND a.id = ar.accession_id
+    WHERE a.deed_status IN ('missing', 'sent')
+       OR (a.access_restriction IS NOT NULL
+           AND (a.access_restriction ->> 'kind' IS DISTINCT FROM 'closed_until'
+                OR (a.access_restriction ->> 'until') IS NULL
+                OR (a.access_restriction ->> 'until') COLLATE "C" > ${today} COLLATE "C"))`);
+  return new Set(rows.map((r) => r.id as RecordId));
 }
 
 /**

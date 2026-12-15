@@ -270,8 +270,11 @@ describe("claiming runs", () => {
     const claim = await claimBackupRun(db, now);
     if (!claim.claimed) throw new Error("unreachable");
     expect(await beatBackupRun(db, claim.run.id)).toBe(true);
+    // Started from the clock, not a fixed day: unadoptedBackupRuns looks back
+    // a week from the clock, so a fixed start aged out of it (S-545).
     await owner.execute(sql`UPDATE public.backup_runs
-      SET started_at = '2026-12-07T10:00:05Z', heartbeat_at = clock_timestamp() - interval '11 minutes'`);
+      SET started_at = clock_timestamp() - interval '12 minutes',
+        heartbeat_at = clock_timestamp() - interval '11 minutes'`);
     await requestBackup(db, "database", ROOT);
     const next = await claimBackupRun(db, now);
     expect(next).toMatchObject({ claimed: true, closedStale: 1 });

@@ -1,8 +1,8 @@
 /**
  * One deaccession (T-146b, D-339): propose it (the records, the reason and
  * the case, whether the donor must be told), then, as someone other than
- * the proposer, approve it or record the board's decision (with its date
- * and minute), or reject it; then record how it left and complete it once
+ * the proposer, approve it, or record the board's decision with its date
+ * and minute (the proposer may too, S-311), or reject it; then record how it left and complete it once
  * its records are withdrawn. Saved whole, from the version read
  * (`If-Match`). The server checks every step and who may take it; this
  * screen shows what it says.
@@ -406,8 +406,8 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         <section aria-labelledby="deaccession-decision">
           <h2 id="deaccession-decision">The decision</h2>
           <p>
-            Someone other than the one who proposed it approves it, or records the board&apos;s
-            decision.
+            Someone other than the one who proposed it approves it. The one who proposed it may
+            record the board&apos;s decision, with the meeting&apos;s date and minute.
           </p>
           <div className={styles.grid}>
             <Choice

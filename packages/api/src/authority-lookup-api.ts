@@ -26,6 +26,13 @@
  * send them to the Library of Congress, Wikidata, VIAF and USGS (S-250). While off, the sources
  * route says so and the look-up answers 404 `lookups_off`. Whether it
  * should be on by default is a question for John (S-251).
+ *
+ * **Books (T-149b, D-476):** `GET /api/book-lookup?isbn=<isbn>` (`{ book }`:
+ * the library-book form's title and fields, or 404 `not_found`) and
+ * `GET /api/book-lookup?title=<words>` (`{ results }`, up to 10, each with
+ * an ISBN to look up whole when it lists one), asking Open Library
+ * (`openlibrary.org`) only, under the same switch, limits and log as the
+ * authority look-ups. The ISBN is checked before anything is sent.
  */
 import {
   LOOKUP_HOSTS,
@@ -73,8 +80,14 @@ export function authorityLookupsEnabled(
 
 class Unavailable extends Error {}
 
-async function fetchJson(get: HttpGet, url: URL, signal: AbortSignal): Promise<unknown> {
-  if (url.protocol !== "https:" || url.port !== "" || !LOOKUP_HOSTS.includes(url.hostname)) {
+async function fetchJson(
+  get: HttpGet,
+  url: URL,
+  signal: AbortSignal,
+  hosts: readonly string[] = LOOKUP_HOSTS,
+  maxBytes: number = MAX_LOOKUP_REPLY_BYTES,
+): Promise<unknown> {
+  if (url.protocol !== "https:" || url.port !== "" || !hosts.includes(url.hostname)) {
     throw new Unavailable("host");
   }
   const reply = await get(
@@ -91,7 +104,7 @@ async function fetchJson(get: HttpGet, url: URL, signal: AbortSignal): Promise<u
     let size = 0;
     for await (const chunk of reply.body) {
       size += chunk.length;
-      if (size > MAX_LOOKUP_REPLY_BYTES) throw new Unavailable("too big");
+      if (size > maxBytes) throw new Unavailable("too big");
       parts.push(chunk);
     }
     try {
@@ -166,6 +179,68 @@ export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
           clearTimeout(timer);
           running--;
         }
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/book-lookup",
+      handler: signedIn("search", false, async (request, reply) => {
+        if (!enabled) throw new Refusal(404, "lookups_off");
+        // Books (T-149b) are loaded with the first book look-up, never at start-up.
+        const {
+          BOOK_LOOKUP_HOST,
+          MAX_BOOK_REPLY_BYTES,
+          bookFromOpenLibrary,
+          bookLookupUrl,
+          bookQuery,
+          bookResults,
+        } = await import("@oculus/core/library-books");
+        const query = bookQuery(queryText(request, "isbn"), queryText(request, "title"));
+        if (query === undefined) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              {
+                path: [queryText(request, "isbn") === undefined ? "title" : "isbn"],
+                code: "invalid_query",
+                message: "Type a valid ISBN, or 1 to 200 characters of a title.",
+              },
+            ],
+          };
+        }
+        if (running >= LOOKUPS_AT_ONCE) throw new Refusal(503, "lookup_busy");
+        running++;
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+          controller.abort();
+        }, LOOKUP_TIMEOUT_MS);
+        let answer: unknown;
+        try {
+          answer = await fetchJson(
+            get,
+            bookLookupUrl(query),
+            controller.signal,
+            [BOOK_LOOKUP_HOST],
+            MAX_BOOK_REPLY_BYTES,
+          );
+        } catch (error) {
+          const reason =
+            error instanceof Unavailable
+              ? error.message
+              : controller.signal.aborted
+                ? "timeout"
+                : "connection";
+          log({ event: "authority_lookup_failed", operation: "openlibrary", code: reason });
+          throw new Refusal(503, "lookup_unavailable");
+        } finally {
+          clearTimeout(timer);
+          running--;
+        }
+        if ("title" in query) return { results: bookResults(answer) };
+        const book = bookFromOpenLibrary(answer, query.isbn);
+        if (book === undefined) throw new Refusal(404, "not_found");
+        return { book };
       }),
     },
   ];

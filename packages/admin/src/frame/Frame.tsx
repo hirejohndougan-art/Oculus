@@ -369,6 +369,12 @@ export function Frame() {
                 {t("frame.nav.shared")}
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/showings`}>
+                <NavIcon id="compass" />
+                {t("frame.nav.showings")}
+              </NavLink>
+            </li>
             {abilities.data?.view === false ? null : (
               <>
                 {/* The site's fonds and collections and their trees (S-310). */}
@@ -394,6 +400,18 @@ export function Frame() {
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/sets`}>
                     <NavIcon id="catalog-card" />
                     {t("frame.nav.sets")}
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/work-stages`}>
+                    <NavIcon id="ledger" />
+                    {t("frame.nav.work_stages")}
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/photo-tagging`}>
+                    <NavIcon id="photograph" />
+                    {t("frame.nav.photo_tagging")}
                   </NavLink>
                 </li>
                 <li>
@@ -431,6 +449,14 @@ export function Frame() {
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
                   <NavIcon id="archive-box" />
                   {t("sheet.nav")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-books`}>
+                  <NavIcon id="archive-box" />
+                  {t("books.import_nav")}
                 </NavLink>
               </li>
             ) : null}
@@ -566,6 +592,12 @@ export function Frame() {
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* A newer Oculus, for system managers only (T-106c). */}
           {person.systemAdmin ? <UpdateNotice /> : null}
+          {/* "Check my setup", offered until a system manager finishes it (T-189b). */}
+          {person.setupUnfinished === true && location.pathname !== "/settings/setup" ? (
+            <Note tone="blue">
+              {t("setup.offer")} <Link to="/settings/setup">{t("setup.offer_link")}</Link>
+            </Note>
+          ) : null}
           {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
             <Note tone="amber">
               {t("frame.second_step_alert", {

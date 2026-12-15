@@ -37,6 +37,12 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
   entry("add-item", "Catalog an item", "add-item", ["catalog-card", "photograph", "letter"]),
   // T-184: a loan out.
   entry("add-loan", "Lend an item", "add-loan", ["archive-box", "shipping-label", "wax-seal"]),
+  // T-185: a loan in.
+  entry("add-borrow", "Borrow an item", "add-borrow", [
+    "archive-box",
+    "shipping-label",
+    "wax-seal",
+  ]),
   // T-187: invite someone or give a role.
   entry("add-team-member", "Add a team member", "add-team-member", [
     "invitation",

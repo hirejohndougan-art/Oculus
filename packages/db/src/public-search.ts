@@ -338,6 +338,13 @@ export function publicSearchDocument(
      * the site serves (the caller's, through `public_page_texts`).
      */
     readonly pageText?: string;
+    /**
+     * S-433: the titles of the units above it that the site shows (its
+     * fonds, series, file; nearest first), so `/search?collection=` finds
+     * everything within one collection. Added to its collections after its
+     * own `isPartOf`.
+     */
+    readonly ancestors?: readonly string[];
   } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
@@ -369,7 +376,7 @@ export function publicSearchDocument(
     subjects: Object.freeze(facetValues(of("subject"))),
     decades: Object.freeze([...decades].slice(0, MAX_FACET_VALUES).sort((a, b) => a - b)),
     places: Object.freeze(facetValues([...of("spatial"), ...of("coverage")])),
-    collections: Object.freeze(facetValues(of("isPartOf"))),
+    collections: Object.freeze(facetValues([...of("isPartOf"), ...(options.ancestors ?? [])])),
     hasImage: options.hasImage === true,
     ...(sortTitle === undefined ? {} : { sortTitle }),
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),
@@ -394,8 +401,8 @@ export async function writePublicSearchDocuments(
   documents: ReadonlyMap<string, PublicSearchDocument>,
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  const ids: string[] = [];
-  const rows: PublicSearchDocument[] = [];
+  const allIds: string[] = [];
+  const allRows: PublicSearchDocument[] = [];
   for (const [id, doc] of documents) {
     if (!isRecordId(id) || typeof doc.text !== "string") bad();
     if (doc.types.length > MAX_FACET_VALUES || !doc.types.every(isFacetValue)) bad();
@@ -425,8 +432,8 @@ export async function writePublicSearchDocuments(
         if (!isSortFieldKey(key) || !Number.isSafeInteger(value)) bad();
       }
     }
-    ids.push(id);
-    rows.push(doc);
+    allIds.push(id);
+    allRows.push(doc);
   }
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -436,6 +443,11 @@ export async function writePublicSearchDocuments(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`search:${siteId}`}, 0))`,
     );
+    // A record a protocol hid since the pass's snapshot stays out (T-172b,
+    // D-506): not written, and taken out below if it is still there.
+    const hidden = await protocolHiddenAmong(tx, organizationId, allIds);
+    const ids = allIds.filter((id) => !hidden.has(id));
+    const rows = allRows.filter((_, i) => !hidden.has(allIds[i] ?? ""));
     let moved = 0;
     for (let i = 0; i < ids.length; i += WRITE_CHUNK) {
       moved += await upsert(
@@ -1038,4 +1050,78 @@ export async function sortableFieldsOf(
         }),
       ),
   );
+}
+
+/** A portal search's candidate (T-161, D-489): a record and the member site it shows on. */
+export interface PortalCandidate {
+  readonly organizationId: string;
+  readonly siteId: string;
+  readonly recordId: string;
+}
+
+/**
+ * Up to `limit` (1 to 100) candidates for the install's portal (T-161,
+ * D-489): records the sites in the portal (`portal_sites`) showed at the
+ * last pass whose public words match `query`, best match first (ties by
+ * record and site); with no words, by title. Skipping `offset` (0 to
+ * `MAX_PUBLIC_SEARCH_OFFSET`). Candidates only, read on the staff
+ * connection as a site's search is: the caller reads every one again
+ * through the public reader, for its own site, before showing anything.
+ */
+export async function searchPortal(
+  db: Database,
+  query: SearchQuery,
+  options: { readonly limit: number; readonly offset: number; readonly timeLimitMs?: number },
+): Promise<PortalCandidate[]> {
+  checkQuery(query);
+  const { limit, offset } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PUBLIC_SEARCH_OFFSET) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  const words = tsQueryOf(query);
+  const order =
+    words === undefined
+      ? sql`d.sort_title ASC NULLS LAST, d.record_id, d.site_id`
+      : sql`pg_catalog.ts_rank(d.document, ${words}) DESC, d.record_id, d.site_id`;
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ org: string; site: string; id: string }>(sql`
+      SELECT d.organization_id::text AS org, d.site_id::text AS site, d.record_id::text AS id
+      FROM public.public_search_documents d
+      JOIN public.portal_sites p
+        ON p.organization_id = d.organization_id AND p.site_id = d.site_id
+      ${words === undefined ? sql`` : sql`WHERE d.document @@ ${words}`}
+      ORDER BY ${order}
+      LIMIT ${limit} OFFSET ${offset}`);
+    return rows.map((r) => ({ organizationId: r.org, siteId: r.site, recordId: r.id }));
+  });
+}
+
+/**
+ * Which of these records a protocol hides now (T-172b, D-506), read at
+ * write time by the background pass's writers: a record hidden after the
+ * pass took its snapshot is left out of what it writes back, so the pass
+ * never puts back what 0556's triggers just took out. One short probe when
+ * the organization has no protocol that can hide.
+ */
+export async function protocolHiddenAmong(
+  db: Queryable,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (ids.length === 0) return new Set();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE EXISTS (SELECT 1 FROM public.record_protocols x
+                  JOIN public.cultural_protocols c
+                    ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+                  WHERE x.organization_id = ${organizationId}::uuid
+                    AND (c.access <> 'open' OR c.season_from IS NOT NULL))
+      AND r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
+      AND public.record_protocol_hides(r)`);
+  return new Set(rows.map((r) => r.id));
 }

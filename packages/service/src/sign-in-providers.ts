@@ -18,16 +18,18 @@
  *   taken without its `email_verified` (Microsoft Entra ID sends none).
  */
 import { issue, permits, type UserId } from "@oculus/core";
+import type {
+  Queryable,
+  SecretKeyring,
+  SignInProviderFields,
+  StoredSignInProvider,
+} from "@oculus/db";
 import {
   MAX_SIGN_IN_PROVIDERS,
   deleteSignInProvider,
   listSignInProviders,
   writeSignInProvider,
-  type Queryable,
-  type SecretKeyring,
-  type SignInProviderFields,
-  type StoredSignInProvider,
-} from "@oculus/db";
+} from "@oculus/db/on-demand";
 import { notPermitted, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import { isAssistantRequest } from "./assistant.js";

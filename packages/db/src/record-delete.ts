@@ -382,6 +382,47 @@ export async function deleteRecord(
         ),
       );
     }
+    // Conservation treatments (T-170a, D-466): kept for good, so the record
+    // is too; naming no treatment.
+    const [treated] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.conservation_treatments
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (treated?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_treatments",
+          "Conservation treatments are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Object valuations (T-170b, D-467): kept for good, so the record is too.
+    const [valued] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.object_valuations
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (valued?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_valuations",
+          "Valuations are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Insurance policies (T-170c1, D-468): a record any version names is kept.
+    const [insured] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.insurance_policies
+                     WHERE organization_id = ${org}::uuid
+                       AND definition -> 'recordIds' ? ${recordId}::text) AS found`);
+    if (insured?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_policies",
+          "An insurance policy names this record. Policies are kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Intakes (T-168a, D-351): a record an intake names (an object, an
     // owner or a depositor) is kept; the foreign key would refuse anyway.
     const [inIntake] = await db.rows<{ named: boolean }>(sql`
@@ -418,6 +459,20 @@ export async function deleteRecord(
           ["recordId"],
           "in_reading_room",
           "Researchers asked for or copied this record in a reading room. The record is kept while those requests and copies are.",
+        ),
+      );
+    }
+    // People tagged in a photo (T-195a, D-471): the foreign key would
+    // refuse anyway; said first, naming no photo.
+    const [tagged] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.photo_tags
+                     WHERE organization_id = ${org}::uuid AND person_id = ${recordId}::uuid) AS named`);
+    if (tagged?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "tagged_in_photos",
+          "This person is tagged in photos. Change or remove those tags first.",
         ),
       );
     }

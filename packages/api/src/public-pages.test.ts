@@ -84,6 +84,8 @@ const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
   ...extra,
 });
 
+const EMPTY_FACETS = { types: [], subjects: [], decades: [] };
+
 describe("the dated notice (T-088b, D-168)", () => {
   const withNotice = stored({
     headerFooter: {
@@ -458,6 +460,25 @@ describe("the layout", () => {
     expect(body).toContain("/site/artifact-icons/archive-box.svg");
     const guessed = defaultHomePage(plain, { recent: [], facets }).body;
     expect(guessed).not.toContain("/site/artifact-icons/archive-box.svg");
+  });
+
+  it("names the site's own icon in every page's head when one is chosen, else the Oculus icon (S-161)", () => {
+    const FAVICON = "55555555-5555-4555-8555-555555555555";
+    const plain = lookOf(stored({ siteName: "DHS Archives" }), false);
+    const none = defaultHomePage(plain, { recent: [], facets: EMPTY_FACETS }).body;
+    expect(none).toContain('href="/favicon.ico"');
+    expect(none).toContain("/oculus-icon.svg");
+    expect(none).not.toContain("/site/media/");
+    const chosen = { ...plain, search: { ...plain.search, favicon: FAVICON } } as typeof plain;
+    const own = defaultHomePage(chosen, { recent: [], facets: EMPTY_FACETS }).body;
+    expect(own).toContain(`<link rel="icon" href="/site/media/${FAVICON}" />`);
+    expect(own).toContain(`<link rel="apple-touch-icon" href="/site/media/${FAVICON}" />`);
+    expect(own).not.toContain("/oculus-icon.svg");
+    // Anything that isn't an image ID is never put in a page (stored data is checked, but not trusted).
+    const odd = { ...plain, search: { ...plain.search, favicon: '"><script>' } } as typeof plain;
+    const oddBody = defaultHomePage(odd, { recent: [], facets: EMPTY_FACETS }).body;
+    expect(oddBody).not.toContain("<script>");
+    expect(oddBody).toContain("/oculus-icon.svg");
   });
 
   it("lays the home page out like the mockup from what is public: hero, types, picture cards, decades (T-113)", () => {

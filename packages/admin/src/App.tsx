@@ -3,7 +3,7 @@
  * TanStack Query for server data (4xx replies are not retried), and React
  * Aria's router link so its links navigate inside the app.
  */
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import {
   MutationCache,
   QueryCache,
@@ -42,6 +42,9 @@ import {
   SiteReports,
   SiteSets,
   SiteSet,
+  SiteWorkStages,
+  SitePhotoTagging,
+  SiteBookImport,
   SiteQuickCapture,
   SiteMoveByScanning,
   SiteAuthority,
@@ -51,6 +54,7 @@ import {
   SiteAddPerson,
   SiteAddItem,
   SiteAddLoan,
+  SiteAddBorrow,
   SiteAddTeamMember,
   SiteEadImport,
   SiteSpreadsheetImport,
@@ -58,6 +62,7 @@ import {
   SiteRapidEntry,
   SiteReview,
   SiteShared,
+  SiteShowings,
   SiteSharedItem,
 } from "./frame/SiteHome";
 import { AccessionList } from "./accessions/AccessionList";
@@ -83,6 +88,7 @@ import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
+import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -93,13 +99,17 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { OmekaImportLazy } from "./settings/OmekaImportLazy";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
+import { PortalSettings } from "./settings/PortalSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PreservationFixity } from "./settings/Fixity";
+import { PreservationFormats } from "./settings/Preservation";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -113,16 +123,17 @@ import { StarterLinksScreen } from "./settings/StarterLinks";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { RelationshipTypes } from "./settings/RelationshipTypes";
+import { StageSets } from "./stages/StageSets";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
-import { LostCode } from "./screens/LostCode";
 import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
 import { LanguageScreen } from "./frame/Language";
+import { SystemSetup } from "./settings/SystemSetup";
 
 /**
  * What to do when the server says the session has ended (`401
@@ -200,6 +211,9 @@ function AriaLinks(props: { readonly children?: ReactNode }) {
   );
 }
 
+/** "Lost your code?" (S-422): its own chunk, loaded when the emailed link is opened. */
+const LostCode = lazy(() => import("./screens/LostCode").then((m) => ({ default: m.LostCode })));
+
 export const ROUTES: RouteObject[] = [
   {
     element: <AriaLinks />,
@@ -210,7 +224,14 @@ export const ROUTES: RouteObject[] = [
       { path: "/forgot", element: <ResetRequest /> },
       { path: "/reset", element: <ResetComplete /> },
       // "Lost your code?" (S-422, D-414): the emailed link.
-      { path: "/lost-code", element: <LostCode /> },
+      {
+        path: "/lost-code",
+        element: (
+          <Suspense fallback={null}>
+            <LostCode />
+          </Suspense>
+        ),
+      },
       { path: "/invitation", element: <AcceptInvitation /> },
       {
         path: "/",
@@ -235,6 +256,12 @@ export const ROUTES: RouteObject[] = [
           // Saved sets and working on them together (T-147d).
           { path: "sites/:siteId/sets", element: <SiteSets /> },
           { path: "sites/:siteId/sets/:setId", element: <SiteSet /> },
+          // Working stages: counts and "Waiting for me" (T-193b).
+          { path: "sites/:siteId/work-stages", element: <SiteWorkStages /> },
+          // Tagging work lists (T-195c2).
+          { path: "sites/:siteId/photo-tagging", element: <SitePhotoTagging /> },
+          // MARC import of books (T-149c).
+          { path: "sites/:siteId/import-books", element: <SiteBookImport /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
@@ -245,12 +272,15 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/wizards/add-person", element: <SiteAddPerson /> },
           { path: "sites/:siteId/wizards/add-item", element: <SiteAddItem /> },
           { path: "sites/:siteId/wizards/add-loan", element: <SiteAddLoan /> },
+          { path: "sites/:siteId/wizards/add-borrow", element: <SiteAddBorrow /> },
           { path: "sites/:siteId/wizards/add-team-member", element: <SiteAddTeamMember /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
+          // Records shown across the organization's sites (S-231, D-288).
+          { path: "sites/:siteId/showings", element: <SiteShowings /> },
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
@@ -269,6 +299,8 @@ export const ROUTES: RouteObject[] = [
           { path: "donors", element: <Donors /> },
           // Levels, funds, campaigns and hours by year (T-142f2).
           { path: "donors/giving", element: <GivingSetup /> },
+          // Insurance policies and value at risk (T-170d2).
+          { path: "donors/insurance", element: <InsuranceLazy /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
           // A thank-you and receipt letter for one gift (T-142g1).
           { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
@@ -345,6 +377,8 @@ export const ROUTES: RouteObject[] = [
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
               // Relationship types (T-155b2, D-318).
               { path: "relationship-types", element: <RelationshipTypes /> },
+              // Working stages (T-193b, D-470).
+              { path: "work-stages", element: <StageSets /> },
               // The organization's own roles (T-041g1).
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },
@@ -362,9 +396,13 @@ export const ROUTES: RouteObject[] = [
               { path: "problems", element: <SystemProblems /> },
               // What this host lets Oculus do (T-111c).
               { path: "health", element: <SystemHealth /> },
+              // "Check my setup" (T-189, D-407).
+              { path: "setup", element: <SystemSetup /> },
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },
+              // Which sites are in the install's portal (T-161b, D-489).
+              { path: "portal", element: <PortalSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
@@ -373,7 +411,13 @@ export const ROUTES: RouteObject[] = [
               { path: "updates", element: <Updates /> },
               // Clean up removed files (S-052).
               { path: "removed-files", element: <FileCleanup /> },
+              // File formats (T-144b1).
+              { path: "preservation", element: <PreservationFormats /> },
+              // Fixity checks (T-144b2).
+              { path: "fixity", element: <PreservationFixity /> },
               { path: "backups", element: <Backups /> },
+              // Import from Omeka S (T-099c, D-528).
+              { path: "omeka-import", element: <OmekaImportLazy /> },
             ],
           },
         ],

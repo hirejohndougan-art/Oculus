@@ -119,6 +119,27 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/** A page's text changes (S-394): which page of which record, and what happened. */
+export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>): string {
+  const values = { page: String(entry.page), record: recordName(entry.title) };
+  switch (entry.kind) {
+    case "added":
+      return entry.source === "machine"
+        ? t("audit.page_text.read", values)
+        : t("audit.page_text.added", values);
+    case "replaced":
+      return t("audit.page_text.replaced", values);
+    case "published":
+      return t("audit.page_text.published", values);
+    case "unpublished":
+      return t("audit.page_text.unpublished", values);
+    case "removed":
+      return t("audit.page_text.removed", values);
+    default:
+      return t("audit.page_text.removed_with_file", values);
+  }
+}
+
 /**
  * A held file change's step (S-112): what was asked, or what was decided,
  * for which file on which record.
@@ -176,6 +197,30 @@ function definitionText(
 }
 
 /** A virus scan event (S-072): the file by its name and record, never its contents. */
+/** A picture's adjustments set or reset (S-437b5): what changed, as a short list. */
+export function imageAdjustmentText(
+  entry: Extract<AuditEntry, { type: "image_adjustment" }>,
+): string {
+  const record = recordName(entry.title);
+  if (entry.reset) return t("audit.image_adjustment.reset", { record });
+  const a = entry.adjust;
+  if (a === null) return t("audit.image_adjustment.unreadable", { record });
+  const changes: string[] = [];
+  if (a.turns === 1) changes.push(t("audit.image_adjustment.turned_right"));
+  if (a.turns === 2) changes.push(t("audit.image_adjustment.turned_half"));
+  if (a.turns === 3) changes.push(t("audit.image_adjustment.turned_left"));
+  if (a.flip) changes.push(t("audit.image_adjustment.flipped"));
+  if (a.crop !== undefined) changes.push(t("audit.image_adjustment.cropped"));
+  if (a.greyscale || a.invert || a.brightness !== 0 || a.contrast !== 0 || a.levels !== undefined) {
+    changes.push(t("audit.image_adjustment.toned"));
+  }
+  if (changes.length === 0) return t("audit.image_adjustment.unreadable", { record });
+  return t("audit.image_adjustment.set", {
+    record,
+    changes: changes.join(t("audit.image_adjustment.list_separator")),
+  });
+}
+
 function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
   if (entry.kind === "rescan") {
     const n = entry.queued ?? 0;
@@ -236,6 +281,13 @@ function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "cultural_protocol") {
+    return t(`audit.cultural_protocol.${entry.action}`, {
+      name: entry.name,
+      record: recordName(entry.title),
+      site: (entry.siteId === null ? undefined : sites.get(entry.siteId)) ?? t("audit.a_site"),
+    });
+  }
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;
@@ -275,12 +327,14 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "sign_in_picture") {
     return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
   }
+  if (entry.type === "page_text") return pageTextText(entry);
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),
     });
   }
   if (entry.type === "two_step_reset") return t("audit.two_step_reset.lost_code_link");
+  if (entry.type === "image_adjustment") return imageAdjustmentText(entry);
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";
     const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;

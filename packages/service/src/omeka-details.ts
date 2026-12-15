@@ -865,3 +865,52 @@ export async function addStarterLinks(
     }),
   };
 }
+
+// ---------------------------------------------------------------------------
+/**
+ * The Omeka S import's lookup by former Omeka ID (T-093c, D-527), kept here
+ * so one-request mode's start-up loads no more modules: which records hold
+ * an Omeka resource ID as a current `omeka_id` identifier, IDs only, for
+ * system managers (the import is theirs). The import's port then reads each
+ * with `readRecord`, which checks it as always.
+ */
+
+/** The identifier type's key (core's `OMEKA_ID_TYPE`, which this module doesn't load). */
+export const OMEKA_ID_TYPE_KEY = "omeka_id";
+
+/** The most records one Omeka ID may name before the lookup stops (it should name one). */
+const MAX_FOUND = 5;
+
+export interface OmekaImportOperations {
+  /**
+   * The records of the organization holding `omekaId` as a current
+   * `omeka_id` identifier, at most a few (the type is unique, so one).
+   * System managers only.
+   */
+  findOmekaRecords(
+    context: ServiceContext,
+    omekaId: unknown,
+  ): Promise<ServiceResult<readonly RecordId[]>>;
+}
+
+export function omekaImportOperations(run: Runner): OmekaImportOperations {
+  return {
+    findOmekaRecords(context, omekaId) {
+      return run("findOmekaRecords", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!access.value.systemManager) return notPermitted();
+        if (typeof omekaId !== "number" || !Number.isSafeInteger(omekaId) || omekaId < 1) {
+          return refusal(["omekaId"], "invalid_omeka_id", "An Omeka ID is a positive number.");
+        }
+        const rows = await tx.rows<{ id: string }>(sql`
+          SELECT record_id::text AS id FROM public.record_identifiers
+          WHERE organization_id = ${who.organizationId}::uuid
+            AND type_key = ${OMEKA_ID_TYPE_KEY}::text AND value = ${String(omekaId)}::text
+          ORDER BY record_id LIMIT ${MAX_FOUND}::integer`);
+        const ids = rows.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
+        return { ok: true, value: Object.freeze(ids) };
+      });
+    },
+  };
+}

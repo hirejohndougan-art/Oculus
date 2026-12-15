@@ -97,12 +97,17 @@ export {
   listPublishedForOai,
   listRandomShownOnSite,
   listShownOnSite,
+  listSitemapRecords,
+  MAX_SITEMAP_RECORDS,
   countShownOnSite,
   MAX_SHOWN_OFFSET,
   oaiRepository,
   oaiStoredStamp,
   isOaiCollection,
   listOaiCollections,
+  listOaiTypes,
+  oaiTypeMembers,
+  isTypeKey as isOaiTypeKey,
   MAX_OAI_SET_DEPTH,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
@@ -136,6 +141,7 @@ export {
   MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
+  searchPortal,
   searchShownOnSite,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,
@@ -151,6 +157,7 @@ export {
 } from "./public-search.js";
 export type {
   FacetCount,
+  PortalCandidate,
   PublicSearchDocument,
   PublicSearchFilters,
   SearchFacets,
@@ -500,14 +507,6 @@ export type {
   EmailCodeSent,
   ConfirmedRemoval,
 } from "./second-factor.js";
-export {
-  LOST_CODE_LINK_SECONDS,
-  LOST_CODE_SET_UP_SECONDS,
-  LOST_CODE_TABLE_PRIVILEGES,
-  lostCodeLinkOffered,
-  requestLostCodeLink,
-  useLostCodeLink,
-} from "./lost-code.js";
 export type {
   LostCodeLinkDelivery,
   LostCodeLinkMessage,
@@ -517,23 +516,6 @@ export type {
   LostCodeResetDelivery,
   LostCodeResetMessage,
 } from "./lost-code.js";
-export {
-  MAX_SIGN_IN_PROVIDERS,
-  PROVIDER_SIGN_IN_FAILED,
-  PROVIDER_SIGN_IN_SECONDS,
-  SIGN_IN_PROVIDER_TABLE_PRIVILEGES,
-  beginProviderSession,
-  deleteSignInProvider,
-  enabledSignInProviders,
-  listSignInProviders,
-  openSignInProvider,
-  pkceChallenge,
-  providerSecretHint,
-  readSignInProvider,
-  startProviderSignIn,
-  takeProviderSignIn,
-  writeSignInProvider,
-} from "./sign-in-providers.js";
 export type {
   ListedSignInProvider,
   OpenedSignInProvider,
@@ -883,6 +865,8 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-189b (D-534): whether the organization's setup is finished (the rest in on-demand.ts).
+export { organizationSetupUnfinished } from "./organization-time-zone.js";
 // T-034f (D-123): candidates for the access-holds pass.
 export {
   MAX_HOLD_CANDIDATES,
@@ -890,6 +874,7 @@ export {
   hasPendingChange,
   olderTransactionOpen,
   filesChangedSince,
+  heldAmong,
   lockRecordState,
   organizationDay,
   organizationIds,
@@ -924,6 +909,8 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export {
   readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   readPublicPageTexts,
   MAX_FILES_BATCH,
   readPublicRecordFiles,
@@ -1021,10 +1008,18 @@ export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,
+  MAX_PUBLIC_PHOTO_TAGS,
+  readPublicPhotoTags,
+  readPublicPhotosOfPerson,
   readPublicRecordContents,
   readPublicRecordsNaming,
 } from "./public-contents.js";
-export type { PublicContents, PublicNaming } from "./public-contents.js";
+export type {
+  PublicContents,
+  PublicNaming,
+  PublicPhotoTag,
+  PublicTaggedPhoto,
+} from "./public-contents.js";
 export {
   SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
   deleteEndedVisitorUnlocks,
@@ -1053,9 +1048,12 @@ export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
 export {
   PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_RECORD_TABLE_PRIVILEGES,
   SUBMISSION_STATUSES,
   countRecentSubmissions,
   insertSubmission,
+  insertSubmissionRecord,
+  listSubmissionRecords,
   isSealKey,
   isSubmissionStatus,
   listSubmissions,
@@ -1181,10 +1179,13 @@ export {
   SHOWING_HOME_SITE,
   SHOWING_NOT_PUBLISHED,
   deleteShowing,
+  heldShowings,
   insertShowing,
+  restoreHeldShowings,
   showingsOfRecord,
   showingsOfSite,
   sitesOfOrganization,
+  type HeldShowing,
   type SiteShowingEntry,
   type StoredShowing,
 } from "./record-site-showings.js";
@@ -1461,6 +1462,14 @@ export type { StoredRelationshipType } from "./record-checks.js";
 export {
   HIDDEN_ASSET_NOT_ASSET,
   HIDDEN_ASSET_TABLE_PRIVILEGES,
+  IMAGE_ADJUSTMENT_NOT_IMAGE,
+  IMAGE_RIGHTS_TABLE_PRIVILEGES,
+  readImageRights,
+  effectiveImageRights,
+  writeImageRights,
+  type ImageRightsTarget,
+  type StoredImageRights,
+  IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
   MAX_SIGN_IN_PICTURES,
   MAX_SIGN_IN_PICTURES_SHOWN,
   SIGN_IN_CREDIT_MAX,
@@ -1470,8 +1479,11 @@ export {
   deleteSignInPicture,
   listSignInPictures,
   readAssetHidden,
+  readImageAdjustments,
   signInPictureCandidates,
   writeAssetHidden,
+  writeImageAdjustment,
   writeSignInPicture,
+  type StoredImageAdjustment,
   type StoredSignInPicture,
 } from "./record-site-showings.js";

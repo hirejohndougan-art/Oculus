@@ -2,6 +2,10 @@
  * Reports (T-143c; D-296, D-326): build a report over one record type (the
  * columns, a few filters, sorting and grouping), run it, download it as CSV,
  * and keep it under a name, for oneself or shared with this site's staff.
+ * A report may instead list accessions, donors, loans, storage containers,
+ * this site's current assessments or memberships (T-143d, D-465), each read
+ * on the server through its own screen's read, so it shows only what that
+ * screen shows the person.
  * The server checks every definition and reads only what the person may
  * read. Every value from records is shown as text.
  */
@@ -9,6 +13,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiFile, problemText } from "../api";
 import { AssessmentReport } from "../assessments/Assessments";
+import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Choice, TextInput } from "../records/controls";
@@ -45,8 +50,84 @@ const EVENT_COLUMNS = [
   { key: "event_outcome", label: "Outcome" },
 ];
 
+/**
+ * Sources that aren't records (T-143d, D-465) and their columns, as core's
+ * `REPORT_SOURCE_FIELDS` (a test keeps the two the same). Besides these,
+ * `title` (the row's name) and, for accessions, `updated`.
+ */
+const OTHER_SOURCES = {
+  accessions: [
+    { key: "number", label: "Accession number" },
+    { key: "received_on", label: "Received" },
+    { key: "method", label: "Method" },
+    { key: "source_agent", label: "Source" },
+    { key: "materials", label: "Materials" },
+    { key: "deed_status", label: "Deed of gift" },
+    { key: "deed_signed_on", label: "Deed signed" },
+    { key: "records", label: "Records" },
+    { key: "restrictions", label: "Restrictions" },
+    { key: "note", label: "Note" },
+  ],
+  donors: [
+    { key: "name", label: "Donor" },
+    { key: "accessions", label: "Accessions" },
+    { key: "last_received_on", label: "Last received" },
+    { key: "has_contact", label: "Contact details saved" },
+  ],
+  loans: [
+    { key: "number", label: "Loan number" },
+    { key: "direction", label: "Direction" },
+    { key: "agent", label: "Lender or borrower" },
+    { key: "begin_on", label: "Begins" },
+    { key: "end_on", label: "Due back" },
+    { key: "status", label: "Agreement" },
+    { key: "phase", label: "Where it stands" },
+    { key: "purpose", label: "Purpose" },
+    { key: "items", label: "Items" },
+    { key: "valuation", label: "Valuation" },
+    { key: "insurance", label: "Insurance" },
+  ],
+  containers: [
+    { key: "name", label: "Container" },
+    { key: "container_type", label: "Kind" },
+    { key: "indicator", label: "Number" },
+    { key: "barcode", label: "Barcode" },
+    { key: "place", label: "Where" },
+    { key: "profile", label: "Profile" },
+    { key: "note", label: "Note" },
+  ],
+  assessments: [
+    { key: "record", label: "Assessed" },
+    { key: "assessed_on", label: "Assessed on" },
+    { key: "assessed_by", label: "Assessed by" },
+    { key: "condition", label: "Condition" },
+    { key: "priority", label: "Priority" },
+    { key: "processing", label: "Processing" },
+    { key: "research_value", label: "Research value" },
+    { key: "linear_feet", label: "Linear feet" },
+    { key: "items", label: "Items" },
+    { key: "valuation", label: "Valuation" },
+    { key: "note", label: "Note" },
+  ],
+  members: [
+    { key: "name", label: "Member" },
+    { key: "level", label: "Level" },
+    { key: "dues", label: "Dues" },
+    { key: "status", label: "Status" },
+    { key: "joined_on", label: "Joined" },
+    { key: "renewed_on", label: "Renewed" },
+    { key: "expires_on", label: "Ends" },
+  ],
+} as const;
+export const REPORT_OTHER_SOURCE_COLUMNS: Readonly<
+  Record<OtherSource, readonly { readonly key: string; readonly label: string }[]>
+> = OTHER_SOURCES;
+type OtherSource = keyof typeof OTHER_SOURCES;
+type Source = "records" | "events" | OtherSource;
+const isOther = (source: string): source is OtherSource => Object.hasOwn(OTHER_SOURCES, source);
+
 interface Definition {
-  readonly source?: "events";
+  readonly source?: "events" | OtherSource;
   readonly recordType: string;
   readonly columns: readonly string[];
   readonly filters: readonly { column: string; op: string; value?: string }[];
@@ -103,7 +184,9 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const [sortColumn, setSortColumn] = useState("");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [groupBy, setGroupBy] = useState("");
-  const [events, setEvents] = useState(false);
+  const [source, setSource] = useState<Source>("records");
+  const events = source === "events";
+  const other = isOther(source);
   const [result, setResult] = useState<RunReply>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -115,17 +198,26 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const type = types.data?.find((t) => t.key === recordType);
   const template = templates.data?.find((t) => t.key === type?.defaultTemplateKey)?.template;
   const eventKeys = new Set(EVENT_COLUMNS.map((c) => c.key));
-  const fields = [
-    ...(events ? EVENT_COLUMNS : []),
-    ...BUILT_IN,
-    ...(template?.fields ?? [])
-      .filter((f) => !events || !eventKeys.has(f.key))
-      .map((f) => ({ key: f.key, label: f.label })),
-  ];
+  const fields = other
+    ? [
+        { key: "title", label: t("reports.column.name") },
+        ...(source === "accessions"
+          ? [{ key: "updated", label: t("reports.column.updated") }]
+          : []),
+        ...OTHER_SOURCES[source],
+      ]
+    : [
+        ...(events ? EVENT_COLUMNS : []),
+        ...BUILT_IN,
+        ...(template?.fields ?? [])
+          .filter((f) => !events || !eventKeys.has(f.key))
+          .map((f) => ({ key: f.key, label: f.label })),
+      ];
+  const ready = other || recordType !== "";
 
   const definition = (): Definition => ({
-    ...(events ? { source: "events" as const } : {}),
-    recordType,
+    ...(source === "records" ? {} : { source }),
+    recordType: other ? "" : recordType,
     columns,
     filters: filters.map((f) =>
       NO_VALUE.has(f.op)
@@ -139,7 +231,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   function load(report: SavedReport) {
     const d = report.definition;
     setRecordType(d.recordType);
-    setEvents(d.source === "events");
+    setSource(d.source ?? "records");
     setColumns(d.columns);
     setFilters(d.filters.map((f) => ({ column: f.column, op: f.op, value: f.value ?? "" })));
     setSortColumn(d.sort?.column ?? "");
@@ -290,40 +382,53 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           {opened === undefined ? "Build a report" : `Report: ${opened.name}`}
         </h2>
         <Choice
-          label="Records of the type"
-          value={recordType}
+          label={t("reports.source.label")}
+          value={source}
           onChange={(v) => {
-            setRecordType(v);
-            setColumns(["title"]);
-            setFilters([]);
-            setSortColumn("");
-            setGroupBy("");
-            setResult(undefined);
-          }}
-          options={(types.data ?? []).map((t) => ({ id: t.key, label: t.label }))}
-          placeholder="Choose a record type"
-        />
-        <Choice
-          label="Each row is"
-          value={events ? "events" : "records"}
-          onChange={(v) => {
-            const on = v === "events";
-            setEvents(on);
-            setColumns(on ? ["event_on", "event_type", "title"] : ["title"]);
+            const next: Source = v === "events" || isOther(v) ? v : "records";
+            setSource(next);
+            setColumns(
+              next === "events"
+                ? ["event_on", "event_type", "title"]
+                : isOther(next)
+                  ? ["title", ...OTHER_SOURCES[next].slice(1, 3).map((c) => c.key)]
+                  : ["title"],
+            );
             setFilters([]);
             setSortColumn("");
             setGroupBy("");
             setResult(undefined);
           }}
           options={[
-            { id: "records", label: "A record" },
-            {
-              id: "events",
-              label: "An event of a record (processed, rehoused, digitized and others)",
-            },
+            { id: "records", label: t("reports.source.records") },
+            { id: "events", label: t("reports.source.events") },
+            { id: "accessions", label: t("reports.source.accessions") },
+            { id: "donors", label: t("reports.source.donors") },
+            { id: "loans", label: t("reports.source.loans") },
+            { id: "containers", label: t("reports.source.containers") },
+            { id: "assessments", label: t("reports.source.assessments") },
+            { id: "members", label: t("reports.source.members") },
           ]}
         />
-        {recordType === "" ? null : (
+        {other ? (
+          <p className={styles.meta}>{t("reports.source.help")}</p>
+        ) : (
+          <Choice
+            label="Records of the type"
+            value={recordType}
+            onChange={(v) => {
+              setRecordType(v);
+              setColumns(["title"]);
+              setFilters([]);
+              setSortColumn("");
+              setGroupBy("");
+              setResult(undefined);
+            }}
+            options={(types.data ?? []).map((t) => ({ id: t.key, label: t.label }))}
+            placeholder="Choose a record type"
+          />
+        )}
+        {!ready ? null : (
           <>
             <fieldset className={styles.fieldset}>
               <legend className={styles.legend}>Columns</legend>
@@ -342,7 +447,11 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
             </fieldset>
             <fieldset className={styles.fieldset}>
               <legend className={styles.legend}>
-                {events ? "Only events where" : "Only records where"}
+                {other
+                  ? t("reports.only_rows_where")
+                  : events
+                    ? "Only events where"
+                    : "Only records where"}
               </legend>
               {filters.map((f, i) => (
                 <div
@@ -489,9 +598,15 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
       {result === undefined ? null : (
         <section className={styles.panel} aria-labelledby="result-title">
           <h2 id="result-title" className={styles.sectionTitle}>
-            {result.total === 1 ? "1 record" : `${String(result.total)} records`}
+            {other
+              ? t("reports.rows", { count: result.total })
+              : result.total === 1
+                ? "1 record"
+                : `${String(result.total)} records`}
           </h2>
-          {result.rowsCut || result.truncated ? (
+          {other && (result.rowsCut || result.truncated) ? (
+            <Note tone="amber">{t("reports.rows_cut")}</Note>
+          ) : result.rowsCut || result.truncated ? (
             <Note tone="amber">
               Not every record is shown: the report reads at most 10,000 records and shows at most
               5,000 rows. Narrow it with a filter.

@@ -27,17 +27,18 @@ import type { EadDate, EadExtent, EadNote, EadNoteKind, EadUnit, FindingAid } fr
 import { PDFDocument } from "pdf-lib";
 import {
   BODY,
+  facesFor,
+  finishFonts,
+  finishTags,
   INK,
   MARGIN,
   PAGE_WIDTH,
+  runsOf,
   SECTION,
   SMALL,
   TITLE,
-  Writer,
-  facesFor,
-  finishTags,
-  runsOf,
   widthOf,
+  Writer,
 } from "./deed-pdf.js";
 
 /** The most units the container list draws. */
@@ -439,6 +440,7 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     }, page);
   });
   finishTags(w);
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return { pdf, pages: total, units: list.length, unitsInAll: all.length };
 }

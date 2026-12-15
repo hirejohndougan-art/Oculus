@@ -9,13 +9,14 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserId } from "@oculus/core";
-import { sql, writeSignInProvider } from "@oculus/db";
+import { sql } from "@oculus/db";
+import { writeSignInProvider } from "@oculus/db/on-demand";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { giveTestFactor, testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { PROVIDER_CALLBACK_PATH } from "./provider-sign-in.js";
+import { PROVIDER_CALLBACK_PATH, providerSignInRoutes } from "./provider-sign-in.js";
 import { buildServer } from "./server.js";
-import { signInRoutes } from "./sign-in-api.js";
+import { PROVIDER_ROUTE_SHAPES, signInRoutes } from "./sign-in-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
@@ -211,6 +212,26 @@ afterAll(async () => {
 });
 
 describe("single sign-on over HTTP", () => {
+  it("stands in for every provider route with the same method, path and body kind (loaded on first use)", () => {
+    const real = providerSignInRoutes({
+      db: w.db,
+      keys,
+      options: undefined,
+      sourceOf: () => "",
+      limitAddress: () => Promise.resolve(),
+      log: () => undefined,
+      onError: () => () => undefined,
+      emptyBody: () => undefined,
+    }).map((r) => ({ method: r.method, path: r.path, credentials: r.credentials === true }));
+    const shapes = PROVIDER_ROUTE_SHAPES.map((r) => ({
+      method: r.method,
+      path: r.path,
+      credentials: r.credentials === true,
+    }));
+    expect(shapes).toEqual(real);
+    expect(shapes.map((r) => r.path)).toContain(PROVIDER_CALLBACK_PATH);
+  });
+
   it("lists the providers that are on, and none on the desktop", async () => {
     const listed = await server.inject({
       method: "GET",

@@ -25,6 +25,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { protocolHiddenAmong } from "./public-search.js";
 import { sql } from "./sql.js";
 
 /** The most candidates one call returns. */
@@ -87,6 +88,11 @@ export interface OaiCandidate {
    * header only once the collection is checked to be a set now.
    */
   readonly collection?: string;
+  /**
+   * In the whole list, the record type a shown record had when the pass last
+   * ran (S-298, D-478): its key. A record in a set of its own, `type:<key>`.
+   */
+  readonly recordType?: string;
 }
 
 export interface OaiListOptions {
@@ -104,9 +110,18 @@ export interface OaiListOptions {
    * records the site showed, at most `MAX_OAI_SET_DEPTH` steps down), and,
    * marked `deleted`, those that stopped being shown while in it or were
    * moved out of it since (S-299). The routes check that the ID is a set's
-   * top on the site before asking.
+   * top on the site before asking. Since S-323 (D-479) a record that was
+   * moved out of the set while still shown gets no deleted header there;
+   * only one that stopped being shown does.
    */
   readonly collection?: string;
+  /**
+   * Only the records of this record type's set (S-298, D-478): the rows the
+   * pass last saw with that type, shown ones live and ones that stopped
+   * being shown as deleted headers. Not with `collection`. The routes
+   * check the type is a set on the site before asking.
+   */
+  readonly recordType?: string;
   readonly limit: number;
   /**
    * The statement time limit, lock waits included (default 30 000 ms, at
@@ -117,6 +132,11 @@ export interface OaiListOptions {
 
 function isStamp(value: unknown): value is string {
   return typeof value === "string" && STAMP.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+/** A record type's key, as `record_types.key` allows (S-298). */
+export function isTypeKey(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(value);
 }
 
 function bad(): never {
@@ -143,6 +163,12 @@ export async function listPublishedForOai(
   if (from !== undefined && !isStamp(from)) bad();
   if (before !== undefined && !isStamp(before)) bad();
   if (options.collection !== undefined && !isRecordId(options.collection)) bad();
+  if (
+    options.recordType !== undefined &&
+    (!isTypeKey(options.recordType) || options.collection !== undefined)
+  ) {
+    bad();
+  }
   const limitMs = options.timeLimitMs ?? 30_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > MAX_OAI_READ_TIME_LIMIT_MS) bad();
   return db.transaction(async (tx) => {
@@ -164,21 +190,22 @@ async function listIn(
   tx: Queryable,
   organizationId: string,
   siteId: string,
-  { after, from, before, collection, limit }: OaiListOptions,
+  { after, from, before, collection, recordType, limit }: OaiListOptions,
 ): Promise<OaiCandidate[]> {
   const rows = await tx.rows<{
     id: string;
     stamp: string;
     deleted: boolean;
     collection: string | null;
+    record_type: string | null;
   }>(sql`
+    -- S-323 (D-479): in a set's list a deleted header only for a record that
+    -- stopped being shown; one moved out of it while still shown is simply no
+    -- longer listed (it is live elsewhere in the repository).
     SELECT d.record_id::text AS id,
-           ${
-             collection === undefined
-               ? sql`d.deleted`
-               : sql`(d.deleted OR d.collection_id IS DISTINCT FROM ${collection}::uuid)`
-           } AS deleted,
+           d.deleted AS deleted,
            CASE WHEN d.deleted THEN NULL ELSE d.collection_id::text END AS collection,
+           CASE WHEN d.deleted THEN NULL ELSE d.record_type_key END AS record_type,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
@@ -193,8 +220,9 @@ async function listIn(
         collection === undefined
           ? sql``
           : sql`AND (d.collection_id = ${collection}::uuid
-                     OR d.former_collection_id = ${collection}::uuid)`
+                     OR (d.deleted AND d.former_collection_id = ${collection}::uuid))`
       }
+      ${recordType === undefined ? sql`` : sql`AND d.record_type_key = ${recordType}`}
     ORDER BY d.stamp, d.record_id
     LIMIT ${limit}`);
   return rows.map((row) =>
@@ -202,8 +230,17 @@ async function listIn(
       id: row.id,
       stamp: row.stamp,
       ...(row.deleted ? { deleted: true } : {}),
-      ...(collection === undefined && !row.deleted && row.collection !== null
+      ...(collection === undefined &&
+      recordType === undefined &&
+      !row.deleted &&
+      row.collection !== null
         ? { collection: row.collection }
+        : {}),
+      ...(collection === undefined &&
+      recordType === undefined &&
+      !row.deleted &&
+      row.record_type !== null
+        ? { recordType: row.record_type }
         : {}),
     }),
   );
@@ -322,8 +359,23 @@ export async function writeOaiStamps(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
-    const moved = await writeIn(tx, organizationId, siteId, ids, prints, again);
-    return moved + (await placeInSets(tx, organizationId, siteId));
+    // A record a protocol hid since the pass's snapshot stays out (T-172b,
+    // D-506): marked deleted, as 0556's trigger left it.
+    const hidden = await protocolHiddenAmong(tx, organizationId, ids);
+    const keep = ids.map((id) => !hidden.has(id));
+    const moved = await writeIn(
+      tx,
+      organizationId,
+      siteId,
+      ids.filter((_, i) => keep[i]),
+      prints.filter((_, i) => keep[i]),
+      again.filter((id) => !hidden.has(id)),
+    );
+    return (
+      moved +
+      (await placeInSets(tx, organizationId, siteId)) +
+      (await placeTypes(tx, organizationId, siteId))
+    );
   });
 }
 
@@ -386,6 +438,36 @@ async function placeInSets(tx: Queryable, organizationId: string, siteId: string
   return Number(row?.moved ?? 0);
 }
 
+/**
+ * Stores each shown record's record type (S-298, D-478) after the stamps are
+ * written: `records.record_type_key` as it is now. A shown record whose type
+ * changed (or that is stored for the first time) gets the time now, never
+ * earlier than the site's latest datestamp, so an incremental harvest of the
+ * type's set sees it arrive. Rows marked deleted keep the type they were last
+ * shown with. Returns how many rows moved.
+ */
+async function placeTypes(tx: Queryable, organizationId: string, siteId: string): Promise<number> {
+  const [row] = await tx.rows<{ moved: string }>(sql`
+    WITH now_ms(at) AS (
+      SELECT greatest(
+        date_trunc('milliseconds', clock_timestamp()),
+        (SELECT max(d.stamp) + interval '1 millisecond' FROM public.oai_datestamps d
+          WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid))
+    ),
+    changed AS (
+      UPDATE public.oai_datestamps d
+      SET record_type_key = r.record_type_key, stamp = (SELECT at FROM now_ms)
+      FROM public.records r
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+        AND r.organization_id = d.organization_id AND r.id = d.record_id
+        AND d.record_type_key IS DISTINCT FROM r.record_type_key
+      RETURNING 1
+    )
+    SELECT count(*)::text AS moved FROM changed`);
+  return Number(row?.moved ?? 0);
+}
+
 /** The most records one `writeOaiStamps` call restamps (S-105). */
 export const MAX_OAI_RESTAMPS = 1_000;
 
@@ -441,14 +523,22 @@ export async function oaiStoredStamp(
   siteId: string,
   recordId: string,
   options: OaiReadOptions = {},
-): Promise<{ stamp: string; deleted: boolean; collection?: string } | undefined> {
+): Promise<
+  { stamp: string; deleted: boolean; collection?: string; recordType?: string } | undefined
+> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
     return undefined;
   }
   const [row] = await bounded(db, options, (tx) =>
-    tx.rows<{ stamp: string; deleted: boolean; collection: string | null }>(sql`
+    tx.rows<{
+      stamp: string;
+      deleted: boolean;
+      collection: string | null;
+      record_type: string | null;
+    }>(sql`
     SELECT d.deleted,
            CASE WHEN d.deleted THEN NULL ELSE d.collection_id::text END AS collection,
+           CASE WHEN d.deleted THEN NULL ELSE d.record_type_key END AS record_type,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
@@ -459,7 +549,67 @@ export async function oaiStoredStamp(
     stamp: row.stamp,
     deleted: row.deleted,
     ...(row.collection === null ? {} : { collection: row.collection }),
+    ...(row.record_type === null ? {} : { recordType: row.record_type }),
   };
+}
+
+/**
+ * Up to `limit` (1 to 100) of the record types the site shows records of
+ * (S-298, D-478: OAI-PMH's `type:<key>` sets), by key, after `after`, each
+ * with its current label (the latest version's, the key when it has none).
+ * Candidates only: the routes read a record of each through the public
+ * reader before naming it.
+ */
+export async function listOaiTypes(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly after?: string; readonly limit: number } & OaiReadOptions,
+): Promise<{ key: string; label: string }[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { after, limit } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  if (after !== undefined && !isTypeKey(after)) bad();
+  const rows = await bounded(db, options, (tx) =>
+    tx.rows<{ key: string; label: string | null }>(sql`
+    SELECT k.key, v.definition ->> 'label' AS label
+    FROM (
+      SELECT DISTINCT d.record_type_key AS key
+      FROM public.oai_datestamps d
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted AND d.record_type_key IS NOT NULL
+        ${after === undefined ? sql`` : sql`AND d.record_type_key > ${after}`}
+      ORDER BY 1
+      LIMIT ${limit}
+    ) k
+    LEFT JOIN LATERAL (
+      SELECT definition FROM public.record_type_versions v
+      WHERE v.organization_id = ${organizationId}::uuid AND v.key = k.key
+      ORDER BY v.version DESC LIMIT 1
+    ) v ON true
+    ORDER BY k.key`),
+  );
+  return rows.map((row) => ({ key: row.key, label: row.label ?? row.key }));
+}
+
+/** The first record the site shows of a record type (candidates, by ID): the routes read it before naming the set (S-298). */
+export async function oaiTypeMembers(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  recordType: string,
+  options: { readonly limit: number } & OaiReadOptions,
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isTypeKey(recordType)) bad();
+  if (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 100) bad();
+  const rows = await bounded(db, options, (tx) =>
+    tx.rows<{ id: string }>(sql`
+    SELECT d.record_id::text AS id FROM public.oai_datestamps d
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND d.record_type_key = ${recordType}
+    ORDER BY d.stamp, d.record_id LIMIT ${options.limit}`),
+  );
+  return rows.map((row) => row.id);
 }
 
 /**
@@ -560,6 +710,47 @@ export async function listShownOnSite(
     ORDER BY d.stamp DESC, d.record_id DESC
     LIMIT ${limit} OFFSET ${offset}`);
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
+}
+
+/** The most record addresses one sitemap lists (sitemaps.org: 50,000 a file). */
+export const MAX_SITEMAP_RECORDS = 50_000;
+
+/**
+ * The records a site's sitemap lists (S-440, D-169): those the background
+ * pass stamped as shown on the site (`oai_datestamps`, not deleted: what
+ * Browse lists, kept in the database, so one-request mode has it too) that
+ * are still public on it now (`record_public_on_site`), so a withdrawn or
+ * moved record leaves at once, before the next pass. IDs only, by ID, at
+ * most `limit` (to `MAX_SITEMAP_RECORDS`). One statement under
+ * `timeLimitMs`, in a read-only transaction.
+ */
+export async function listSitemapRecords(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limit = options.limit ?? MAX_SITEMAP_RECORDS;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITEMAP_RECORDS) bad();
+  const timeLimitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT d.record_id::text AS id
+      FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+        AND public.record_public_on_site(r, d.site_id)
+      ORDER BY d.record_id
+      LIMIT ${limit}`);
+    return rows.map((row) => row.id).filter((id) => isRecordId(id));
+  });
 }
 
 /** The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g). */

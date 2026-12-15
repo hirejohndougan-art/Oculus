@@ -25,6 +25,8 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type * as ImageAdjustments from "@oculus/core/image-adjustments";
 import type { Queryable } from "./client.js";
 import { readActingSession, tokenHash } from "./sessions.js";
 import { sql, type Sql } from "./sql.js";
@@ -702,6 +704,30 @@ export type AuditEntry =
     }
   | {
       /**
+       * A page's text added, changed, published, taken off the public side,
+       * removed or removed with its file (S-394, D-440), from the page
+       * texts' own log (0456); scoped like file events. Never the text.
+       */
+      readonly type: "page_text";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind:
+        "added" | "replaced" | "published" | "unpublished" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      /** The record's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly page: number;
+      /** Read by a machine, or written or checked by a person. */
+      readonly source: "machine" | "person";
+      readonly public: boolean;
+      /** How many characters the page's text has. */
+      readonly length: number;
+    }
+  | {
+      /**
        * A digital asset's files hidden from the public or shown again
        * (T-132b, D-391; 0425's log), scoped like file events.
        */
@@ -714,6 +740,25 @@ export type AuditEntry =
       readonly recordId: string;
       /** The asset's title now; null once it has been deleted. */
       readonly title: string | null;
+    }
+  | {
+      /**
+       * A picture's adjustments set or reset (S-437b5, D-430; 0546's log),
+       * scoped like file events.
+       */
+      readonly type: "image_adjustment";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** Reset to the original (no recipe). */
+      readonly reset: boolean;
+      readonly recordId: string;
+      /** The asset's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly fileId: string;
+      /** The recipe set; null for a reset or one that no longer reads. */
+      readonly adjust: ImageAdjustment | null;
     }
   | {
       /**
@@ -939,6 +984,34 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's visitor groups and cultural protocols made, changed and
+       * removed (for whole-organization viewers only), and records put
+       * under a protocol or taken off one (scoped as record events are)
+       * (T-172f, D-502; 0553's log). The name is the group's or
+       * protocol's at the time.
+       */
+      readonly type: "cultural_protocol";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "group_made"
+        | "group_changed"
+        | "group_removed"
+        | "protocol_made"
+        | "protocol_changed"
+        | "protocol_removed"
+        | "record_set"
+        | "record_cleared";
+      readonly name: string;
+      readonly siteId: string | null;
+      /** The record put under it or taken off, with its title now (null once deleted). */
+      readonly recordId: string | null;
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A site's rights choices changed: which rights statements and
        * licenses its editors are offered (T-112, D-223). For
        * whole-organization viewers only.
@@ -1069,7 +1142,7 @@ export interface AuditPage {
  * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgulq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1094,9 +1167,21 @@ function isRealTime(text: string): boolean {
   return !Number.isNaN(time.getTime()) && time.toISOString().slice(0, 23) === text.slice(0, 23);
 }
 
+const CULTURAL_PROTOCOL_ACTIONS = [
+  "group_made",
+  "group_changed",
+  "group_removed",
+  "protocol_made",
+  "protocol_changed",
+  "protocol_removed",
+  "record_set",
+  "record_cleared",
+] as const;
+
 interface AuditRow {
   type:
     | "track"
+    | "page_text"
     | "api_key"
     | "sync_key"
     | "two_step_reset"
@@ -1108,6 +1193,7 @@ interface AuditRow {
     | "file"
     | "file_hold"
     | "hidden_asset"
+    | "image_adjustment"
     | "move"
     | "accession"
     | "deed_scan"
@@ -1118,6 +1204,7 @@ interface AuditRow {
     | "site_public_access"
     | "site_footer_credit"
     | "site_rights_choices"
+    | "cultural_protocol"
     | "custom_role";
   at: string;
   position: string;
@@ -1149,7 +1236,11 @@ interface AuditRow {
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** The S-064 kinds of line (D-117); `undefined` for the older three. */
-function auditEntryOf(r: AuditRow): AuditEntry | undefined {
+function auditEntryOf(
+  r: AuditRow,
+  /** Core's recipe reader, loaded only for a page with an adjustment (never at start-up). */
+  adjustments: typeof ImageAdjustments | undefined,
+): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
@@ -1169,6 +1260,30 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         trackKind: text(detail.trackKind) ?? "",
         language: text(detail.language) ?? "",
         label: text(detail.label) ?? "",
+      });
+    case "page_text":
+      return Object.freeze({
+        type: "page_text" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          (
+            [
+              "added",
+              "replaced",
+              "published",
+              "unpublished",
+              "removed",
+              "removed_with_file",
+            ] as const
+          ).find((k) => k === r.kind) ?? ("replaced" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
+        fileId: text(detail.fileId) ?? "",
+        page: typeof detail.page === "number" ? detail.page : 0,
+        source: detail.source === "person" ? ("person" as const) : ("machine" as const),
+        public: detail.public === true,
+        length: typeof detail.length === "number" ? detail.length : 0,
       });
     case "sync_key":
       return Object.freeze({
@@ -1194,6 +1309,19 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
         name: text(detail.name),
         hint: text(detail.hint),
+      });
+    case "cultural_protocol":
+      return Object.freeze({
+        type: "cultural_protocol" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: (CULTURAL_PROTOCOL_ACTIONS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as (typeof CULTURAL_PROTOCOL_ACTIONS)[number])
+          : "protocol_changed",
+        name: r.title ?? "",
+        siteId: r.site_id,
+        recordId: r.record_id,
+        title: r.role,
       });
     case "site_rights_choices":
       return Object.freeze({
@@ -1307,6 +1435,24 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         recordId: r.record_id ?? "",
         title: r.title,
       });
+    case "image_adjustment": {
+      // The recipe as stored, checked again: one that no longer reads (a
+      // newer Oculus's) is shown as a change without its details.
+      const parsed =
+        detail.recipe === null || detail.recipe === undefined || adjustments === undefined
+          ? undefined
+          : adjustments.parseImageAdjustment(detail.recipe);
+      return Object.freeze({
+        type: "image_adjustment" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        reset: r.kind === "reset",
+        recordId: r.record_id ?? "",
+        title: r.title,
+        fileId: text(detail.fileId) ?? "",
+        adjust: parsed?.ok === true ? parsed.value : null,
+      });
+    }
     case "move":
       return Object.freeze({
         type: "move" as const,
@@ -1656,6 +1802,25 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
+      -- A picture's adjustments set or reset (S-437b5, D-430), scoped like
+      -- file events: the file and the recipe it set (null for a reset).
+      SELECT 'image_adjustment', u.occurred_at, 'i' || u.id::text, 'user:' || u.actor_id::text,
+             u.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             u.id::text, CASE WHEN u.recipe IS NULL THEN 'reset' ELSE 'set' END,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', u.file_id::text, 'recipe', u.recipe)
+      FROM public.image_adjustment_events u
+      LEFT JOIN public.records r ON r.organization_id = u.organization_id AND r.id = u.record_id
+      WHERE ${wantRecords}::boolean
+        AND u.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::uuid IS NULL OR u.actor_id = ${actor}::uuid)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR u.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR u.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR u.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- A recording's track changes (S-361, D-363), scoped like file events.
       SELECT 'track', t.occurred_at, 't' || lpad(t.id::text, 20, '0'), t.actor,
              t.record_id::text, NULL, t.kind, r.title, r.kind, NULL, NULL, r.id IS NULL,
@@ -1672,6 +1837,24 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR t.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR t.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR t.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A page's text changes (S-394, D-440), scoped like file events.
+      SELECT 'page_text', pt.occurred_at, 'x' || lpad(pt.id::text, 20, '0'), pt.actor,
+             pt.record_id::text, NULL, pt.kind, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             pt.id::text, pt.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', pt.file_id, 'page', pt.page, 'source', pt.source,
+                                'public', pt.public, 'length', pt.length)
+      FROM public.file_text_events pt
+      LEFT JOIN public.records r ON r.organization_id = pt.organization_id AND r.id = pt.record_id
+      WHERE ${wantRecords}::boolean
+        AND pt.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR pt.actor = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR pt.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR pt.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR pt.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
@@ -1955,6 +2138,31 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
+      -- Visitor groups and cultural protocols (T-172f, D-502): a group's or
+      -- protocol's own lines for whole-organization viewers; a record put
+      -- under one or taken off, scoped like file events. The name at the
+      -- time travels in title, the record's title now in role.
+      SELECT 'cultural_protocol', e.occurred_at, 'cp' || e.id::text, 'user:' || e.actor_id::text,
+             e.record_id::text, NULL, NULL, e.subject_name, NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, r.title, e.site_id::text, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.cultural_protocol_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantRecords}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (CASE WHEN e.record_id IS NULL
+                  THEN ${recordSites === null && filter.recordId === undefined}::boolean
+                  ELSE (${recordSites === null}::boolean
+                        OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+                       AND (${filter.recordId ?? null}::uuid IS NULL
+                            OR e.record_id = ${filter.recordId ?? null}::uuid)
+             END)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- A site's rights choices changed (T-112, D-223), for whole-organization viewers.
       SELECT 'site_rights_choices', v.occurred_at, 'rc' || v.id::text, 'user:' || v.actor_id::text,
              NULL, v.version, NULL, NULL, NULL, NULL, NULL, NULL,
@@ -2005,8 +2213,11 @@ export async function readAuditTrail(
     ORDER BY x.at DESC, x.key DESC
     LIMIT ${limit + 1}`);
   const page = rows.slice(0, limit);
+  const adjustments = page.some((r) => r.type === "image_adjustment")
+    ? await import("@oculus/core/image-adjustments")
+    : undefined;
   const entries: AuditEntry[] = page.map((r) => {
-    const special = auditEntryOf(r);
+    const special = auditEntryOf(r, adjustments);
     if (special !== undefined) return special;
     return r.type === "system"
       ? Object.freeze({

@@ -426,9 +426,19 @@ describe("loans and condition checks stay staff-only", () => {
         .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !/\.test\.ts$|\.fixtures\.ts$/.test(f))
         .filter((f) => f !== `${name}.ts`)
         .filter((f) => mentions.test(readFileSync(join(here, f), "utf8")));
+      // Condition assessments (T-134) take the condition scale from
+      // storage.ts, not from here (S-545, D-550). And no module imports
+      // assessments.ts: it is reached only through its own package entry,
+      // `@oculus/core/assessments` (checked below).
       expect(importers).toEqual(["index.ts"]);
       expect(mentions.test(`await import("./${name}")`)).toBe(true);
     }
+    const assessments = /["'`](?:\.{1,2}\/)+(?:[^"'`]*\/)?assessments(?:\.[jt]s)?["'`]/;
+    const assessmentImporters = (readdirSync(here, { recursive: true }) as string[])
+      .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !/\.test\.ts$|\.fixtures\.ts$/.test(f))
+      .filter((f) => f !== "assessments.ts")
+      .filter((f) => assessments.test(readFileSync(join(here, f), "utf8")));
+    expect(assessmentImporters).toEqual([]);
   });
 });
 

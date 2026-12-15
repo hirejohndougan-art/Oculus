@@ -103,6 +103,7 @@ import {
   writeEad,
   type MarcFileFormat,
   withEadSettings,
+  type BookPlaceKey,
   type DublinCoreValues,
   type RecordId,
   agentToEacCpf,
@@ -119,6 +120,7 @@ import {
   listScanCandidates,
   readPublicHiddenAsset,
   readPublicPageTexts,
+  readPublicPhotoTags,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -126,6 +128,7 @@ import {
   type Database,
   type PublicFile,
   type PublicPageText,
+  type PublicPhotoTag,
   type SharedHome,
   readEadSettings,
   readPublicAgent,
@@ -154,6 +157,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
+import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
@@ -232,6 +236,11 @@ export interface PublicItemView {
    * "Available to view in person".
    */
   readonly inPerson?: boolean;
+  /**
+   * A book's "Where to find it" (T-149e): its public call numbers, copy and
+   * shelf, from the public output (minus the fields the site hides).
+   */
+  readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -288,6 +297,12 @@ export interface PublicApiOptions {
   readonly staffDb?: Database;
   /** The public hosts and their sites, resolved at startup (`checkPublicSites`). */
   readonly sites: readonly PublicSite[];
+  /**
+   * The install's portal site (T-161, D-489; `OCULUS_PORTAL_SITE`): only its
+   * host answers `GET /portal.json`, which searches the sites organizations
+   * put in the portal. Left out, no host does.
+   */
+  readonly portalSiteId?: string;
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
@@ -310,6 +325,12 @@ export interface PublicApiOptions {
   readonly slowReads?: SlowReads;
   /** Server-built pages for requests that ask for a page (T-080b); left out, JSON only. */
   readonly pages?: PublicPageHooks;
+  /**
+   * Where public finding aid PDFs are kept on disk (S-353, D-480): a folder
+   * of the server's own, under the files folder, made when first written
+   * (`pdf-cache.ts`). Left out, they are kept in memory only.
+   */
+  readonly pdfCacheDir?: string;
   /**
    * Published files (T-058a, D-131): the files folder, and the virus
    * scanner's limit when scanning is on (undefined: off). Left out, no
@@ -833,6 +854,34 @@ function leftOf(budgetMs: number, started: number): number {
   return Math.floor(left);
 }
 
+/**
+ * Nothing is left of a request's budget for one more scan (S-270): a time
+ * limit (busy, as any other), but not the scan's own (no strike on it).
+ */
+class NoBudgetLeft extends TimeLimitError {
+  constructor() {
+    super("Nothing is left of this request's time for another read.", { own: false });
+  }
+}
+
+/** The request's budget is spent: no more scans are read (S-270). */
+function spentBudget(error: unknown): boolean {
+  return error instanceof TimeLimitError && !error.own;
+}
+
+/** What is left of a request's reads (S-270): its budget, from when it started. */
+interface RequestBudget {
+  readonly budgetMs: number;
+  readonly started: number;
+}
+
+/**
+ * The most scans a shared item's page reads (S-270): each costs two reads
+ * there (where it lives and its files; its output at home), against one
+ * on its home site's page (`MAX_ITEM_SCANS`).
+ */
+export const MAX_SHARED_PAGE_SCANS = 20;
+
 /** Refuses at build time a time limit `readPublicRecord` would refuse on every read. */
 export function checkTimeLimit(timeLimitMs: number | undefined): void {
   if (timeLimitMs === undefined) return;
@@ -1113,6 +1162,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   ): Promise<PublicImageService | undefined> => {
     if (files?.iiif === undefined || !THUMBNAIL_TYPES.has(file.mediaType)) return undefined;
     const service = `/records/${id}/files/${file.id}/iiif`;
+    const where = await files.iiif.where?.().catch(() => undefined);
+    // Made in process (a shared host): the page shows the original file
+    // itself, so its size is the original's, never the adjusted one's (a
+    // turned picture would be drawn stretched); drawing it adjusted there
+    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
+    const adjust = where === "in-process" ? undefined : file.adjust;
+    // Under a largest public side (T-158b, D-432) the original is never
+    // shown publicly: where pictures are shown directly (the original
+    // itself), there is none until the capped copy (T-158c).
+    if (where === "in-process" && file.largestSide !== undefined) return undefined;
     const info = await iiifInformation(
       files.store,
       {
@@ -1120,13 +1179,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         sha256: file.sha256,
         size: file.size,
         mediaType: file.mediaType,
+        ...(adjust === undefined ? {} : { adjust }),
+        ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
       },
       `${site.origin}${service}`,
     );
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
-    const where = await files.iiif.where?.().catch(() => undefined);
     return {
       service,
       width: info.value.width,
@@ -1197,6 +1257,26 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /**
+   * A scan's read limits within a request (S-270): the scan's own
+   * (`outputLimits`: the larger limit once it was slow, S-043b), cut to
+   * what is left of the request's budget; `NoBudgetLeft` when nothing is
+   * left, so the caller stops reading scans.
+   */
+  const scanLimits = (site: PublicSite, scanId: string, request: RequestBudget) => {
+    const own = outputLimits(site, scanId);
+    const left = Math.floor(request.budgetMs - (Date.now() - request.started));
+    if (left < 1) throw new NoBudgetLeft();
+    return {
+      ...own,
+      limit: {
+        timeLimitMs: Math.min(own.limit.timeLimitMs, left),
+        budgetMs: Math.min(own.limit.budgetMs, left),
+        idleLimitMs: own.limit.idleLimitMs,
+      },
+    };
+  };
+
+  /**
    * A scan's files when it represents an item shared into `site` (S-190,
    * D-314), as its home site serves them; `undefined` otherwise. Beyond the
    * database's rule (`shared_scan_home`: published, the share accepted, the
@@ -1211,31 +1291,45 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     site: PublicSite,
     id: string,
     check: { readonly item: boolean },
+    /** The request's budget (S-270): the reads stay inside what is left of it. */
+    request: RequestBudget,
   ): Promise<Awaited<ReturnType<typeof readSharedScanFiles>>> => {
     if (files === undefined || !isRecordId(id)) return undefined;
-    const found = await readSharedScanFiles(
-      options.db,
-      site.organizationId,
-      site.siteId,
-      id,
-      timeLimit,
-    );
+    // The scan's own limit (a slow one gets the larger one next time,
+    // S-043b), within what is left of the request's budget (S-270).
+    const scanRead = scanLimits(site, id, request);
+    const found = await readSharedScanFiles(options.db, site.organizationId, site.siteId, id, {
+      timeLimitMs: scanRead.limit.timeLimitMs,
+    });
     if (found === undefined) return undefined;
-    const atHome = await readPublicRecord(
-      options.db,
-      found.home.organizationId,
-      found.home.siteId,
-      id,
-      { baseUrl: `${site.origin}/records/`, ...timeLimit },
-    );
+    let atHome: Awaited<ReturnType<typeof readPublicRecord>>;
+    try {
+      atHome = await readPublicRecord(
+        options.db,
+        found.home.organizationId,
+        found.home.siteId,
+        id,
+        { baseUrl: `${site.origin}/records/`, ...scanLimits(site, id, request).limit },
+      );
+    } catch (error) {
+      scanRead.timedOut("readPublicRecord", error);
+      throw error;
+    }
+    scanRead.answered();
     if (!atHome.ok) return undefined;
     if (check.item) {
+      const left = scanLimits(site, found.home.itemId, request).limit;
       const item = await readSharedPublicRecord(
         options.db,
         site.organizationId,
         site.siteId,
         found.home.itemId,
-        { baseUrlFor: () => `${site.origin}/records/`, ...timeLimit },
+        {
+          baseUrlFor: () => `${site.origin}/records/`,
+          timeLimitMs: left.timeLimitMs,
+          budgetMs: left.budgetMs,
+          idleLimitMs: left.idleLimitMs,
+        },
       );
       if (!item.ok) return undefined;
     }
@@ -1316,7 +1410,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // site's files, while the item's share and both records' public
           // state hold.
           operation = "readSharedScanFiles";
-          const scan = await sharedScanFiles(site, id, { item: true });
+          const scan = await sharedScanFiles(
+            site,
+            id,
+            { item: true },
+            { budgetMs: limits.limit.budgetMs, started: limits.started },
+          );
           if (scan !== undefined) {
             owner = scan.home.organizationId;
             // Named under this host, as the item page names them.
@@ -1433,6 +1532,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   sha256: file.sha256,
                   size: file.size,
                   mediaType: file.mediaType,
+                  ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                  // A largest public side (T-158b, D-432): the image service caps it.
+                  ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                 },
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
@@ -1471,6 +1573,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     sha256: file.sha256,
                     size: file.size,
                     mediaType: file.mediaType,
+                    ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
+                    // A largest public side (T-158b, D-432): the image service caps it.
+                    ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -1685,6 +1790,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   // download, never rendered.
   if (staffDb !== undefined) {
     const made = new FindingAidPdfCache();
+    // Kept on disk too, so one-request mode (no memory between requests) and
+    // a restart don't draw a large collection again (S-353, D-480).
+    // Loaded on the first download, not at start-up (the one-request start-up
+    // budget): pdf-cache.ts is a dynamic import.
+    let diskCache: DiskPdfCache | undefined;
+    const openDisk = async (): Promise<DiskPdfCache | undefined> => {
+      if (options.pdfCacheDir === undefined) return undefined;
+      if (diskCache === undefined) {
+        const { DiskPdfCache: Disk } = await import("./pdf-cache.js");
+        diskCache = new Disk(options.pdfCacheDir);
+      }
+      return diskCache;
+    };
     eadRoutes.push({
       method: "GET",
       path: "/records/:id/finding-aid.pdf",
@@ -1728,6 +1846,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               .update(JSON.stringify(read.value.findingAid))
               .digest("hex");
             pdf = made.get(key);
+            const onDisk = pdf === undefined ? await openDisk() : undefined;
+            if (pdf === undefined && onDisk !== undefined) {
+              pdf = await onDisk.get(key);
+              if (pdf !== undefined) made.set(key, pdf);
+            }
             if (pdf === undefined) {
               pdf = (
                 await findingAidPdf({
@@ -1739,7 +1862,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ).pdf;
               // As the EAD download: nothing past its byte limit (D-358 bounds it well below).
               if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
-              else made.set(key, pdf);
+              else {
+                made.set(key, pdf);
+                await (await openDisk())?.set(key, pdf);
+              }
             }
           }
         } catch (error) {
@@ -1885,6 +2011,56 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     ...iiifRoutes,
     ...eadRoutes,
     {
+      // The short, permanent address a label's QR code holds (T-166, D-498):
+      // to the record's page, which answers 404 for anything not public
+      // (D-133), so the redirect says nothing of whether a record exists.
+      method: "GET",
+      path: "/r/:id",
+      handler: pageOr404((request, reply) => {
+        siteFor(request);
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        // 302, not 301: the address a record's page lives at may change; this one doesn't.
+        reply.status(302);
+        reply.header("location", `/records/${id}`);
+        return Promise.resolve({ location: `/records/${id}` });
+      }),
+    },
+    {
+      // The install's portal (T-161, D-489): on the portal site's host only,
+      // the published records of the sites organizations put in it, each
+      // read through the public reader for its own site, linking there and
+      // naming its organization and site. Candidates come from the public
+      // search index on the staff connection (D-095), as a site's search.
+      method: "GET",
+      path: "/portal.json",
+      handler: async (request) => {
+        const site = siteFor(request);
+        const staffDb = options.staffDb;
+        if (options.portalSiteId === undefined || site.siteId !== options.portalSiteId) {
+          throw NOT_FOUND();
+        }
+        if (staffDb === undefined) throw NOT_FOUND();
+        const { portalQuery, readPortal } = await import("./public-portal.js");
+        const asked = portalQuery(request.query.q, request.query.page);
+        if (asked === undefined) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        try {
+          const found = await readPortal(
+            { reader: options.db, staffDb, sites: options.sites, ...timeLimit },
+            asked.q,
+            asked.page,
+          );
+          return { q: asked.q, page: asked.page, results: found.results, more: found.more };
+        } catch (error) {
+          if (error instanceof Refusal) throw error;
+          throw fault("searchPortal", error);
+        } finally {
+          slots.give();
+        }
+      },
+    },
+    {
       method: "GET",
       path: "/records/:id",
       handler: pageOr404(async (request) => {
@@ -2000,7 +2176,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // through the public reader, which answers none for a scan that
             // isn't public on this site. And a scan's page names its item.
             let partOf: PublicItemView["partOf"];
-            if (staffDb !== undefined) {
+            // A read slot for the scans' reads (S-412), as the record's own
+            // read held one: none free, the page shows the record without them.
+            const scanSlot = staffDb !== undefined && slots.take();
+            if (staffDb !== undefined && scanSlot) {
               try {
                 const scanIds = await listScanCandidates(
                   staffDb,
@@ -2009,20 +2188,49 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 for (const scanId of scanIds) {
+                  // The page's pictures are all found (S-412): no more reads.
+                  if (images >= MAX_PAGE_IMAGES) break;
                   // S-177: the scan's own output first, as every other path
                   // does (publicImages, publicFile, sharedScanFiles): the
                   // files' reader checks only that it is published on the
                   // site, not its deed, restriction or rights, so a held
                   // scan's files, sizes and picture would otherwise show.
-                  const scan = await readPublicRecord(
-                    options.db,
-                    site.organizationId,
-                    site.siteId,
-                    scanId,
-                    { baseUrl: `${site.origin}/records/`, ...limit },
-                  );
-                  if (!scan.ok) continue;
-                  for (const f of await servedFiles(site, scanId)) {
+                  // Each scan by its own limit within what is left of the
+                  // request's budget, and one that fails leaves the others
+                  // (S-270); nothing left of the budget ends the list.
+                  let scanFiles: readonly PublicFile[];
+                  try {
+                    const scanRead = scanLimits(site, scanId, {
+                      budgetMs: limit.budgetMs,
+                      started,
+                    });
+                    let scan: Awaited<ReturnType<typeof readPublicRecord>>;
+                    try {
+                      scan = await readPublicRecord(
+                        options.db,
+                        site.organizationId,
+                        site.siteId,
+                        scanId,
+                        { baseUrl: `${site.origin}/records/`, ...scanRead.limit },
+                      );
+                    } catch (error) {
+                      scanRead.timedOut("readPublicRecord", error);
+                      throw error;
+                    }
+                    scanRead.answered();
+                    if (!scan.ok) continue;
+                    scanFiles = await servedFiles(site, scanId);
+                  } catch (error) {
+                    if (spentBudget(error)) break;
+                    log({
+                      event: "service_error",
+                      operation: "itemScan",
+                      name:
+                        error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                    });
+                    continue;
+                  }
+                  for (const f of scanFiles) {
                     let image: PublicImageService | undefined;
                     if (images < MAX_PAGE_IMAGES) {
                       image = await imageServiceOf(site, scanId, f).catch(() => undefined);
@@ -2044,12 +2252,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 if (itemId !== undefined) {
+                  // Within what is left of the request's budget (S-412).
                   const item = await readPublicRecord(
                     options.db,
                     site.organizationId,
                     site.siteId,
                     itemId,
-                    { baseUrl: `${site.origin}/records/`, ...limit },
+                    {
+                      baseUrl: `${site.origin}/records/`,
+                      ...scanLimits(site, itemId, { budgetMs: limit.budgetMs, started }).limit,
+                    },
                   );
                   if (item.ok) {
                     partOf = {
@@ -2065,6 +2277,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   operation: "itemScans",
                   name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
                 });
+              } finally {
+                slots.give();
               }
             }
             // The text of its pages staff published (T-117e, D-402), of the
@@ -2151,6 +2365,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(inPerson ? { inPerson } : {}),
+              ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
             });
             if (shown !== undefined) return shown;
           }
@@ -2190,7 +2405,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // (`shared_scan_home`), so the page shows only what this host
             // then serves. Named under this host: it sends them (and a
             // picture from another host would meet its same-origin header).
-            if (staffDb !== undefined && files !== undefined) {
+            // A read slot for the scans' reads (S-412); none free, none shown.
+            if (staffDb !== undefined && files !== undefined && slots.take()) {
               try {
                 let images = 0;
                 const scanIds = await listScanCandidates(
@@ -2198,9 +2414,31 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   home.organizationId,
                   home.siteId,
                   id,
+                  // Two reads a scan here (S-270): fewer than at home.
+                  MAX_SHARED_PAGE_SCANS,
                 );
                 for (const scanId of scanIds) {
-                  const scan = await sharedScanFiles(site, scanId, { item: false });
+                  if (images >= MAX_PAGE_IMAGES) break;
+                  // One scan that fails or runs out of time leaves the others
+                  // (S-270); nothing left of the budget ends the list.
+                  let scan: Awaited<ReturnType<typeof sharedScanFiles>>;
+                  try {
+                    scan = await sharedScanFiles(
+                      site,
+                      scanId,
+                      { item: false },
+                      { budgetMs: limit.budgetMs, started },
+                    );
+                  } catch (error) {
+                    if (spentBudget(error)) break;
+                    log({
+                      event: "service_error",
+                      operation: "sharedItemScan",
+                      name:
+                        error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                    });
+                    continue;
+                  }
                   if (scan?.home.itemId !== id) continue;
                   const store = { ...site, organizationId: scan.home.organizationId };
                   for (const f of scan.files) {
@@ -2225,6 +2463,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   operation: "sharedItemScans",
                   name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
                 });
+              } finally {
+                slots.give();
               }
             }
             const shown = await pages.item(site, {
@@ -2272,6 +2512,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!slots.take()) throw new Refusal(503, "busy");
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
+        let tags: readonly PublicPhotoTag[] = [];
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2284,6 +2525,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // The people tagged in its images (T-195b): public tags only. A
+            // failed read leaves them out; the manifest is still made.
+            try {
+              tags = await readPublicPhotoTags(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                limits.limit,
+              );
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPhotoTags",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2332,11 +2590,34 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
+        // The tags' pixel boxes (T-195b): loaded only when there are tags.
+        const tagPixels =
+          tags.length === 0 ? undefined : (await import("@oculus/core/photo-tags")).tagRegionPixels;
         return buildManifest({
           manifestUrl: `${site.origin}/iiif/${id}/manifest`,
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          tagPixels,
+          tags: tags
+            .filter((t) => t.page === undefined)
+            .map((t) => ({
+              id: t.id,
+              fileId: t.fileId,
+              x: t.x,
+              y: t.y,
+              w: t.w,
+              h: t.h,
+              ...(t.personTitle !== undefined
+                ? { label: t.personTitle }
+                : t.name !== undefined
+                  ? { label: t.name }
+                  : {}),
+              ...(t.personId === undefined
+                ? {}
+                : { personUrl: `${site.origin}/records/${t.personId}` }),
+              ...(t.note === undefined ? {} : { note: t.note }),
+            })),
         });
       }),
     },
@@ -2381,6 +2662,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             throw error;
           }
           const { file, owner } = found;
+          // Under a largest public side (T-158b, D-432) the original stays
+          // staff-only: no public download until the capped copy (T-158c).
+          if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
+            lookedUp();
+            throw NOT_FOUND();
+          }
           const checking = files.store.openContent(owner, file.sha256, file.size);
           // Settled when the check itself is, not when the wait is given up.
           checking.then(lookedUp, lookedUp);

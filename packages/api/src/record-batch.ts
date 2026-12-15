@@ -112,6 +112,19 @@ function budgetOf(limits: BatchLimits): () => boolean {
   };
 }
 
+/**
+ * A preview page's size (S-425): the install's per-call limit when it is
+ * known (the same number the save takes), else the old ten.
+ */
+function previewSize(limits: BatchLimits | undefined): number {
+  return limits === undefined ? MAX_BATCH_PREVIEW : limits.perCall;
+}
+
+/** A preview's time budget: it stops between records and names the next page from the last one read. */
+function previewBudget(limits: BatchLimits | undefined): () => boolean {
+  return limits === undefined ? () => false : budgetOf(limits);
+}
+
 const notReached = (id: string) => ({ id, outcome: "not_reached" as const });
 
 export interface BatchPreviewRow {
@@ -131,6 +144,8 @@ export interface BatchPreview {
   readonly total: number;
   /** Pass as `after` for the next page; absent on the last. */
   readonly next?: string;
+  /** How many records a call of this install may apply or undo (S-425): the screen sends in calls this size. */
+  readonly limit?: number;
 }
 
 export type BatchApplyResult =
@@ -255,6 +270,7 @@ export async function previewBatchEdit(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits?: BatchLimits,
 ): Promise<ServiceResult<BatchPreview>> {
   if (!isObject(input)) return refusal([], "invalid_batch", "A preview is { edits, after? }.");
   const extra = unknownKeys(input, ["edits", "after"]);
@@ -270,20 +286,26 @@ export async function previewBatchEdit(
   if (!set.ok) return set;
   const all = set.value.records;
   const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const page =
+    start <= 0 && after !== undefined ? [] : all.slice(start, start + previewSize(limits));
   const rows: BatchPreviewRow[] = [];
+  const outOfTime = previewBudget(limits);
+  let done = 0;
   for (const listed of page) {
+    if (outOfTime()) break;
     const row = await previewOne(service, context, listed.id as RecordId, edits.value);
     if (row !== undefined) rows.push(row);
+    done += 1;
   }
-  const last = page[page.length - 1];
-  const more = last !== undefined && start + page.length < all.length;
+  const last = page[done - 1];
+  const more = last !== undefined && start + done < all.length;
   return {
     ok: true,
     value: Object.freeze({
       rows: Object.freeze(rows),
       total: all.length,
       ...(more ? { next: last.id } : {}),
+      ...(limits === undefined ? {} : { limit: limits.perCall }),
     }),
   };
 }
@@ -580,6 +602,8 @@ export interface BatchStatePreview {
   readonly rows: readonly BatchStatePreviewRow[];
   readonly total: number;
   readonly next?: string;
+  /** The install's per-call limit for the save (S-425). */
+  readonly limit?: number;
 }
 
 export type BatchStateResult =
@@ -608,6 +632,7 @@ export async function previewBatchState(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits?: BatchLimits,
 ): Promise<ServiceResult<BatchStatePreview>> {
   if (!isObject(input)) return refusal([], "invalid_batch", "A preview is { action, after? }.");
   const extra = unknownKeys(input, ["action", "after"]);
@@ -622,9 +647,14 @@ export async function previewBatchState(
   if (!set.ok) return set;
   const all = set.value.records;
   const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const page =
+    start <= 0 && after !== undefined ? [] : all.slice(start, start + previewSize(limits));
   const rows: BatchStatePreviewRow[] = [];
+  const outOfTime = previewBudget(limits);
+  let done = 0;
   for (const listed of page) {
+    if (outOfTime()) break;
+    done += 1;
     const read = await service.readRecord(context, listed.id as RecordId);
     if (!read.ok) continue;
     rows.push(
@@ -638,14 +668,15 @@ export async function previewBatchState(
       }),
     );
   }
-  const last = page[page.length - 1];
-  const more = last !== undefined && start + page.length < all.length;
+  const last = page[done - 1];
+  const more = last !== undefined && start + done < all.length;
   return {
     ok: true,
     value: Object.freeze({
       rows: Object.freeze(rows),
       total: all.length,
       ...(more ? { next: last.id } : {}),
+      ...(limits === undefined ? {} : { limit: limits.perCall }),
     }),
   };
 }

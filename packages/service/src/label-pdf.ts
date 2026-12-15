@@ -30,7 +30,7 @@ import {
 } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import { CODE128_QUIET_ZONE, code128Widths } from "./code128.js";
-import { facesFor, runsOf, widthOf, type Face } from "./deed-pdf.js";
+import { drawRun, type Face, facesFor, finishFonts, runsOf, widthOf } from "./deed-pdf.js";
 
 const INCH = 72;
 
@@ -105,6 +105,12 @@ export interface Label {
    * one was wanted but the record has no public address.
    */
   readonly qr?: string | null;
+  /**
+   * A spine label (T-149d): the call number's lines, drawn alone, each the
+   * same size, as large as the label lets them be; the heading, lines,
+   * barcode and QR code are not drawn.
+   */
+  readonly spine?: readonly string[];
 }
 
 export interface LabelSheetInput {
@@ -132,6 +138,11 @@ export const MAX_QR_TEXT = 150;
 const MAX_QR_SIDE = 0.8 * INCH;
 const MIN_QR_MODULE = 0.012 * INCH;
 const QR_GAP = 0.08 * INCH;
+
+/** The most lines of a spine label (core's MAX_SPINE_LINES), and its text sizes in points. */
+export const MAX_SPINE_LINES = 6;
+const SPINE_MAX_SIZE = 14;
+const SPINE_MIN_SIZE = 6;
 
 /** The thinnest module drawn: 7.5 thousandths of an inch. */
 export const MIN_MODULE = 0.0075 * INCH;
@@ -189,6 +200,13 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     barcode: l.barcode === null ? null : clean(l.barcode),
     qr: l.qr === undefined || l.qr === null || l.qr.length > MAX_QR_TEXT ? null : l.qr,
     qrAsked: l.qr !== undefined,
+    spine:
+      l.spine === undefined
+        ? undefined
+        : l.spine
+            .map(clean)
+            .filter((x) => x !== "")
+            .slice(0, MAX_SPINE_LINES),
   }));
 
   const doc = await PDFDocument.create();
@@ -202,7 +220,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
 
   const needed = new Set<number>();
   for (const l of labels) {
-    for (const text of [l.heading, ...l.lines, l.barcode ?? "", "…"]) {
+    for (const text of [l.heading, ...l.lines, ...(l.spine ?? []), l.barcode ?? "", "…"]) {
       for (const char of text.normalize("NFC")) needed.add(char.codePointAt(0) ?? 0x3f);
     }
   }
@@ -223,7 +241,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
   const write = (text: string, x: number, y: number, size: number, face: Face): void => {
     let at = x;
     for (const run of runsOf(face, text)) {
-      page.drawText(run.text, { x: at, y, size, font: run.font, color: INK });
+      drawRun(page, run, at, y, size, INK);
       at += widthOf(face, run.text, size);
     }
   };
@@ -239,6 +257,26 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     const x0 = sheet.left + column * sheet.pitchX + PADDING;
     const top = sheet.pageHeight - sheet.top - row * sheet.pitchY - PADDING;
     const bottom = sheet.pageHeight - sheet.top - row * sheet.pitchY - sheet.labelHeight + PADDING;
+
+    // A spine label: the call number's lines alone, one size, as large as fits (T-149d).
+    if (label.spine !== undefined) {
+      const lines = label.spine;
+      if (lines.length === 0) continue;
+      const height = top - bottom;
+      let size = Math.min(SPINE_MAX_SIZE, height / (lines.length * 1.15));
+      while (
+        size > SPINE_MIN_SIZE &&
+        lines.some((line) => widthOf(faces.bold, printable(faces.bold, line), size) > innerWidth)
+      ) {
+        size -= 0.5;
+      }
+      let y = top - size;
+      for (const line of lines) {
+        write(fitted(faces.bold, line, size, innerWidth), x0, y, size, faces.bold);
+        y -= size * 1.15;
+      }
+      continue;
+    }
 
     // A QR code takes the label's right side; the text keeps the rest.
     let qrData: boolean[][] | null = null;
@@ -318,6 +356,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     }
   }
 
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return { pdf, pages: doc.getPageCount(), labels: labels.length, withoutBarcode, withoutQr };
 }
