@@ -2823,6 +2823,57 @@ describe("search and sharing (T-088c3)", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save search and sharing" })).toBeNull();
   });
+
+  it("keeps and changes the websites that may show the site (T-167)", async () => {
+    const puts: Sent[] = [];
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        {
+          settings: {
+            indexing: "allow",
+            description: "",
+            embedOrigins: ["https://wp.example.org"],
+          },
+          version: 3,
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 3 + puts.length }];
+      },
+    });
+    renderAt(SEARCH);
+    const box = await screen.findByRole("textbox", { name: /Websites that may show this site/ });
+    expect((box as HTMLTextAreaElement).value).toBe("https://wp.example.org");
+    // No public address in this fixture: the screen says why there's no code.
+    expect(screen.getByText(/no public address yet, so there's no embed code/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.body).toEqual({
+      indexing: "allow",
+      description: "",
+      embedOrigins: ["https://wp.example.org"],
+    });
+    await userEvent.type(box, "{enter}  https://www.example.org  {enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(2);
+    });
+    expect(puts[1]?.body).toMatchObject({
+      embedOrigins: ["https://wp.example.org", "https://www.example.org"],
+    });
+    await userEvent.clear(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(3);
+    });
+    expect(puts[2]?.body).toEqual({ indexing: "allow", description: "" });
+    expect(screen.getByText(/No website is listed/)).toBeTruthy();
+  });
 });
 
 // T-084a2b1: what the reviews' second pass asked tests for, and the fixes with them.

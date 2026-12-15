@@ -1205,6 +1205,7 @@ export {
 export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
+  readPublicSiteEmbedOrigins,
   readSiteSearch,
   writeSiteSearch,
   type StoredSiteSearch,
