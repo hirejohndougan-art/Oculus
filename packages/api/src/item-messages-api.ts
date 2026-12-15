@@ -5,7 +5,12 @@
  * then newest; `before` is the `next` given, as JSON), `GET`, `PUT`
  * (`{ state?, note? }`) and `DELETE /api/sites/:siteId/item-messages/:id`,
  * and `GET /api/records/:id/item-messages/count` (`{ all, unread }` over the
- * sites the person manages). A site or message out of reach answers 404.
+ * sites the person manages or reads). A site or message out of reach
+ * answers 404. The people a site's managers choose to read them besides
+ * themselves (T-196c5): `GET /api/sites/:siteId/item-message-readers`
+ * (`{ readers, candidates }`), `PUT` and `DELETE …/item-message-readers/:userId`
+ * (the list again); and `GET /api/sites/:siteId/item-message-access`
+ * (`{ read, manage }`) for the admin's menu.
  * Loaded on first use (staff-api.ts `ITEM_MESSAGE_ROUTES`). Visitors send
  * through the public host (`/site/messages/:recordId`), never these routes.
  *
@@ -131,6 +136,50 @@ export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
         }
         reply.status(204);
         return undefined;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/item-message-access",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.itemMessageAccess(context, request.params.siteId ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/item-message-readers",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listItemMessageReaders(context, request.params.siteId ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/item-message-readers/:userId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.addItemMessageReader(
+          context,
+          request.params.siteId ?? "",
+          request.params.userId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:siteId/item-message-readers/:userId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.removeItemMessageReader(
+          context,
+          request.params.siteId ?? "",
+          request.params.userId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
       }),
     },
     {

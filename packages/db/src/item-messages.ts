@@ -307,3 +307,121 @@ export async function countItemMessagesOfRecord(
       AND (${siteIds === "all"}::boolean OR site_id = ANY(${siteIds === "all" ? [] : [...siteIds]}::uuid[]))`);
   return { all: Number(row?.total ?? 0), unread: Number(row?.unread ?? 0) };
 }
+
+// ---------------------------------------------------------------------------
+// Chosen readers (T-196c5; migration 0483)
+
+/** A person chosen to read a site's messages, or one who may be. */
+export interface ItemMessagePerson {
+  readonly userId: UserId;
+  readonly displayName: string;
+  /** STAFF ONLY: shown to the site's managers. */
+  readonly email: string;
+}
+
+/** The people chosen to read a site's messages, by name. */
+export async function listItemMessageReaders(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly (ItemMessagePerson & { readonly addedAt: string })[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{
+    user_id: UserId;
+    display_name: string;
+    email: string;
+    added_at: string;
+  }>(sql`
+    SELECT r.user_id::text AS user_id, u.display_name, u.email,
+      to_char(r.added_at AT TIME ZONE 'UTC', ${US}) AS added_at
+    FROM public.item_message_readers r JOIN public.users u ON u.id = r.user_id
+    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
+    ORDER BY lower(u.display_name), r.user_id
+    LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        userId: r.user_id,
+        displayName: r.display_name,
+        email: r.email,
+        addedAt: r.added_at,
+      }),
+    ),
+  );
+}
+
+/**
+ * The organization's members who hold a role on the site (granted there or
+ * on every site): the people who may be chosen, by name.
+ */
+export async function itemMessageReaderCandidates(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly ItemMessagePerson[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{ user_id: UserId; display_name: string; email: string }>(sql`
+    SELECT DISTINCT u.id::text AS user_id, u.display_name, u.email, lower(u.display_name) AS k
+    FROM public.role_assignments a JOIN public.users u ON u.id = a.user_id
+    WHERE a.organization_id = ${organizationId}::uuid
+      AND (a.site_id = ${siteId}::uuid OR a.site_id IS NULL)
+    ORDER BY k, user_id
+    LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ userId: r.user_id, displayName: r.display_name, email: r.email }),
+    ),
+  );
+}
+
+/** Chooses a reader; false when they were chosen already. */
+export async function addItemMessageReader(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  userId: UserId,
+  by: UserId,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isUserId(userId) || !isUserId(by)) throw new TypeError("not an ID");
+  const rows = await tx.rows<{ user_id: string }>(sql`
+    INSERT INTO public.item_message_readers (organization_id, site_id, user_id, added_by)
+    VALUES (${organizationId}::uuid, ${siteId}::uuid, ${userId}::uuid, ${by}::uuid)
+    ON CONFLICT DO NOTHING
+    RETURNING user_id::text AS user_id`);
+  return rows.length === 1;
+}
+
+/** Removes a chosen reader; false when they weren't one. */
+export async function removeItemMessageReader(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  userId: UserId,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isUserId(userId)) return false;
+  const rows = await tx.rows<{ user_id: string }>(sql`
+    DELETE FROM public.item_message_readers
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND user_id = ${userId}::uuid
+    RETURNING user_id::text AS user_id`);
+  return rows.length === 1;
+}
+
+/** The sites whose messages the person was chosen to read. */
+export async function itemMessageReaderSites(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<readonly SiteId[]> {
+  org(organizationId);
+  if (!isUserId(userId)) return [];
+  const rows = await db.rows<{ site_id: SiteId }>(sql`
+    SELECT site_id::text AS site_id FROM public.item_message_readers
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+    ORDER BY site_id`);
+  return Object.freeze(rows.map((r) => r.site_id));
+}

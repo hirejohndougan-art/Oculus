@@ -12,17 +12,20 @@
  *   per-address limits, timing and honeypot, as for forms (D-150, D-173).
  *   The answer says only that it was taken. `itemMessageTarget` tells the
  *   public host whether an item takes messages, and its title, the same way.
- * - **Reading, marking, noting and deleting** are for the site's managers
- *   and system managers (`site.settings` on the site, as Public
- *   submissions, D-173): a site out of reach answers as a missing one.
- *   Urgent messages (harmful content, privacy or takedown) come first.
- *   A sender's contact details are shown only here, never anywhere public.
- * - **A record's count** (`itemMessageCount`) is over the sites the reader
- *   manages, for the record page.
+ * - **Reading, marking and noting** are for the site's managers and system
+ *   managers (`site.settings` on the site, as Public submissions, D-173),
+ *   and for the people they choose (T-196c5, migration 0483) while those
+ *   still hold a role on the site. **Deleting a message and choosing
+ *   readers** are for the managers only. A site out of reach answers as a
+ *   missing one. Urgent messages (harmful content, privacy or takedown)
+ *   come first. A sender's contact details are shown only here, never
+ *   anywhere public.
+ * - **A record's count** (`itemMessageCount`) is over the sites the person
+ *   manages or reads, for the record page.
  *
  * Nothing a visitor sends changes a record by itself.
  */
-import { isRecordId, isSiteId, issue, permits } from "@oculus/core";
+import { isRecordId, isSiteId, isUserId, issue, permits } from "@oculus/core";
 import type { Access, OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   PUBLIC_ITEM_MESSAGE_ACTOR,
@@ -36,17 +39,23 @@ import {
 } from "@oculus/core/item-messages";
 import { siteOfOrganization, spendFormSeal, type Queryable } from "@oculus/db";
 import {
+  addItemMessageReader,
   countItemMessagesOfRecord,
   countRecentItemMessages,
   deleteItemMessage,
   insertItemMessage,
+  itemMessageReaderCandidates,
+  itemMessageReaderSites,
   itemMessageRecordTitle,
+  listItemMessageReaders,
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
   recordPublicOnSite,
+  removeItemMessageReader,
   updateItemMessage,
   type ItemMessageCursor,
+  type ItemMessagePerson,
   type StoredItemMessage,
 } from "@oculus/db/on-demand";
 import { readAccess, wholeSites } from "./access.js";
@@ -85,6 +94,21 @@ export interface ItemMessageList {
   readonly messages: readonly ItemMessageView[];
   /** Pass as `before` for the next ones; `null` when there are no more. */
   readonly next: ItemMessageCursor | null;
+}
+
+/** The people who read a site's messages besides its managers, and who may be chosen. */
+export interface ItemMessageReaders {
+  readonly readers: readonly (ItemMessagePerson & { readonly addedAt: string })[];
+  /** The organization's members with a role on the site, by name. */
+  readonly candidates: readonly ItemMessagePerson[];
+}
+
+/** What the person may do with a site's messages (the admin's menu and buttons). */
+export interface ItemMessageAccess {
+  /** List, read, mark and note. */
+  readonly read: boolean;
+  /** Delete, and choose readers: the site's managers. */
+  readonly manage: boolean;
 }
 
 export interface ItemMessageOperations {
@@ -135,11 +159,30 @@ export interface ItemMessageOperations {
     siteId: unknown,
     messageId: unknown,
   ): Promise<ServiceResult<null>>;
-  /** A record's messages on the sites the reader manages: all, and those still new. */
+  /** A record's messages on the sites the person manages or reads: all, and those still new. */
   itemMessageCount(
     context: unknown,
     recordId: unknown,
   ): Promise<ServiceResult<{ readonly all: number; readonly unread: number }>>;
+  /** Whether the person reads, and manages, the site's messages (never refused for a site of theirs). */
+  itemMessageAccess(context: unknown, siteId: unknown): Promise<ServiceResult<ItemMessageAccess>>;
+  /** The chosen readers and who may be chosen (the site's managers). */
+  listItemMessageReaders(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<ItemMessageReaders>>;
+  /** Chooses a member with a role on the site as a reader (the site's managers). */
+  addItemMessageReader(
+    context: unknown,
+    siteId: unknown,
+    userId: unknown,
+  ): Promise<ServiceResult<ItemMessageReaders>>;
+  /** Removes a chosen reader (the site's managers). */
+  removeItemMessageReader(
+    context: unknown,
+    siteId: unknown,
+    userId: unknown,
+  ): Promise<ServiceResult<ItemMessageReaders>>;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -168,20 +211,55 @@ function cursorTime(value: unknown): string | undefined {
 }
 
 export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessageOperations {
-  /** The site, if it is the organization's and the person may manage it. */
-  async function managed(
+  /**
+   * The site, if it is the organization's and the person may manage it
+   * (`"manage"`), or manage or read it (`"read"`): a chosen reader who
+   * still holds a role there (granted on it or on every site).
+   */
+  async function reach(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
     siteId: unknown,
-  ): Promise<{ ok: true; siteId: SiteId; access: Access; userId: UserId } | ServiceRefusal> {
+    need: "read" | "manage",
+  ): Promise<
+    { ok: true; siteId: SiteId; access: Access; userId: UserId; manages: boolean } | ServiceRefusal
+  > {
     const access = await readAccess(tx, who.organizationId, who.actor);
     if (!access.ok) return access;
     if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
       return UNKNOWN_SITE();
     }
-    // One the person can't manage answers like a missing one.
-    if (!permits(access.value, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
-    return { ok: true, siteId, access: access.value, userId: access.userId };
+    const manages = permits(access.value, "site.settings", { on: "site", siteId });
+    if (!manages) {
+      // One the person can't reach answers like a missing one.
+      if (need === "manage" || !(await chosenReader(tx, who.organizationId, access, siteId))) {
+        return UNKNOWN_SITE();
+      }
+    }
+    return { ok: true, siteId, access: access.value, userId: access.userId, manages };
+  }
+
+  /** Whether the person was chosen to read the site's messages and still holds a role there. */
+  async function chosenReader(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    access: { readonly value: Access; readonly userId: UserId },
+    siteId: SiteId,
+  ): Promise<boolean> {
+    if (!access.value.grants.some((g) => g.siteId === null || g.siteId === siteId)) return false;
+    return (await itemMessageReaderSites(tx, organizationId, access.userId)).includes(siteId);
+  }
+
+  async function readersOf(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    siteId: SiteId,
+  ): Promise<ItemMessageReaders> {
+    const [readers, candidates] = [
+      await listItemMessageReaders(tx, organizationId, siteId),
+      await itemMessageReaderCandidates(tx, organizationId, siteId),
+    ];
+    return Object.freeze({ readers, candidates });
   }
 
   /** The record, when it is public on the organization's site now. */
@@ -251,7 +329,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
 
     listItemMessages(context, siteId, options) {
       return run("listItemMessages", context, async (tx, who) => {
-        const site = await managed(tx, who, siteId);
+        const site = await reach(tx, who, siteId, "read");
         if (!site.ok) return site;
         const state = own(options, "state");
         if (state !== undefined && !isItemMessageState(state)) {
@@ -317,7 +395,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
 
     readItemMessage(context, siteId, messageId) {
       return run("readItemMessage", context, async (tx, who) => {
-        const site = await managed(tx, who, siteId);
+        const site = await reach(tx, who, siteId, "read");
         if (!site.ok) return site;
         const row = await readItemMessage(tx, who.organizationId, site.siteId, String(messageId));
         if (row === undefined) return UNKNOWN_MESSAGE();
@@ -327,7 +405,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
 
     updateItemMessage(context, siteId, messageId, change) {
       return run("updateItemMessage", context, async (tx, who) => {
-        const site = await managed(tx, who, siteId);
+        const site = await reach(tx, who, siteId, "read");
         if (!site.ok) return site;
         if (typeof change !== "object" || change === null || Array.isArray(change)) {
           return refusal([], "invalid_change", "A change is { state?, note? }.");
@@ -367,7 +445,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
 
     deleteItemMessage(context, siteId, messageId) {
       return run("deleteItemMessage", context, async (tx, who) => {
-        const site = await managed(tx, who, siteId);
+        const site = await reach(tx, who, siteId, "manage");
         if (!site.ok) return site;
         const gone = await deleteItemMessage(
           tx,
@@ -387,9 +465,74 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_record", "This isn't a record's ID.");
         }
-        const sites = await wholeSites(tx, who.organizationId, access.value, "site.settings");
+        const managedSites = await wholeSites(
+          tx,
+          who.organizationId,
+          access.value,
+          "site.settings",
+        );
+        let sites: "all" | readonly string[] = managedSites;
+        if (managedSites !== "all") {
+          // And the sites the person was chosen to read, while they hold a role there.
+          const chosen = (
+            await itemMessageReaderSites(tx, who.organizationId, access.userId)
+          ).filter((s) => access.value.grants.some((g) => g.siteId === null || g.siteId === s));
+          sites = [...new Set([...managedSites, ...chosen])];
+        }
         const counted = await countItemMessagesOfRecord(tx, who.organizationId, recordId, sites);
         return { ok: true, value: Object.freeze(counted) };
+      });
+    },
+
+    itemMessageAccess(context, siteId) {
+      return run("itemMessageAccess", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
+          return UNKNOWN_SITE();
+        }
+        const manage = permits(access.value, "site.settings", { on: "site", siteId });
+        const read = manage || (await chosenReader(tx, who.organizationId, access, siteId));
+        return { ok: true, value: Object.freeze({ read, manage }) };
+      });
+    },
+
+    listItemMessageReaders(context, siteId) {
+      return run("listItemMessageReaders", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "manage");
+        if (!site.ok) return site;
+        return { ok: true, value: await readersOf(tx, who.organizationId, site.siteId) };
+      });
+    },
+
+    addItemMessageReader(context, siteId, userId) {
+      return run("addItemMessageReader", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "manage");
+        if (!site.ok) return site;
+        const candidates = await itemMessageReaderCandidates(tx, who.organizationId, site.siteId);
+        if (!isUserId(userId) || !candidates.some((c) => c.userId === userId)) {
+          return refusal(
+            ["userId"],
+            "not_on_site",
+            "Only someone with a role on this site can be chosen to read its messages.",
+          );
+        }
+        await addItemMessageReader(tx, who.organizationId, site.siteId, userId, site.userId);
+        return { ok: true, value: await readersOf(tx, who.organizationId, site.siteId) };
+      });
+    },
+
+    removeItemMessageReader(context, siteId, userId) {
+      return run("removeItemMessageReader", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "manage");
+        if (!site.ok) return site;
+        if (!isUserId(userId)) {
+          return refusal(["userId"], "unknown_reader", "This person isn't a chosen reader here.");
+        }
+        if (!(await removeItemMessageReader(tx, who.organizationId, site.siteId, userId))) {
+          return refusal(["userId"], "unknown_reader", "This person isn't a chosen reader here.");
+        }
+        return { ok: true, value: await readersOf(tx, who.organizationId, site.siteId) };
       });
     },
   };

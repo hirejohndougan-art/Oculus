@@ -495,17 +495,22 @@ export {
 } from "./transcriptions.js";
 export {
   ITEM_MESSAGE_TABLE_PRIVILEGES,
+  addItemMessageReader,
   countItemMessagesOfRecord,
   countRecentItemMessages,
   deleteItemMessage,
   insertItemMessage,
+  itemMessageReaderCandidates,
+  itemMessageReaderSites,
   itemMessageRecordTitle,
+  listItemMessageReaders,
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
+  removeItemMessageReader,
   updateItemMessage,
 } from "./item-messages.js";
-export type { ItemMessageCursor, StoredItemMessage } from "./item-messages.js";
+export type { ItemMessageCursor, ItemMessagePerson, StoredItemMessage } from "./item-messages.js";
 // The preservation history (T-144b3, D-545): one record file's PREMIS events.
 export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
 export type {

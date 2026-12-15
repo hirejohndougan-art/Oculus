@@ -158,6 +158,8 @@ export function itemMessageFormPage(
   const language = look.language;
   const whole = state.problems?.[""];
   const heading = pt(language, "public.message.title");
+  // What the form keeps and who reads it, and the site's privacy page when it is live (T-196c5).
+  const privacy = look.legal?.find((l) => l.href === "/privacy");
   return pageReply(
     status,
     layout(look, {
@@ -175,6 +177,14 @@ export function itemMessageFormPage(
           action="/site/messages/${recordId}"
         >
           <p>${pt(language, "public.message.intro")}</p>
+          <p>
+            ${pt(language, "public.message.who_reads")}
+            ${
+              privacy === undefined
+                ? ""
+                : html`<a href="${privacy.href}">${pt(language, "public.message.privacy")}</a>`
+            }
+          </p>
           ${whole === undefined ? "" : html`<div class="problem" role="alert"><p>${whole}</p></div>`}
           <input type="hidden" name="t" value="${state.token}" />
           ${kindHtml(language, state)} ${FIELDS.map((f) => fieldHtml(language, f, state))}

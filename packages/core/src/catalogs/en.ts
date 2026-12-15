@@ -1270,6 +1270,9 @@ export const EN: MessageCatalog = Object.freeze({
   "public.message.about": "About: {title}",
   "public.message.intro":
     "Send the people who look after this collection what you know, or tell them about a problem. They may contact you about it. Your name and contact details are never published.",
+  "public.message.who_reads":
+    "Only the staff who look after this site read what you send, and they keep it until they delete it.",
+  "public.message.privacy": "Our privacy page says more.",
   "public.message.kind": "What is your message about?",
   "public.message.kind.know_more": "I know more about this (a name, date, place or story)",
   "public.message.kind.wrong": "Something is wrong (a correction)",
@@ -1309,11 +1312,11 @@ export const EN: MessageCatalog = Object.freeze({
   "itemmessages.title": "Item messages",
   "itemmessages.title_site": "Item messages: {site}",
   "itemmessages.lead":
-    "What visitors sent from “Do you know more about this item? · Report a problem” on this site’s public pages. Their names and contact details are personal: they are shown only here, to the site’s managers. Nothing a visitor sends changes a record by itself.",
+    "What visitors sent from “Do you know more about this item? · Report a problem” on this site’s public pages. Their names and contact details are personal: they are shown only here, to the site’s managers and the people they choose. Nothing a visitor sends changes a record by itself.",
   "itemmessages.one_item": "Showing the messages about one item.",
   "itemmessages.every_item": "Show every item’s messages",
   "itemmessages.managers_only":
-    "Only this site’s managers and system managers can read its item messages.",
+    "Only this site’s managers, system managers and the people the managers choose can read its item messages.",
   "itemmessages.which": "Which messages",
   "itemmessages.state.new": "New",
   "itemmessages.state.read": "Read",
@@ -1363,6 +1366,16 @@ export const EN: MessageCatalog = Object.freeze({
   "itemmessages.hide_reason": "Unpublished while staff look into a report from the public: {kind}.",
   "itemmessages.hidden": "The item is off the public sites. Its change log says why.",
   "itemmessages.not_published": "The item isn’t published, so nothing changed.",
+  "itemmessages.readers.title": "Who else reads these",
+  "itemmessages.readers.lead":
+    "Besides this site’s managers, the people chosen here can read these messages, mark them and write notes, while they have a role on this site. Only managers delete messages and choose readers.",
+  "itemmessages.readers.none": "No one else is chosen.",
+  "itemmessages.readers.choose": "Person with a role on this site",
+  "itemmessages.readers.choose_placeholder": "Choose someone",
+  "itemmessages.readers.add": "Let them read these",
+  "itemmessages.readers.remove": "Stop {name} reading these",
+  "itemmessages.readers.added": "{name} can read this site’s item messages now.",
+  "itemmessages.readers.removed": "{name} no longer reads this site’s item messages.",
   // People tagged in a photo, in the admin (T-195c, D-475).
   "phototags.title": "People in the photos",
   "phototags.lead":

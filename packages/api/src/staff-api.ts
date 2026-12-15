@@ -447,6 +447,10 @@ export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "DELETE", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "GET", path: "/api/records/:id/item-messages/count" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-access" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-readers" },
+  { method: "PUT", path: "/api/sites/:siteId/item-message-readers/:userId" },
+  { method: "DELETE", path: "/api/sites/:siteId/item-message-readers/:userId" },
 ] as const);
 
 /** Custom working stages' routes (T-193), their module loaded on first use. */

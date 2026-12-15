@@ -392,10 +392,86 @@ describe("messages from the public about an item (T-196a)", () => {
     ]);
   });
 
+  it("lets the people the managers choose read, mark and note, but not delete or choose (T-196c5)", async () => {
+    await ready();
+    const w = await world();
+    const manager = as_(w, w.manager);
+    const cataloger = as_(w, w.cataloger);
+    const outsider = await folks.member(w.org, `outsider-${String(count)}`);
+    await grant(service, w.root, w.org, {
+      userId: outsider,
+      role: "cataloger",
+      siteId: w.otherSite,
+    });
+    const { id } = ok(
+      await service.receiveItemMessage(host(w), w.site, w.letter, message(), nonce()),
+    );
+    expect(ok(await service.itemMessageAccess(manager, w.site))).toEqual({
+      read: true,
+      manage: true,
+    });
+    expect(ok(await service.itemMessageAccess(cataloger, w.site))).toEqual({
+      read: false,
+      manage: false,
+    });
+    const before = ok(await service.listItemMessageReaders(manager, w.site));
+    expect(before.readers).toEqual([]);
+    expect(before.candidates.map((c) => c.userId).sort()).toEqual([w.manager, w.cataloger].sort());
+    expect(codes(await service.listItemMessages(cataloger, w.site))).toEqual(["unknown_site"]);
+    // Only someone with a role on this site; only a manager chooses.
+    expect(codes(await service.addItemMessageReader(manager, w.site, outsider))).toEqual([
+      "not_on_site",
+    ]);
+    expect(codes(await service.addItemMessageReader(cataloger, w.site, w.cataloger))).toEqual([
+      "unknown_site",
+    ]);
+    const after = ok(await service.addItemMessageReader(manager, w.site, w.cataloger));
+    expect(after.readers.map((r) => r.userId)).toEqual([w.cataloger]);
+    // Choosing again changes nothing.
+    expect(
+      ok(await service.addItemMessageReader(manager, w.site, w.cataloger)).readers,
+    ).toHaveLength(1);
+    expect(ok(await service.itemMessageAccess(cataloger, w.site))).toEqual({
+      read: true,
+      manage: false,
+    });
+    expect(ok(await service.listItemMessages(cataloger, w.site)).messages.map((m) => m.id)).toEqual(
+      [id],
+    );
+    expect(ok(await service.readItemMessage(cataloger, w.site, id)).senderEmail).toBe(
+      "visitor@example.org",
+    );
+    expect(
+      ok(await service.updateItemMessage(cataloger, w.site, id, { state: "read", note: "Seen." })),
+    ).toMatchObject({ state: "read", stateChangedBy: w.cataloger, note: "Seen." });
+    expect(ok(await service.itemMessageCount(cataloger, w.letter))).toEqual({ all: 1, unread: 0 });
+    expect(codes(await service.deleteItemMessage(cataloger, w.site, id))).toEqual(["unknown_site"]);
+    expect(codes(await service.listItemMessageReaders(cataloger, w.site))).toEqual([
+      "unknown_site",
+    ]);
+    // A chosen reader on one site reads nothing on another.
+    expect(codes(await service.listItemMessages(cataloger, w.otherSite))).toEqual(["unknown_site"]);
+    // A choice is removed and added, never changed, even by direct SQL as the writer.
+    await expect(
+      s.writer.execute(sql`UPDATE public.item_message_readers SET added_at = now()
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow(/permission denied/);
+    const removed = ok(await service.removeItemMessageReader(manager, w.site, w.cataloger));
+    expect(removed.readers).toEqual([]);
+    expect(codes(await service.removeItemMessageReader(manager, w.site, w.cataloger))).toEqual([
+      "unknown_reader",
+    ]);
+    expect(codes(await service.readItemMessage(cataloger, w.site, id))).toEqual(["unknown_site"]);
+    expect(ok(await service.itemMessageCount(cataloger, w.letter))).toEqual({ all: 0, unread: 0 });
+  });
+
   it("gives the public reader nothing", async () => {
     await ready();
     await expect(s.reader.rows(sql`SELECT * FROM public.item_messages LIMIT 1`)).rejects.toThrow(
       /permission denied/,
     );
+    await expect(
+      s.reader.rows(sql`SELECT * FROM public.item_message_readers LIMIT 1`),
+    ).rejects.toThrow(/permission denied/);
   });
 });

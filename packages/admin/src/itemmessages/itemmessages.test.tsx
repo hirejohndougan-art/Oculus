@@ -45,6 +45,12 @@ const message = (over: Record<string, unknown>) => ({
 });
 
 const LIST = `/api/sites/${SITE_1}/item-messages?limit=25&state=new`;
+const ACCESS = `/api/sites/${SITE_1}/item-message-access`;
+const READERS = `/api/sites/${SITE_1}/item-message-readers`;
+const MANAGER: Reply = [200, { read: true, manage: true }];
+const READER: Reply = [200, { read: true, manage: false }];
+const U1 = "44444444-4444-4444-8444-444444444444";
+const U2 = "55555555-5555-4555-8555-555555555555";
 
 function show(routes: Record<string, Reply | Handler>, path = "") {
   const sent = fakeServer(routes);
@@ -108,6 +114,7 @@ describe("ItemMessages", () => {
     const user = userEvent.setup();
     const sent = show({
       [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
       [`PUT /api/sites/${SITE_1}/item-messages/${M1}`]: (s) => [
         200,
         { message: message({ ...(s.body as object) }) },
@@ -177,10 +184,57 @@ describe("ItemMessages", () => {
     );
     expect(
       await screen.findByText(
-        "Only this site’s managers and system managers can read its item messages.",
+        "Only this site’s managers, system managers and the people the managers choose can read its item messages.",
       ),
     ).toBeTruthy();
-    expect(sent[0]?.path).toBe(`/api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`);
+    expect(
+      sent.some((s) => s.path === `/api/sites/${SITE_1}/item-messages?limit=25&record=${RECORD}`),
+    ).toBe(true);
+  });
+
+  it("lets a chosen reader mark and note, with no Delete and no readers list (T-196c5)", async () => {
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    expect(await screen.findByRole("button", { name: "Mark as answered" })).toBeTruthy();
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === ACCESS)).toBe(true);
+    });
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Who else reads these" })).toBeNull();
+    expect(sent.some((s) => s.path === READERS)).toBe(false);
+  });
+
+  it("lets a manager choose who else reads them, and stop them (T-196c5)", async () => {
+    const user = userEvent.setup();
+    const kim = { userId: U1, displayName: "Invented Kim", email: "kim@example.org" };
+    const lee = { userId: U2, displayName: "Invented Lee", email: "lee@example.org" };
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
+      [`GET ${READERS}`]: [
+        200,
+        { readers: [{ ...kim, addedAt: "2026-12-14T10:00:00.000000Z" }], candidates: [kim, lee] },
+      ],
+      [`DELETE ${READERS}/${U1}`]: [200, { readers: [], candidates: [kim, lee] }],
+      [`PUT ${READERS}/${U2}`]: [
+        200,
+        { readers: [{ ...lee, addedAt: "2026-12-15T10:00:00.000000Z" }], candidates: [kim, lee] },
+      ],
+    });
+    expect(await screen.findByRole("heading", { name: "Who else reads these" })).toBeTruthy();
+    expect(screen.getByText("Invented Kim (kim@example.org)")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stop Invented Kim reading these" }));
+    expect(
+      await screen.findByText("Invented Kim no longer reads this site’s item messages."),
+    ).toBeTruthy();
+    expect(screen.getByText("No one else is chosen.")).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE" && s.path === `${READERS}/${U1}`)).toBe(true);
+    // The add button waits for a choice.
+    expect(
+      screen.getByRole("button", { name: "Let them read these" }).hasAttribute("disabled"),
+    ).toBe(true);
   });
 });
 

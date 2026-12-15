@@ -305,6 +305,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.message.about": "Sobre: {title}",
   "public.message.intro":
     "Envíe a las personas que cuidan esta colección lo que sabe, o avíseles de un problema. Puede que se pongan en contacto con usted. Su nombre y sus datos de contacto nunca se publican.",
+  "public.message.who_reads":
+    "Solo el personal que cuida este sitio lee lo que usted envía, y lo guarda hasta que lo borra.",
+  "public.message.privacy": "Nuestra página de privacidad explica más.",
   "public.message.kind": "¿De qué trata su mensaje?",
   "public.message.kind.know_more":
     "Sé algo más sobre esto (un nombre, una fecha, un lugar o una historia)",
