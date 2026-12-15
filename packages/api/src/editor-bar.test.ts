@@ -199,6 +199,18 @@ describe("the bar's markup", () => {
     expect(() => editorBar({ adminOrigin: "https://a.example", siteId: "x" })).toThrow();
   });
 
+  it("opens a builder page in the page builder (T-131q)", () => {
+    const built = editorBar({
+      adminOrigin: "https://admin.example.org",
+      siteId: SITE,
+      pageId: PAGE,
+      builder: true,
+    }).toString();
+    expect(built).toContain(
+      `href="https://admin.example.org/sites/${SITE}/design/pages/${PAGE}/builder"`,
+    );
+  });
+
   it("escapes the admin's origin", () => {
     const bar = editorBar({ adminOrigin: 'https://a.example"><script>', siteId: SITE });
     expect(bar.toString()).not.toContain("<script>");

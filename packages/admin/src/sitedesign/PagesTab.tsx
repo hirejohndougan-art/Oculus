@@ -32,7 +32,15 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import {
+  EMPTY_LAYOUT,
+  layoutBlocks,
+  layoutFromBlocks,
+  newNodeId,
+  type PageLayout,
+} from "@oculus/core/builder";
 import { api, problemText } from "../api";
+import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
@@ -60,7 +68,6 @@ import {
   MAX_RECENT_ITEMS,
   MAX_SEARCH_LABEL,
   MAX_PAGE_ADDRESS,
-  MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
   MAX_PAGES,
   MAX_POPUP_TITLE,
@@ -109,6 +116,8 @@ interface PageRow {
   /** The global block shown as the page's popup, or "" for none (T-088g). */
   readonly popupGlobalId: string;
   readonly popupTitle: string;
+  /** A builder page's layout (T-131g), kept as read: only the builder edits it. */
+  readonly layout?: PageLayout;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -139,8 +148,6 @@ export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "postcard", label: "Postcard" },
   { id: "map", label: "Map" },
 ];
-
-const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
 
 /** The forms, as the Pages tab names them. */
 export const FORM_NAMES: Readonly<Record<FormKind, string>> = {
@@ -384,7 +391,37 @@ function pageRowOf(page: SitePage): PageRow {
     blocks: page.blocks.map(blockRowOf),
     popupGlobalId: page.popup?.globalId ?? "",
     popupTitle: page.popup?.title ?? "",
+    ...(page.layout === undefined ? {} : { layout: page.layout }),
   };
+}
+
+/**
+ * A simple page's row as a builder page that draws the same (T-131u, D-247):
+ * core's `layoutFromBlocks`, one widget per block in order; its popup kept.
+ */
+function switchedRow(row: PageRow): PageRow {
+  if (row.layout !== undefined) return row;
+  const blocks = row.blocks.map(pageBlockOf) as Parameters<typeof layoutFromBlocks>[0];
+  return {
+    ...row,
+    blocks: [],
+    layout: layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken)),
+  };
+}
+
+/** A new page's layout from `blocks` (T-131u2): every new page is a builder page. */
+function newLayout(blocks: readonly SitePageBlock[]): PageLayout {
+  return blocks.length === 0
+    ? EMPTY_LAYOUT
+    : layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken));
+}
+
+/** What a page holds as blocks: a builder page's widgets that are blocks, or a simple page's. */
+function blocksOfRow(row: PageRow): readonly SitePageBlock[] {
+  return row.layout === undefined
+    ? row.blocks.map(pageBlockOf)
+    : // core's block types, which the admin's types.ts mirrors.
+      (layoutBlocks(row.layout) as readonly SitePageBlock[]);
 }
 
 function pageOf(row: PageRow): SitePage {
@@ -392,7 +429,8 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.blocks.map(pageBlockOf),
+    blocks: row.layout === undefined ? row.blocks.map(pageBlockOf) : [],
+    ...(row.layout === undefined ? {} : { layout: row.layout }),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -418,13 +456,6 @@ function globalRowOf(global: GlobalBlock): GlobalRow {
 function globalOf(row: GlobalRow): GlobalBlock {
   return { id: row.id, name: row.name, blocks: row.blocks.map(blockOf) };
 }
-
-/** What a page's "A new block" offers: the blocks, and a global block when the site has one. */
-/** A page's choices once the site has global blocks to place (T-088f2). */
-const PAGE_AND_GLOBAL_CHOICES: readonly { id: BlockType; label: string }[] = [
-  ...PAGE_CHOICES,
-  { id: "global", label: "A global block" },
-];
 
 /**
  * What a global block may hold: the plain blocks. Not the site's media, a
@@ -585,6 +616,7 @@ function PagesForm(props: {
     return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
   });
   const [saved, setSaved] = useState(false);
+  const [switchedAll, setSwitchedAll] = useState(false);
   // The starter wording's "include only if" features (T-102): picked from
   // what the site uses where the admin can tell, changed by the editor.
   const access = usePublicAccess(siteId);
@@ -655,14 +687,15 @@ function PagesForm(props: {
     pages
       .filter(
         (p) =>
-          p.popupGlobalId === id || p.blocks.some((b) => b.type === "global" && b.globalId === id),
+          p.popupGlobalId === id ||
+          blocksOfRow(p).some((b) => b.type === "global" && b.globalId === id),
       )
       .map((p) => (p.title.trim() === "" ? "A new page" : p.title));
   const detected: Readonly<Record<LegalFeature, boolean>> = {
     password: access.data?.access === "password",
     popups: pages.some((p) => p.popupGlobalId !== ""),
-    maps: pages.some((p) => p.blocks.some((b) => b.type === "map")),
-    forms: pages.some((p) => p.blocks.some((b) => b.type === "form")),
+    maps: pages.some((p) => blocksOfRow(p).some((b) => b.type === "map")),
+    forms: pages.some((p) => blocksOfRow(p).some((b) => b.type === "form")),
     // Which deed templates a site offers isn't in the design: the editor says.
     deedForm: false,
   };
@@ -679,9 +712,11 @@ function PagesForm(props: {
         id,
         title: legal.title,
         address: legal.address,
-        blocks: starter ? legalStarterBlocks(legal.kind, features).map(blockRowOf) : [],
+        blocks: [],
         popupGlobalId: "",
         popupTitle: "",
+        // A builder page (T-131u2): the starter wording as one widget per block.
+        layout: newLayout(starter ? legalStarterBlocks(legal.kind, features) : []),
       },
     ]);
     setEditing(id);
@@ -700,6 +735,25 @@ function PagesForm(props: {
         as /about. An image shows on the public page only while its record is public on this site.
       </p>
       {pages.length === 0 ? <p className={records.meta}>This site has no pages yet.</p> : null}
+      {/* The switch-over (T-131u, D-247): every simple page as a builder page that draws the same. */}
+      {pages.some((p) => p.layout === undefined) ? (
+        <Note tone="blue">
+          {t("builder.pages.switch_all_lead", {
+            count: pages.filter((p) => p.layout === undefined).length,
+          })}{" "}
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setPages((old) => old.map(switchedRow));
+              setSwitchedAll(true);
+            }}
+          >
+            {t("builder.pages.switch_all")}
+          </Button>
+        </Note>
+      ) : switchedAll ? (
+        <Note tone="green">{t("builder.pages.switched_all")}</Note>
+      ) : null}
       <ul className={styles.menuList}>
         {pages.map((p, i) => {
           const name = p.title.trim() === "" ? "A new page" : p.title;
@@ -711,8 +765,9 @@ function PagesForm(props: {
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
                   <>
                     {" "}
-                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
-                      Edit as on the site
+                    {/* The page builder (T-131q): a simple page is offered the switch there. */}
+                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
+                      {t("builder.pages.open_in_builder")}
                     </TextLink>
                   </>
                 ) : null}
@@ -753,7 +808,16 @@ function PagesForm(props: {
           setSaved(false);
           setPages((old) => [
             ...old,
-            { id, title: "", address: "/", blocks: [], popupGlobalId: "", popupTitle: "" },
+            // Every new page is a builder page (T-131u2, D-247).
+            {
+              id,
+              title: "",
+              address: "/",
+              blocks: [],
+              popupGlobalId: "",
+              popupTitle: "",
+              layout: EMPTY_LAYOUT,
+            },
           ]);
           setEditing(id);
         }}
@@ -843,7 +907,7 @@ function PagesForm(props: {
           <legend className={records.sectionTitle}>
             {page.title.trim() === "" ? "A new page" : page.title}
           </legend>
-          <BracketsLeft page={page} />
+          <BracketsLeft address={page.address} title={page.title} blocks={blocksOfRow(page)} />
           <TextInput
             label="Title"
             value={page.title}
@@ -865,20 +929,35 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
-          <BlockList
-            key={page.id}
-            blocks={page.blocks}
-            choices={globals.length === 0 ? PAGE_CHOICES : PAGE_AND_GLOBAL_CHOICES}
-            siteId={siteId}
-            max={MAX_PAGE_BLOCKS}
-            pages={choices}
-            globals={globalChoices}
-            reasons={(b) => at(index, "blocks", b)}
-            empty="This page has no blocks yet."
-            onChange={(blocks) => {
-              changePage(page.id, (p) => ({ ...p, blocks }));
-            }}
-          />
+          {page.layout === undefined ? (
+            // The simple block editor is retired (T-131u2, D-247): a page still
+            // on it is switched to the builder, drawn the same, to change it.
+            <Note tone="blue">
+              {t("builder.pages.simple_page", { count: page.blocks.length })}{" "}
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  changePage(page.id, switchedRow);
+                }}
+              >
+                {t("builder.pages.switch_page")}
+              </Button>
+            </Note>
+          ) : (
+            <Note tone="blue">
+              {t("builder.pages.builder_page")}{" "}
+              {saved || props.start.pages.some((x) => x.id === page.id) ? (
+                <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
+                  {t("builder.pages.open")}
+                </TextLink>
+              ) : (
+                t("builder.pages.save_first")
+              )}
+            </Note>
+          )}
+          {at(index, "blocks").length > 0 || at(index, "layout").length > 0 ? (
+            <Note tone="amber">{t("builder.pages.fix_in_builder")}</Note>
+          ) : null}
           {globals.length === 0 && page.popupGlobalId === "" ? null : (
             <PopupFields
               row={page}
@@ -1023,12 +1102,17 @@ function PagesForm(props: {
  * its fields so they are easy to find: the starter wording's are to fill
  * in, and publishing refuses a legal page that still holds one of them.
  */
-function BracketsLeft(props: { readonly page: PageRow }) {
-  const { page } = props;
-  if (!LEGAL_PAGES.some((l) => l.address === page.address.trim())) return null;
+function BracketsLeft(props: {
+  readonly address: string;
+  readonly title: string;
+  readonly blocks: readonly SitePageBlock[];
+}) {
+  if (!LEGAL_PAGES.some((l) => l.address === props.address.trim())) return null;
   const texts = [
-    page.title,
-    ...page.blocks.filter((b) => b.type === "heading" || b.type === "text").map((b) => b.text),
+    props.title,
+    ...props.blocks.flatMap((b) =>
+      b.type === "heading" ? [b.text] : b.type === "text" ? b.paragraphs : [],
+    ),
   ];
   const left = [...new Set(texts.flatMap((t) => bracketsIn(t, true)))];
   if (left.length === 0) return null;

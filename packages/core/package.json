@@ -68,6 +68,10 @@
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"
     },
+    "./builder-revisions": {
+      "types": "./dist/builder-revisions.d.ts",
+      "import": "./dist/builder-revisions.js"
+    },
     "./intakes": {
       "types": "./dist/intakes.d.ts",
       "import": "./dist/intakes.js"
@@ -79,6 +83,18 @@
     "./edtf-text": {
       "types": "./dist/edtf-text.d.ts",
       "import": "./dist/edtf-text.js"
+    },
+    "./builder": {
+      "types": "./dist/builder-layout.d.ts",
+      "import": "./dist/builder-layout.js"
+    },
+    "./builder-words": {
+      "types": "./dist/catalogs/en-builder.d.ts",
+      "import": "./dist/catalogs/en-builder.js"
+    },
+    "./builder-accessibility": {
+      "types": "./dist/builder-accessibility.d.ts",
+      "import": "./dist/builder-accessibility.js"
     },
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",

@@ -392,6 +392,17 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_SEARCH_TABLE_PRIVILEGES,
   // "Powered by Oculus" in a site's footer (T-108, D-218): made and changed; its log insert only.
   ...SITE_FOOTER_CREDIT_TABLE_PRIVILEGES,
+  // A site's Advanced design setting (T-131f, D-247): made and changed; its log insert only.
+  // Kept here, as site-advanced-design.ts is loaded on demand (T-131t).
+  site_advanced_designs: ["INSERT", "UPDATE"],
+  site_advanced_design_events: ["INSERT"],
+  // Builder pages' revisions (T-131c2, D-247): written at publish, the oldest deleted; restores logged.
+  // Kept here, as site-page-revisions.ts is loaded on demand (T-131t).
+  site_page_revisions: ["INSERT", "DELETE"],
+  site_page_revision_events: ["INSERT"],
+  // The page builder's library (T-131l, D-511): saved and deleted, never changed.
+  // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
+  site_builder_templates: ["INSERT", "DELETE"],
   // The rights a site offers in the record editor (T-112, D-223): made and changed; its log insert only.
   ...SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
   // A site's news posts and events (T-088j1, D-176): written and deleted.

@@ -314,6 +314,30 @@ export {
   readTreatmentHistory,
 } from "./treatments.js";
 export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// The page builder's saved templates (T-131l) and its pages' revisions
+// (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
+export {
+  countBuilderTemplates,
+  deleteBuilderTemplate,
+  insertBuilderTemplate,
+  listBuilderTemplates,
+  type BuilderTemplateKind,
+  type StoredBuilderTemplate,
+} from "./site-builder-templates.js";
+export {
+  insertPageRevisionRestore,
+  insertPageRevisions,
+  listPageRevisions,
+  readPageRevision,
+  type PageRevisionEntry,
+  type StoredPageRevision,
+} from "./site-page-revisions.js";
+// A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
+export {
+  readAdvancedDesign,
+  writeAdvancedDesign,
+  type StoredAdvancedDesign,
+} from "./site-advanced-design.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,

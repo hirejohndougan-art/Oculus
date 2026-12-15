@@ -45,7 +45,39 @@ export interface MenuItem {
   readonly link: MenuLink;
 }
 
-export type SiteMenus = Readonly<Record<MenuName, readonly MenuItem[]>>;
+/** At most this many sub-items under one main-menu item, and links in all of a menu (T-131v). */
+export const MAX_MENU_SUBITEMS = 12;
+export const MAX_MENU_LINKS = 100;
+
+/**
+ * A menu's item (T-131v, D-516): a link; in the main menu it may also hold
+ * one level of sub-items (links), and then it may be only a heading that
+ * opens them (no link of its own).
+ */
+export interface SiteMenuItem {
+  readonly label: string;
+  /** Left out on a heading that only opens its sub-items. */
+  readonly link?: MenuLink;
+  /** Its drop-down's links, one level only; left out when it has none. */
+  readonly children?: readonly MenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
+
+/** Every link in a menu's items, sub-items included, each with where it is (`[i]`, `[i, "children", j]`). */
+export function menuItemLinks(
+  items: readonly SiteMenuItem[],
+): readonly { readonly path: readonly (string | number)[]; readonly item: MenuItem }[] {
+  const out: { path: (string | number)[]; item: MenuItem }[] = [];
+  items.forEach((item, i) => {
+    if (item.link !== undefined)
+      out.push({ path: [i], item: { label: item.label, link: item.link } });
+    item.children?.forEach((child, j) => {
+      out.push({ path: [i, "children", j], item: child });
+    });
+  });
+  return out;
+}
 
 /** A site with no menus yet. */
 export const EMPTY_MENUS: SiteMenus = Object.freeze({
@@ -54,11 +86,11 @@ export const EMPTY_MENUS: SiteMenus = Object.freeze({
 });
 
 const LIMITS = {
-  maxDepth: 5,
-  maxValues: 2 * MAX_MENU_ITEMS * 6 + 10,
+  maxDepth: 7,
+  maxValues: 2 * MAX_MENU_LINKS * 8 + 10,
   maxStringLength: MAX_MENU_URL,
   maxKeyLength: 20,
-  maxTotalChars: 2 * MAX_MENU_ITEMS * (MAX_MENU_URL + 200),
+  maxTotalChars: 2 * MAX_MENU_LINKS * (MAX_MENU_URL + 200),
 };
 
 /** Control and format characters (bidi overrides, zero-width joiners and the like). */
@@ -201,7 +233,24 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
       };
     }
     onlyKeys(data, MENU_NAMES, [], issues);
-    const out: Record<MenuName, MenuItem[]> = { main: [], footer: [] };
+    const out: Record<MenuName, SiteMenuItem[]> = { main: [], footer: [] };
+    /** One link `{ label, link }`, checked. */
+    const linkItem = (item: unknown, path: (string | number)[]): MenuItem | undefined => {
+      if (!isPlainObject(item)) {
+        issues.push(issue(path, "not_an_object", "A menu link is { label, link }."));
+        return undefined;
+      }
+      onlyKeys(item, ["label", "link"], path, issues);
+      const label = checkPlainText(
+        item.label,
+        MAX_MENU_LABEL,
+        [...path, "label"],
+        issues,
+        "A label",
+      );
+      const link = checkMenuLink(item.link, [...path, "link"], issues);
+      return label === undefined || link === undefined ? undefined : Object.freeze({ label, link });
+    };
     for (const name of MENU_NAMES) {
       const list = data[name];
       if (list === undefined) continue;
@@ -215,13 +264,27 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
         );
         continue;
       }
+      let links = 0;
       list.forEach((item: unknown, index) => {
         const path = [name, index];
         if (!isPlainObject(item)) {
           issues.push(issue(path, "not_an_object", "A menu link is { label, link }."));
           return;
         }
-        onlyKeys(item, ["label", "link"], path, issues);
+        if (item.children === undefined) {
+          const checked = linkItem(item, path);
+          links += 1;
+          if (checked !== undefined) out[name].push(checked);
+          return;
+        }
+        // A drop-down (T-131v): the main menu only, one level, a heading or a link with its links.
+        onlyKeys(item, ["label", "link", "children"], path, issues);
+        if (name !== "main") {
+          issues.push(
+            issue([...path, "children"], "no_sub_items", "Only the main menu has drop-downs."),
+          );
+          return;
+        }
         const label = checkPlainText(
           item.label,
           MAX_MENU_LABEL,
@@ -229,10 +292,56 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
           issues,
           "A label",
         );
-        const link = checkMenuLink(item.link, [...path, "link"], issues);
-        if (label !== undefined && link !== undefined)
-          out[name].push(Object.freeze({ label, link }));
+        const link =
+          item.link === undefined ? undefined : checkMenuLink(item.link, [...path, "link"], issues);
+        const kids = item.children;
+        if (!Array.isArray(kids) || kids.length === 0 || kids.length > MAX_MENU_SUBITEMS) {
+          issues.push(
+            issue(
+              [...path, "children"],
+              "invalid_sub_items",
+              `A drop-down holds 1 to ${String(MAX_MENU_SUBITEMS)} links.`,
+            ),
+          );
+          return;
+        }
+        const children: MenuItem[] = [];
+        kids.forEach((child: unknown, j) => {
+          const childPath = [...path, "children", j];
+          if (isPlainObject(child) && child.children !== undefined) {
+            issues.push(
+              issue(
+                [...childPath, "children"],
+                "too_deep",
+                "A drop-down's links can't have drop-downs of their own.",
+              ),
+            );
+            return;
+          }
+          const checked = linkItem(child, childPath);
+          if (checked !== undefined) children.push(checked);
+        });
+        links += kids.length + (item.link === undefined ? 0 : 1);
+        if (
+          label === undefined ||
+          (item.link !== undefined && link === undefined) ||
+          children.length !== kids.length
+        ) {
+          return;
+        }
+        out[name].push(
+          Object.freeze({
+            label,
+            ...(link === undefined ? {} : { link }),
+            children: Object.freeze(children),
+          }),
+        );
       });
+      if (links > MAX_MENU_LINKS) {
+        issues.push(
+          issue([name], "too_many", `A menu holds at most ${String(MAX_MENU_LINKS)} links in all.`),
+        );
+      }
     }
     if (issues.length > 0) return { ok: false, issues };
     return {
@@ -251,7 +360,9 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
 export function menuRecordIds(menus: SiteMenus): readonly string[] {
   const ids = new Set<string>();
   for (const name of MENU_NAMES) {
-    for (const item of menus[name]) if (item.link.type === "record") ids.add(item.link.recordId);
+    for (const { item } of menuItemLinks(menus[name])) {
+      if (item.link.type === "record") ids.add(item.link.recordId);
+    }
   }
   return [...ids];
 }
@@ -260,7 +371,9 @@ export function menuRecordIds(menus: SiteMenus): readonly string[] {
 export function menuPageIds(menus: SiteMenus): readonly string[] {
   const ids = new Set<string>();
   for (const name of MENU_NAMES) {
-    for (const item of menus[name]) if (item.link.type === "page") ids.add(item.link.pageId);
+    for (const { item } of menuItemLinks(menus[name])) {
+      if (item.link.type === "page") ids.add(item.link.pageId);
+    }
   }
   return [...ids];
 }

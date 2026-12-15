@@ -598,6 +598,124 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // Revisions of a builder page (T-131c2, D-247): listed, read with what
+    // changed since, and restored into the pages' draft (never live), logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/pages/:pageId/revisions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listPageRevisions(
+          context,
+          request.params.id ?? "",
+          request.params.pageId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return { revisions: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/pages/:pageId/revisions/:revision",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readPageRevision(
+          context,
+          request.params.id ?? "",
+          request.params.pageId ?? "",
+          request.params.revision ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/pages/:pageId/revisions/:revision/restore",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const result = await service.restorePageRevision(
+          context,
+          request.params.id ?? "",
+          request.params.pageId ?? "",
+          request.params.revision ?? "",
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    // The page builder's library (T-131l, D-511): a site's saved sections and
+    // pages, listed, saved and deleted by its managers; staff only.
+    {
+      method: "GET",
+      path: "/api/sites/:id/builder-templates",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listBuilderTemplates(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return { templates: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/builder-templates",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.saveBuilderTemplate(
+          context,
+          request.params.id ?? "",
+          objectBody(request),
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/builder-templates/:templateId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.deleteBuilderTemplate(
+          context,
+          request.params.id ?? "",
+          request.params.templateId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    // A site's Advanced design for the page builder (T-131f, D-247): read by
+    // the site's managers, changed by system managers only; live when saved, logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/advanced-design",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readAdvancedDesign(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/advanced-design",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["enabled", "confirm"], reply);
+        if (extra) return extra;
+        const result = await service.saveAdvancedDesign(
+          context,
+          request.params.id ?? "",
+          body.enabled,
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
     // The rights a site offers in the record editor (T-112, D-223): read by
     // anyone with a grant on the site, changed by its managers; live when saved, logged.
     {
