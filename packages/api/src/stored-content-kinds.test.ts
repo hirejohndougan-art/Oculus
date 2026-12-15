@@ -43,6 +43,10 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  bag_export_entries: {
+    why: "a file written into a BagIt bag, kept in the bag's own folder outside the store until the bag's manifests are written (T-144b5, D-547), not a copy",
+    columns: "bag_id byte_size organization_id path sha256 sha512",
+  },
   file_fixity: {
     why: "a content's last fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at last_ok_at location organization_id outcome sha256",
