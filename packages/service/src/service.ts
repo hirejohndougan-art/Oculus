@@ -217,6 +217,7 @@ import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
+import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
 import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
@@ -963,6 +964,7 @@ export interface RecordService
     SignInPictureOperations,
     SignInProviderOperations,
     CulturalProtocolOperations,
+    CulturalLabelOperations,
     TranscriptionOperations,
     ItemMessageOperations,
     SubmissionDraftOperations,
@@ -6727,6 +6729,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "recordProtocol",
         "setRecordProtocol",
       ],
+    ),
+    // TK and BC Labels and Notices on records (T-173a).
+    ...onDemand<CulturalLabelOperations>(
+      async () =>
+        (await import("./cultural-labels.js")).culturalLabelOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      ["recordLabels", "setRecordLabels", "recordLabelHistory"],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(

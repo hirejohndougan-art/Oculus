@@ -411,6 +411,24 @@ export const PROTOCOL_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/records/:id/cultural-protocol" },
 ] as const);
 
+/** TK and BC Labels' routes (T-173d), their module loaded on first use. */
+export const LABEL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/cultural-labels" },
+  { method: "PUT", path: "/api/records/:id/cultural-labels" },
+  { method: "GET", path: "/api/records/:id/cultural-labels/history" },
+] as const);
+
+/** Volunteer transcription's staff routes (T-140d1), their module loaded on first use. */
+export const TRANSCRIPTION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/transcription" },
+  { method: "PUT", path: "/api/records/:id/transcription" },
+  { method: "GET", path: "/api/sites/:id/transcriptions" },
+  { method: "POST", path: "/api/transcriptions/:id/approve" },
+  { method: "POST", path: "/api/transcriptions/:id/reject" },
+  { method: "GET", path: "/api/sites/:id/transcription-credits" },
+  { method: "GET", path: "/api/records/:id/transcription-tables" },
+] as const);
+
 /** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
 export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/treatments" },
@@ -3616,6 +3634,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Visitor groups and cultural protocols (T-172d, D-507).
     ...lazyRoutes(PROTOCOL_ROUTES, async () =>
       (await import("./protocols-api.js")).protocolApiRoutes({ service, log, signedIn }),
+    ),
+    // TK and BC Labels on records (T-173d).
+    ...lazyRoutes(LABEL_ROUTES, async () =>
+      (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
+    ),
+    // Volunteer transcription for staff (T-140d1, D-504).
+    ...lazyRoutes(TRANSCRIPTION_ROUTES, async () =>
+      (await import("./transcriptions-api.js")).transcriptionApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
     ),
     // Conservation treatments (T-170a, D-466).
     ...lazyRoutes(TREATMENT_ROUTES, async () =>

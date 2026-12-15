@@ -96,6 +96,7 @@ import { HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
 import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
+import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -298,6 +299,8 @@ export const ROUTES: RouteObject[] = [
           },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           { path: "sites/:siteId/item-messages", element: <ItemMessagesLazy /> },
+          // Volunteers' transcriptions to review (T-140d2), loaded when opened.
+          { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },

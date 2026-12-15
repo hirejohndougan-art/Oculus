@@ -486,6 +486,15 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {abilities.data?.design === true ? (
+              // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/transcriptions`}>
+                  <NavIcon id="ledger" />
+                  {t("frame.nav.transcriptions")}
+                </NavLink>
+              </li>
+            ) : null}
             {/* People who may publish; and, while changes of published records are
                 reviewed, people who catalog here: their own proposed changes wait
                 on that page, where they can withdraw one (S-098b). */}
