@@ -3525,6 +3525,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.bags.download_part": "Part {part} of {parts}",
   "preservation.bags.kept":
     "Finished bags are kept for 14 days, then deleted from the server. A large bag downloads in parts: put the parts back together in order (on a Mac or Linux, cat part-* > bag.tar) before unpacking it.",
+  "preservation.history.copy":
+    "Preservation copy: a baseline TIFF, {width} × {height} pixels, {size}, made {when, date, medium}. The original is kept as it was.",
+  "preservation.history.copy_download": "Download the preservation copy",
   "preservation.history.caption": "Events, newest first",
   "preservation.history.col.when": "When",
   "preservation.history.col.event": "Event",
