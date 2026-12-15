@@ -1,6 +1,6 @@
 /**
  * TK and BC Labels and Notices on records in storage (T-173a; migration
- * 0509). A record's list, in the order it shows them, replaced whole; every
+ * 0572). A record's list, in the order it shows them, replaced whole; every
  * change logged with the list as it was made. Nothing here decides who may
  * change what: the service does, after core's checks
  * (`@oculus/core/cultural-labels`). Loaded through `@oculus/db/on-demand`,
@@ -18,7 +18,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0509's tables, kept in roles.ts so start-up never loads this file. */
+/** The writer's grants on 0572's tables, kept in roles.ts so start-up never loads this file. */
 export { CULTURAL_LABEL_TABLE_PRIVILEGES } from "./roles.js";
 
 /** At most this many changes of one record's Labels read back at once. */

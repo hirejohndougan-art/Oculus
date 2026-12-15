@@ -1,6 +1,6 @@
 -- Renewal reminders for insurance policies, to staff (T-170c2b, D-469; as
--- S-303's membership reminders, 0369). Numbered 0558: given to N7 by
--- train-M3-7 (SPRINT.md), above main's highest.
+-- S-303's membership reminders, 0369). Built as 0558 (given by
+-- train-M3-7); renumbered 0566 by train-M3-9, the number train-M3-8 gave N7.
 --
 -- STAFF ONLY, and behind the Finances permission (D-338): which policies a
 -- person reminded the staff about, and when. Insert only: the writer has

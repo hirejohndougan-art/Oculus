@@ -1,5 +1,6 @@
 -- Messages from the public about an item (T-196a, D-474's T-196 bullets).
--- Numbered 0482, from N8's range in docs/SPRINT.md.
+-- Built as 0482 (N8's range in docs/SPRINT.md); renumbered 0570 by train-M3-9,
+-- above main's highest (0565).
 --
 -- "Do you know more about this item? · Report a problem": a visitor sends a
 -- site's managers what they know (who is in a photo, a date, a place, a

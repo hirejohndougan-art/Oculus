@@ -1,5 +1,6 @@
 -- Sync conflicts settled by a person (T-162d, D-492; D-346, D-359, D-488).
--- Numbered 0497 (N10's range, SPRINT.md round 3).
+-- Built as 0497 (N10's range, SPRINT.md round 3); renumbered 0571 by
+-- train-M3-9, above main's highest (0565).
 --
 -- A conflict (sync_conflicts) is a record changed on both installs since
 -- they last agreed: the run holds it and overwrites neither. A system

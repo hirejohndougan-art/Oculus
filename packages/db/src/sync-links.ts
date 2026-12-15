@@ -423,7 +423,7 @@ export async function readSyncLinkSecret(
     : Object.freeze({ baseUrl: row.base_url, remoteKeyBox: Buffer.from(row.remote_key_box) });
 }
 
-/** A person's choice settling one conflict (T-162d, D-492, 0497). */
+/** A person's choice settling one conflict (T-162d, D-492, 0571). */
 export interface SyncResolution {
   readonly id: RecordId;
   /** Which version is kept: this install's (`here`) or the other's (`there`). */

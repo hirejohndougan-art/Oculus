@@ -1,4 +1,4 @@
-// "Lost your code?" (S-422, D-414, migration 0438): a reset link emailed
+// "Lost your code?" (S-422, D-414, migration 0567): a reset link emailed
 // from a sign-in waiting for its second step, used once from that sign-in
 // (or a later one of the same person) to revoke the set-up and start a new
 // one that must present the link's token. The cases the task names: an

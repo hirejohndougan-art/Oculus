@@ -790,7 +790,7 @@ export type AuditEntry =
       /**
        * Someone reset their own two-step sign-in with the "Lost your code?"
        * link emailed to them (S-422, D-414), read from the link's own row
-       * (never deleted, 0438); system managers only (scope.system), for
+       * (never deleted, 0567); system managers only (scope.system), for
        * people of this organization and system managers. Never the token.
        */
       readonly type: "two_step_reset";
@@ -1758,7 +1758,7 @@ export async function readAuditTrail(
       UNION ALL
       ${paged(sql`
       -- Two-step sign-in reset by the person's own emailed link (S-422,
-      -- D-414), from the links' own rows (never deleted, 0438): for system
+      -- D-414), from the links' own rows (never deleted, 0567): for system
       -- managers only (scope.system), for this organization's people and
       -- system managers. Never the token or its hash.
       SELECT 'two_step_reset', l.used_at, 'l' || l.id::text, 'user:' || l.user_id::text,

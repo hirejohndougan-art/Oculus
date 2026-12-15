@@ -1,6 +1,6 @@
 /**
  * Messages from the public about an item (T-196a, D-474's T-196 bullets;
- * core: `@oculus/core/item-messages`; storage: migration 0482).
+ * core: `@oculus/core/item-messages`; storage: migration 0570).
  *
  * - **Taking one** (`receiveItemMessage`) is for the public host only, as
  *   `PUBLIC_ITEM_MESSAGE_ACTOR` (a `system:` job, no person): the record

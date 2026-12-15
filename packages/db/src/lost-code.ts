@@ -1,5 +1,5 @@
 /**
- * "Lost your code?" (S-422, D-414, migration 0438): starting over by an
+ * "Lost your code?" (S-422, D-414, migration 0567): starting over by an
  * emailed link. John (2026-12-09) chose only the reset by email link,
  * knowing that anyone who can read the person's email could then get in.
  *
@@ -8,7 +8,7 @@
  *   address, never one given in the request. 32 random bytes, stored only
  *   as SHA-256, good for 30 minutes, one live link per person (a new one
  *   supersedes the old), at most one a minute and 3 an hour per person and
- *   3 per sign-in (0438's guard). The answer is the same whether or not a
+ *   3 per sign-in (0567's guard). The answer is the same whether or not a
  *   link was made or the mail went out: only the caller's own session is
  *   checked out loud.
  * - `useLostCodeLink`: from the sign-in that asked for it, or a later one of
@@ -24,7 +24,7 @@
  *   setting is on and the person has a set-up, or a reset's set-up to
  *   finish). Mail being set up is the caller's part.
  *
- * The database decides each of these again (0438): the setting, the
+ * The database decides each of these again (0567): the setting, the
  * session, the token's hash, its life, its single use, and that a factor
  * is revoked and a token made only with a link used in that transaction.
  */
@@ -42,7 +42,7 @@ import {
 } from "./sessions.js";
 import { sql } from "./sql.js";
 
-/** How long a reset link works (0438's check). */
+/** How long a reset link works (0567's check). */
 export const LOST_CODE_LINK_SECONDS = 30 * 60;
 
 /** How long setting up after a used link may take before the link must be asked for again. */
@@ -86,7 +86,7 @@ function constraintOf(error: unknown): string | undefined {
   return typeof constraint === "string" ? constraint : undefined;
 }
 
-/** A refusal by 0438's link guards (and the factor and token guards it amends). */
+/** A refusal by 0567's link guards (and the factor and token guards it amends). */
 function linkGuardRefused(error: unknown): boolean {
   const c = constraintOf(error);
   return (
@@ -287,7 +287,7 @@ export async function useLostCodeLink(
       const made = await tx.rows<{ expires_at: string; at: string }>(sql`
         INSERT INTO public.second_step_enrolment_tokens
           -- The token's stored hash is SHA-256 of its proof, which is the
-          -- link's own hash (S-410, 0439).
+          -- link's own hash (S-410, 0568).
           (user_id, token_hash, created_by_link, created_at, expires_at)
         VALUES (${userId}::uuid, sha256(${hash}), ${linkId}::uuid, clock_timestamp(),
                 clock_timestamp() + make_interval(secs => ${LOST_CODE_SET_UP_SECONDS}))

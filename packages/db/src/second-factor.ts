@@ -523,7 +523,7 @@ export function secretContext(factorId: string, userId: UserId): string {
 
 /**
  * What a presentation of an enrolment token (a reset's set-up code, or a
- * "Lost your code?" link's token) writes (S-410, 0439): the SHA-256 of the
+ * "Lost your code?" link's token) writes (S-410, 0568): the SHA-256 of the
  * code, never the code. The table keeps SHA-256 of this, so the proof itself
  * is stored nowhere.
  */

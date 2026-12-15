@@ -209,14 +209,6 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
-  // 0438 (S-422, N1) lets second_step_enrolment_tokens.created_by_pass be
-  // NULL and adds created_by_link, NULL, with a check that exactly one is
-  // set: every stored token was made by a pass, so every row passes it.
-  "0438_lost_code_by_email.sql",
-  // 0439 (S-410, N1) re-hashes second_step_enrolment_tokens.token_hash
-  // (SHA-256 of the stored hash) and swaps the always-NULL `presented` column
-  // for an always-NULL `presented_proof`: every stored row passes.
-  "0439_enrolment_token_proof.sql",
   // 0444 (S-271, N2) adds record_shares.shown_while_locked, false for every
   // stored share (as before: shown only while the home site is open), and a
   // trigger that acts on an update of it only (the upgrade makes none).
@@ -224,10 +216,6 @@ const COVERED = [
   // 0457 (S-415, N4) adds file_text_wanted.claimed_until, NULL (unclaimed)
   // for every stored note, with no check, and a partial index: notes keep.
   "0457_file_text_claims.sql",
-  // 0482 (T-196a, N8) rewrites spent_form_seals' form check with
-  // `item_message`, wider: every seal the narrower check let in passes. The
-  // table is 0434's, after the seed's schema, so the seed holds none.
-  "0482_item_messages.sql",
   // 0493 (S-232, N10) adds record_site_showings.home_site_id, filled from each
   // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
   // the seed (0039) has no showings, as the table came with 0298.
@@ -251,6 +239,18 @@ const COVERED = [
   // the subject `pack` (no organization): its checks are widened, never
   // narrowed, so every stored event keeps.
   "0563_packs.sql",
+  // 0567 (S-422, N1; built as 0438, renumbered by train-M3-9) lets second_step_enrolment_tokens.created_by_pass be
+  // NULL and adds created_by_link, NULL, with a check that exactly one is
+  // set: every stored token was made by a pass, so every row passes it.
+  "0567_lost_code_by_email.sql",
+  // 0568 (S-410, N1; built as 0439, renumbered by train-M3-9) re-hashes second_step_enrolment_tokens.token_hash
+  // (SHA-256 of the stored hash) and swaps the always-NULL `presented` column
+  // for an always-NULL `presented_proof`: every stored row passes.
+  "0568_enrolment_token_proof.sql",
+  // 0570 (T-196a, N8; built as 0482, renumbered by train-M3-9) rewrites spent_form_seals' form check with
+  // `item_message`, wider: every seal the narrower check let in passes. The
+  // table is 0434's, after the seed's schema, so the seed holds none.
+  "0570_item_messages.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

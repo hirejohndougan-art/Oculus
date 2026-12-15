@@ -1,6 +1,6 @@
 /**
  * Single sign-on with the organization's own accounts (T-156a, D-417,
- * migration 0440): OpenID Connect providers (Google Workspace, Microsoft
+ * migration 0569): OpenID Connect providers (Google Workspace, Microsoft
  * Entra ID and others) standing in for the password. Oculus's own second
  * step is still asked for afterwards, exactly as after a password.
  *
@@ -46,7 +46,7 @@ import {
 } from "./sessions.js";
 import { sql } from "./sql.js";
 
-/** How long a started sign-in with a provider may take (0440's check). */
+/** How long a started sign-in with a provider may take (0569's check). */
 export const PROVIDER_SIGN_IN_SECONDS = 10 * 60;
 
 /** The most providers one install keeps. */
@@ -530,7 +530,7 @@ export async function beginProviderSession(
         WHERE a.provider_id = ${input.providerId}::uuid
           AND (a.subject = ${input.subject} OR a.user_id = ${userId}::uuid)`);
       if (links.some((l) => l.subject !== input.subject || l.user_id !== userId)) return undefined;
-      // A tie made meanwhile by another sign-in fails the insert on 0440's keys (refused).
+      // A tie made meanwhile by another sign-in fails the insert on 0569's keys (refused).
       if (links.length === 0) {
         await tx.execute(sql`
           INSERT INTO public.sign_in_provider_accounts (provider_id, subject, user_id)

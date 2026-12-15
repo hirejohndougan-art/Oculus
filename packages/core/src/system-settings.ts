@@ -46,7 +46,7 @@ export interface SystemSettings {
   /**
    * Whether someone who lost their two-step code may start over by an
    * emailed link (S-422, D-414). Left out, on (John's default); the
-   * database reads the stored value again (0438).
+   * database reads the stored value again (0567).
    */
   readonly lostCodeByEmail?: boolean;
 }

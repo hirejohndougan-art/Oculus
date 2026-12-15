@@ -1,4 +1,4 @@
-// Single sign-on providers (T-156a, D-417, migration 0440): storing a
+// Single sign-on providers (T-156a, D-417, migration 0569): storing a
 // provider with its sealed secret, the started sign-ins (state hash, PKCE
 // challenge, single use, 10 minutes), and the session waiting for its
 // second step made for an existing, active account in the provider's

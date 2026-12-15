@@ -410,7 +410,7 @@ export async function readOpenExhibitionObjects(
 }
 
 // ---------------------------------------------------------------------------
-// Policy renewal reminders sent (T-170c2b, D-469; `0558_policy_reminders.sql`)
+// Policy renewal reminders sent (T-170c2b, D-469; `0566_policy_reminders.sql`)
 
 /** The most policies one batch of reminders names. */
 export const MAX_REMINDER_POLICIES = 100;

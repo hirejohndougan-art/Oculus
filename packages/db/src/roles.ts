@@ -89,12 +89,12 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
-/** The writer's grants on 0509's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
+/** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
 export const CULTURAL_LABEL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // A record's list replaced whole: its rows deleted and added.
     record_cultural_labels: Object.freeze(["INSERT", "DELETE"]),
-    // The change log: insert only (0509's guard).
+    // The change log: insert only (0572's guard).
     record_label_events: Object.freeze(["INSERT"]),
   });
 
@@ -109,10 +109,10 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
-/** The writer's grants on 0482's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
+/** The writer's grants on 0570's table (T-196a): messages from the public about an item. Here, not in item-messages.ts, so start-up never loads that file. */
 export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
-    // Sent by INSERT (what was sent never changes, 0482's trigger); staff's
+    // Sent by INSERT (what was sent never changes, 0570's trigger); staff's
     // state and note set by UPDATE; deleted by staff.
     item_messages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
@@ -180,10 +180,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // recovery codes written (codes also used and superseded); the wrong-code
   // counters. Nothing deletes a factor, a pass or a recovery code.
   ...SECOND_FACTOR_TABLE_PRIVILEGES,
-  // S-422 (0438): reset links, made then used or superseded. Written here,
+  // S-422 (0567): reset links, made then used or superseded. Written here,
   // not in lost-code.ts, so start-up never loads that module (S-188).
   second_step_lost_code_links: ["INSERT", "UPDATE"],
-  // Single sign-on (T-156a, 0440): providers, started sign-ins, ties to a
+  // Single sign-on (T-156a, 0569): providers, started sign-ins, ties to a
   // provider's account and their log. Here, not in sign-in-providers.ts, for
   // the same reason.
   sign_in_providers: ["INSERT", "UPDATE", "DELETE"],
@@ -281,7 +281,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
   // A copy left part-way while its files arrive (T-162c4a, D-490, 0552).
   sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
-  // A person's choice settling a conflict (T-162d, D-492, 0497).
+  // A person's choice settling a conflict (T-162d, D-492, 0571).
   sync_resolutions: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.

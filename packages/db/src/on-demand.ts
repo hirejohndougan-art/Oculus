@@ -483,7 +483,7 @@ export {
   type StoredRecordProtocol,
   type StoredVisitorGroup,
 } from "./cultural-protocols.js";
-// TK and BC Labels and Notices on records (T-173a; migration 0509).
+// TK and BC Labels and Notices on records (T-173a; migration 0572).
 export {
   CULTURAL_LABEL_TABLE_PRIVILEGES,
   MAX_LABEL_HISTORY,

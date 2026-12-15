@@ -1,6 +1,6 @@
 /**
  * Single sign-on providers through the service (T-156a, D-417; storage:
- * migration 0440, db `sign-in-providers.ts`).
+ * migration 0569, db `sign-in-providers.ts`).
  *
  * - **Who.** Only a system manager (`system.settings`) lists, adds, changes
  *   or removes them: they let people in to every organization of the

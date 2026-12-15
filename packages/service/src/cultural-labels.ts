@@ -1,6 +1,6 @@
 /**
  * TK and BC Labels and Notices on records through the service (T-173a;
- * core: `@oculus/core/cultural-labels`; storage: migration 0509). Loaded
+ * core: `@oculus/core/cultural-labels`; storage: migration 0572). Loaded
  * on first use, never at start-up.
  *
  * **Who.**

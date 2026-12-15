@@ -1,6 +1,6 @@
 -- Keep only hashes of a presented set-up code (S-410, D-415; filed by O6
 -- from S-390's review, D-380). Until now the code from a reset's email (and,
--- since 0438, a "Lost your code?" link's token) was written in plain text
+-- since 0567, a "Lost your code?" link's token) was written in plain text
 -- into `second_step_enrolment_tokens.presented` by the UPDATE that presents
 -- it; the trigger checked it against `token_hash` (its SHA-256) and cleared
 -- it, so it was never stored, but it still travelled in the statement (and
@@ -30,7 +30,7 @@ ALTER TABLE public.second_step_enrolment_tokens DROP COLUMN presented;
 ALTER TABLE public.second_step_enrolment_tokens ADD COLUMN presented_proof bytea
   CONSTRAINT second_step_enrolment_tokens_proof_cleared CHECK (presented_proof IS NULL);
 
--- 0438's guard, with the proof in place of the code: a link's token is the
+-- 0567's guard, with the proof in place of the code: a link's token is the
 -- set-up code, so the token's stored hash is SHA-256 of the link's (the
 -- link's `token_hash` is the token's proof).
 CREATE OR REPLACE FUNCTION public.second_step_enrolment_tokens_check_new() RETURNS trigger

@@ -1,6 +1,6 @@
 /**
  * Messages from the public about an item in storage (T-196a, D-474's T-196
- * bullets; migration 0482): what a visitor sent about one record on one
+ * bullets; migration 0570): what a visitor sent about one record on one
  * site (their contact details staff-only), and staff's state and note.
  * Nothing here decides who may do what: the service does, after core's
  * checks (`@oculus/core/item-messages`). Loaded with `@oculus/db/on-demand`,
@@ -21,7 +21,7 @@ import type { ItemMessage, ItemMessageKind, ItemMessageState } from "@oculus/cor
 import type { Queryable } from "./client.js";
 import { joinSql, sql } from "./sql.js";
 
-/** The writer's grants on 0482's table, kept in roles.ts so start-up never loads this file. */
+/** The writer's grants on 0570's table, kept in roles.ts so start-up never loads this file. */
 export { ITEM_MESSAGE_TABLE_PRIVILEGES } from "./roles.js";
 
 /** Times to the microsecond, in UTC, so a list goes on exactly where it stopped. */
