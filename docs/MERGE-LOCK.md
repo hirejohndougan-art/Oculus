@@ -59,3 +59,5 @@ LOCKED: M3 · train-M3-14 · 2026-12-15 14:52 CT
 FREE
 LOCKED: M3 · train-M3-15 · 2026-12-15 16:20 CT
 FREE
+LOCKED: J1 chat · roadmap Phase 9 (T-199) · 2026-12-15 17:59 CT
+FREE
