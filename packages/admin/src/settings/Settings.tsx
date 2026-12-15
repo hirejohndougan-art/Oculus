@@ -174,6 +174,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/sync-conflicts">
+              {t("settings.tab.sync_conflicts")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               {t("admin.settings.settings.time_zone")}
             </NavLink>

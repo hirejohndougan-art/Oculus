@@ -203,6 +203,7 @@
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import type { PathSiteSettings } from "./path-sites.js";
+import type { SyncTransport } from "./sync-transport.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
@@ -538,6 +539,11 @@ export const SYNC_LINK_ROUTES = Object.freeze([
   { method: "POST", path: "/api/system/sync-links" },
   { method: "POST", path: "/api/system/sync-links/:id" },
   { method: "POST", path: "/api/system/sync-links/:id/remove" },
+  // Conflicts shown to a person and settled by one (T-162d, D-492).
+  { method: "GET", path: "/api/system/sync-links/:id/conflicts" },
+  { method: "GET", path: "/api/system/sync-links/:id/conflicts/:recordId" },
+  { method: "POST", path: "/api/system/sync-links/:id/conflicts/:recordId" },
+  { method: "POST", path: "/api/system/sync-links/:id/failures/:recordId/retry" },
 ] as const);
 
 /** Which of an organization's sites are in the install's portal (T-161, D-489), loaded on first use. */
@@ -721,6 +727,8 @@ export interface StaffApiOptions {
   readonly syncLinks?: {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    /** How the other install is reached (tests hand requests to a second server). */
+    readonly transport?: SyncTransport;
   };
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
@@ -3510,11 +3518,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Sync keys and links to other installs (T-162c3, D-488): system managers only.
     ...lazyRoutes(SYNC_LINK_ROUTES, async () =>
       (await import("./sync-links-api.js")).syncLinkApiRoutes({
+        db,
         service,
         log,
         signedIn,
         ...(options.syncLinks?.keyring === undefined ? {} : { keyring: options.syncLinks.keyring }),
         ...(options.syncLinks?.env === undefined ? {} : { env: options.syncLinks.env }),
+        ...(options.syncLinks?.transport === undefined
+          ? {}
+          : { transport: options.syncLinks.transport }),
       }),
     ),
     // The install's portal (T-161, D-489): system managers only.

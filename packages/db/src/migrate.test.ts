@@ -241,6 +241,7 @@ const ALL_TABLES = [
   "sync_keys",
   "sync_links",
   "sync_partial_copies",
+  "sync_resolutions",
   "system_events",
   "system_manager_grant_requests",
   "system_manager_grants",
