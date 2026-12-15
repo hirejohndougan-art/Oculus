@@ -17,7 +17,9 @@
  *    brightness, contrast, and invert (for scanned negatives), as one
  *    table per channel (`imageToneTable`).
  *
- * Straightening by a small angle is not here yet (S-437d).
+ * Straightening by a small angle is not here yet (S-437d). Where no
+ * adjusted rendering can be made, a page draws the original adjusted with
+ * SVG (`adjustedDrawing`, S-437b4).
  *
  * Nothing here reads pixels: the decoder process applies the orientation
  * and tone to what it renders, and the service maps a requested region of
@@ -450,6 +452,73 @@ export function imagePostSteps(a: ImageAdjustment): ImagePostSteps | undefined {
     greyscale: a.greyscale,
     ...(table === undefined ? {} : { tone: Array.from(table) }),
   };
+}
+
+/**
+ * How a page draws the original file adjusted, where no adjusted rendering
+ * can be made (S-437b4: a shared host, where pictures are shown directly):
+ * the original as an SVG `<image>` of its own size, placed with `transform`
+ * (an SVG `matrix`, the turn and mirror), seen through `viewBox` (the
+ * crop, in the turned picture's pixels), coloured by an SVG filter
+ * (`greyscale`, then `tone` as one `feFunc` table for red, green and blue).
+ * SVG attributes, not inline styles, so it needs no change to a page's
+ * content security policy.
+ */
+export interface AdjustedDrawing {
+  /** The adjusted picture's size (`adjustedImageSize`). */
+  readonly width: number;
+  readonly height: number;
+  /** `x y width height`, for the `<svg>`'s `viewBox`. */
+  readonly viewBox: string;
+  /** `matrix(a b c d e f)`, for the `<image>`; `""` when it isn't turned or mirrored. */
+  readonly transform: string;
+  readonly greyscale: boolean;
+  /** 256 numbers from 0 to 1, for `tableValues`; absent for no tone change. */
+  readonly tone?: string;
+}
+
+/**
+ * The drawing of an original of `size` with recipe `a` (see
+ * `AdjustedDrawing`); `undefined` when the crop doesn't fit the picture.
+ */
+export function adjustedDrawing(a: ImageAdjustment, size: ImageSize): AdjustedDrawing | undefined {
+  const adjusted = adjustedImageSize(a, size);
+  if (adjusted === undefined) return undefined;
+  const { width: w, height: h } = size;
+  // Where a point of the original goes when turned (continuous
+  // coordinates, so a quarter turn takes (x, y) of w × h to (h - y, x)).
+  type Matrix = [number, number, number, number, number, number];
+  const turned: Matrix =
+    a.turns === 0
+      ? [1, 0, 0, 1, 0, 0]
+      : a.turns === 1
+        ? [0, 1, -1, 0, h, 0]
+        : a.turns === 2
+          ? [-1, 0, 0, -1, w, h]
+          : [0, -1, 1, 0, 0, w];
+  let [ma, mc, me] = [turned[0], turned[2], turned[4]];
+  const [mb, md, mf] = [turned[1], turned[3], turned[5]];
+  if (a.flip) {
+    // Mirrored in the turned picture: x becomes its width less x.
+    const tw = orientedSize(a, size).width;
+    [ma, mc, me] = [-ma, -mc, tw - me];
+  }
+  const identity = ma === 1 && mb === 0 && mc === 0 && md === 1 && me === 0 && mf === 0;
+  const n = (v: number): string => String(v === 0 ? 0 : v);
+  const crop = a.crop ?? { x: 0, y: 0, ...orientedSize(a, size) };
+  const table = imageToneTable(a);
+  return Object.freeze({
+    width: adjusted.width,
+    height: adjusted.height,
+    viewBox: `${String(crop.x)} ${String(crop.y)} ${String(crop.width)} ${String(crop.height)}`,
+    transform: identity ? "" : `matrix(${[ma, mb, mc, md, me, mf].map(n).join(" ")})`,
+    greyscale: a.greyscale,
+    ...(table === undefined
+      ? {}
+      : {
+          tone: Array.from(table, (v) => String(Math.round((v / 255) * 1000) / 1000)).join(" "),
+        }),
+  });
 }
 
 /** The smallest largest side a site may set for its public images (T-158a). */

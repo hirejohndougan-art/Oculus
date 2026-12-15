@@ -162,6 +162,7 @@ import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
+import type { AdjustedDrawing } from "@oculus/core/image-adjustments";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -265,6 +266,11 @@ export interface PublicImageService {
    * original file itself and asks for no zoom tiles (S-185).
    */
   readonly direct?: boolean;
+  /**
+   * Shown directly with a recipe (S-437b4): how the page draws the original
+   * turned, mirrored, cropped and toned (the size above is the original's).
+   */
+  readonly drawn?: AdjustedDrawing;
 }
 
 /**
@@ -1165,8 +1171,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const where = await files.iiif.where?.().catch(() => undefined);
     // Made in process (a shared host): the page shows the original file
     // itself, so its size is the original's, never the adjusted one's (a
-    // turned picture would be drawn stretched); drawing it adjusted there
-    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
+    // turned picture would be drawn stretched), and the page draws it
+    // adjusted (`drawn`, S-437b4). Elsewhere the image service shows it
+    // adjusted (S-437b2, D-430).
     const adjust = where === "in-process" ? undefined : file.adjust;
     // Under a largest public side (T-158b, D-432) the original is never
     // shown publicly: where pictures are shown directly (the original
@@ -1187,6 +1194,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
+    // Loaded only for a picture with a recipe shown directly (never at start-up).
+    const drawn =
+      where === "in-process" && file.adjust !== undefined
+        ? (await import("@oculus/core/image-adjustments")).adjustedDrawing(file.adjust, {
+            width: info.value.width,
+            height: info.value.height,
+          })
+        : undefined;
     return {
       service,
       width: info.value.width,
@@ -1195,6 +1210,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       scaleFactors: [...tile.scaleFactors],
       sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
       ...(where === "in-process" ? { direct: true } : {}),
+      ...(drawn === undefined ? {} : { drawn }),
     };
   };
 
@@ -2563,6 +2579,27 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             if (images.length >= MAX_MANIFEST_CANVASES) break;
             const size = await sizeOf(site, file);
             if (size === undefined) continue;
+            // A picture with a recipe or under a largest public side (S-437b4,
+            // T-158b): painted with the image service's whole picture, at its
+            // size (adjusted, capped), never the original. Where pictures are
+            // shown directly there is no such service: a recipe leaves the
+            // original as it is; a cap leaves the picture out until its capped
+            // copy (T-158c).
+            if (file.adjust !== undefined || file.largestSide !== undefined) {
+              const service = await imageServiceOf(site, id, file);
+              if (service !== undefined && service.direct !== true) {
+                images.push({
+                  id: file.id,
+                  url: `${site.origin}${service.service}/full/max/0/default.jpg`,
+                  mediaType: "image/jpeg",
+                  width: service.width,
+                  height: service.height,
+                  service: `${site.origin}${service.service}`,
+                });
+                continue;
+              }
+              if (file.largestSide !== undefined) continue;
+            }
             images.push({
               id: file.id,
               url: `${site.origin}/records/${id}/files/${file.id}`,

@@ -5,6 +5,7 @@
 // The record and image are invented.
 import { describe, expect, it } from "vitest";
 import { iiifImageInformation } from "@oculus/core";
+import { adjustedDrawing, parseImageAdjustment } from "@oculus/core/image-adjustments";
 import type { PublicImageService } from "./public-api.js";
 import { DEFAULT_LOOK, PAGE_PICTURE_SIDE, itemPage } from "./public-pages.js";
 
@@ -73,6 +74,38 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toContain(`src="http://127.0.0.1/records/${RECORD}/files/${FILE}"`);
     expect(page.body).not.toContain("/full/650,350/");
     expect(page.body).toContain('data-direct="1"');
+  });
+
+  it("draws the original turned, cropped and toned where it is shown directly with a recipe (S-437b4)", () => {
+    const recipe = parseImageAdjustment({
+      turns: 1,
+      crop: { x: 100, y: 200, width: 500, height: 900 },
+      greyscale: true,
+      invert: true,
+    });
+    if (!recipe.ok) throw new Error("bad recipe");
+    const drawn = adjustedDrawing(recipe.value, { width: 1300, height: 700 });
+    if (drawn === undefined) throw new Error("no drawing");
+    const page = pageOf({ ...serviceOf(1300, 700), direct: true, drawn }, 2);
+    // An SVG picture (attributes only: the page's policy allows no inline styles).
+    expect(page.body).toContain('viewBox="100 200 500 900"');
+    expect(page.body).toContain('transform="matrix(0 1 -1 0 700 0)"');
+    expect(page.body).toMatch(
+      new RegExp(
+        `<image\\s+href="http://127.0.0.1/records/${RECORD}/files/${FILE}"\\s+width="1300"\\s+height="700"`,
+      ),
+    );
+    expect(page.body).toContain('filter="url(#drawn-1)"');
+    expect(page.body).toContain('<filter id="drawn-2-small"');
+    expect(page.body).toMatch(
+      /class="zoom-picture drawn-picture"[^>]*role="img"\s+aria-label="[^"]+"/,
+    );
+    expect(page.body).toContain('<feColorMatrix type="saturate" values="0"');
+    expect(page.body).not.toMatch(/ style="/);
+    // Shown at its adjusted size within the page width, with no deep zoom (no tiles in process).
+    expect(page.body).toMatch(/class="zoom-picture drawn-picture"[^>]*width="500"\s+height="900"/);
+    expect(page.body).not.toContain("data-zoom=");
+    expect(page.body).toContain('data-drawn="1"');
   });
 
   it("shares the original with its own type and size where it is shown directly (S-399)", () => {

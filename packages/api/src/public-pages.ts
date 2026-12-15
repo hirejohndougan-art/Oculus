@@ -888,6 +888,8 @@ export function siteCss(look: Look): string {
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    // A picture drawn adjusted (S-437b4) is sized as the picture is.
+    ".zoom-stage>svg.zoom-picture{display:block;max-width:100%;height:auto}.gallery-thumbs svg{width:auto;height:3rem;max-width:6rem}",
     // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
     `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
     `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
@@ -3006,6 +3008,74 @@ function pictureSize(image: PublicImageService): { width: number; height: number
   return fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
 }
 
+/**
+ * A picture shown directly with a recipe (S-437b4): the original drawn
+ * turned, mirrored, cropped and toned by SVG attributes (no inline styles,
+ * which the public pages' policy refuses), at `width` × `height`. `id`
+ * names its filter, so it must be unique on the page.
+ */
+function drawnPicture(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  original: { readonly width: number; readonly height: number },
+  url: string,
+  options: {
+    readonly id: string;
+    readonly className: string;
+    readonly alt: string;
+    readonly width: number;
+    readonly height: number;
+  },
+): SafeHtml {
+  const filtered = drawn.greyscale || drawn.tone !== undefined;
+  return html`<svg
+    class="${options.className} drawn-picture"
+    viewBox="${drawn.viewBox}"
+    width="${options.width}"
+    height="${options.height}"
+    preserveAspectRatio="xMidYMid meet"
+    ${options.alt === "" ? html`aria-hidden="true"` : html`role="img" aria-label="${options.alt}"`}
+    focusable="false"
+  >
+    ${
+      filtered
+        ? html`<filter id="${options.id}" color-interpolation-filters="sRGB">
+            ${drawn.greyscale ? html`<feColorMatrix type="saturate" values="0" />` : ""}
+            ${
+              drawn.tone === undefined
+                ? ""
+                : html`<feComponentTransfer>
+                    <feFuncR type="table" tableValues="${drawn.tone}" />
+                    <feFuncG type="table" tableValues="${drawn.tone}" />
+                    <feFuncB type="table" tableValues="${drawn.tone}" />
+                  </feComponentTransfer>`
+            }
+          </filter>`
+        : ""
+    }
+    <image
+      href="${url}"
+      width="${original.width}"
+      height="${original.height}"
+      preserveAspectRatio="none"
+      ${drawn.transform === "" ? "" : html`transform="${drawn.transform}"`}
+      ${filtered ? html`filter="url(#${options.id})"` : ""}
+    />
+  </svg>`;
+}
+
+/** The size a drawn picture is shown at: its own, within `PAGE_PICTURE_SIDE`. */
+function drawnSize(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  side: number,
+): { width: number; height: number } {
+  const longer = Math.max(drawn.width, drawn.height);
+  if (longer <= side) return { width: drawn.width, height: drawn.height };
+  return {
+    width: Math.max(1, Math.round((drawn.width * side) / longer)),
+    height: Math.max(1, Math.round((drawn.height * side) / longer)),
+  };
+}
+
 /** The pictures an item page shows (T-058d): its files with an image service, in order. */
 function shownPictures(view: PublicItemView) {
   return view.files.flatMap((f) => (f.image === undefined ? [] : [{ file: f, image: f.image }]));
@@ -3126,12 +3196,21 @@ function picturesOf(
         <ul class="gallery-thumbs">
           ${shown.map(({ file, image }, n) => {
             const small = image.sizes[0] ?? { width: 1, height: 1 };
+            const label = pt(language, "public.image.show", { n: n + 1, total: count });
+            if (image.drawn !== undefined) {
+              return html`<li>
+                <button type="button" data-show="${n}" aria-label="${label}">
+                  ${drawnPicture(image.drawn, image, file.url, {
+                    id: `drawn-${String(n + 1)}-small`,
+                    className: "gallery-thumb",
+                    alt: "",
+                    ...drawnSize(image.drawn, Math.max(small.width, small.height)),
+                  })}
+                </button>
+              </li>`;
+            }
             return html`<li>
-              <button
-                type="button"
-                data-show="${n}"
-                aria-label="${pt(language, "public.image.show", { n: n + 1, total: count })}"
-              >
+              <button type="button" data-show="${n}" aria-label="${label}">
                 <img
                   src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
                   data-original="${file.url}"
@@ -3160,7 +3239,7 @@ function picturesOf(
       return html`<figure
         class="zoom"
         id="item-image-${n + 1}"
-        data-zoom="${image.service}"
+        ${image.drawn === undefined ? html`data-zoom="${image.service}"` : html`data-drawn="1"`}
         data-width="${image.width}"
         data-height="${image.height}"
         data-tile="${image.tileWidth}"
@@ -3169,14 +3248,23 @@ function picturesOf(
         ${image.direct === true ? html`data-direct="1"` : ""}
       >
         <div class="zoom-stage">
-          <img
-            class="zoom-picture"
-            src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
-            ${n === 0 ? "" : html`loading="lazy"`}
-            alt="${alt}"
-            width="${size.width}"
-            height="${size.height}"
-          />
+          ${
+            image.drawn === undefined
+              ? html`<img
+                  class="zoom-picture"
+                  src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
+                  ${n === 0 ? "" : html`loading="lazy"`}
+                  alt="${alt}"
+                  width="${size.width}"
+                  height="${size.height}"
+                />`
+              : drawnPicture(image.drawn, image, file.url, {
+                  id: `drawn-${String(n + 1)}`,
+                  className: "zoom-picture",
+                  alt,
+                  ...drawnSize(image.drawn, PAGE_PICTURE_SIDE),
+                })
+          }
         </div>
         <div class="pic-bar">
           ${

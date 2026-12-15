@@ -104,6 +104,13 @@ const get = (url: string, host = "127.0.0.1") =>
   app.inject({ method: "GET", url, headers: { host } });
 const base = (record: string, file: string) => `/records/${record}/files/${file}/iiif`;
 
+/** The first canvas's painted image in a manifest. */
+function paintedBody(manifest: unknown): unknown {
+  const canvas = (manifest as { items?: { items?: { items?: { body?: unknown }[] }[] }[] })
+    .items?.[0];
+  return canvas?.items?.[0]?.items?.[0]?.body;
+}
+
 beforeAll(async () => {
   w = await makeWorld();
   readerRole = `oculus_t058c3_reader_${newSiteId().slice(0, 8)}`;
@@ -757,6 +764,18 @@ describe("an adjusted image on a public host (S-437b2, D-430)", () => {
       const download = await get(`/records/${record}/files/${file}`);
       expect(download.statusCode).toBe(200);
       expect(Buffer.from(download.rawPayload).equals(original)).toBe(true);
+      // The manifest paints the turned picture (S-437b4): the service's whole
+      // picture at its adjusted size, and names the service.
+      const manifest = await get(`/iiif/${record}/manifest`);
+      expect(manifest.statusCode, manifest.body).toBe(200);
+      const body = paintedBody(manifest.json());
+      expect(body).toMatchObject({
+        id: `http://127.0.0.1${base(record, file)}/full/max/0/default.jpg`,
+        format: "image/jpeg",
+        width: 700,
+        height: 1300,
+        service: [{ id: `http://127.0.0.1${base(record, file)}`, type: "ImageService3" }],
+      });
       // Reset: the original's size again (a new recipe key, nothing stale).
       ok(
         await w.service.setImageAdjustments(
@@ -790,6 +809,15 @@ describe("a largest public side on a public host (T-158b, D-432)", () => {
       expect(full.statusCode).toBe(200);
       const picture = decodeJpeg(full.rawPayload);
       expect([picture.width, picture.height]).toEqual([650, 350]);
+      // The manifest paints the capped picture, never the original (S-437b4).
+      const manifest = await get(`/iiif/${record}/manifest`);
+      expect(manifest.statusCode, manifest.body).toBe(200);
+      expect(paintedBody(manifest.json())).toMatchObject({
+        id: `http://127.0.0.1${base(record, file)}/full/max/0/default.jpg`,
+        width: 650,
+        height: 350,
+      });
+      expect(manifest.body).not.toContain(`/files/${file}"`);
       // The original isn't downloaded publicly under a cap (T-158c makes a copy).
       expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(404);
       // Cleared: full size and the original's download again.

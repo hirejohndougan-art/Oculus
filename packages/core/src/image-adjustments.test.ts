@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adjustedDrawing,
   adjustedImageSize,
   applyImageSteps,
   cappedImageSize,
@@ -345,5 +346,61 @@ describe("cappedImageSize and uncappedRegion (T-158a)", () => {
     for (const bad of [199, 30_001, 1000.5, "2000", null, undefined, Number.NaN]) {
       expect(isLargestPublicSide(bad)).toBe(false);
     }
+  });
+});
+
+describe("adjustedDrawing", () => {
+  const size = { width: 7, height: 4 };
+  const g = grid(7, 4);
+
+  it("places every pixel where the decoder's rendering has it, seen through the crop", () => {
+    const recipes = [
+      ...[0, 1, 2, 3].flatMap((turns) => [ok({ turns }), ok({ turns, flip: true })]),
+      ok({ turns: 1, flip: true, crop: { x: 1, y: 2, width: 3, height: 4 } }),
+      ok({ turns: 2, crop: { x: 2, y: 1, width: 4, height: 2 } }),
+    ];
+    for (const a of recipes) {
+      const want = adjusted(g, a);
+      const drawing = adjustedDrawing(a, size);
+      if (drawing === undefined) throw new Error("no drawing");
+      expect([drawing.width, drawing.height]).toEqual([want[0]?.length, want.length]);
+      const [vx, vy, vw, vh] = drawing.viewBox.split(" ").map(Number);
+      expect([vw, vh]).toEqual([drawing.width, drawing.height]);
+      const m =
+        drawing.transform === ""
+          ? [1, 0, 0, 1, 0, 0]
+          : drawing.transform.slice(7, -1).split(" ").map(Number);
+      const [ma = 0, mb = 0, mc = 0, md = 0, me = 0, mf = 0] = m;
+      for (let y = 0; y < size.height; y++) {
+        for (let x = 0; x < size.width; x++) {
+          // The pixel's centre, through the matrix, then into the view box.
+          const cx = ma * (x + 0.5) + mc * (y + 0.5) + me - (vx ?? 0);
+          const cy = mb * (x + 0.5) + md * (y + 0.5) + mf - (vy ?? 0);
+          const inside = cx > 0 && cy > 0 && cx < drawing.width && cy < drawing.height;
+          if (!inside) continue;
+          expect(want[Math.floor(cy)]?.[Math.floor(cx)], imageAdjustmentKey(a)).toBe(
+            `${String(x)},${String(y)}`,
+          );
+        }
+      }
+    }
+  });
+
+  it("gives no transform for no turn, the tone as a table, and none for a crop that doesn't fit", () => {
+    const plain = adjustedDrawing(ok({ greyscale: true }), size);
+    expect(plain).toEqual({
+      width: 7,
+      height: 4,
+      viewBox: "0 0 7 4",
+      transform: "",
+      greyscale: true,
+    });
+    const toned = adjustedDrawing(ok({ invert: true }), size);
+    const values = (toned?.tone ?? "").split(" ");
+    expect(values).toHaveLength(256);
+    expect([values[0], values[255]]).toEqual(["1", "0"]);
+    expect(
+      adjustedDrawing(ok({ turns: 1, crop: { x: 0, y: 0, width: 5, height: 1 } }), size),
+    ).toBeUndefined();
   });
 });
