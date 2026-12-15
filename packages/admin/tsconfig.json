@@ -41,6 +41,7 @@
       "@oculus/core/builder": ["../core/src/builder-layout.ts"],
       "@oculus/core/builder-words": ["../core/src/catalogs/en-builder.ts"],
       "@oculus/core/builder-accessibility": ["../core/src/builder-accessibility.ts"],
+      "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
