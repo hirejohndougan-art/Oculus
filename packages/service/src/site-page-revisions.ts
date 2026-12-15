@@ -1,6 +1,6 @@
 /**
  * Revisions of builder pages through the service (T-131c2, D-247; storage:
- * migration 0512). Every publish keeps each changed builder page's layout
+ * migration 0561). Every publish keeps each changed builder page's layout
  * (themes.ts, `publishSiteDesign`); here a site's managers list a page's
  * revisions, read one with what changed between it and the page as it is
  * now (the pages' draft when there is one, else the live pages), and

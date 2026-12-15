@@ -1,6 +1,6 @@
 /**
  * Installed widget and section packs (T-123b, D-283, D-518; migration
- * 0516). Reads return the stored JSON as it is; the service checks it
+ * 0563). Reads return the stored JSON as it is; the service checks it
  * again with core (`validatePack`) before using it.
  *
  * Nothing here decides who may install or checks a pack: the service does

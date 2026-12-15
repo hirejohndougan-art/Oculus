@@ -1581,14 +1581,6 @@ export const EN: MessageCatalog = Object.freeze({
   "omeka_files.results": "Copied files",
   "omeka_files.copied": "Copied.",
   "omeka_files.not_copied": "Not copied ({code}).",
-  // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
-  "templates.public_opt_in.label": "Allow this field on public pages",
-  "templates.public_opt_in.locked":
-    "Money, email addresses and phone numbers are staff only unless you allow this field on public pages below.",
-  "templates.public_opt_in.on":
-    "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
-  "templates.public_opt_in.off":
-    "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
   // A site's records shown on its organization's other sites, and theirs shown here (S-231, D-288).
   "showings.title": "Shown across sites",
   "showings.lead":

@@ -278,6 +278,7 @@ describe("the item page's players (T-141e1)", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
       [],
       recordings,
     );

@@ -7,6 +7,10 @@
 -- nothing else a later setting adds reaches the public reader unless a
 -- migration names it. The public pages check the whole object with core's
 -- validateSiteSearchSettings before using it.
+-- Also the site's own icon (S-161, D-499: the ID of one of the site's
+-- media, named in every public page's head), which S-161 saved but no
+-- migration passed on, so public pages always showed the Oculus icon
+-- (found by train-M3-8 when this file met S-161).
 CREATE OR REPLACE FUNCTION public.public_site_search(p_org uuid, p_site uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -20,6 +24,9 @@ AS $$
                  ELSE '{}'::jsonb END
          || CASE WHEN jsonb_typeof(s.document -> 'categoryIcons') = 'object'
                  THEN jsonb_build_object('categoryIcons', s.document -> 'categoryIcons')
+                 ELSE '{}'::jsonb END
+         || CASE WHEN jsonb_typeof(s.document -> 'favicon') = 'string'
+                 THEN jsonb_build_object('favicon', s.document -> 'favicon')
                  ELSE '{}'::jsonb END
   FROM public.site_search_settings s
   WHERE s.organization_id = p_org AND s.site_id = p_site

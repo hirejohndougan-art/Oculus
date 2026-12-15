@@ -1220,8 +1220,6 @@ export function refused(
   // instead of save; read the waiting change).
   // `staff_only_unconfirmed` (S-096a, D-188): publishing an imported
   // staff-only unit needs `confirmStaffOnlyRead` in the request.
-  // `confirmation_required` (T-141e2, D-522): a warning to confirm with
-  // `confirm: true` (a recording without captions), one issue per file.
   for (const code of [
     "review_required",
     "already_pending",
@@ -1229,12 +1227,19 @@ export function refused(
     "proposer_not_permitted",
     "staff_only_unconfirmed",
     "staff_only_above_unconfirmed",
-    "confirmation_required",
   ]) {
     if (codes.has(code)) {
       reply.status(409);
       return { error: code, issues };
     }
+  }
+  // `confirmation_required` (T-141e2, D-522): a warning to confirm with
+  // `confirm: true` (a recording without captions), one issue per file at
+  // ["files", <file ID>]. Only those: a missing `confirm` elsewhere (API and
+  // sync keys, system managers) names the field and stays a 422 (train-M3-7).
+  if (issues.some((i) => i.code === "confirmation_required" && i.path[0] === "files")) {
+    reply.status(409);
+    return { error: "confirmation_required", issues };
   }
   if (codes.has("version_conflict")) {
     reply.status(412);

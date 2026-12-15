@@ -240,7 +240,7 @@ describe("definition_events", () => {
       "definition_events.definition_events_no_truncate",
       "dublin_core_mappings.definition_events_log",
       "identifier_types.definition_events_log",
-      // Installed packs (T-123b, 0516).
+      // Installed packs (T-123b, 0563).
       "packs.definition_events_log",
       // Relationship types (T-155b1, 0331).
       "relationship_types.definition_events_log",

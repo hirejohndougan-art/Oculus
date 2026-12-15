@@ -8151,16 +8151,7 @@ export function publicPages(options: PublicPageOptions): {
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
-        return itemPage(
-          look,
-          view,
-          contents,
-          naming,
-          site.origin,
-          tagged,
-          exhibitions,
-          recordings,
-        );
+        return itemPage(look, view, contents, naming, site.origin, tagged, exhibitions, recordings);
       },
       async notFound(site) {
         const stored = await read(site);

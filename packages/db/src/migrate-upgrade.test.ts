@@ -220,10 +220,6 @@ const COVERED = [
   // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
   // the seed (0039) has no showings, as the table came with 0298.
   "0493_showings_kept_across_holds.sql",
-  // 0516 (T-123b, N14) adds the packs table and lets definition_events hold
-  // the subject `pack` (no organization): its checks are widened, never
-  // narrowed, so every stored event keeps.
-  "0516_packs.sql",
   // 0528 (T-189b, N16) adds the organization's contact details and setup
   // marks to organizations, NULL for every stored row, with checks that
   // pass NULL: the seed's organizations keep.
@@ -239,6 +235,10 @@ const COVERED = [
   // transcriptions.table_data, NULL (free text) for every stored row, with
   // checks that pass NULL: 0554's tables came after the seed, which has none.
   "0557_transcription_tables.sql",
+  // 0563 (T-123b, N14; built as 0516, renumbered by train-M3-8) adds the packs table and lets definition_events hold
+  // the subject `pack` (no organization): its checks are widened, never
+  // narrowed, so every stored event keeps.
+  "0563_packs.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

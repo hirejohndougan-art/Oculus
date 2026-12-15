@@ -21,7 +21,7 @@
 --   validation             a check of the content against its format's
 --                          rules (an operator-installed JHOVE or veraPDF).
 -- `outcome` is PREMIS's: success, failure, or error (couldn't be done).
--- Built as 0536 in N17's range while main was at 0545: the merge train
+-- Built as 0536 (renumbered 0565 by train-M3-8) in N17's range while main was at 0545: the merge train
 -- renumbers it above main's highest (D-545), as it did 0535 (now 0544).
 -- `agent` names who or what did it: `user:<uuid>`, `system:<name>`, or a
 -- program and its version as it reports itself (`oculus-signatures 3`,

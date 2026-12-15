@@ -1,6 +1,6 @@
 /**
  * "Advanced design" for a site's page builder (T-131f, D-247; migration
- * 0510). One boolean per site: off unless a system manager turned it on (a
+ * 0559). One boolean per site: off unless a system manager turned it on (a
  * site with no row has it off). Every change raises the version and is
  * logged (`site_advanced_design_events`, the audit trail's
  * `site_advanced_design`). Nothing here decides who may change it: the
