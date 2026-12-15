@@ -18,10 +18,13 @@
  * already left out money, staff notes and IDs. Loaded only with the routes
  * that serve a shared report.
  */
-import type {
-  SharedReport,
-  SharedReportFactKey,
-  ReportShareKind,
+import {
+  SHARED_REPORT_CODE_WORDS,
+  SHARED_REPORT_FACT_WORDS,
+  SHARED_REPORT_KIND_WORDS,
+  sharedFactWords,
+  type SharedReport,
+  type SharedReportFactKey,
 } from "@oculus/core/report-shares";
 import { PDFDocument, type PDFImage } from "pdf-lib";
 import {
@@ -71,91 +74,16 @@ export interface SharedReportPdf {
   readonly photos: number;
 }
 
-/** Each report's name, as its heading says it. */
-export const SHARED_REPORT_KIND_WORDS: Readonly<Record<ReportShareKind, string>> = Object.freeze({
-  condition_check: "Condition report",
-  treatment: "Conservation treatment report",
-  assessment: "Assessment report",
-});
+/*
+ * The words (each report's name, each fact's label, the codes' words) are
+ * core's (`@oculus/core/report-shares`, T-176b1), shared with the link's
+ * page; re-exported here for what read them from the PDF.
+ */
+export { SHARED_REPORT_CODE_WORDS, SHARED_REPORT_FACT_WORDS, SHARED_REPORT_KIND_WORDS };
 
-/** Each fact's label. */
-export const SHARED_REPORT_FACT_WORDS: Readonly<Record<SharedReportFactKey, string>> =
-  Object.freeze({
-    status: "Status",
-    checkedOn: "Checked on",
-    checkedBy: "Checked by",
-    assessedOn: "Assessed on",
-    assessedBy: "Assessed by",
-    reason: "Reason for the check",
-    condition: "Condition",
-    fitToMove: "Fit to move",
-    findings: "Findings",
-    conditionNote: "About its condition",
-    housing: "Housing needs",
-    processing: "Processing",
-    processedPercent: "Percent processed",
-    linearFeet: "Linear feet",
-    items: "Items",
-    proposedOn: "Proposed on",
-    proposal: "Condition and proposed treatment",
-    approvedOn: "Approved on",
-    conservator: "Conservator",
-    startedOn: "Begun on",
-    completedOn: "Completed on",
-    materials: "Materials",
-    methods: "Methods",
-    recommendations: "Recommendations for care",
-  });
-
-/** The words for the codes a value may be (conditions, reasons, statuses, housing needs). */
-export const SHARED_REPORT_CODE_WORDS: Readonly<Record<string, string>> = Object.freeze({
-  good: "Good",
-  fair: "Fair",
-  needs_conservation: "Needs conservation",
-  entry: "On entry",
-  routine: "Routine check",
-  audit: "Audit",
-  loan_out: "Before a loan out",
-  loan_in: "On a loan in",
-  loan_return: "On return from loan",
-  exhibition: "Exhibition",
-  move: "Move",
-  conservation: "Conservation",
-  damage: "Damage",
-  other: "Other",
-  proposed: "Proposed",
-  approved: "Approved",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  rehouse: "Rehouse",
-  mould: "Mould",
-  pests: "Pests",
-  fragile: "Fragile",
-  unprocessed: "Unprocessed",
-  partly: "Partly processed",
-  processed: "Processed",
-  yes: "Yes",
-  no: "No",
-});
-
-/** The facts whose values are codes from a list, worded by `SHARED_REPORT_CODE_WORDS`. */
-const CODED: ReadonlySet<SharedReportFactKey> = new Set([
-  "status",
-  "reason",
-  "condition",
-  "fitToMove",
-  "housing",
-  "processing",
-]);
-
-/** A fact's value as the reader sees it. */
+/** A fact's value as the reader sees it, at most `MAX_PDF_VALUE` characters. */
 export function sharedFactText(key: SharedReportFactKey, value: string): string {
-  const text = CODED.has(key)
-    ? value
-        .split(", ")
-        .map((code) => SHARED_REPORT_CODE_WORDS[code] ?? code)
-        .join(", ")
-    : value;
+  const text = sharedFactWords(key, value);
   return text.length > MAX_PDF_VALUE ? `${text.slice(0, MAX_PDF_VALUE)}…` : text;
 }
 
