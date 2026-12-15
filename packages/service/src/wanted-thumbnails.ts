@@ -98,10 +98,10 @@ export async function makeWantedThumbnails(
       }
       const drop = (): Promise<void> =>
         store
-          .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust)
+          .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust, want.mark)
           .catch(() => undefined);
       // Named with the note's recipe (S-437b3).
-      const adjustKey = await thumbnailAdjustKeyOf(want.adjust);
+      const adjustKey = await thumbnailAdjustKeyOf(want.adjust, want.mark);
       // A capped public copy (T-158c) is the whole adjusted picture fitted to its cap.
       const box = Object.hasOwn(THUMBNAIL_BOXES, want.size)
         ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
@@ -148,6 +148,7 @@ export async function makeWantedThumbnails(
           fd,
           box,
           adjust: want.adjust,
+          mark: want.mark,
         });
       } catch {
         result = { ok: false, code: "failed" };

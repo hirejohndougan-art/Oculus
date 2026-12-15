@@ -1191,6 +1191,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     organizationId: PublicSite["organizationId"],
     file: PublicFile,
     read: boolean,
+    /** The watermark's text (T-158d2): the site's name. */
+    markText: string,
   ): Promise<Uint8Array | "made" | undefined> => {
     if (
       files === undefined ||
@@ -1201,7 +1203,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       return undefined;
     }
     const size = cappedCopySize(file.largestSide);
-    const key = await thumbnailAdjustKeyOf(file.adjust);
+    // A watermark is drawn on the copy too (T-158d2).
+    const mark =
+      file.watermark === undefined ? undefined : { text: markText, mark: file.watermark };
+    const key = await thumbnailAdjustKeyOf(file.adjust, mark);
     const store = files.store;
     if (!read && store.hasThumbnail !== undefined) {
       const there = await store
@@ -1222,6 +1227,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           mediaType: file.mediaType,
           bytes: file.size,
           adjust: file.adjust,
+          mark,
         })
         .catch(() => undefined);
     }
@@ -1254,7 +1260,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     // capped copy (T-158c), already adjusted, served at the file's own
     // address, and none until it is made.
     const capped = where === "in-process" && file.largestSide !== undefined;
-    if (capped && (await cappedCopy(site.organizationId, file, false)) === undefined) {
+    if (
+      capped &&
+      (await cappedCopy(site.organizationId, file, false, watermarkTextOf(site))) === undefined
+    ) {
       return undefined;
     }
     const info = await iiifInformation(
@@ -2799,7 +2808,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
             let copy: Awaited<ReturnType<typeof cappedCopy>>;
             try {
-              copy = await cappedCopy(owner, file, true);
+              copy = await cappedCopy(owner, file, true, watermarkTextOf(site));
             } finally {
               lookedUp();
             }

@@ -206,6 +206,7 @@ import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
   THUMBNAIL_BOXES,
   thumbnailAdjustKeyOf,
+  type ThumbnailMark,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -260,6 +261,7 @@ import {
   type PublicImageService,
   type PublicItemView,
   type PublicPageHooks,
+  watermarkTextOf,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
 import { dateWords, loadPublicWords, pageDirection, pt, typeWords } from "./public-words.js";
@@ -2347,11 +2349,13 @@ async function cardPicture(
     readonly largestSide?: number | undefined;
   },
   store: FileStore,
+  /** A watermark (T-158d2): the card is the marked picture. */
+  mark?: ThumbnailMark,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
   const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust, mark))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2363,6 +2367,7 @@ async function cardPicture(
         mediaType: file.mediaType,
         bytes: file.size,
         adjust: file.adjust,
+        mark,
       })
       .catch(() => undefined);
   }
@@ -7129,7 +7134,14 @@ export function publicPages(options: PublicPageOptions): {
             // made in the background job, never here; until it exists, the
             // original, and a note so the job makes it.
             if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
-              const card = await cardPicture(site.organizationId, file, files.store);
+              const card = await cardPicture(
+                site.organizationId,
+                file,
+                files.store,
+                file.watermark === undefined
+                  ? undefined
+                  : { text: watermarkTextOf(site), mark: file.watermark },
+              );
               if (card !== undefined) {
                 // S-258: the web server keeps a copy only of a site open to
                 // everyone (never one behind a password or restricted).
@@ -7162,8 +7174,11 @@ export function publicPages(options: PublicPageOptions): {
               }
             }
             // Under a largest public side (T-158b, D-432) the original stays
-            // staff-only: a card's thumbnail or nothing.
-            if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
+            // staff-only, and a watermarked picture (T-158d2) is never shown
+            // unmarked: a card's thumbnail or nothing.
+            if (file.largestSide !== undefined || file.watermark !== undefined) {
+              throw new Refusal(404, "not_found");
+            }
             const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
             if (open === undefined) {
               log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
