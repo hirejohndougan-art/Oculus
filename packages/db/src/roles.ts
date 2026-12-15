@@ -109,6 +109,9 @@ export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
     // The people a site's managers choose to read them (0483, T-196c5):
     // chosen by INSERT, removed by DELETE, never changed.
     item_message_readers: Object.freeze(["INSERT", "DELETE"]),
+    // Whether a site's managers are emailed (0484, T-196c3): set by INSERT and
+    // UPDATE; the background job moves what was emailed forward by UPDATE.
+    item_message_alerts: Object.freeze(["INSERT", "UPDATE"]),
   });
 
 /**

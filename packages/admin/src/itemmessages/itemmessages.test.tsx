@@ -238,6 +238,39 @@ describe("ItemMessages", () => {
   });
 });
 
+describe("the email setting (T-196c3)", () => {
+  it("lets a manager turn the email on", async () => {
+    const user = userEvent.setup();
+    const ALERTS = `/api/sites/${SITE_1}/item-message-alerts`;
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
+      [`GET ${ALERTS}`]: [200, { emailManagers: false }],
+      [`PUT ${ALERTS}`]: (s) => [200, s.body],
+    });
+    const box = await screen.findByRole("checkbox", {
+      name: "Email this site’s managers when visitors send messages",
+    });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ emailManagers: true });
+    });
+    await waitFor(() => {
+      expect((box as HTMLInputElement).checked).toBe(true);
+    });
+  });
+
+  it("isn't offered to a chosen reader", async () => {
+    show({
+      [`GET ${LIST}`]: [200, { messages: [], next: null }],
+      [`GET ${ACCESS}`]: READER,
+    });
+    expect(await screen.findByText("Nothing new.", { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
 describe("ItemMessageCount", () => {
   function count(reply: Reply) {
     fakeServer({ [`GET /api/records/${RECORD}/item-messages/count`]: reply });

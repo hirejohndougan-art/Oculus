@@ -496,9 +496,11 @@ export {
 export {
   ITEM_MESSAGE_TABLE_PRIVILEGES,
   addItemMessageReader,
+  claimItemMessageAlert,
   countItemMessagesOfRecord,
   countRecentItemMessages,
   deleteItemMessage,
+  dueItemMessageAlerts,
   insertItemMessage,
   itemMessageReaderCandidates,
   itemMessageReaderSites,
@@ -507,10 +509,18 @@ export {
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
+  readItemMessageAlertSetting,
   removeItemMessageReader,
+  saveItemMessageAlertSetting,
   updateItemMessage,
 } from "./item-messages.js";
-export type { ItemMessageCursor, ItemMessagePerson, StoredItemMessage } from "./item-messages.js";
+export type {
+  DueItemMessageAlert,
+  ItemMessageAlertSetting,
+  ItemMessageCursor,
+  ItemMessagePerson,
+  StoredItemMessage,
+} from "./item-messages.js";
 // The preservation history (T-144b3, D-545): one record file's PREMIS events.
 export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
 export type {

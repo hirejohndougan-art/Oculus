@@ -451,6 +451,8 @@ export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:siteId/item-message-readers" },
   { method: "PUT", path: "/api/sites/:siteId/item-message-readers/:userId" },
   { method: "DELETE", path: "/api/sites/:siteId/item-message-readers/:userId" },
+  { method: "GET", path: "/api/sites/:siteId/item-message-alerts" },
+  { method: "PUT", path: "/api/sites/:siteId/item-message-alerts" },
 ] as const);
 
 /** Custom working stages' routes (T-193), their module loaded on first use. */
@@ -609,6 +611,8 @@ export interface ApiLogRecord {
     | "mail_dev"
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
+    // The email to sites' managers about messages from the public (item-message-alerts.ts, T-196c3): emails handed over, as `code`.
+    | "item_message_alerts"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"
     // A cleanup table stopped at its batch cap with rows left (S-220): `code` is the batch count.

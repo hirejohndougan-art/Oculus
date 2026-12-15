@@ -1366,6 +1366,10 @@ export const EN: MessageCatalog = Object.freeze({
   "itemmessages.hide_reason": "Unpublished while staff look into a report from the public: {kind}.",
   "itemmessages.hidden": "The item is off the public sites. Its change log says why.",
   "itemmessages.not_published": "The item isn’t published, so nothing changed.",
+  "itemmessages.alerts.title": "Email when messages arrive",
+  "itemmessages.alerts.label": "Email this site’s managers when visitors send messages",
+  "itemmessages.alerts.help":
+    "Urgent reports go at once; others at most once an hour, so a burst sends one email. The email names the kinds of message and the items, never what was written or who sent it. It needs this server’s email to be set up.",
   "itemmessages.readers.title": "Who else reads these",
   "itemmessages.readers.lead":
     "Besides this site’s managers, the people chosen here can read these messages, mark them and write notes, while they have a role on this site. Only managers delete messages and choose readers.",

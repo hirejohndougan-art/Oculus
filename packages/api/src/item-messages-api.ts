@@ -10,7 +10,9 @@
  * themselves (T-196c5): `GET /api/sites/:siteId/item-message-readers`
  * (`{ readers, candidates }`), `PUT` and `DELETE …/item-message-readers/:userId`
  * (the list again); and `GET /api/sites/:siteId/item-message-access`
- * (`{ read, manage }`) for the admin's menu.
+ * (`{ read, manage }`) for the admin's menu. The email to the managers when
+ * messages arrive (T-196c3): `GET` and `PUT /api/sites/:siteId/item-message-alerts`
+ * (`{ emailManagers }`).
  * Loaded on first use (staff-api.ts `ITEM_MESSAGE_ROUTES`). Visitors send
  * through the public host (`/site/messages/:recordId`), never these routes.
  *
@@ -177,6 +179,31 @@ export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
           context,
           request.params.siteId ?? "",
           request.params.userId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/item-message-alerts",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.itemMessageAlertSetting(context, request.params.siteId ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/item-message-alerts",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["emailManagers"], reply);
+        if (extra) return extra;
+        const result = await service.setItemMessageAlertSetting(
+          context,
+          request.params.siteId ?? "",
+          body,
         );
         if (!result.ok) return refused(result, reply, log);
         return result.value;

@@ -28,7 +28,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import { useMorePages } from "../shares/paging";
-import { Readers } from "./Readers";
+import { AlertSetting, Readers } from "./Readers";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "../submissions/Submissions.module.css";
 
@@ -218,7 +218,12 @@ export function ItemMessages() {
           <ShowMore pages={pages} what={t("itemmessages.what")} />
         </>
       )}
-      {manage ? <Readers siteId={siteId} /> : null}
+      {manage ? (
+        <>
+          <AlertSetting siteId={siteId} />
+          <Readers siteId={siteId} />
+        </>
+      ) : null}
     </>
   );
 }

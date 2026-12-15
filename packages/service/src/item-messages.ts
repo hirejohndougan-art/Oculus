@@ -20,6 +20,9 @@
  *   missing one. Urgent messages (harmful content, privacy or takedown)
  *   come first. A sender's contact details are shown only here, never
  *   anywhere public.
+ * - **The email to the managers** (T-196c3): a site setting, off by
+ *   default, that the managers turn on and off here; the admin's
+ *   background job sends it (api `item-message-alerts.ts`).
  * - **A record's count** (`itemMessageCount`) is over the sites the person
  *   manages or reads, for the record page.
  *
@@ -51,9 +54,12 @@ import {
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
+  readItemMessageAlertSetting,
   recordPublicOnSite,
   removeItemMessageReader,
+  saveItemMessageAlertSetting,
   updateItemMessage,
+  type ItemMessageAlertSetting,
   type ItemMessageCursor,
   type ItemMessagePerson,
   type StoredItemMessage,
@@ -183,6 +189,17 @@ export interface ItemMessageOperations {
     siteId: unknown,
     userId: unknown,
   ): Promise<ServiceResult<ItemMessageReaders>>;
+  /** Whether the site's managers are emailed when messages arrive (T-196c3; the managers). */
+  itemMessageAlertSetting(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<ItemMessageAlertSetting>>;
+  /** `{ emailManagers }`: turns the email on or off (the site's managers). */
+  setItemMessageAlertSetting(
+    context: unknown,
+    siteId: unknown,
+    change: unknown,
+  ): Promise<ServiceResult<ItemMessageAlertSetting>>;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -519,6 +536,43 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         }
         await addItemMessageReader(tx, who.organizationId, site.siteId, userId, site.userId);
         return { ok: true, value: await readersOf(tx, who.organizationId, site.siteId) };
+      });
+    },
+
+    itemMessageAlertSetting(context, siteId) {
+      return run("itemMessageAlertSetting", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "manage");
+        if (!site.ok) return site;
+        return {
+          ok: true,
+          value: await readItemMessageAlertSetting(tx, who.organizationId, site.siteId),
+        };
+      });
+    },
+
+    setItemMessageAlertSetting(context, siteId, change) {
+      return run("setItemMessageAlertSetting", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "manage");
+        if (!site.ok) return site;
+        const emailManagers = own(change, "emailManagers");
+        if (
+          typeof change !== "object" ||
+          change === null ||
+          Object.keys(change).some((k) => k !== "emailManagers") ||
+          typeof emailManagers !== "boolean"
+        ) {
+          return refusal(["emailManagers"], "invalid_change", "A change is { emailManagers }.");
+        }
+        return {
+          ok: true,
+          value: await saveItemMessageAlertSetting(
+            tx,
+            who.organizationId,
+            site.siteId,
+            emailManagers,
+            site.userId,
+          ),
+        };
       });
     },
 

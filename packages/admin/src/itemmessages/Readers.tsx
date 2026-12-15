@@ -124,3 +124,48 @@ export function Readers(props: { readonly siteId: string }) {
     </section>
   );
 }
+
+/**
+ * "Email this site's managers" (T-196c3): the site's setting, off by
+ * default; managers only (the server decides). The email names the kinds
+ * and items, never a message or a sender.
+ */
+export function AlertSetting(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const queries = useQueryClient();
+  const key = ["site", siteId, "item-message-alerts"];
+  const path = `/api/sites/${encodeURIComponent(siteId)}/item-message-alerts`;
+  const setting = useQuery({
+    queryKey: key,
+    queryFn: () => api<{ emailManagers: boolean }>(path),
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (emailManagers: boolean) =>
+      api<{ emailManagers: boolean }>(path, { method: "PUT", body: { emailManagers } }),
+    onSuccess: (reply) => {
+      queries.setQueryData(key, reply);
+    },
+  });
+  if (setting.data === undefined) return null;
+  return (
+    <section className={records.panel} aria-labelledby="item-message-alerts">
+      <h2 id="item-message-alerts" className={records.sectionTitle}>
+        {t("itemmessages.alerts.title")}
+      </h2>
+      <label className={records.meta}>
+        <input
+          type="checkbox"
+          checked={setting.data.emailManagers}
+          disabled={save.isPending}
+          onChange={(event) => {
+            save.mutate(event.target.checked);
+          }}
+        />{" "}
+        {t("itemmessages.alerts.label")}
+      </label>
+      <p className={records.meta}>{t("itemmessages.alerts.help")}</p>
+      <Problems error={save.error} />
+    </section>
+  );
+}
