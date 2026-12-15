@@ -79,6 +79,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export {
+  cappedCopySize,
   MAX_THUMBNAIL_SOURCE_BYTES,
   PLAY_TYPES,
   THUMBNAIL_RETRY_MS,

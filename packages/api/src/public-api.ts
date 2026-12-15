@@ -135,10 +135,14 @@ import {
   sql,
 } from "@oculus/db";
 import {
+  cappedCopySize,
   findingAidPdf,
   iiifImage,
   iiifInformation,
+  MAX_THUMBNAIL_SOURCE_BYTES,
   shownScanState,
+  thumbnailAdjustKeyOf,
+  THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
   viewDimensions,
   VIEW_HEADER_BYTES,
@@ -1156,6 +1160,56 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /**
+   * A picture's capped public copy (T-158c): the whole adjusted picture at
+   * the file's largest public side, a JPEG the background job makes from
+   * the decoder and keeps beside the thumbnails (by content, recipe and
+   * cap). `"made"` when it is there (its bytes with `read`), else
+   * `undefined`, and a note left for the job (best effort; never a decode
+   * here), unless an earlier attempt said it can't be made (for good, or
+   * for a while).
+   */
+  const cappedCopy = async (
+    organizationId: PublicSite["organizationId"],
+    file: PublicFile,
+    read: boolean,
+  ): Promise<Uint8Array | "made" | undefined> => {
+    if (
+      files === undefined ||
+      file.largestSide === undefined ||
+      !THUMBNAIL_TYPES.has(file.mediaType) ||
+      file.size > MAX_THUMBNAIL_SOURCE_BYTES
+    ) {
+      return undefined;
+    }
+    const size = cappedCopySize(file.largestSide);
+    const key = await thumbnailAdjustKeyOf(file.adjust);
+    const store = files.store;
+    if (!read && store.hasThumbnail !== undefined) {
+      const there = await store
+        .hasThumbnail(organizationId, file.sha256, size, key)
+        .catch(() => false);
+      if (there) return "made";
+    }
+    const cached = await store
+      .readThumbnail(organizationId, file.sha256, size, key)
+      .catch(() => undefined);
+    if (cached instanceof Uint8Array) return read ? cached : "made";
+    const waiting =
+      cached === "none" ||
+      (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
+    if (!waiting) {
+      await store
+        .wantThumbnail(organizationId, file.sha256, size, {
+          mediaType: file.mediaType,
+          bytes: file.size,
+          adjust: file.adjust,
+        })
+        .catch(() => undefined);
+    }
+    return undefined;
+  };
+
+  /**
    * A file's image service as the item page shows it (T-058d, D-163): what
    * its info.json says, or undefined when it has none (not an image, past
    * the decoders' limits, or no Image API). Read through the same service
@@ -1174,11 +1228,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     // turned picture would be drawn stretched), and the page draws it
     // adjusted (`drawn`, S-437b4). Elsewhere the image service shows it
     // adjusted (S-437b2, D-430).
-    const adjust = where === "in-process" ? undefined : file.adjust;
+    const adjust =
+      where === "in-process" && file.largestSide === undefined ? undefined : file.adjust;
     // Under a largest public side (T-158b, D-432) the original is never
-    // shown publicly: where pictures are shown directly (the original
-    // itself), there is none until the capped copy (T-158c).
-    if (where === "in-process" && file.largestSide !== undefined) return undefined;
+    // shown publicly: where pictures are shown directly, the picture is the
+    // capped copy (T-158c), already adjusted, served at the file's own
+    // address, and none until it is made.
+    const capped = where === "in-process" && file.largestSide !== undefined;
+    if (capped && (await cappedCopy(site.organizationId, file, false)) === undefined) {
+      return undefined;
+    }
     const info = await iiifInformation(
       files.store,
       {
@@ -1196,7 +1255,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     if (tile === undefined) return undefined;
     // Loaded only for a picture with a recipe shown directly (never at start-up).
     const drawn =
-      where === "in-process" && file.adjust !== undefined
+      where === "in-process" && !capped && file.adjust !== undefined
         ? (await import("@oculus/core/image-adjustments")).adjustedDrawing(file.adjust, {
             width: info.value.width,
             height: info.value.height,
@@ -2583,8 +2642,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // T-158b): painted with the image service's whole picture, at its
             // size (adjusted, capped), never the original. Where pictures are
             // shown directly there is no such service: a recipe leaves the
-            // original as it is; a cap leaves the picture out until its capped
-            // copy (T-158c).
+            // original as it is; a cap paints the capped copy once it is made
+            // (T-158c), and leaves the picture out until then.
             if (file.adjust !== undefined || file.largestSide !== undefined) {
               const service = await imageServiceOf(site, id, file);
               if (service !== undefined && service.direct !== true) {
@@ -2598,7 +2657,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 });
                 continue;
               }
-              if (file.largestSide !== undefined) continue;
+              if (file.largestSide !== undefined) {
+                // Shown directly: the capped copy, at the file's address, once made (T-158c).
+                if (service?.direct === true) {
+                  images.push({
+                    id: file.id,
+                    url: `${site.origin}/records/${id}/files/${file.id}`,
+                    mediaType: "image/jpeg",
+                    width: service.width,
+                    height: service.height,
+                  });
+                }
+                continue;
+              }
             }
             images.push({
               id: file.id,
@@ -2700,10 +2771,24 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           }
           const { file, owner } = found;
           // Under a largest public side (T-158b, D-432) the original stays
-          // staff-only: no public download until the capped copy (T-158c).
+          // staff-only: the download is the capped copy (T-158c), and there
+          // is none until the background job has made it.
           if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
-            lookedUp();
-            throw NOT_FOUND();
+            let copy: Awaited<ReturnType<typeof cappedCopy>>;
+            try {
+              copy = await cappedCopy(owner, file, true);
+            } finally {
+              lookedUp();
+            }
+            if (!(copy instanceof Uint8Array)) throw NOT_FOUND();
+            return fileReply({
+              body: copy,
+              size: copy.byteLength,
+              mediaType: "image/jpeg",
+              fileName: publicFileName({ id: file.id, mediaType: "image/jpeg" }),
+              disposition: "attachment",
+              ended: release,
+            });
           }
           const checking = files.store.openContent(owner, file.sha256, file.size);
           // Settled when the check itself is, not when the wait is given up.

@@ -381,6 +381,17 @@ export interface FileStore {
     Uint8Array | "none" | { readonly timedOutAt: number; readonly notHere?: true } | undefined
   >;
   /**
+   * Whether a thumbnail's JPEG is cached (T-158c), without reading it: for
+   * a page that only links to a capped public copy. Optional: a store
+   * without it is read with `readThumbnail`.
+   */
+  hasThumbnail?(
+    organizationId: OrganizationId,
+    sha256: string,
+    size: string,
+    adjustKey?: string,
+  ): Promise<boolean>;
+  /**
    * Caches a thumbnail, `"none"` (the decoder refused it: never tried
    * again), `"timeout"` (too slow: tried again after a while) or
    * `"not_here"` (too large to make in process, T-111f: tried again after
@@ -710,12 +721,15 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     return join(organizationDir(organizationId), "sha256", sha256.slice(0, 2), sha256);
   }
 
-  /** The sizes thumbnails are cached for: a fixed word each, never a client's text. */
-  const THUMBNAIL_SIZE = /^[a-z]{1,16}$/;
+  /**
+   * The sizes thumbnails are cached for: a fixed word each, never a
+   * client's text, or a capped public copy's `cap` and largest side (T-158c).
+   */
+  const THUMBNAIL_SIZE = /^(?:[a-z]{1,16}|cap[0-9]{3,5})$/;
   /** The folder beside the sizes that holds wanted thumbnails' notes (S-194). */
   const WANTED = "wanted";
   /** A wanted note's name: the content, the size, the recipe's thumbnail key (S-437b3) if any, `.want`. */
-  const WANTED_NAME = /^([0-9a-f]{64})\.([a-z]{1,16})(?:\.(k[0-9a-f]{24}))?\.want$/;
+  const WANTED_NAME = /^([0-9a-f]{64})\.([a-z]{1,16}|cap[0-9]{3,5})(?:\.(k[0-9a-f]{24}))?\.want$/;
   /** A wanted note's media type: an image type's plain form. */
   const WANTED_TYPE = /^image\/[a-z0-9.+-]{1,40}$/;
   /**
@@ -819,6 +833,11 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
 
   /** The largest cached thumbnail read back (a sanity bound; they are far smaller). */
   const MAX_THUMBNAIL_BYTES = 4 * MIB;
+  /** The largest capped public copy read back (T-158c): a JPEG at the cap. */
+  const MAX_CAPPED_COPY_BYTES = 32 * MIB;
+  /** The most a cached thumbnail of `size` may hold. */
+  const thumbnailMaxBytes = (size: string): number =>
+    size.startsWith("cap") ? MAX_CAPPED_COPY_BYTES : MAX_THUMBNAIL_BYTES;
   /** The largest cached IIIF rendering read back (3,000 × 3,000 at most: far smaller as JPEG). */
   const MAX_IIIF_BYTES = 16 * MIB;
   /** A IIIF cache key: 32 hex digits, never a client's text. */
@@ -1332,12 +1351,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       if (folder === undefined) return undefined;
       const jpeg = join(folder, name);
       if (await plainFile(jpeg)) {
-        const bytes = await readStart(jpeg, MAX_THUMBNAIL_BYTES + 1).catch(() => undefined);
+        const max = thumbnailMaxBytes(size);
+        const bytes = await readStart(jpeg, max + 1).catch(() => undefined);
         // A JPEG of a sane size, or nothing (it is made again).
         if (
           bytes !== undefined &&
           bytes.length >= 4 &&
-          bytes.length <= MAX_THUMBNAIL_BYTES &&
+          bytes.length <= max &&
           bytes[0] === 0xff &&
           bytes[1] === 0xd8
         ) {
@@ -1362,6 +1382,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       }
       if (timeoutAt !== undefined) return { timedOutAt: timeoutAt };
       return undefined;
+    },
+
+    async hasThumbnail(organizationId, sha256, size, adjustKey = "") {
+      const parts = thumbnailParts(organizationId, sha256, size);
+      const name = thumbnailJpegName(sha256, adjustKey);
+      const folder = await existingFolder(...parts);
+      if (folder === undefined) return false;
+      const jpeg = join(folder, name);
+      if (!(await plainFile(jpeg))) return false;
+      const { size: bytes } = await lstat(jpeg);
+      return bytes >= 4 && bytes <= thumbnailMaxBytes(size);
     },
 
     async wantThumbnail(organizationId, sha256, size, copy) {

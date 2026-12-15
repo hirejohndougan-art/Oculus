@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newOrganizationId, type OrganizationId } from "@oculus/core";
 import { openFileStore, type FileStore } from "./file-store.js";
-import { THUMBNAIL_RETRY_MS } from "./files.js";
-import { makeJpeg } from "./images.fixtures.js";
+import { cappedCopySide, cappedCopySize, THUMBNAIL_RETRY_MS } from "./files.js";
+import { decodeJpeg, makeJpeg } from "./images.fixtures.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 import { CARD_THUMBNAIL_SIZE, makeWantedThumbnails } from "./wanted-thumbnails.js";
 import { createInProcessRenderer } from "./thumbnails-in-process.js";
@@ -177,6 +177,37 @@ describe("the background pass (S-194, D-270)", () => {
     const cached = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
     expect(cached).toBeInstanceOf(Uint8Array);
     expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("makes a capped public copy fitted to its cap, kept apart from the thumbnails (T-158c)", async () => {
+    const c = await stored(makeJpeg(1300, 700));
+    const size = cappedCopySize(650);
+    expect(cappedCopySide(size)).toBe(650);
+    for (const other of ["cap1", "cap99999", "capx", "medium"]) {
+      expect(cappedCopySide(other)).toBeUndefined();
+    }
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(false);
+    await store.wantThumbnail(org, c.sha256, size, { mediaType: "image/jpeg", bytes: c.size });
+    expect(await store.wantedThumbnails(org, 100)).toContainEqual(
+      expect.objectContaining({ sha256: c.sha256, size }),
+    );
+    const renderer = createInProcessRenderer();
+    try {
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+    } finally {
+      await renderer.close();
+    }
+    const copy = await store.readThumbnail(org, c.sha256, size);
+    if (!(copy instanceof Uint8Array)) throw new Error("no copy");
+    const picture = decodeJpeg(copy);
+    expect([picture.width, picture.height]).toEqual([650, 350]);
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(true);
+    // Not the card's thumbnail: nothing cached at that size for this content.
+    expect(await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE)).toBeUndefined();
+    // A size that is neither a word nor a cap is refused before any path is touched.
+    await expect(store.readThumbnail(org, c.sha256, "cap12")).rejects.toThrow(TypeError);
+    await expect(store.readThumbnail(org, c.sha256, "cap650x")).rejects.toThrow(TypeError);
   });
 
   it("caches the staff route's markers: none for a refusal, not here, and a timeout", async () => {

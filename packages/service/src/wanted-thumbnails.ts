@@ -28,6 +28,10 @@
  *   content that always fails is neither decoded every pass for ever nor
  *   holds up the others for more than a few passes (independent review).
  *
+ * Capped public copies (T-158c) are made the same way: a note for the
+ * size `cap<side>` (`cappedCopySize`) is the whole adjusted picture fitted
+ * to the cap, kept beside the thumbnails under the same names.
+ *
  * A note whose copy has gone, or whose thumbnail is already cached, is
  * dropped. Nothing here decides what is public: the card's route checks
  * that before it serves a cached thumbnail, and a thumbnail of a content
@@ -36,7 +40,7 @@
 import { closeSync } from "node:fs";
 import type { OrganizationId } from "@oculus/core";
 import { thumbnailAdjustKeyOf, type FileStore } from "./file-store.js";
-import { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
+import { cappedCopySide, MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
 import { THUMBNAIL_BOXES, THUMBNAIL_TYPES } from "./thumbnail-worker.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
 
@@ -98,9 +102,10 @@ export async function makeWantedThumbnails(
           .catch(() => undefined);
       // Named with the note's recipe (S-437b3).
       const adjustKey = await thumbnailAdjustKeyOf(want.adjust);
+      // A capped public copy (T-158c) is the whole adjusted picture fitted to its cap.
       const box = Object.hasOwn(THUMBNAIL_BOXES, want.size)
         ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
-        : undefined;
+        : cappedCopySide(want.size);
       if (
         box === undefined ||
         !THUMBNAIL_TYPES.has(want.mediaType) ||

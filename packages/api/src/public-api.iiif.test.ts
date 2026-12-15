@@ -22,6 +22,7 @@ import {
   createService,
   createInProcessRenderer,
   createThumbnailRenderer,
+  makeWantedThumbnails,
   openFileStore,
   type FileStore,
   type ThumbnailRenderer,
@@ -818,8 +819,44 @@ describe("a largest public side on a public host (T-158b, D-432)", () => {
         height: 350,
       });
       expect(manifest.body).not.toContain(`/files/${file}"`);
-      // The original isn't downloaded publicly under a cap (T-158c makes a copy).
+      // The original isn't downloaded publicly under a cap: none until the
+      // background job has made the capped copy (T-158c), which the asking
+      // noted for it.
       expect((await get(`/records/${record}/files/${file}`)).statusCode).toBe(404);
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [w.a] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+      const copy = await get(`/records/${record}/files/${file}`);
+      expect(copy.statusCode).toBe(200);
+      expect(String(copy.headers["content-disposition"])).toContain(`${file}.jpg`);
+      expect(Buffer.from(copy.rawPayload).equals(original)).toBe(false);
+      const copied = decodeJpeg(copy.rawPayload);
+      expect([copied.width, copied.height]).toEqual([650, 350]);
+      // Where pictures are shown directly (in process), the manifest paints
+      // the capped copy at the file's own address, at the cap's size.
+      const inProcess = createInProcessRenderer({ maxQueued: 8, regions: false });
+      const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+      const here = await buildServer({
+        env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+        logger: false,
+        routes: publicApiRoutes({ db: reader, sites, files: { store, iiif: inProcess } }),
+      });
+      try {
+        const direct = await here.inject({
+          method: "GET",
+          url: `/iiif/${record}/manifest`,
+          headers: { host: "127.0.0.1" },
+        });
+        expect(direct.statusCode, direct.body).toBe(200);
+        expect(paintedBody(direct.json())).toMatchObject({
+          id: `http://127.0.0.1/records/${record}/files/${file}`,
+          format: "image/jpeg",
+          width: 650,
+          height: 350,
+        });
+      } finally {
+        await here.close();
+        await inProcess.close();
+      }
       // Cleared: full size and the original's download again.
       ok(
         await w.service.setImageRights(
