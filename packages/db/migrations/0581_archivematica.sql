@@ -3,7 +3,7 @@
 -- links each file it sent to the file Archivematica preserved (the AIP's
 -- UUID and the file's), and to the access package (DIP) when there is one.
 -- N17's range (round 3); built as 0539 while main was past it, so the merge
--- train renumbered it above main's highest: 0580 (train-M3-14).
+-- train renumbered it above main's highest: 0581 (train-M3-14; 0580 went to the OAI sets renumbering).
 --
 -- 1. archivematica_settings: where the organization's Archivematica is and
 --    the two API keys, sealed with OCULUS_SECRET_KEY (D-140's sealing),
