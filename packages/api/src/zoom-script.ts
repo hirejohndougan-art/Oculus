@@ -511,8 +511,14 @@ export const TAGS_SCRIPT = `"use strict";
   // Words looked for (T-157c): the first place found is shown at once, once
   // the page's other scripts (the gallery) have run.
   function showFirst() {
-    var first = document.querySelector(".word-hits li[data-file]");
-    if (first) outline(first, true);
+    // The first place on a picture this page shows (the book view shows a spread).
+    var found = document.querySelectorAll(".word-hits li[data-file]");
+    for (var k = 0; k < found.length; k++) {
+      if (figureOf(found[k])) {
+        outline(found[k], true);
+        return;
+      }
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showFirst);
   else showFirst();

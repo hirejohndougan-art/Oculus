@@ -366,7 +366,15 @@ describe("searching inside a published item (T-157b)", () => {
         query: "galveston",
         hits: [{ fileId: ids.page, box: [0.1, 0.24, 0.09, 0.06], word: "Galveston" }],
       });
+      await pages.inject({
+        method: "GET",
+        url: `/records/${ids.ledger ?? ""}?book=found&q=galveston`,
+        headers: { host: "127.0.0.1", accept: "text/html" },
+      });
+      expect(seen?.book).toBe("found");
+      expect(seen?.wordHits?.hits).toHaveLength(1);
       await ask("steamboat");
+      expect(seen?.book).toBeUndefined();
       expect(seen?.wordHits).toEqual({ query: "steamboat", hits: [] });
       await ask();
       expect(seen?.wordHits).toBeUndefined();

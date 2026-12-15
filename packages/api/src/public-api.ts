@@ -252,6 +252,11 @@ export interface PublicItemView {
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: "about" | "details";
   /**
+   * The book view asked for (`?book=<page>`, T-157d): the page to open at
+   * (from 1), or `found` for the first page with a place found for `?q=`.
+   */
+  readonly book?: number | "found";
+  /**
    * The text of its shown files' pages staff published (T-117e, D-402), in
    * file and page order: "Text of this page", marked when a machine read it.
    */
@@ -858,6 +863,14 @@ export const MAX_MANIFEST_SIZINGS = 2;
 class MissingCopy extends Error {}
 
 /** `?page=N` (1 to 10,000) for an archival unit's contents; 1 when absent or not a page. */
+/** The book view asked for (`?book=`, T-157d): a page from 1, `found`, or none. */
+function bookOf(request: OculusRequest): number | "found" | undefined {
+  const raw = request.query.book;
+  if (raw === "found") return "found";
+  if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return undefined;
+  return Math.min(Number(raw), 10_000);
+}
+
 function contentsPageOf(request: OculusRequest): number {
   const raw = request.query.page;
   if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return 1;
@@ -2638,6 +2651,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         const asJson = request.query.format === "json";
         const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
         const tab = request.query.tab === "details" ? ("details" as const) : undefined;
+        const book = bookOf(request);
         if (result.ok) {
           const out = result.value;
           if (pages !== undefined) {
@@ -2921,6 +2935,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               dublinCore: out.dublinCore,
               files: shownFiles,
               ...(tab === undefined ? {} : { tab }),
+              ...(book === undefined ? {} : { book }),
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
               ...(wordHits === undefined ? {} : { wordHits }),

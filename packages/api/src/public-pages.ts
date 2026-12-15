@@ -1016,6 +1016,11 @@ export function siteCss(look: Look): string {
     `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
     // Words looked for on the pictures (T-157c): the same outline, by /site/tags.js.
     `.word-find{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:0 0 ${unit(1)}}.word-hits{margin:0 0 ${unit(1)};padding-left:1.4em}.word-hits li[data-file]{cursor:default}.word-hits li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
+    // The book view (T-157d): two pages side by side, one under the other on a narrow screen.
+    `.book-link{margin:${unit(0.5)} 0 0}.item-book{display:grid;gap:${unit(1)}}.book-nav{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.book-nav .pic-btn{display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 8px}.book-go{display:flex;gap:${unit(0.5)};align-items:end;margin-left:auto}.book-go input{width:5em}`,
+    ".book-spread{display:flex;gap:4px;justify-content:center;align-items:flex-start}.book-spread figure.book-page{flex:0 1 auto;max-width:50%}.book-spread figure.book-page:only-child{max-width:100%}.book-page figcaption{text-align:center;line-height:normal;padding:4px}",
+    "@media (max-width:40em){.book-spread{flex-direction:column;align-items:center}.book-spread figure.book-page{max-width:100%}}",
+    `.book-thumbs{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.book-thumbs img{display:block;height:4rem;width:auto}.book-thumbs a{display:block;border:2px solid transparent;min-width:2rem;min-height:2rem;text-align:center}.book-thumbs a[aria-current]{border-color:${color(c.accent)}}`,
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",
     ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
@@ -3514,7 +3519,19 @@ export function itemPage(
   ) as Readonly<Record<string, readonly string[] | undefined>>;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
   // With no picture to show, a hidden asset's placeholder in its place (T-132c).
-  const shownPicture = picturesOf(look.language, title, view);
+  const several = shownPictures(view).length > 1;
+  // Several pictures read as a book on request (T-157d), with a link to it otherwise.
+  const shownPicture =
+    several && view.book !== undefined
+      ? bookHtml(look.language, title, view)
+      : several
+        ? html`${picturesOf(look.language, title, view)}
+            <p class="book-link">
+              <a href="/records/${view.recordId}?book=1"
+                >${pt(look.language, "public.book.read")}</a
+              >
+            </p>`
+        : picturesOf(look.language, title, view);
   const pictures =
     shownPicture === "" && view.inPerson === true
       ? html`<section class="item-images">${inPersonHtml(view.recordId, "page")}</section>`
@@ -3735,6 +3752,7 @@ function wordFindHtml(view: PublicItemView, language?: string): SafeHtml {
     return clamped === 0 || clamped === 1 ? String(clamped) : clamped.toFixed(6);
   };
   return html`<form class="word-find" method="get" action="/records/${view.recordId}" role="search">
+      ${view.book === undefined ? "" : html`<input type="hidden" name="book" value="found" />`}
       <label
         >${pt(language, "public.item.find_words")}
         <input type="search" name="q" maxlength="200" value="${found?.query ?? ""}"
@@ -3756,18 +3774,22 @@ function wordFindHtml(view: PublicItemView, language?: string): SafeHtml {
               </p>
               <ol class="word-hits">
                 ${found.hits.map((hit) => {
+                  const n = pictures.indexOf(hit.fileId);
+                  const words = pt(language, "public.item.word_on_picture", {
+                    word: hit.word,
+                    n: n + 1,
+                  });
+                  // In the book view each place is a link to its page (T-157d).
+                  const linked = view.book !== undefined;
                   const attributes: Record<string, string> = {
                     "data-file": hit.fileId,
                     "data-box": hit.box.map(fraction).join(","),
-                    tabindex: "0",
+                    ...(linked ? {} : { tabindex: "0" }),
                   };
                   return html`<li
                     ${Object.entries(attributes).map(([name, value]) => html`${name}="${value}" `)}
                   >
-                    ${pt(language, "public.item.word_on_picture", {
-                      word: hit.word,
-                      n: pictures.indexOf(hit.fileId) + 1,
-                    })}
+                    ${linked ? html`<a href="${bookUrl(view.recordId, n + 1, found.query)}">${words}</a>` : words}
                   </li>`;
                 })}
               </ol>`
@@ -4128,6 +4150,150 @@ function picturesOf(
       </figure>`;
     })}
     ${pager}
+  </section>`;
+}
+
+/**
+ * The spread of a book view that shows page `n` (from 0): the first page
+ * alone, as a book's cover, then two pages side by side (2 and 3, 4 and
+ * 5, …); the last page alone when it has no partner.
+ */
+export function bookSpread(n: number, count: number): readonly number[] {
+  if (count < 1) return [];
+  const page = Math.min(Math.max(0, n), count - 1);
+  if (page === 0) return [0];
+  const left = page % 2 === 1 ? page : page - 1;
+  return left + 1 < count ? [left, left + 1] : [left];
+}
+
+/** The address of an item's book view at page `n` (from 1), keeping the words looked for. */
+function bookUrl(recordId: string, n: number, query?: string): string {
+  return `/records/${recordId}?book=${String(n)}${query === undefined ? "" : `&q=${encodeURIComponent(query)}`}`;
+}
+
+/** The page a book view opens at (from 0): the one asked for, or the first with a place found. */
+function bookPageOf(view: PublicItemView, shown: ReturnType<typeof shownPictures>): number {
+  if (view.book === "found") {
+    const first = view.wordHits?.hits[0]?.fileId;
+    const n = shown.findIndex((p) => p.file.id === first);
+    return Math.max(0, n);
+  }
+  return Math.min(Math.max(0, (view.book ?? 1) - 1), shown.length - 1);
+}
+
+/**
+ * The book view (T-157d): an item's pictures as the pages of a book, the
+ * spread that holds the page asked for (`bookSpread`), with Previous and
+ * Next, "Pages 2–3 of 10", a form to go to a page and a row of small pages
+ * to choose from, every one a plain link or form, so it works with the
+ * keyboard, a screen reader and no script. Each page is a figure the photo
+ * tags' and found words' outlines fit (`/site/tags.js`), with its page
+ * number as its caption and the picture's usual text description.
+ */
+function bookHtml(language: string | undefined, title: string, view: PublicItemView): SafeHtml {
+  const shown = shownPictures(view);
+  const count = shown.length;
+  const spread = bookSpread(bookPageOf(view, shown), count);
+  const first = spread[0] ?? 0;
+  const last = spread[spread.length - 1] ?? first;
+  const query = view.wordHits?.query;
+  const at = (n: number): string => bookUrl(view.recordId, n + 1, query);
+  const where =
+    first === last
+      ? pt(language, "public.book.page", { n: first + 1, total: count })
+      : pt(language, "public.book.pages", { first: first + 1, last: last + 1, total: count });
+  return html`<section class="item-book" aria-label="${pt(language, "public.book.label")}">
+    <nav class="book-nav" aria-label="${pt(language, "public.book.nav")}">
+      ${
+        first > 0
+          ? html`<a class="pic-btn book-prev" rel="prev" href="${at(first - 1)}"
+              >${pictureIcon(ICON_PREVIOUS)}<span>${pt(language, "public.book.previous")}</span></a
+            >`
+          : ""
+      }
+      <span class="book-where" aria-live="polite">${where}</span>
+      ${
+        last < count - 1
+          ? html`<a class="pic-btn book-next" rel="next" href="${at(last + 1)}"
+              ><span>${pt(language, "public.book.next")}</span>${pictureIcon(ICON_NEXT)}</a
+            >`
+          : ""
+      }
+      <form class="book-go" method="get" action="/records/${view.recordId}">
+        <label
+          >${pt(language, "public.book.go")}
+          <input
+            ${attributes({
+              type: "number",
+              name: "book",
+              min: 1,
+              max: count,
+              value: first + 1,
+              inputmode: "numeric",
+            })}
+        /></label>
+        ${query === undefined ? "" : html`<input type="hidden" name="q" value="${query}" />`}
+        <button type="submit">${pt(language, "public.book.go_button")}</button>
+      </form>
+    </nav>
+    <div class="book-spread">
+      ${spread.map((n) => {
+        const page = shown[n];
+        if (page === undefined) return "";
+        const { file, image } = page;
+        const alt = pictureAlt(language, title, n, count);
+        const size = pictureSize(image);
+        return html`<figure class="zoom book-page" data-original="${file.url}">
+          <div class="zoom-stage">
+            ${
+              image.drawn === undefined
+                ? html`<img
+                    class="zoom-picture"
+                    src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
+                    alt="${alt}"
+                    width="${size.width}"
+                    height="${size.height}"
+                  />`
+                : drawnPicture(image.drawn, image, file.url, {
+                    id: `book-drawn-${String(n + 1)}`,
+                    className: "zoom-picture",
+                    alt,
+                    marked: image.marked,
+                    ...drawnSize(image.drawn, PAGE_PICTURE_SIDE),
+                  })
+            }
+          </div>
+          <figcaption>${pt(language, "public.book.page", { n: n + 1, total: count })}</figcaption>
+        </figure>`;
+      })}
+    </div>
+    <ol class="book-thumbs" aria-label="${pt(language, "public.book.all_pages")}">
+      ${shown.map(({ file, image }, n) => {
+        const small = image.sizes[0] ?? { width: 1, height: 1 };
+        const current = spread.includes(n);
+        const link = {
+          href: at(n),
+          "aria-label": pt(language, "public.book.page", { n: n + 1, total: count }),
+          ...(current ? { "aria-current": "page" } : {}),
+        };
+        return html`<li>
+          <a ${attributes(link)}>
+            ${
+              image.drawn === undefined
+                ? html`<img
+                    src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
+                    alt=""
+                    loading="lazy"
+                    width="${small.width}"
+                    height="${small.height}"
+                  />`
+                : html`<span class="book-thumb-number">${n + 1}</span>`
+            }
+          </a>
+        </li>`;
+      })}
+    </ol>
+    <p><a href="/records/${view.recordId}">${pt(language, "public.book.back")}</a></p>
   </section>`;
 }
 
