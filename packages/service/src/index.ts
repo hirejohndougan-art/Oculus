@@ -79,6 +79,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export {
+  cappedCopySize,
   MAX_THUMBNAIL_SOURCE_BYTES,
   PLAY_TYPES,
   THUMBNAIL_RETRY_MS,
@@ -127,7 +128,7 @@ export {
 } from "./thumbnails-in-process.js";
 // The adjusted thumbnails' code (S-437b3) is loaded only when a thumbnail is
 // made or a file has a recipe, never at one-request start-up.
-export { thumbnailAdjustKeyOf } from "./file-store.js";
+export { thumbnailAdjustKeyOf, type ThumbnailMark } from "./file-store.js";
 export type { AdjustedRenderResult } from "./adjusted-thumbnails.js";
 export {
   CARD_THUMBNAIL_SIZE,

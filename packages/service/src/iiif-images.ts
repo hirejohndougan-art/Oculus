@@ -56,6 +56,7 @@ import {
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import type * as ImageAdjustmentMath from "@oculus/core/image-adjustments";
+import type { ImageWatermark } from "@oculus/core/image-rights";
 import type { FileStore } from "./file-store.js";
 import {
   imageDimensions,
@@ -81,6 +82,12 @@ export interface IiifSource {
    * no tile shows more detail. Absent: full size (Q-12's default).
    */
   readonly largestSide?: number;
+  /**
+   * A watermark to draw on every rendering (T-158d): the text (the
+   * public site's name) and the mark (where, how strongly). It is laid out
+   * on the whole public picture, so each region shows its own part of it.
+   */
+  readonly watermark?: { readonly text: string; readonly mark: ImageWatermark };
 }
 
 /** Why there is no image service for a file, or no rendering of one request. */
@@ -287,9 +294,20 @@ export async function iiifImage(
   const listed = iiifListed(rendering, size.value, IIIF_OUTPUT_LIMITS);
   const adjust = source.adjust;
   const math = sizes.value.math;
+  // The watermark, laid out on the whole public picture and cut to this
+  // region (T-158d); its module is loaded only for a picture with one.
+  const marking =
+    source.watermark === undefined ? undefined : await import("@oculus/core/watermark");
+  const layout =
+    marking === undefined || source.watermark === undefined
+      ? undefined
+      : marking.watermarkLayout(source.watermark.text, source.watermark.mark, size.value);
   const variant = [
     adjust === undefined || math === undefined ? "" : math.imageAdjustmentKey(adjust),
     source.largestSide === undefined ? "" : `cap${String(source.largestSide)}`,
+    layout === undefined || marking === undefined || source.watermark === undefined
+      ? ""
+      : marking.watermarkKey(source.watermark.text, source.watermark.mark),
   ]
     .filter((part) => part !== "")
     .join("-");
@@ -333,11 +351,30 @@ export async function iiifImage(
                 h: mapped.region.height,
                 width: mapped.width,
                 height: mapped.height,
+                ...(mapped.straighten === undefined ? {} : { straighten: mapped.straighten }),
               };
         })();
   if (job === undefined)
     return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
-  const post = adjust === undefined || math === undefined ? undefined : math.imagePostSteps(adjust);
+  const recipeSteps =
+    adjust === undefined || math === undefined ? undefined : math.imagePostSteps(adjust);
+  // A straightened recipe's rendering is turned and cut by the decoder (S-437d).
+  const straightening = "straighten" in job ? job.straighten : undefined;
+  const steps =
+    straightening === undefined
+      ? recipeSteps
+      : {
+          ...(recipeSteps ?? { turns: 0 as const, flip: false, greyscale: false }),
+          straighten: straightening,
+        };
+  const mark =
+    layout === undefined || marking === undefined
+      ? undefined
+      : marking.watermarkStep(layout, shownRegion, rendering.size);
+  const post =
+    mark === undefined
+      ? steps
+      : { ...(steps ?? { turns: 0 as const, flip: false, greyscale: false }), mark };
   if (listed) {
     const cached = await store
       .readIiifImage(source.organizationId, source.sha256, key)

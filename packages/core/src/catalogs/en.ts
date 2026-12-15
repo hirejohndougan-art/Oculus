@@ -377,6 +377,8 @@ export const EN: MessageCatalog = Object.freeze({
   "adjust.tone_group": "Tone",
   "adjust.greyscale": "Black and white",
   "adjust.invert": "Invert (a scanned negative)",
+  "adjust.straighten_group": "Straighten",
+  "adjust.straighten": "Straighten (degrees clockwise, -10 to 10; a crop is taken off)",
   "adjust.brightness": "Brightness (-100 to 100)",
   "adjust.contrast": "Contrast (-100 to 100)",
   "adjust.levels_group": "Levels",

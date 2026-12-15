@@ -225,6 +225,7 @@ import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
   THUMBNAIL_BOXES,
   thumbnailAdjustKeyOf,
+  type ThumbnailMark,
   DEED_FORM_ACTOR,
   MAX_THUMBNAIL_SOURCE_BYTES,
   THUMBNAIL_RETRY_MS,
@@ -280,6 +281,7 @@ import {
   type PublicImageService,
   type PublicItemView,
   type PublicPageHooks,
+  watermarkTextOf,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
 import { dateWords, loadPublicWords, pageDirection, pt, typeWords } from "./public-words.js";
@@ -997,6 +999,8 @@ export function siteCss(look: Look): string {
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    // A picture drawn adjusted (S-437b4) is sized as the picture is.
+    ".zoom-stage>svg.zoom-picture{display:block;max-width:100%;height:auto}.gallery-thumbs svg{width:auto;height:3rem;max-width:6rem}",
     // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.
     `.tag-outline{position:absolute;box-sizing:border-box;border:3px solid ${color(c.accent)};outline:2px solid ${color(c.surface)};pointer-events:none}.zooming .tag-outline{display:none}`,
     `.photo-tags ul{margin:0;padding-left:1.2em}.photo-tags li[data-file]{cursor:default}.photo-tags li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
@@ -2855,11 +2859,13 @@ async function cardPicture(
     readonly largestSide?: number | undefined;
   },
   store: FileStore,
+  /** A watermark (T-158d2): the card is the marked picture. */
+  mark?: ThumbnailMark,
 ): Promise<Uint8Array | undefined> {
   if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
   const size = cardSizeUnder(file.largestSide);
   const cached = await store
-    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust))
+    .readThumbnail(organizationId, file.sha256, size, await thumbnailAdjustKeyOf(file.adjust, mark))
     .catch(() => undefined);
   if (cached instanceof Uint8Array) return cached;
   const waiting =
@@ -2871,6 +2877,7 @@ async function cardPicture(
         mediaType: file.mediaType,
         bytes: file.size,
         adjust: file.adjust,
+        mark,
       })
       .catch(() => undefined);
   }
@@ -3656,6 +3663,102 @@ function pictureSize(image: PublicImageService): { width: number; height: number
   return fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
 }
 
+/**
+ * A picture shown directly with a recipe (S-437b4): the original drawn
+ * turned, mirrored, cropped and toned by SVG attributes (no inline styles,
+ * which the public pages' policy refuses), at `width` × `height`. `id`
+ * names its filter, so it must be unique on the page.
+ */
+function drawnPicture(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  original: { readonly width: number; readonly height: number },
+  url: string,
+  options: {
+    readonly id: string;
+    readonly className: string;
+    readonly alt: string;
+    readonly width: number;
+    readonly height: number;
+    readonly marked?: PublicImageService["marked"];
+  },
+): SafeHtml {
+  const filtered = drawn.greyscale || drawn.tone !== undefined;
+  const table = { type: "table", tableValues: drawn.tone ?? "" };
+  const filter = filtered
+    ? html`<filter ${attributes({ id: options.id, "color-interpolation-filters": "sRGB" })}
+        >${
+          drawn.greyscale
+            ? html`<feColorMatrix ${attributes({ type: "saturate", values: "0" })} />`
+            : ""
+        }${
+          drawn.tone === undefined
+            ? ""
+            : html`<feComponentTransfer
+                ><feFuncR ${attributes(table)} /><feFuncG ${attributes(table)} /><feFuncB
+                  ${attributes(table)}
+              /></feComponentTransfer>`
+        }</filter
+      >`
+    : "";
+  const svg = attributes({
+    class: `${options.className} drawn-picture`,
+    viewBox: drawn.viewBox,
+    width: options.width,
+    height: options.height,
+    preserveAspectRatio: "xMidYMid meet",
+    ...(options.alt === ""
+      ? { "aria-hidden": "true" }
+      : { role: "img", "aria-label": options.alt }),
+    focusable: "false",
+  });
+  const image = attributes({
+    href: url,
+    width: original.width,
+    height: original.height,
+    preserveAspectRatio: "none",
+    ...(drawn.transform === "" ? {} : { transform: drawn.transform }),
+    ...(filtered ? { filter: `url(#${options.id})` } : {}),
+  });
+  // A watermark (T-158d2b), drawn over the picture where it is shown directly.
+  const marked = options.marked;
+  const shadow = marked && {
+    d: marked.shadow,
+    fill: "#000",
+    "fill-opacity": Math.round(marked.opacity * 60) / 100,
+  };
+  const white = marked && { d: marked.white, fill: "#fff", "fill-opacity": marked.opacity };
+  const mark =
+    shadow === undefined || white === undefined
+      ? ""
+      : html`<path ${attributes(shadow)} /><path ${attributes(white)} />`;
+  return html`<svg ${svg}>
+    ${filter}
+    <image ${image} />
+    ${mark}
+  </svg>`;
+}
+
+/**
+ * Attributes from names and values, each value escaped as the page's
+ * template escapes it (for markup whose attributes are chosen in code).
+ */
+function attributes(pairs: Readonly<Record<string, string | number>>): SafeHtml {
+  return html`${Object.entries(pairs).map(([name, value]) => html`${name}="${value}" `)}`;
+}
+
+/** The size a drawn picture is shown at: its own, within `PAGE_PICTURE_SIDE`. */
+function drawnSize(
+  drawn: NonNullable<PublicImageService["drawn"]>,
+  side: number,
+): { width: number; height: number } {
+  const longer = Math.max(drawn.width, drawn.height);
+  if (longer <= side) return { width: drawn.width, height: drawn.height };
+  return {
+    width: Math.max(1, Math.round((drawn.width * side) / longer)),
+    height: Math.max(1, Math.round((drawn.height * side) / longer)),
+  };
+}
+
 /** The pictures an item page shows (T-058d): its files with an image service, in order. */
 function shownPictures(view: PublicItemView) {
   return view.files.flatMap((f) => (f.image === undefined ? [] : [{ file: f, image: f.image }]));
@@ -3776,12 +3879,22 @@ function picturesOf(
         <ul class="gallery-thumbs">
           ${shown.map(({ file, image }, n) => {
             const small = image.sizes[0] ?? { width: 1, height: 1 };
+            const label = pt(language, "public.image.show", { n: n + 1, total: count });
+            if (image.drawn !== undefined) {
+              return html`<li>
+                <button ${attributes({ type: "button", "data-show": n, "aria-label": label })}>
+                  ${drawnPicture(image.drawn, image, file.url, {
+                    id: `drawn-${String(n + 1)}-small`,
+                    className: "gallery-thumb",
+                    alt: "",
+                    marked: image.marked,
+                    ...drawnSize(image.drawn, Math.max(small.width, small.height)),
+                  })}
+                </button>
+              </li>`;
+            }
             return html`<li>
-              <button
-                type="button"
-                data-show="${n}"
-                aria-label="${pt(language, "public.image.show", { n: n + 1, total: count })}"
-              >
+              <button type="button" data-show="${n}" aria-label="${label}">
                 <img
                   src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
                   data-original="${file.url}"
@@ -3810,7 +3923,7 @@ function picturesOf(
       return html`<figure
         class="zoom"
         id="item-image-${n + 1}"
-        data-zoom="${image.service}"
+        ${attributes(image.drawn === undefined ? { "data-zoom": image.service } : { "data-drawn": "1" })}
         data-width="${image.width}"
         data-height="${image.height}"
         data-tile="${image.tileWidth}"
@@ -3819,14 +3932,24 @@ function picturesOf(
         ${image.direct === true ? html`data-direct="1"` : ""}
       >
         <div class="zoom-stage">
-          <img
-            class="zoom-picture"
-            src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
-            ${n === 0 ? "" : html`loading="lazy"`}
-            alt="${alt}"
-            width="${size.width}"
-            height="${size.height}"
-          />
+          ${
+            image.drawn === undefined
+              ? html`<img
+                  class="zoom-picture"
+                  src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
+                  ${n === 0 ? "" : html`loading="lazy"`}
+                  alt="${alt}"
+                  width="${size.width}"
+                  height="${size.height}"
+                />`
+              : drawnPicture(image.drawn, image, file.url, {
+                  id: `drawn-${String(n + 1)}`,
+                  className: "zoom-picture",
+                  alt,
+                  marked: image.marked,
+                  ...drawnSize(image.drawn, PAGE_PICTURE_SIDE),
+                })
+          }
         </div>
         <div class="pic-bar">
           ${
@@ -7907,7 +8030,14 @@ export function publicPages(options: PublicPageOptions): {
             // made in the background job, never here; until it exists, the
             // original, and a note so the job makes it.
             if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
-              const card = await cardPicture(site.organizationId, file, files.store);
+              const card = await cardPicture(
+                site.organizationId,
+                file,
+                files.store,
+                file.watermark === undefined
+                  ? undefined
+                  : { text: watermarkTextOf(site), mark: file.watermark },
+              );
               if (card !== undefined) {
                 // S-258: the web server keeps a copy only of a site open to
                 // everyone (never one behind a password or restricted).
@@ -7940,8 +8070,16 @@ export function publicPages(options: PublicPageOptions): {
               }
             }
             // Under a largest public side (T-158b, D-432) the original stays
-            // staff-only: a card's thumbnail or nothing.
-            if (file.largestSide !== undefined) throw new Refusal(404, "not_found");
+            // staff-only, a watermarked picture (T-158d2) is never shown
+            // unmarked, and an adjusted one never as uploaded (S-437b4b): a
+            // card's thumbnail or nothing, until the background job makes it.
+            if (
+              file.largestSide !== undefined ||
+              file.watermark !== undefined ||
+              (file.adjust !== undefined && request.query.size === "card")
+            ) {
+              throw new Refusal(404, "not_found");
+            }
             const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
             if (open === undefined) {
               log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
