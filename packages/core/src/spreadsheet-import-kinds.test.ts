@@ -15,6 +15,7 @@ import {
   planSpreadsheetImport,
   templateSheetHeading,
 } from "./spreadsheet-import.js";
+import { checkedKindText, type NewFieldKind } from "./field-kinds.js";
 
 const ORG = newOrganizationId();
 
@@ -183,5 +184,69 @@ describe("spreadsheet cells of the newer kinds (D-497)", () => {
     const p = plan("Title,Subjects\nA,Cats");
     expect(p.skippedColumns[0]?.reason).toMatch(/controlled term/);
     expect(p.rows[0]?.status).toBe("create");
+  });
+});
+
+describe("reading back the words Oculus writes (T-192d)", () => {
+  it("reads a report's CSV words for every newer kind as the value they came from", () => {
+    const values: Record<string, unknown> = {
+      pages: 1250.5,
+      on_loan: true,
+      where: { lat: 29.46, lon: -95.05 },
+      worth: { amount: 12500, currency: "USD" },
+      size: { dimensions: [8, 10], unit: "in" },
+      runs: "PT1H30M5S",
+      contact: "someone@example.org",
+      phone: "+1 409 555 0100",
+    };
+    const kinds: Readonly<Record<string, NewFieldKind | undefined>> = {
+      pages: "number",
+      on_loan: "yes_no",
+      where: "coordinates",
+      worth: "money",
+      size: "measurement",
+      runs: "duration",
+      contact: "email",
+      phone: "phone",
+    };
+    const heading: Record<string, string> = {
+      pages: "Pages",
+      on_loan: "On loan",
+      where: "Where",
+      worth: "Worth",
+      size: "Size",
+      runs: "Runs",
+      contact: "Contact",
+      phone: "Phone",
+    };
+    const keys = Object.keys(values);
+    const words = keys.map((k) => checkedKindText(kinds[k] ?? "number", values[k]) ?? "");
+    // As the report writes them: grouped numbers, a unit word with the
+    // other system of units, a duration in words.
+    expect(words).toContain("1,250.5");
+    expect(words).toContain("12,500.00 USD");
+    expect(words.find((w) => w.startsWith("8 × 10 in."))).toMatch(/\(20\.3 × 25\.4 cm\)$/);
+    expect(words).toContain("1 h 30 min 5 s");
+    const csv = `Title,${keys.map((k) => heading[k]).join(",")}\nA,${words
+      .map((w) => `"${w.replace(/"/g, '""')}"`)
+      .join(",")}`;
+    const p = plan(csv);
+    expect(p.rows[0]?.problems).toEqual([]);
+    expect(p.rows[0]?.record?.fields).toMatchObject(values);
+  });
+
+  it("reads short durations, zero, and still refuses what isn't one of these forms", () => {
+    const p = plan('Title,Runs,Pages,Worth,Size\nA,45 s,"1,234",USD 1.50,10 x 20 cm\nB,0 s,,,');
+    expect(p.rows[0]?.record?.fields).toMatchObject({
+      runs: "PT45S",
+      pages: 1234,
+      worth: { amount: 1.5, currency: "USD" },
+      size: { dimensions: [10, 20], unit: "cm" },
+    });
+    expect(p.rows[1]?.record?.fields).toMatchObject({ runs: "PT0S" });
+    expect(plan('Title,Pages\nA,"1,25"').rows[0]?.status).toBe("refused");
+    expect(plan('Title,Worth\nA,"1,2345.00 USD"').rows[0]?.status).toBe("refused");
+    expect(plan("Title,Size\nA,8 x 10 in. (oops").rows[0]?.status).toBe("refused");
+    expect(plan("Title,Runs\nA,1 h 75 min").rows[0]?.status).toBe("refused");
   });
 });
