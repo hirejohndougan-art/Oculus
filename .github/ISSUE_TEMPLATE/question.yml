@@ -1,0 +1,15 @@
+name: A question
+description: Prefer Discussions; use this only if Discussions is off
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Say what you are trying to do, not only what you tried.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Oculus version, if you know it
