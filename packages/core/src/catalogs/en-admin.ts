@@ -4514,48 +4514,48 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The language of any writing or speech in it. Leave it empty if there is none.",
   "wizard.plain.language.example": "English; Spanish.",
   // The examples for a kind of site's templates (S-577, T-177's profiles).
-  "wizard.plain.item_title.example.fine-art": "Harbor at Dusk, oil on canvas",
-  "wizard.plain.item_title.example.anthropology-archaeology":
+  "wizard.plain.item_title.example.fine_art": "Harbor at Dusk, oil on canvas",
+  "wizard.plain.item_title.example.anthropology_archaeology":
     "Shell-tempered pottery sherd from the bayou site",
-  "wizard.plain.item_title.example.natural-history": "Blue crab, collected at the bayou mouth",
-  "wizard.plain.item_title.example.small-library":
+  "wizard.plain.item_title.example.natural_history": "Blue crab, collected at the bayou mouth",
+  "wizard.plain.item_title.example.small_library":
     "A History of the Gulf Coast Railroad, first edition",
-  "wizard.plain.description.example.fine-art":
+  "wizard.plain.description.example.fine_art":
     "A small oil painting of fishing boats in an orange evening light, signed lower right.",
-  "wizard.plain.description.example.anthropology-archaeology":
+  "wizard.plain.description.example.anthropology_archaeology":
     "A rim sherd with incised lines, found in the second test pit, with charcoal nearby.",
-  "wizard.plain.description.example.natural-history":
+  "wizard.plain.description.example.natural_history":
     "An adult male crab, dried, with both claws; one leg is missing.",
-  "wizard.plain.description.example.small-library":
+  "wizard.plain.description.example.small_library":
     "A bound history of the local railroad, with fold-out maps and the author's signature.",
-  "wizard.plain.creator.example.fine-art": "The artist's signature, lower right: J. Invented.",
-  "wizard.plain.creator.example.anthropology-archaeology":
+  "wizard.plain.creator.example.fine_art": "The artist's signature, lower right: J. Invented.",
+  "wizard.plain.creator.example.anthropology_archaeology":
     "Made by the people who lived at the bayou site; maker unknown.",
-  "wizard.plain.creator.example.natural-history": "Collected by the museum's 1978 field survey.",
-  "wizard.plain.creator.example.small-library":
+  "wizard.plain.creator.example.natural_history": "Collected by the museum's 1978 field survey.",
+  "wizard.plain.creator.example.small_library":
     "Written by an invented local author; printed by a Galveston press.",
-  "wizard.plain.material.example.fine-art": "Oil on canvas; bronze on a marble base.",
-  "wizard.plain.material.example.anthropology-archaeology": "Fired clay with crushed shell.",
-  "wizard.plain.material.example.natural-history": "Dried specimen; in alcohol.",
-  "wizard.plain.material.example.small-library": "Cloth binding; paperback.",
-  "wizard.plain.extent.example.fine-art": "24 x 36 inches, framed.",
-  "wizard.plain.extent.example.anthropology-archaeology": "1 sherd, 5 cm across.",
-  "wizard.plain.extent.example.natural-history": "1 specimen, 14 cm across the shell.",
-  "wizard.plain.extent.example.small-library": "1 volume, 312 pages.",
-  "wizard.plain.date.example.fine-art": "Painted about 1935; 1960s.",
-  "wizard.plain.date.example.anthropology-archaeology":
+  "wizard.plain.material.example.fine_art": "Oil on canvas; bronze on a marble base.",
+  "wizard.plain.material.example.anthropology_archaeology": "Fired clay with crushed shell.",
+  "wizard.plain.material.example.natural_history": "Dried specimen; in alcohol.",
+  "wizard.plain.material.example.small_library": "Cloth binding; paperback.",
+  "wizard.plain.extent.example.fine_art": "24 x 36 inches, framed.",
+  "wizard.plain.extent.example.anthropology_archaeology": "1 sherd, 5 cm across.",
+  "wizard.plain.extent.example.natural_history": "1 specimen, 14 cm across the shell.",
+  "wizard.plain.extent.example.small_library": "1 volume, 312 pages.",
+  "wizard.plain.date.example.fine_art": "Painted about 1935; 1960s.",
+  "wizard.plain.date.example.anthropology_archaeology":
     "Excavated June 1987; made about AD 800 to 1200.",
-  "wizard.plain.date.example.natural-history": "Collected May 12, 1978.",
-  "wizard.plain.date.example.small-library": "Published 1922; reprinted 1950.",
-  "wizard.plain.subject.example.fine-art": "A seascape: harbors, boats, sunsets.",
-  "wizard.plain.subject.example.anthropology-archaeology":
+  "wizard.plain.date.example.natural_history": "Collected May 12, 1978.",
+  "wizard.plain.date.example.small_library": "Published 1922; reprinted 1950.",
+  "wizard.plain.subject.example.fine_art": "A seascape: harbors, boats, sunsets.",
+  "wizard.plain.subject.example.anthropology_archaeology":
     "Pottery; shell middens; the site's name.",
-  "wizard.plain.subject.example.natural-history": "Crabs; estuaries; the place it was found.",
-  "wizard.plain.subject.example.small-library": "Railroads; the history of the town.",
-  "wizard.plain.place.example.fine-art": "Painted at the harbor in Galveston, Texas.",
-  "wizard.plain.place.example.anthropology-archaeology": "The bayou site, test pit 2, 40 cm down.",
-  "wizard.plain.place.example.natural-history": "Mouth of the bayou, Galveston County, Texas.",
-  "wizard.plain.place.example.small-library": "Published in Houston, Texas.",
+  "wizard.plain.subject.example.natural_history": "Crabs; estuaries; the place it was found.",
+  "wizard.plain.subject.example.small_library": "Railroads; the history of the town.",
+  "wizard.plain.place.example.fine_art": "Painted at the harbor in Galveston, Texas.",
+  "wizard.plain.place.example.anthropology_archaeology": "The bayou site, test pit 2, 40 cm down.",
+  "wizard.plain.place.example.natural_history": "Mouth of the bayou, Galveston County, Texas.",
+  "wizard.plain.place.example.small_library": "Published in Houston, Texas.",
   "wizard.plain.history.question": "What do you know about their life or history?",
   "wizard.plain.history.why":
     "A few lines help people tell them apart from others with the same name.",

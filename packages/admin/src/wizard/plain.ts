@@ -28,6 +28,9 @@ export const TEMPLATE_PROFILES: Readonly<Record<string, string>> = Object.freeze
   "anthropology-object": "anthropology-archaeology",
   "natural-history-specimen": "natural-history",
   "library-book": "small-library",
+  // T-175a's word record; the catalog has no language examples yet, so its
+  // steps keep the local-history ones.
+  "dictionary-entry": "language-materials",
 });
 
 /**
@@ -135,6 +138,7 @@ export interface PlainWords {
 /**
  * The plain words for `key`, or undefined when the catalog has none. The
  * example is the kind of site's (`wizard.plain.<key>.example.<profile>`,
+ * the profile's hyphens written as underscores, as catalog keys allow;
  * S-577) where the catalog has one, else the local-history one.
  */
 export function plainWords(key: string | undefined, profile?: string): PlainWords | undefined {
@@ -148,7 +152,8 @@ export function plainWords(key: string | undefined, profile?: string): PlainWord
   const why = word("why");
   const explain = word("explain");
   const example =
-    (profile === undefined ? undefined : word(`example.${profile}`)) ?? word("example");
+    (profile === undefined ? undefined : word(`example.${profile.replace(/-/g, "_")}`)) ??
+    word("example");
   if (question === undefined || why === undefined || explain === undefined) return undefined;
   return { question, why, explain, example: example ?? "" };
 }

@@ -129,6 +129,11 @@ describe("examples from the right kind of site (S-577)", () => {
     expect(profileOfTemplate("library-book")).toBe("small-library");
     expect(profileOfTemplate("natural-history-specimen")).toBe("natural-history");
     expect(profileOfTemplate("anthropology-object")).toBe("anthropology-archaeology");
+    expect(profileOfTemplate("dictionary-entry")).toBe("language-materials");
+    // No language examples in the catalog yet: the local-history ones.
+    expect(plainWords("item_title", "language-materials")?.example).toBe(
+      plainWords("item_title")?.example,
+    );
     // Local history keeps the examples everyone starts with; shared templates too.
     expect(profileOfTemplate("spectrum-object")).toBeUndefined();
     expect(profileOfTemplate("isaar-cpf-agent")).toBeUndefined();
@@ -138,7 +143,7 @@ describe("examples from the right kind of site (S-577)", () => {
 
   it("gives the kind of site's example where the catalog has one, else the local-history one", () => {
     expect(plainWords("material", "fine-art")?.example).toBe(
-      t("wizard.plain.material.example.fine-art"),
+      t("wizard.plain.material.example.fine_art"),
     );
     expect(plainWords("material", "fine-art")?.example).not.toBe(plainWords("material")?.example);
     // No library example for storage: the local-history one.
@@ -182,7 +187,7 @@ describe("examples from the right kind of site (S-577)", () => {
       ]) {
         const words = plainWords(key, profile);
         expect(words?.example, `${key} ${profile}`).toBe(
-          t(`wizard.plain.${key}.example.${profile}`),
+          t(`wizard.plain.${key}.example.${profile.replace(/-/g, "_")}`),
         );
         if (words !== undefined) expect(repeatedText("", words)).toEqual([]);
       }
