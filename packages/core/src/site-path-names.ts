@@ -38,6 +38,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "deaccessions",
   "deed-templates",
   "deeds",
+  // The Deleted list (S-556b, D-586).
+  "deleted-records",
   "donor-links",
   "donors",
   // The exhibitions screens (T-154b, D-316).
