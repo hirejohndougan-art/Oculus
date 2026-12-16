@@ -83,3 +83,5 @@ LOCKED: M3 · train-M3-18 · 2026-12-16 02:23 CT
 FREE
 LOCKED: J1 chat · S-544 merge note · 2026-12-16 02:35 CT
 FREE
+LOCKED: M3 · review notes on train-M3-18 · 2026-12-16 04:35 CT
+FREE
