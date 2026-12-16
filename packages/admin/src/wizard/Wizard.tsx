@@ -383,8 +383,9 @@ export function Wizard<A>(props: WizardProps<A>) {
     (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;
 
   return (
-    // S-543 (4): long words and addresses wrap, so nothing is wider than a phone.
-    <div style={{ overflowWrap: "anywhere", maxWidth: "100%" }}>
+    // S-543 (4): long words and addresses wrap, so nothing is wider than a phone;
+    // only a word too long for the line breaks, never an ordinary one (S-544, D-570).
+    <div style={{ overflowWrap: "break-word", maxWidth: "100%" }}>
       <div className={styles.header}>
         <div>
           {icons.length === 0 ? null : <EmptyPicture icons={icons} />}

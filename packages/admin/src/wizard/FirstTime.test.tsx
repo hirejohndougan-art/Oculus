@@ -113,7 +113,8 @@ describe("the first-time path (S-543)", () => {
     while (outer !== null && !(outer.getAttribute("style") ?? "").includes("overflow-wrap")) {
       outer = outer.parentElement;
     }
-    expect(outer?.getAttribute("style")).toMatch(/overflow-wrap: anywhere/);
+    // break-word, not anywhere: S-544 (D-570) breaks only a word too long for the line.
+    expect(outer?.getAttribute("style")).toMatch(/overflow-wrap: break-word/);
     await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Shrimp boats");
     await user.click(screen.getByRole("button", { name: "Next" }));
 
