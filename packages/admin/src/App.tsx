@@ -125,6 +125,7 @@ import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { BagsLazy } from "./settings/BagsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
+import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
 import { SiteSetupLazy } from "./settings/SiteSetupLazy";
 import { PublishingSettings } from "./settings/Publishing";
@@ -444,6 +445,8 @@ export const ROUTES: RouteObject[] = [
               { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
+              // Whether the organization offers the NAGPRA tools (T-171b3, D-602).
+              { path: "nagpra", element: <NagpraSettingsLazy /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).

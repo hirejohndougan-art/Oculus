@@ -352,3 +352,325 @@ describe("the NAGPRA mark (T-171b1)", () => {
     ).rejects.toThrow();
   });
 });
+
+const consent = (extra: Record<string, unknown> = {}) => ({
+  consent: {
+    parties: ["Invented Nation", "Invented Lineal Descendant"],
+    givenOn: "2026-01-10",
+    uses: ["exhibition"],
+    conditions: "Invented: shown covered, no photographs.",
+    ...extra,
+  },
+});
+
+describe("NAGPRA consents and the refusals (T-171b2)", () => {
+  it("records consents only for a marked record, with nagpra.edit and the tools on; never changed, withdrawn once", async () => {
+    await ready();
+    const w = await world();
+    const mark = { category: "sacred_object" };
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+    // Not marked: no consent needed.
+    expect(
+      codes(await service.recordNagpraConsent(who(w, w.officer), w.basket, consent())),
+    ).toEqual(["not_marked"]);
+    ok(await service.setNagpraMark(who(w, w.officer), w.basket, { mark }));
+    // Neither a site manager nor a NAGPRA reader records one.
+    for (const user of [w.manager, w.reader]) {
+      expect(codes(await service.recordNagpraConsent(who(w, user), w.basket, consent()))).toEqual([
+        "not_permitted",
+      ]);
+    }
+    expect(codes(await service.nagpraConsents(who(w, w.manager), w.basket))).toEqual([
+      "not_permitted",
+    ]);
+    // Checked: parties, days, uses, unknown fields.
+    expect(
+      codes(
+        await service.recordNagpraConsent(who(w, w.officer), w.basket, consent({ parties: [] })),
+      ),
+    ).toEqual(["invalid_parties"]);
+    expect(
+      codes(
+        await service.recordNagpraConsent(
+          who(w, w.officer),
+          w.basket,
+          consent({ givenOn: "2026-02-30", uses: ["selling"] }),
+        ),
+      ),
+    ).toEqual(["invalid_day", "invalid_uses"]);
+    expect(
+      codes(
+        await service.recordNagpraConsent(
+          who(w, w.officer),
+          w.basket,
+          consent({ endsOn: "2025-12-31" }),
+        ),
+      ),
+    ).toEqual(["ends_before_given"]);
+    expect(
+      codes(await service.recordNagpraConsent(who(w, w.officer), w.basket, { other: 1 })),
+    ).toEqual(["invalid_request"]);
+    const made = ok(
+      await service.recordNagpraConsent(
+        who(w, w.officer),
+        w.basket,
+        consent({ uses: ["photography", "exhibition", "exhibition"] }),
+      ),
+    );
+    expect(made.marked).toBe(true);
+    expect(made.canChange).toBe(true);
+    expect(made.consents).toHaveLength(1);
+    const c = made.consents[0];
+    expect(c?.uses).toEqual(["exhibition", "photography"]);
+    expect(c?.inForce).toEqual(["exhibition", "photography"]);
+    expect(c?.parties).toEqual(["Invented Nation", "Invented Lineal Descendant"]);
+    // A reader sees it, changes nothing.
+    const seen = ok(await service.nagpraConsents(who(w, w.reader), w.basket));
+    expect(seen.consents.map((x) => x.id)).toEqual([c?.id]);
+    expect(seen.canChange).toBe(false);
+    expect(
+      codes(
+        await service.withdrawNagpraConsent(who(w, w.reader), w.basket, c?.id, { reason: "x" }),
+      ),
+    ).toEqual(["not_permitted"]);
+    // Never changed or deleted in storage, even by the writer.
+    await expect(
+      s.writer.execute(sql`UPDATE public.record_nagpra_consents SET conditions = 'x'`),
+    ).rejects.toThrow();
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.record_nagpra_consents`),
+    ).rejects.toThrow();
+    // Withdrawn once, with a reason.
+    expect(
+      codes(
+        await service.withdrawNagpraConsent(who(w, w.officer), w.basket, c?.id, { reason: " " }),
+      ),
+    ).toEqual(["empty"]);
+    const gone = ok(
+      await service.withdrawNagpraConsent(who(w, w.officer), w.basket, c?.id, {
+        reason: "Invented: recorded on the wrong record.",
+      }),
+    );
+    expect(gone.consents[0]?.withdrawnReason).toBe("Invented: recorded on the wrong record.");
+    expect(gone.consents[0]?.inForce).toEqual([]);
+    expect(
+      codes(
+        await service.withdrawNagpraConsent(who(w, w.officer), w.basket, c?.id, { reason: "x" }),
+      ),
+    ).toEqual(["unknown_consent"]);
+    // The tools off: nothing recorded.
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: false }));
+    expect(
+      codes(await service.recordNagpraConsent(who(w, w.officer), w.basket, consent())),
+    ).toEqual(["nagpra_off"]);
+    // Still never public: a consent doesn't open a marked record (D-602).
+    expect(await isPublic(w, w.basket)).toBe(false);
+  });
+
+  it("refuses a marked object on an exhibition or a loan out until a consent in force allows it", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-agent",
+        organizationId: w.org,
+        label: "t-agent",
+        appliesTo: ["agent"],
+        fields: [
+          {
+            key: "description",
+            label: "description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public" as const,
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const root = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const borrower = ok(
+      await service.createRecord(root, {
+        kind: "agent",
+        agentType: "organization",
+        title: "Invented borrowing museum",
+        templateKey: "t-agent",
+        fields: {},
+      }),
+    ).record.id;
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.basket, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    const exhibition = (objects: RecordId[]) => ({
+      number: "EX-1",
+      title: "Invented exhibition",
+      type: "temporary",
+      status: "planned",
+      opensOn: "2026-03-01",
+      closesOn: "2099-06-30",
+      curatorIds: [],
+      objects: objects.map((recordId) => ({ recordId })),
+    });
+    // The unmarked paddle goes on; the marked basket doesn't.
+    const made = ok(
+      await service.saveExhibition(root, null, exhibition([w.draft]), { expectedVersion: 0 }),
+    );
+    const added = await service.saveExhibition(
+      root,
+      made.exhibition.id,
+      exhibition([w.draft, w.basket]),
+      { expectedVersion: 1 },
+    );
+    expect(codes(added)).toEqual(["nagpra_consent_needed"]);
+    expect(added.ok ? [] : added.issues[0]?.path).toEqual(["exhibition", "objects", 1, "recordId"]);
+    // A consent for photography only, or one ended, or one given later, allows nothing here.
+    for (const extra of [{ uses: ["photography", "loan"] }, { endsOn: "2026-01-11" }]) {
+      ok(await service.recordNagpraConsent(who(w, w.officer), w.basket, consent(extra)));
+    }
+    // Never recorded before the day it was given.
+    expect(
+      codes(
+        await service.recordNagpraConsent(
+          who(w, w.officer),
+          w.basket,
+          consent({ givenOn: "2099-01-01" }),
+        ),
+      ),
+    ).toEqual(["given_later"]);
+    // A scan of the marked basket is refused as the basket is.
+    expect(
+      codes(
+        await service.saveExhibition(root, made.exhibition.id, exhibition([w.draft, w.scan]), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["nagpra_consent_needed"]);
+    // A move made by hand for a use with no consent is refused too.
+    for (const reason of ["research", "exhibition"]) {
+      expect(
+        codes(
+          await service.recordMove(root, {
+            recordId: w.basket,
+            locationId: "00000000-0000-4000-8000-000000000000",
+            movedOn: "2026-06-01",
+            reason,
+          }),
+        ),
+      ).toEqual(["nagpra_consent_needed"]);
+    }
+    expect(
+      codes(
+        await service.saveExhibition(root, made.exhibition.id, exhibition([w.draft, w.basket]), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["nagpra_consent_needed"]);
+    const forShow = ok(
+      await service.recordNagpraConsent(who(w, w.officer), w.basket, consent()),
+    ).consents.find((x) => x.inForce.includes("exhibition"));
+    ok(
+      await service.saveExhibition(root, made.exhibition.id, exhibition([w.draft, w.basket]), {
+        expectedVersion: 1,
+      }),
+    );
+    // Withdrawn before installing: installing refuses.
+    ok(
+      await service.withdrawNagpraConsent(who(w, w.officer), w.basket, forShow?.id, {
+        reason: "Invented: the parties asked.",
+      }),
+    );
+    expect(
+      codes(await service.installExhibition(root, made.exhibition.id, { expectedVersion: 2 })),
+    ).toEqual(["nagpra_consent_needed"]);
+    // A loan out: refused until a consent allows a loan (the photography-and-loan one does).
+    const loan = (items: RecordId[]) => ({
+      direction: "out",
+      number: "LO-1",
+      agentId: borrower,
+      beginOn: "2026-06-01",
+      endOn: "2099-10-31",
+      status: "agreed",
+      statusOn: "2026-05-20",
+      items: items.map((recordId) => ({ recordId })),
+    });
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.draft, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    const refused = await service.saveLoan(root, null, loan([w.basket, w.draft]), {
+      expectedVersion: 0,
+    });
+    expect(codes(refused)).toEqual(["nagpra_consent_needed"]);
+    expect(refused.ok ? [] : refused.issues[0]?.path).toEqual(["loan", "items", 1, "recordId"]);
+    const lent = ok(await service.saveLoan(root, null, loan([w.basket]), { expectedVersion: 0 }));
+    // Its consent withdrawn: the item doesn't go out.
+    const forLoan = ok(await service.nagpraConsents(who(w, w.officer), w.basket)).consents.find(
+      (x) => x.inForce.includes("loan"),
+    );
+    ok(
+      await service.withdrawNagpraConsent(who(w, w.officer), w.basket, forLoan?.id, {
+        reason: "Invented: the parties asked.",
+      }),
+    );
+    expect(
+      codes(
+        await service.recordLoanMove(
+          root,
+          lent.loan.id,
+          {
+            recordId: w.basket,
+            locationId: "00000000-0000-4000-8000-000000000000",
+            movedOn: "2026-06-01",
+          },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["nagpra_consent_needed"]);
+  });
+});
+
+describe("NAGPRA handling instructions (T-171b3)", () => {
+  it("are shown to anyone who may see the record, and nothing else of the mark", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+    expect(ok(await service.nagpraHandling(who(w, w.cataloger), w.basket))).toEqual({
+      recordId: w.basket,
+      handling: null,
+      canView: false,
+    });
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.basket, {
+        mark: {
+          category: "human_remains",
+          note: "Invented note.",
+          handling: "Gloves; keep covered.",
+        },
+      }),
+    );
+    expect(ok(await service.nagpraHandling(who(w, w.watcher), w.basket))).toEqual({
+      recordId: w.basket,
+      handling: "Gloves; keep covered.",
+      canView: false,
+    });
+    expect(ok(await service.nagpraHandling(who(w, w.reader), w.basket)).canView).toBe(true);
+    // A scan is handled as the record it shows.
+    expect(ok(await service.nagpraHandling(who(w, w.watcher), w.scan)).handling).toBe(
+      "Gloves; keep covered.",
+    );
+    // Someone of another site is told there is no such record.
+    expect(codes(await service.nagpraHandling(who(w, w.stranger), w.basket))).not.toEqual([]);
+    // A mark with no handling instructions says nothing.
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.draft, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    expect(ok(await service.nagpraHandling(who(w, w.cataloger), w.draft)).handling).toBeNull();
+  });
+});

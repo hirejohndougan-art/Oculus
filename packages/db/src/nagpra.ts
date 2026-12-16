@@ -180,3 +180,181 @@ export async function readNagpraHistory(
     LIMIT ${MAX_NAGPRA_HISTORY}`);
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
+
+// ---------------------------------------------------------------------------
+// Consents (T-171b2, D-603; migration 0602)
+
+/** At most this many consents of one record read back at once. */
+export const MAX_NAGPRA_CONSENTS = 200;
+
+export interface StoredNagpraConsent {
+  readonly id: string;
+  readonly parties: readonly string[];
+  readonly givenOn: string;
+  readonly uses: readonly string[];
+  readonly conditions: string;
+  readonly endsOn: string | null;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+  readonly withdrawnAt: string | null;
+  readonly withdrawnBy: string | null;
+  readonly withdrawnReason: string | null;
+}
+
+/** A record's consents, newest given first, at most `MAX_NAGPRA_CONSENTS`. */
+export async function readNagpraConsents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly StoredNagpraConsent[]> {
+  ids(organizationId, recordId);
+  const rows = await db.rows<{
+    id: string;
+    parties: string[];
+    given_on: string;
+    uses: string[];
+    conditions: string;
+    ends_on: string | null;
+    recorded_by: string;
+    recorded_at: string;
+    withdrawn_at: string | null;
+    withdrawn_by: string | null;
+    withdrawn_reason: string | null;
+  }>(sql`
+    SELECT id::text AS id, parties, to_char(given_on, 'YYYY-MM-DD') AS given_on, uses,
+           conditions, to_char(ends_on, 'YYYY-MM-DD') AS ends_on,
+           recorded_by::text AS recorded_by,
+           to_char(recorded_at AT TIME ZONE 'UTC', ${ISO}) AS recorded_at,
+           to_char(withdrawn_at AT TIME ZONE 'UTC', ${ISO}) AS withdrawn_at,
+           withdrawn_by::text AS withdrawn_by, withdrawn_reason
+    FROM public.record_nagpra_consents
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY given_on DESC, recorded_at DESC, id DESC
+    LIMIT ${MAX_NAGPRA_CONSENTS}`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        id: r.id,
+        parties: Object.freeze([...r.parties]),
+        givenOn: r.given_on,
+        uses: Object.freeze([...r.uses]),
+        conditions: r.conditions,
+        endsOn: r.ends_on,
+        recordedBy: r.recorded_by,
+        recordedAt: r.recorded_at,
+        withdrawnAt: r.withdrawn_at,
+        withdrawnBy: r.withdrawn_by,
+        withdrawnReason: r.withdrawn_reason,
+      }),
+    ),
+  );
+}
+
+/** How many consents a record has (withdrawn ones too). */
+export async function countNagpraConsents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<number> {
+  ids(organizationId, recordId);
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.record_nagpra_consents
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return row?.n ?? 0;
+}
+
+/** Records a consent (checked by core's `validateNagpraConsent`); returns its ID. */
+export async function insertNagpraConsent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  consent: {
+    readonly parties: readonly string[];
+    readonly givenOn: string;
+    readonly uses: readonly string[];
+    readonly conditions: string;
+    readonly endsOn: string | null;
+  },
+  actor: UserId,
+): Promise<string> {
+  ids(organizationId, recordId);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const id = randomUUID();
+  await db.execute(sql`
+    INSERT INTO public.record_nagpra_consents
+      (organization_id, id, record_id, parties, given_on, uses, conditions, ends_on, recorded_by)
+    VALUES (${organizationId}::uuid, ${id}::uuid, ${recordId}::uuid,
+            ${[...consent.parties]}::text[], ${consent.givenOn}::date, ${[...consent.uses]}::text[],
+            ${consent.conditions}, ${consent.endsOn}::date, ${actor}::uuid)`);
+  return id;
+}
+
+/**
+ * Withdraws a record's consent, once. Returns false when there is no such
+ * consent of that record, or it was withdrawn already.
+ */
+export async function withdrawNagpraConsent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  consentId: string,
+  reason: string,
+  actor: UserId,
+): Promise<boolean> {
+  ids(organizationId, recordId);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const rows = await db.rows<{ id: string }>(sql`
+    UPDATE public.record_nagpra_consents
+    SET withdrawn_at = clock_timestamp(), withdrawn_by = ${actor}::uuid,
+        withdrawn_reason = ${reason}
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND id = ${consentId}::uuid AND withdrawn_at IS NULL
+    RETURNING id::text AS id`);
+  return rows.length === 1;
+}
+
+/**
+ * Of `recordIds`, those marked possibly NAGPRA-related (a scan: the record it
+ * shows, as 0595's `record_nagpra_hides`) with no consent in force on `day`
+ * (`YYYY-MM-DD`) allowing `use`: the ones a use must refuse. A record with no
+ * mark needs no consent. The records (and the ones the scans show) are
+ * locked `FOR SHARE` first, so a consent withdrawn or a mark set at the
+ * same time (both lock the record) is waited for and seen.
+ */
+export async function nagpraConsentMissing(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+  use: string,
+  day: string,
+): Promise<readonly RecordId[]> {
+  orgOnly(organizationId);
+  const wanted = [...new Set(recordIds)];
+  if (wanted.length === 0) return [];
+  if (!wanted.every(isRecordId)) throw new TypeError("not an ID");
+  await db.rows(sql`
+    SELECT 1 FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (r.id = ANY (${wanted}::uuid[])
+           OR r.id IN (SELECT s.represents_id FROM public.records s
+                       WHERE s.organization_id = ${organizationId}::uuid
+                         AND s.id = ANY (${wanted}::uuid[]) AND s.kind = 'digital_asset'))
+    ORDER BY r.id
+    FOR SHARE OF r`);
+  const rows = await db.rows<{ record_id: RecordId }>(sql`
+    SELECT DISTINCT r.id::text AS record_id
+    FROM public.records r
+    JOIN public.record_nagpra_marks m
+      ON m.organization_id = r.organization_id
+     AND (m.record_id = r.id OR (r.kind = 'digital_asset' AND m.record_id = r.represents_id))
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.id = ANY (${wanted}::uuid[])
+      AND NOT EXISTS (
+        SELECT 1 FROM public.record_nagpra_consents c
+        WHERE c.organization_id = m.organization_id AND c.record_id = m.record_id
+          AND c.withdrawn_at IS NULL AND ${use} = ANY (c.uses)
+          AND c.given_on <= ${day}::date
+          AND (c.ends_on IS NULL OR c.ends_on >= ${day}::date))`);
+  const missing = new Set(rows.map((r) => r.record_id));
+  return Object.freeze(wanted.filter((id) => missing.has(id)));
+}

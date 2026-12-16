@@ -48,7 +48,7 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "PUT", url: string, as: string, body?: unknown) {
+async function call(method: "GET" | "PUT" | "POST", url: string, as: string, body?: unknown) {
   const token = tokens[as] ?? "";
   const res = await app.inject({
     method,
@@ -91,8 +91,52 @@ describe("the NAGPRA mark over HTTP (T-171b1)", () => {
     expect(set.json).toMatchObject({ mark: { category: "human_remains" }, canChange: true });
     expect((await call("GET", path, "cataloger")).status).toBe(403);
     expect((await call("PUT", path, "cataloger", { mark: null })).status).toBe(403);
+    // The handling instructions, for anyone who may see the record (T-171b3).
+    expect((await call("GET", `${path}/handling`, "cataloger")).json).toEqual({
+      recordId: basket,
+      handling: "Keep covered.",
+      canView: false,
+    });
     const history = await call("GET", `${path}/history`, "root");
     expect((history.json.changes as unknown[]).length).toBe(1);
     expect((await call("PUT", path, "root", { mark: null, extra: 1 })).status).toBe(422);
+  });
+});
+
+describe("NAGPRA consents over HTTP (T-171b2)", () => {
+  it("are recorded and withdrawn by a NAGPRA editor, refused to a cataloger", async () => {
+    const path = `/api/records/${basket}/nagpra/consents`;
+    expect((await call("PUT", "/api/nagpra/settings", "root", { enabled: true })).status).toBe(200);
+    expect(
+      (
+        await call("PUT", `/api/records/${basket}/nagpra`, "root", {
+          mark: { category: "sacred_object" },
+        })
+      ).status,
+    ).toBe(200);
+    const consent = { parties: ["Invented Nation"], givenOn: "2026-01-10", uses: ["research"] };
+    expect((await call("POST", path, "cataloger", { consent })).status).toBe(403);
+    expect((await call("GET", path, "cataloger")).status).toBe(403);
+    const bad = await call("POST", path, "root", { consent: { ...consent, uses: ["selling"] } });
+    expect(bad.status).toBe(422);
+    expect(codes(bad)).toEqual(["invalid_uses"]);
+    expect((await call("POST", path, "root", { consent, extra: 1 })).status).toBe(422);
+    const made = await call("POST", path, "root", { consent });
+    expect(made.status).toBe(201);
+    const consents = made.json.consents as { id: string; inForce: string[] }[];
+    expect(consents).toHaveLength(1);
+    expect(consents[0]?.inForce).toEqual(["research"]);
+    const id = consents[0]?.id ?? "";
+    expect(
+      (await call("POST", `${path}/${id}/withdraw`, "cataloger", { reason: "x" })).status,
+    ).toBe(403);
+    const gone = await call("POST", `${path}/${id}/withdraw`, "root", { reason: "Invented." });
+    expect(gone.status).toBe(200);
+    expect((gone.json.consents as { withdrawnReason: string }[])[0]?.withdrawnReason).toBe(
+      "Invented.",
+    );
+    expect(
+      (await call("POST", `${path}/${id}/withdraw`, "root", { reason: "Again." })).status,
+    ).toBe(422);
   });
 });

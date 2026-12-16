@@ -449,6 +449,30 @@ export function loanOperations(run: Runner): LoanOperations {
     return row?.today ?? "";
   }
 
+  /**
+   * T-171b2 (D-603): the first of `recordIds` marked possibly NAGPRA-related
+   * with no consent in force on `day` allowing a loan, as a refusal at
+   * `path(j)`. Loaded on use: loans load at start-up, the NAGPRA reads don't.
+   */
+  async function nagpraRefusal(
+    tx: Queryable,
+    org: OrganizationId,
+    recordIds: readonly RecordId[],
+    day: string,
+    path: (recordId: RecordId) => (string | number)[],
+  ): Promise<Refusal | undefined> {
+    if (recordIds.length === 0) return undefined;
+    const { nagpraConsentMissing } = await import("@oculus/db/on-demand");
+    const missing = new Set<string>(await nagpraConsentMissing(tx, org, recordIds, "loan", day));
+    const first = recordIds.find((id) => missing.has(id));
+    if (first === undefined) return undefined;
+    return refusal(
+      path(first),
+      "nagpra_consent_needed",
+      "This object needs a NAGPRA consent for a loan first: someone with NAGPRA access records it.",
+    );
+  }
+
   async function conditionLogOf(
     tx: Queryable,
     org: OrganizationId,
@@ -778,6 +802,30 @@ export function loanOperations(run: Runner): LoanOperations {
             }
           }
         }
+        // An item new to a loan out, marked possibly NAGPRA-related, needs a
+        // consent allowing a loan (T-171b2, D-603).
+        if (next.direction === "out") {
+          const had = new Set<string>(before?.items.map((i) => i.recordId) ?? []);
+          // New items, and items newly linked to a move out made by hand.
+          const linkOf = (loan: Loan | undefined, r: RecordId): unknown =>
+            (loan?.items.find((i) => i.recordId === r) as Record<string, unknown> | undefined)
+              ?.loanOutMoveId;
+          const added = next.items
+            .map((i) => i.recordId)
+            .filter(
+              (r) =>
+                !had.has(r) ||
+                (linkOf(next, r) !== undefined && linkOf(next, r) !== linkOf(before, r)),
+            );
+          const day = (await today(tx, who.organizationId)) || now.toISOString().slice(0, 10);
+          const nagpra = await nagpraRefusal(tx, who.organizationId, added, day, (r) => [
+            "loan",
+            "items",
+            next.items.findIndex((i) => i.recordId === r),
+            "recordId",
+          ]);
+          if (nagpra !== undefined) return nagpra;
+        }
         const markerOf = (loan: Loan | undefined, recordId: RecordId, key: string): unknown =>
           (
             loan?.items.find((i) => i.recordId === recordId) as Record<string, unknown> | undefined
@@ -917,6 +965,17 @@ export function loanOperations(run: Runner): LoanOperations {
         const reason = out ? (begun ? "return" : "loan_out") : begun ? "departure" : "placement";
         let fields: Record<string, unknown>;
         if (reason === "loan_out") {
+          // Going out needs a consent in force on the day it goes (T-171b2, D-603).
+          const movedOn = own(input, "movedOn");
+          const day =
+            typeof movedOn === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(movedOn)
+              ? movedOn
+              : (await today(tx, who.organizationId)) || new Date().toISOString().slice(0, 10);
+          const nagpra = await nagpraRefusal(tx, who.organizationId, [item.recordId], day, () => [
+            "move",
+            "recordId",
+          ]);
+          if (nagpra !== undefined) return nagpra;
           const planned = loanOutMove(
             loan,
             recordId,

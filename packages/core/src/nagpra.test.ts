@@ -7,7 +7,14 @@ import {
   newOrganizationId,
   validateCustomRole,
 } from "./index.js";
-import { NAGPRA_CATEGORIES, validateNagpraMark } from "./nagpra.js";
+import {
+  NAGPRA_CATEGORIES,
+  NAGPRA_CONSENT_USES,
+  consentAllows,
+  validateConsentWithdrawal,
+  validateNagpraConsent,
+  validateNagpraMark,
+} from "./nagpra.js";
 
 const codes = (r: { ok: boolean; issues?: readonly { code: string }[] }) =>
   r.ok ? [] : (r.issues ?? []).map((i) => i.code);
@@ -54,5 +61,77 @@ describe("the NAGPRA permissions", () => {
       });
     expect(role(["records.view", "nagpra.view", "nagpra.edit"]).ok).toBe(true);
     expect(codes(role(["records.view", "nagpra.edit"]))).toEqual(["view_permission_required"]);
+  });
+});
+
+describe("NAGPRA consents (T-171b2)", () => {
+  const base = {
+    parties: [" Invented Nation ", "Invented Descendant"],
+    givenOn: "2026-01-10",
+    uses: ["research", "exhibition"],
+  };
+
+  it("takes parties, a day, uses in a fixed order, conditions and an end", () => {
+    expect(NAGPRA_CONSENT_USES).toEqual([
+      "exhibition",
+      "loan",
+      "access",
+      "research",
+      "photography",
+    ]);
+    expect(validateNagpraConsent({ ...base, endsOn: "2026-12-31" })).toEqual({
+      ok: true,
+      value: {
+        parties: ["Invented Nation", "Invented Descendant"],
+        givenOn: "2026-01-10",
+        uses: ["exhibition", "research"],
+        conditions: "",
+        endsOn: "2026-12-31",
+      },
+    });
+  });
+
+  it("refuses what isn't a consent", () => {
+    expect(codes(validateNagpraConsent([]))).toEqual(["invalid_consent"]);
+    expect(codes(validateNagpraConsent({ ...base, x: 1 }))).toEqual(["unknown_field"]);
+    expect(codes(validateNagpraConsent({ ...base, parties: [] }))).toEqual(["invalid_parties"]);
+    expect(codes(validateNagpraConsent({ ...base, parties: ["a", "A"] }))).toEqual(["duplicate"]);
+    expect(codes(validateNagpraConsent({ ...base, parties: ["a\nb"] }))).toEqual(["invalid_text"]);
+    expect(codes(validateNagpraConsent({ ...base, parties: [""] }))).toEqual(["empty"]);
+    expect(codes(validateNagpraConsent({ ...base, parties: [null] }))).toEqual(["invalid_text"]);
+    expect(codes(validateNagpraConsent({ ...base, givenOn: "2026-02-29" }))).toEqual([
+      "invalid_day",
+    ]);
+    expect(codes(validateNagpraConsent({ ...base, uses: [] }))).toEqual(["invalid_uses"]);
+    expect(codes(validateNagpraConsent({ ...base, endsOn: "2026-01-09" }))).toEqual([
+      "ends_before_given",
+    ]);
+    expect(codes(validateNagpraConsent({ ...base, conditions: "x".repeat(4001) }))).toEqual([
+      "too_long",
+    ]);
+    expect(codes(validateConsentWithdrawal({ reason: "  " }))).toEqual(["empty"]);
+    expect(codes(validateConsentWithdrawal({ reason: "ok", x: 1 }))).toEqual(["invalid_request"]);
+    expect(validateConsentWithdrawal({ reason: " Asked. " })).toEqual({
+      ok: true,
+      value: { reason: "Asked." },
+    });
+  });
+
+  it("allows a use only while given, not ended and not withdrawn", () => {
+    const c = {
+      givenOn: "2026-01-10",
+      endsOn: "2026-03-01",
+      uses: ["exhibition"],
+      withdrawnAt: null,
+    };
+    expect(consentAllows(c, "exhibition", "2026-01-10")).toBe(true);
+    expect(consentAllows(c, "exhibition", "2026-03-01")).toBe(true);
+    expect(consentAllows(c, "exhibition", "2026-03-02")).toBe(false);
+    expect(consentAllows(c, "exhibition", "2026-01-09")).toBe(false);
+    expect(consentAllows(c, "loan", "2026-02-01")).toBe(false);
+    expect(
+      consentAllows({ ...c, withdrawnAt: "2026-02-01T00:00:00.000Z" }, "exhibition", "2026-02-01"),
+    ).toBe(false);
+    expect(consentAllows({ ...c, endsOn: null }, "exhibition", "2099-01-01")).toBe(true);
   });
 });

@@ -62,6 +62,7 @@ import {
   countExhibitions,
   exhibitionsOfRecord,
   insertExhibition,
+  nagpraConsentMissing,
   readExhibition,
   readExhibitionHistory,
   readExhibitions,
@@ -188,6 +189,32 @@ function holdsSomewhere(access: Access, permission: RolePermission): boolean {
 /** The records an exhibition names: its objects and its curators. */
 function recordsOf(e: Exhibition): RecordId[] {
   return [...e.objects.map((o) => o.recordId), ...e.curatorIds];
+}
+
+/**
+ * T-171b2 (D-603): of `objects`, the first marked possibly NAGPRA-related
+ * with no consent in force today allowing exhibition, as a refusal. Said
+ * without the mark's category; whoever may edit the exhibition sees the
+ * record anyway.
+ */
+async function nagpraRefusal(
+  tx: Queryable,
+  org: OrganizationId,
+  exhibition: Exhibition,
+  objects: ReadonlySet<string> | undefined,
+  day: string,
+): Promise<Refusal | undefined> {
+  const wanted = exhibition.objects
+    .map((o) => o.recordId)
+    .filter((id) => objects === undefined || objects.has(id));
+  const missing = new Set<string>(await nagpraConsentMissing(tx, org, wanted, "exhibition", day));
+  const i = exhibition.objects.findIndex((o) => missing.has(o.recordId));
+  if (i < 0) return undefined;
+  return refusal(
+    ["exhibition", "objects", i, "recordId"],
+    "nagpra_consent_needed",
+    "This object needs a NAGPRA consent for exhibition first: someone with NAGPRA access records it.",
+  );
 }
 
 function prefixed(issues: readonly Issue[]): Refusal {
@@ -357,6 +384,11 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     return row?.today ?? "";
   }
 
+  /** The organization's today, or the UTC day when its time zone can't be read. */
+  async function dayOf(tx: Queryable, org: OrganizationId): Promise<string> {
+    return (await today(tx, org)) || new Date(await storageNow(tx)).toISOString().slice(0, 10);
+  }
+
   /**
    * Installs or closes: the exhibition at `expected`, which the person may
    * edit whole, with its moves written under the storage lock and its new
@@ -397,6 +429,12 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           ? "Only a planned exhibition is installed."
           : "Only an installed exhibition is closed.",
       );
+    }
+    // Installing moves every object onto show: each marked one needs a
+    // consent in force today allowing exhibition (T-171b2, D-603).
+    if (action === "install") {
+      const nagpra = await nagpraRefusal(tx, org, exhibition, undefined, await dayOf(tx, org));
+      if (nagpra !== undefined) return nagpra;
     }
     const locationId = exhibition.locationId;
     if (locationId === undefined) {
@@ -678,6 +716,14 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         }
         const refused = await checkRecords(tx, org, may.access, next);
         if (refused !== undefined) return refused;
+        // An object new to the exhibition, marked possibly NAGPRA-related,
+        // needs a consent allowing exhibition (T-171b2, D-603).
+        const had = new Set<string>(before?.objects.map((o) => o.recordId) ?? []);
+        const added = new Set(next.objects.map((o) => o.recordId).filter((id) => !had.has(id)));
+        if (added.size > 0) {
+          const nagpra = await nagpraRefusal(tx, org, next, added, await dayOf(tx, org));
+          if (nagpra !== undefined) return nagpra;
+        }
         if (next.locationId !== undefined && next.locationId !== before?.locationId) {
           // One of the organization's own shelves or display places, never an outside one.
           const location = (await readStorage(tx, org)).locations

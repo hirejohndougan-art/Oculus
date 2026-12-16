@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0596_sitemap_days.sql";
+export const CATALOG_DETAIL_MIGRATION = "0602_nagpra_consents.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -159,6 +159,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_cultural_labels: "47111cc537d65243",
     record_identifiers: "d5d562efcafb5eaa",
     record_label_events: "ba2a9e1648eebba6",
+    record_nagpra_consents: "1179ccbe4d732c41",
     record_nagpra_events: "eba0a7d217483b2d",
     record_nagpra_marks: "9c060f4c341457fd",
     record_protocols: "6b4b2b1c56c2ece4",
@@ -431,6 +432,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_cultural_labels: "0d4b319099791188",
     record_identifiers: "b4daecbc4a616fa7",
     record_label_events: "c7588e4939d07173",
+    record_nagpra_consents: "25794d459d6ce513",
     record_nagpra_events: "b581a65c9f6bff66",
     record_nagpra_marks: "9fc17653aabdaa3a",
     record_protocols: "d250f4c311c4ee8b",
@@ -700,6 +702,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_cultural_labels: "265b9599eb0f6b1f",
     record_identifiers: "dfe41849ed5b4a2e",
     record_label_events: "90b38e726f611753",
+    record_nagpra_consents: "415cf44bfa30bac2",
     record_nagpra_events: "26eab978bfaa7698",
     record_nagpra_marks: "e52b49ada01c680b",
     record_protocols: "e36c38088fea402e",
@@ -967,6 +970,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_cultural_labels: "45aee72bc323f2e5",
     record_identifiers: "ae9d164f62428dce",
     record_label_events: "f79951ab5c68d28c",
+    record_nagpra_consents: "c1ed0edd459fb49c",
     record_nagpra_events: "08e7991d5c2c957a",
     record_nagpra_marks: "85c935b954e94dab",
     record_protocols: "b0f0f86b250f3703",
@@ -1259,6 +1263,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_label_events_append_only: "55a477b06234ab05",
     record_label_events_check_new: "ffeae1df80ce5e1b",
     record_marked_staff_only: "7389a50f13db70d5",
+    record_nagpra_consents_guard: "65b34b87326a1ea5",
+    record_nagpra_consents_no_truncate: "5430fa18396c7461",
     record_nagpra_events_append_only: "aa86d62a739f643f",
     record_nagpra_events_check_new: "cf528fc887597287",
     record_nagpra_hides: "3d592018249e7d03",
@@ -1547,6 +1553,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "52f7f650691dcf4b",
     record_identifiers: "8a59a875936dced9",
     record_label_events: "7b59ca6140783f63",
+    record_nagpra_consents: "aa089b8577fbadbc",
     record_nagpra_events: "40eb79097beefa6d",
     record_nagpra_marks: "ac7f008995c3c31b",
     record_protocols: "0396b13f2bc82687",

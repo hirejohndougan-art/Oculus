@@ -564,7 +564,14 @@ export {
   readNagpraMark,
   writeNagpraEnabled,
   writeNagpraMark,
+  MAX_NAGPRA_CONSENTS,
+  countNagpraConsents,
+  insertNagpraConsent,
+  nagpraConsentMissing,
+  readNagpraConsents,
+  withdrawNagpraConsent,
   type StoredNagpraChange,
+  type StoredNagpraConsent,
   type StoredNagpraMark,
 } from "./nagpra.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
