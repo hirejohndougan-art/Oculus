@@ -53,6 +53,7 @@ import {
 import type { OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   MAX_REVIEW_NOTE,
+  PUBLIC_TRANSCRIPTION_ACTOR,
   transcriptionProgress,
   validateTranscriptionColumns,
   validateVolunteerTranscription,
@@ -61,6 +62,7 @@ import {
   lockRecord,
   readRecordPlace,
   siteOfOrganization,
+  spendFormSeal,
   sql,
   takeRequestCount,
   type Queryable,
@@ -74,6 +76,9 @@ import {
   listApprovedTables,
   listCreditedVolunteers,
   listTranscriptions,
+  listTranscribableFiles,
+  readRecordTitle,
+  readTranscriptionPageStates,
   lockSiteTranscriptions,
   lockTranscriptionPage,
   publicPageFile,
@@ -101,7 +106,7 @@ import { cleanPageText, MAX_PAGE_TEXT, MAX_TEXT_PAGE, onePage, takesText } from 
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** The actor the public host takes transcriptions as. */
-export const PUBLIC_TRANSCRIPTION_ACTOR = "system:public-transcription";
+export { PUBLIC_TRANSCRIPTION_ACTOR };
 /** The most transcriptions a site takes in any 24 hours. */
 export const MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY = 500;
 /**
@@ -131,6 +136,38 @@ export type TranscriptionView = Omit<StoredTranscription, "volunteerEmail"> & {
   readonly volunteerEmail: string | null;
 };
 
+/** One page a volunteer may type up (T-140c). */
+export interface TranscriptionTargetPage {
+  /** The digital asset the file belongs to: its public address is under it. */
+  readonly fileRecordId: RecordId;
+  readonly fileId: string;
+  readonly mediaType: string;
+  readonly page: number;
+  readonly state: "open" | "needs_review" | "done";
+}
+
+export interface TranscriptionTargetView {
+  readonly recordId: RecordId;
+  readonly title: string;
+  /** The columns rows are typed in (T-140b), or null for free text. */
+  readonly columns: readonly string[] | null;
+  readonly pages: readonly TranscriptionTargetPage[];
+  readonly done: number;
+  readonly needsReview: number;
+  /** Done, as a whole percentage of the pages listed. */
+  readonly percent: number;
+}
+
+/** At most this many pages are listed for one record. */
+export const MAX_TARGET_PAGES = 500;
+/** A PDF with no text yet: at most this many pages offered, one after another (D-606). */
+export const MAX_UNREAD_PDF_PAGES = 30;
+
+/** Whether the public host sends a file in this scan state (as `publicFileServed`). */
+function servedScanState(state: string | null): boolean {
+  return state !== "infected" && state !== "pending" && state !== "failed";
+}
+
 export interface TranscriptionOperations {
   transcriptionOpening(
     context: unknown,
@@ -153,9 +190,29 @@ export interface TranscriptionOperations {
     fileId: unknown,
     page: unknown,
     transcription: unknown,
-    /** `sender`: the client address (or a key for it) the public host counts (S-507). */
-    options?: { readonly sender?: unknown },
+    /**
+     * `sender`: the client address (or a key for it) the public host counts
+     * (S-507); `sealNonce`: the form's seal, spent with the send (T-140c,
+     * D-606: a seal spent already is `seal_spent`).
+     */
+    options?: { readonly sender?: unknown; readonly sealNonce?: unknown },
   ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+  /**
+   * What the public item page offers a volunteer (T-140c, the public host
+   * only): the open record's title, its columns (or null), and its pages,
+   * each open, waiting for review or done, with the progress.
+   */
+  transcriptionTarget(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<TranscriptionTargetView>>;
+  /** Whether the record takes transcriptions on the site now (the public host only). */
+  transcriptionOpenHere(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<boolean>>;
   /** Erases a volunteer's email address from their pages on a site (`{ email }`; its managers). */
   eraseTranscriptionEmail(
     context: unknown,
@@ -482,12 +539,13 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           typeof fileId === "string"
             ? await publicPageFile(tx, who.organizationId, siteId, recordId, fileId)
             : undefined;
-        // Only page images and PDFs take text (as T-117a), never a file found infected.
+        // Only page images and PDFs take text (as T-117a), and only files the
+        // public is sent (never infected, waiting for a scan or failing it).
         if (
           typeof fileId !== "string" ||
           file === undefined ||
           !takesText(file.mediaType) ||
-          file.scanState === "infected"
+          !servedScanState(file.scanState)
         ) {
           return refusal(["fileId"], "unknown_page", "This item has no such page.");
         }
@@ -508,6 +566,13 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
             "invalid_text",
             `Type what the page says: at most ${MAX_PAGE_TEXT.toLocaleString("en-US")} characters.`,
           );
+        }
+        const sealNonce = options.sealNonce;
+        if (
+          sealNonce !== undefined &&
+          (typeof sealNonce !== "string" || !/^[0-9a-f]{32}$/.test(sealNonce))
+        ) {
+          return refusal(["seal"], "invalid_seal", "This form's seal isn't one.");
         }
         await lockSiteTranscriptions(tx, who.organizationId, siteId);
         await lockTranscriptionPage(tx, who.organizationId, fileId, page);
@@ -552,6 +617,14 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           ))
         ) {
           return tooMany();
+        }
+        // The form's seal, spent with the send (T-140c, D-606; S-399's rule):
+        // last, so a refused send leaves it unspent.
+        if (
+          typeof sealNonce === "string" &&
+          !(await spendFormSeal(tx, who.organizationId, "transcription", sealNonce))
+        ) {
+          return refusal(["seal"], "seal_spent", "This page has been sent already.");
         }
         const taken = await insertTranscription(tx, who.organizationId, {
           siteId,
@@ -794,6 +867,79 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
             done: counts.done,
             needsReview: counts.needsReview,
             percent: transcriptionProgress(total, counts.done),
+          }),
+        };
+      });
+    },
+
+    transcriptionOpenHere(context, siteId, recordId) {
+      return run("transcriptionOpenHere", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId) || !isRecordId(recordId)) return { ok: true, value: false };
+        const opening = await readTranscriptionOpening(tx, who.organizationId, recordId);
+        return {
+          ok: true,
+          value:
+            opening?.siteId === siteId &&
+            (await recordPublicOnSite(tx, who.organizationId, siteId, recordId)),
+        };
+      });
+    },
+
+    transcriptionTarget(context, siteId, recordId) {
+      return run("transcriptionTarget", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
+          return UNKNOWN_SITE();
+        }
+        if (!isRecordId(recordId)) return NOT_OPEN();
+        const opening = await readTranscriptionOpening(tx, who.organizationId, recordId);
+        // Closed, open on another site, or no longer public here: all alike.
+        if (
+          opening?.siteId !== siteId ||
+          !(await recordPublicOnSite(tx, who.organizationId, siteId, recordId))
+        ) {
+          return NOT_OPEN();
+        }
+        const files = await listTranscribableFiles(tx, who.organizationId, siteId, recordId);
+        const states = await readTranscriptionPageStates(tx, who.organizationId, recordId);
+        const pages: TranscriptionTargetPage[] = [];
+        for (const file of files) {
+          // Page images and PDFs only, and only files the public is sent:
+          // never one found infected, waiting for its scan or failing it.
+          if (!takesText(file.mediaType) || !servedScanState(file.scanState)) continue;
+          // An image is one page. A PDF has the pages its text already has
+          // (OCR read them), or else those sent so far and the next one, at
+          // most MAX_UNREAD_PDF_PAGES (its length isn't known: D-606).
+          const count = onePage(file.mediaType)
+            ? 1
+            : file.textPages > 0
+              ? Math.min(MAX_TEXT_PAGE, Math.max(file.textPages, file.sentPages))
+              : Math.min(MAX_UNREAD_PDF_PAGES, file.sentPages + 1);
+          for (let page = 1; page <= count && pages.length < MAX_TARGET_PAGES; page++) {
+            pages.push(
+              Object.freeze({
+                fileRecordId: file.fileRecordId,
+                fileId: file.fileId,
+                mediaType: file.mediaType,
+                page,
+                state: states.get(`${file.fileId}:${String(page)}`) ?? "open",
+              }),
+            );
+          }
+        }
+        const done = pages.filter((p) => p.state === "done").length;
+        const needsReview = pages.filter((p) => p.state === "needs_review").length;
+        return {
+          ok: true,
+          value: Object.freeze({
+            recordId,
+            title: (await readRecordTitle(tx, who.organizationId, recordId)) ?? "",
+            columns: opening.columns,
+            pages: Object.freeze(pages),
+            done,
+            needsReview,
+            percent: transcriptionProgress(pages.length, done),
           }),
         };
       });

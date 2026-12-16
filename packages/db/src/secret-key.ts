@@ -190,7 +190,12 @@ export function assertSecretKeyring(keyring: unknown): asserts keyring is Secret
 }
 
 /** The labels `sealKeyFor` gives keys for; each its own key. */
-export type SealKeyLabel = "site form" | "deed form" | "editor pass" | "item message";
+export type SealKeyLabel =
+  | "site form"
+  | "deed form"
+  | "editor pass"
+  | "item message"
+  | "transcription";
 
 /**
  * A 32-byte HMAC key for `label`, the same in every process started with the

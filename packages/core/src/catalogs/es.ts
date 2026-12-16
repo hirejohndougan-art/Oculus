@@ -484,4 +484,50 @@ export const ES: MessageCatalog = Object.freeze({
     "Su mensaje ha llegado a {site}. Puede que le escriban a la dirección que nos dio.",
   "public.message.already": "Este mensaje ya se envió. No hace falta enviarlo otra vez.",
   "public.message.back": "Volver a {title}",
+  // Volunteer transcription on the public item page (T-140c).
+  "public.transcribe.link": "Ayude a transcribir este objeto",
+  "public.transcribe.title": "Transcribir: {title}",
+  "public.transcribe.intro":
+    "Escriba lo que dice cada página, para que todos puedan leerla y buscarla. Nuestro personal revisa cada página antes de mostrarla.",
+  "public.transcribe.progress": "{done} de {total} páginas hechas, {waiting} en espera de revisión",
+  "public.transcribe.no_pages": "Este objeto aún no tiene páginas para transcribir.",
+  "public.transcribe.page": "Página {page}",
+  "public.transcribe.file_page": "Archivo {file}, página {page}",
+  "public.transcribe.state.open": "falta el texto",
+  "public.transcribe.state.needs_review": "en espera de revisión",
+  "public.transcribe.state.done": "hecha",
+  "public.transcribe.all_pages": "Todas las páginas",
+  "public.transcribe.download": "Descargar el archivo de la página y buscar en él la página {page}",
+  "public.transcribe.problem.yours_full":
+    "Ya nos ha enviado todas las páginas que podemos recibir de usted hoy. ¡Gracias! Inténtelo de nuevo mañana.",
+  "public.transcribe.who_reads":
+    "Solo nuestro personal guarda su nombre y su correo electrónico. Si lo acepta, su nombre aparece con nuestros voluntarios; su correo nunca se publica.",
+  "public.transcribe.text": "Lo que dice la página",
+  "public.transcribe.text_hint":
+    "Escríbalo tal como está, línea por línea, con su ortografía. Omita lo que no pueda leer o escriba [?].",
+  "public.transcribe.rows": "Las filas de la página",
+  "public.transcribe.rows_hint":
+    "Una línea de la página en cada fila, en las columnas indicadas. Deje vacías las filas que no necesite.",
+  "public.transcribe.cell": "Fila {row}, {column}",
+  "public.transcribe.name": "Su nombre",
+  "public.transcribe.email": "Su correo electrónico",
+  "public.transcribe.credit": "Incluir mi nombre con los voluntarios",
+  "public.transcribe.send": "Enviar esta página",
+  "public.transcribe.sent_title": "Gracias",
+  "public.transcribe.sent":
+    "Su página ha llegado a {site}. Nuestro personal la revisará antes de mostrarla.",
+  "public.transcribe.already": "Esta página ya se envió. No hace falta enviarla otra vez.",
+  "public.transcribe.next": "Transcribir la página siguiente",
+  "public.transcribe.problem.name": "Escriba su nombre en una línea.",
+  "public.transcribe.problem.email": "Escriba un correo electrónico como nombre@ejemplo.org.",
+  "public.transcribe.problem.text":
+    "Escriba lo que dice la página (como máximo 100.000 caracteres) o rellene al menos una fila.",
+  "public.transcribe.problem.taken":
+    "Alguien acaba de enviar esta página. Elija otra de entre todas las páginas.",
+  "public.transcribe.volunteers_link": "Nuestros voluntarios",
+  "public.transcribe.volunteers_title": "Nuestros voluntarios",
+  "public.transcribe.volunteers_intro":
+    "Las personas que transcribieron páginas de las colecciones de {site}. ¡Gracias!",
+  "public.transcribe.volunteers_none": "Todavía no hay voluntarios en la lista.",
+  "public.transcribe.volunteer_pages": "{count, plural, one {# página} other {# páginas}}",
 });

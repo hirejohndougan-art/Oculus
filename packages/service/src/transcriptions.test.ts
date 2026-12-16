@@ -753,3 +753,61 @@ describe("a NAGPRA-marked record's sends (T-171b3b)", () => {
     expect(ok(await service.transcriptionTables(as_(w, w.root), w.letter))).toEqual([]);
   });
 });
+
+describe("the public item page's transcription (T-140c)", () => {
+  it("lists an open record's pages with where each stands, and spends the form's seal once", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // Closed: nothing offered.
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+    expect(codes(await service.transcriptionTarget(host(w), w.site, w.letter))).not.toEqual([]);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(true);
+    // Another site, and a staff member, are refused.
+    expect(ok(await service.transcriptionOpenHere(host(w), w.otherSite, w.letter))).toBe(false);
+    expect(codes(await service.transcriptionTarget(me, w.site, w.letter))).not.toEqual([]);
+    const first = ok(await service.transcriptionTarget(host(w), w.site, w.letter));
+    expect(first).toMatchObject({ recordId: w.letter, columns: null, done: 0, percent: 0 });
+    // A PDF with no text yet: its first page, open.
+    expect(first.pages).toEqual([
+      {
+        fileRecordId: w.scan,
+        fileId: w.file,
+        mediaType: "application/pdf",
+        page: 1,
+        state: "open",
+      },
+    ]);
+    const nonce = "ab".repeat(16);
+    ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page(), {
+        sealNonce: nonce,
+      }),
+    );
+    // The same seal again adds nothing.
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page(), {
+          sealNonce: nonce,
+        }),
+      ),
+    ).toEqual(["seal_spent"]);
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page(), {
+          sealNonce: "not a seal",
+        }),
+      ),
+    ).toEqual(["invalid_seal"]);
+    // Page 1 waits for review; the PDF's next page is offered.
+    const after = ok(await service.transcriptionTarget(host(w), w.site, w.letter));
+    expect(after.pages.map((p) => [p.page, p.state])).toEqual([
+      [1, "needs_review"],
+      [2, "open"],
+    ]);
+    expect(after).toMatchObject({ needsReview: 1, done: 0 });
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: false }));
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+  });
+});

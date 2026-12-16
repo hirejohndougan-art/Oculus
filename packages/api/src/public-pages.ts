@@ -264,6 +264,7 @@ import {
   type DeedFormWords,
 } from "./deed-form-words.js";
 import type { ItemMessageRequest } from "./item-message-page.js";
+import type { TranscribeRequest } from "./transcribe-page.js";
 import type { ShownBook } from "./public-books.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
@@ -1242,6 +1243,11 @@ export function siteCss(look: Look): string {
     // The item message form's choices (T-196a), and its link on an item's page.
     `.site-form fieldset{border:0;padding:0}.site-form legend{font-weight:700;margin-bottom:${unit(0.25)}}.site-form .choice{display:block;font-weight:400;margin:${unit(0.25)} 0}`,
     `.item-message-link{margin:${unit(1.5)} 0}`,
+    // Volunteer transcription (T-140c): the page beside its form, side by side when there is room.
+    `.transcribe-link{margin:${unit(1.5)} 0 0}.transcribe-progress progress{width:100%;max-width:40rem;height:${unit(0.75)}}`,
+    `.transcribe{display:grid;gap:${unit(1.25)}}@media (min-width:60rem){.transcribe{grid-template-columns:1fr 1fr;align-items:start}}`,
+    `.transcribe-image img{max-width:100%;height:auto;border:1px solid ${color(c.border)}}.transcribe-form textarea{min-height:24rem}`,
+    `.transcribe-table input{min-width:7rem;max-width:none}.transcribe-pages li{margin:${unit(0.25)} 0}`,
     // A site's Books page (T-149e2): the search box, then one card a book.
     `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
     `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
@@ -3684,7 +3690,12 @@ export function itemPage(
    * `messages`: the "Do you know more about this item? · Report a problem" link (T-196a).
    * `newspaper`: a newspaper title's years of issues (T-118), drawn by public-newspapers.ts.
    */
-  extras?: { readonly messages?: boolean; readonly newspaper?: SafeHtml },
+  extras?: {
+    readonly messages?: boolean;
+    /** Open for volunteer transcription on the site (T-140c). */
+    readonly transcribe?: boolean;
+    readonly newspaper?: SafeHtml;
+  },
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3843,6 +3854,7 @@ export function itemPage(
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
+        ${extras?.transcribe === true ? transcribeLinkHtml(look.language, view.recordId) : ""}
         ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -3860,6 +3872,15 @@ export function itemPage(
     }),
     { script: hasScript, recordings: recordings.length > 0 },
   );
+}
+
+/** "Help transcribe this item" (T-140c): one link to its pages, which work with scripts off. */
+function transcribeLinkHtml(language: string | undefined, recordId: string): SafeHtml {
+  return html`<p class="transcribe-link">
+    <a href="/site/transcribe/${recordId}" rel="nofollow"
+      >${pt(language, "public.transcribe.link")}</a
+    >
+  </p>`;
 }
 
 /**
@@ -5431,6 +5452,20 @@ export interface PublicPageOptions {
     readonly clock?: () => number;
   };
   /**
+   * Volunteer transcription on the public item page (T-140c, D-606): the
+   * service's public transcription operations and the seal for its form.
+   * Left out, item pages offer no transcription and no form is served.
+   */
+  readonly transcriptions?: {
+    readonly seal: SubmissionSeal;
+    readonly target: RecordService["transcriptionTarget"];
+    readonly openHere: RecordService["transcriptionOpenHere"];
+    readonly submit: RecordService["receiveTranscription"];
+    readonly credits: RecordService["transcriptionCredits"];
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -5660,6 +5695,9 @@ export function publicPages(options: PublicPageOptions): {
   // The item message form's own counts (T-196a), kept apart from the site forms'.
   const messageClock = options.itemMessages?.clock ?? Date.now;
   const messageCounts = new FormCounter(messageClock);
+  // The transcription form's own counts (T-140c), kept apart from the others.
+  const transcribeClock = options.transcriptions?.clock ?? Date.now;
+  const transcribeCounts = new FormCounter(transcribeClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -7786,6 +7824,49 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /** What the transcription module needs for one request (T-140c); 404 when it is off. */
+  const transcribeRequest = async (
+    request: OculusRequest,
+    post: boolean,
+  ): Promise<TranscribeRequest> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = siteLook(stored, logoServed(stored), now());
+    const transcriptions = options.transcriptions;
+    const recordId = request.params.recordId ?? "";
+    if (transcriptions === undefined || !isRecordId(recordId)) {
+      throw new Refusal(404, "not_found");
+    }
+    const body = request.body;
+    const fields: Record<string, string> =
+      post && typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const one = (value: unknown): string | undefined =>
+      typeof value === "string" ? value : undefined;
+    const file = post ? undefined : one(request.query.file);
+    const page = post ? undefined : one(request.query.page);
+    return {
+      site,
+      look,
+      recordId,
+      ...(file === undefined ? {} : { fileId: file }),
+      ...(page === undefined ? {} : { page }),
+      client: clientKey(request.ip),
+      ...(post ? { fields } : {}),
+      transcriptions,
+      counts: transcribeCounts,
+      ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
+      now: transcribeClock(),
+      notFound: () => notFoundPage(look),
+    };
+  };
+
   const takeForm = async (request: OculusRequest): Promise<PageReply> => {
     const site = siteOf(request);
     const stored = await read(site);
@@ -8112,6 +8193,42 @@ export function publicPages(options: PublicPageOptions): {
         handler: async (request) => {
           const r = await messageRequest(request, true);
           return (await import("./item-message-page.js")).takeItemMessage(r);
+        },
+      },
+      // Volunteer transcription (T-140c, D-606): an open record's pages and
+      // the form, drawn and taken by their own module, loaded on first use.
+      {
+        method: "GET",
+        path: "/site/transcribe/:recordId",
+        handler: async (request) => {
+          const r = await transcribeRequest(request, false);
+          return (await import("./transcribe-page.js")).showTranscribe(r);
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/transcribe/:recordId",
+        form: true,
+        handler: async (request) => {
+          const r = await transcribeRequest(request, true);
+          return (await import("./transcribe-page.js")).takeTranscribe(r);
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/volunteers",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = siteLook(stored, logoServed(stored), now());
+          const transcriptions = options.transcriptions;
+          if (transcriptions === undefined) return notFoundPage(look);
+          return (await import("./transcribe-page.js")).showVolunteers({
+            site,
+            look,
+            credits: transcriptions.credits,
+          });
         },
       },
       // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
@@ -9419,6 +9536,21 @@ export function publicPages(options: PublicPageOptions): {
         const newspaper =
           contents === undefined ? undefined : await newspaperYears(site, view.recordId, look);
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
+        // Open for volunteer transcription here (T-140c): a shared item's belongs to its home site.
+        // A failure leaves the link out, never the item page (review).
+        let transcribe = false;
+        if (options.transcriptions !== undefined && view.sharedFrom === undefined) {
+          try {
+            const open = await options.transcriptions.openHere(
+              { organizationId: site.organizationId, actor: "system:public-transcription" },
+              site.siteId,
+              view.recordId,
+            );
+            transcribe = open.ok && open.value;
+          } catch {
+            transcribe = false;
+          }
+        }
         return itemPage(
           look,
           view,
@@ -9431,6 +9563,7 @@ export function publicPages(options: PublicPageOptions): {
           {
             // A shared item's messages belong to its home site (T-196a).
             messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+            transcribe,
             ...(newspaper === undefined ? {} : { newspaper }),
           },
         );

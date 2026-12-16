@@ -16,6 +16,12 @@
 import { normalizeEmail, validateDisplayName } from "./accounts.js";
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 
+/**
+ * Who the public host sends volunteers' pages as (D-504): a `system:` job,
+ * no person. The public pages (T-140c) and the service both use it.
+ */
+export const PUBLIC_TRANSCRIPTION_ACTOR = "system:public-transcription";
+
 /** The most characters one page's transcription holds (as a page's text, T-117a). */
 export const MAX_TRANSCRIPTION_TEXT = 100_000;
 /** A volunteer's name: 1 to 100 characters. */

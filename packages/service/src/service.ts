@@ -7129,6 +7129,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionCredits",
         "transcriptionProgress",
         "transcriptionTables",
+        "transcriptionTarget",
+        "transcriptionOpenHere",
       ],
     ),
     // Messages from the public about an item (T-196a).
