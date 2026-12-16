@@ -43,6 +43,12 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "shipping-label",
     "wax-seal",
   ]),
+  // T-181: work through records that need something.
+  entry("reconcile", "File records that need sorting", "reconcile", [
+    "catalog-card",
+    "archive-box",
+    "magnifier",
+  ]),
   // T-182: someone brought something in.
   entry("add-donation", "Log a donation", "add-donation", [
     "archive-box",

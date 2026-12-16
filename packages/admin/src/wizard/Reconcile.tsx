@@ -1,0 +1,416 @@
+/**
+ * "File records that need sorting" (T-181): Polybius's reconcile wizard,
+ * built on the same pieces as the other wizards. The person picks one thing
+ * to look for (no date, no rights, no place, never sent for review, a
+ * possible duplicate); the records of the site are then read one at a time,
+ * the ones without the problem are passed over, and each one that has it is
+ * shown with the one question that fixes it, so a backlog is cleaned up in
+ * short sessions: "Save and next", "Not sure, skip", or "Open the full
+ * form". Nothing is saved until the person says so, and every save is the
+ * ordinary record save (`PUT /api/records/:id` with the version it was read
+ * at, or `submit-for-review`), so the server's checks, the approval step
+ * and the change log all apply. A creator typed as plain text, and working
+ * through a saved set (T-147), are left (S-476).
+ */
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { t } from "../i18n";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import { FieldInput } from "../records/FieldInput";
+import { Choice } from "../records/controls";
+import {
+  draftOf,
+  formValueOf,
+  recordDraft,
+  storedValueOf,
+  type FieldDefinition,
+  type FieldTemplate,
+  type FormValue,
+  type ListedRecord,
+  type ReadRecordReply,
+  type TemplateSummary,
+} from "../records/model";
+import { useTemplates } from "../records/queries";
+import styles from "../records/Records.module.css";
+import { DateInWordsHelper } from "./DateInWords";
+
+export const RECONCILE = "reconcile";
+
+/** What a session can look for. */
+export const LOOK_FOR: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "date", label: "Records with no date" },
+  { id: "rights", label: "Records with no rights statement" },
+  { id: "place", label: "Records with no place" },
+  { id: "review", label: "Drafts nobody has sent for review" },
+  { id: "duplicate", label: "Records that may be duplicates" },
+];
+
+/** The kind of template field each "look for" asks to fill. */
+const FIELD_KIND: Readonly<Record<string, FieldDefinition["kind"]>> = {
+  date: "date",
+  rights: "rights",
+  place: "place",
+};
+
+/** A field with nothing in it. */
+function isEmpty(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
+/**
+ * The template field a record is missing for this kind of session: the first
+ * field of the right kind that is empty and has nothing inherited to fill
+ * it; undefined when the record has none to fill, or the session isn't
+ * about a field.
+ */
+export function missingField(
+  lookFor: string,
+  reply: Pick<ReadRecordReply, "record" | "inherited">,
+  template: FieldTemplate | undefined,
+): FieldDefinition | undefined {
+  const kind = FIELD_KIND[lookFor];
+  if (kind === undefined || template === undefined) return undefined;
+  return template.fields.find(
+    (f) =>
+      f.kind === kind &&
+      !f.inherited &&
+      isEmpty(reply.record.fields[f.key]) &&
+      !reply.inherited.some((i) => i.key === f.key),
+  );
+}
+
+/** Whether a listed record belongs in a "never reviewed" session: a draft. */
+export function neverReviewed(record: Pick<ListedRecord, "state">): boolean {
+  return record.state === "draft";
+}
+
+/** The question a field's problem is asked as. */
+export function questionFor(field: FieldDefinition): string {
+  switch (field.kind) {
+    case "date":
+      return `What is the ${field.label.toLowerCase()}?`;
+    case "rights":
+      return "What can people do with this? (rights)";
+    default:
+      return `${field.label}?`;
+  }
+}
+
+interface Current {
+  readonly listed: ListedRecord;
+  readonly reply: ReadRecordReply;
+  readonly template: FieldTemplate | undefined;
+  readonly field: FieldDefinition | undefined;
+  readonly twins: readonly ListedRecord[];
+}
+
+type Move = { readonly done: true } | { readonly done: false; readonly current: Current };
+
+export function Reconcile(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const navigate = useNavigate();
+  const templates = useTemplates(siteId);
+  const [lookFor, setLookFor] = useState("");
+  const [started, setStarted] = useState(false);
+  const queue = useRef<ListedRecord[]>([]);
+  const next = useRef<string | null | undefined>(undefined);
+  const position = useRef(0);
+  const [looked, setLooked] = useState(0);
+  const [fixed, setFixed] = useState(0);
+  const [current, setCurrent] = useState<Current>();
+  const [finished, setFinished] = useState(false);
+  const [value, setValue] = useState<FormValue>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const templateOf = (key: string | undefined): FieldTemplate | undefined =>
+    templates.data?.find((x: TemplateSummary) => x.key === key)?.template;
+
+  /** The next record that has the problem, reading the list a page at a time. */
+  async function advance(): Promise<Move> {
+    for (;;) {
+      if (position.current >= queue.current.length) {
+        if (next.current === null) return { done: true };
+        const query = new URLSearchParams({ limit: "25" });
+        if (lookFor === "review") query.set("state", "draft");
+        if (next.current !== undefined) query.set("after", next.current);
+        const page = await api<{ records: ListedRecord[]; next: string | null }>(
+          `/api/records?${query.toString()}`,
+          { site: siteId },
+        );
+        queue.current = [...queue.current, ...page.records];
+        next.current = page.next;
+        if (page.records.length === 0 && page.next === null) return { done: true };
+        continue;
+      }
+      const listed = queue.current[position.current];
+      position.current += 1;
+      if (listed === undefined) continue;
+      setLooked((n) => n + 1);
+      if (listed.kind === "agent" && lookFor !== "duplicate") continue;
+      if (lookFor === "review") {
+        if (!neverReviewed(listed)) continue;
+        const reply = await api<ReadRecordReply>(
+          `/api/records/${encodeURIComponent(listed.recordId)}`,
+          {
+            site: siteId,
+          },
+        );
+        if (!reply.can.edit) continue;
+        return {
+          done: false,
+          current: {
+            listed,
+            reply,
+            template: templateOf(reply.record.templateKey),
+            field: undefined,
+            twins: [],
+          },
+        };
+      }
+      if (lookFor === "duplicate") {
+        const found = await api<{ records: ListedRecord[] }>(
+          `/api/records?${new URLSearchParams({ q: listed.title.slice(0, 200), limit: "5" }).toString()}`,
+          { site: siteId },
+        );
+        const twins = found.records.filter(
+          (r) =>
+            r.recordId !== listed.recordId &&
+            r.kind === listed.kind &&
+            r.title.trim().toLowerCase() === listed.title.trim().toLowerCase(),
+        );
+        // Each pair is shown once: from the one listed first.
+        const first = twins.filter(
+          (r) =>
+            !queue.current.slice(0, position.current - 1).some((q) => q.recordId === r.recordId),
+        );
+        if (first.length === 0) continue;
+        const reply = await api<ReadRecordReply>(
+          `/api/records/${encodeURIComponent(listed.recordId)}`,
+          {
+            site: siteId,
+          },
+        );
+        return {
+          done: false,
+          current: {
+            listed,
+            reply,
+            template: templateOf(reply.record.templateKey),
+            field: undefined,
+            twins: first,
+          },
+        };
+      }
+      const reply = await api<ReadRecordReply>(
+        `/api/records/${encodeURIComponent(listed.recordId)}`,
+        {
+          site: siteId,
+        },
+      );
+      if (!reply.can.edit) continue;
+      const template = templateOf(reply.record.templateKey);
+      const field = missingField(lookFor, reply, template);
+      if (field === undefined) continue;
+      return { done: false, current: { listed, reply, template, field, twins: [] } };
+    }
+  }
+
+  async function show() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const move = await advance();
+      if (move.done) {
+        setCurrent(undefined);
+        setFinished(true);
+      } else {
+        setCurrent(move.current);
+        setValue(
+          move.current.field === undefined ? undefined : formValueOf(move.current.field, undefined),
+        );
+      }
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!started || begun.current) return;
+    begun.current = true;
+    void show();
+    // Once, when the person starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started]);
+
+  async function save() {
+    if (current === undefined || busy) return;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const { reply, field, template } = current;
+      const base = `/api/records/${encodeURIComponent(reply.record.id)}`;
+      if (lookFor === "review") {
+        await api(`${base}/submit-for-review`, {
+          method: "POST",
+          body: {},
+          ifMatch: reply.version,
+          site: siteId,
+        });
+      } else if (field !== undefined && value !== undefined) {
+        if (storedValueOf(field, value) === undefined) {
+          setProblem("Answer the question first, or choose Not sure, skip.");
+          setBusy(false);
+          return;
+        }
+        const draft = draftOf(reply.record, template);
+        const record = recordDraft(
+          { ...draft, fields: { ...draft.fields, [field.key]: value } },
+          template,
+          reply.record,
+        );
+        await api(base, { method: "PUT", body: { record }, ifMatch: reply.version, site: siteId });
+      }
+      setFixed((n) => n + 1);
+      setBusy(false);
+      await show();
+    } catch (error) {
+      setBusy(false);
+      setProblem(
+        error instanceof ApiError && error.status === 412
+          ? "Someone changed this record since you opened it. Skip it, or open the full form."
+          : problemText(error),
+      );
+    }
+  }
+
+  const title = <h1 className={styles.pageTitle}>{t("admin.wizard.reconcile.title")}</h1>;
+  if (templates.isPending) return <p role="status">{t("common.loading")}</p>;
+  if (!started) {
+    return (
+      <>
+        {title}
+        <p className={styles.lead}>{t("admin.wizard.reconcile.lead")}</p>
+        <Choice
+          label={t("admin.wizard.reconcile.look_for")}
+          value={lookFor}
+          options={LOOK_FOR}
+          onChange={setLookFor}
+        />
+        <Button
+          variant="primary"
+          isDisabled={lookFor === ""}
+          onPress={() => {
+            setStarted(true);
+          }}
+        >
+          {t("admin.wizard.reconcile.start")}
+        </Button>
+      </>
+    );
+  }
+  const summary = (
+    <p role="status">
+      {t("admin.wizard.reconcile.progress", { looked: String(looked), fixed: String(fixed) })}
+    </p>
+  );
+  if (finished) {
+    return (
+      <>
+        {title}
+        {summary}
+        <Note tone="green">{t("admin.wizard.reconcile.finished")}</Note>
+        <TextLink href={`/sites/${siteId}/wizards`}>{t("wizard.back_to_wizards")}</TextLink>
+      </>
+    );
+  }
+  const record = current?.reply.record;
+  const path = record === undefined ? "" : `/sites/${siteId}/records/${record.id}`;
+  return (
+    <>
+      {title}
+      {summary}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+      {current === undefined || record === undefined ? (
+        <p role="status">{t("common.loading")}</p>
+      ) : (
+        <section aria-label={record.title}>
+          <h2>
+            <TextLink href={path}>{record.title || record.id}</TextLink>
+          </h2>
+          {lookFor === "review" ? (
+            <p>{t("admin.wizard.reconcile.review_question")}</p>
+          ) : lookFor === "duplicate" ? (
+            <>
+              <p>{t("admin.wizard.reconcile.duplicate_question")}</p>
+              <ul>
+                {current.twins.map((twin) => (
+                  <li key={twin.recordId}>
+                    <TextLink href={`/sites/${siteId}/records/${twin.recordId}`}>
+                      {twin.title}
+                    </TextLink>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : current.field === undefined || value === undefined ? null : (
+            <>
+              <h3>{questionFor(current.field)}</h3>
+              <FieldInput
+                field={current.field}
+                value={value}
+                onChange={setValue}
+                onBlur={() => undefined}
+                errors={undefined}
+                inherited={undefined}
+                siteId={siteId}
+                isReadOnly={false}
+              />
+              {current.field.kind === "date" && !current.field.repeatable ? (
+                <DateInWordsHelper
+                  onUse={(edtf) => {
+                    if (current.field !== undefined) {
+                      setValue(formValueOf(current.field, edtf));
+                    }
+                  }}
+                />
+              ) : null}
+            </>
+          )}
+          <div className={styles.actions}>
+            {lookFor === "duplicate" ? null : (
+              <Button variant="primary" isDisabled={busy} onPress={() => void save()}>
+                {lookFor === "review"
+                  ? t("admin.wizard.reconcile.send")
+                  : t("admin.wizard.reconcile.save_next")}
+              </Button>
+            )}
+            <Button variant="secondary" isDisabled={busy} onPress={() => void show()}>
+              {lookFor === "duplicate"
+                ? t("admin.wizard.reconcile.not_a_duplicate")
+                : t("admin.wizard.reconcile.skip")}
+            </Button>
+            <Button
+              variant="link"
+              onPress={() => {
+                void navigate(path);
+              }}
+            >
+              {t("admin.wizard.reconcile.full_form")}
+            </Button>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

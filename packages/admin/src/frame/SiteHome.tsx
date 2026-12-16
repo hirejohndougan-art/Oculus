@@ -23,6 +23,7 @@ import { AddPerson } from "../wizard/AddPerson";
 // The wizards added in round 3 load when opened, so the admin's first download stays small.
 const AddItem = lazy(() => import("../wizard/AddItem").then((m) => ({ default: m.AddItem })));
 const AddLoan = lazy(() => import("../wizard/AddLoan").then((m) => ({ default: m.AddLoan })));
+const Reconcile = lazy(() => import("../wizard/Reconcile").then((m) => ({ default: m.Reconcile })));
 const AddDonation = lazy(() =>
   import("../wizard/AddDonation").then((m) => ({ default: m.AddDonation })),
 );
@@ -580,6 +581,19 @@ export function SiteAddDonation() {
             siteId={site.siteId}
             draftId={draft}
           />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/reconcile`: "File records that need sorting" (T-181). */
+export function SiteReconcile() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <Reconcile key={site.siteId} siteId={site.siteId} />
         </WizardLoading>
       )}
     />

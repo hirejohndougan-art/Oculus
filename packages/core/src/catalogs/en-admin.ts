@@ -4231,4 +4231,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.donation.deed": "Deed of gift",
   "admin.wizard.donation.no_deed_yet":
     "A deed of gift comes if you later decide to accept it as a gift.",
+  "admin.wizard.reconcile.title": "File records that need sorting",
+  "admin.wizard.reconcile.lead":
+    "Pick one thing to look for. Records are read one at a time; those that don't have the problem are passed over, and each that does gets the one question that fixes it. Stop whenever you like: nothing is saved until you say so.",
+  "admin.wizard.reconcile.look_for": "What should I look for?",
+  "admin.wizard.reconcile.start": "Start",
+  "admin.wizard.reconcile.progress": "Looked at {looked}; sorted {fixed}.",
+  "admin.wizard.reconcile.finished": "That is all of them: nothing more to sort for this.",
+  "admin.wizard.reconcile.review_question":
+    "This draft hasn't been sent for review. Is it ready to be?",
+  "admin.wizard.reconcile.duplicate_question":
+    "Another record has the same title. Open both and decide if they are the same thing:",
+  "admin.wizard.reconcile.send": "Send for review and go to the next",
+  "admin.wizard.reconcile.save_next": "Save and go to the next",
+  "admin.wizard.reconcile.skip": "Not sure, skip",
+  "admin.wizard.reconcile.not_a_duplicate": "Not a duplicate, go to the next",
+  "admin.wizard.reconcile.full_form": "Open the full form",
 });
