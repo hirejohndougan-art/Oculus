@@ -1,0 +1,191 @@
+// Ready-made profiles by kind of collection (T-177, D-481).
+import { describe, expect, it } from "vitest";
+import {
+  STANDARD_PRESETS,
+  newOrganizationId,
+  templateFromPreset,
+  validateRecordType,
+  indexTemplates,
+} from "./index.js";
+import {
+  COLLECTION_PROFILES,
+  DEFAULT_PROFILE_KEY,
+  collectionProfile,
+  planProfiles,
+  profileStatuses,
+  profilesAreConsistent,
+  type ProfileHoldings,
+} from "./profiles.js";
+
+const NONE: ProfileHoldings = { templateKeys: new Set(), recordTypes: new Map() };
+
+describe("collection profiles", () => {
+  it("names the five kinds of collection, local history first and the default", () => {
+    expect(COLLECTION_PROFILES.map((p) => p.key)).toEqual([
+      "local-history",
+      "fine-art",
+      "anthropology-archaeology",
+      "natural-history",
+      "small-library",
+    ]);
+    expect(DEFAULT_PROFILE_KEY).toBe("local-history");
+    expect(collectionProfile("natural-history")?.label).toBe("Natural history");
+    expect(collectionProfile("constructor")).toBeUndefined();
+    expect(collectionProfile(7)).toBeUndefined();
+  });
+
+  it("uses only built-in presets, and each record type's template is the profile's own and fits its kind", () => {
+    expect(profilesAreConsistent()).toBe(true);
+  });
+
+  it("makes valid templates and record types for an organization from each profile", () => {
+    for (const profile of COLLECTION_PROFILES) {
+      const org = newOrganizationId();
+      const templates = profile.templates.map((key) => {
+        const preset = STANDARD_PRESETS.find((p) => p.key === key);
+        const made = templateFromPreset(preset, org);
+        expect(made.ok, `${profile.key}/${key}`).toBe(true);
+        if (!made.ok) throw new Error("unreachable");
+        return made.value;
+      });
+      const registry = indexTemplates(templates);
+      expect(registry.ok).toBe(true);
+      if (!registry.ok) continue;
+      for (const t of profile.recordTypes) {
+        const valid = validateRecordType(
+          {
+            key: t.key,
+            organizationId: org,
+            label: t.label,
+            description: t.description,
+            kind: t.kind,
+            defaultTemplateKey: t.templateKey,
+          },
+          registry.value,
+        );
+        expect(valid.ok, `${profile.key}/${t.key}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps record type keys unique inside a profile, and shared keys on one template across profiles", () => {
+    const seen = new Map<string, string>();
+    for (const profile of COLLECTION_PROFILES) {
+      const here = new Set<string>();
+      for (const t of profile.recordTypes) {
+        expect(here.has(t.key), `${profile.key}/${t.key}`).toBe(false);
+        here.add(t.key);
+        const earlier = seen.get(t.key);
+        if (earlier !== undefined) expect(earlier, t.key).toBe(t.templateKey);
+        seen.set(t.key, t.templateKey);
+      }
+    }
+  });
+
+  it("natural history names its taxonomy as Darwin Core terms and keeps the locality staff only", () => {
+    const preset = STANDARD_PRESETS.find((p) => p.key === "natural-history-specimen");
+    const field = (key: string) => preset?.fields.find((f) => f.key === key);
+    expect(field("scientific_name")?.standards?.[0]).toEqual({
+      standard: "darwin-core",
+      element: "scientificName",
+    });
+    expect(field("locality")?.visibility).toBe("staff");
+    expect(field("genus")?.visibility).toBe("public");
+  });
+
+  it("anthropology keeps culture, site and NAGPRA fields staff only", () => {
+    const preset = STANDARD_PRESETS.find((p) => p.key === "anthropology-object");
+    for (const key of [
+      "culture",
+      "cultural_affiliation",
+      "nagpra_status",
+      "excavation_site",
+      "excavation_context",
+      "handling_restrictions",
+    ]) {
+      expect(preset?.fields.find((f) => f.key === key)?.visibility, key).toBe("staff");
+    }
+  });
+});
+
+describe("planning profiles", () => {
+  it("adds everything for an organization with nothing, each template once across profiles", () => {
+    const planned = planProfiles(["local-history", "fine-art"], NONE);
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    const { plan } = planned;
+    expect(plan.templates).toEqual([
+      "dacs-archival-unit",
+      "spectrum-object",
+      "dublin-core-digital-asset",
+      "isaar-cpf-agent",
+      "place-authority",
+      "fine-art-object",
+    ]);
+    const keys = plan.recordTypes.map((t) => t.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain("artwork");
+    expect(keys).toContain("object");
+    expect(plan.keptTemplates).toEqual([]);
+  });
+
+  it("leaves alone what the organization already has, and says when a type uses another template", () => {
+    const planned = planProfiles(["local-history"], {
+      templateKeys: new Set(["spectrum-object", "place-authority"]),
+      recordTypes: new Map([
+        ["object", "my-own-template"],
+        ["place", "place-authority"],
+      ]),
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.plan.keptTemplates).toEqual(["spectrum-object", "place-authority"]);
+    expect(planned.plan.templates).not.toContain("spectrum-object");
+    expect(planned.plan.keptRecordTypes).toEqual([
+      { key: "object", different: true },
+      { key: "place", different: false },
+    ]);
+    expect(planned.plan.recordTypes.map((t) => t.key)).not.toContain("object");
+  });
+
+  it("applying twice adds nothing the second time", () => {
+    const first = planProfiles(["small-library"], NONE);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const holdings: ProfileHoldings = {
+      templateKeys: new Set(first.plan.templates),
+      recordTypes: new Map(first.plan.recordTypes.map((t) => [t.key, t.templateKey])),
+    };
+    const second = planProfiles(["small-library"], holdings);
+    expect(second.ok && second.plan.templates.length === 0).toBe(true);
+    expect(second.ok && second.plan.recordTypes.length === 0).toBe(true);
+  });
+
+  it("refuses no keys, unknown keys, repeats and too many", () => {
+    const code = (keys: unknown) => {
+      const r = planProfiles(keys, NONE);
+      return r.ok ? "ok" : r.code;
+    };
+    expect(code([])).toBe("no_profiles");
+    expect(code("local-history")).toBe("no_profiles");
+    expect(code(["nope"])).toBe("unknown_profile");
+    expect(code(["__proto__"])).toBe("unknown_profile");
+    expect(code(["fine-art", "fine-art"])).toBe("repeated_profile");
+    expect(code(new Array(11).fill("fine-art"))).toBe("too_many_profiles");
+  });
+
+  it("reports how far each profile is applied", () => {
+    const state = (h: ProfileHoldings) =>
+      Object.fromEntries(profileStatuses(h).map((s) => [s.key, s.state]));
+    expect(state(NONE)["fine-art"]).toBe("not_applied");
+    const lib = collectionProfile("small-library");
+    const holdings: ProfileHoldings = {
+      templateKeys: new Set(lib?.templates),
+      recordTypes: new Map(lib?.recordTypes.map((t) => [t.key, t.templateKey])),
+    };
+    expect(state(holdings)["small-library"]).toBe("applied");
+    expect(
+      state({ templateKeys: new Set(["library-book"]), recordTypes: new Map() })["small-library"],
+    ).toBe("partly");
+  });
+});

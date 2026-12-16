@@ -70,7 +70,7 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the eight presets, DACS first", () => {
+  it("lists the eleven presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
@@ -78,6 +78,9 @@ describe("standard presets", () => {
       "isaar-cpf-agent",
       "place-authority",
       "spectrum-object",
+      "fine-art-object",
+      "anthropology-object",
+      "natural-history-specimen",
       "library-book",
       "dublin-core-digital-asset",
     ]);
@@ -183,7 +186,14 @@ describe("standard presets", () => {
     const keys = new Set(STANDARD_PRESETS.map((p) => p.key));
     expect(keys.size).toBe(STANDARD_PRESETS.length);
     // T-149 (D-472): the library book is a second choice for objects, beside Spectrum.
-    const kinds = STANDARD_PRESETS.filter((p) => p.key !== "library-book")
+    // T-177 (D-481): so are the fine art, anthropology and natural history forms.
+    const alternatives = new Set([
+      "library-book",
+      "fine-art-object",
+      "anthropology-object",
+      "natural-history-specimen",
+    ]);
+    const kinds = STANDARD_PRESETS.filter((p) => !alternatives.has(p.key))
       .flatMap((p) => p.appliesTo)
       .filter((k) => k !== "archival_unit");
     expect(new Set(kinds).size).toBe(kinds.length);

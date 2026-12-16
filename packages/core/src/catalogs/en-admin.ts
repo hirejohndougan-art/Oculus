@@ -4203,4 +4203,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.archivematica.dip": "DIP:",
   "preservation.archivematica.looking_for_dip":
     "No access copy (DIP) yet; Oculus looks for one for 30 days.",
+  "admin.settings.profiles.tab": "Collection profiles",
+  "admin.settings.profiles.title": "Collection profiles",
+  "admin.settings.profiles.intro":
+    "A profile is a ready-made set of templates and record types for one kind of collection. Choose as many as you like. Adding a profile only adds: your own templates, record types and records are never changed or removed, so you can add another later.",
+  "admin.settings.profiles.default": "(the usual choice for a historical society)",
+  "admin.settings.profiles.record_types": "Record types: {types}.",
+  "admin.settings.profiles.state.applied": "all added",
+  "admin.settings.profiles.state.partly": "partly added",
+  "admin.settings.profiles.state.not_applied": "not added",
+  "admin.settings.profiles.apply": "Add the chosen profiles",
+  "admin.settings.profiles.reauth": "To add profiles",
+  "admin.settings.profiles.unreadable": "The profiles could not be read: {problem}",
+  "admin.settings.profiles.done":
+    "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}. {kept, plural, =0 {Nothing you already had was changed.} one {# you already had was left as it is.} other {# you already had were left as they are.}}",
 });

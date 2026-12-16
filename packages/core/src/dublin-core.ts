@@ -405,6 +405,25 @@ export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-o
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/**
+ * The ready-made profiles' object templates (T-177, D-481) keep Spectrum's
+ * field keys, so their public fields go out as the same Dublin Core terms;
+ * natural history adds the scientific name as a subject.
+ */
+const SPECTRUM_ENTRIES = SPECTRUM_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const);
+export const FINE_ART_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "fine-art-object",
+  SPECTRUM_ENTRIES,
+);
+export const ANTHROPOLOGY_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "anthropology-object",
+  SPECTRUM_ENTRIES,
+);
+export const NATURAL_HISTORY_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "natural-history-specimen",
+  [...SPECTRUM_ENTRIES, ["scientific_name", "subject"]],
+);
+
 /** Library books (T-149, D-472): MARC 21's own crosswalk to Dublin Core, in brief. */
 export const LIBRARY_BOOK_DUBLIN_CORE: DublinCoreMappingPreset = mapping("library-book", [
   ["authors", "creator"],
@@ -443,6 +462,9 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     AGENT_DUBLIN_CORE,
     PLACE_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
+    FINE_ART_DUBLIN_CORE,
+    ANTHROPOLOGY_DUBLIN_CORE,
+    NATURAL_HISTORY_DUBLIN_CORE,
     LIBRARY_BOOK_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),
