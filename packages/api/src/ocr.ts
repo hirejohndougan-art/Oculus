@@ -264,7 +264,30 @@ export interface OcrPage {
   readonly confidence: number | null;
   /** What read it, when not the pass's engine (a PDF's own text layer, T-117f). */
   readonly engine?: string;
+  /**
+   * Where its words are on the page image (T-157a): kept only for a page
+   * image read whole (not a PDF's page, whose pictures aren't its page).
+   */
+  readonly words?: OcrWords;
 }
+
+/**
+ * A page's words with their boxes (T-157a), as `file_text_words` keeps
+ * them: the page image's size as the engine read it, and one line per word,
+ * `<left> <top> <width> <height> <word>` in the image's pixels.
+ */
+export interface OcrWords {
+  readonly width: number;
+  readonly height: number;
+  readonly boxes: string;
+}
+
+/** The most words one page keeps boxes for. */
+export const MAX_PAGE_WORDS = 20_000;
+/** The most characters one page's boxes take (the table's limit). */
+export const MAX_PAGE_WORDS_CHARS = 1_000_000;
+/** The largest side of a page image whose boxes are kept (the table's limit). */
+const MAX_WORDS_SIDE = 100_000;
 
 export type OcrResult =
   | { readonly ok: true; readonly pages: readonly OcrPage[] }
@@ -332,7 +355,73 @@ export async function readPageImage(
     if (typeof e?.code === "number") return { ok: false, code: "unreadable" };
     return { ok: false, code: "failed" };
   }
-  return { ok: true, pages: pagesFromTsv(ran.stdout) };
+  return { ok: true, pages: withWords(pagesFromTsv(ran.stdout), ran.stdout) };
+}
+
+/** `pages` with each page's word boxes from the same TSV, where it has any (T-157a). */
+export function withWords(pages: readonly OcrPage[], tsv: string): OcrPage[] {
+  const words = pageWordsFromTsv(tsv);
+  return pages.map((p) => {
+    const found = words.get(p.page);
+    return found === undefined ? p : Object.freeze({ ...p, words: found });
+  });
+}
+
+/**
+ * The word boxes of Tesseract's TSV, page by page (T-157a): a page's size
+ * from its level-1 row, each word's box from its level-5 row, in reading
+ * order. A box must be inside the page and the word plain text (control
+ * characters and spaces taken out); others are left out. A page with no
+ * size, or no box, has none.
+ */
+export function pageWordsFromTsv(tsv: string): Map<number, OcrWords> {
+  interface Building {
+    width: number;
+    height: number;
+    lines: string[];
+    chars: number;
+  }
+  const pages = new Map<number, Building>();
+  const whole = (text: string | undefined): number => {
+    const n = Number(text);
+    return Number.isSafeInteger(n) ? n : -1;
+  };
+  for (const line of tsv.split("\n")) {
+    const cells = line.replace(/\r$/, "").split("\t");
+    if (cells.length < 12 || cells[0] === "level") continue;
+    const page = whole(cells[1]);
+    if (page < 1 || page > MAX_OCR_PAGES) continue;
+    const [left, top, width, height] = [6, 7, 8, 9].map((i) => whole(cells[i]));
+    if (left === undefined || top === undefined || width === undefined || height === undefined) {
+      continue;
+    }
+    if (cells[0] === "1") {
+      if (pages.has(page) || pages.size >= MAX_OCR_PAGES) continue;
+      if (width < 1 || height < 1 || width > MAX_WORDS_SIDE || height > MAX_WORDS_SIDE) continue;
+      pages.set(page, { width, height, lines: [], chars: 0 });
+      continue;
+    }
+    if (cells[0] !== "5") continue;
+    const b = pages.get(page);
+    if (b === undefined || b.lines.length >= MAX_PAGE_WORDS) continue;
+    const word = plainText(cells.slice(11).join(" "))
+      .replace(/\s+/g, "")
+      .slice(0, 200)
+      .replace(/[\ud800-\udbff]$/, "");
+    if (word === "") continue;
+    if (left < 0 || top < 0 || width < 1 || height < 1) continue;
+    if (left + width > b.width || top + height > b.height) continue;
+    const entry = `${String(left)} ${String(top)} ${String(width)} ${String(height)} ${word}`;
+    if (b.chars + entry.length + 1 > MAX_PAGE_WORDS_CHARS) continue;
+    b.lines.push(entry);
+    b.chars += entry.length + 1;
+  }
+  const out = new Map<number, OcrWords>();
+  for (const [page, b] of pages) {
+    if (b.lines.length === 0) continue;
+    out.set(page, Object.freeze({ width: b.width, height: b.height, boxes: b.lines.join("\n") }));
+  }
+  return out;
 }
 
 /**

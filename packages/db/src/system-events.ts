@@ -36,7 +36,7 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "backups_changed",
   "backup_link_made",
   "backup_downloaded",
-  // S-418 (D-563): a "Check my setup" test message, who asked and when (migration 0587).
+  // S-418 (D-563): a "Check my setup" test message, who asked and when (migration 0614).
   "setup_test_mail",
 ] as const);
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[number];

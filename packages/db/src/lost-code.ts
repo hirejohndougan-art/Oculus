@@ -283,7 +283,7 @@ export async function useLostCodeLink(
         RETURNING id::text AS id`);
       const linkId = links[0]?.id;
       if (linkId === undefined) return undefined;
-      // Every session ends by time (S-441, 0585), as at a move (0271): a
+      // Every session ends by time (S-441, 0612), as at a move (0271): a
       // password reset link sent before stops working, and a session
       // another transaction made meanwhile is dead too. This waiting
       // sign-in is made again after the new time, with the same token.

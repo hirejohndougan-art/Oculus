@@ -1627,6 +1627,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
+              // Saving the owner's sign-in, an option (S-598, D-557): sealed
+              // with the server's key; checked against the writer's address.
+              keyring: keys,
+              ...(env.OCULUS_DATABASE_URL === undefined || env.OCULUS_DATABASE_URL === ""
+                ? {}
+                : { writerUrl: env.OCULUS_DATABASE_URL }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },

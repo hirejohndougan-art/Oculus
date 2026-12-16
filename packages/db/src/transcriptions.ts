@@ -280,7 +280,7 @@ export const REJECTED_TRANSCRIPTION_DAYS = 90;
 
 /**
  * Deletes rejected sends reviewed more than `REJECTED_TRANSCRIPTION_DAYS`
- * ago (S-507; the hourly cleanup), in batches. 0586 refuses any other delete.
+ * ago (S-507; the hourly cleanup), in batches. 0613 refuses any other delete.
  */
 export async function deleteOldRejectedTranscriptions(
   db: Queryable,

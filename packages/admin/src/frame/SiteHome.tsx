@@ -268,6 +268,39 @@ export function SiteQuickCapture() {
 }
 
 const MoveByScanning = lazy(() => import("../storage/MoveByScanning"));
+const InventoryList = lazy(() => import("../inventories/InventoryList"));
+const InventoryScreen = lazy(() => import("../inventories/InventoryScreen"));
+
+/** `/sites/:siteId/inventories`: check what is really on the shelves (T-148a). */
+export function SiteInventories() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <InventoryList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+        </Suspense>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/inventories/:inventoryId`: one inventory check (T-148a). */
+export function SiteInventory() {
+  const { inventoryId } = useParams();
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <InventoryScreen
+            key={`${site.siteId}-${inventoryId ?? ""}`}
+            siteId={site.siteId}
+            inventoryId={inventoryId ?? ""}
+          />
+        </Suspense>
+      )}
+    />
+  );
+}
 
 /** `/sites/:siteId/move-by-scanning`: move an item or box by scanning (T-145d). */
 export function SiteMoveByScanning() {
