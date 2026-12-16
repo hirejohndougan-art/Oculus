@@ -3,38 +3,29 @@
  * this person read storage (it answers 403 to anyone who can't view records
  * on any site): the screen asks, the server decides.
  */
-import { NavLink } from "react-router";
-import styles from "../frame/Frame.module.css";
-import { NavIcon } from "../icons/NavIcon";
+import type { NavEntry } from "../frame/SidebarNav";
 import { useStorage } from "./queries";
 import { t } from "../i18n";
 
-export function StorageNav() {
+export function useStorageLinks(): NavEntry[] {
   const storage = useStorage();
-  if (storage.data === undefined) return null;
-  return (
-    <div className={styles.navGroup}>
-      <span className={styles.selectorLabel}>{t("admin.storage.storage_nav.storage")}</span>
-      <ul className={styles.navList} aria-label={t("admin.storage.storage_nav.storage")}>
-        <li>
-          <NavLink className={styles.navLink} to="/storage" end>
-            <NavIcon id="archive-box" />
-            {t("admin.storage.storage_nav.rooms_shelves_and_boxes")}
-          </NavLink>
-        </li>
-        <li>
-          <NavLink className={styles.navLink} to="/storage/shelf-report">
-            <NavIcon id="barcode-label" />
-            {t("admin.storage.storage_nav.shelf_report")}
-          </NavLink>
-        </li>
-        <li>
-          <NavLink className={styles.navLink} to="/storage/containers">
-            <NavIcon id="archive-box-teal" />
-            {t("admin.storage.storage_nav.all_containers")}
-          </NavLink>
-        </li>
-      </ul>
-    </div>
-  );
+  if (storage.data === undefined) return [];
+  return [
+    {
+      to: "/storage",
+      label: t("admin.storage.storage_nav.rooms_shelves_and_boxes"),
+      icon: "archive-box",
+      end: true,
+    },
+    {
+      to: "/storage/shelf-report",
+      label: t("admin.storage.storage_nav.shelf_report"),
+      icon: "barcode-label",
+    },
+    {
+      to: "/storage/containers",
+      label: t("admin.storage.storage_nav.all_containers"),
+      icon: "archive-box-teal",
+    },
+  ];
 }

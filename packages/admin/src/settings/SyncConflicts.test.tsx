@@ -116,7 +116,7 @@ describe("the Sync conflicts settings", () => {
       "GET /api/system/sync-links": [200, { links: [], hostsAllowed: [] }],
     });
     renderAt("/settings/sync-conflicts");
-    const tab = await screen.findByRole("link", { name: "Sync conflicts" });
+    const tab = await screen.findByRole("tab", { name: "Sync conflicts" });
     expect(tab.getAttribute("href")).toBe("/settings/sync-conflicts");
     expect(await screen.findByText(/has no sync links/)).toBeTruthy();
   });

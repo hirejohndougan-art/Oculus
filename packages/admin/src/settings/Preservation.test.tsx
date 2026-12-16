@@ -94,7 +94,7 @@ describe("Settings › File formats", () => {
     server([200, REPORT]);
     renderAt("/settings/preservation");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "File formats" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "File formats" }).getAttribute("href")).toBe(
       "/settings/preservation",
     );
     const table = await screen.findByRole("table", { name: "Stored files by format" });
