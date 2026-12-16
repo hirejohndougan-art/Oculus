@@ -361,6 +361,14 @@ export const OMEKA_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/omeka-import/report" },
 ] as const);
 
+/** The newspaper batch import's routes (T-118b2, D-614), their module loaded on first use. */
+export const NEWSPAPER_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/newspaper-import" },
+  { method: "POST", path: "/api/newspaper-import/run" },
+  { method: "POST", path: "/api/newspaper-import/stop" },
+  { method: "GET", path: "/api/newspaper-import/report" },
+] as const);
+
 /** Files only from Omeka S (T-121a, D-529), their module loaded on first use. */
 export const OMEKA_FILES_ROUTES = Object.freeze([
   { method: "POST", path: "/api/omeka-files/items" },
@@ -748,6 +756,8 @@ export interface StaffApiOptions {
     readonly get?: RawGet;
     readonly sleep?: (ms: number) => Promise<void>;
   };
+  /** The newspaper batch import (T-118b2, D-614): its folder (`OCULUS_NEWSPAPER_DIR`). */
+  readonly newspaperImport?: { readonly dir?: string | undefined };
   /**
    * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
    * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
@@ -3820,6 +3830,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         omekaDir: options.omekaImport?.dir,
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
+      }),
+    ),
+    // The newspaper batch import (T-118b2, D-614): system and site managers.
+    ...lazyRoutes(NEWSPAPER_IMPORT_ROUTES, async () =>
+      (await import("./newspaper-import-api.js")).newspaperImportApiRoutes({
+        service,
+        log,
+        signedIn,
+        newspaperDir: options.newspaperImport?.dir,
+        ...(options.files === undefined ? {} : { files: options.files }),
       }),
     ),
     // Files only from Omeka S, as scans of the item being edited (T-121a, D-529).

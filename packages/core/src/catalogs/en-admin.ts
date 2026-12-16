@@ -4162,6 +4162,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "transcribe.credits.title": "Credited volunteers",
   "transcribe.credits.none": "No credited volunteer yet.",
   "transcribe.credits.one": "{name}: {pages} pages",
+  "transcribe.erase.title": "Erase a volunteer's email address",
+  "transcribe.erase.lead":
+    "When a volunteer asks, their address is taken from every page they sent to this site. Their text, their name and their credit stay. Only the site's managers can do this.",
+  "transcribe.erase.email": "The volunteer's email address",
+  "transcribe.erase.start": "Erase this address",
+  "transcribe.erase.are_you_sure":
+    "Erase {email} from every page sent to this site? This can't be undone.",
+  "transcribe.erase.confirm": "Yes, erase it",
+  "transcribe.erase.cancel": "Cancel",
+  "transcribe.erase.done":
+    "{count, plural, =0 {No page sent here had that address.} one {Erased from # page.} other {Erased from # pages.}}",
+  "transcribe.erase.not_permitted": "Only the site's managers can erase a volunteer's address.",
   "labels.record.title": "TK and BC Labels",
   "labels.record.help":
     "Local Contexts Labels a community applied to this record, and Notices placed while it hasn't yet. They inform; they hide nothing (a cultural protocol does).",
@@ -4831,4 +4843,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.consent.conditions": "Conditions",
   "nagpra.consent.ends_on": "Last day (leave empty for none)",
   "nagpra.consent.record": "Record the consent",
+  "newspaper_import.tab": "Newspaper batches",
+  "newspaper_import.title": "Import newspaper batches",
+  "newspaper_import.lead":
+    "Brings in newspaper issues from NDNP or CCS batches copied to the server: each paper as a title, each issue filed under it with its pages in order, and each page's ALTO text kept as its text, read by machine. Everything comes in as a draft. Importing a batch again only adds what is missing.",
+  "newspaper_import.loading": "Loading…",
+  "newspaper_import.not_permitted":
+    "Only system managers and this site's managers can import newspaper batches.",
+  "newspaper_import.not_configured":
+    "The import isn't set up on this server. Whoever runs it sets OCULUS_NEWSPAPER_DIR to a folder with room for the batches, copies each batch into a folder of its own under the organization's folder there, then restarts Oculus.",
+  "newspaper_import.none": "No batches have been copied to the server yet.",
+  "newspaper_import.languages": "The text's languages",
+  "newspaper_import.languages_help": "Three-letter codes joined with +, such as eng or eng+spa.",
+  "newspaper_import.run": "Import {batch} into this site",
+  "newspaper_import.report": "Download the report for {batch}",
+  "newspaper_import.reauth": "To import a newspaper batch",
+  "newspaper_import.site_required": "Choose the site the newspapers come into first.",
+  "newspaper_import.job.progress": "Importing {batch}: {done, number} of {total, number} issues",
+  "newspaper_import.job.stop": "Stop",
+  "newspaper_import.job.stopping": "Stopping…",
+  "newspaper_import.job.done": "{batch}: done.",
+  "newspaper_import.job.stopped": "{batch}: stopped. Import it again to carry on.",
+  "newspaper_import.job.failed": "{batch}: it stopped early ({code}).",
+  "newspaper_import.job.some_failed":
+    "{batch}: done, but {failed, plural, one {# issue wasn't} other {# issues weren't}} imported. The report says why.",
+  "newspaper_import.job.templates_missing":
+    "{batch}: the Newspaper title and Newspaper issue templates aren't there yet. A system manager adds them (or imports a batch first).",
 });

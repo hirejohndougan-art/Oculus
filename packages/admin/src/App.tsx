@@ -111,6 +111,7 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { NewspaperImportLazy } from "./settings/NewspaperImportLazy";
 import { OmekaImportLazy } from "./settings/OmekaImportLazy";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
@@ -468,6 +469,8 @@ export const ROUTES: RouteObject[] = [
               { path: "backups", element: <Backups /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },
+              // Import newspaper batches (T-118b2, D-614).
+              { path: "newspaper-import", element: <NewspaperImportLazy /> },
             ],
           },
         ],

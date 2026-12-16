@@ -233,6 +233,17 @@ export function omekaDirFrom(
   return dir !== "" && isAbsolute(dir) ? dir : undefined;
 }
 
+/**
+ * The newspaper batch import's folder (T-118b2, D-614): `OCULUS_NEWSPAPER_DIR`,
+ * an absolute path; unset or relative, the import isn't offered.
+ */
+export function newspaperDirFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const dir = (env.OCULUS_NEWSPAPER_DIR ?? "").trim();
+  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+}
+
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
   const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
   if (value === "") return PUBLIC_LOOK_CACHE_MS;
@@ -1627,6 +1638,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       // The Omeka S import's folder (T-099b, D-528): none, none offered.
       omekaImport: { dir: omekaDirFrom(env) },
+      // The newspaper batch import's folder (T-118b2, D-614): none, none offered.
+      newspaperImport: { dir: newspaperDirFrom(env) },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },

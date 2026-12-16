@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+// Import newspaper batches (T-118b2): a tab of System settings; the folder not
+// set up; the batches listed, one imported with its languages, the progress
+// with a stop; and a refusal for people who may not. Invented data only.
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ORG_A,
+  SITE_1,
+  fakeServer,
+  me,
+  renderAt,
+  type Reply,
+  type Sent,
+} from "../testing.fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const A1 = {
+  siteId: SITE_1,
+  organizationId: ORG_A,
+  siteName: "Invented archive site",
+  organizationName: "Invented Archive",
+};
+
+function server(status: Reply, extra: Record<string, Reply | ((s: Sent) => Reply)> = {}): Sent[] {
+  return fakeServer({
+    "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+    "GET /api/people": [403, { error: "not_permitted" }],
+    "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+    "GET /api/newspaper-import": status,
+    ...extra,
+  });
+}
+
+describe("Import newspaper batches", () => {
+  it("is a System settings tab, and says how to set it up when the folder isn't", async () => {
+    server([200, { configured: false, batches: [], job: null }]);
+    renderAt("/settings/newspaper-import");
+    const tabs = await screen.findByRole("navigation", { name: "System settings" });
+    expect(within(tabs).getByRole("tab", { name: "Newspaper batches" }).getAttribute("href")).toBe(
+      "/settings/newspaper-import",
+    );
+    expect(await screen.findByText(/sets OCULUS_NEWSPAPER_DIR/)).toBeTruthy();
+  });
+
+  it("imports a batch with its languages, and shows the progress with a stop", async () => {
+    const user = userEvent.setup();
+    const running = {
+      configured: true,
+      batches: [{ name: "batch_invented_ver01", reportKept: false }],
+      job: {
+        batch: "batch_invented_ver01",
+        state: "running",
+        stopping: false,
+        startedAt: "2026-12-16T09:00:00.000Z",
+        finishedAt: null,
+        done: 1,
+        total: 3,
+        code: null,
+      },
+    };
+    let started = false;
+    const sent = server([200, { configured: true, batches: running.batches, job: null }], {
+      "GET /api/newspaper-import": () =>
+        started ? [200, running] : [200, { ...running, job: null }],
+      "POST /api/newspaper-import/run": () => {
+        started = true;
+        return [202, running];
+      },
+      "POST /api/newspaper-import/stop": [200, running],
+    });
+    renderAt("/settings/newspaper-import");
+    const languages = await screen.findByLabelText("The text's languages");
+    await user.clear(languages);
+    await user.type(languages, "eng+spa");
+    await user.click(
+      screen.getByRole("button", { name: "Import batch_invented_ver01 into this site" }),
+    );
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/newspaper-import/run")).toBe(true);
+    });
+    expect(sent.find((s) => s.path === "/api/newspaper-import/run")?.body).toEqual({
+      batch: "batch_invented_ver01",
+      languages: "eng+spa",
+    });
+    expect(await screen.findByText("Importing batch_invented_ver01: 1 of 3 issues")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => {
+      expect(sent.some((x) => x.path === "/api/newspaper-import/stop")).toBe(true);
+    });
+  });
+
+  it("says who may import when the server refuses", async () => {
+    server([403, { error: "not_permitted" }]);
+    renderAt("/settings/newspaper-import");
+    expect(
+      await screen.findByText(
+        "Only system managers and this site's managers can import newspaper batches.",
+      ),
+    ).toBeTruthy();
+  });
+});

@@ -87,6 +87,21 @@ export interface FileTextOperations {
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<PageTextSummary>>;
   /**
+   * Saves text a file came with as machine text (T-118b2, D-614: a
+   * newspaper page's ALTO), `{ text, languages, engine, words? }`, with
+   * its word boxes (T-157a) when given: needs `records.edit`, never
+   * public (D-033), never over a person's text (`person_kept`), the same
+   * text only gaining its boxes. The file's own note to be read by
+   * machine is dropped, so OCR doesn't read it over; a person's is kept.
+   */
+  saveImportedPageText(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+    page: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<{ readonly saved: "text" | "words" | "same" }>>;
+  /**
    * Whether the file waits for its text to be read by machine (T-117b,
    * D-401), and why it wasn't when it couldn't be: null when it doesn't wait.
    */
@@ -203,6 +218,29 @@ function pageOf(value: unknown): number | undefined {
     value <= MAX_TEXT_PAGE
     ? value
     : undefined;
+}
+
+/**
+ * Word boxes given with imported text (T-157a's form): undefined when none
+ * were given, null when they aren't boxes.
+ */
+function importedWords(
+  value: unknown,
+): { readonly width: number; readonly height: number; readonly boxes: string } | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!hasOnly(value, ["width", "height", "boxes"])) return null;
+  const width = own(value, "width");
+  const height = own(value, "height");
+  const boxes = own(value, "boxes");
+  const side = (n: unknown): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= 100_000;
+  if (!side(width) || !side(height)) return null;
+  if (typeof boxes !== "string" || boxes.length < 1 || boxes.length > 1_000_000) return null;
+  // One word a line, `<left> <top> <width> <height> <word>`, as the OCR pass keeps them.
+  for (const line of boxes.split("\n")) {
+    if (!/^\d{1,6} \d{1,6} \d{1,6} \d{1,6} \S/.test(line)) return null;
+  }
+  return { width, height, boxes };
 }
 
 export function fileTextOperations(run: Runner): FileTextOperations {
@@ -369,6 +407,112 @@ export function fileTextOperations(run: Runner): FileTextOperations {
         );
         if (!saved.ok) return saved.code === "missing_file" ? UNKNOWN_FILE() : CONFLICT();
         return { ok: true, value: saved.value };
+      });
+    },
+
+    saveImportedPageText(context, recordId, fileId, page, input) {
+      return run("saveImportedPageText", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.edit");
+        if ("ok" in found) return found;
+        const n = pageOf(page);
+        if (n === undefined || (n > 1 && onePage(found.mediaType))) {
+          return refusal(["page"], "invalid_page", "Give a page this file has (1 for an image).");
+        }
+        if (!hasOnly(input, ["text", "languages", "engine", "words"])) {
+          return refusal(
+            ["text"],
+            "invalid_request",
+            "Imported text is { text, languages, engine, words? }.",
+          );
+        }
+        const raw = own(input, "text");
+        const text =
+          typeof raw === "string" && raw.length > 2 * MAX_PAGE_TEXT ? raw : cleanPageText(raw);
+        if (text === undefined || text === "") {
+          return refusal(["text"], "invalid_text", "The text is a string with words in it.");
+        }
+        if (text.length > MAX_PAGE_TEXT) {
+          return refusal(
+            ["text"],
+            "text_too_long",
+            `A page's text is at most ${MAX_PAGE_TEXT.toLocaleString("en-US")} characters.`,
+          );
+        }
+        const languages = pageLanguages(own(input, "languages"));
+        if (languages === undefined) {
+          return refusal(
+            ["languages"],
+            "invalid_languages",
+            "Name one to four languages by their three-letter codes (eng, spa).",
+          );
+        }
+        const engine = own(input, "engine");
+        if (
+          typeof engine !== "string" ||
+          engine.length < 1 ||
+          engine.length > 60 ||
+          !/^[A-Za-z0-9][A-Za-z0-9 ._()-]*$/.test(engine)
+        ) {
+          return refusal(["engine"], "invalid_request", "Name what the text came from (ALTO).");
+        }
+        const words = importedWords(own(input, "words"));
+        if (words === null) {
+          return refusal(
+            ["words"],
+            "invalid_words",
+            "Word boxes are { width, height, boxes } in the page's own units.",
+          );
+        }
+        const before = await readFileText(tx, who.organizationId, found.recordId, found.fileId, n, {
+          lock: true,
+        });
+        // A person's text is never replaced by a machine's (D-384).
+        if (before?.source === "person") {
+          return refusal(["text"], "person_kept", "Someone wrote or checked this page's text.");
+        }
+        // New text over published text takes it off the public pages (the
+        // table's guard): that takes the permission to publish, as a person's save does.
+        if (before?.public === true && before.text !== text && !found.mayPublish) {
+          return refusal(
+            ["public"],
+            "not_permitted",
+            "Replacing published text needs the permission to publish records.",
+          );
+        }
+        const db = await import("@oculus/db/on-demand");
+        let saved: "text" | "words" | "same" = "same";
+        if (before?.text !== text) {
+          const done = await saveFileText(
+            tx,
+            {
+              organizationId: who.organizationId,
+              fileId: found.fileId,
+              page: n,
+              text,
+              source: "machine",
+              languages,
+              engine,
+              confidence: null,
+              // Machine text is staff-only until someone publishes it (D-033).
+              public: false,
+              savedBy: `user:${found.userId}`,
+            },
+            before?.version ?? 0,
+          );
+          if (!done.ok) return done.code === "missing_file" ? UNKNOWN_FILE() : CONFLICT();
+          saved = "text";
+        }
+        if (words !== undefined) {
+          await db.saveFileTextWords(tx, {
+            organizationId: who.organizationId,
+            fileId: found.fileId,
+            page: n,
+            ...words,
+          });
+          if (saved === "same") saved = "words";
+        }
+        await db.dropSystemFileTextNote(tx, who.organizationId, found.fileId);
+        return { ok: true, value: Object.freeze({ saved }) };
       });
     },
 

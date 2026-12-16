@@ -113,6 +113,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   const {
     dropWantedFileText,
     fileHasText,
+    holdWantedFileText,
     markWantedFileText,
     readFileText,
     releaseWantedFileTexts,
@@ -216,6 +217,9 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     }
     const pages = result.pages;
     const saved = await db.transaction(async (tx) => {
+      // The note dropped while the page was read (the file's own text was
+      // saved, T-118b2) or asked for again: this reading is not wanted.
+      if (!(await holdWantedFileText(tx, want))) return true;
       for (const page of pages) {
         const before = await readFileText(
           tx,

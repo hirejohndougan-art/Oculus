@@ -237,6 +237,7 @@ import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
+import type { NewspaperRecordOperations } from "./newspaper-records.js";
 import type { SiteLanguageOperations } from "./site-languages.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
@@ -1069,6 +1070,7 @@ export interface RecordService
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
+    NewspaperRecordOperations,
     SiteLanguageOperations,
     PreservationOperations,
     PreservationCopyOperations,
@@ -7503,11 +7505,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "fileTexts",
         "fileText",
         "saveFileText",
+        "saveImportedPageText",
         "fileTextReading",
         "readFileTextAgain",
         "siteOcrLanguages",
         "setSiteOcrLanguages",
       ],
+    ),
+    // What the newspaper batch import looks up (T-118b2, D-614).
+    ...onDemand<NewspaperRecordOperations>(
+      async () => (await import("./newspaper-records.js")).newspaperRecordOperations(run),
+      ["findNewspaperTitles", "newspaperIssuesOf"],
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...onDemand<ResearcherOperations>(

@@ -12,12 +12,17 @@
  * the page image and the page's current text (T-117a's), both read through
  * the record the file belongs to (the record, or the scan that represents
  * it), and the screen lists the site's credited volunteers.
+ *
+ * At the foot, the site's managers erase a volunteer's email address on
+ * request (S-563, D-562): typed, confirmed, then how many pages it was
+ * taken from. The text, the name and the credit stay. The server refuses
+ * anyone else.
  */
 import { useState, type ReactNode } from "react";
 import { useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
@@ -143,7 +148,96 @@ export function SiteTranscriptions() {
         </ul>
       )}
       <Credits siteId={siteId} />
+      <EraseEmail siteId={siteId} />
     </>
+  );
+}
+
+/** Erasing a volunteer's email address at their request (S-563): managers only. */
+function EraseEmail(props: { readonly siteId: string }) {
+  const queries = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [outcome, setOutcome] = useState<{ tone: "green" | "amber"; text: string }>();
+  const erase = useMutation({
+    mutationFn: (address: string) =>
+      api<{ erased: number }>(
+        `/api/sites/${encodeURIComponent(props.siteId)}/transcriptions/erase-email`,
+        { body: { email: address }, site: props.siteId },
+      ),
+    onSuccess: async (answer) => {
+      setConfirming(false);
+      setEmail("");
+      setOutcome({
+        tone: "green",
+        text: t("transcribe.erase.done", { count: answer.erased }),
+      });
+      await queries.invalidateQueries({ queryKey: ["site", props.siteId, "transcriptions"] });
+    },
+    onError: (error) => {
+      setConfirming(false);
+      setOutcome({
+        tone: "amber",
+        text:
+          error instanceof ApiError && (error.code === "not_permitted" || error.status === 403)
+            ? t("transcribe.erase.not_permitted")
+            : problemText(error),
+      });
+    },
+  });
+  const typed = email.trim();
+  return (
+    <details className={records.panel}>
+      <summary>{t("transcribe.erase.title")}</summary>
+      <p className={records.meta}>{t("transcribe.erase.lead")}</p>
+      <Field
+        label={t("transcribe.erase.email")}
+        name="erase-volunteer-email"
+        type="email"
+        value={email}
+        onChange={(value) => {
+          setEmail(value);
+          setConfirming(false);
+        }}
+        autoComplete="off"
+        maxLength={320}
+      />
+      {confirming ? (
+        <div role="group" aria-label={t("transcribe.erase.title")}>
+          <p>{t("transcribe.erase.are_you_sure", { email: typed })}</p>
+          <Button
+            isDisabled={erase.isPending}
+            onPress={() => {
+              erase.mutate(typed);
+            }}
+          >
+            {t("transcribe.erase.confirm")}
+          </Button>{" "}
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setConfirming(false);
+            }}
+          >
+            {t("transcribe.erase.cancel")}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="secondary"
+          isDisabled={typed === ""}
+          onPress={() => {
+            setOutcome(undefined);
+            setConfirming(true);
+          }}
+        >
+          {t("transcribe.erase.start")}
+        </Button>
+      )}
+      <div aria-live="polite">
+        {outcome === undefined ? null : <Note tone={outcome.tone}>{outcome.text}</Note>}
+      </div>
+    </details>
   );
 }
 
