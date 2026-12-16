@@ -65,7 +65,7 @@ interface ProfileRow {
 }
 
 describe("ready-made profiles", () => {
-  it("lists the five profiles, local history first, for anyone who reads templates", async () => {
+  it("lists the six profiles, local history first, for anyone who reads templates", async () => {
     const r = await call("GET", "/api/profiles", "cataloger");
     expect(r.status).toBe(200);
     expect(r.json.default).toBe("local-history");
@@ -76,6 +76,7 @@ describe("ready-made profiles", () => {
       "anthropology-archaeology",
       "natural-history",
       "small-library",
+      "language-materials",
     ]);
     expect(rows.find((p) => p.key === "fine-art")?.state).toBe("not_applied");
     const signedOut = await app.inject({ method: "GET", url: "/api/profiles" });
@@ -101,6 +102,25 @@ describe("ready-made profiles", () => {
     // The other organization has none of it.
     const other = await call("GET", "/api/templates/natural-history-specimen", "stranger");
     expect(other.status).not.toBe(200);
+  });
+
+  it("adds the language materials: a word's form and its record types (T-175)", async () => {
+    const r = await call("POST", "/api/profiles", "root", { profiles: ["language-materials"] });
+    expect(r.status).toBe(201);
+    expect(r.json.createdTemplates).toEqual(expect.arrayContaining(["dictionary-entry"]));
+    const types = await call("GET", "/api/record-types", "cataloger");
+    const keys = (types.json.recordTypes as { key: string; defaultTemplateKey: string }[]).map(
+      (t) => `${t.key}:${t.defaultTemplateKey}`,
+    );
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "dictionary-word:dictionary-entry",
+        "word-list:dacs-archival-unit",
+        "speaker:isaar-cpf-agent",
+      ]),
+    );
+    const template = await call("GET", "/api/templates/dictionary-entry", "cataloger");
+    expect(template.status).toBe(200);
   });
 
   it("applies another profile beside it, keeping what is shared, and applying again adds nothing", async () => {
