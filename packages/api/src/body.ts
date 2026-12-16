@@ -59,6 +59,22 @@ export const UPLOAD_TYPES: readonly string[] = Object.freeze([
   "text/csv",
 ]);
 export const FORM_TYPE = "application/x-www-form-urlencoded";
+export const MULTIPART_TYPE = "multipart/form-data";
+
+/**
+ * `multipart/form-data` with exactly one parameter, a boundary of 1 to 70
+ * of RFC 2046's characters (quoted or not), on a form-with-files route only
+ * (T-196c2b). Returns the boundary, or `undefined`.
+ */
+export function multipartBoundary(header: string | undefined): string | undefined {
+  if (header === undefined) return undefined;
+  const m =
+    /^multipart\/form-data;[ \t]*boundary=(?:"([0-9A-Za-z'()+_,\-./:=? ]{0,69}[0-9A-Za-z'()+_,\-./:=?])"|([0-9A-Za-z'()+_,\-./:=?]{1,70}))$/i.exec(
+      header,
+    );
+  if (m === null) return undefined;
+  return m[1] ?? m[2];
+}
 
 /** Per-route settings for the HTTP layer, under `config.oculus`. */
 export interface OculusRouteConfig {
@@ -68,6 +84,8 @@ export interface OculusRouteConfig {
   readonly credentials?: boolean;
   /** An upload route: `UPLOAD_TYPES` only, streamed, never parsed (server.ts). */
   readonly upload?: boolean;
+  /** A form that may carry a file (T-196c2b): its form posts parsed, its multipart posts streamed. */
+  readonly formFiles?: boolean;
   /** A public read any web page may fetch: 2xx replies get `Access-Control-Allow-Origin: *` (T-058f). */
   readonly anyOrigin?: boolean;
   /** A IIIF Image API route: its 303, 400 and 501 replies get CORS too (S-089b2). */
@@ -282,11 +300,23 @@ export function registerBodyParsers(app: FastifyInstance): void {
       done(error as Error, undefined);
     }
   });
+  // A form with files (T-196c2b): streamed as an upload's body, never parsed here.
+  app.addContentTypeParser(MULTIPART_TYPE, (request, payload, done) => {
+    if (
+      routeConfig(request)?.formFiles !== true ||
+      multipartBoundary(request.headers["content-type"]) === undefined
+    ) {
+      done(new Refusal(415, "unsupported_media_type"), undefined);
+      return;
+    }
+    uploadStreams.set(request, payload);
+    done(null, undefined);
+  });
   app.addContentTypeParser(FORM_TYPE, { parseAs: "buffer" }, (request, body, done) => {
     try {
       if (
         routeConfig(request)?.form !== true ||
-        routeConfig(request)?.upload === true ||
+        (routeConfig(request)?.upload === true && routeConfig(request)?.formFiles !== true) ||
         !isExactMediaType(request.headers["content-type"], FORM_TYPE)
       ) {
         throw new Refusal(415, "unsupported_media_type");

@@ -69,6 +69,44 @@ const post = (
     payload: new URLSearchParams(fields).toString(),
   });
 
+/** Posts the form as a browser does with a file chosen (T-196c2b): multipart. */
+const postWithFile = (
+  recordId: string,
+  fields: Record<string, string>,
+  file: { name: string; type: string; bytes: Buffer } | undefined,
+  ip = "198.51.100.40",
+) => {
+  const boundary = "----InventedFormBoundaryX7";
+  const parts: Buffer[] = [];
+  for (const [name, value] of Object.entries(fields)) {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      ),
+    );
+  }
+  const f = file ?? { name: "", type: "application/octet-stream", bytes: Buffer.alloc(0) };
+  parts.push(
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${f.name}"\r\nContent-Type: ${f.type}\r\n\r\n`,
+    ),
+    f.bytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  );
+  return app.inject({
+    method: "POST",
+    url: `/site/messages/${recordId}`,
+    remoteAddress: ip,
+    headers: {
+      host: "127.0.0.1",
+      origin: PUBLIC,
+      accept: BROWSER,
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+    payload: Buffer.concat(parts),
+  });
+};
+
 /** The seal drawn on the page at `path`. */
 async function sealOf(path: string): Promise<string> {
   const page = await get(path);
@@ -162,6 +200,92 @@ afterAll(async () => {
   } finally {
     await server.close();
   }
+});
+
+describe("a photo or document with the message (T-196c2b)", () => {
+  it("offers a file on the form, and takes one with the message, kept for staff", async () => {
+    const page = await get(`/site/messages/${unit}`);
+    expect(page.body).toContain('enctype="multipart/form-data"');
+    expect(page.body).toMatch(/<input id="m-file" name="file" type="file" accept="image\/jpeg,/);
+    const t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const pdf = Buffer.from("%PDF-1.7\ninvented letter\n%%EOF\n");
+    const sent = await postWithFile(
+      unit,
+      { ...GOOD, t, website: "" },
+      {
+        name: "Letter from Aunt Edna.pdf",
+        type: "application/pdf",
+        bytes: pdf,
+      },
+    );
+    expect(sent.statusCode).toBe(200);
+    expect(sent.body).toContain("Thank you");
+    const [row] = await w.db.rows<{ original_name: string; byte_size: string; media_type: string }>(
+      sql`SELECT f.original_name, f.byte_size, f.media_type FROM public.item_message_files f
+        WHERE f.organization_id = ${w.a}::uuid ORDER BY f.created_at DESC LIMIT 1`,
+    );
+    expect(row).toEqual({
+      original_name: "Letter from Aunt Edna.pdf",
+      byte_size: String(pdf.length),
+      media_type: "application/pdf",
+    });
+  });
+
+  it("takes a message with the file input left empty, and refuses a file of a refused kind", async () => {
+    let t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const before = await stored();
+    const plain = await postWithFile(unit, { ...GOOD, t, website: "" }, undefined, "198.51.100.41");
+    expect(plain.statusCode).toBe(200);
+    expect(await stored()).toBe(before + 1);
+    t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const svg = await postWithFile(
+      unit,
+      { ...GOOD, t, website: "" },
+      {
+        name: "x.svg",
+        type: "image/svg+xml",
+        bytes: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"),
+      },
+      "198.51.100.42",
+    );
+    expect(svg.statusCode).toBe(422);
+    expect(svg.body).toContain('id="m-file-problem"');
+    expect(svg.body).toContain("This kind of file can&#39;t be sent");
+    // What was typed is kept; nothing more was stored.
+    expect(svg.body).toContain("Invented Visitor");
+    expect(await stored()).toBe(before + 1);
+  });
+
+  it("answers a body it can't read as a broken post, storing nothing", async () => {
+    const t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const before = await stored();
+    const broken = await app.inject({
+      method: "POST",
+      url: `/site/messages/${unit}`,
+      remoteAddress: "198.51.100.43",
+      headers: {
+        host: "127.0.0.1",
+        origin: PUBLIC,
+        accept: BROWSER,
+        "content-type": "multipart/form-data; boundary=abc",
+      },
+      payload: `--abc\r\nContent-Disposition: form-data; name="t"\r\n\r\n${t}\r\n--abc\r\nContent-Disposition: form-data; name="t"\r\n\r\nagain\r\n--abc--`,
+    });
+    expect(broken.statusCode).toBe(422);
+    expect(await stored()).toBe(before);
+    // A type no form sends is refused before the handler.
+    const odd = await app.inject({
+      method: "POST",
+      url: `/site/messages/${unit}`,
+      headers: { host: "127.0.0.1", origin: PUBLIC, "content-type": "application/pdf" },
+      payload: "%PDF",
+    });
+    expect(odd.statusCode).toBe(415);
+  });
 });
 
 describe("messages from the public about an item (T-196a)", () => {

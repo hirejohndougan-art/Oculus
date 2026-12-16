@@ -118,6 +118,9 @@ import {
   registerBodyParsers,
   UPLOAD_TYPES,
   uploadStreams,
+  multipartBoundary,
+  isExactMediaType,
+  FORM_TYPE,
 } from "./body.js";
 import { ADMIN_SECURITY_HEADERS, adminFileFor, type AdminFiles } from "./admin-files.js";
 import { cookieHeaderProblem, replyCookieProblem } from "./cookies.js";
@@ -362,6 +365,13 @@ function uploadTypeProblem(request: FastifyRequest): boolean {
     (headers["content-length"] !== undefined && headers["content-length"] !== "0");
   if (!hasBody) return false;
   const type = headers["content-type"];
+  // A form with files (T-196c2b): its form posts, or multipart with one boundary.
+  if (request.routeOptions.config.oculus?.formFiles === true) {
+    return (
+      type === undefined ||
+      (multipartBoundary(type) === undefined && !isExactMediaType(type, FORM_TYPE))
+    );
+  }
   return type === undefined || !UPLOAD_TYPES.includes(type.toLowerCase());
 }
 

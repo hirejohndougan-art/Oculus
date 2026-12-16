@@ -3862,10 +3862,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.message.phone": "Your phone number",
   "public.message.message": "Your message",
   "public.message.how_known": "How do you know this?",
+  "public.message.file": "A photo or document",
+  "public.message.file_hint":
+    "A photo (JPEG, PNG, WebP or GIF), a PDF or a plain text file, at most 10 MB. Only the site's staff see it.",
   "public.message.required": "(required)",
   "public.message.optional": "(optional)",
   "public.message.send": "Send",
   "public.message.problem.kind": "Choose what your message is about.",
+  "public.message.problem.file_type":
+    "This kind of file can't be sent. Send a photo (JPEG, PNG, WebP or GIF), a PDF or a plain text file.",
+  "public.message.problem.file_size": "This file is too large. A file can be at most 10 MB.",
+  "public.message.problem.file":
+    "This file couldn't be taken. Rename it or try another, or send it another way.",
   "public.message.problem.name": "Give your name, on one line.",
   "public.message.problem.email": "Give an email address such as name@example.org.",
   "public.message.problem.phone": "A phone number is digits, spaces and + ( ) - . only.",

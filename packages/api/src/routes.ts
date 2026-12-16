@@ -173,6 +173,14 @@ export interface OculusRoute {
    */
   readonly upload?: { readonly maxBytes: number };
   /**
+   * An HTML form that may carry one file (T-196c2b, D-610): a `form` POST
+   * with `upload`, taking either `application/x-www-form-urlencoded`
+   * (parsed as any form's) or `multipart/form-data` with one boundary,
+   * streamed to the handler as `request.upload` exactly as an upload's,
+   * never parsed here. The handler reads the parts.
+   */
+  readonly formFiles?: boolean;
+  /**
    * A public read any web page may fetch (T-058f, D-131): a GET route, not a
    * form or credentials route, whose successful (2xx) replies carry
    * `Access-Control-Allow-Origin: *`. No other way adds CORS (D-058), and
@@ -214,6 +222,7 @@ const ROUTE_KEYS: ReadonlySet<string> = new Set([
   "form",
   "credentials",
   "upload",
+  "formFiles",
   "anyOrigin",
   "imageService",
   "machine",
@@ -238,6 +247,7 @@ export function checkRoute(route: unknown): OculusRoute {
   const form = r.form;
   const credentials = r.credentials;
   const upload = r.upload;
+  const formFiles = r.formFiles;
   const anyOrigin = r.anyOrigin;
   const imageService = r.imageService;
   const machine = r.machine;
@@ -249,6 +259,7 @@ export function checkRoute(route: unknown): OculusRoute {
   for (const [flag, value] of [
     ["form", form],
     ["credentials", credentials],
+    ["formFiles", formFiles],
     ["anyOrigin", anyOrigin],
     ["imageService", imageService],
     ["machine", machine],
@@ -278,10 +289,21 @@ export function checkRoute(route: unknown): OculusRoute {
         `route upload.maxBytes is a whole number from 1 to ${String(MAX_UPLOAD_BYTES)}`,
       );
     }
-    if ((method !== "POST" && method !== "PUT") || form === true || credentials === true) {
+    if (
+      (method !== "POST" && method !== "PUT") ||
+      (form === true && formFiles !== true) ||
+      credentials === true
+    ) {
       throw new Error("an upload route is a POST or PUT, not a form or credentials route");
     }
     maxBytes = value;
+  }
+  // A form that may carry a file is a POST form route with an upload limit.
+  if (
+    formFiles === true &&
+    (method !== "POST" || form !== true || upload === undefined || machine === true)
+  ) {
+    throw new Error("a form with files is a POST form route with an upload limit");
   }
   if (
     anyOrigin === true &&
@@ -311,6 +333,7 @@ export function checkRoute(route: unknown): OculusRoute {
     form: form === true,
     credentials: credentials === true,
     ...(maxBytes === undefined ? {} : { upload: Object.freeze({ maxBytes }) }),
+    ...(formFiles === true ? { formFiles: true } : {}),
     ...(anyOrigin === true ? { anyOrigin: true } : {}),
     ...(imageService === true ? { imageService: true } : {}),
     ...(machine === true ? { machine: true } : {}),
@@ -546,6 +569,7 @@ export function routeConfig(route: OculusRoute): { readonly oculus: OculusRouteC
       form: route.form === true,
       credentials: route.credentials === true,
       ...(route.upload === undefined ? {} : { upload: true }),
+      ...(route.formFiles === true ? { formFiles: true } : {}),
       ...(route.anyOrigin === true ? { anyOrigin: true } : {}),
       ...(route.imageService === true ? { imageService: true } : {}),
       ...(route.machine === true ? { machine: true } : {}),
