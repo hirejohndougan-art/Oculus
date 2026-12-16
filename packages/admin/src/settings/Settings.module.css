@@ -11,6 +11,9 @@
   padding: 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
+  /* Hidden words inside a tab are clipped by the row too, so a row that
+     scrolls sideways doesn't widen the page on a phone (S-544). */
+  position: relative;
 }
 .tab {
   display: inline-flex;
@@ -41,6 +44,7 @@
   gap: 6px;
   overflow-x: auto;
   padding: 2px 2px 6px;
+  position: relative;
 }
 .subTab {
   display: inline-flex;
@@ -58,6 +62,13 @@
 .subTab[aria-selected="true"] {
   border-color: var(--accent);
   background: var(--fill-soft);
+}
+/* On a phone each page's sub-tab is a full tap target (S-544). */
+@media (max-width: 640px) {
+  .subTab {
+    min-height: 44px;
+    border-radius: 22px;
+  }
 }
 .settingsPage {
   display: flex;
