@@ -107,6 +107,7 @@ const FROZEN: readonly CollectionProfile[] = [
       "spectrum-object",
       "dublin-core-digital-asset",
       "isaar-cpf-agent",
+      "isdiah-institution",
       "place-authority",
     ],
     recordTypes: [
@@ -122,6 +123,13 @@ const FROZEN: readonly CollectionProfile[] = [
       SHARED.person,
       SHARED.family,
       SHARED.organization,
+      type(
+        "repository",
+        "Holding institution",
+        "agent",
+        "isdiah-institution",
+        "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
+      ),
       SHARED.place,
     ],
   },

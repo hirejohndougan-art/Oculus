@@ -36,6 +36,10 @@
       "types": "./dist/profiles.d.ts",
       "import": "./dist/profiles.js"
     },
+    "./mods": {
+      "types": "./dist/mods.d.ts",
+      "import": "./dist/mods.js"
+    },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
       "import": "./dist/photo-tags.js"

@@ -424,6 +424,32 @@ export const NATURAL_HISTORY_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   [...SPECTRUM_ENTRIES, ["scientific_name", "subject"]],
 );
 
+/** Holding institutions (T-160b, D-483): the public fields that have a DCMI term. */
+export const ISDIAH_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isdiah-institution", [
+  ["other_names", "alternative"],
+  ["repository_history", "description"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
+/** MODS items (T-160a, D-483): each public field names the term it goes out as. */
+export const MODS_ITEM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("mods-item", [
+  ["type_of_resource", "type"],
+  ["names", "creator"],
+  ["publisher", "publisher"],
+  ["date_issued", "date"],
+  ["date_created", "created"],
+  ["languages", "language"],
+  ["extent", "extent"],
+  ["physical_form", "medium"],
+  ["abstract", "abstract"],
+  ["general_description", "description"],
+  ["subjects", "subject"],
+  ["places", "spatial"],
+  ["part_of", "isPartOf"],
+  ["identifier", "identifier"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 /** Library books (T-149, D-472): MARC 21's own crosswalk to Dublin Core, in brief. */
 export const LIBRARY_BOOK_DUBLIN_CORE: DublinCoreMappingPreset = mapping("library-book", [
   ["authors", "creator"],
@@ -465,6 +491,8 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     FINE_ART_DUBLIN_CORE,
     ANTHROPOLOGY_DUBLIN_CORE,
     NATURAL_HISTORY_DUBLIN_CORE,
+    MODS_ITEM_DUBLIN_CORE,
+    ISDIAH_DUBLIN_CORE,
     LIBRARY_BOOK_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),

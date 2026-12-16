@@ -490,6 +490,32 @@ describe("creators linked as agent records take their kind from the record (S-23
   }, 60_000);
 });
 
+describe("a published record as MODS (T-160a)", () => {
+  it("gives the public values as MODS 3.8, and nothing of a draft or a staff-only value", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/mods`);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-type"]).toBe("application/octet-stream");
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+    expect(reply.body).toContain('<mods xmlns="http://www.loc.gov/mods/v3"');
+    expect(reply.body).toContain("<title>Invented fonds</title>");
+    expect(reply.body).toContain(`/records/${id("fonds")}</url>`);
+    expect(reply.body).not.toContain("STAFF");
+    expect(reply.body).not.toContain("draftfile");
+    // A draft is the unknown record's 404, and so is a path that isn't an ID.
+    const draft = await get("127.0.0.1", `/records/${id("draftfile")}/mods`);
+    const unknown = await get(
+      "127.0.0.1",
+      `/records/${"0".repeat(8)}-0000-4000-8000-000000000000/mods`,
+    );
+    expect(draft.statusCode).toBe(404);
+    expect(unknown.statusCode).toBe(404);
+    expect((await get("127.0.0.1", "/records/nope/mods")).statusCode).toBe(404);
+    // Not a public host: an unknown path.
+    expect((await get("localhost", `/records/${id("fonds")}/mods`)).statusCode).toBe(404);
+  });
+});
+
 describe("GET /api/records/:id/ead for staff", () => {
   it("gives the whole tree with staff-only values marked staff-only", async () => {
     const reply = await get(

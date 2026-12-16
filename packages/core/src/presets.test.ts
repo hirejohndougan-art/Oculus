@@ -70,17 +70,19 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the eleven presets, DACS first", () => {
+  it("lists the thirteen presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
       "rad-archival-unit",
       "isaar-cpf-agent",
+      "isdiah-institution",
       "place-authority",
       "spectrum-object",
       "fine-art-object",
       "anthropology-object",
       "natural-history-specimen",
+      "mods-item",
       "library-book",
       "dublin-core-digital-asset",
     ]);
@@ -192,6 +194,8 @@ describe("standard presets", () => {
       "fine-art-object",
       "anthropology-object",
       "natural-history-specimen",
+      "mods-item",
+      "isdiah-institution",
     ]);
     const kinds = STANDARD_PRESETS.filter((p) => !alternatives.has(p.key))
       .flatMap((p) => p.appliesTo)
@@ -390,9 +394,12 @@ describe("visibility", () => {
     // information: public, as researchers need them.
     // A library book's shelf location is where a reader finds it on the open
     // shelves, which the public pages show by design (T-149, D-472).
+    // A holding institution's own address is the point of describing it (ISDIAH
+    // 5.2.1, T-160b); the place template's address stays staff only.
     const allowed = new Set([
       "access_conditions",
       "repository",
+      "institution_address",
       RIGHTS_FIELD_KEY,
       "mandates",
       "shelf_location",

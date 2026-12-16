@@ -1,0 +1,11 @@
+{
+  "note": "The Library of Congress's MODS 3.8 W3C XML Schema, unchanged, for the tests that check the MODS Oculus writes (T-160a). Nothing in the product reads it. See README.md.",
+  "files": {
+    "mods-3-8.xsd": {
+      "license": "LicenseRef-US-Government-Work",
+      "licenseFile": "LICENSE",
+      "source": "https://www.loc.gov/standards/mods/v3/mods-3-8.xsd (Library of Congress), downloaded 2026-12-15 by builder N9",
+      "sha256": "ded45d61d3378d4bed750d8f80633bb0b37e1883afd3a106eef6225c54737a18"
+    }
+  }
+}

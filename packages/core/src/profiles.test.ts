@@ -119,6 +119,7 @@ describe("planning profiles", () => {
       "spectrum-object",
       "dublin-core-digital-asset",
       "isaar-cpf-agent",
+      "isdiah-institution",
       "place-authority",
       "fine-art-object",
     ]);
