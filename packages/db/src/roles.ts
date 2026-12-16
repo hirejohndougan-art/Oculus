@@ -367,6 +367,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_fixity: ["INSERT", "UPDATE"],
   file_fixity_failures: ["INSERT"],
   file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
+  // A large second copy made in parts (S-541, D-619): how far it got, claimed
+  // by the run writing it, dropped when the copy is made or starts again.
+  second_copy_progress: ["INSERT", "UPDATE", "DELETE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
   // Preservation copies (T-144b4, D-546): a copy made, and deleted when no

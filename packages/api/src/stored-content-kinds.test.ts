@@ -113,6 +113,11 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "byte_size claimed_type created_at created_by file_id media_type organization_id original_name record_id removed_at sha256",
   },
+  second_copy_progress: {
+    why: "how far a large second copy made in parts got (S-541, D-619), not a copy: the partial file is in the second location, never the files folder",
+    columns:
+      "claim_token claimed_until done_bytes hash_state organization_id part_stamp sha256 updated_at",
+  },
 };
 
 /**

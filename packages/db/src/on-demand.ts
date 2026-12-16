@@ -482,6 +482,10 @@ export {
   insertReplicationEvent,
   markSecondCopyRemoved,
   overdueFixityCount,
+  claimSecondCopyProgress,
+  dropOrphanSecondCopyProgress,
+  dropSecondCopyProgress,
+  saveSecondCopyProgress,
   saveFixityCheck,
   saveFixityProgress,
   secondCopiesToRemove,
@@ -491,6 +495,7 @@ export {
 export type {
   ContentForSecondCopy,
   FixityLocation,
+  SecondCopyProgress,
   SecondCopySummary,
   ContentDueForFixity,
   FailingContent,

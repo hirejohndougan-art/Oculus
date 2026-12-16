@@ -368,12 +368,30 @@ export interface ContentForSecondCopy {
 export async function contentsNeedingSecondCopy(
   db: Timeable,
   limit: number,
-  options: Pick<FixityQueryOptions, "timeoutMs"> = {},
-): Promise<readonly ContentForSecondCopy[]> {
+  options: Pick<FixityQueryOptions, "timeoutMs"> & {
+    /**
+     * Only those after this one in the order (S-541: the pass asks batch
+     * after batch without sorting the ones it has seen again).
+     */
+    readonly after?: ContentForSecondCopy & { readonly storedAt: string };
+  } = {},
+): Promise<readonly (ContentForSecondCopy & { readonly storedAt: string })[]> {
   const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
+  const a = options.after;
+  const after =
+    a === undefined
+      ? sql``
+      : sql`AND (c.byte_size, c.stored_at, c.organization_id, c.sha256)
+                > (${a.bytes}::bigint, ${a.storedAt}::timestamptz, ${a.organizationId}::uuid, ${a.sha256})`;
   const rows = await timed(db, options.timeoutMs, (tx) =>
-    tx.rows<{ organization_id: string; sha256: string; byte_size: string | number }>(sql`
-      SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size
+    tx.rows<{
+      organization_id: string;
+      sha256: string;
+      byte_size: string | number;
+      stored_at: string;
+    }>(sql`
+      SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size,
+             c.stored_at::text AS stored_at
       FROM ${FIXITY_CONTENTS} c
       LEFT JOIN public.file_fixity x
         ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
@@ -383,10 +401,11 @@ export async function contentsNeedingSecondCopy(
         -- A second copy found changed or unreadable is a person's to look
         -- at: never queued again, whatever is uploaded since (no repair).
         AND coalesce(x.outcome, 'ok') NOT IN ('mismatch', 'unreadable')
+        ${after}
       ORDER BY c.byte_size, c.stored_at, c.organization_id, c.sha256
       LIMIT ${n}`),
   );
-  const out: ContentForSecondCopy[] = [];
+  const out: (ContentForSecondCopy & { readonly storedAt: string })[] = [];
   for (const row of rows) {
     if (!isOrganizationId(row.organization_id)) continue;
     out.push(
@@ -394,6 +413,7 @@ export async function contentsNeedingSecondCopy(
         organizationId: row.organization_id,
         sha256: row.sha256,
         bytes: Number(row.byte_size),
+        storedAt: row.stored_at,
       }),
     );
   }
@@ -450,6 +470,121 @@ export async function markSecondCopyRemoved(
       AND location = 'second'
       AND NOT public.stored_content_kept(${organizationId}::uuid, ${sha256})`);
   return n > 0;
+}
+
+/** How far a large second copy made in parts got (S-541, D-619). */
+export interface SecondCopyProgress {
+  /** Bytes copied and read back so far (whole 64-byte blocks; 0: nothing kept). */
+  readonly doneBytes: number;
+  /** SHA-256's state after `doneBytes`, or null with none. */
+  readonly hashState: string | null;
+  /** The partial file's stamp after the last part, or null with none. */
+  readonly partStamp: string | null;
+}
+
+/**
+ * Claims a content's copy in parts for one run (S-541): its row made if
+ * there is none, taken when no other run's claim holds (`leaseMs`). The
+ * progress so far, or null when another run holds it now.
+ */
+export async function claimSecondCopyProgress(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  token: string,
+  leaseMs: number,
+): Promise<SecondCopyProgress | null> {
+  const lease = `${String(Math.max(1, Math.trunc(leaseMs)))} milliseconds`;
+  const rows = await db.rows<{
+    done_bytes: string | number;
+    hash_state: string | null;
+    part_stamp: string | null;
+  }>(sql`
+    INSERT INTO public.second_copy_progress AS p
+      (organization_id, sha256, claim_token, claimed_until)
+    VALUES (${organizationId}::uuid, ${sha256}, ${token}::uuid,
+            clock_timestamp() + ${lease}::interval)
+    ON CONFLICT (organization_id, sha256) DO UPDATE
+      SET claim_token = EXCLUDED.claim_token, claimed_until = EXCLUDED.claimed_until
+      WHERE p.claimed_until < clock_timestamp()
+    RETURNING done_bytes, hash_state, part_stamp`);
+  const row = rows[0];
+  if (row === undefined) return null;
+  return Object.freeze({
+    doneBytes: Number(row.done_bytes),
+    hashState: row.hash_state,
+    partStamp: row.part_stamp,
+  });
+}
+
+/**
+ * Saves how far the copy got and lets the claim go (S-541), only by the
+ * run that holds it. False when the claim was lost (another run took it
+ * after the lease ran out): the caller keeps nothing of its part.
+ */
+export async function saveSecondCopyProgress(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  token: string,
+  progress: { readonly doneBytes: number; readonly hashState: string; readonly partStamp: string },
+): Promise<boolean> {
+  const n = await db.execute(sql`
+    UPDATE public.second_copy_progress
+    SET done_bytes = ${progress.doneBytes}, hash_state = ${progress.hashState},
+        part_stamp = ${progress.partStamp}, claim_token = NULL,
+        claimed_until = '-infinity', updated_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
+      AND claim_token = ${token}::uuid`);
+  return n > 0;
+}
+
+/**
+ * Drops a copy in parts' row (S-541): made, started again, or given up.
+ * With a token, only while that run holds it.
+ */
+export async function dropSecondCopyProgress(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  token?: string,
+): Promise<boolean> {
+  const n = await db.execute(sql`
+    DELETE FROM public.second_copy_progress
+    WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
+      ${token === undefined ? sql`` : sql`AND claim_token = ${token}::uuid`}`);
+  return n > 0;
+}
+
+/**
+ * The copies in parts whose content is no longer held, or that no run holds
+ * and whose content needs no copy any more (made since by another way), at
+ * most `limit`, their rows dropped: the caller removes their partial files.
+ */
+export async function dropOrphanSecondCopyProgress(
+  db: Queryable,
+  limit = 100,
+): Promise<readonly Omit<ContentForSecondCopy, "bytes">[]> {
+  const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
+  const rows = await db.rows<{ organization_id: string; sha256: string }>(sql`
+    DELETE FROM public.second_copy_progress p
+    WHERE (p.organization_id, p.sha256) IN (
+      SELECT q.organization_id, q.sha256 FROM public.second_copy_progress q
+      WHERE q.claimed_until < clock_timestamp()
+        AND (NOT public.stored_content_kept(q.organization_id, q.sha256)
+             OR EXISTS (SELECT 1 FROM public.file_fixity x
+                        WHERE x.organization_id = q.organization_id AND x.sha256 = q.sha256
+                          AND x.location = 'second' AND x.outcome <> 'missing'
+                          AND x.checked_at > q.updated_at))
+      LIMIT ${n})
+    RETURNING p.organization_id::text AS organization_id, p.sha256`);
+  return Object.freeze(
+    rows
+      .filter((r) => isOrganizationId(r.organization_id))
+      .map((r) =>
+        Object.freeze({ organizationId: r.organization_id as OrganizationId, sha256: r.sha256 }),
+      ),
+  );
 }
 
 /**

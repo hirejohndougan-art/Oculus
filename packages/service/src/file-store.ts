@@ -176,6 +176,8 @@ export const DEFAULT_MIN_FREE_BYTES = 2 * 1024 * MIB;
 export const DEFAULT_MIN_FREE_FRACTION = 0.05;
 /** How often the free space is looked at again while a file streams in. */
 const FREE_SPACE_EVERY = 64 * MIB;
+/** A copy in parts' file nothing was added to for this long is swept (S-541). */
+const STALE_PART_FILE_MS = 7 * 24 * 60 * 60_000;
 
 /** Bytes `start` to `end` of a stored copy, both counted from 0 and included (T-141a). */
 export interface ContentSlice {
@@ -365,6 +367,49 @@ export interface FileStore {
   place(file: ReceivedFile, prior?: PlaceCheck): Promise<"stored" | "already_stored">;
   /** Removes the temporary file and releases its share; safe to call more than once. */
   discard(file: ReceivedFile): Promise<void>;
+  /**
+   * A copy written in parts across several runs (S-541: the second
+   * location's files too large to copy in one): the content's own partial
+   * file in the organization's incoming folder (`<sha256>.resume`). Its
+   * stamp (modification time in nanoseconds and size, `"<ns>:<size>"`) when
+   * it is a plain file of ours with one link; `undefined` otherwise.
+   */
+  partStamp(organizationId: OrganizationId, sha256: string): Promise<string | undefined>;
+  /**
+   * Writes `chunks` into the partial file from `fromBytes` (0 starts it
+   * again; otherwise the file must be a plain file of ours holding at least
+   * that many bytes, and anything past them is cut off first), fsyncs it,
+   * then reads the bytes just written back and checks them against what was
+   * written. Returns the file's new size and stamp. On a failed write, a
+   * read-back that differs, a stop (`signal`) or a broken stream, the file
+   * is cut back to `fromBytes` and the error thrown; `restart` when the file
+   * isn't there as said (the caller starts again from 0); `disk_full` at the
+   * free-space floor (cut back too).
+   */
+  appendPart(
+    organizationId: OrganizationId,
+    sha256: string,
+    fromBytes: number,
+    chunks: AsyncIterable<Uint8Array>,
+    options?: { readonly signal?: AbortSignal; readonly declaredBytes?: number },
+  ): Promise<
+    | { readonly ok: true; readonly size: number; readonly stamp: string }
+    | { readonly ok: false; readonly code: "restart" | "disk_full" }
+  >;
+  /**
+   * Hands a finished partial file over as a received file (`place` and
+   * `discard` take it), when it is a plain file of ours of exactly `size`
+   * bytes. Its SHA-256 is the caller's to have checked (it hashed every
+   * byte as it was written, and each part was read back): `sha256` is
+   * taken as said. `undefined` when the file isn't right.
+   */
+  finishPart(
+    organizationId: OrganizationId,
+    sha256: string,
+    size: number,
+  ): Promise<ReceivedFile | undefined>;
+  /** Removes a partial file; gone already is fine. */
+  dropPart(organizationId: OrganizationId, sha256: string): Promise<void>;
   /** Where the content is stored (for reading in M-003 and in tests). */
   pathFor(organizationId: OrganizationId, sha256: string): string;
   /**
@@ -940,6 +985,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       }
     }
     return path;
+  }
+
+  /** A copy in parts' file (S-541): `incoming/<sha256>.resume`, the folder checked. */
+  async function partPath(organizationId: OrganizationId, sha256: string): Promise<string> {
+    if (!isSha256Hex(sha256)) throw new TypeError("Not a SHA-256.");
+    organizationDir(organizationId);
+    return join(await safeFolder(organizationId, "incoming"), `${sha256}.resume`);
   }
 
   /** Writes a wanted note (S-194): a temporary file, then renamed into place. */
@@ -2008,6 +2060,150 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       active.delete(path);
     },
 
+    async partStamp(organizationId, sha256) {
+      const path = await partPath(organizationId, sha256);
+      const stamp = await stampOf(path);
+      return stamp === undefined ? undefined : `${String(stamp.mtimeNs)}:${String(stamp.size)}`;
+    },
+
+    async appendPart(organizationId, sha256, fromBytes, chunks, options = {}) {
+      if (!Number.isSafeInteger(fromBytes) || fromBytes < 0) throw new TypeError("Not a length.");
+      const { signal } = options;
+      const path = await partPath(organizationId, sha256);
+      if (fromBytes > 0) {
+        const stamp = await stampOf(path);
+        if (stamp === undefined || stamp.size < fromBytes) return { ok: false, code: "restart" };
+      }
+      const declared = options.declaredBytes ?? 0;
+      if (!Number.isSafeInteger(declared) || declared < 0) throw new TypeError("Not a length.");
+      if (await lowOnSpace(declared)) return { ok: false, code: "disk_full" };
+      active.add(path);
+      let handle: Awaited<ReturnType<typeof open>>;
+      try {
+        handle = await open(
+          path,
+          constants.O_RDWR |
+            constants.O_CREAT |
+            constants.O_NOFOLLOW |
+            (fromBytes === 0 ? constants.O_TRUNC : 0),
+          0o600,
+        );
+      } catch (error) {
+        active.delete(path);
+        throw error;
+      }
+      try {
+        const info = await handle.stat();
+        if (
+          !info.isFile() ||
+          info.nlink !== 1 ||
+          !safeOwnership({ uid: info.uid, mode: info.mode }) ||
+          info.size < fromBytes
+        ) {
+          return { ok: false, code: "restart" };
+        }
+        // Anything past what was kept is a run's that stopped before saying so.
+        await handle.truncate(fromBytes);
+        const written = createHash("sha256");
+        let size = fromBytes;
+        let nextSpaceCheck = fromBytes + FREE_SPACE_EVERY;
+        for await (const chunk of chunks) {
+          signal?.throwIfAborted();
+          if (!(chunk instanceof Uint8Array)) throw new TypeError("A body chunk is bytes.");
+          if (chunk.byteLength === 0) continue;
+          if (size + chunk.byteLength >= nextSpaceCheck) {
+            nextSpaceCheck += FREE_SPACE_EVERY;
+            if (await lowOnSpace(chunk.byteLength)) {
+              await handle.truncate(fromBytes);
+              return { ok: false, code: "disk_full" };
+            }
+          }
+          let offset = 0;
+          while (offset < chunk.byteLength) {
+            const { bytesWritten } = await handle.write(
+              chunk,
+              offset,
+              chunk.byteLength - offset,
+              size + offset,
+            );
+            if (bytesWritten <= 0) throw new Error("A write to the file store made no progress.");
+            offset += bytesWritten;
+          }
+          written.update(chunk);
+          size += chunk.byteLength;
+        }
+        signal?.throwIfAborted();
+        await handle.sync();
+        // The checksum check: what is on disk now is what was written.
+        const readBack = createHash("sha256");
+        const buffer = Buffer.alloc(Math.min(MIB, Math.max(1, size - fromBytes)));
+        for (let at = fromBytes; at < size;) {
+          signal?.throwIfAborted();
+          const { bytesRead } = await handle.read(
+            buffer,
+            0,
+            Math.min(buffer.length, size - at),
+            at,
+          );
+          if (bytesRead <= 0) throw new Error("A part's copy is shorter than what was written.");
+          readBack.update(buffer.subarray(0, bytesRead));
+          at += bytesRead;
+        }
+        if (readBack.digest("hex") !== written.digest("hex")) {
+          throw new Error("A part's copy doesn't match what was written.");
+        }
+        await handle.close();
+        const stamp = await stampOf(path);
+        if (stamp?.size !== size) return { ok: false, code: "restart" };
+        return { ok: true, size, stamp: `${String(stamp.mtimeNs)}:${String(stamp.size)}` };
+      } catch (error) {
+        // What this run wrote goes; what earlier runs kept stays.
+        await handle.truncate(fromBytes).catch(() => undefined);
+        throw error;
+      } finally {
+        await handle.close().catch(() => undefined);
+        active.delete(path);
+      }
+    },
+
+    async finishPart(organizationId, sha256, size) {
+      if (!isSha256Hex(sha256) || !Number.isSafeInteger(size) || size < 1) return undefined;
+      const path = await partPath(organizationId, sha256);
+      const stamp = await stampOf(path);
+      if (stamp?.size !== size) return undefined;
+      const incoming = await safeFolder(organizationId, "incoming");
+      // Under a temporary name of its own, as any received file: `place`
+      // links it into place and removes the name; the sweep takes it if
+      // the process dies first.
+      const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
+      await rename(path, temporaryPath);
+      active.add(temporaryPath);
+      let head: Uint8Array;
+      try {
+        const handle = await open(temporaryPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          const buffer = Buffer.alloc(Math.min(SNIFF_BYTES, size));
+          const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+          head = new Uint8Array(buffer.subarray(0, bytesRead));
+        } finally {
+          await handle.close();
+        }
+      } catch {
+        active.delete(temporaryPath);
+        await rm(temporaryPath, { force: true });
+        return undefined;
+      }
+      const file: ReceivedFile = Object.freeze({ organizationId, sha256, size, head });
+      temporary.set(file, temporaryPath);
+      return file;
+    },
+
+    async dropPart(organizationId, sha256) {
+      const path = await partPath(organizationId, sha256);
+      if (active.has(path)) return;
+      await rm(path, { force: true });
+    },
+
     async organizations() {
       const entries = await readdir(root, { withFileTypes: true });
       return entries
@@ -2217,12 +2413,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         const now = (await lstat(probe)).mtimeMs;
         await rm(probe, { force: true });
         for (const entry of await readdir(incoming, { withFileTypes: true })) {
-          if (!entry.isFile() || !entry.name.endsWith(".part")) continue;
+          const part = entry.name.endsWith(".part");
+          // A copy in parts (S-541) is kept between runs: taken only when
+          // nothing was added to it for a week (its copy stopped for good).
+          const resume = entry.name.endsWith(".resume");
+          if (!entry.isFile() || (!part && !resume)) continue;
           const path = join(incoming, entry.name);
           // Never one this process is still writing or holding for an attach.
           if (active.has(path)) continue;
           const info = await lstat(path).catch(() => undefined);
-          if (info === undefined || now - info.mtimeMs < maxAgeMs) continue;
+          const age = resume ? Math.max(maxAgeMs, STALE_PART_FILE_MS) : maxAgeMs;
+          if (info === undefined || now - info.mtimeMs < age) continue;
           await rm(path, { force: true });
           removed++;
         }
