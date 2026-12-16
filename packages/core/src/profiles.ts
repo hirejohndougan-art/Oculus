@@ -17,6 +17,10 @@
  * plan out with the ordinary template and record type operations, so every
  * check those make (who may, versions, locks) still applies.
  *
+ * Starter stage sets (S-483, D-621): a profile also names the working stage
+ * sets it offers (`STARTER_STAGE_SETS`, T-193's stage sets as data), added
+ * only for a record kind the organization has no stage set for yet.
+ *
  * Not in a profile: vocabularies (the controlled vocabularies are built in
  * and each template's term fields already name theirs), reports (saved
  * reports belong to the person who makes them), and the NAGPRA tools, which
@@ -24,6 +28,7 @@
  */
 import { standardPreset } from "./presets.js";
 import type { RecordKind } from "./records.js";
+import type { StageSetDefinition, WorkStage } from "./work-stages.js";
 
 /** A record type a profile makes; its default template is one of the profile's templates. */
 export interface ProfileRecordType {
@@ -42,7 +47,76 @@ export interface CollectionProfile {
   /** The built-in presets (by key) whose templates it makes, in order. */
   readonly templates: readonly string[];
   readonly recordTypes: readonly ProfileRecordType[];
+  /** The starter stage sets (by key, `STARTER_STAGE_SETS`) it offers, in order (S-483). */
+  readonly stageSets: readonly string[];
 }
+
+/** A starter stage set a profile offers (S-483): a key, and the set as T-193 keeps it. */
+export interface StarterStageSet {
+  readonly key: string;
+  readonly definition: StageSetDefinition;
+}
+
+function stage(key: string, label: string, extra: Partial<WorkStage> = {}): WorkStage {
+  return Object.freeze({ key, label, movers: [], requiredFields: [], needsImage: false, ...extra });
+}
+
+/**
+ * The starter stage sets (S-483, from D-473's suggestions): a small museum's
+ * photography for objects, and archival processing for archival units. No
+ * roles and no required fields, which differ from one organization to the
+ * next: only the order, a note, and the picture a record must have before
+ * it leaves "Needs photography".
+ */
+export const STARTER_STAGE_SETS: readonly StarterStageSet[] = Object.freeze([
+  Object.freeze({
+    key: "small-museum-photography",
+    definition: Object.freeze({
+      label: "Small museum photography",
+      appliesTo: Object.freeze({ kind: "object" }),
+      stages: Object.freeze([
+        stage("needs_photography", "Needs photography", {
+          needsImage: true,
+          note: "Photograph the object and attach the picture before moving it on.",
+        }),
+        stage("photographed", "Photographed"),
+        stage("cataloged", "Cataloged"),
+        stage("proofread", "Proofread", {
+          note: "Someone other than the cataloguer reads the record through.",
+        }),
+        stage("ready_to_publish", "Ready to publish"),
+      ]),
+    }),
+  }),
+  Object.freeze({
+    key: "archival-processing",
+    definition: Object.freeze({
+      label: "Archival processing",
+      appliesTo: Object.freeze({ kind: "archival_unit" }),
+      stages: Object.freeze([
+        stage("accessioned", "Accessioned"),
+        stage("arranged", "Arranged"),
+        stage("described", "Described"),
+        stage("proofread", "Proofread", {
+          note: "Someone other than the describer reads the description through.",
+        }),
+      ]),
+    }),
+  }),
+]);
+
+/** The starter stage set with this key, or undefined. */
+export function starterStageSet(key: unknown): StarterStageSet | undefined {
+  return STARTER_STAGE_SETS.find((s) => s.key === key);
+}
+
+/** Which starter stage sets each profile offers (S-483). */
+const PROFILE_STAGE_SETS: Readonly<Record<string, readonly string[]>> = {
+  "local-history": ["small-museum-photography", "archival-processing"],
+  "fine-art": ["small-museum-photography"],
+  "anthropology-archaeology": ["small-museum-photography"],
+  "natural-history": ["small-museum-photography"],
+};
 
 /** The profile a historical society starts with. */
 export const DEFAULT_PROFILE_KEY = "local-history";
@@ -96,229 +170,232 @@ const SHARED = {
   ),
 } as const;
 
-const FROZEN: readonly CollectionProfile[] = [
-  {
-    key: "local-history",
-    label: "Local history",
-    description:
-      "A historical society or local archive: archival collections with finding aids, museum objects, photographs and scans, people, families, organizations and places.",
-    templates: [
-      "dacs-archival-unit",
-      "spectrum-object",
-      "dublin-core-digital-asset",
-      "isaar-cpf-agent",
-      "isdiah-institution",
-      "place-authority",
-    ],
-    recordTypes: [
-      SHARED.collection,
-      type(
-        "object",
-        "Museum object",
-        "object",
+const FROZEN: readonly CollectionProfile[] = (
+  [
+    {
+      key: "local-history",
+      label: "Local history",
+      description:
+        "A historical society or local archive: archival collections with finding aids, museum objects, photographs and scans, people, families, organizations and places.",
+      templates: [
+        "dacs-archival-unit",
         "spectrum-object",
-        "A three-dimensional object or artifact, described as Spectrum asks.",
-      ),
-      SHARED.digital,
-      SHARED.person,
-      SHARED.family,
-      SHARED.organization,
-      type(
-        "repository",
-        "Holding institution",
-        "agent",
+        "dublin-core-digital-asset",
+        "isaar-cpf-agent",
         "isdiah-institution",
-        "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
-      ),
-      SHARED.place,
-    ],
-  },
-  {
-    key: "fine-art",
-    label: "Fine art",
-    description:
-      "An art museum or gallery: works of art with artist, signature, edition, exhibition history and provenance, and the artists as records of their own.",
-    templates: [
-      "fine-art-object",
-      "isaar-cpf-agent",
-      "place-authority",
-      "dublin-core-digital-asset",
-    ],
-    recordTypes: [
-      type(
-        "artwork",
-        "Work of art",
-        "object",
+        "place-authority",
+      ],
+      recordTypes: [
+        SHARED.collection,
+        type(
+          "object",
+          "Museum object",
+          "object",
+          "spectrum-object",
+          "A three-dimensional object or artifact, described as Spectrum asks.",
+        ),
+        SHARED.digital,
+        SHARED.person,
+        SHARED.family,
+        SHARED.organization,
+        type(
+          "repository",
+          "Holding institution",
+          "agent",
+          "isdiah-institution",
+          "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
+        ),
+        SHARED.place,
+      ],
+    },
+    {
+      key: "fine-art",
+      label: "Fine art",
+      description:
+        "An art museum or gallery: works of art with artist, signature, edition, exhibition history and provenance, and the artists as records of their own.",
+      templates: [
         "fine-art-object",
-        "A painting, print, drawing, sculpture, photograph or other work of art.",
-      ),
-      type(
-        "artist",
-        "Artist",
-        "agent",
         "isaar-cpf-agent",
-        "An artist, studio or workshop, with their dates and history.",
-      ),
-      SHARED.organization,
-      SHARED.place,
-      SHARED.digital,
-    ],
-  },
-  {
-    key: "anthropology-archaeology",
-    label: "Anthropology and archaeology",
-    description:
-      "Ethnographic and archaeological collections: objects with culture, site and excavation context, field records, and the sensitive fields (cultural affiliation, finds' locations, NAGPRA review) staff only to begin with.",
-    templates: [
-      "anthropology-object",
-      "dacs-archival-unit",
-      "isaar-cpf-agent",
-      "place-authority",
-      "dublin-core-digital-asset",
-    ],
-    recordTypes: [
-      type(
-        "anthropology-object",
-        "Ethnographic or archaeological object",
-        "object",
-        "anthropology-object",
-        "An object with its culture, site and excavation context.",
-      ),
-      type(
-        "field-records",
-        "Field records",
-        "archival_unit",
-        "dacs-archival-unit",
-        "Field notes, site files, excavation records and the papers that go with a collection.",
-      ),
-      SHARED.person,
-      type(
-        "community",
-        "Community or organization",
-        "agent",
-        "isaar-cpf-agent",
-        "A community, nation, institution or group that made, owns or has a claim on objects.",
-      ),
-      type(
-        "site",
-        "Site",
-        "place",
         "place-authority",
-        "An archaeological or collecting site. Exact locations are never public.",
-      ),
-      SHARED.digital,
-    ],
-  },
-  {
-    key: "natural-history",
-    label: "Natural history",
-    description:
-      "Plants, animals, fossils and minerals: specimens with taxonomy and collecting data named as Darwin Core's terms, collectors and localities.",
-    templates: [
-      "natural-history-specimen",
-      "dacs-archival-unit",
-      "isaar-cpf-agent",
-      "place-authority",
-      "dublin-core-digital-asset",
-    ],
-    recordTypes: [
-      type(
-        "specimen",
-        "Specimen",
-        "object",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "artwork",
+          "Work of art",
+          "object",
+          "fine-art-object",
+          "A painting, print, drawing, sculpture, photograph or other work of art.",
+        ),
+        type(
+          "artist",
+          "Artist",
+          "agent",
+          "isaar-cpf-agent",
+          "An artist, studio or workshop, with their dates and history.",
+        ),
+        SHARED.organization,
+        SHARED.place,
+        SHARED.digital,
+      ],
+    },
+    {
+      key: "anthropology-archaeology",
+      label: "Anthropology and archaeology",
+      description:
+        "Ethnographic and archaeological collections: objects with culture, site and excavation context, field records, and the sensitive fields (cultural affiliation, finds' locations, NAGPRA review) staff only to begin with.",
+      templates: [
+        "anthropology-object",
+        "dacs-archival-unit",
+        "isaar-cpf-agent",
+        "place-authority",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "anthropology-object",
+          "Ethnographic or archaeological object",
+          "object",
+          "anthropology-object",
+          "An object with its culture, site and excavation context.",
+        ),
+        type(
+          "field-records",
+          "Field records",
+          "archival_unit",
+          "dacs-archival-unit",
+          "Field notes, site files, excavation records and the papers that go with a collection.",
+        ),
+        SHARED.person,
+        type(
+          "community",
+          "Community or organization",
+          "agent",
+          "isaar-cpf-agent",
+          "A community, nation, institution or group that made, owns or has a claim on objects.",
+        ),
+        type(
+          "site",
+          "Site",
+          "place",
+          "place-authority",
+          "An archaeological or collecting site. Exact locations are never public.",
+        ),
+        SHARED.digital,
+      ],
+    },
+    {
+      key: "natural-history",
+      label: "Natural history",
+      description:
+        "Plants, animals, fossils and minerals: specimens with taxonomy and collecting data named as Darwin Core's terms, collectors and localities.",
+      templates: [
         "natural-history-specimen",
-        "A plant, animal, fossil, mineral or other natural specimen.",
-      ),
-      type(
-        "field-notes",
-        "Field notes and collecting records",
-        "archival_unit",
         "dacs-archival-unit",
-        "Field notebooks, collecting permits and expedition records.",
-      ),
-      type(
-        "collector",
-        "Collector or naturalist",
-        "agent",
         "isaar-cpf-agent",
-        "The person who collected or identified specimens.",
-      ),
-      type(
-        "locality",
-        "Collecting locality",
-        "place",
         "place-authority",
-        "Where specimens were collected. The exact place can point to rare species, so it is staff only to begin with.",
-      ),
-      SHARED.digital,
-    ],
-  },
-  {
-    key: "small-library",
-    label: "Small library",
-    description:
-      "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, and their authors.",
-    templates: ["library-book", "isaar-cpf-agent"],
-    recordTypes: [
-      type(
-        "book",
-        "Book",
-        "object",
-        "library-book",
-        "A book or other printed work in the library.",
-      ),
-      type(
-        "author",
-        "Author",
-        "agent",
-        "isaar-cpf-agent",
-        "An author, editor, illustrator or publisher.",
-      ),
-    ],
-  },
-  {
-    // T-175, D-556: a community's or a family's language, as Mukurtu's
-    // dictionary keeps it.
-    key: "language-materials",
-    label: "Language materials",
-    description:
-      "A dictionary of a language: words and phrases with their spellings, translations, definitions, example sentences and recordings of speakers, gathered in word lists and linked to the letters, recordings and objects they appear in.",
-    templates: [
-      "dictionary-entry",
-      "dacs-archival-unit",
-      "isaar-cpf-agent",
-      "dublin-core-digital-asset",
-    ],
-    recordTypes: [
-      type(
-        "dictionary-word",
-        "Word or phrase",
-        "archival_unit",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "specimen",
+          "Specimen",
+          "object",
+          "natural-history-specimen",
+          "A plant, animal, fossil, mineral or other natural specimen.",
+        ),
+        type(
+          "field-notes",
+          "Field notes and collecting records",
+          "archival_unit",
+          "dacs-archival-unit",
+          "Field notebooks, collecting permits and expedition records.",
+        ),
+        type(
+          "collector",
+          "Collector or naturalist",
+          "agent",
+          "isaar-cpf-agent",
+          "The person who collected or identified specimens.",
+        ),
+        type(
+          "locality",
+          "Collecting locality",
+          "place",
+          "place-authority",
+          "Where specimens were collected. The exact place can point to rare species, so it is staff only to begin with.",
+        ),
+        SHARED.digital,
+      ],
+    },
+    {
+      key: "small-library",
+      label: "Small library",
+      description:
+        "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, and their authors.",
+      templates: ["library-book", "isaar-cpf-agent"],
+      recordTypes: [
+        type(
+          "book",
+          "Book",
+          "object",
+          "library-book",
+          "A book or other printed work in the library.",
+        ),
+        type(
+          "author",
+          "Author",
+          "agent",
+          "isaar-cpf-agent",
+          "An author, editor, illustrator or publisher.",
+        ),
+      ],
+    },
+    {
+      // T-175, D-556: a community's or a family's language, as Mukurtu's
+      // dictionary keeps it.
+      key: "language-materials",
+      label: "Language materials",
+      description:
+        "A dictionary of a language: words and phrases with their spellings, translations, definitions, example sentences and recordings of speakers, gathered in word lists and linked to the letters, recordings and objects they appear in.",
+      templates: [
         "dictionary-entry",
-        "A word or phrase of a language, filed as an item under a word list.",
-      ),
-      type(
-        "word-list",
-        "Word list",
-        "archival_unit",
         "dacs-archival-unit",
-        "A word list or dictionary: the words filed under it, such as a family's German words or a vocabulary gathered on one visit.",
-      ),
-      type(
-        "speaker",
-        "Speaker",
-        "agent",
         "isaar-cpf-agent",
-        "A speaker of the language: someone heard in the recordings or who gave words.",
-      ),
-      SHARED.digital,
-    ],
-  },
-].map((p) =>
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "dictionary-word",
+          "Word or phrase",
+          "archival_unit",
+          "dictionary-entry",
+          "A word or phrase of a language, filed as an item under a word list.",
+        ),
+        type(
+          "word-list",
+          "Word list",
+          "archival_unit",
+          "dacs-archival-unit",
+          "A word list or dictionary: the words filed under it, such as a family's German words or a vocabulary gathered on one visit.",
+        ),
+        type(
+          "speaker",
+          "Speaker",
+          "agent",
+          "isaar-cpf-agent",
+          "A speaker of the language: someone heard in the recordings or who gave words.",
+        ),
+        SHARED.digital,
+      ],
+    },
+  ] as Omit<CollectionProfile, "stageSets">[]
+).map((p) =>
   Object.freeze({
     ...p,
     templates: Object.freeze([...p.templates]),
     recordTypes: Object.freeze([...p.recordTypes]),
+    stageSets: Object.freeze([...(PROFILE_STAGE_SETS[p.key] ?? [])]),
   }),
 );
 
@@ -342,6 +419,8 @@ export interface ProfileHoldings {
   readonly templateKeys: ReadonlySet<string>;
   /** Record type key to the default template key it has. */
   readonly recordTypes: ReadonlyMap<string, string>;
+  /** The record kinds it has a stage set for already (S-483); none when left out. */
+  readonly stageSetKinds?: ReadonlySet<string>;
 }
 
 /** What applying profiles would add and leave as it is. */
@@ -356,6 +435,10 @@ export interface ProfilePlan {
    * when the one it has uses another default template than the profile's.
    */
   readonly keptRecordTypes: readonly { readonly key: string; readonly different: boolean }[];
+  /** Starter stage sets to add: for a record kind with no stage set yet (S-483). */
+  readonly stageSets: readonly StarterStageSet[];
+  /** Starter stage sets left out: the organization has a set for their kind already. */
+  readonly keptStageSets: readonly string[];
 }
 
 /**
@@ -391,7 +474,21 @@ export function planProfiles(
   const recordTypes: ProfileRecordType[] = [];
   const keptRecordTypes: { key: string; different: boolean }[] = [];
   const typeKeys = new Set<string>();
+  const stageSets: StarterStageSet[] = [];
+  const keptStageSets: string[] = [];
+  const kinds = new Set<string>(holdings.stageSetKinds ?? []);
   for (const profile of chosen) {
+    for (const key of profile.stageSets) {
+      const set = starterStageSet(key);
+      if (set === undefined || stageSets.includes(set) || keptStageSets.includes(key)) continue;
+      // One set a kind: one the organization has, or one added just now, wins.
+      if (kinds.has(set.definition.appliesTo.kind)) {
+        keptStageSets.push(key);
+      } else {
+        kinds.add(set.definition.appliesTo.kind);
+        stageSets.push(set);
+      }
+    }
     for (const key of profile.templates) {
       if (templates.includes(key) || keptTemplates.includes(key)) continue;
       (holdings.templateKeys.has(key) ? keptTemplates : templates).push(key);
@@ -411,6 +508,8 @@ export function planProfiles(
       recordTypes: Object.freeze(recordTypes),
       keptTemplates: Object.freeze(keptTemplates),
       keptRecordTypes: Object.freeze(keptRecordTypes),
+      stageSets: Object.freeze(stageSets),
+      keptStageSets: Object.freeze(keptStageSets),
     }),
   };
 }

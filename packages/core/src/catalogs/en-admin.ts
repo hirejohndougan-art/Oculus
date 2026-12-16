@@ -4757,6 +4757,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A profile is a ready-made set of templates and record types for one kind of collection. Choose as many as you like. Adding a profile only adds: your own templates, record types and records are never changed or removed, so you can add another later.",
   "admin.settings.profiles.default": "(the usual choice for a historical society)",
   "admin.settings.profiles.record_types": "Record types: {types}.",
+  "admin.settings.profiles.stage_set": "Working stages: {label} ({stages}).",
+  "admin.settings.profiles.stage_set_kept":
+    "Working stages: {label} ({stages}), not added: this kind of record has working stages already.",
+  "admin.settings.profiles.done_stage_sets":
+    "{count, plural, one {# set of working stages added.} other {# sets of working stages added.}}",
   "admin.settings.profiles.state.applied": "all added",
   "admin.settings.profiles.state.partly": "partly added",
   "admin.settings.profiles.state.not_applied": "not added",

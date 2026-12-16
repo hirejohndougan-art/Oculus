@@ -27,6 +27,14 @@ export interface ProfileRow {
   readonly state: ProfileState;
   readonly templates: readonly string[];
   readonly recordTypes: readonly { readonly key: string; readonly label: string }[];
+  /** The starter working stages it offers (S-483); older servers send none. */
+  readonly stageSets?: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly stages: readonly string[];
+    /** The organization has a stage set for its kind already: it isn't added. */
+    readonly kindHasSet: boolean;
+  }[];
 }
 
 export interface ProfilesView {
@@ -39,6 +47,8 @@ export interface ProfilesApplied {
   readonly keptTemplates: readonly string[];
   readonly createdRecordTypes: readonly string[];
   readonly keptRecordTypes: readonly { readonly key: string; readonly different: boolean }[];
+  /** Starter stage sets added (S-483); older servers send none. */
+  readonly createdStageSets?: readonly string[];
 }
 
 const STATE_KEYS: Readonly<Record<ProfileState, string>> = {
@@ -151,6 +161,16 @@ export function Profiles() {
                 types: p.recordTypes.map((r) => r.label).join(", "),
               })}
             </p>
+            {(p.stageSets ?? []).map((set) => (
+              <p key={set.key} className={styles.muted}>
+                {t(
+                  set.kindHasSet
+                    ? "admin.settings.profiles.stage_set_kept"
+                    : "admin.settings.profiles.stage_set",
+                  { label: set.label, stages: set.stages.join(" → ") },
+                )}
+              </p>
+            ))}
           </li>
         ))}
       </ul>
@@ -177,6 +197,11 @@ export function Profiles() {
             types: done.createdRecordTypes.length,
             kept: done.keptTemplates.length + done.keptRecordTypes.length,
           })}
+          {(done.createdStageSets ?? []).length > 0
+            ? ` ${t("admin.settings.profiles.done_stage_sets", {
+                count: (done.createdStageSets ?? []).length,
+              })}`
+            : ""}
         </Note>
       )}
       {reauth.form}

@@ -94,6 +94,56 @@ describe("Settings › Collection profiles", () => {
     });
   });
 
+  it("shows the working stages a profile offers, and says when they were added (S-483)", async () => {
+    const rows: ProfileRow[] = [
+      {
+        key: "local-history",
+        label: "Local history",
+        description: "A historical society or local archive.",
+        state: "partly",
+        templates: ["dacs-archival-unit"],
+        recordTypes: [{ key: "object", label: "Museum object" }],
+        stageSets: [
+          {
+            key: "small-museum-photography",
+            label: "Small museum photography",
+            stages: ["Needs photography", "Photographed"],
+            kindHasSet: true,
+          },
+          {
+            key: "archival-processing",
+            label: "Archival processing",
+            stages: ["Accessioned", "Arranged"],
+            kindHasSet: false,
+          },
+        ],
+      },
+    ];
+    server([200, { default: "local-history", profiles: rows }], {
+      "POST /api/profiles": [
+        201,
+        {
+          createdTemplates: [],
+          keptTemplates: [],
+          createdRecordTypes: [],
+          keptRecordTypes: [],
+          createdStageSets: ["archival-processing"],
+          keptStageSets: ["small-museum-photography"],
+        },
+      ],
+    });
+    renderAt("/settings/profiles");
+    expect(
+      await screen.findByText("Working stages: Archival processing (Accessioned → Arranged)."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Small museum photography .*this kind of record has working stages already/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Local history/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the chosen profiles" }));
+    expect(await screen.findByText(/1 set of working stages added\./)).toBeTruthy();
+  });
+
   it("sends nothing until a profile is chosen", async () => {
     const sent = server([200, { default: "local-history", profiles: ROWS }]);
     renderAt("/settings/profiles");
