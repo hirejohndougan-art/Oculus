@@ -1,7 +1,7 @@
 /**
  * A public site's languages (T-139a4b, D-611): which languages it offers its
  * visitors and which one it shows when nothing else decides. Kept by the
- * database (migration 0446) and checked here before it is stored.
+ * database (migration 0592) and checked here before it is stored.
  *
  * Only a language Oculus has a catalog for may be chosen: the reviewed ones
  * (`CATALOG_LANGUAGES`) and the drafts still waiting for a fluent speaker's

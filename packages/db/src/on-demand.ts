@@ -553,7 +553,7 @@ export {
   type StoredLabelChange,
   type StoredRecordLabels,
 } from "./cultural-labels.js";
-// The NAGPRA switch and mark (T-171b1, D-602; migration 0601).
+// The NAGPRA switch and mark (T-171b1, D-602; migration 0595).
 export {
   MAX_NAGPRA_HISTORY,
   NAGPRA_TABLE_PRIVILEGES,
@@ -648,7 +648,7 @@ export type {
   ItemMessagePerson,
   StoredItemMessage,
 } from "./item-messages.js";
-// A visitor's file kept with a message (T-196c2, D-610; migration 0610).
+// A visitor's file kept with a message (T-196c2, D-610; migration 0593).
 export {
   ITEM_MESSAGE_FILE_MAX_BYTES,
   ITEM_MESSAGE_FILE_TYPES,

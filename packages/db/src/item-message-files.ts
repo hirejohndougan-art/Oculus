@@ -1,6 +1,6 @@
 /**
  * A photo or document sent with a message from the public, in storage
- * (T-196c2, D-610; migration 0610): at most one per message, staff only,
+ * (T-196c2, D-610; migration 0593): at most one per message, staff only,
  * the organization's content-addressed copy like any other file, and the
  * log of its copy for the purge. Nothing here decides who may do what: the
  * service does. Loaded with `@oculus/db/on-demand`, never at start-up.
@@ -10,10 +10,10 @@ import type { Queryable } from "./client.js";
 import { isActorId } from "./record-versions.js";
 import { sql } from "./sql.js";
 
-/** The largest file a visitor may send with a message (0610's check). */
+/** The largest file a visitor may send with a message (0593's check). */
 export const ITEM_MESSAGE_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** What a visitor may send, by its bytes (0610's check). */
+/** What a visitor may send, by its bytes (0593's check). */
 export const ITEM_MESSAGE_FILE_TYPES: ReadonlySet<string> = new Set([
   "image/jpeg",
   "image/png",
@@ -34,7 +34,7 @@ export interface ItemMessageFile {
 }
 
 const US = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"';
-/** A control character (C0, DEL, C1) or a path separator: 0610's check refuses these. */
+/** A control character (C0, DEL, C1) or a path separator: 0593's check refuses these. */
 function unsafeIn(name: string): boolean {
   for (const ch of name) {
     const c = ch.codePointAt(0) ?? 0;
@@ -47,7 +47,7 @@ function codePoints(name: string): number {
   return Array.from(name).length;
 }
 
-/** True when `name` fits 0610's check on a file's name. */
+/** True when `name` fits 0593's check on a file's name. */
 export function isItemMessageFileName(name: unknown): name is string {
   return (
     typeof name === "string" &&
@@ -129,7 +129,7 @@ export async function readItemMessageFiles(
   return new Map(rows.map((r) => [r.message_id, fileOf(r)]));
 }
 
-/** Logs what happened to a file's copy, for the purge (0610's log). */
+/** Logs what happened to a file's copy, for the purge (0593's log). */
 export async function insertItemMessageFileEvent(
   tx: Queryable,
   organizationId: OrganizationId,

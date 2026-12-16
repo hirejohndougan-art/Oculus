@@ -884,8 +884,8 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
-  it("keeps custom roles through 0601, which then may hold the NAGPRA permissions", async () => {
-    const { db, url } = await migratedTo("0600");
+  it("keeps custom roles through 0595, which then may hold the NAGPRA permissions", async () => {
+    const { db, url } = await migratedTo("0594");
     const org = randomUUID();
     const user = randomUUID();
     await db.transaction(async (q) => {

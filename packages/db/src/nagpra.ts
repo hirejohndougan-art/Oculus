@@ -1,5 +1,5 @@
 /**
- * The NAGPRA switch and mark in storage (T-171b1, D-602; migration 0601).
+ * The NAGPRA switch and mark in storage (T-171b1, D-602; migration 0595).
  * Nothing here decides who may do what: the service does, after core's
  * checks (`@oculus/core/nagpra`). Loaded through `@oculus/db/on-demand`,
  * never at start-up.
@@ -16,7 +16,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0601's tables, kept in roles.ts so start-up never loads this file. */
+/** The writer's grants on 0595's tables, kept in roles.ts so start-up never loads this file. */
 export { NAGPRA_TABLE_PRIVILEGES } from "./roles.js";
 
 /** At most this many changes of one record's mark read back at once. */

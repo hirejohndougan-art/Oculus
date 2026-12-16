@@ -1,6 +1,6 @@
 /**
  * A public site's languages through the service (T-139a4b, D-611; storage:
- * migration 0446). Loaded with `import()` on first use (never at one-request
+ * migration 0592). Loaded with `import()` on first use (never at one-request
  * start-up, S-188).
  *
  * **Who.** Reading and changing them take `site.settings` on that site, like

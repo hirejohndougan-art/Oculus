@@ -1,6 +1,6 @@
 -- The day each sitemap address last changed, day only (S-440d, D-564;
--- amends D-169 and D-428). Numbered 0615, above main's highest and the
--- numbers docs/SPRINT.md lists as given out (to 0610) and N18's 0611 to 0614.
+-- amends D-169 and D-428). Built as 0615; renumbered 0596 by train-M3-18,
+-- above main's highest.
 --
 -- sitemap_days: for each public site, one row per record the background
 -- pass saw shown there and per live page of the site: a SHA-256 of what the

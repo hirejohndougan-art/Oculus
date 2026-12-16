@@ -1,5 +1,5 @@
--- A public site's languages (T-139a4b, D-611). Numbered 0446, N2's range
--- in docs/SPRINT.md (the train renumbers it above main's highest).
+-- A public site's languages (T-139a4b, D-611). Built as 0446 (N2's range in
+-- docs/SPRINT.md); renumbered 0592 by train-M3-18, above main's highest.
 --
 -- site_languages: one row per site that ever changed the setting: the
 -- languages it offers its visitors (`offered`, in the order the switcher

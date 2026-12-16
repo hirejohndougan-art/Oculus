@@ -48,7 +48,7 @@ export interface PublicSiteLook {
   /** Whether the footer shows "Powered by Oculus" (T-108, 0267): true unless the site turned it off. */
   readonly footerCredit?: boolean;
   /**
-   * The site's languages as stored (T-139a4b, 0446): offered and default,
+   * The site's languages as stored (T-139a4b, 0592): offered and default,
    * unchecked (the caller keeps only those with a reviewed catalog);
    * `null` for a site that never changed them (English alone).
    */

@@ -1,5 +1,5 @@
 /**
- * A public site's languages (T-139a4b, D-611; migration 0446): which
+ * A public site's languages (T-139a4b, D-611; migration 0592): which
  * languages it offers its visitors, in the switcher's order, and its
  * default. A site with no row offers English alone (version 0). Every
  * change raises the version and is logged (`site_language_events`, the

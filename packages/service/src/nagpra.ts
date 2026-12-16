@@ -1,6 +1,6 @@
 /**
  * The NAGPRA switch and mark through the service (T-171b1, D-602; D-503's
- * design; core: `@oculus/core/nagpra`; storage: migration 0601). Loaded on
+ * design; core: `@oculus/core/nagpra`; storage: migration 0595). Loaded on
  * first use, never at start-up.
  *
  * **Who.**
@@ -12,7 +12,7 @@
  *   the organization. Someone without `nagpra.view` is told only that they
  *   can't see it (`not_permitted`), never whether the record is marked.
  *
- * A marked record, and every scan of it, is never public (0601's
+ * A marked record, and every scan of it, is never public (0595's
  * record_public_on_site), at once and whatever the switch says: turning the
  * tools off hides the tools, never a marked record. Every change is logged
  * with the mark as it was made.

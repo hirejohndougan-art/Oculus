@@ -89,13 +89,13 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
-/** The writer's grants on 0601's tables (T-171b1): the NAGPRA switch and mark. Here, so start-up never loads nagpra.ts. */
+/** The writer's grants on 0595's tables (T-171b1): the NAGPRA switch and mark. Here, so start-up never loads nagpra.ts. */
 export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // The organization's switch: set and changed, never deleted.
   organization_nagpra: Object.freeze(["INSERT", "UPDATE"]),
   // A record's mark: made, changed and taken off.
   record_nagpra_marks: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-  // The change log: insert only (0601's guard).
+  // The change log: insert only (0595's guard).
   record_nagpra_events: Object.freeze(["INSERT"]),
 });
 
@@ -132,7 +132,7 @@ export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
     // Whether a site's managers are emailed (0576, T-196c3): set by INSERT and
     // UPDATE; the background job moves what was emailed forward by UPDATE.
     item_message_alerts: Object.freeze(["INSERT", "UPDATE"]),
-    // A visitor's file kept with a message (0610, T-196c2): kept by INSERT,
+    // A visitor's file kept with a message (0593, T-196c2): kept by INSERT,
     // never changed, deleted with its message; its copy's log append-only.
     item_message_files: Object.freeze(["INSERT", "DELETE"]),
     item_message_file_events: Object.freeze(["INSERT"]),
@@ -211,7 +211,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sign_in_provider_states: ["INSERT", "UPDATE", "DELETE"],
   sign_in_provider_accounts: ["INSERT"],
   sign_in_provider_events: ["INSERT"],
-  // T-139a4b (0446, D-611): a site's languages, made at the first change,
+  // T-139a4b (0592, D-611): a site's languages, made at the first change,
   // then changed, never deleted; its change log, insert only. Written here,
   // not in site-languages.ts, so start-up loads nothing more (D-418).
   site_languages: ["INSERT", "UPDATE"],
