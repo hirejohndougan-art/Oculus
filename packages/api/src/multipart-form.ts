@@ -133,7 +133,8 @@ export function readMultipart(
       // A file input left empty sends an empty name and no bytes.
       if (fileName !== "" || data.length > 0) {
         if (files.length >= limits.maxFiles) return fail("too_many_files");
-        files.push(Object.freeze({ field, fileName, bytes: Buffer.from(data) }));
+        // A view of the body, not a copy: the body is held anyway (R1, 2026-12-16).
+        files.push(Object.freeze({ field, fileName, bytes: data }));
       }
     } else {
       if (data.length > limits.maxFieldBytes) return fail("field_too_long");

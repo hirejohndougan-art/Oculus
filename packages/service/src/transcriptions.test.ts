@@ -17,6 +17,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  deleteStoredFile,
   grantPublicReaderRole,
   grantWriterRole,
   insertOrganization,
@@ -712,6 +713,23 @@ describe("one sender's limits, and the purge (S-507, D-562)", () => {
       s.writer.execute(sql`DELETE FROM public.transcriptions
         WHERE organization_id = ${w.org}::uuid AND id = ${waiting.id}::uuid`),
     ).rejects.toMatchObject({ constraint: "transcriptions_kept" });
+    // Found by R1 (2026-12-16): nor from inside a trigger of its own (a
+    // temporary table's), which 0590's `pg_trigger_depth() > 1` let through.
+    await expect(
+      s.writer.transaction(async (q) => {
+        await q.execute(sql`CREATE TEMPORARY TABLE r1_nudge (id uuid) ON COMMIT DROP`);
+        await q.execute(sql`
+          CREATE FUNCTION pg_temp.r1_nudge() RETURNS trigger LANGUAGE plpgsql AS $f$
+          BEGIN
+            DELETE FROM public.transcriptions WHERE id = NEW.id;
+            RETURN NEW;
+          END $f$`);
+        await q.execute(sql`
+          CREATE TRIGGER r1_nudge BEFORE INSERT ON pg_temp.r1_nudge
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.r1_nudge()`);
+        await q.execute(sql`INSERT INTO pg_temp.r1_nudge VALUES (${waiting.id}::uuid)`);
+      }),
+    ).rejects.toMatchObject({ constraint: "transcriptions_kept" });
     expect(await deleteOldRejectedTranscriptions(s.writer)).toBeGreaterThanOrEqual(1);
     const left = await s.owner.rows<{ id: string }>(sql`
       SELECT id::text AS id FROM public.transcriptions WHERE organization_id = ${w.org}::uuid
@@ -809,5 +827,26 @@ describe("the public item page's transcription (T-140c)", () => {
     expect(after).toMatchObject({ needsReview: 1, done: 0 });
     ok(await service.setTranscriptionOpening(me, w.letter, { open: false }));
     expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+  });
+});
+
+// Found by R1 (2026-12-16): 0621's guard lets a send go with its file
+// (the foreign key's cascade) without trusting a trigger's nesting.
+describe("a send deleted with its file (0621)", () => {
+  it("goes when the writer removes its file", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const sent = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    expect(
+      await s.writer.transaction((tx) => deleteStoredFile(tx, w.org, w.scan as never, w.file)),
+    ).toBe(true);
+    const left = await s.owner.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.transcriptions
+      WHERE organization_id = ${w.org}::uuid AND id = ${sent.id}::uuid`);
+    expect(left).toEqual([]);
   });
 });

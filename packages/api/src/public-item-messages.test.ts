@@ -23,6 +23,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
+import { MULTIPART_PER_ADDRESS_PER_HOUR } from "./item-message-page.js";
 import { FORM_LIMITS } from "./site-form-page.js";
 import { actorOf, makeAs, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
 
@@ -256,6 +257,27 @@ describe("a photo or document with the message (T-196c2b)", () => {
     expect(svg.body).toContain("This kind of file can&#39;t be sent");
     // What was typed is kept; nothing more was stored.
     expect(svg.body).toContain("Invented Visitor");
+    expect(await stored()).toBe(before + 1);
+  });
+
+  // Found by R1 (2026-12-16): a post refused for its seal counted nothing,
+  // so one address could have the server read 10 MiB bodies without end.
+  it("counts every multipart post per address before reading it, refused ones too", async () => {
+    const ip = "198.51.100.44";
+    const pdf = { name: "x.pdf", type: "application/pdf", bytes: Buffer.from("%PDF-1.7\n%%EOF\n") };
+    for (let i = 0; i < MULTIPART_PER_ADDRESS_PER_HOUR; i += 1) {
+      const bad = await postWithFile(unit, { ...GOOD, t: "not-a-seal", website: "" }, pdf, ip);
+      expect(bad.statusCode).toBe(422);
+    }
+    const t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const before = await stored();
+    const over = await postWithFile(unit, { ...GOOD, t, website: "" }, pdf, ip);
+    expect(over.statusCode).toBe(429);
+    expect(await stored()).toBe(before);
+    // Another address is untouched.
+    const other = await postWithFile(unit, { ...GOOD, t, website: "" }, pdf, "198.51.100.45");
+    expect(other.statusCode).toBe(200);
     expect(await stored()).toBe(before + 1);
   });
 

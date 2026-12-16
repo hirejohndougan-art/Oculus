@@ -1,7 +1,8 @@
 -- Second copies made in parts across several runs, and an index for the
 -- second location's queries (S-541, D-619).
 --
--- Numbered 0619, the next above main's 0618 (SPRINT.md lists numbers up to
+-- Numbered 0620 by train-M3-23 (built as 0619, the next above main's 0618;
+-- N12's 0619_nagpra_documents landed first) (SPRINT.md lists numbers up to
 -- 0610 as given out; no builder branch merged here holds a higher one).
 --
 -- A file too large to copy to the second location within one cron run (about

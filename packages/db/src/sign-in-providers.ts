@@ -324,6 +324,14 @@ export async function writeSignInProvider(
     if (before.enabled !== after.enabled) {
       await logEvent(tx, after.id, after.enabled ? "turned_on" : "turned_off", after, changedBy);
     }
+    // A `sub` is unique only within one issuer, and Microsoft Entra ID's is
+    // per client: the ties made under the old issuer or client mean nothing
+    // under the new one (kept, they would lock every tied person out), so
+    // they all go and each is made again at the person's next sign-in.
+    if (before.issuer !== after.issuer || before.clientId !== after.clientId) {
+      await tx.execute(sql`
+        DELETE FROM public.sign_in_provider_accounts WHERE provider_id = ${after.id}::uuid`);
+    }
     // A change of issuer, client or domains ends the sign-ins started under the old ones.
     if (changed || sealed !== undefined || !after.enabled) {
       await tx.execute(sql`
