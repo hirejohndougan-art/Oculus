@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 22:59 CT · merge train M3, train-M3-17 (round 3, fifteenth batch)
+
+Merged 12 task lines: N14 (S-471, S-543), N15 (S-556a, S-559, S-558a), N16 (S-561, S-562, up to 10037154, without the paused S-127d), N17 (T-144b7, reviewed by its builder; with it T-144b is done) and N18 (S-441, S-447, S-507, S-418), unreviewed except T-144b7 (Stage 2b). REVIEW-LATER.md has a line for each.
+- Fixed in the train: migrations renumbered above main's 0585 (N15 0584 and 0585 to 0586 and 0587; N18 0584 to 0587 to 0588 to 0591; every reference; fingerprints written again); N15's two new tables added to migrate.test.ts's list (both migrate tests failed); main's Inventories link (T-148) put in S-561's Storage group (the Frame.tsx conflict); four e2e specs (people, records, root-accessions, settings) failed because S-561 keeps links in closed groups and S-562 made System settings' pages tabs: the specs now open the group or category tab by keyboard first, every step and accessibility audit kept (the commit says why).
+- Held: N13 (S-544, the admin on phones, all seven parts built): its branch merged N16's tip, so it carries S-127d (2251ef3a), which John paused at 17:01 CT. Noted on S-544's and S-127d's lines; waits on John. Until S-544c lands, the site Design tabs show S-562's lost styling (bullets, no underline).
+- Left out: N6, N7 and N12 (waiting notes only); no Sonnet branch had code to review. N18's S-545 was already on main (train-M3-5), so nothing had to go first.
+- Gate: on train-M3-17: case and Prettier passed; ESLint over the whole tree was killed for memory (this machine has 7 GB), so it was run in parts (each package, then the rest; no rule or file left out) and passed; typecheck, then tests: 2 failed (the migrate tests above), fixed, and the tests and every later step run again: 11,286 tests, build, budgets (admin first load 544 of 570 KB; one-request start-up 338 of 340), e2e failed 4 (above), fixed (the 4 specs passed alone), then typecheck, build, budgets, e2e (13), audit (one low: minimatch), licenses and baseline run again and passed. Baseline raised to 11,286. Main's later commit (J1's SPRINT note on the D-611 clash, docs only) merged in under the lock.
+- Numbers: next free migration 0592; D-560 to D-563, D-578, D-579 and D-586 to D-588 were used by builders outside their ranges (noted in SPRINT.md).
+
 ## 2026-12-15 19:13 CT · merge train M3, train-M3-16 (round 3, fourteenth batch)
 
 Merged 7 task lines, unreviewed (Stage 2b): N3 (T-157 with T-157a to T-157d: word positions kept beside OCR text, IIIF Content Search, finding words on the public item page's pictures, the book view) and N11 (S-560, the bundle made safe to fail on SiteGround; T-148, inventory checks, part T-148a). REVIEW-LATER.md has a line for each, with N11's unfixed review findings.
