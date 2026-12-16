@@ -128,6 +128,8 @@ const ALL_TABLES = [
   "inventory_entries",
   "invitations",
   "item_message_alerts",
+  "item_message_file_events",
+  "item_message_files",
   "item_message_readers",
   "item_messages",
   "loan_records",

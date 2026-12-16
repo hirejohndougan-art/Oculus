@@ -52,6 +52,53 @@ export interface ItemMessage {
   readonly stateChangedAt: string | null;
   readonly note: string | null;
   readonly noteAt: string | null;
+  /** A photo or document the visitor sent with it (T-196c2), staff only. */
+  readonly file?: ItemMessageFile | null;
+}
+
+export interface ItemMessageFile {
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly scan: string;
+}
+
+/** A file's size in words: KB under a megabyte, else MB with one decimal. */
+function fileSize(bytes: number): string {
+  return bytes < 1024 * 1024
+    ? t("itemmessages.file_size_kb", { n: Math.max(1, Math.round(bytes / 1024)) })
+    : t("itemmessages.file_size_mb", { n: (bytes / (1024 * 1024)).toFixed(1) });
+}
+
+/** The visitor's file: a download, or why it can't be downloaded yet (its virus scan). */
+function FileLine({ siteId, message }: { siteId: string; message: ItemMessage }) {
+  const file = message.file;
+  if (file === undefined || file === null) return null;
+  const words =
+    file.scan === "pending"
+      ? "itemmessages.file_scan_pending"
+      : file.scan === "infected"
+        ? "itemmessages.file_quarantined"
+        : file.scan === "failed"
+          ? "itemmessages.file_scan_failed"
+          : undefined;
+  return (
+    <div className={styles.answer}>
+      <dt>{t("itemmessages.file")}</dt>
+      <dd>
+        {words === undefined ? (
+          <a
+            href={`/api/sites/${encodeURIComponent(siteId)}/item-messages/${encodeURIComponent(message.id)}/file`}
+            download
+          >
+            {t("itemmessages.file_download", { name: file.name, size: fileSize(file.size) })}
+          </a>
+        ) : (
+          t(words, { name: file.name })
+        )}
+      </dd>
+    </div>
+  );
 }
 
 interface ItemMessagePage {
@@ -346,6 +393,7 @@ function MessageCard(props: {
             <dd className={styles.text}>{message.howKnown}</dd>
           </div>
         )}
+        <FileLine siteId={message.siteId} message={message} />
       </dl>
       <div className={settings.row}>
         {adminHref === undefined ? null : (

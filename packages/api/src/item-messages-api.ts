@@ -12,7 +12,10 @@
  * (the list again); and `GET /api/sites/:siteId/item-message-access`
  * (`{ read, manage }`) for the admin's menu. The email to the managers when
  * messages arrive (T-196c3): `GET` and `PUT /api/sites/:siteId/item-message-alerts`
- * (`{ emailManagers }`).
+ * (`{ emailManagers }`). A photo or document sent with a message (T-196c2):
+ * `GET /api/sites/:siteId/item-messages/:id/file`, always as a download,
+ * for the message's readers; a scan the server won't send is refused as
+ * files are, and a message without a file answers 404.
  * Loaded on first use (staff-api.ts `ITEM_MESSAGE_ROUTES`). Visitors send
  * through the public host (`/site/messages/:recordId`), never these routes.
  *
@@ -21,9 +24,11 @@
  */
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import { fileReply } from "./file-replies.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
+  fileRefusal,
   objectBody,
   onlyKeys,
   queryNumber,
@@ -101,6 +106,35 @@ export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return { message: result.value };
+      }),
+    },
+    {
+      // A visitor's file (T-196c2): always a download, never shown in the page.
+      method: "GET",
+      path: "/api/sites/:siteId/item-messages/:id/file",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.itemMessageFileContent(
+          context,
+          request.params.siteId ?? "",
+          request.params.id ?? "",
+        );
+        if (!result.ok) {
+          if (result.issues.every((i) => i.code === "unknown_file")) {
+            throw new Refusal(404, "not_found");
+          }
+          missing(result);
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const { file, open } = result.value;
+        return fileReply({
+          body: open,
+          size: file.size,
+          mediaType: file.mediaType,
+          fileName: file.originalName,
+          disposition: "attachment",
+        });
       }),
     },
     {

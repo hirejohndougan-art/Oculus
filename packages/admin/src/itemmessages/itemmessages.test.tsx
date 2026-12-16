@@ -117,6 +117,38 @@ describe("ItemMessages", () => {
     expect(screen.getAllByText("Family album")).toHaveLength(2);
   });
 
+  it("offers the visitor's file as a download, or says why not yet (T-196c2)", async () => {
+    show({
+      [`GET ${LIST}`]: [
+        200,
+        {
+          messages: [
+            message({
+              id: M2,
+              file: {
+                name: "aunt <edna>.pdf",
+                size: 2_621_440,
+                mediaType: "application/pdf",
+                scan: "clean",
+              },
+            }),
+            message({
+              file: { name: "picnic.jpg", size: 2048, mediaType: "image/jpeg", scan: "pending" },
+            }),
+          ],
+          next: null,
+        },
+      ],
+    });
+    const link = await screen.findByRole("link", { name: "Download aunt <edna>.pdf (2.5 MB)" });
+    expect(link.getAttribute("href")).toBe(`/api/sites/${SITE_1}/item-messages/${M2}/file`);
+    expect(link.hasAttribute("download")).toBe(true);
+    expect(
+      screen.getByText("picnic.jpg: being scanned for viruses. Try again in a few minutes."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /picnic\.jpg/ })).toBeNull();
+  });
+
   it("marks one, saves a note and deletes after asking", async () => {
     const user = userEvent.setup();
     const sent = show({

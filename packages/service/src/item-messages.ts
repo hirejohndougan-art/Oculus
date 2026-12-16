@@ -28,7 +28,17 @@
  *
  * Nothing a visitor sends changes a record by itself.
  */
-import { isRecordId, isSiteId, isUserId, issue, permits } from "@oculus/core";
+import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
+import {
+  cleanFileName,
+  isRecordId,
+  isSiteId,
+  isUserId,
+  issue,
+  permits,
+  sniffMediaType,
+} from "@oculus/core";
 import type { Access, OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   PUBLIC_ITEM_MESSAGE_ACTOR,
@@ -40,7 +50,17 @@ import {
   type ItemMessageKind,
   type ItemMessageState,
 } from "@oculus/core/item-messages";
-import { siteOfOrganization, spendFormSeal, type Queryable } from "@oculus/db";
+import {
+  insertSystemEvent,
+  lockOrganizationFiles,
+  organizationFileBytes,
+  organizationHasContent,
+  queueScan,
+  scanState,
+  siteOfOrganization,
+  spendFormSeal,
+  type Queryable,
+} from "@oculus/db";
 import {
   addItemMessageReader,
   countItemMessagesOfRecord,
@@ -63,9 +83,19 @@ import {
   type ItemMessageCursor,
   type ItemMessagePerson,
   type StoredItemMessage,
+  ITEM_MESSAGE_FILE_MAX_BYTES,
+  ITEM_MESSAGE_FILE_TYPES,
+  insertItemMessageFile,
+  insertItemMessageFileEvent,
+  isItemMessageFileName,
+  readItemMessageFiles,
+  type ItemMessageFile,
 } from "@oculus/db/on-demand";
 import { readAccess, wholeSites } from "./access.js";
 import { own, type Runner } from "./admin.js";
+import type { FileStore, ReceivedFile } from "./file-store.js";
+import type { FileScanQueue } from "./file-scans.js";
+import { shownScanState, type FileScanState } from "./files.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 export { PUBLIC_ITEM_MESSAGE_ACTOR };
@@ -94,6 +124,24 @@ export interface ItemMessageView {
   readonly note: string | null;
   readonly noteBy: string | null;
   readonly noteAt: string | null;
+  /** The photo or document sent with it (T-196c2), staff only. */
+  readonly file: ItemMessageFileView | null;
+}
+
+/** A file sent with a message, as staff see it (T-196c2): its bytes come from `itemMessageFileContent`. */
+export interface ItemMessageFileView {
+  /** The name the visitor's browser gave it, as text only. */
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+  /** Its content's virus scan (D-113): only a clean (or unscanned) file is sent. */
+  readonly scan: FileScanState;
+}
+
+/** A file's bytes, to download it on the Item messages screen (T-196c2). */
+export interface ItemMessageFileContent {
+  readonly file: ItemMessageFile;
+  readonly open: () => Readable;
 }
 
 export interface ItemMessageList {
@@ -136,6 +184,37 @@ export interface ItemMessageOperations {
     message: unknown,
     sealNonce: unknown,
   ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+  /**
+   * Checked before a byte of a visitor's file is received (the public host
+   * only, T-196c2): the item takes messages, files can be kept here, the
+   * declared size fits, and the organization has room.
+   */
+  mayAttachItemMessageFile(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+    check: { readonly declaredBytes?: number },
+  ): Promise<ServiceResult<{ readonly maxFileBytes: number }>>;
+  /**
+   * `receiveItemMessage` with a photo or document (T-196c2, D-610): a JPEG,
+   * PNG, WebP or GIF, a PDF or plain text, by its bytes, at most 10 MB, kept
+   * staff only with the message and scanned for viruses. `name` is the name
+   * the browser gave it. The received copy is discarded either way.
+   */
+  receiveItemMessageWithFile(
+    context: unknown,
+    siteId: unknown,
+    recordId: unknown,
+    message: unknown,
+    sealNonce: unknown,
+    file: { readonly received: ReceivedFile; readonly name: unknown },
+  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+  /** A message's file, to download (its readers; a scan the server won't send is refused as files are). */
+  itemMessageFileContent(
+    context: unknown,
+    siteId: unknown,
+    messageId: unknown,
+  ): Promise<ServiceResult<ItemMessageFileContent>>;
   /** The site's messages, urgent first, then newest, for its managers; by state, kind or record. */
   listItemMessages(
     context: unknown,
@@ -231,9 +310,22 @@ const UNKNOWN_MESSAGE = (): ServiceRefusal =>
 const PUBLIC_ONLY = (): ServiceRefusal =>
   refusal(["context", "actor"], "not_permitted", "Only the public site takes what visitors send.");
 
-function view(row: StoredItemMessage): ItemMessageView {
-  return Object.freeze({ ...row });
-}
+const NO_STORE = (): ServiceRefusal =>
+  refusal(["file"], "files_unavailable", "Files can't be taken here.");
+const FILE_TOO_LARGE = (): ServiceRefusal =>
+  refusal(["file"], "file_too_large", "A file sent with a message is at most 10 MB.");
+const FILE_TYPE = (): ServiceRefusal =>
+  refusal(
+    ["file"],
+    "file_type_refused",
+    "Send a photo (JPEG, PNG, WebP or GIF), a PDF or a plain text file.",
+  );
+const FILE_NAME = (): ServiceRefusal =>
+  refusal(["file"], "invalid_file_name", "The file's name can't be read. Rename it and try again.");
+const QUOTA = (): ServiceRefusal =>
+  refusal(["file"], "quota_exceeded", "This organization can't take more files just now.");
+const UNKNOWN_FILE = (): ServiceRefusal =>
+  refusal(["messageId"], "unknown_file", "This message has no file.");
 
 /** A listing's time as the store gives it (UTC, microseconds), or `undefined`. */
 function cursorTime(value: unknown): string | undefined {
@@ -243,7 +335,116 @@ function cursorTime(value: unknown): string | undefined {
   return Number.isFinite(Date.parse(value)) ? value : undefined;
 }
 
-export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessageOperations {
+export function itemMessageOperations(
+  run: Runner,
+  clock: () => Date,
+  store?: FileStore,
+  scans?: FileScanQueue,
+  warn: (code: string) => void = () => undefined,
+): ItemMessageOperations {
+  const scanning = scans !== undefined && store !== undefined;
+  /** The largest file taken: the message limit, the store's and the scanner's. */
+  const fileLimit = (): number =>
+    Math.min(
+      ITEM_MESSAGE_FILE_MAX_BYTES,
+      store?.maxFileBytes ?? ITEM_MESSAGE_FILE_MAX_BYTES,
+      scanning ? scans.maxBytes : Infinity,
+    );
+  const untouchable = (touched: "touched" | "missing" | "unchanged"): boolean => {
+    if (touched !== "unchanged") return false;
+    warn("copy_time_unchanged");
+    return true;
+  };
+
+  /** Messages as their readers see them, each with its file (T-196c2). */
+  async function views(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    rows: readonly StoredItemMessage[],
+  ): Promise<readonly ItemMessageView[]> {
+    const files = await readItemMessageFiles(
+      tx,
+      organizationId,
+      rows.map((r) => r.id),
+    );
+    const out: ItemMessageView[] = [];
+    for (const row of rows) {
+      const f = files.get(row.id);
+      let file: ItemMessageFileView | null = null;
+      if (f !== undefined) {
+        const stored = await scanState(tx, organizationId, f.sha256);
+        file = Object.freeze({
+          name: f.originalName,
+          size: f.size,
+          mediaType: f.mediaType,
+          scan: shownScanState(
+            scanning,
+            stored,
+            scanning ? { bytes: f.size, scanLimit: scans.maxBytes } : undefined,
+          ),
+        });
+      }
+      out.push(Object.freeze({ ...row, file }));
+    }
+    return Object.freeze(out);
+  }
+
+  async function viewOne(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    row: StoredItemMessage,
+  ): Promise<ItemMessageView> {
+    const [one] = await views(tx, organizationId, [row]);
+    if (one === undefined) throw new Error("The message could not be shown.");
+    return one;
+  }
+
+  /**
+   * Takes a message in the caller's transaction: the item public on the
+   * site now, core's checks, the site's daily limit, the seal spent.
+   */
+  async function take(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+    recordId: unknown,
+    message: unknown,
+    sealNonce: unknown,
+    id?: string,
+  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>> {
+    if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
+    const item = await publicItem(tx, who.organizationId, siteId, recordId);
+    if (!item.ok) return item;
+    const checked = validateItemMessage(message);
+    if (!checked.ok) return { ok: false, issues: checked.issues };
+    await lockSiteItemMessages(tx, who.organizationId, item.siteId);
+    const since = new Date(clock().getTime() - 24 * 60 * 60 * 1000);
+    if (
+      (await countRecentItemMessages(tx, who.organizationId, item.siteId, since)) >=
+      MAX_ITEM_MESSAGES_PER_SITE_PER_DAY
+    ) {
+      return refusal(
+        [],
+        "too_many_messages",
+        "This site has taken as many messages as it can for today. Please try again tomorrow.",
+      );
+    }
+    if (typeof sealNonce !== "string" || !/^[0-9a-f]{32}$/.test(sealNonce)) {
+      return refusal(["seal"], "invalid_seal", "This form's seal isn't one.");
+    }
+    if (!(await spendFormSeal(tx, who.organizationId, "item_message", sealNonce))) {
+      return refusal(["seal"], "seal_spent", "This message has been sent already.");
+    }
+    const taken = await insertItemMessage(tx, who.organizationId, {
+      siteId: item.siteId,
+      recordId: item.recordId,
+      message: checked.value,
+      urgent: itemMessageUrgent(checked.value.kind),
+      ...(id === undefined ? {} : { id }),
+    });
+    return { ok: true, value: taken };
+  }
+
   /**
    * The site, if it is the organization's and the person may manage it
    * (`"manage"`), or manage or read it (`"read"`): a chosen reader who
@@ -326,38 +527,185 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
     },
 
     receiveItemMessage(context, siteId, recordId, message, sealNonce) {
-      return run("receiveItemMessage", context, async (tx, who) => {
+      return run("receiveItemMessage", context, (tx, who) =>
+        take(tx, who, siteId, recordId, message, sealNonce),
+      );
+    },
+
+    mayAttachItemMessageFile(context, siteId, recordId, check) {
+      return run("mayAttachItemMessageFile", context, async (tx, who) => {
         if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
+        if (store === undefined) return NO_STORE();
         const item = await publicItem(tx, who.organizationId, siteId, recordId);
         if (!item.ok) return item;
+        const declared = own(check, "declaredBytes");
+        if (declared !== undefined) {
+          if (typeof declared !== "number" || !Number.isSafeInteger(declared) || declared < 0) {
+            return FILE_TOO_LARGE();
+          }
+          if (declared > fileLimit()) return FILE_TOO_LARGE();
+          const used = await organizationFileBytes(tx, who.organizationId);
+          if (used + declared > store.maxOrganizationBytes) return QUOTA();
+        }
+        if (await store.lowOnSpace(typeof declared === "number" ? declared : 0)) {
+          return refusal(["file"], "disk_full", "Files can't be taken here just now.");
+        }
+        return { ok: true, value: Object.freeze({ maxFileBytes: fileLimit() }) };
+      });
+    },
+
+    async receiveItemMessageWithFile(context, siteId, recordId, message, sealNonce, file) {
+      const received = file.received;
+      try {
+        if (store === undefined) return NO_STORE();
+        // What was sent first, before any copy is logged.
         const checked = validateItemMessage(message);
         if (!checked.ok) return { ok: false, issues: checked.issues };
-        await lockSiteItemMessages(tx, who.organizationId, item.siteId);
-        const since = new Date(clock().getTime() - 24 * 60 * 60 * 1000);
-        if (
-          (await countRecentItemMessages(tx, who.organizationId, item.siteId, since)) >=
-          MAX_ITEM_MESSAGES_PER_SITE_PER_DAY
-        ) {
-          return refusal(
-            [],
-            "too_many_messages",
-            "This site has taken as many messages as it can for today. Please try again tomorrow.",
+        if (received.size < 1 || received.size > fileLimit()) return FILE_TOO_LARGE();
+        // By the bytes only (D-086), never the name or what the browser said.
+        const mediaType = sniffMediaType(received.head);
+        if (!ITEM_MESSAGE_FILE_TYPES.has(mediaType)) return FILE_TYPE();
+        const name = typeof file.name === "string" ? cleanFileName(file.name) : undefined;
+        if (!isItemMessageFileName(name)) return FILE_NAME();
+        const messageId = randomUUID();
+        const wrongOrganization = (): ServiceRefusal =>
+          refusal(
+            ["file"],
+            "wrong_organization",
+            "The file was received for another organization.",
           );
-        }
-        if (typeof sealNonce !== "string" || !/^[0-9a-f]{32}$/.test(sealNonce)) {
-          return refusal(["seal"], "invalid_seal", "This form's seal isn't one.");
-        }
-        if (!(await spendFormSeal(tx, who.organizationId, "item_message", sealNonce))) {
-          return refusal(["seal"], "seal_spent", "This message has been sent already.");
-        }
-        const taken = await insertItemMessage(tx, who.organizationId, {
-          siteId: item.siteId,
-          recordId: item.recordId,
-          message: checked.value,
-          urgent: itemMessageUrgent(checked.value.kind),
-        });
-        return { ok: true, value: taken };
-      });
+        // The intent, committed before any copy is placed, as site media's.
+        const intent = await run(
+          "itemMessageFileIntent",
+          context,
+          async (tx, who): Promise<ServiceResult<true>> => {
+            if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
+            if (received.organizationId !== who.organizationId) return wrongOrganization();
+            const item = await publicItem(tx, who.organizationId, siteId, recordId);
+            if (!item.ok) return item;
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertItemMessageFileEvent(
+              tx,
+              who.organizationId,
+              "placing",
+              { messageId, sha256: received.sha256, size: received.size },
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: true };
+          },
+        );
+        if (!intent.ok) return intent;
+        const prior = await store.inspect(received).catch(() => undefined);
+        const taken = await run(
+          "receiveItemMessageWithFile",
+          context,
+          async (
+            tx,
+            who,
+          ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>> => {
+            if (received.organizationId !== who.organizationId) return wrongOrganization();
+            const message = await take(
+              tx,
+              who,
+              siteId,
+              recordId,
+              checked.value,
+              sealNonce,
+              messageId,
+            );
+            if (!message.ok) return message;
+            await lockOrganizationFiles(tx, who.organizationId);
+            const back = await store.restoreFromTrash(who.organizationId, received.sha256);
+            if (back !== "none") {
+              await insertSystemEvent(tx, {
+                actorId: null,
+                kind: "files_restored",
+                files: 1,
+                bytes: received.size,
+              });
+            }
+            if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
+              const used = await organizationFileBytes(tx, who.organizationId);
+              if (used + received.size > store.maxOrganizationBytes) return QUOTA();
+            }
+            const kept = await insertItemMessageFile(tx, who.organizationId, {
+              messageId,
+              sha256: received.sha256,
+              size: received.size,
+              mediaType,
+              originalName: name,
+            });
+            if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+            await store.place(received, prior);
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertItemMessageFileEvent(
+              tx,
+              who.organizationId,
+              "attached",
+              kept,
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return message;
+          },
+        );
+        if (taken.ok) scans?.kick();
+        return taken;
+      } finally {
+        await store?.discard(received).catch(() => undefined);
+      }
+    },
+
+    async itemMessageFileContent(context, siteId, messageId) {
+      if (store === undefined) return NO_STORE();
+      const found = await run(
+        "itemMessageFileContent",
+        context,
+        async (tx, who): Promise<ServiceResult<{ file: ItemMessageFile; org: OrganizationId }>> => {
+          const site = await reach(tx, who, siteId, "read");
+          if (!site.ok) return site;
+          const row = await readItemMessage(tx, who.organizationId, site.siteId, String(messageId));
+          if (row === undefined) return UNKNOWN_MESSAGE();
+          const file = (await readItemMessageFiles(tx, who.organizationId, [row.id])).get(row.id);
+          if (file === undefined) return UNKNOWN_FILE();
+          const shown = shownScanState(
+            scanning,
+            await scanState(tx, who.organizationId, file.sha256),
+            scanning ? { bytes: file.size, scanLimit: scans.maxBytes } : undefined,
+          );
+          if (shown === "infected") {
+            return refusal(
+              ["messageId"],
+              "quarantined",
+              "A virus was found in this file. It is quarantined.",
+            );
+          }
+          if (shown === "pending") {
+            return refusal(["messageId"], "scan_pending", "The file is being scanned for viruses.");
+          }
+          if (shown === "failed") {
+            return refusal(
+              ["messageId"],
+              "scan_failed",
+              "The file couldn't be scanned for viruses yet.",
+            );
+          }
+          return { ok: true, value: { file, org: who.organizationId } };
+        },
+      );
+      if (!found.ok) return found;
+      const open = await store.openContent(
+        found.value.org,
+        found.value.file.sha256,
+        found.value.file.size,
+      );
+      if (open === undefined) {
+        return refusal(["files"], "internal_error", "The file's stored copy can't be read.");
+      }
+      return { ok: true, value: Object.freeze({ file: found.value.file, open }) };
     },
 
     listItemMessages(context, siteId, options) {
@@ -416,7 +764,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         return {
           ok: true,
           value: Object.freeze({
-            messages: Object.freeze(shown.map(view)),
+            messages: await views(tx, who.organizationId, shown),
             next:
               rows.length > limit && last !== undefined
                 ? Object.freeze({ urgent: last.urgent, receivedAt: last.receivedAt, id: last.id })
@@ -432,7 +780,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
         if (!site.ok) return site;
         const row = await readItemMessage(tx, who.organizationId, site.siteId, String(messageId));
         if (row === undefined) return UNKNOWN_MESSAGE();
-        return { ok: true, value: view(row) };
+        return { ok: true, value: await viewOne(tx, who.organizationId, row) };
       });
     },
 
@@ -472,7 +820,7 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
           site.userId,
         );
         if (changed === undefined) return UNKNOWN_MESSAGE();
-        return { ok: true, value: view(changed) };
+        return { ok: true, value: await viewOne(tx, who.organizationId, changed) };
       });
     },
 
@@ -480,6 +828,11 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
       return run("deleteItemMessage", context, async (tx, who) => {
         const site = await reach(tx, who, siteId, "manage");
         if (!site.ok) return site;
+        // Its file goes with it (T-196c2): the removal logged, so the purge can free the copy.
+        await lockOrganizationFiles(tx, who.organizationId);
+        const file = (await readItemMessageFiles(tx, who.organizationId, [String(messageId)])).get(
+          String(messageId),
+        );
         const gone = await deleteItemMessage(
           tx,
           who.organizationId,
@@ -487,6 +840,18 @@ export function itemMessageOperations(run: Runner, clock: () => Date): ItemMessa
           String(messageId),
         );
         if (!gone) return UNKNOWN_MESSAGE();
+        if (file !== undefined) {
+          const stamp = await store?.copyStamp(who.organizationId, file.sha256);
+          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+          await insertItemMessageFileEvent(
+            tx,
+            who.organizationId,
+            "removed",
+            file,
+            who.actor,
+            mtime,
+          );
+        }
         return { ok: true, value: null };
       });
     },

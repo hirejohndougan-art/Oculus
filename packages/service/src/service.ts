@@ -6707,10 +6707,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // Messages from the public about an item (T-196a).
     ...onDemand<ItemMessageOperations>(
-      async () => (await import("./item-messages.js")).itemMessageOperations(run, clock),
+      async () =>
+        (await import("./item-messages.js")).itemMessageOperations(
+          run,
+          clock,
+          options.files,
+          scanQueue,
+          fileWarning,
+        ),
       [
         "itemMessageTarget",
         "receiveItemMessage",
+        "mayAttachItemMessageFile",
+        "receiveItemMessageWithFile",
+        "itemMessageFileContent",
         "listItemMessages",
         "readItemMessage",
         "updateItemMessage",

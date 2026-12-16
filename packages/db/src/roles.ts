@@ -121,6 +121,10 @@ export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
     // Whether a site's managers are emailed (0576, T-196c3): set by INSERT and
     // UPDATE; the background job moves what was emailed forward by UPDATE.
     item_message_alerts: Object.freeze(["INSERT", "UPDATE"]),
+    // A visitor's file kept with a message (0610, T-196c2): kept by INSERT,
+    // never changed, deleted with its message; its copy's log append-only.
+    item_message_files: Object.freeze(["INSERT", "DELETE"]),
+    item_message_file_events: Object.freeze(["INSERT"]),
   });
 
 /**

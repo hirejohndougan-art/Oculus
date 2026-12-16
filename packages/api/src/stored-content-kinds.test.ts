@@ -179,6 +179,16 @@ async function aDeedTemplate(): Promise<string> {
   return id;
 }
 
+/** A new invented message from the public about a record, written as the owner (0570). */
+async function itemMessage(): Promise<string> {
+  const id = randomUUID();
+  await w.db.execute(sql`INSERT INTO public.item_messages
+    (organization_id, id, site_id, record_id, kind, urgent, sender_name, sender_email, message)
+    VALUES (${w.a}::uuid, ${id}::uuid, ${w.a1}::uuid, ${otherAsset}::uuid, 'know_more', false,
+            'Invented Visitor', 'visitor@example.org', 'An invented message.')`);
+  return id;
+}
+
 /**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
@@ -236,6 +246,13 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
        made_by)
       VALUES (${w.a}::uuid, ${sha(randomBytes(32))}, ${sha(body)}, ${body.length}, 'image/tiff',
               10, 10, 'oculus-tiff 1', 'system:preservation-copies')`);
+  },
+  // A visitor's file sent with a message (T-196c2, D-610): one per message.
+  item_message_files: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.item_message_files
+      (organization_id, message_id, sha256, byte_size, media_type, original_name)
+      VALUES (${w.a}::uuid, ${await itemMessage()}::uuid, ${sha(body)}, ${body.length},
+              'application/pdf', 'letter.pdf')`);
   },
 };
 
@@ -298,6 +315,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
     await w.db.execute(sql`INSERT INTO public.preservation_copy_events
       (organization_id, id, kind, source_sha256, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', ${sha(randomBytes(32))}, ${sha(body)},
+              ${body.length}, 'system:test')`);
+  },
+  item_message_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.item_message_file_events
+      (organization_id, id, kind, message_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
               ${body.length}, 'system:test')`);
   },
 };
