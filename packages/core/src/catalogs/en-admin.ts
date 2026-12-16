@@ -4211,4 +4211,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_form.disposal": "Include the question on items you don't keep",
   "admin.wizard.deed_form.ready":
     "Choose Next to check your answers, then save the form as a draft.",
+  "admin.wizard.donation.title": "Log a donation",
+  "admin.wizard.donation.no_rights": "Your role on this site doesn't include logging donations.",
+  "admin.wizard.donation.lead":
+    "Someone brought something in: who, what, whether it is a gift, a loan for study or not decided, and what the donor asked for. A gift becomes an accession; the others start an intake with a receipt.",
+  "admin.wizard.donation.chosen": "Chosen:",
+  "admin.wizard.donation.find_donor": "Find the donor in the catalog",
+  "admin.wizard.donation.new_donor": "The donor isn't in the catalog yet: add them first",
+  "admin.wizard.donation.thing": "What it is (line {n})",
+  "admin.wizard.donation.how_many": "How many (line {n})",
+  "admin.wizard.donation.remove_line": "Remove line {n}",
+  "admin.wizard.donation.add_line": "Add another line",
+  "admin.wizard.donation.kind": "What is it?",
+  "admin.wizard.donation.arrived": "Arrived on",
+  "admin.wizard.donation.goes_back": "Goes back by",
+  "admin.wizard.donation.decide_by": "Decide by",
+  "admin.wizard.donation.restrictions": "What the donor asked for",
+  "admin.wizard.donation.number": "Number",
+  "admin.wizard.donation.deed": "Deed of gift",
+  "admin.wizard.donation.no_deed_yet":
+    "A deed of gift comes if you later decide to accept it as a gift.",
 });
