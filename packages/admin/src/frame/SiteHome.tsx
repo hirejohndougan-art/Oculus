@@ -23,6 +23,12 @@ import { AddPerson } from "../wizard/AddPerson";
 // The wizards added in round 3 load when opened, so the admin's first download stays small.
 const AddItem = lazy(() => import("../wizard/AddItem").then((m) => ({ default: m.AddItem })));
 const AddLoan = lazy(() => import("../wizard/AddLoan").then((m) => ({ default: m.AddLoan })));
+const ObjectMovementEntry = lazy(() =>
+  import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectEntry })),
+);
+const ObjectMovementExit = lazy(() =>
+  import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectExit })),
+);
 const Reconcile = lazy(() => import("../wizard/Reconcile").then((m) => ({ default: m.Reconcile })));
 const AddDonation = lazy(() =>
   import("../wizard/AddDonation").then((m) => ({ default: m.AddDonation })),
@@ -594,6 +600,44 @@ export function SiteReconcile() {
       render={(site) => (
         <WizardLoading>
           <Reconcile key={site.siteId} siteId={site.siteId} />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-object-entry`: "Object entry" (T-191). */
+export function SiteAddObjectEntry() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <ObjectMovementEntry
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-object-exit`: "Object exit" (T-191). */
+export function SiteAddObjectExit() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <ObjectMovementExit
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
         </WizardLoading>
       )}
     />

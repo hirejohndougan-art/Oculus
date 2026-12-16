@@ -49,6 +49,17 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "archive-box",
     "magnifier",
   ]),
+  // T-191: the Spectrum procedures for things coming in and going out.
+  entry("add-object-entry", "Object entry", "add-object-entry", [
+    "archive-box",
+    "shipping-label",
+    "catalog-card",
+  ]),
+  entry("add-object-exit", "Object exit", "add-object-exit", [
+    "archive-box",
+    "shipping-label",
+    "wax-seal",
+  ]),
   // T-182: someone brought something in.
   entry("add-donation", "Log a donation", "add-donation", [
     "archive-box",
