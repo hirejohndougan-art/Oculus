@@ -180,10 +180,10 @@ export function SiteDesign() {
       {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
       <nav aria-label={t("admin.sitedesign.site_design.design")}>
-        <ul className={settings.tabs}>
+        <ul className={styles.designTabs}>
           {TABS.map((t) => (
             <li key={t.path}>
-              <NavLink className={settings.tab} to={`/sites/${siteId}/design/${t.path}`}>
+              <NavLink className={styles.designTab} to={`/sites/${siteId}/design/${t.path}`}>
                 {t.label}
               </NavLink>
             </li>

@@ -151,14 +151,6 @@ const DETAILS = [
   "settings/roles",
 ];
 
-/**
- * Screens of S-544's parts not built yet: their findings are printed, not
- * failed, until their part is built (each part empties its own line).
- */
-const PARTS_LEFT: readonly RegExp[] = [
-  /\/design\//, // site design
-];
-
 interface Finding {
   readonly route: string;
   readonly problem: string;
@@ -303,13 +295,7 @@ test("every main admin screen fits a phone", async ({ page }) => {
     if (!loaded && REPORT) findings.push({ route, problem: "still loading after 8 seconds" });
     await page.waitForTimeout(150);
     const problems = await measure(page);
-    for (const problem of problems) {
-      if (PARTS_LEFT.some((part) => part.test(route)) && !REPORT) {
-        console.log(`(not yet fixed, S-544) ${route}: ${problem}`);
-        continue;
-      }
-      findings.push({ route, problem });
-    }
+    for (const problem of problems) findings.push({ route, problem });
     const file = route.replace(/^\/sites\/[^/]+/, "site").replace(/[^a-z0-9-]+/gi, "_") || "home";
     await page.screenshot({ path: join(SHOTS, `${file}.png`), fullPage: true });
   };
