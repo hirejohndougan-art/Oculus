@@ -247,3 +247,69 @@ describe("remove (T-147c2a)", () => {
     ).not.toEqual([]);
   });
 });
+
+describe("replace in any case, or whole words only (S-559)", () => {
+  const edit = (extra: object) => {
+    const read = validateBatchEdits([{ field: "note", op: "replace", ...extra }]);
+    if (!read.ok) throw new Error(JSON.stringify(read.issues));
+    return read.value;
+  };
+
+  it("matches case by default, and any case with matchCase false", () => {
+    const fields = { note: "Ship, SHIP and ship. Shipwreck." };
+    expect(applyBatchEdits(fields, edit({ find: "ship", value: "boat" })).fields).toEqual({
+      note: "Ship, SHIP and boat. Shipwreck.",
+    });
+    expect(
+      applyBatchEdits(fields, edit({ find: "ship", value: "boat", matchCase: false })).fields,
+    ).toEqual({ note: "boat, boat and boat. boatwreck." });
+  });
+
+  it("takes whole words only with wholeWords, in a list's texts too", () => {
+    const fields = { note: ["ship shipwreck ship_x ship.", "Café ship-yard"] };
+    expect(
+      applyBatchEdits(fields, edit({ find: "ship", value: "boat", wholeWords: true })).fields,
+    ).toEqual({ note: ["boat shipwreck ship_x boat.", "Café boat-yard"] });
+    expect(
+      applyBatchEdits(
+        { note: "Café cafés CAFÉ" },
+        edit({ find: "café", value: "inn", wholeWords: true, matchCase: false }),
+      ).fields,
+    ).toEqual({ note: "inn cafés inn" });
+  });
+
+  it("treats find as plain text and the new text as typed", () => {
+    expect(
+      applyBatchEdits(
+        { note: "a.b a+b (a) a.b" },
+        edit({ find: "a.b", value: "$& $1", matchCase: false }),
+      ).fields,
+    ).toEqual({ note: "$& $1 a+b (a) $& $1" });
+    expect(
+      applyBatchEdits(
+        { note: "[x] (x)" },
+        edit({ find: "(x)", value: "y", wholeWords: false, matchCase: false }),
+      ).fields,
+    ).toEqual({ note: "[x] y" });
+  });
+
+  it("refuses the options on other edits and non-boolean values", () => {
+    const codes = (input: unknown) => {
+      const read = validateBatchEdits(input);
+      return read.ok ? [] : read.issues.map((i) => i.code);
+    };
+    expect(codes([{ field: "note", op: "set", value: "x", wholeWords: true }])).toEqual([
+      "invalid_edit",
+    ]);
+    expect(
+      codes([{ field: "note", op: "replace", find: "a", value: "b", matchCase: "no" }]),
+    ).toEqual(["invalid_edit"]);
+  });
+
+  it("counts the length a case-blind replace makes before building it", () => {
+    const long = "A".repeat(150_000);
+    const out = applyBatchEdits({ note: long }, edit({ find: "a", value: "bb", matchCase: false }));
+    expect(out.notices.map((n) => n.code)).toEqual(["too_long"]);
+    expect(out.changes).toEqual([]);
+  });
+});

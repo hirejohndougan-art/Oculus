@@ -12,8 +12,12 @@
  *   isn't added again); an empty field becomes a list of it; a field holding
  *   one value that isn't a list is left alone and reported (`not_a_list`);
  * - `replace`: every `find` in the field's text (its own text, or the text
- *   values of its list) becomes `value`, exactly as typed, case and all;
- *   refused for a record (`too_long`) when the field's text would pass
+ *   values of its list) becomes `value`, exactly as typed; by default case
+ *   and all, with `matchCase: false` in any case, and with `wholeWords:
+ *   true` only where it stands as a whole word (no letter, digit or `_`
+ *   just before or after it; S-559, D-587). `find` is always plain text,
+ *   never a pattern: no regular expression comes from the browser. Refused
+ *   for a record (`too_long`) when the field's text would pass
  *   `MAX_REPLACED_CHARS`;
  * - `remove` (T-147c2a): every value in the field's list that is `value`
  *   is taken out, and a field holding `value` alone is emptied. A value
@@ -53,6 +57,10 @@ export type BatchFieldEdit =
       readonly op: "replace";
       readonly find: string;
       readonly value: string;
+      /** Left out or true: only text in the same case (S-559). */
+      readonly matchCase?: boolean;
+      /** True: only where `find` stands as a whole word (S-559). */
+      readonly wholeWords?: boolean;
     };
 
 /** One field's change on one record. */
@@ -109,7 +117,7 @@ export function validateBatchEdits(input: unknown): Validated<readonly BatchFiel
       return;
     }
     for (const key of Object.keys(raw)) {
-      if (!["field", "op", "value", "find"].includes(key)) {
+      if (!["field", "op", "value", "find", "matchCase", "wholeWords"].includes(key)) {
         issues.add([i, key], "unknown_property", "Not a property of an edit.");
       }
     }
@@ -156,7 +164,28 @@ export function validateBatchEdits(input: unknown): Validated<readonly BatchFiel
         );
         return;
       }
-      edits.push({ field, op, find, value });
+      const matchCase = raw.matchCase;
+      const wholeWords = raw.wholeWords;
+      if (matchCase !== undefined && typeof matchCase !== "boolean") {
+        issues.add([i, "matchCase"], "invalid_edit", "matchCase is true or false.");
+        return;
+      }
+      if (wholeWords !== undefined && typeof wholeWords !== "boolean") {
+        issues.add([i, "wholeWords"], "invalid_edit", "wholeWords is true or false.");
+        return;
+      }
+      edits.push({
+        field,
+        op,
+        find,
+        value,
+        ...(matchCase === false ? { matchCase: false } : {}),
+        ...(wholeWords === true ? { wholeWords: true } : {}),
+      });
+      return;
+    }
+    if (has("matchCase") || has("wholeWords")) {
+      issues.add([i], "invalid_edit", "Only replace matches case or whole words.");
       return;
     }
     if (has("find")) {
@@ -272,11 +301,17 @@ export function applyBatchEdits(
             : Array.isArray(before)
               ? (before as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
               : [];
+        const matcher = replaceMatcher(edit);
         // The length the field's text would have, worked out before any of it is built.
         let total = 0;
         for (const t of texts) {
-          total +=
-            t.length + (t.split(edit.find).length - 1) * (edit.value.length - edit.find.length);
+          total += t.length;
+          for (const found of matcher === undefined ? [] : t.matchAll(matcher)) {
+            total += edit.value.length - found[0].length;
+          }
+          if (matcher === undefined) {
+            total += (t.split(edit.find).length - 1) * (edit.value.length - edit.find.length);
+          }
         }
         if (total > MAX_REPLACED_CHARS) {
           notices.push({
@@ -286,8 +321,13 @@ export function applyBatchEdits(
           });
           break;
         }
+        // A function, so `$&` and the like in the new text stay as typed.
         const swap = (v: JsonValue): JsonValue =>
-          typeof v === "string" ? v.split(edit.find).join(edit.value) : v;
+          typeof v !== "string"
+            ? v
+            : matcher === undefined
+              ? v.split(edit.find).join(edit.value)
+              : v.replace(matcher, () => edit.value);
         if (typeof before === "string") after = swap(before);
         else if (Array.isArray(before)) after = (before as readonly JsonValue[]).map(swap);
         break;
@@ -303,4 +343,23 @@ export function applyBatchEdits(
   }
   if (changes.length === 0) return { fields, changes: [], notices };
   return { fields: Object.fromEntries(next), changes, notices };
+}
+
+/** Characters that mean something in a regular expression, escaped in `find`. */
+const PATTERN_CHARS = /[.*+?^${}()|[\]\\/]/g;
+
+/**
+ * The matcher for a `replace` that ignores case or wants whole words
+ * (S-559): `find` escaped, so it is matched as plain text and can't take
+ * long to run; `undefined` for the default (exact text, `split`).
+ */
+function replaceMatcher(edit: {
+  readonly find: string;
+  readonly matchCase?: boolean;
+  readonly wholeWords?: boolean;
+}): RegExp | undefined {
+  if (edit.matchCase !== false && edit.wholeWords !== true) return undefined;
+  const text = edit.find.replace(PATTERN_CHARS, "\\$&");
+  const body = edit.wholeWords === true ? `(?<![\\p{L}\\p{N}_])${text}(?![\\p{L}\\p{N}_])` : text;
+  return new RegExp(body, edit.matchCase === false ? "giu" : "gu");
 }
