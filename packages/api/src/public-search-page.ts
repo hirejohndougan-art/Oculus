@@ -565,6 +565,22 @@ export interface ResultEntry {
   readonly pictureOf?: string;
   /** No picture shown because a hidden asset stands for it (T-132c). */
   readonly inPerson?: boolean;
+  /**
+   * The words searched for, when they are on its pages' pictures (S-454):
+   * its link asks the item page to mark them (`?q=`, and `book=found` for
+   * the book view of an item of several pages, T-157c, T-157d).
+   */
+  readonly findWords?: string;
+}
+
+/** The longest words a result's link carries to its item page (its find box's own limit). */
+export const MAX_ITEM_FIND_WORDS = 200;
+
+/** A result's address: its item page, asking it to mark the words found on its pages (S-454). */
+export function resultHref(e: Pick<ResultEntry, "id" | "findWords">): string {
+  return e.findWords === undefined
+    ? `/records/${e.id}`
+    : `/records/${e.id}?q=${encodeURIComponent(e.findWords)}&book=found`;
 }
 
 /** What the no-results page offers instead (S-203 part 6): public values only. */
@@ -1060,7 +1076,7 @@ function researchTable(entries: readonly ResultEntry[]): SafeHtml {
             }
           </td>
           <td>
-            <a href="/records/${e.id}">${e.title}</a>
+            <a href="${resultHref(e)}">${e.title}</a>
             ${sub === "" ? "" : html`<span class="rt-sub muted">${sub}</span>`}
           </td>
           <td>${e.date === undefined ? "" : dateWords(e.date)}</td>

@@ -179,3 +179,61 @@ export async function readPublicWordHits(
     );
   });
 }
+
+/**
+ * Which of `recordIds` (at most 100) have the words of `query` on their
+ * pages public on `siteId` (S-454): the public search's results found by
+ * their pages' text, whose links then ask the item page to mark the words
+ * (T-157c). One read-only statement through the public reader, the query
+ * folded and split as `readPublicWordHits` does, a hit's existence only.
+ */
+export async function recordsWithPublicWordHits(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly string[],
+  query: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlySet<string>> {
+  const wanted = recordIds.filter((id) => UUID.test(id)).slice(0, 100);
+  if (
+    !isOrganizationId(organizationId) ||
+    !isSiteId(siteId) ||
+    typeof query !== "string" ||
+    wanted.length === 0
+  ) {
+    return new Set();
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a limit.");
+  }
+  const asked = query.normalize("NFC").slice(0, 500);
+  if (asked.trim() === "") return new Set();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string }>(
+      sql`WITH asked AS (
+            SELECT array_agg(t ORDER BY k) AS terms
+            FROM (SELECT t, min(k) AS k
+                  FROM pg_catalog.regexp_split_to_table(public.search_fold(${asked}::text),
+                         '[[:space:][:punct:]]+') WITH ORDINALITY AS s(t, k)
+                  WHERE char_length(t) BETWEEN 1 AND 100
+                  GROUP BY t) AS d
+          )
+          SELECT r.id::text AS id
+          FROM asked, unnest(${wanted}::uuid[]) AS r(id)
+          WHERE asked.terms IS NOT NULL
+            AND EXISTS (SELECT 1 FROM public.public_page_word_hits(${organizationId}::uuid,
+              ${siteId}::uuid, r.id, asked.terms[1:${MAX_WORD_SEARCH_TERMS}], 1))`,
+    );
+    return new Set(rows.map((r) => r.id).filter((id) => UUID.test(id)));
+  });
+}
