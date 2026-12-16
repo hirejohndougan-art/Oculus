@@ -82,6 +82,9 @@ export default defineConfig({
       "@oculus/core/mods": fileURLToPath(
         new URL("./packages/core/src/mods.ts", import.meta.url),
       ),
+      "@oculus/core/map-points": fileURLToPath(
+        new URL("./packages/core/src/map-points.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),

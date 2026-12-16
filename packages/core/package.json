@@ -40,6 +40,10 @@
       "types": "./dist/mods.d.ts",
       "import": "./dist/mods.js"
     },
+    "./map-points": {
+      "types": "./dist/map-points.d.ts",
+      "import": "./dist/map-points.js"
+    },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
       "import": "./dist/photo-tags.js"
