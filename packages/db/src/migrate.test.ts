@@ -105,6 +105,7 @@ const ALL_TABLES = [
   "file_text_wanted",
   "file_text_words",
   "file_texts",
+  "final_deletions",
   "fixity_contents",
   "former_identifiers",
   "gift_designations",

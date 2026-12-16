@@ -561,7 +561,9 @@ function versionRefusal<T>(
         "The record's workflow state can't change this way. Read it again.",
       );
     case "record_versions_restore_too_late":
-      // 0586 (S-556a): past the days a deletion can be undone, for good.
+    case "record_versions_restore_final":
+      // 0586 (S-556a): past the days a deletion can be undone, for good;
+      // 0616 (S-584): or its deletion made final since it was read.
       return refused(
         ["recordId"],
         "too_late",

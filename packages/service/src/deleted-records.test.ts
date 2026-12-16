@@ -21,6 +21,7 @@ import {
 import {
   grantWriterRole,
   insertOrganization,
+  runCleanup,
   insertTemplateVersion,
   migrate,
   openDatabase,
@@ -462,6 +463,94 @@ describe("the Deleted list and restoring (S-556a)", () => {
       const listed = ok(await service.listDeletedRecords(at(w, w.root)));
       expect(listed.days).toBe(60);
       expect(listed.records.map((r) => r.recordId)).toEqual([made.record.id]);
+    } finally {
+      await s.owner.execute(sql`
+        UPDATE public.system_settings
+        SET settings = settings - 'deletedRecordDays', version = version + 1, changed_at = now()`);
+    }
+  });
+
+  it("makes a deletion past the days final in the cleanup, never restored after (S-584)", async () => {
+    await ready();
+    const w = await world();
+    const old = await object(w, "Invented tin whistle");
+    const oldDeletion = await remove(w, old.record.id, 1);
+    const recent = await object(w, "Invented wooden top");
+    await remove(w, recent.record.id, 1);
+    const back = async (version: number) =>
+      s.owner.transaction(async (q) => {
+        await q.execute(
+          sql`ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only`,
+        );
+        await q.execute(sql`
+          UPDATE public.record_versions SET recorded_at = date_trunc('milliseconds', now() - interval '40 days')
+          WHERE organization_id = ${w.org}::uuid AND record_id = ${old.record.id}::uuid
+            AND version = ${version}`);
+        await q.execute(
+          sql`ALTER TABLE public.record_versions ENABLE ALWAYS TRIGGER zzzz_record_versions_append_only`,
+        );
+      });
+    await back(oldDeletion.version);
+    const finals = async () =>
+      (
+        await s.owner.rows<{ record_id: string; deletion_version: number }>(sql`
+          SELECT record_id::text AS record_id, deletion_version FROM public.final_deletions
+          WHERE organization_id = ${w.org}::uuid ORDER BY record_id`)
+      ).map((r) => [r.record_id, r.deletion_version]);
+    // A deletion still within the days can't be marked, even by direct SQL.
+    await expect(
+      s.writer.execute(sql`
+        INSERT INTO public.final_deletions (organization_id, record_id, deletion_version)
+        VALUES (${w.org}::uuid, ${recent.record.id}::uuid, 2)`),
+    ).rejects.toThrow(/past the days/);
+    // The cleanup, as the writer runs it: the old deletion only, once.
+    await runCleanup(s.writer);
+    expect(await finals()).toEqual([[old.record.id, oldDeletion.version]]);
+    await runCleanup(s.writer);
+    expect(await finals()).toEqual([[old.record.id, oldDeletion.version]]);
+    // Raising the days brings back only what isn't final.
+    await s.owner.execute(sql`
+      INSERT INTO public.system_settings (singleton, settings, version, changed_by)
+      VALUES (true, '{"sessionIdleMinutes": 30, "sessionAbsoluteMinutes": 720,
+                      "deletedRecordDays": 60}'::jsonb, 1, ${w.root}::uuid)
+      ON CONFLICT (singleton) DO UPDATE SET settings = EXCLUDED.settings,
+        version = public.system_settings.version + 1, changed_at = now()`);
+    try {
+      expect(
+        ok(await service.listDeletedRecords(at(w, w.root))).records.map((r) => r.recordId),
+      ).toEqual([recent.record.id]);
+      expect(codes(await service.restoreDeletedRecord(at(w, w.root), old.record.id))).toEqual([
+        "too_late",
+      ]);
+      // The database refuses it, for every writer.
+      await expect(
+        s.writer.transaction(async (q) => {
+          await q.execute(sql`
+            INSERT INTO public.records (id, organization_id, site_id, kind, template_key, title,
+                                        fields, created_at, updated_at, version, workflow_state)
+            VALUES (${old.record.id}::uuid, ${w.org}::uuid, ${w.site}::uuid, 'object', 't-object',
+                    'Invented tin whistle', '{}'::jsonb, date_trunc('milliseconds', now()),
+                    date_trunc('milliseconds', now()), ${oldDeletion.version + 1}, 'draft')`);
+          await q.execute(sql`
+            INSERT INTO public.record_versions (organization_id, record_id, version, record, actor,
+                                                action)
+            SELECT organization_id, id, version, public.record_snapshot(r), 'system:direct_sql',
+                   'restore'
+            FROM public.records r
+            WHERE organization_id = ${w.org}::uuid AND id = ${old.record.id}::uuid`);
+        }),
+      ).rejects.toThrow(/final/);
+      // A mark is never taken away, even by the owner.
+      await expect(
+        s.writer.execute(sql`DELETE FROM public.final_deletions
+                             WHERE organization_id = ${w.org}::uuid`),
+      ).rejects.toThrow(/permission denied/);
+      await expect(
+        s.owner.execute(sql`DELETE FROM public.final_deletions
+                            WHERE organization_id = ${w.org}::uuid`),
+      ).rejects.toThrow(/only grows/);
+      // The recent one still comes back.
+      ok(await service.restoreDeletedRecord(at(w, w.root), recent.record.id));
     } finally {
       await s.owner.execute(sql`
         UPDATE public.system_settings

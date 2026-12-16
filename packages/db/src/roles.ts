@@ -157,6 +157,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_type_versions: ["INSERT"],
   records: ["INSERT", "UPDATE", "DELETE"],
   record_versions: ["INSERT"],
+  // S-584 (0616): deletions past the days marked final by the cleanup; never changed.
+  final_deletions: ["INSERT"],
   identifier_types: ["INSERT", "UPDATE"],
   identifier_holdings: ["INSERT", "UPDATE", "DELETE"],
   record_identifiers: ["INSERT", "DELETE"],

@@ -6,8 +6,10 @@
  * why. History was never removed and still isn't. For the install's
  * days to restore (the System setting `deletedRecordDays`, 30 when not set)
  * the record is in the Deleted list and can be put back; after that the
- * database refuses its restore, for every writer, and it is gone for good
- * (its history stays, as before).
+ * database refuses its restore, for every writer, and the hourly cleanup
+ * marks the deletion final (`markFinalDeletions`, S-584, 0616), so raising
+ * the days later never brings it back: it is gone for good (its history
+ * stays, as before).
  *
  * **What comes back.** The record row as the deletion version holds it,
  * as a draft (whatever state it was deleted in; a published record is
@@ -56,6 +58,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { columnsOf, inSavepoint } from "./catalog.js";
 import { writeRecordLabels, type StoredCulturalLabel } from "./cultural-labels.js";
 import type { Queryable } from "./client.js";
@@ -147,6 +150,9 @@ export async function listDeletedRecords(
     WHERE v.organization_id = ${organizationId}::uuid
       AND v.action = 'delete'
       AND v.recorded_at >= now() - make_interval(days => public.deleted_record_days())
+      AND NOT EXISTS (SELECT 1 FROM public.final_deletions f
+                      WHERE f.organization_id = v.organization_id
+                        AND f.record_id = v.record_id AND f.deletion_version = v.version)
       AND NOT EXISTS (SELECT 1 FROM public.record_versions w
                       WHERE w.organization_id = v.organization_id
                         AND w.record_id = v.record_id AND w.version > v.version)
@@ -168,6 +174,38 @@ export async function listDeletedRecords(
       deletedAt: r.deleted_at,
       restoreUntil: r.restore_until,
     }),
+  );
+}
+
+/**
+ * Marks every deletion past the days as final (S-584, D-589, 0616): the
+ * hourly cleanup's step, so raising `deletedRecordDays` later never brings
+ * one back and the database refuses its restore. A deletion is marked only
+ * while it is its record's latest version (a restored record isn't deleted).
+ * In the cleanup's batches (S-170); returns how many were marked. Changes
+ * nothing else: history stays whole (D-067).
+ */
+export async function markFinalDeletions(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  return deleteInBatches(
+    db,
+    (limit) => sql`
+      INSERT INTO public.final_deletions (organization_id, record_id, deletion_version)
+      SELECT v.organization_id, v.record_id, v.version
+      FROM public.record_versions v
+      WHERE v.action = 'delete'
+        AND v.recorded_at < now() - make_interval(days => public.deleted_record_days())
+        AND NOT EXISTS (SELECT 1 FROM public.final_deletions f
+                        WHERE f.organization_id = v.organization_id
+                          AND f.record_id = v.record_id AND f.deletion_version = v.version)
+        AND NOT EXISTS (SELECT 1 FROM public.record_versions w
+                        WHERE w.organization_id = v.organization_id
+                          AND w.record_id = v.record_id AND w.version > v.version)
+      LIMIT ${limit}
+      ON CONFLICT DO NOTHING`,
+    batches,
   );
 }
 
@@ -196,7 +234,11 @@ export async function readDeletion(
     living: boolean;
   }>(sql`
     SELECT v.version, v.action, v.record ->> 'siteId' AS site_id,
-           v.recorded_at >= now() - make_interval(days => public.deleted_record_days()) AS in_time,
+           v.recorded_at >= now() - make_interval(days => public.deleted_record_days())
+             AND NOT EXISTS (SELECT 1 FROM public.final_deletions f
+                             WHERE f.organization_id = v.organization_id
+                               AND f.record_id = v.record_id
+                               AND f.deletion_version = v.version) AS in_time,
            EXISTS (SELECT 1 FROM public.records r
                    WHERE r.organization_id = v.organization_id AND r.id = v.record_id) AS living
     FROM public.record_versions v

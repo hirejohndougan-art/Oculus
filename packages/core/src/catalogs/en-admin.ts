@@ -4238,7 +4238,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.lead":
     "Deleted records you can still bring back. A record comes back as a draft with its history, and is never published again on its own. Both the deletion and the restore stay in its history and the audit trail.",
   "deleted.days_line":
-    "A deletion can be undone for {days} days; after that it can no longer be restored, unless the days are raised.",
+    "A deletion can be undone for {days} days; after that it is made final within the hour and can never be restored.",
   "deleted.none": "No deleted records you can restore.",
   "deleted.caption": "Deleted records, newest deletion first",
   "deleted.col_record": "Record",
@@ -4263,7 +4263,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.days_title": "Days a deletion can be undone",
   "deleted.days_label": "Days",
   "deleted.days_help":
-    "1 to 365; 30 when not set. Lowering it takes records deleted longer ago out of reach at once; raising it brings them back into the list.",
+    "1 to 365; 30 when not set. Lowering it takes records deleted longer ago out of reach at once, and their deletions are made final within the hour; raising it never brings back a deletion made final.",
   "deleted.days_save": "Save",
   "deleted.days_saved": "Saved.",
   "deleted.days_conflict":
