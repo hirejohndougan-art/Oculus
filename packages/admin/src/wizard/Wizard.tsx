@@ -93,12 +93,17 @@ export interface WizardProps<A> {
    */
   readonly approvalLabel?: string;
   readonly saveForApproval?: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
+  /**
+   * The steps for the answers so far, when they depend on them (smart forms,
+   * T-194c, D-611: a field its rule hides isn't asked). Left out: `steps`.
+   */
+  readonly stepsFor?: (answers: A) => readonly WizardStep[];
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
-  const { steps } = props;
-  const first = steps[0]?.key ?? REVIEW_STEP;
   const [answers, setAnswers] = useState<A>(props.initial);
+  const steps = props.stepsFor === undefined ? props.steps : props.stepsFor(answers);
+  const first = steps[0]?.key ?? REVIEW_STEP;
   const [position, setPosition] = useState<WizardPosition>({ step: first, notSure: [] });
   const [returnToReview, setReturnToReview] = useState(false);
   const [keeper, setKeeper] = useState<WizardDraftKeeper | undefined>(() =>
@@ -329,6 +334,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         {step === undefined ? (
           <Review
             {...props}
+            steps={steps}
             answers={answers}
             position={position}
             needed={needed}

@@ -36,6 +36,7 @@ import styles from "../records/Records.module.css";
 import { Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
 import { DateInWordsHelper } from "./DateInWords";
 import { stepsFromTemplate, type WizardStep } from "./model";
+import { hiddenKeys, smartRecord } from "../records/smartFields";
 
 export const ADD_ITEM = "add-item";
 
@@ -206,7 +207,22 @@ export function AddItem(props: { readonly siteId: string }) {
   const itemTemplateNow: FieldTemplate = template;
   const kinds = itemTypes(types.data ?? [], template);
   const steps = itemSteps(template, kinds.length > 0);
+
   const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
+  // Smart forms (T-194c, D-611): a field its rule hides isn't asked, and one
+  // that fills itself never is.
+  const stepsFor = (a: ItemAnswers): readonly WizardStep[] => {
+    const hidden = hiddenKeys(
+      template,
+      recordDraft(itemDraft(a, [], template, steps), template).fields as Readonly<
+        Record<string, unknown>
+      >,
+    );
+    return steps.filter((s) => {
+      const f = fieldOf(s);
+      return f === undefined || (!hidden.has(f.key) && f.calculate === undefined);
+    });
+  };
   const typeLabel = (key: string) => kinds.find((t) => t.key === key)?.label ?? "";
 
   /** Saves the draft item; with `forApproval`, then sends it for review like the full form's button. */
@@ -218,7 +234,10 @@ export function AddItem(props: { readonly siteId: string }) {
     const draft = itemDraft(a, notSure, itemTemplateNow, steps);
     const saved = await api<{ record: { id: string }; version?: number }>("/api/records", {
       method: "POST",
-      body: { record: recordDraft(draft, itemTemplateNow) },
+      // A hidden field sends nothing, a calculated one what it works out (T-194c).
+      body: {
+        record: smartRecord(recordDraft(draft, itemTemplateNow), itemTemplateNow, undefined),
+      },
       site: siteId,
     });
     const href = `/sites/${siteId}/records/${saved.record.id}`;
@@ -240,6 +259,7 @@ export function AddItem(props: { readonly siteId: string }) {
       title={t("wizard.add_item.title")}
       lead={t("wizard.add_item.lead")}
       steps={steps}
+      stepsFor={stepsFor}
       initial={emptyAnswers(template)}
       draftId={draftParam ?? undefined}
       decode={(raw) => decodeItem(raw, template)}
