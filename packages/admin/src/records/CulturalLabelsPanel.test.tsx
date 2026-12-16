@@ -111,4 +111,56 @@ describe("CulturalLabelsPanel (T-173d)", () => {
     expect(await screen.findByText("TK Seasonal (TK S)")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("fetches a Hub project's Labels and uses them in place of that project's (T-173c)", async () => {
+    const PROJECT = "e4c0de12-973a-4957-865b-d1f624983637";
+    const FROM_HUB = {
+      code: "tk_attribution",
+      community: "Invented Hill Clan",
+      text: "",
+      language: null,
+      projectId: PROJECT,
+    };
+    const sent = fakeServer({
+      [`GET ${PATH}`]: [200, view([SEASONAL, { ...NOTICE, projectId: PROJECT }], true)],
+      "GET /api/local-contexts/status": [200, { enabled: true, sandbox: false }],
+      [`GET /api/local-contexts/projects/${PROJECT}`]: [
+        200,
+        { projectId: PROJECT, title: "Invented project", labels: [FROM_HUB], unmatched: ["X"] },
+      ],
+      [`PUT ${PATH}`]: [200, view([SEASONAL], true)],
+    });
+    const user = userEvent.setup();
+    show();
+    await user.type(
+      await screen.findByRole("textbox", { name: "Local Contexts Hub project ID" }),
+      PROJECT,
+    );
+    await user.click(screen.getByRole("button", { name: "Fetch from the Hub" }));
+    expect(await screen.findByText(/1 Labels and Notices in “Invented project”/)).toBeTruthy();
+    expect(screen.getByText("Not recognized, add by hand if needed: X")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use these" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      labels: [
+        {
+          code: "tk_seasonal",
+          community: "Invented River People",
+          text: "Winter only.",
+          language: "en",
+          projectId: null,
+        },
+        FROM_HUB,
+      ],
+    });
+  });
+
+  it("says to enter Labels by hand when the Hub isn't set up", async () => {
+    fakeServer({
+      [`GET ${PATH}`]: [200, view([], true)],
+      "GET /api/local-contexts/status": [200, { enabled: false, sandbox: false }],
+    });
+    show();
+    expect(await screen.findByText(/isn't set up on this server/)).toBeTruthy();
+  });
 });

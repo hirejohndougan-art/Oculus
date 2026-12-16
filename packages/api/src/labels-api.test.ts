@@ -81,7 +81,7 @@ describe("TK and BC Labels over HTTP (T-173d)", () => {
     expect(set.status).toBe(200);
     expect((set.json.labels as { name: string }[]).map((l) => l.name)).toEqual([
       "TK Attribution",
-      "Open to Collaboration Notice",
+      "Open to Collaborate Notice",
     ]);
     expect(set.json.canChange).toBe(true);
     expect(codes(await call("PUT", path, "cataloger", { labels: [], other: 1 }))).toEqual([

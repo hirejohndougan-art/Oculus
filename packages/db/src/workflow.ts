@@ -55,6 +55,7 @@ import {
   makeIdentifierChecker,
   makeRecordLinkChecker,
   publicOutput,
+  withCulturalLabels,
   publicTemplateIssues,
   publicView,
   type PublicRecord,
@@ -1617,10 +1618,43 @@ export async function publicRecordIn(
     hiddenFields: hidden,
   });
   if (!output.ok) return output;
+  // Its TK and BC Labels and Notices (T-173b, D-600), same snapshot. Core's
+  // list of them is loaded only when the record carries one (start-up, S-188).
+  const [labelled] = await tx.rows<{ labels: unknown }>(sql`
+    SELECT public.public_record_labels(${organizationId}::uuid, ${siteId}::uuid,
+                                       ${recordId}::uuid) AS labels`);
+  const stored = Array.isArray(labelled?.labels) ? (labelled.labels as unknown[]) : [];
+  let withLabels = output.value;
+  if (stored.length > 0) {
+    const { culturalLabelKind, culturalLabelRightsLines } =
+      await import("@oculus/core/cultural-labels");
+    const labels = stored.flatMap((raw) => {
+      if (typeof raw !== "object" || raw === null) return [];
+      const l = raw as Record<string, unknown>;
+      const kind = culturalLabelKind(l.code);
+      if (kind === undefined || typeof l.community !== "string" || typeof l.text !== "string") {
+        return [];
+      }
+      const language = typeof l.language === "string" ? l.language : null;
+      return [
+        {
+          code: kind.code,
+          name: kind.name,
+          abbreviation: kind.abbreviation,
+          community: l.community,
+          text: l.text,
+          language,
+        },
+      ];
+    });
+    const added = withCulturalLabels(output.value, labels, culturalLabelRightsLines(labels));
+    if (!added.ok) return added;
+    withLabels = added.value;
+  }
   return {
     ok: true,
     value: Object.freeze({
-      output: output.value,
+      output: withLabels,
       view,
       template,
       mapping,

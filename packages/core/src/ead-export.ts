@@ -103,7 +103,18 @@ export interface EadExportUnit {
    * a public export given any refuses with `staff_value_in_public`.
    */
   readonly containers?: readonly EadContainer[];
+  /**
+   * Its TK and BC Labels and Notices from Local Contexts as text lines
+   * (T-173b, D-600; core's `culturalLabelRightsLines`), written as a
+   * "Conditions governing use" note headed "Traditional Knowledge and
+   * Biocultural Labels". Public in both exports: Labels are public once the
+   * record is (they hide nothing).
+   */
+  readonly culturalLabelLines?: readonly string[];
 }
+
+/** The head of the note a unit's Labels and Notices are written in (T-173b). */
+export const CULTURAL_LABELS_NOTE_HEAD = "Traditional Knowledge and Biocultural Labels";
 
 export interface EadExportOptions {
   readonly audience: EadAudience;
@@ -339,6 +350,15 @@ export function findingAidFromUnits(
       links: [],
     };
     for (const field of unit.fields) mapField(field, b, staff, options, notices, unit.id);
+    const labelLines = (unit.culturalLabelLines ?? []).flatMap((l) => line(l) ?? []);
+    if (labelLines.length > 0) {
+      b.notes.push({
+        kind: "userestrict",
+        head: CULTURAL_LABELS_NOTE_HEAD,
+        paragraphs: labelLines,
+        internal: false,
+      });
+    }
     const below =
       depth >= 63
         ? []

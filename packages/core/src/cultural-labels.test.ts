@@ -110,9 +110,6 @@ describe("cultural labels (T-173a)", () => {
         { code: "notice_open_to_collaboration", community: "", text: "" },
         { code: "unknown", community: "X", text: "" },
       ]),
-    ).toEqual([
-      "TK Seasonal (Invented River People): Winter only.",
-      "Open to Collaboration Notice",
-    ]);
+    ).toEqual(["TK Seasonal (Invented River People): Winter only.", "Open to Collaborate Notice"]);
   });
 });

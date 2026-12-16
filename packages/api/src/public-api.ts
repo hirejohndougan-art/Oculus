@@ -105,6 +105,7 @@ import {
   withEadSettings,
   type BookPlaceKey,
   type DublinCoreValues,
+  type PublicCulturalLabel,
   type PublicLinkRelation,
   type RecordId,
   agentToEacCpf,
@@ -297,6 +298,8 @@ export interface PublicItemView {
     readonly index: number;
     readonly label: string;
   }[];
+  /** Its TK and BC Labels and Notices (T-173b, D-600), from its public output. */
+  readonly culturalLabels?: readonly PublicCulturalLabel[];
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2942,6 +2945,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(inPerson ? { inPerson } : {}),
               ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
               ...(relations.length === 0 ? {} : { relations }),
+              ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
             });
             if (shown !== undefined) return shown;
           }
@@ -3050,6 +3054,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               files: shownFiles,
               sharedFrom: { site: home.siteName, organization: home.organizationName },
               ...(tab === undefined ? {} : { tab }),
+              // A shared item's Labels are its home site's, carried with its output.
+              ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
             });
             if (shown !== undefined) return shown;
           }

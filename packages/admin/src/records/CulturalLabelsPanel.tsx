@@ -33,6 +33,13 @@ interface LabelsView {
 
 type LabelInput = Pick<LabelView, "code" | "community" | "text" | "language" | "projectId">;
 
+interface HubProject {
+  readonly projectId: string;
+  readonly title: string;
+  readonly labels: readonly LabelInput[];
+  readonly unmatched: readonly string[];
+}
+
 export const recordLabelsKey = (recordId: string) =>
   ["record", recordId, "cultural-labels"] as const;
 
@@ -56,6 +63,19 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
   const [community, setCommunity] = useState("");
   const [wording, setWording] = useState("");
   const [language, setLanguage] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const hubStatus = useQuery({
+    queryKey: ["local-contexts", "status"] as const,
+    queryFn: () => api<{ enabled: boolean }>("/api/local-contexts/status", { site: props.siteId }),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const fetchHub = useMutation({
+    mutationFn: (id: string) =>
+      api<HubProject>(`/api/local-contexts/projects/${encodeURIComponent(id)}`, {
+        site: props.siteId,
+      }),
+  });
   const save = useMutation({
     mutationFn: (labels: LabelInput[]) =>
       api<LabelsView>(address, { method: "PUT", body: { labels }, site: props.siteId }),
@@ -199,6 +219,66 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
                 {t("labels.record.add")}
               </Button>
             </div>
+          ) : null}
+          {view.canChange && hubStatus.data !== undefined ? (
+            hubStatus.data.enabled ? (
+              <div className={styles.actions}>
+                <label>
+                  {t("labels.hub.project")}{" "}
+                  <input
+                    name="label-hub-project"
+                    value={projectId}
+                    size={38}
+                    maxLength={36}
+                    disabled={fetchHub.isPending || save.isPending}
+                    onChange={(event) => {
+                      setProjectId(event.currentTarget.value);
+                    }}
+                  />
+                </label>
+                <Button
+                  variant="secondary"
+                  isDisabled={fetchHub.isPending || projectId.trim() === ""}
+                  onPress={() => {
+                    fetchHub.mutate(projectId.trim());
+                  }}
+                >
+                  {t("labels.hub.fetch")}
+                </Button>
+                {fetchHub.isError ? (
+                  <Note tone="amber">{problemText(fetchHub.error)}</Note>
+                ) : fetchHub.data === undefined ? null : (
+                  <div role="status">
+                    <p>
+                      {t("labels.hub.found", {
+                        count: fetchHub.data.labels.length,
+                        title: fetchHub.data.title,
+                      })}
+                    </p>
+                    {fetchHub.data.unmatched.length === 0 ? null : (
+                      <p className={styles.meta}>
+                        {t("labels.hub.unmatched", { names: fetchHub.data.unmatched.join(", ") })}
+                      </p>
+                    )}
+                    <Button
+                      variant="primary"
+                      isDisabled={save.isPending || fetchHub.data.labels.length === 0}
+                      onPress={() => {
+                        const found = fetchHub.data;
+                        save.mutate([
+                          ...current.filter((l) => l.projectId !== found.projectId),
+                          ...found.labels.map(input),
+                        ]);
+                      }}
+                    >
+                      {t("labels.hub.use")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className={styles.meta}>{t("labels.hub.off")}</p>
+            )
           ) : null}
           <div aria-live="polite">
             {save.isError ? (

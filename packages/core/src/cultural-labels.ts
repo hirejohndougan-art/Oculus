@@ -77,10 +77,10 @@ export const CULTURAL_LABEL_KINDS: readonly CulturalLabelKind[] = Object.freeze(
   kind("bc_outreach", "bc", "BC Outreach", "BC O"),
   kind("bc_open_to_collaboration", "bc", "BC Open to Collaboration", "BC CB"),
   kind("bc_open_to_commercialization", "bc", "BC Open to Commercialization", "BC OC"),
-  kind("notice_tk", "notice", "TK Notice"),
-  kind("notice_bc", "notice", "BC Notice"),
+  kind("notice_tk", "notice", "Traditional Knowledge Notice"),
+  kind("notice_bc", "notice", "Biocultural Notice"),
   kind("notice_attribution_incomplete", "notice", "Attribution Incomplete Notice"),
-  kind("notice_open_to_collaboration", "notice", "Open to Collaboration Notice"),
+  kind("notice_open_to_collaboration", "notice", "Open to Collaborate Notice"),
 ]);
 
 /** The codes, as 0559's check on `record_cultural_labels.code` lists them. */

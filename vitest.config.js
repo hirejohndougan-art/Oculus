@@ -110,6 +110,10 @@ export default defineConfig({
       "@oculus/core/cultural-labels": fileURLToPath(
         new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
       ),
+      // A Local Contexts Hub project's Labels (T-173c): loaded only by its route.
+      "@oculus/core/local-contexts-hub": fileURLToPath(
+        new URL("./packages/core/src/local-contexts-hub.ts", import.meta.url),
+      ),
       "@oculus/core/cultural-protocols": fileURLToPath(
         new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
       ),

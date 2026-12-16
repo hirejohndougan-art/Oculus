@@ -488,12 +488,14 @@ export {
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
+  withCulturalLabels,
 } from "./public-output.js";
 export type {
   BookPlaceKey,
   PublishOptions,
   PublicOutput,
   PublicLinkRelation,
+  PublicCulturalLabel,
   DublinCoreValues,
 } from "./public-output.js";
 
