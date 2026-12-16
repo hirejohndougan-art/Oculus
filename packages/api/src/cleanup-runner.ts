@@ -94,7 +94,8 @@ export function startCleanup(options: CleanupRunnerOptions): CleanupRunner {
         done.secondStepThrottles +
         done.secondStepAlerts +
         done.passwordResets +
-        done.visitorUnlocks;
+        done.visitorUnlocks +
+        (done.finalDeletions ?? 0);
       if (total > 0) record({ event: "cleanup", code: String(total) });
     } catch (error) {
       record({ event: "service_error", operation: "cleanup", ...redactedError(error) });

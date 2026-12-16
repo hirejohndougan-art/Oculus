@@ -1310,6 +1310,8 @@ export interface CleanupResult {
   readonly secondStepAlerts: number;
   /** Visitors' site unlocks that have ended (T-080f2): past 7 days, or the password changed. */
   readonly visitorUnlocks: number;
+  /** Record deletions past the days to restore, marked final (S-584): never restored after. */
+  readonly finalDeletions?: number;
 }
 
 /**
@@ -1453,8 +1455,15 @@ export async function runCleanup(
       AND ${ended}`,
     sizes,
   );
+  // S-584: deletions past the days made final, last, so a mark refused by a
+  // restore or a change of the days at that moment never holds back the
+  // steps above (the next run marks it). Loaded here only, so one-request
+  // start-up never loads deleted-records.ts.
+  const { markFinalDeletions } = await import("./deleted-records.js");
+  const finalDeletions = await markFinalDeletions(db, sizes);
   return Object.freeze({
     visitorUnlocks,
+    finalDeletions,
     sessions,
     signInThrottles,
     secondStepThrottles,

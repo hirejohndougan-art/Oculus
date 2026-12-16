@@ -32,6 +32,9 @@ export {
   listDeletedRecords,
   readDeletion,
   restoreDeletedRecord,
+  returnableFiles,
+  MAX_RETURNABLE_FILES,
+  type ReturnableFile,
   type DeletedRecord,
   type RestoredRecord,
 } from "./deleted-records.js";

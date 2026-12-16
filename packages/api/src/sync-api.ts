@@ -21,7 +21,10 @@
  *   A record of that ID already here (`create`) is `409 record_exists`; a
  *   version changed here meanwhile `409 version_conflict`. The reply also
  *   lists `missingFiles`: the copy's files this install lacks, which the
- *   pusher sends next (T-162c4a, D-490).
+ *   pusher sends next (T-162c4a, D-490). A living copy of a set's record
+ *   deleted here, planned over its tombstone, carries the restore there
+ *   across while the deletion here can still be undone (`applied:
+ *   "restored"`, S-583, D-590); past that it stays deleted.
  * - `GET /api/sync/records/:id/files/:sha256` (T-162c4a): the bytes of the
  *   set's record's file of that content, as a download; `404` when it has
  *   none (or it can't be read now: quarantined, its copy missing).

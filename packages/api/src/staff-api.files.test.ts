@@ -641,11 +641,13 @@ describe("uploads: what is stored", () => {
       SELECT tgname, tgenabled FROM pg_trigger
       WHERE tgrelid = 'public.stored_files'::regclass AND NOT tgisinternal`);
     // 0038's two and, since 0144 (S-082), the one that holds a file stored
-    // on a published asset while the approval step is on.
+    // on a published asset while the approval step is on; since 0617
+    // (S-582), the one keeping what a removed file was.
     expect(triggers.map((t) => t.tgname).sort()).toEqual([
       "stored_files_check_new",
       "stored_files_fixed",
       "stored_files_hold_new",
+      "stored_files_keep_removed",
     ]);
     expect(triggers.every((t) => t.tgenabled === "A")).toBe(true);
   });

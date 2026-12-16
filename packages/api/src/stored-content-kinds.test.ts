@@ -108,6 +108,11 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
     columns: "installed_at installed_by key name pack revision sha256 version",
   },
+  removed_files: {
+    why: "what a file removed from its asset was (name, type, who attached it), kept so a restored record can be offered it back (S-582, D-591), not a copy: taking it back attaches it again as any file",
+    columns:
+      "byte_size claimed_type created_at created_by file_id media_type organization_id original_name record_id removed_at sha256",
+  },
 };
 
 /**

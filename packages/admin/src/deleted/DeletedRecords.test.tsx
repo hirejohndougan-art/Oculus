@@ -125,4 +125,53 @@ describe("the Deleted list", () => {
     });
     expect(put?.headers["if-match"]).toBe('"v2"');
   });
+
+  it("offers a restored asset the files removed before its deletion (S-582)", async () => {
+    const asset = { ...entry, title: "Invented glass plate", kind: "digital_asset" };
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/deleted-records": [200, { records: [asset], days: 30, next: null }],
+      "GET /api/deleted-records?limit=1": [200, { records: [asset], days: 30, next: null }],
+      "GET /api/system-settings": [403, { error: "forbidden" }],
+      [`POST /api/deleted-records/${R1}/restore`]: [
+        200,
+        { recordId: R1, version: 4, title: asset.title, droppedLinks: [] },
+      ],
+      [`GET /api/records/${R1}/returnable-files`]: [
+        200,
+        {
+          files: [
+            {
+              fileId: "c1111111-1111-4111-8111-111111111111",
+              name: "invented plate front.tif",
+              size: 10,
+              mediaType: "image/tiff",
+              removedAt: "2026-12-09T10:00:00.000Z",
+            },
+            {
+              fileId: "c2222222-2222-4222-8222-222222222222",
+              name: "invented plate back.tif",
+              size: 10,
+              mediaType: "image/tiff",
+              removedAt: "2026-12-09T09:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      [`POST /api/records/${R1}/returnable-files`]: [
+        200,
+        { returned: [{ held: false }], gone: [] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/deleted-records");
+    await user.click(await screen.findByRole("button", { name: "Restore Invented glass plate…" }));
+    await user.click(await screen.findByRole("button", { name: "Restore as a draft" }));
+    await user.click(await screen.findByRole("checkbox", { name: "invented plate back.tif" }));
+    await user.click(screen.getByRole("button", { name: "Bring back the ticked files" }));
+    expect(await screen.findByText("1 file(s) brought back.")).toBeTruthy();
+    const post = sent.find((s) => s.path.endsWith("/returnable-files") && s.method === "POST");
+    expect(post?.body).toEqual({ fileIds: ["c1111111-1111-4111-8111-111111111111"] });
+    expect(post?.headers["if-match"]).toBe('"v4"');
+  });
 });

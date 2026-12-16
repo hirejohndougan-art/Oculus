@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId } from "@oculus/core";
 import { DELETED_HASH, syncContent, syncHash } from "@oculus/core/sync-plan";
-import { insertTemplateVersion } from "@oculus/db";
+import { insertTemplateVersion, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -65,6 +65,21 @@ afterAll(async () => {
   await w.db.close();
   await w.testDb.drop();
 });
+
+/** A deletion made 40 days ago (by the owner, as only a test may): past the days. */
+async function ageDeletion(recordId: string, version: number): Promise<void> {
+  await w.db.transaction(async (q) => {
+    await q.execute(
+      sql`ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only`,
+    );
+    await q.execute(sql`
+      UPDATE public.record_versions SET recorded_at = date_trunc('milliseconds', now() - interval '40 days')
+      WHERE record_id = ${recordId}::uuid AND version = ${version}`);
+    await q.execute(
+      sql`ALTER TABLE public.record_versions ENABLE ALWAYS TRIGGER zzzz_record_versions_append_only`,
+    );
+  });
+}
 
 const get = (url: string, key?: string, cookie?: string) =>
   staff.inject({
@@ -490,7 +505,9 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
       ...was,
       fresh,
     ]);
-    // A record deleted here keeps its ID: never made again.
+    // A record deleted here keeps its ID: never made again, and a create
+    // never carries a restore (S-583: a deleted record outside the set stays
+    // out of the key's reach).
     const doomed = ok(
       await w.service.createRecord(root() as never, objectDraft("An invented doomed cup")),
     );
@@ -500,6 +517,77 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
       content: { ...template, id: doomed.record.id },
     });
     expect(reused.statusCode).toBe(409);
+    const stillDeleted = ok(await w.service.listDeletedRecords(root() as never));
+    expect(stillDeleted.records.map((r) => r.recordId)).toContain(doomed.record.id);
+  });
+
+  it("carries a restore there across when the record was deleted here too (S-583)", async () => {
+    const template = (await content(b)).content;
+    const both = ok(
+      await w.service.createRecord(root() as never, objectDraft("An invented twice-deleted jar")),
+    );
+    const old = ok(
+      await w.service.createRecord(root() as never, objectDraft("An invented long-gone jar")),
+    );
+    const current = ok(await w.service.readRecordSet(root(), set)) as unknown as {
+      version: number;
+    };
+    const ids = (await get("/api/sync/records", key))
+      .json<{ records: { id: string }[] }>()
+      .records.map((r) => r.id);
+    ok(
+      await w.service.saveRecordSet(root(), set, {
+        name: "Invented applied set",
+        shared: false,
+        contents: { recordIds: [...ids, both.record.id, old.record.id] },
+        expectedVersion: current.version,
+      }),
+    );
+    ok(await w.service.deleteRecord(root() as never, both.record.id, { expectedVersion: 1 }));
+    const gone = ok(
+      await w.service.deleteRecord(root() as never, old.record.id, { expectedVersion: 1 }),
+    );
+    await ageDeletion(old.record.id, gone.version);
+    // Both tombstones here (version 1 in the list); the copies come from a
+    // restore there, planned over them.
+    const listed = (await get("/api/sync/records", key)).json<{
+      records: { id: string; version: number; deleted: boolean }[];
+    }>();
+    expect(listed.records.find((r) => r.id === both.record.id)).toMatchObject({
+      version: 1,
+      deleted: true,
+    });
+    const copied = { ...template, id: both.record.id, title: "An invented twice-deleted jar" };
+    const stale = await put(both.record.id, { content: copied, version: 3 });
+    expect(stale.statusCode).toBe(409);
+    const res = await put(both.record.id, { content: copied, version: 1 });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json<{ applied: string; version: number; hash: string }>();
+    expect(body.applied).toBe("restored");
+    const here = await content(both.record.id);
+    expect(here.version).toBe(body.version);
+    expect(here.hash).toBe(body.hash);
+    expect(here.content.title).toBe("An invented twice-deleted jar");
+    const history = JSON.stringify(
+      ok(await w.service.listVersions(root() as never, both.record.id)),
+    );
+    expect(history).toContain("Restored from Invented museum (sync)");
+    // Back as a draft, never published by the sync.
+    const state = ok(await w.service.readRecord(root() as never, both.record.id)) as unknown as {
+      workflowState?: string;
+    };
+    expect(JSON.stringify(state)).toContain("draft");
+    // A deletion past the days here stays: the restore isn't carried.
+    const late = await put(old.record.id, {
+      content: { ...template, id: old.record.id },
+      version: 1,
+    });
+    expect(late.statusCode).toBe(422);
+    expect(late.body).toContain("deleted_record");
+    // A deletion that arrives over a tombstone needs nothing (as before).
+    expect((await put(old.record.id, { content: null, version: 1 })).body).toContain(
+      "deleted_record",
+    );
   });
 
   it("is only for a program with a live key: no key, a session, or a browser's Origin get nothing", async () => {

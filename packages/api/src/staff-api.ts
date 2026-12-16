@@ -2149,6 +2149,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The files a restored asset may take back (S-582, D-591): removed in
+      // the days before its deletion, their copies not purged.
+      method: "GET",
+      path: "/api/records/:id/returnable-files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listReturnableFiles(context, recordId(request));
+        return answer(result, reply, (files) => ({ files }));
+      }),
+    },
+    {
+      // Takes some of them back (S-582): `{ fileIds }`, If-Match on the asset.
+      method: "POST",
+      path: "/api/records/:id/returnable-files",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fileIds"], reply);
+        if (extra) return extra;
+        const result = await service.returnRemovedFiles(context, recordId(request), {
+          fileIds: body.fileIds,
+          expectedVersion,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // Remove one file from an asset (M-002, D-086): the attach rule,
       // If-Match on the asset. Its copy goes at the next sweep once no row
       // names its content.

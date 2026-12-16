@@ -132,6 +132,16 @@ export interface SyncWriters {
     org: OrganizationId,
     recordId: RecordId,
   ): Promise<ServiceRefusal | undefined>;
+  /**
+   * Puts a record deleted here back, as a draft (S-583): the Deleted list's
+   * restore (D-586), refused past the days or once its deletion is final.
+   */
+  restore(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+    reason: string,
+  ): Promise<ServiceResult<{ readonly version: number }>>;
 }
 
 /** One file as a sync carries it (T-162c4a, D-490): core's `SyncFile`. */
@@ -155,9 +165,11 @@ export interface SyncApplied {
    * `created`, `updated`, `unchanged` (the copy matched already), or
    * `withdraw`: a deletion that arrived, for a published record here, which
    * the caller makes the ordinary withdrawal (undone by publishing again);
-   * `kept`: a deletion of a record not published here, which changes nothing.
+   * `kept`: a deletion of a record not published here, which changes nothing;
+   * `restored`: a record deleted here and restored there, put back here
+   * as a draft and the copy saved over it (S-583, D-590).
    */
-  readonly applied: "created" | "updated" | "unchanged" | "withdraw" | "kept";
+  readonly applied: "created" | "updated" | "unchanged" | "withdraw" | "kept" | "restored";
   /** The record's version here now. */
   readonly version: number;
   /**
@@ -362,6 +374,100 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
     };
   }
 
+  /**
+   * Whether the record was deleted here: `restorable` while its deletion can
+   * still be undone (D-586), `too_late` past the days or once final (D-589).
+   */
+  async function deletedHere(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<"restorable" | "too_late" | "no"> {
+    const { readDeletion } = await import("@oculus/db/on-demand");
+    const deletion = await readDeletion(tx, org, recordId);
+    return deletion.ok ? "restorable" : deletion.code === "too_late" ? "too_late" : "no";
+  }
+
+  /**
+   * The restore carried across (S-583): the record put back here as a
+   * draft, at its place now. Past the days, or once final, it stays deleted.
+   */
+  async function restoreHere(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+    name: string,
+  ): Promise<ServiceResult<NonNullable<Awaited<ReturnType<typeof readRecordPlace>>>>> {
+    if (writers === undefined) throw new Error("applying a copy needs the service's writers");
+    const back = await writers.restore(tx, who, recordId, `Restored from ${name} (sync)`);
+    if (!back.ok) {
+      if (back.issues.some((i) => i.code === "too_late" || i.code === "not_deleted")) {
+        return refusal(
+          ["recordId"],
+          "deleted_record",
+          "This record was deleted here longer ago than a deletion can be undone, so the restore there can't be carried here.",
+        );
+      }
+      return back;
+    }
+    const place = await readRecordPlace(tx, who.organizationId, recordId);
+    if (place === undefined) throw new Error("A restored record was not found.");
+    return { ok: true, value: place };
+  }
+
+  /** The copy saved over the record here, at `version` (the ordinary save). */
+  async function saveOver(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+    content: object,
+    place: NonNullable<Awaited<ReturnType<typeof readRecordPlace>>>,
+    version: number,
+    copy: {
+      readonly ids: readonly RecordId[];
+      readonly reason: string;
+      readonly terms: readonly SyncTerm[];
+      readonly files: readonly SyncFileEntry[];
+      readonly restored: boolean;
+    },
+  ): Promise<ServiceResult<SyncApplied>> {
+    if (writers === undefined) throw new Error("applying a copy needs the service's writers");
+    const org = who.organizationId;
+    const reach =
+      outsideReach(content, copy.ids, place) ??
+      (await linksOutside(tx, org, content, copy.ids, recordId));
+    if (reach !== undefined) return reach;
+    const draft: Record<string, unknown> = { ...content, id: recordId };
+    delete draft.files;
+    // It stays on its site here: the site doesn't travel (D-361; review:
+    // a peer naming a site could move a record with none onto it).
+    delete draft.siteId;
+    if (place.siteId !== null) draft.siteId = place.siteId;
+    const saved = await writers.update(
+      tx,
+      { organizationId: org, actor: who.actor, siteId: place.siteId },
+      recordId,
+      draft,
+      { expectedVersion: version, reason: copy.reason },
+    );
+    if (!saved.ok) return saved;
+    await addTerms(tx, org, recordId, copy.terms);
+    if (saved.value.changed) {
+      // A change that reaches the public waits for review where the
+      // organization reviews them: refused here, as a person's save is.
+      const held = await writers.heldForReview(tx, org, recordId);
+      if (held !== undefined) return held;
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        id: recordId,
+        applied: copy.restored ? "restored" : saved.value.changed ? "updated" : "unchanged",
+        ...(await hashed(tx, org, saved.value, copy.files)),
+      }),
+    };
+  }
+
   return {
     syncApplyCopy(context, setId, from, recordId, input) {
       return run("syncApplyCopy", context, async (tx, who): Promise<ServiceResult<SyncApplied>> => {
@@ -383,7 +489,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         }
         const content = own(input, "content");
         const create = own(input, "create");
-        const version = own(input, "version");
+        let version = own(input, "version");
         if (
           !(content === null || (typeof content === "object" && !Array.isArray(content))) ||
           (create !== undefined && typeof create !== "boolean")
@@ -423,6 +529,10 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           if ((await readRecordPlace(tx, org, recordId)) !== undefined) {
             return refusal(["recordId"], "record_exists", "A record of this ID is already here.");
           }
+          // A record deleted here keeps its ID (D-063), and a deleted record
+          // outside the key's set stays out of its reach: a create never
+          // carries a restore (S-583, D-590; review), only a copy planned
+          // over the set's own tombstone does (below).
           if (set.ids.length >= MAX_SET_RECORDS) {
             return refusal(["copy"], "set_full", "The key's set holds as many records as it may.");
           }
@@ -485,16 +595,43 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             "The copy names another record.",
           );
         }
-        const place = await readRecordPlace(tx, org, recordId);
-        if (place === undefined) {
-          return refusal(["recordId"], "deleted_record", "This record was deleted here.");
-        }
+        let place = await readRecordPlace(tx, org, recordId);
         if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
           return refusal(
             ["copy", "version"],
             "invalid_version",
             "Say the version the copy was planned from.",
           );
+        }
+        let restored = false;
+        if (place === undefined) {
+          // Deleted here and restored there (S-583, D-590): planned over this
+          // side's tombstone (always version 1), the restore is carried
+          // across, then the copy saved over it. A deletion that arrived
+          // (content null) over a tombstone needs nothing.
+          const deleted = content === null ? "no" : await deletedHere(tx, org, recordId);
+          if (deleted === "too_late") {
+            return refusal(
+              ["recordId"],
+              "deleted_record",
+              "This record was deleted here longer ago than a deletion can be undone, so its restore there can't be carried here.",
+            );
+          }
+          if (deleted === "no") {
+            return refusal(["recordId"], "deleted_record", "This record was deleted here.");
+          }
+          if (version !== 1) {
+            return refusal(
+              ["copy", "version"],
+              "version_conflict",
+              "The record changed here since the plan was made: plan again.",
+            );
+          }
+          const back = await restoreHere(tx, who, recordId, name);
+          if (!back.ok) return back;
+          place = back.value;
+          version = place.version;
+          restored = true;
         }
         if (version !== place.version) {
           return refusal(
@@ -526,39 +663,13 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             }),
           };
         }
-        const reach =
-          outsideReach(content, set.ids, place) ??
-          (await linksOutside(tx, org, content, set.ids, recordId));
-        if (reach !== undefined) return reach;
-        const draft: Record<string, unknown> = { ...content, id: recordId };
-        delete draft.files;
-        // It stays on its site here: the site doesn't travel (D-361; review:
-        // a peer naming a site could move a record with none onto it).
-        delete draft.siteId;
-        if (place.siteId !== null) draft.siteId = place.siteId;
-        const saved = await writers.update(
-          tx,
-          { organizationId: org, actor: who.actor, siteId: place.siteId },
-          recordId,
-          draft,
-          { expectedVersion: version, reason },
-        );
-        if (!saved.ok) return saved;
-        await addTerms(tx, org, recordId, terms);
-        if (saved.value.changed) {
-          // A change that reaches the public waits for review where the
-          // organization reviews them: refused here, as a person's save is.
-          const held = await writers.heldForReview(tx, org, recordId);
-          if (held !== undefined) return held;
-        }
-        return {
-          ok: true,
-          value: Object.freeze({
-            id: recordId,
-            applied: saved.value.changed ? "updated" : "unchanged",
-            ...(await hashed(tx, org, saved.value, files)),
-          }),
-        };
+        return saveOver(tx, who, recordId, content, place, version, {
+          ids: set.ids,
+          reason,
+          terms,
+          files,
+          restored,
+        });
       });
     },
 
