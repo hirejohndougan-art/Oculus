@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-16 07:53 CT · merge train M3, train-M3-20 (round 3, eighteenth batch)
+
+Merged 8 task lines (2 parent lines now done too): N6 (T-183, the deed of gift wizard), N12 (T-171b2 NAGPRA consents, T-171b3a the NAGPRA tools in the admin), N15 (S-582, S-583, S-584) and N18 (T-118b2 newspaper batch import, so T-118b and T-118 are done; S-563 erasing a volunteer's email); unreviewed (Stage 2b). REVIEW-LATER.md has a line for each.
+- Sonnet review (N6): T-183 is an admin screen over the existing deed-link, paper-form and accession routes, lazily loaded, with tests; it never marks a deed signed. No findings.
+- Fixed in the train: N6's decision renumbered D-613 to D-615 (N16's T-190a holds D-613); "newspaper-import" kept from site path names (site-path-names.test, N18); 0616's foreign key from final_deletions to record_versions dropped, since final_deletions_check already admits only the record's latest deletion and the key made TRUNCATE of record_versions fail before its append-only trigger (record-versions.test, N15); 0617's REVOKE on its trigger function dropped, as backups expect no function revocations (backup.test, N15); en-admin catalog conflicts settled with N15's newer Deleted-list words; fingerprints written again (0602, 0616, 0617).
+- Gate: on train-M3-20: case, Prettier, ESLint in parts (each package, then the rest; the whole-tree run was killed for memory on this 7 GB machine), typecheck, 11,563 tests (the first run found the three fixes above), build, budgets (admin first load 549 of 570 KB; one-request start-up 338 of 340), e2e (14), audit, licenses, baseline: all passed. Baseline raised to 11,563. Main did not move meanwhile.
+- R1: autopilot/R1 appeared during this run (pushed 07:32 CT, review of S-422's group, S-441, T-171b1, S-447, T-157b, T-139a4b, S-618 filed); left for the next train as pushed in the last 20 minutes. R1 items reviewed and merged in this batch: 0.
+- Left: N6's T-186 waits on T-116; N15's S-585 waits on John (nomenclature.info unreachable); N12's T-171b3b still to build. No builder woken: no waiting line's dep was finished here.
+- Numbers: next free migration 0618, decision D-616, S-619 (R1 used S-618).
+
 ## 2026-12-16 05:13 CT · merge train M3, train-M3-19 (round 3, seventeenth batch)
 
 Merged 13 task lines: N13 (S-544 with S-544a to S-544g, the admin on phones), N15 (S-556b, S-558b, S-558c) and N16 (T-190a; T-190 in part, T-190b moved to N18 by John), all Opus, unreviewed (Stage 2b). REVIEW-LATER.md has a line for each. N16 and N13 went in the same batch as John's 02:35 CT note says: N16's revert cancels the paused S-127d that N13 carried; checked that no CJK font file or S-127d code reached main.
