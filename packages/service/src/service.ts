@@ -226,6 +226,7 @@ import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
+import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
@@ -238,6 +239,7 @@ import type { FileTextOperations } from "./file-texts.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
+import type { ArchivematicaOperations } from "./archivematica.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -982,6 +984,7 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     RecordSetOperations,
+    InventoryOperations,
     WizardDraftOperations,
     WorkStageOperations,
     PhotoTagOperations,
@@ -994,6 +997,7 @@ export interface RecordService
     PreservationOperations,
     PreservationCopyOperations,
     BagOperations,
+    ArchivematicaOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6887,6 +6891,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
     ),
+    // Inventory checks (T-148a, D-501).
+    ...onDemand<InventoryOperations>(
+      async () => (await import("./inventories.js")).inventoryOperations(run),
+      [
+        "listInventories",
+        "readInventory",
+        "startInventory",
+        "markInventoryRecord",
+        "finishInventory",
+        "missingRecords",
+      ],
+    ),
     // System setup's facts (T-189, D-407).
     ...onDemand<SystemSetupOperations>(
       async () => (await import("./system-setup.js")).systemSetupOperations(run),
@@ -6999,6 +7015,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./bags.js")).bagOperations(db, run, options.files, scanQueue, fileWarning),
       ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
+    ),
+    // Two-way Archivematica (T-144b6, D-548): the settings, bags sent, and the background pass.
+    ...onDemand<ArchivematicaOperations>(
+      async () => (await import("./archivematica.js")).archivematicaOperations(db, run),
+      [
+        "archivematicaSettings",
+        "saveArchivematicaSettings",
+        "sendBagToArchivematica",
+        "listArchivematicaTransfers",
+        "runArchivematica",
+      ],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

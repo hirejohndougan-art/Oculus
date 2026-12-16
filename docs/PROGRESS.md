@@ -4,6 +4,38 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 19:13 CT · merge train M3, train-M3-16 (round 3, fourteenth batch)
+
+Merged 7 task lines, unreviewed (Stage 2b): N3 (T-157 with T-157a to T-157d: word positions kept beside OCR text, IIIF Content Search, finding words on the public item page's pictures, the book view) and N11 (S-560, the bundle made safe to fail on SiteGround; T-148, inventory checks, part T-148a). REVIEW-LATER.md has a line for each, with N11's unfixed review findings.
+- Review (N11 is a Sonnet branch; an independent reviewer read its diff): permissions, organization scope and lazy loading sound. Fixed in the train, with tests: index.php answers again only GET and HEAD after the bundle dies (a POST could have been written before it died; other methods get a 503 and the bundle is still turned off, so the person's retry goes to cgi.js; D-501 amended, John may choose otherwise); the inventory list and missing list limit after the site filter (a site-only reader's list came back short); a whole-site inventory over 5,000 records is refused, not silently cut short. Left for the later review: each mark reads the whole organization's storage and returns every entry (heavy per CGI request); finishing with places written down is refused whole if an "elsewhere" record was deleted; a deploy keeping old file times can leave the bundle off.
+- Fixed in the train (gate): N3's new public route `/iiif/{id}/search` added to docs/api/public-v1.openapi.json (public-openapi.test.ts); a lint fix in the new refusal's words.
+- Migrations: N3's 0452 renumbered 0584 and N11's 0498 renumbered 0585, fingerprints written again. 0582 (N7) and 0583 (N12), given by train-M3-15, now sort below main's highest and will be renumbered by the train when they land.
+- Left out: N6, N12 and N16 (waiting notes only); N7 had nothing new.
+- Gate: on train-M3-16 (main 78b64efa with N3, N11 and the fixes): case, Prettier, ESLint (in parts, as train-M3-15), typecheck, then the tests: one run failed only public-openapi (fixed), the next only the per-minute thumbnail budget test (staff-api.file-reads B3, a minute rolled over on this slow machine; passes alone), so the tests and every later step were run again in full and passed: 11,198 tests, build, budgets (admin first load 539 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low), licenses, baseline (raised to 11,198). One run was lost when the session restarted. Main's later commits (S-598 and John's roadmap triage, with code) merged in under the lock; typecheck and format:check passed; the roadmap conflict at T-157 kept main's S-442 to S-445 lines and the branch's T-157 lines.
+
+## 2026-12-15 18:20 CT · John's chat · S-598
+
+- Task: S-598, saving the database owner's sign-in on the server as an option, with Forget (John, 17:55 CT: "build it and merge it immediately"). D-557. Numbers taken: S-598, S-599 (follow-up: change-log rows, needs a migration), D-557.
+- Result: done. Off by default. Updates tab: "Saved database owner sign-in" (save / forget) and a "Remember" box in the update form; sealed with `OCULUS_SECRET_KEY` in the update job's private folder, never the database; the job's `receive` uses it with no socket or wait. No migrations, update.sh unchanged.
+- Review: independent subagent before merge: no blocking hole; seven findings fixed (try limit on saving, long multi-byte passwords, concurrent saves, forgetting only the sign-in it opened, a UI note, who in the log lines, rollback-safe request), three left as said in D-557.
+- Gate: not the full gate (John: merge immediately). Run: typecheck of api and admin, ESLint and Prettier on the changed files, the i18n literal check, the build and `npm run budgets` (admin first load 539 of 570 KB; one-request start-up 338 of 340), and the update, SiteGround-update, Updates-tab, catalog and i18n tests (444 passed). REVIEW-LATER.md has its line.
+
+## 2026-12-15 16:20 CT · merge train M3, train-M3-15 (round 3, thirteenth batch)
+
+Merged 1 task line, unreviewed (Stage 2b): N7's T-176b1 (the page a shared report's link opens; T-176b2, the links' table and route, still to build). REVIEW-LATER.md has a line for it.
+- Fixed in the train: nothing; the merge was clean, no migrations.
+- Numbers given: migration 0582 to N7 for T-176b2; D-556 and migration 0583 to N12 for T-175 (its deps are met; it waited only on numbers). SPRINT.md's next free numbers moved on (D-557, S-563, migration 0584).
+- Left out: N3 and N11 (code pushed within 20 minutes of the 15:30 CT check: N3 at 15:15, N11, Sonnet, at 15:25; for the next batch), N6, N12 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review.
+- Gate: full gate on train-M3-15 (main 05bd0029 with N7) passed: case, Prettier, ESLint (run over the same tree in parts, package by package and then the rest, because this run's machine has 7 GB and the whole-tree run was killed for memory; no rule or file left out), typecheck, 11,169 tests, build, budgets (admin first load 538 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low), licenses, baseline (raised to 11,169).
+- Note: this run had started the same batch as train-M3-14 (N17's T-144b6) at 14:17 CT, in parallel with the run that merged it at 14:57; its copy found the same three fixes and was dropped.
+
+## 2026-12-15 14:57 CT · merge train M3, train-M3-14 (round 3, twelfth batch)
+
+Merged 1 task line (reviewed by its builder): N17 (T-144b6, two-way Archivematica; T-144b7 and the S-537 to S-540 follow-ups still open). REVIEW-LATER.md has its line.
+- Fixed in the train: migration 0539 renumbered 0581 (main had reached 0580 with the OAI sets renumbering while this batch's gate ran) and every reference with it, catalog fingerprints written again; the T-144b4 preservation-copy words restored to en-admin (N17's merge had removed main's copy and main had removed N17's, so the plain merge lost both and PreservationPanel's test failed); archivematica_links and archivematica_transfer_files sorted as neither in stored-content-kinds; "archivematica" reserved from sites' path names (an admin route).
+- Left out: N6, N11 and N16 (waiting notes only, no finished task). No Sonnet branch had code to review. N3, N7 and N12 had already gone in with train-M3-13 (a second M3 run built the same batch at the same time; its copy was dropped).
+- Gate: full `npm run gate` on train-M3-14 passed (11,161 tests; baseline raised to 11,161) after the fixes; one run before that stopped in ESLint when the container ran out of memory, and passed on rerun. After main's 0580 commit came in: the migration, upgrade, fingerprint, stored-content and Archivematica tests (127), typecheck and Prettier passed.
+
 ## 2026-12-15 11:56 CT · merge train M3, train-M3-13 (round 3, eleventh batch)
 
 Merged 3 task lines, unreviewed (Stage 2b): N3 (T-158d2b2b2, closing T-158d2b2b and with it T-158d and T-158), N7 (T-176a; T-176 part merged, T-176b and T-176c to build) and N12 (S-509). REVIEW-LATER.md has a line for each.

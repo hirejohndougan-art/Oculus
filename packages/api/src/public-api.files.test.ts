@@ -907,12 +907,14 @@ describe("a published asset's files on its public host", () => {
     ]);
   });
 
-  it("opens only the manifest route to other origins, and no staff route (T-058f)", async () => {
+  it("opens only the manifest and its search to other origins, and no staff route (T-058f, T-157b)", async () => {
     const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
     const open = (routes: readonly { method: string; path: string; anyOrigin?: boolean }[]) =>
       routes.filter((r) => r.anyOrigin === true).map((r) => `${r.method} ${r.path}`);
     expect(open(publicApiRoutes({ db: reader, sites, files: { store } }))).toEqual([
       "GET /iiif/:id/manifest",
+      // Other sites' viewers search inside an item as they read its manifest (T-157b).
+      "GET /iiif/:id/search",
     ]);
     const service = createService(w.db, { files: store });
     expect(open(staffApiRoutes({ db: w.db, service, files: store }))).toEqual([]);

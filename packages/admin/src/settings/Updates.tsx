@@ -27,6 +27,7 @@ import { when } from "../people/types";
 import {
   DB_UPDATE_BUSY,
   DatabaseUpdateInstall,
+  SavedOwnerSignIn,
   ProgressNote,
   type DbUpdate,
 } from "./UpdatesDatabase";
@@ -364,6 +365,7 @@ function GitUpdatesPanel(props: {
         check
       )}
       <GitHubCheckNow last={props.checkNow} statusKey={UPDATE_KEY} />
+      <SavedOwnerSignIn dbUpdate={props.dbUpdate} />
     </>
   );
 }

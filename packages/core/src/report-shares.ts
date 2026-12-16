@@ -37,6 +37,11 @@
  * (`newReportShareToken`); only its SHA-256 is ever kept
  * (`reportShareTokenHash`).
  *
+ * **The words** (T-176b1): each report's name, each fact's label and the
+ * words for the codes a value may be (`SHARED_REPORT_KIND_WORDS`,
+ * `SHARED_REPORT_FACT_WORDS`, `SHARED_REPORT_CODE_WORDS`, `sharedFactWords`),
+ * the same on the link's page and in its PDF.
+ *
  * Loaded only by what shares reports (`@oculus/core/report-shares`), never
  * at one-request start-up (D-273).
  */
@@ -251,6 +256,93 @@ export interface SharedReport {
   readonly title: string;
   readonly facts: readonly SharedReportFact[];
   readonly photos: readonly SharedReportPhoto[];
+}
+
+/** Each report's name, as its heading says it. */
+export const SHARED_REPORT_KIND_WORDS: Readonly<Record<ReportShareKind, string>> = Object.freeze({
+  condition_check: "Condition report",
+  treatment: "Conservation treatment report",
+  assessment: "Assessment report",
+});
+
+/** Each fact's label. */
+export const SHARED_REPORT_FACT_WORDS: Readonly<Record<SharedReportFactKey, string>> =
+  Object.freeze({
+    status: "Status",
+    checkedOn: "Checked on",
+    checkedBy: "Checked by",
+    assessedOn: "Assessed on",
+    assessedBy: "Assessed by",
+    reason: "Reason for the check",
+    condition: "Condition",
+    fitToMove: "Fit to move",
+    findings: "Findings",
+    conditionNote: "About its condition",
+    housing: "Housing needs",
+    processing: "Processing",
+    processedPercent: "Percent processed",
+    linearFeet: "Linear feet",
+    items: "Items",
+    proposedOn: "Proposed on",
+    proposal: "Condition and proposed treatment",
+    approvedOn: "Approved on",
+    conservator: "Conservator",
+    startedOn: "Begun on",
+    completedOn: "Completed on",
+    materials: "Materials",
+    methods: "Methods",
+    recommendations: "Recommendations for care",
+  });
+
+/** The words for the codes a value may be (conditions, reasons, statuses, housing needs). */
+export const SHARED_REPORT_CODE_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  good: "Good",
+  fair: "Fair",
+  needs_conservation: "Needs conservation",
+  entry: "On entry",
+  routine: "Routine check",
+  audit: "Audit",
+  loan_out: "Before a loan out",
+  loan_in: "On a loan in",
+  loan_return: "On return from loan",
+  exhibition: "Exhibition",
+  move: "Move",
+  conservation: "Conservation",
+  damage: "Damage",
+  other: "Other",
+  proposed: "Proposed",
+  approved: "Approved",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  rehouse: "Rehouse",
+  mould: "Mould",
+  pests: "Pests",
+  fragile: "Fragile",
+  unprocessed: "Unprocessed",
+  partly: "Partly processed",
+  processed: "Processed",
+  yes: "Yes",
+  no: "No",
+});
+
+/** The facts whose values are codes from a list, worded by `SHARED_REPORT_CODE_WORDS`. */
+const CODED: ReadonlySet<SharedReportFactKey> = new Set([
+  "status",
+  "reason",
+  "condition",
+  "fitToMove",
+  "housing",
+  "processing",
+]);
+
+/** A fact's value in words: codes from a report's list worded, anything else as it is. */
+export function sharedFactWords(key: SharedReportFactKey, value: string): string {
+  return CODED.has(key)
+    ? value
+        .split(", ")
+        .map((code) => SHARED_REPORT_CODE_WORDS[code] ?? code)
+        .join(", ")
+    : value;
 }
 
 /** What the report is about, as the service read it for the person sharing it. */

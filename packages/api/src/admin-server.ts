@@ -314,6 +314,10 @@ const COPY_PASS_ALWAYS_ON_MS = 5_000;
 export const BAG_EVERY_MS = 300_000;
 /** How long that server's pass may spend. */
 const BAG_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up sends and follows Archivematica transfers (T-144b6). */
+export const ARCHIVEMATICA_EVERY_MS = 300_000;
+/** How long that server's pass may spend. */
+const ARCHIVEMATICA_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1447,6 +1451,58 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Two-way Archivematica (T-144b6, D-548): the transfer folder and the
+  // hosts the operator allows; the pass runs in the background job only,
+  // at most 10 seconds a cron run (5 on a server that stays up), and loads
+  // its code only when a transfer is waiting (S-188).
+  const archivematicaPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const transport = await import("./archivematica-transport.js");
+              await service.runArchivematica({
+                // Checked each time it is used: it touches the disk only when there is work.
+                dir: () => {
+                  const found = transport.archivematicaFolder(env);
+                  return found !== undefined && "dir" in found ? found.dir : undefined;
+                },
+                bagDir: bagFolder,
+                client: transport.httpsArchivematicaClient({
+                  hosts: transport.archivematicaHosts(env),
+                  allowPrivate: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
+                }),
+                keyring: keys,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: ARCHIVEMATICA_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({
+                  event: "service_error",
+                  operation: "archivematicaPass",
+                  ...redactedError(error),
+                });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, ARCHIVEMATICA_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   const toolSetting: ToolSetting = {
     ...(pathSites === undefined ? {} : { pathSites }),
     // How many records a batch takes in one call (S-424, D-410).
@@ -1489,6 +1545,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // BagIt export (T-144b5, D-547): bags go to the backup folder's bags/;
       // a public bag names a site with a public address on this server.
       bags: { dir: bagFolder, siteOrigin: bagSiteOrigin },
+      // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
+      // same keyring; the operator's hosts and transfer folder.
+      archivematica: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
@@ -1560,6 +1619,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
+              // Saving the owner's sign-in, an option (S-598, D-557): sealed
+              // with the server's key; checked against the writer's address.
+              keyring: keys,
+              ...(env.OCULUS_DATABASE_URL === undefined || env.OCULUS_DATABASE_URL === ""
+                ? {}
+                : { writerUrl: env.OCULUS_DATABASE_URL }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },
@@ -1862,6 +1927,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await fixityPass?.stop();
         await copyPass?.stop();
         await bagPass?.stop();
+        await archivematicaPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

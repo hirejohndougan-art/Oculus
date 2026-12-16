@@ -47,6 +47,8 @@ import {
   SiteBookImport,
   SiteQuickCapture,
   SiteMoveByScanning,
+  SiteInventories,
+  SiteInventory,
   SiteAuthority,
   SiteDataCleaning,
   SiteLinkNames,
@@ -115,6 +117,7 @@ import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { BagsLazy } from "./settings/BagsLazy";
+import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -269,6 +272,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/import-books", element: <SiteBookImport /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
+          { path: "sites/:siteId/inventories", element: <SiteInventories /> },
+          { path: "sites/:siteId/inventories/:inventoryId", element: <SiteInventory /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
@@ -434,6 +439,8 @@ export const ROUTES: RouteObject[] = [
               { path: "fixity", element: <PreservationFixity /> },
               // BagIt bags (T-144b5, D-547).
               { path: "bags", element: <BagsLazy /> },
+              // Two-way Archivematica (T-144b6, D-548).
+              { path: "archivematica", element: <ArchivematicaLazy /> },
               { path: "backups", element: <Backups /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },

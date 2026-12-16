@@ -446,6 +446,10 @@ export const ZOOM_SCRIPT = `"use strict";
  * away. It reads only data attributes it checks (a file ID, four fractions)
  * and sends no request. Without it the list still shows every name, linked
  * to the person's page when there is one: nothing needs the script.
+ *
+ * The places a visitor's words were found on the pictures (T-157c,
+ * `.word-hits`) work the same way, and the first is outlined as the page
+ * opens (its picture shown first in a gallery).
  */
 export const TAGS_SCRIPT = `"use strict";
 (function () {
@@ -494,7 +498,7 @@ export const TAGS_SCRIPT = `"use strict";
     stage.appendChild(mark);
     shown = mark;
   }
-  var items = document.querySelectorAll(".photo-tags li[data-file]");
+  var items = document.querySelectorAll(".photo-tags li[data-file], .word-hits li[data-file]");
   for (var i = 0; i < items.length; i++) {
     (function (item) {
       item.addEventListener("mouseenter", function () { outline(item, false); });
@@ -504,5 +508,19 @@ export const TAGS_SCRIPT = `"use strict";
       item.addEventListener("click", function () { outline(item, true); });
     })(items[i]);
   }
+  // Words looked for (T-157c): the first place found is shown at once, once
+  // the page's other scripts (the gallery) have run.
+  function showFirst() {
+    // The first place on a picture this page shows (the book view shows a spread).
+    var found = document.querySelectorAll(".word-hits li[data-file]");
+    for (var k = 0; k < found.length; k++) {
+      if (figureOf(found[k])) {
+        outline(found[k], true);
+        return;
+      }
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showFirst);
+  else showFirst();
 })();
 `;

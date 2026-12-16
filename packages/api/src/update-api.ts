@@ -61,6 +61,19 @@
  *   still lets it be changed. The owner's password is never kept anywhere.
  * - `DELETE /api/system/update/git-database`: withdraws the request.
  *
+ * The owner's sign-in saved on the server, as an option (S-598, D-557;
+ * update-owner-saved.ts), off until a system manager saves it:
+ * - the status's `dbUpdate.saved`: `{ owner, savedAt, mine, opens }` or
+ *   null; never the password.
+ * - `PUT /api/system/update/owner-sign-in` `{ owner, password }` (fresh
+ *   entry): checked against the database as the owner, then saved sealed
+ *   with the server's secret key.
+ * - `DELETE /api/system/update/owner-sign-in`: forgets it (any system
+ *   manager, no fresh entry needed).
+ * - `POST /api/system/update/git-database` with `useSaved: true`: the
+ *   install uses the saved sign-in; nothing more is sent from the tab, and
+ *   the update job is started at once where the host lets it.
+ *
  * Automatic updates (T-106b, D-208), when the updates folder and the check
  * are both set up: the status's `automatic` (settings and the last step),
  * the notice's `automatic` (the last automatic step for that version), and
@@ -68,6 +81,7 @@
  * (fresh entry, as installing).
  */
 import { issue } from "@oculus/core";
+import type { SecretKeyring } from "@oculus/db";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
@@ -101,6 +115,8 @@ const handoff = () => import("./update-owner-handoff.js");
 /** S-330's courier, readable versions and install notice, loaded the same way. */
 const courierModule = () => import("./update-courier.js");
 const versionsModule = () => import("./update-versions.js");
+/** S-598's saved owner sign-in, loaded the same way. */
+const savedModule = () => import("./update-owner-saved.js");
 /** T-125a's "Check now", loaded the same way. */
 const checkNowModule = () => import("./update-git-now.js");
 
@@ -134,6 +150,22 @@ export interface UpdateApiOptions {
    * database user name is ignored.
    */
   readonly ownerRole?: string;
+  /**
+   * The server's secret keyring (`OCULUS_SECRET_KEY`): seals the owner's
+   * sign-in when a system manager saves it (S-598, D-557). Without it the
+   * option isn't offered.
+   */
+  readonly keyring?: SecretKeyring;
+  /**
+   * The site's own database setting (`OCULUS_DATABASE_URL`, the writer's):
+   * the owner's connection string is made from it (only the user and
+   * password change) to check a sign-in before it is saved.
+   */
+  readonly writerUrl?: string;
+  /** Signs in as the owner once (tests replace it); default `checkOwnerConnection`. */
+  readonly checkOwner?: (
+    ownerUrl: string,
+  ) => Promise<"ok" | "wrong_password" | "not_owner" | "unreachable">;
   /**
    * Starts the courier that holds the owner's password until the update job
    * listens (S-330, D-349); tests replace it. Default: a detached process.
@@ -263,7 +295,23 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
             },
       progress: await shownProgress(file),
       courier: await shownCourier(file, waiting?.commit ?? null),
+      saved: await shownSaved(file, userId),
+      // Whether the option to save the owner's sign-in is offered (S-598).
+      canSave: options.keyring !== undefined && options.writerUrl !== undefined,
     };
+  }
+
+  /**
+   * The owner's sign-in saved on the server (S-598): who saved it and when,
+   * and whether it still opens with this server's key. Never the password.
+   */
+  async function shownSaved(file: string, userId: string) {
+    const m = await savedModule();
+    const info = await m.readSavedOwner(file);
+    if (info === null) return null;
+    const keyring = options.keyring;
+    const opens = keyring !== undefined && (await m.openSavedOwner(file, keyring)) !== null;
+    return { owner: info.owner, savedAt: info.savedAt, mine: info.savedBy === userId, opens };
   }
 
   /**
@@ -460,7 +508,12 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         // Signed in again with the password and two-step code (T-126).
         const who = await allowed(request, reply, context, true);
         if ("refusal" in who) return who.refusal;
-        const read = body(request, reply, ["commit", "hostBackupConfirmed", "skipBackup"]);
+        const read = body(request, reply, [
+          "commit",
+          "hostBackupConfirmed",
+          "skipBackup",
+          "useSaved",
+        ]);
         if ("refusal" in read) return read.refusal;
         const file = gitFile();
         const h = await handoff();
@@ -468,12 +521,23 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         // Install asks whether to back up first (S-365): no backup only with
         // the host's own, confirmed.
         const skipBackup = read.value.skipBackup ?? false;
+        // The owner's sign-in saved on the server (S-598).
+        const useSaved = read.value.useSaved ?? false;
         if (
           typeof commit !== "string" ||
           typeof hostBackupConfirmed !== "boolean" ||
-          typeof skipBackup !== "boolean"
+          typeof skipBackup !== "boolean" ||
+          typeof useSaved !== "boolean"
         ) {
           throw new Refusal(400, "bad_body");
+        }
+        if (useSaved) {
+          const keyring = options.keyring;
+          const opened =
+            keyring === undefined
+              ? null
+              : await (await savedModule()).openSavedOwner(file, keyring);
+          if (opened === null) throw new Refusal(409, "owner_sign_in_not_saved");
         }
         if (skipBackup && !hostBackupConfirmed) throw new Refusal(400, "host_backup_needed");
         const git = await readGitUpdateStatus(file);
@@ -487,8 +551,23 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           commit,
           hostBackupConfirmed,
           skipBackup,
+          useSaved,
         });
-        return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
+        if (!useSaved) return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
+        log({ event: "update_event", operation: "owner_sign_in_used", code: who.userId });
+        // Nothing more comes from the tab: start the job now where the host
+        // lets it (T-125b); cron takes it within 5 minutes otherwise.
+        const startedNow =
+          options.startJobNow === undefined
+            ? false
+            : await options.startJobNow(file).catch(() => false);
+        return {
+          ticket: asked.ticket,
+          at: asked.at,
+          expiresAt: asked.expiresAt,
+          useSaved: true,
+          startedNow,
+        };
       }),
     },
     {
@@ -542,6 +621,76 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           throw new Refusal(status, code);
         }
         throw new Refusal(409, "no_database_update_request");
+      }),
+    },
+    {
+      // Saves the owner's sign-in on the server (S-598, D-557): signed in
+      // again, checked against the database as the owner, then sealed.
+      method: "PUT",
+      path: "/api/system/update/owner-sign-in",
+      handler: signedIn("credentials", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["owner", "password"]);
+        if ("refusal" in read) return read.refusal;
+        const file = gitFile();
+        const keyring = options.keyring;
+        const writerUrl = options.writerUrl;
+        if (keyring === undefined || writerUrl === undefined) {
+          throw new Refusal(503, "owner_sign_in_unavailable");
+        }
+        const h = await handoff();
+        const { owner, password } = read.value;
+        if (typeof owner !== "string" || !h.OWNER_ROLE.test(owner)) {
+          throw new Refusal(422, "owner_role_invalid");
+        }
+        if (!h.passwordAcceptable(password)) throw new Refusal(422, "owner_password_invalid");
+        const m = await savedModule();
+        // At most 5 wrong owner passwords, then an hour's wait (S-598's
+        // review): the save is never a way to guess the owner's password.
+        if (await m.saveLocked(file)) throw new Refusal(429, "too_many_tries");
+        let checked: "ok" | "wrong_password" | "not_owner" | "unreachable";
+        try {
+          const ownerUrl = h.ownerUrlFrom(writerUrl, owner, password);
+          checked = await (
+            options.checkOwner ??
+            (async (url: string) =>
+              (await import("@oculus/db/owner-check")).checkOwnerConnection(url))
+          )(ownerUrl);
+        } catch {
+          checked = "unreachable";
+        }
+        if (checked !== "ok") {
+          if (checked !== "unreachable") await m.countWrongSave(file);
+          log({ event: "update_event", operation: "owner_sign_in_refused", code: who.userId });
+          const [status, code] = HANDOFF_REFUSALS[checked] ?? [500, "internal_error"];
+          throw new Refusal(status, code);
+        }
+        await m.clearWrongSaves(file);
+        const saved = await m.saveOwnerSignIn(file, keyring, {
+          owner,
+          password,
+          by: who.userId,
+        });
+        log({ event: "update_event", operation: "owner_sign_in_saved", code: who.userId });
+        return { saved: { owner: saved.owner, savedAt: saved.savedAt, mine: true, opens: true } };
+      }),
+    },
+    {
+      // Forgets the saved owner's sign-in (S-598): any system manager, no
+      // fresh entry (forgetting only lowers the risk).
+      method: "DELETE",
+      path: "/api/system/update/owner-sign-in",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        const had = await (await savedModule()).forgetOwnerSignIn(gitFile());
+        if (had) {
+          log({ event: "update_event", operation: "owner_sign_in_forgotten", code: who.userId });
+        }
+        return { forgotten: true };
       }),
     },
     {

@@ -122,6 +122,11 @@ export interface DbUpdateRequest {
    * `hostBackupConfirmed`. Missing in a request written before S-365: false.
    */
   readonly skipBackup: boolean;
+  /**
+   * The install uses the owner's sign-in saved on the server (S-598, D-557)
+   * instead of a password sent from the tab. Missing in an older request: false.
+   */
+  readonly useSaved: boolean;
   /** SHA-256 of the ticket only their browser holds. */
   readonly ticketHash: string;
 }
@@ -134,6 +139,7 @@ export async function writeDbUpdateRequest(
     readonly commit: string;
     readonly hostBackupConfirmed: boolean;
     readonly skipBackup?: boolean;
+    readonly useSaved?: boolean;
   },
   now: number = Date.now(),
 ): Promise<{ readonly ticket: string; readonly at: string; readonly expiresAt: string }> {
@@ -148,11 +154,15 @@ export async function writeDbUpdateRequest(
     commit: ask.commit,
     hostBackupConfirmed: ask.hostBackupConfirmed,
     skipBackup: ask.skipBackup === true,
+    useSaved: ask.useSaved === true,
     ticketHash: sha256(ticket),
   };
+  // `useSaved` written only when true, so an older copy (after a rollback)
+  // still reads a typed install's request.
+  const { useSaved, ...written } = request;
   await writeWhole(
     handoffPaths(statusFile).request,
-    `${JSON.stringify({ version: 1, ...request })}\n`,
+    `${JSON.stringify({ version: 1, ...written, ...(useSaved ? { useSaved } : {}) })}\n`,
   );
   return { ticket, at: request.at, expiresAt: request.expiresAt };
 }
@@ -162,12 +172,14 @@ export function dbUpdateRequestFrom(value: unknown): DbUpdateRequest | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   const keys = ["version", "at", "expiresAt", "by", "commit", "hostBackupConfirmed", "ticketHash"];
-  // `skipBackup` (S-365) may be missing from an older request.
-  const allowed = [...keys, "skipBackup"];
+  // `skipBackup` (S-365) and `useSaved` (S-598) may be missing from an older request.
+  const allowed = [...keys, "skipBackup", "useSaved"];
   if (keys.some((k) => !(k in v)) || Object.keys(v).some((k) => !allowed.includes(k))) return null;
   const { version, at, expiresAt, by, commit, hostBackupConfirmed, ticketHash } = v;
   const skipBackup = v.skipBackup ?? false;
   if (typeof skipBackup !== "boolean") return null;
+  const useSaved = v.useSaved ?? false;
+  if (typeof useSaved !== "boolean") return null;
   if (version !== 1) return null;
   if (typeof at !== "string" || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
   if (typeof expiresAt !== "string" || !ISO.test(expiresAt) || Number.isNaN(Date.parse(expiresAt)))
@@ -177,7 +189,7 @@ export function dbUpdateRequestFrom(value: unknown): DbUpdateRequest | null {
   if (typeof hostBackupConfirmed !== "boolean") return null;
   if (typeof ticketHash !== "string" || !HEX64.test(ticketHash)) return null;
   if (skipBackup && !hostBackupConfirmed) return null;
-  return { at, expiresAt, by, commit, hostBackupConfirmed, skipBackup, ticketHash };
+  return { at, expiresAt, by, commit, hostBackupConfirmed, skipBackup, useSaved, ticketHash };
 }
 
 /** The waiting request, or `null` (none, unreadable, or lapsed). */
@@ -534,7 +546,14 @@ export type ReceiveResult =
   | {
       readonly ok: false;
       readonly reason:
-        "no_request" | "no_settings" | "socket" | "expired" | "refused" | "cancelled";
+        | "no_request"
+        | "no_settings"
+        | "socket"
+        | "expired"
+        | "refused"
+        | "cancelled"
+        // The saved sign-in (S-598) is missing, doesn't open, or was refused.
+        | "saved_refused";
     };
 
 export interface ReceiveOptions {
@@ -548,6 +567,18 @@ export interface ReceiveOptions {
   readonly log: (line: string) => void;
   readonly now?: () => number;
   readonly waitMs?: number;
+  /**
+   * The owner's sign-in saved on the server (S-598, D-557), opened in memory;
+   * `null` when none is saved or it doesn't open. Asked only for a request
+   * made with `useSaved`.
+   */
+  readonly openSaved?: () => Promise<{
+    readonly owner: string;
+    readonly password: string;
+    readonly savedAt?: string;
+  } | null>;
+  /** Forgets the saved sign-in the database refused (only the one saved at `savedAt`). */
+  readonly forgetSaved?: (savedAt?: string) => Promise<unknown>;
 }
 
 /**
@@ -568,6 +599,9 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
     await cancelDbUpdateRequest(statusFile);
     await writeProgress(statusFile, "refused", request.commit, now());
     return { ok: false, reason: "no_settings" };
+  }
+  if (request.useSaved) {
+    return useSavedSignIn(options, request, writerUrl, writerRole);
   }
   const paths = handoffPaths(statusFile);
   if (paths.socket.length > MAX_SOCKET_PATH) {
@@ -752,6 +786,73 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
   return outcome;
 }
 
+/**
+ * A request made with the saved sign-in (S-598, D-557): no socket and no
+ * wait. The saved password is opened in memory, checked against the
+ * database once, and answered as the owner's settings, exactly as a typed
+ * one would be. A saved password the database refuses (or a user that is no
+ * longer the owner) is forgotten at once, so it never keeps failing.
+ */
+async function useSavedSignIn(
+  options: ReceiveOptions,
+  request: DbUpdateRequest,
+  writerUrl: string,
+  writerRole: string,
+): Promise<ReceiveResult> {
+  const now = options.now ?? Date.now;
+  const { statusFile, log } = options;
+  const refuse = async (line: string): Promise<ReceiveResult> => {
+    log(line);
+    const current = await readDbUpdateRequest(statusFile, now());
+    if (current?.ticketHash === request.ticketHash) await cancelDbUpdateRequest(statusFile);
+    await writeProgress(statusFile, "refused", request.commit, now());
+    return { ok: false, reason: "saved_refused" };
+  };
+  const saved =
+    options.openSaved === undefined ? null : await options.openSaved().catch(() => null);
+  if (saved === null) {
+    return refuse(
+      "update: the install asked to use the saved owner's sign-in, but none is saved or it doesn't open (forgotten, or the server's secret key changed); the request is withdrawn. Type the password in the admin instead.",
+    );
+  }
+  let ownerUrl: string;
+  let checked: Awaited<ReturnType<ReceiveOptions["checkOwner"]>>;
+  try {
+    ownerUrl = ownerUrlFrom(writerUrl, saved.owner, saved.password);
+    checked = await options.checkOwner(ownerUrl);
+  } catch {
+    checked = "unreachable";
+    ownerUrl = "";
+  }
+  if (checked === "unreachable") {
+    return refuse(
+      "update: couldn't reach the database to check the saved owner's sign-in; nothing changed. Ask again in the admin.",
+    );
+  }
+  if (checked !== "ok") {
+    await options.forgetSaved?.(saved.savedAt).catch(() => undefined);
+    return refuse(
+      checked === "wrong_password"
+        ? "update: the database refused the saved owner's password (changed since it was saved?), so it was forgotten; nothing changed. Save it again or type it in the admin."
+        : "update: the saved user no longer owns Oculus's tables, so the saved sign-in was forgotten; nothing changed.",
+    );
+  }
+  await cancelDbUpdateRequest(statusFile);
+  log("update: using the owner's sign-in saved on the server.");
+  return {
+    ok: true,
+    request,
+    ownerEnv: ownerEnvText({
+      ownerUrl,
+      writerRole,
+      siteEnv: options.siteEnv,
+      hostBackupConfirmed: request.hostBackupConfirmed,
+      skipBackup: request.skipBackup,
+      commit: request.commit,
+    }),
+  };
+}
+
 // ---------------------------------------------------------------- the command
 
 function option(args: readonly string[], name: string): string | undefined {
@@ -801,7 +902,22 @@ export async function runHandoffCli(
       const { checkOwnerConnection } = await import("@oculus/db/owner-check");
       return checkOwnerConnection(url);
     });
-  const result = await receiveOwnerPassword({ statusFile, siteEnv, checkOwner: check, log: err });
+  // The saved sign-in (S-598, D-557), opened with the key in ~/oculus.env.
+  const saved = () => import("./update-owner-saved.js");
+  const openSaved = async () => {
+    const { loadSecretKeyring } = await import("@oculus/db");
+    return (await saved()).openSavedOwner(statusFile, loadSecretKeyring(siteEnv));
+  };
+  const forgetSaved = async (savedAt?: string) =>
+    (await saved()).forgetOwnerSignIn(statusFile, savedAt);
+  const result = await receiveOwnerPassword({
+    statusFile,
+    siteEnv,
+    checkOwner: check,
+    log: err,
+    openSaved,
+    forgetSaved,
+  });
   if (!result.ok) {
     if (result.reason === "expired")
       err("update: nobody sent the owner's password in time; the request is withdrawn.");

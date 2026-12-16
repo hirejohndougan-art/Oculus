@@ -10,6 +10,7 @@ import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
 import { recordSetApiRoutes } from "./record-sets-api.js";
+import { inventoryApiRoutes } from "./inventories-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
 import { syncLinkApiRoutes } from "./sync-links-api.js";
@@ -35,6 +36,7 @@ import {
   INTAKE_ROUTES,
   GIVING_ROUTES,
   RECORD_SET_ROUTES,
+  INVENTORY_ROUTES,
   SAVED_REPORT_ROUTES,
   PORTAL_ROUTES,
   SYNC_LINK_ROUTES,
@@ -70,6 +72,7 @@ describe("lazy routes", () => {
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
+      [INVENTORY_ROUTES, inventoryApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],

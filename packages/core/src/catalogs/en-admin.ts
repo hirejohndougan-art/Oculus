@@ -2779,6 +2779,39 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server couldn't hold the password for the update job, so keep this page open until the job takes it (the job starts within 5 minutes); then the password is forgotten and you can leave.",
   "admin.settings.updates_database.waiting_for_the_server_s":
     "Waiting for the server's update job to start. The password is handed to the server, which holds it in memory until the job takes it.",
+  "admin.settings.updates_database.password_goes_to_job":
+    "The owner's password goes to the server's update job (it starts within 5 minutes), is held only in memory until then, and is never stored unless you choose to remember it below. You don't need to keep this page open.",
+  "admin.settings.updates_database.uses_saved_sign_in":
+    "It uses the database owner's sign-in saved on this server (user {owner}), so you don't type it. You don't need to keep this page open.",
+  "admin.settings.updates_database.remember_sign_in":
+    "Remember the owner's sign-in on this server, so later database updates install without typing it",
+  "admin.settings.updates_database.remember_risk":
+    "Saved sealed with the server's secret key, never in the database. Anyone who gets into your hosting account's files could still open it and take full control of the database. You can forget it at any time on this tab.",
+  "admin.settings.updates_database.asked_with_saved":
+    "The update job will install it with the saved sign-in (it starts within 5 minutes, or at once where the host allows). This page updates by itself.",
+  "admin.settings.updates_database.saved_sign_in_gone":
+    "The saved owner's sign-in isn't there any more, or can't be opened. Type the owner's password instead, or save it again.",
+  "admin.settings.updates_database.database_unreachable":
+    "The database couldn't be reached to check the owner's password. Try again in a minute.",
+  "admin.settings.updates_database.saved_sign_in_title": "Saved database owner sign-in",
+  "admin.settings.updates_database.not_saved":
+    "Not saved: database updates ask for the owner's password each time. You can save it so they don't.",
+  "admin.settings.updates_database.save_sign_in_open": "Save the owner's sign-in…",
+  "admin.settings.updates_database.save_explained":
+    "Oculus checks the user name and password against the database first, and saves them only if they belong to the owner of Oculus's tables. Later database updates then install without asking for them.",
+  "admin.settings.updates_database.save_sign_in": "Save",
+  "admin.settings.updates_database.saved_since":
+    "The database owner's sign-in (user {owner}) is saved on this server since {when}, so database updates install without typing it.",
+  "admin.settings.updates_database.saved_does_not_open":
+    "A sign-in for user {owner} is saved, but this server can't open it (its secret key changed). Forget it and save it again.",
+  "admin.settings.updates_database.forget_sign_in": "Forget the saved sign-in",
+  "admin.settings.updates_database.forget_confirm":
+    "Forget it? Later database updates will ask for the owner's password again.",
+  "admin.settings.updates_database.forget_yes": "Forget it",
+  "admin.settings.updates_database.save_locked":
+    "Too many wrong owner passwords: saving waits an hour. Check the owner's password in your host's database settings.",
+  "admin.settings.updates_database.asked_again":
+    "You will be asked for your own password and code again.",
   "admin.shares.shared_with_site.title": "Title",
   "admin.shares.shared_with_site.kind": "Kind",
   "admin.shares.shared_with_site.from": "From",
@@ -4037,4 +4070,131 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.record.add": "Add",
   "labels.record.remove": "Remove {name}",
   "labels.record.saved": "Saved.",
+  "inventory.title": "Inventory checks",
+  "inventory.lead":
+    "Check what is really on the shelves at {site}: list what storage says is there, mark each item found, found somewhere else or missing, and keep the result.",
+  "inventory.start": "Start an inventory",
+  "inventory.name": "Name (for example, Archive room, December)",
+  "inventory.what": "What to check",
+  "inventory.what_place": "A place: a room, shelf or box, with everything in it",
+  "inventory.what_site": "Everything at this site that has a place",
+  "inventory.what_set": "A saved set of records",
+  "inventory.which_place": "Which place",
+  "inventory.which_set": "Which set",
+  "inventory.start_button": "Start the inventory",
+  "inventory.past": "Inventories",
+  "inventory.none": "No inventories yet.",
+  "inventory.col_name": "Name",
+  "inventory.col_state": "State",
+  "inventory.col_found": "Found in place",
+  "inventory.col_elsewhere": "Found elsewhere",
+  "inventory.col_missing": "Missing",
+  "inventory.col_waiting": "Not checked yet",
+  "inventory.state_open": "Open",
+  "inventory.state_finished": "Finished",
+  "inventory.flagged": "Flagged missing",
+  "inventory.flagged_none": "Nothing is flagged missing.",
+  "inventory.flagged_line": "missing in {inventory} on {day}; recorded in {place}",
+  "inventory.no_place": "no place recorded",
+  "inventory.deleted_record": "A record that has been deleted",
+  "inventory.back": "All inventories",
+  "inventory.open_lead": "Started {day}. Mark each item as you find it.",
+  "inventory.finished_lead": "Finished {day}. This is the report; it can't be changed.",
+  "inventory.of_place": "Place checked: {place}.",
+  "inventory.counts":
+    "Found in place: {found}. Found elsewhere: {elsewhere}. Missing: {missing}. Not checked yet: {waiting}.",
+  "inventory.skipped":
+    "Records left off because they belong to another site, are away from the organization, or can't be seen: {count}.",
+  "inventory.mark_found": "Mark items found",
+  "inventory.where_are_you": "The place you are standing in",
+  "inventory.scan_form": "Scan an item",
+  "inventory.scan_label":
+    "Scan or type an ID number or title (or scan a place's barcode to change where you are)",
+  "inventory.scan_button": "Found here",
+  "inventory.choices": "Matching records",
+  "inventory.nothing_found": "Nothing at this site matches {code}.",
+  "inventory.outcome_pending": "Not checked yet",
+  "inventory.outcome_in_place": "Found in place",
+  "inventory.outcome_elsewhere": "Found somewhere else",
+  "inventory.outcome_missing": "Missing",
+  "inventory.line_expected": "recorded in {expected}",
+  "inventory.line_elsewhere": "recorded in {expected}, found in {found}",
+  "inventory.written_down": "The new place has been written down.",
+  "inventory.mark_missing": "Mark {what} missing",
+  "inventory.undo": "Take back the mark on {what}",
+  "inventory.finish": "Finish the inventory",
+  "inventory.finish_help":
+    "Finishing marks everything not found as missing and keeps the inventory, with its day and who did it, as it is.",
+  "inventory.apply_moves": "Write down where items were found elsewhere, as storage moves",
+  "inventory.finish_button": "Finish",
+  "inventory.finish_confirm_title": "Finish this inventory?",
+  "inventory.finish_confirm_text":
+    "{waiting} items not checked will be marked missing, and {elsewhere} found elsewhere will be reported. It can't be reopened.",
+  "inventory.finish_confirm": "Finish the inventory",
+  // Two-way Archivematica (T-144b6, D-548).
+  "preservation.history.archivematica":
+    "In the organization's Archivematica: AIP {aip}, its file {file}, linked {when, date, medium}.",
+  "preservation.history.archivematica_dip": "Access copy (DIP): {dip}.",
+  "preservation.archivematica.tab": "Archivematica",
+  "preservation.archivematica.title": "Archivematica",
+  "preservation.archivematica.lead":
+    "Send finished bags (from the Bags tab) to your organization's own Archivematica. Oculus copies a bag into the transfer folder as a zipped bag, starts the transfer with your processing configuration, follows it, and once Archivematica has stored the AIP links each file to the file Archivematica keeps of it, and to the access copy (DIP) when there is one. It takes a few minutes to start; Archivematica's own work can take much longer.",
+  "preservation.archivematica.not_permitted": "Only system managers can set up Archivematica.",
+  "preservation.archivematica.unreadable": "Archivematica's settings couldn't be read: {problem}",
+  "preservation.archivematica.reauth":
+    "Enter your password again to change Archivematica's settings or send a bag.",
+  "preservation.archivematica.no_hosts":
+    "This server can't reach any Archivematica yet: its operator lists the Dashboard's and Storage Service's hosts in OCULUS_ARCHIVEMATICA_HOSTS.",
+  "preservation.archivematica.hosts": "Hosts this server may reach: {hosts}.",
+  "preservation.archivematica.private_allowed": "Addresses on private networks are allowed.",
+  "preservation.archivematica.folder_problem":
+    "The transfer folder can't be used ({code}): the server's operator sets OCULUS_ARCHIVEMATICA_TRANSFER_DIR to a folder Archivematica reads through a transfer source location.",
+  "preservation.archivematica.settings_title": "Your Archivematica",
+  "preservation.archivematica.enabled": "Send bags to this Archivematica",
+  "preservation.archivematica.dashboard_url": "Dashboard address (https://…)",
+  "preservation.archivematica.dashboard_user": "Dashboard user name",
+  "preservation.archivematica.dashboard_key": "Dashboard API key",
+  "preservation.archivematica.storage_url": "Storage Service address (https://…)",
+  "preservation.archivematica.storage_user": "Storage Service user name",
+  "preservation.archivematica.storage_key": "Storage Service API key",
+  "preservation.archivematica.location_uuid": "Transfer source location's UUID",
+  "preservation.archivematica.location_path":
+    "The transfer folder's path inside that location (empty if it is the location itself)",
+  "preservation.archivematica.processing_config": "Processing configuration",
+  "preservation.archivematica.key_saved": "Saved, ending {hint}; leave empty to keep it",
+  "preservation.archivematica.save": "Save",
+  "preservation.archivematica.saved": "Saved.",
+  "preservation.archivematica.conflict":
+    "Someone changed these settings since you opened them. Reload the page and try again.",
+  "preservation.archivematica.two_step":
+    "This needs a two-step sign-in method in use on your account: set one up first.",
+  "preservation.archivematica.send_title": "Send a bag",
+  "preservation.archivematica.send_unavailable":
+    "Set up Archivematica and turn it on (and have the operator set the transfer folder) to send bags.",
+  "preservation.archivematica.no_bags": "No finished bags yet: make one in the Bags tab.",
+  "preservation.archivematica.contents_public": "(what the public sees)",
+  "preservation.archivematica.contents_full": "(everything)",
+  "preservation.archivematica.send": "Send to Archivematica",
+  "preservation.archivematica.asked": "Asked for. The bag is sent within a few minutes.",
+  "preservation.archivematica.one_at_a_time":
+    "One bag is sent at a time: another can be sent when this one is finished.",
+  "preservation.archivematica.list_title": "Bags sent",
+  "preservation.archivematica.none": "No bags sent yet.",
+  "preservation.archivematica.asked_at": "asked for {when, date, medium}.",
+  "preservation.archivematica.state.copying": "being copied to the transfer folder",
+  "preservation.archivematica.state.sending": "being sent",
+  "preservation.archivematica.state.transferring": "Archivematica is checking the transfer",
+  "preservation.archivematica.state.ingesting": "Archivematica is making the AIP",
+  "preservation.archivematica.state.linking": "the AIP is stored; linking the files",
+  "preservation.archivematica.state.done": "finished",
+  "preservation.archivematica.state.failed": "stopped",
+  "preservation.archivematica.waiting_for_person":
+    "Archivematica is waiting for someone to make a choice on its dashboard.",
+  "preservation.archivematica.failed_row": "Why: {code}.",
+  "preservation.archivematica.done_row":
+    "{linked, plural, one {# file} other {# files}} linked of {sent, plural, one {# sent} other {# sent}}.",
+  "preservation.archivematica.aip": "AIP:",
+  "preservation.archivematica.dip": "DIP:",
+  "preservation.archivematica.looking_for_dip":
+    "No access copy (DIP) yet; Oculus looks for one for 30 days.",
 });
