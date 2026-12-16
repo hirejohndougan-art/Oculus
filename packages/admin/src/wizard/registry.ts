@@ -43,6 +43,12 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "shipping-label",
     "wax-seal",
   ]),
+  // T-188: a deed of gift form from a starter or a copy.
+  entry("add-deed-form", "Make a deed of gift form", "add-deed-form", [
+    "wax-seal",
+    "quill-pen",
+    "letter",
+  ]),
   // T-187: invite someone or give a role.
   entry("add-team-member", "Add a team member", "add-team-member", [
     "invitation",

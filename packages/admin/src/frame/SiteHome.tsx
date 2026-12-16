@@ -23,6 +23,9 @@ import { AddPerson } from "../wizard/AddPerson";
 // The wizards added in round 3 load when opened, so the admin's first download stays small.
 const AddItem = lazy(() => import("../wizard/AddItem").then((m) => ({ default: m.AddItem })));
 const AddLoan = lazy(() => import("../wizard/AddLoan").then((m) => ({ default: m.AddLoan })));
+const AddDeedForm = lazy(() =>
+  import("../wizard/AddDeedForm").then((m) => ({ default: m.AddDeedForm })),
+);
 const AddBorrow = lazy(() => import("../wizard/AddBorrow").then((m) => ({ default: m.AddBorrow })));
 const AddTeamMember = lazy(() =>
   import("../wizard/AddTeamMember").then((m) => ({ default: m.AddTeamMember })),
@@ -538,6 +541,25 @@ export function SiteSharedItem() {
           </>
         )
       }
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-deed-form`: the "Make a deed of gift form" wizard (T-188). */
+export function SiteAddDeedForm() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <AddDeedForm
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
     />
   );
 }

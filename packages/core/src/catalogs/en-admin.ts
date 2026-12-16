@@ -4197,4 +4197,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.archivematica.dip": "DIP:",
   "preservation.archivematica.looking_for_dip":
     "No access copy (DIP) yet; Oculus looks for one for 30 days.",
+  "admin.wizard.deed_form.title": "Make a deed of gift form",
+  "admin.wizard.deed_form.no_rights":
+    "Only system managers and donor managers can make deed forms. Ask one of them.",
+  "admin.wizard.deed_form.lead":
+    "Start from a starter or a copy of your own, choose what the donor is asked, and save it as a draft. Nothing reaches a donor until the person who approves deed wording has approved it.",
+  "admin.wizard.deed_form.start_from": "Start from",
+  "admin.wizard.deed_form.name": "Name of the form",
+  "admin.wizard.deed_form.no_organization":
+    "Your organization's name isn't set yet. Set it in your organization's settings.",
+  "admin.wizard.deed_form.organization_is": "The form will say it is given to {name}.",
+  "admin.wizard.deed_form.restrictions": "Include the restrictions question",
+  "admin.wizard.deed_form.disposal": "Include the question on items you don't keep",
+  "admin.wizard.deed_form.ready":
+    "Choose Next to check your answers, then save the form as a draft.",
 });
