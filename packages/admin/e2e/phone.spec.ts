@@ -161,7 +161,6 @@ const PARTS_LEFT: readonly RegExp[] = [
   /^\/(accessions|deeds|donors|donor-links|signed-forms|loans|researchers|checkouts|copies|reading-room|intakes|exits|exhibitions|deaccessions|deed-templates)/, // donors and loans
   /^\/storage/, // storage
   /^\/settings\/|\/settings$/, // settings
-  /^\/(people|roles|audit|two-step|language|claude-connections)/, // people
 ];
 
 interface Finding {

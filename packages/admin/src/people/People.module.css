@@ -14,6 +14,12 @@
   border-radius: var(--radius-card);
   font-size: var(--size-small);
 }
+/* A wide table scrolls sideways inside its own box on a phone (S-544). */
+.scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
 .table th,
 .table td {
   text-align: left;

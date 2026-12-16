@@ -12,6 +12,7 @@ import { api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
+import records from "../records/Records.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
 import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
@@ -553,63 +554,71 @@ export function Audit() {
       ) : entries.length === 0 ? (
         <p>{t("admin.people.audit.no_changes_match")}</p>
       ) : (
-        <table className={styles.table}>
-          <caption className={styles.muted}>{t("admin.people.audit.changes_newest_first")}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("admin.people.audit.when")}</th>
-              <th scope="col">{t("admin.people.audit.who")}</th>
-              <th scope="col">{t("admin.people.audit.what")}</th>
-              <th scope="col">{t("admin.people.audit.details")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((e) => (
-              <tr key={rowKey(e)}>
-                <td>{when(e.at)}</td>
-                <td>
-                  {e.actorName ??
-                    (e.actor === "command_line"
-                      ? t("admin.people.audit.the_server_s_command_line")
-                      : e.actor === "timer"
-                        ? t("admin.people.audit.oculus_s_daily_clean_up")
-                        : e.actor === "lease"
-                          ? t("admin.people.audit.oculus_another_database_used_the")
-                          : e.actor === "other_organization"
-                            ? t("admin.people.audit.someone_at_the_other_organization")
-                            : e.actor === "other_site"
-                              ? t("admin.people.audit.someone_at_the_other_site")
-                              : e.actor === "automatic"
-                                ? t("admin.people.audit.oculus_automatically")
-                                : e.type === "system"
-                                  ? t("admin.people.audit.a_former_system_manager")
-                                  : e.actor === "system:virus-scan"
-                                    ? t("admin.people.audit.oculus_s_virus_scanner")
-                                    : e.actor.startsWith("system:")
-                                      ? t("admin.people.audit.oculus")
-                                      : t("admin.people.audit.someone_outside_this_organization"))}
-                </td>
-                <td>{what(e, sites)}</td>
-                <td className={styles.muted}>
-                  {e.type === "record"
-                    ? [
-                        e.changedFields.length > 0 ? `Changed: ${e.changedFields.join(", ")}` : "",
-                        e.reason === null ? "" : `Reason: ${e.reason}`,
-                      ]
-                        .filter(Boolean)
-                        .join(". ")
-                    : e.type === "definition" && e.changes.length > 0
-                      ? `Changed: ${e.changes.join(", ")}`
-                      : e.type === "scan" && e.reason !== null
-                        ? `Reason: ${e.reason}`
-                        : e.type === "custom_role"
-                          ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
-                          : ""}
-                </td>
+        <div className={styles.scroll}>
+          <table className={`${styles.table} ${records.cardTable}`}>
+            <caption className={styles.muted}>
+              {t("admin.people.audit.changes_newest_first")}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("admin.people.audit.when")}</th>
+                <th scope="col">{t("admin.people.audit.who")}</th>
+                <th scope="col">{t("admin.people.audit.what")}</th>
+                <th scope="col">{t("admin.people.audit.details")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={rowKey(e)}>
+                  <td>{when(e.at)}</td>
+                  <td>
+                    {e.actorName ??
+                      (e.actor === "command_line"
+                        ? t("admin.people.audit.the_server_s_command_line")
+                        : e.actor === "timer"
+                          ? t("admin.people.audit.oculus_s_daily_clean_up")
+                          : e.actor === "lease"
+                            ? t("admin.people.audit.oculus_another_database_used_the")
+                            : e.actor === "other_organization"
+                              ? t("admin.people.audit.someone_at_the_other_organization")
+                              : e.actor === "other_site"
+                                ? t("admin.people.audit.someone_at_the_other_site")
+                                : e.actor === "automatic"
+                                  ? t("admin.people.audit.oculus_automatically")
+                                  : e.type === "system"
+                                    ? t("admin.people.audit.a_former_system_manager")
+                                    : e.actor === "system:virus-scan"
+                                      ? t("admin.people.audit.oculus_s_virus_scanner")
+                                      : e.actor.startsWith("system:")
+                                        ? t("admin.people.audit.oculus")
+                                        : t(
+                                            "admin.people.audit.someone_outside_this_organization",
+                                          ))}
+                  </td>
+                  <td>{what(e, sites)}</td>
+                  <td className={styles.muted}>
+                    {e.type === "record"
+                      ? [
+                          e.changedFields.length > 0
+                            ? `Changed: ${e.changedFields.join(", ")}`
+                            : "",
+                          e.reason === null ? "" : `Reason: ${e.reason}`,
+                        ]
+                          .filter(Boolean)
+                          .join(". ")
+                      : e.type === "definition" && e.changes.length > 0
+                        ? `Changed: ${e.changes.join(", ")}`
+                        : e.type === "scan" && e.reason !== null
+                          ? `Reason: ${e.reason}`
+                          : e.type === "custom_role"
+                            ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
+                            : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {trail.hasNextPage ? (
         <div>

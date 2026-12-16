@@ -123,6 +123,10 @@
     min-height: 0;
     font: inherit;
   }
+  /* A cell whose meaning its header gave says it in words on the card. */
+  .cardTable td[data-label]::before {
+    content: attr(data-label) ": ";
+  }
   .cardTable td:first-child a::after {
     content: "";
     position: absolute;

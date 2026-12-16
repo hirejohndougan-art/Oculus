@@ -16,6 +16,7 @@ declare const styles: {
   readonly panelTitle: string;
   readonly pill: string;
   readonly pillRed: string;
+  readonly scroll: string;
   readonly select: string;
   readonly table: string;
 };
