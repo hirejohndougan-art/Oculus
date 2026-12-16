@@ -326,6 +326,7 @@ import {
   listRecords as listStoredRecords,
   readReportRecords,
   listRecordTypes as listStoredRecordTypes,
+  publishedRecordView,
   publishCheckIssues,
   lockRecordsShared,
   recordClosureIds,
@@ -4383,14 +4384,27 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       for (const [fieldKey, value, publicEffective] of all) {
         const def = defs.get(fieldKey);
         const shown = publicEffective && def?.visibility === "public" && valueFitsField(value, def);
+        // S-238 (D-482): a link to agent records in a public field, written as
+        // creators named by each record's own kind. Record links are never
+        // "public" in the effective view (D-045), so each link is checked
+        // here: only an agent the public can see goes into origination.
+        const agentLinks =
+          def?.kind === "record_link" &&
+          def.visibility === "public" &&
+          (def.recordKinds ?? []).length > 0 &&
+          (def.recordKinds ?? []).every((k) => k === "agent") &&
+          valueFitsField(value, def)
+            ? await agentLinksOf(tx, who.organizationId, value)
+            : [];
         fields.push({
           key: fieldKey,
           label: def?.label ?? fieldKey,
           kind: def?.kind ?? "text",
           value,
-          staffOnly: !shown,
+          staffOnly: agentLinks.length > 0 ? false : !shown,
           ...(def?.options === undefined ? {} : { options: def.options }),
           ...(def?.subfields === undefined ? {} : { subfields: def.subfields }),
+          ...(agentLinks.length === 0 ? {} : { agentLinks }),
         });
       }
       seen.add(record.id);
@@ -7283,4 +7297,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
   } satisfies RecordService);
   return composed;
+}
+
+/**
+ * The agent records a record-link value points to, with each one's own kind
+ * (S-238, D-482), read in the organization; a link to anything that isn't an
+ * agent record, or that can't be read, is left out.
+ */
+async function agentLinksOf(
+  tx: Parameters<typeof readStoredRecord>[0],
+  organizationId: Parameters<typeof readStoredRecord>[1],
+  value: JsonValue,
+): Promise<{ label: string; agentType: "person" | "organization" | "family" }[]> {
+  const list: readonly JsonValue[] = Array.isArray(value) ? value : [value];
+  const out: { label: string; agentType: "person" | "organization" | "family" }[] = [];
+  for (const item of list.slice(0, 50)) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const id = Object.getOwnPropertyDescriptor(item, "recordId")?.value as unknown;
+    const label = Object.getOwnPropertyDescriptor(item, "label")?.value as unknown;
+    if (typeof id !== "string" || !isRecordId(id) || typeof label !== "string") continue;
+    const stored = await readStoredRecord(tx, organizationId, id);
+    if (stored?.ok !== true || stored.value.record.kind !== "agent") continue;
+    // Only an agent the public can see now (published on a home site, passing the publish check).
+    if ((await publishedRecordView(tx, organizationId, id)) === undefined) continue;
+    out.push({ label, agentType: stored.value.record.agentType });
+  }
+  return out;
 }
