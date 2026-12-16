@@ -64,6 +64,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "roles",
   "settings",
   "signed-forms",
+  // System settings › Sites › Set up a site step by step (T-190a, D-613; added by train-M3-19).
+  "site-setup",
   "sites",
   "two-step",
   "units",
