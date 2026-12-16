@@ -31,6 +31,10 @@
     "./saved-reports": {
       "types": "./dist/saved-reports.d.ts",
       "import": "./dist/saved-reports.js"
+    },
+    "./newspapers": {
+      "types": "./dist/newspapers.d.ts",
+      "import": "./dist/newspapers.js"
     }
   },
   "scripts": {

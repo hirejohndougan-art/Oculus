@@ -19,6 +19,9 @@
  *   information.
  * - `dublin-core-digital-asset`: digital assets (scans, recordings,
  *   born-digital files) described with Dublin Core terms.
+ * - `newspaper-title` and `newspaper-issue` (T-118, D-444): a newspaper
+ *   and each of its issues, both archival units, an issue filed under its
+ *   title with its pages as its files.
  *
  * They are plain, frozen data with no organization: an organization's
  * template is made from one with `templateFromPreset`, which adds the
@@ -2092,6 +2095,203 @@ export const LIBRARY_BOOK_PRESET: TemplatePreset = deepFreeze({
   fields: BOOK_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// Newspapers (T-118, D-444): a title and its issues, both archival units. A
+// title (filed at the collection or series level) cites the MARC 21 fields
+// a serial's catalogue record uses (CONSER, as the Library of Congress's
+// Chronicling America and NDNP batches carry them); an issue (filed under its
+// title at the file or item level) cites the MODS elements an NDNP issue's
+// METS record uses for its date, volume, number and edition. An issue's
+// pages are its files, in their order, each with its page text (T-117).
+
+/** MODS 3 elements by path (Library of Congress), as NDNP issue records use them. */
+function mods(element: string): StandardMapping {
+  return { standard: "mods", element };
+}
+
+function newspaperField(
+  key: string,
+  label: string,
+  kind: "text" | "long_text" | "date",
+  standards: readonly StandardMapping[],
+  extra: {
+    help?: string;
+    repeatable?: boolean;
+    required?: boolean;
+    staff?: boolean;
+    sortable?: boolean;
+  } = {},
+): FieldDefinition {
+  return {
+    key,
+    label,
+    ...(extra.help === undefined ? {} : { help: extra.help }),
+    kind,
+    required: extra.required ?? false,
+    repeatable: extra.repeatable ?? false,
+    visibility: extra.staff === true ? "staff" : "public",
+    inherited: false,
+    standards,
+    ...(extra.sortable === true ? { sortable: true } : {}),
+  };
+}
+
+const NEWSPAPER_RIGHTS_FIELD: FieldDefinition = {
+  key: RIGHTS_FIELD_KEY,
+  label: "Rights statement",
+  help: RIGHTS_HELP,
+  kind: "rights",
+  required: false,
+  repeatable: false,
+  visibility: "public",
+  inherited: false,
+  standards: [marc21("540 $a"), dcterms("rights")],
+};
+
+const NEWSPAPER_TITLE_FIELDS: readonly FieldDefinition[] = [
+  newspaperField(
+    "place_of_publication",
+    "Place of publication",
+    "text",
+    [marc21("264 $a"), marc21("752 $a $b $c $d"), dcterms("spatial")],
+    { help: "The town the paper was printed in, such as Galveston, Texas." },
+  ),
+  newspaperField("publisher", "Publisher", "text", [marc21("264 $b"), dcterms("publisher")], {
+    repeatable: true,
+  }),
+  newspaperField(
+    "years_published",
+    "Years published",
+    "date",
+    [marc21("008/07-14"), dcterms("date")],
+    {
+      help: "As a span of years, such as 1898/1935.",
+    },
+  ),
+  newspaperField("publication_dates", "Dates of publication", "text", [marc21("362 $a")], {
+    help: "As the paper numbered itself, such as Vol. 1, no. 1 (Mar. 3, 1898)-v. 38, no. 12 (Dec. 1935).",
+  }),
+  newspaperField("frequency", "Frequency", "text", [marc21("310 $a"), dcterms("description")], {
+    help: "Such as Weekly, or Daily (except Sunday).",
+  }),
+  newspaperField("lccn", "LCCN", "text", [marc21("010 $a"), dcterms("identifier")], {
+    help: "The Library of Congress Control Number, such as sn86088296, as the US Newspaper Directory gives it.",
+  }),
+  newspaperField("issn", "ISSN", "text", [marc21("022 $a"), dcterms("identifier")]),
+  newspaperField("oclc_number", "OCLC number", "text", [marc21("035 $a"), dcterms("identifier")]),
+  newspaperField(
+    "language",
+    "Language",
+    "text",
+    [marc21("041 $a"), marc21("008/35-37"), dcterms("language")],
+    { repeatable: true },
+  ),
+  newspaperField(
+    "preceding_titles",
+    "Earlier titles",
+    "text",
+    [marc21("780 $t"), dcterms("replaces")],
+    {
+      repeatable: true,
+      help: "The names the paper had before this one. One per line.",
+    },
+  ),
+  newspaperField(
+    "succeeding_titles",
+    "Later titles",
+    "text",
+    [marc21("785 $t"), dcterms("isReplacedBy")],
+    { repeatable: true, help: "The names the paper had after this one. One per line." },
+  ),
+  newspaperField("summary", "About the paper", "long_text", [
+    marc21("520 $a"),
+    dcterms("description"),
+  ]),
+  newspaperField(
+    "subjects",
+    "Subjects",
+    "text",
+    [marc21("650 $a"), marc21("651 $a"), dcterms("subject")],
+    { repeatable: true, help: ACCESS_POINT_HELP },
+  ),
+  newspaperField("issues_held", "Issues held", "long_text", [marc21("866 $a"), dcterms("extent")], {
+    help: "Which issues the collection has, such as 1898-1910; 1912-1935 (some missing).",
+  }),
+  NEWSPAPER_RIGHTS_FIELD,
+  newspaperField("staff_notes", "Staff notes", "long_text", [marc21("590 $a")], {
+    staff: true,
+    help: "Staff only: where the originals or film came from, and their condition.",
+  }),
+];
+
+/** The field holding an issue's date: what a title's issues are browsed by (T-118). */
+export const NEWSPAPER_ISSUE_DATE_FIELD = "issue_date";
+
+const NEWSPAPER_ISSUE_FIELDS: readonly FieldDefinition[] = [
+  newspaperField(
+    NEWSPAPER_ISSUE_DATE_FIELD,
+    "Date of issue",
+    "date",
+    [mods("originInfo/dateIssued"), dcterms("date")],
+    {
+      required: true,
+      sortable: true,
+      help: "The date printed on the issue, as YYYY-MM-DD. The title's page lists its issues by it.",
+    },
+  ),
+  newspaperField(
+    "volume",
+    "Volume",
+    "text",
+    [mods("part/detail[@type='volume']/number"), dcterms("bibliographicCitation")],
+    { help: "As printed, such as Vol. 12." },
+  ),
+  newspaperField(
+    "issue_number",
+    "Issue number",
+    "text",
+    [mods("part/detail[@type='issue']/number"), dcterms("bibliographicCitation")],
+    { help: "As printed, such as No. 30." },
+  ),
+  newspaperField(
+    "edition",
+    "Edition",
+    "text",
+    [mods("part/detail[@type='edition']/caption"), dcterms("bibliographicCitation")],
+    { help: "When there was more than one a day, such as Evening edition." },
+  ),
+  newspaperField(
+    "missing_pages",
+    "Missing or damaged pages",
+    "long_text",
+    [mods("note"), dcterms("description")],
+    { help: "Such as Pages 3 and 4 missing." },
+  ),
+  NEWSPAPER_RIGHTS_FIELD,
+  newspaperField("staff_notes", "Staff notes", "long_text", [mods("note")], {
+    staff: true,
+    help: "Staff only: the issue's source and condition.",
+  }),
+];
+
+export const NEWSPAPER_TITLE_PRESET: TemplatePreset = deepFreeze({
+  key: "newspaper-title",
+  label: "Newspaper title",
+  description:
+    "A newspaper as a whole: file it as a collection, with each issue filed under it. Each field cites the MARC 21 field a serial's catalogue record uses.",
+  appliesTo: ["archival_unit"],
+  fields: NEWSPAPER_TITLE_FIELDS,
+});
+
+export const NEWSPAPER_ISSUE_PRESET: TemplatePreset = deepFreeze({
+  key: "newspaper-issue",
+  label: "Newspaper issue",
+  description:
+    "One issue of a newspaper, filed under its title, with its pages as its files in order. The title's public page lists issues by their date.",
+  appliesTo: ["archival_unit"],
+  fields: NEWSPAPER_ISSUE_FIELDS,
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
@@ -2101,6 +2301,8 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
   LIBRARY_BOOK_PRESET,
+  NEWSPAPER_TITLE_PRESET,
+  NEWSPAPER_ISSUE_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);
 

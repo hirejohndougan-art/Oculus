@@ -1018,6 +1018,8 @@ export function siteCss(look: Look): string {
     `.word-find{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:0 0 ${unit(1)}}.word-hits{margin:0 0 ${unit(1)};padding-left:1.4em}.word-hits li[data-file]{cursor:default}.word-hits li[data-file]:focus-visible{outline:2px solid ${color(c.accent)}}`,
     // The book view (T-157d): two pages side by side, one under the other on a narrow screen.
     `.book-link{margin:${unit(0.5)} 0 0}.item-book{display:grid;gap:${unit(1)}}.book-nav{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.book-nav .pic-btn{display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 8px}.book-go{display:flex;gap:${unit(0.5)};align-items:end;margin-left:auto}.book-go input{width:5em}`,
+    // A newspaper title's years and a year's issues (T-118).
+    `.issue-years,.issue-days{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)}}.issue-years li{display:flex;flex-direction:column}`,
     ".book-spread{display:flex;gap:4px;justify-content:center;align-items:flex-start}.book-spread figure.book-page{flex:0 1 auto;max-width:50%}.book-spread figure.book-page:only-child{max-width:100%}.book-page figcaption{text-align:center;line-height:normal;padding:4px}",
     "@media (max-width:40em){.book-spread{flex-direction:column;align-items:center}.book-spread figure.book-page{max-width:100%}}",
     `.book-thumbs{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.book-thumbs img{display:block;height:4rem;width:auto}.book-thumbs a{display:block;border:2px solid transparent;min-width:2rem;min-height:2rem;text-align:center}.book-thumbs a[aria-current]{border-color:${color(c.accent)}}`,
@@ -3505,8 +3507,11 @@ export function itemPage(
   exhibitions: readonly ExhibitionShown[] = [],
   /** Its recordings the page plays (T-141e1), the site's own items only. */
   recordings: readonly RecordingShown[] = [],
-  /** `messages`: the "Do you know more about this item? · Report a problem" link (T-196a). */
-  extras?: { readonly messages?: boolean },
+  /**
+   * `messages`: the "Do you know more about this item? · Report a problem" link (T-196a).
+   * `newspaper`: a newspaper title's years of issues (T-118), drawn by public-newspapers.ts.
+   */
+  extras?: { readonly messages?: boolean; readonly newspaper?: SafeHtml },
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -3660,7 +3665,7 @@ export function itemPage(
           </div>
           ${itemAside(dc, contact, look.language)}
         </div>
-        ${pageTextsHtml(view, look.language)}
+        ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
@@ -5677,6 +5682,52 @@ export function publicPages(options: PublicPageOptions): {
    * shown. `undefined` for a record that isn't a published archival unit
    * here, or when the reads can't be made now.
    */
+  /**
+   * A newspaper title's years of issues for its own page (T-118, D-444):
+   * the list of years linking to `/newspapers/:id?year=`, or `undefined`
+   * when the record isn't a newspaper title the site shows with a dated
+   * issue, or the read can't be made now. Candidates from the search index
+   * as the last pass left it (`@oculus/db/newspapers`), loaded on first use.
+   */
+  const newspaperYears = async (
+    site: PublicSite,
+    recordId: string,
+    look: Look,
+  ): Promise<SafeHtml | undefined> => {
+    const listDb = options.listDb;
+    if (listDb === undefined || !isRecordId(recordId)) return undefined;
+    if (!slots.take()) return undefined;
+    try {
+      const { newspaperIssueYears } = await import("@oculus/db/newspapers");
+      const found = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return newspaperIssueYears(tx, site.organizationId, site.siteId, recordId);
+      });
+      if (found === undefined || found.years.length === 0) return undefined;
+      const { issueYearsHtml, newspaperHref } = await import("./public-newspapers.js");
+      return html`<section class="panel newspaper-years" aria-labelledby="item-newspaper">
+        <h2 id="item-newspaper">${pt(look.language, "public.newspaper.browse")}</h2>
+        ${issueYearsHtml(look.language, recordId, found.years)}
+        <p>
+          <a href="${newspaperHref(recordId)}"
+            >${pt(look.language, "public.newspaper.all_issues")}</a
+          >
+        </p>
+      </section>`;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNewspaper",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   const unitContents = async (
     site: PublicSite,
     recordId: string,
@@ -8073,6 +8124,86 @@ export function publicPages(options: PublicPageOptions): {
         },
       },
       {
+        // A newspaper title's issues by year and date (T-118, D-444): its
+        // years, or one year's issues, each linking to the issue's own page
+        // as a book. Drawn by its own module, loaded on first use.
+        method: "GET",
+        path: "/newspapers/:titleId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          const titleId = request.params.titleId ?? "";
+          const rawYear = request.query.year;
+          if (
+            listDb === undefined ||
+            !wantsPage(request.headers.accept) ||
+            !isRecordId(titleId) ||
+            Array.isArray(rawYear) ||
+            (rawYear !== undefined && !/^[1-9][0-9]{0,3}$/.test(String(rawYear)))
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const year = rawYear === undefined ? undefined : Number(rawYear);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const { newspaperPage } = await import("./public-newspapers.js");
+          const { listNewspaperIssues, newspaperIssueYears } =
+            await import("@oculus/db/newspapers");
+          let page: Parameters<typeof newspaperPage>[1] | undefined;
+          try {
+            // The title through the public reader: only a title public on
+            // the site now has a page, and only its public title is shown.
+            const title = await readPublicRecord(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              titleId,
+              { baseUrl: `${site.origin}/records/`, ...timeLimit },
+            );
+            if (title.ok) {
+              const dc = title.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const name = dc.title?.[0] ?? "Untitled";
+              page = await listDb.transaction(async (tx) => {
+                await tx.execute(
+                  sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+                );
+                const found = await newspaperIssueYears(
+                  tx,
+                  site.organizationId,
+                  site.siteId,
+                  titleId,
+                );
+                if (found === undefined) return undefined;
+                const base = {
+                  titleId,
+                  title: name,
+                  searchable: isFacetValue(name),
+                  years: found.years,
+                  undated: found.undated,
+                };
+                if (year === undefined) return base;
+                if (!found.years.some((y) => y.year === year)) return undefined;
+                const listed = await listNewspaperIssues(
+                  tx,
+                  site.organizationId,
+                  site.siteId,
+                  titleId,
+                  year,
+                );
+                return listed === undefined ? undefined : { ...base, year: { year, ...listed } };
+              });
+            }
+          } catch (error) {
+            throw failed("newspaper", error);
+          } finally {
+            slots.give();
+          }
+          if (page === undefined) throw new Refusal(404, "not_found");
+          return newspaperPage(lookOf(stored, logoServed(stored), now()), page);
+        },
+      },
+      {
         // The install's portal (T-161b, D-489): on the portal site's host only,
         // the sites organizations put in it, read as `/portal.json` reads them.
         method: "GET",
@@ -8988,6 +9119,9 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined
             ? await recordingsOf(site, view, look.language ?? "en")
             : [];
+        // A newspaper title's years of issues (T-118): asked only of a unit's page.
+        const newspaper =
+          contents === undefined ? undefined : await newspaperYears(site, view.recordId, look);
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
         return itemPage(
           look,
@@ -9001,6 +9135,7 @@ export function publicPages(options: PublicPageOptions): {
           {
             // A shared item's messages belong to its home site (T-196a).
             messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+            ...(newspaper === undefined ? {} : { newspaper }),
           },
         );
       },

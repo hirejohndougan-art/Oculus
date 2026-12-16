@@ -7,6 +7,9 @@ import {
   EAD_DACS_FIELDS,
   ISADG_ARCHIVAL_UNIT_PRESET,
   ISAAR_CPF_AGENT_PRESET,
+  NEWSPAPER_ISSUE_DATE_FIELD,
+  NEWSPAPER_ISSUE_PRESET,
+  NEWSPAPER_TITLE_PRESET,
   PLACE_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   RIGHTS_FIELD_KEY,
@@ -70,7 +73,8 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the eight presets, DACS first", () => {
+  // T-118 (D-444) added the newspaper title and issue presets after the library book.
+  it("lists the ten presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
@@ -79,6 +83,8 @@ describe("standard presets", () => {
       "place-authority",
       "spectrum-object",
       "library-book",
+      "newspaper-title",
+      "newspaper-issue",
       "dublin-core-digital-asset",
     ]);
   });
@@ -799,5 +805,40 @@ describe("the ISAAR(CPF) agent preset (T-138b1, D-295)", () => {
       "fields.dates_of_existence",
       "fields.description_status",
     ]);
+  });
+});
+
+describe("newspaper presets (T-118, D-444)", () => {
+  it("are both for archival units, found by key", () => {
+    expect(NEWSPAPER_TITLE_PRESET.appliesTo).toEqual(["archival_unit"]);
+    expect(NEWSPAPER_ISSUE_PRESET.appliesTo).toEqual(["archival_unit"]);
+    expect(standardPreset("newspaper-title")).toBe(NEWSPAPER_TITLE_PRESET);
+    expect(standardPreset("newspaper-issue")).toBe(NEWSPAPER_ISSUE_PRESET);
+  });
+
+  it("an issue's date is a required, public, sortable date (what the title's page lists by)", () => {
+    const f = fieldOf(NEWSPAPER_ISSUE_PRESET, NEWSPAPER_ISSUE_DATE_FIELD);
+    expect(f).toMatchObject({ kind: "date", required: true, visibility: "public", sortable: true });
+  });
+
+  it("only the staff notes are staff-only", () => {
+    for (const preset of [NEWSPAPER_TITLE_PRESET, NEWSPAPER_ISSUE_PRESET]) {
+      expect(preset.fields.filter((f) => f.visibility === "staff").map((f) => f.key)).toEqual([
+        "staff_notes",
+      ]);
+    }
+  });
+
+  it("an issue checks against its template with a day as its date, and not without one", () => {
+    const template = own(NEWSPAPER_ISSUE_PRESET);
+    const rights = { [RIGHTS_FIELD_KEY]: { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" } };
+    const good = record(
+      "archival_unit",
+      { [NEWSPAPER_ISSUE_DATE_FIELD]: "1925-03-14", volume: "Vol. 12", ...rights },
+      "newspaper-issue",
+    );
+    expect(checkRecordAgainstTemplate(good, template)).toEqual([]);
+    const undated = record("archival_unit", { volume: "Vol. 12", ...rights }, "newspaper-issue");
+    expect(checkRecordAgainstTemplate(undated, template).map((i) => i.code)).toContain("required");
   });
 });

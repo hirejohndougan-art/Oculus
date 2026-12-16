@@ -134,6 +134,10 @@ export default defineConfig({
       "@oculus/db/saved-reports": fileURLToPath(
         new URL("./packages/db/src/saved-reports.ts", import.meta.url),
       ),
+      // Newspapers' issue lists (T-118): loaded only by a title's public pages.
+      "@oculus/db/newspapers": fileURLToPath(
+        new URL("./packages/db/src/newspapers.ts", import.meta.url),
+      ),
       "@oculus/db/owner-check": fileURLToPath(
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),

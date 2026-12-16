@@ -406,6 +406,25 @@ export const ES: MessageCatalog = Object.freeze({
   "public.books.no_match": "Ningún libro coincide con «{q}».",
   "public.books.first_only":
     "Se muestran las primeras {n} coincidencias. Escriba más para acotarlas.",
+  "public.newspaper.browse": "Números por año",
+  "public.newspaper.all_issues": "Ver todos los años",
+  "public.newspaper.page_title": "{title}: números",
+  "public.newspaper.year_title": "{title}, {year}",
+  "public.newspaper.lead":
+    "Elija un año y luego un número para leerlo página por página con su texto.",
+  "public.newspaper.year_lead": "Elija un número para leerlo página por página con su texto.",
+  "public.newspaper.years": "Años",
+  "public.newspaper.no_issues": "Todavía no se ha publicado aquí ningún número de este periódico.",
+  "public.newspaper.issue_count": "{count, plural, one {# número} other {# números}}",
+  "public.newspaper.undated":
+    "{count, plural, one {# número no tiene fecha y aparece} other {# números no tienen fecha y aparecen}} en la página del periódico.",
+  "public.newspaper.earlier": "Anterior: {year}",
+  "public.newspaper.later": "Siguiente: {year}",
+  "public.newspaper.all_years": "Todos los años",
+  "public.newspaper.about": "Sobre {title}",
+  "public.newspaper.search_label": "Buscar en el texto de todos los números",
+  "public.newspaper.first_only":
+    "Solo se muestran los primeros {count, number} números de este año.",
   "public.message.link_more": "¿Sabe algo más sobre este objeto?",
   "public.message.link_problem": "Informar de un problema",
   "public.message.title": "¿Sabe algo más sobre este objeto?",
