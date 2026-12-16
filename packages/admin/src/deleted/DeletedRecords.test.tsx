@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+// The Deleted list (S-556b): a deleted record listed with who deleted it and
+// why; Restore asks first, with what the check says it would drop, then
+// restores it as a draft and links to it; a system manager sets the days,
+// every other setting sent back as read. Every title and name is invented.
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const A1 = {
+  siteId: SITE_1,
+  organizationId: ORG_A,
+  siteName: "Invented archive site",
+  organizationName: "Invented Archive",
+};
+const R1 = "b1111111-1111-4111-8111-111111111111";
+const entry = {
+  recordId: R1,
+  title: "Invented pewter spoon",
+  kind: "object",
+  siteId: SITE_1,
+  version: 3,
+  deletedBy: "Ada Invented",
+  reason: "Entered twice",
+  deletedAt: "2026-12-10T10:00:00.000Z",
+  restoreUntil: "2027-01-09T10:00:00.000Z",
+};
+
+describe("the Deleted list", () => {
+  it("asks first, with what the restore would drop, then restores as a draft", async () => {
+    let restored = false;
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/deleted-records": () => [
+        200,
+        { records: restored ? [] : [entry], days: 30, next: null },
+      ],
+      "GET /api/deleted-records?limit=1": [200, { records: [entry], days: 30, next: null }],
+      "GET /api/system-settings": [403, { error: "forbidden" }],
+      [`POST /api/deleted-records/${R1}/restore`]: (request) => {
+        const body = request.body as { check?: boolean };
+        if (body.check === true) {
+          return [
+            200,
+            {
+              recordId: R1,
+              version: 4,
+              title: entry.title,
+              droppedLinks: [{ field: "related", count: 2 }],
+              checked: true,
+            },
+          ];
+        }
+        restored = true;
+        return [
+          200,
+          {
+            recordId: R1,
+            version: 4,
+            title: entry.title,
+            droppedLinks: [{ field: "related", count: 2 }],
+          },
+        ];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/deleted-records");
+    const row = (await screen.findByText("Invented pewter spoon")).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText(/by Ada Invented/)).toBeTruthy();
+    expect(within(row as HTMLElement).getByText("Reason: Entered twice")).toBeTruthy();
+    expect(screen.getByText(/can be undone for 30 days/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Restore Invented pewter spoon…" }));
+    expect(await screen.findByText(/will be dropped: related \(2\)/)).toBeTruthy();
+    // Nothing restored yet: only the check was sent.
+    const posts = () => sent.filter((s) => s.method === "POST");
+    expect(posts().map((s) => s.body)).toEqual([{ check: true }]);
+
+    await user.click(screen.getByRole("button", { name: "Restore as a draft" }));
+    expect(await screen.findByText(/Invented pewter spoon is back, as a draft/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${R1}`,
+    );
+    expect(posts().map((s) => s.body)).toEqual([{ check: true }, {}]);
+    await waitFor(() => {
+      expect(screen.getByText("No deleted records you can restore.")).toBeTruthy();
+    });
+    // Not a system manager: no days form.
+    expect(screen.queryByRole("form", { name: "Days a deletion can be undone" })).toBeNull();
+  });
+
+  it("lets a system manager set the days, keeping the other settings", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/deleted-records": [200, { records: [], days: 30, next: null }],
+      "GET /api/system-settings": [
+        200,
+        { settings: { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 600 }, version: 2 },
+      ],
+      "PUT /api/system-settings": [
+        200,
+        {
+          settings: { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 600, deletedRecordDays: 60 },
+          version: 3,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/deleted-records");
+    const days = await screen.findByRole("textbox", { name: "Days" });
+    await user.clear(days);
+    await user.type(days, "60");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({
+      settings: { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 600, deletedRecordDays: 60 },
+    });
+    expect(put?.headers["if-match"]).toBe('"v2"');
+  });
+});

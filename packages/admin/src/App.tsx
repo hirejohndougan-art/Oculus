@@ -90,6 +90,7 @@ import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
+import { DeletedRecordsLazy } from "./deleted/lazy";
 import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
@@ -367,6 +368,8 @@ export const ROUTES: RouteObject[] = [
           { path: "people/:userId", element: <Person /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
+          // The Deleted list: restore a deleted record (S-556b, D-586), its own chunk.
+          { path: "deleted-records", element: <DeletedRecordsLazy /> },
           // The person's own two-step sign-in: moving to an authenticator (T-104d).
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).

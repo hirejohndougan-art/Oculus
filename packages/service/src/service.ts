@@ -622,6 +622,11 @@ export interface RestoredDeletedRecord {
   readonly title: string;
   /** Fields whose links named records deleted since, and how many were dropped from each. */
   readonly droppedLinks: readonly { readonly field: string; readonly count: number }[];
+  /**
+   * `true` when `check` was asked (S-556b): the restore was tried and undone,
+   * so this is what it would do; nothing was saved.
+   */
+  readonly checked?: true;
 }
 
 export interface WorkflowOptions {
@@ -1325,7 +1330,8 @@ export interface RecordService
   /**
    * Puts a deleted record back as a draft (S-556a, D-586): a system manager,
    * or someone who may view, edit and delete the whole catalog of its home
-   * site. `options`: `{ reason? }`.
+   * site. `options`: `{ reason?, check? }`; with `check: true` the restore
+   * is tried and undone, and the answer says what it would do (S-556b).
    */
   restoreDeletedRecord(
     context: ServiceContext,
@@ -5791,10 +5797,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(restoreOptions, ["reason"]);
+        const opts = readOptions(restoreOptions, ["reason", "check"]);
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
+        const checkOption = own(opts.value, "check");
+        if (checkOption !== undefined && typeof checkOption !== "boolean") {
+          return refusal(["check"], "invalid_check", "check is true or false.");
+        }
+        const check = checkOption === true;
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
         const access = allowed.value.access;
@@ -5816,6 +5827,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "This record is not in the Deleted list (restored already, or never deleted). Read the list again.",
           );
         }
+        // A check (S-556b) tries the restore and undoes it, so what it says
+        // (the links it would drop, a refusal) is the restore's own answer.
+        if (check) await tx.execute(sql`SAVEPOINT oculus_restore_check`);
         const restored = await restoreDeletedRecord(tx, who.organizationId, recordId, {
           actor: who.actor,
           ...(reason.value === undefined ? {} : { reason: reason.value }),
@@ -5827,6 +5841,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           throw new Error("A restored record's site changed under the restore.");
         }
         const terms = await refreshTerms(tx, who.organizationId, recordId);
+        if (check) {
+          // Everything the restore does, its terms too, undone (S-556b).
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_restore_check`);
+          await tx.execute(sql`RELEASE SAVEPOINT oculus_restore_check`);
+          if (terms) return terms;
+          return {
+            ok: true,
+            value: Object.freeze({
+              recordId,
+              version: restored.value.version,
+              title: restored.value.record.title,
+              droppedLinks: restored.value.droppedLinks,
+              checked: true as const,
+            }),
+          };
+        }
         if (terms) return terms;
         return {
           ok: true,

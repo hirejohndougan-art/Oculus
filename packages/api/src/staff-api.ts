@@ -3120,17 +3120,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/deleted-records/:id/restore",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         let reason: unknown;
+        let check: unknown;
         if (request.body !== undefined) {
           const body = objectBody(request);
-          const extra = onlyKeys(body, ["reason"], reply);
+          const extra = onlyKeys(body, ["reason", "check"], reply);
           if (extra) return extra;
           reason = body.reason;
+          check = body.check;
         }
-        const result = await service.restoreDeletedRecord(
-          context,
-          recordId(request),
-          reason === undefined ? {} : { reason },
-        );
+        // `check: true` tries it and says what it would do (S-556b).
+        const result = await service.restoreDeletedRecord(context, recordId(request), {
+          ...(reason === undefined ? {} : { reason }),
+          ...(check === undefined ? {} : { check }),
+        });
         return answer(result, reply, (value) => value);
       }),
     },

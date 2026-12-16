@@ -536,7 +536,7 @@ export function Frame() {
         <ExhibitionNav />
         <DeaccessionNav />
         <StorageNav />
-        <AdminNav />
+        <AdminNav systemManager={person.systemAdmin} />
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>

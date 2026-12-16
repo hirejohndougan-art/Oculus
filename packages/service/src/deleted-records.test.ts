@@ -319,6 +319,46 @@ describe("the Deleted list and restoring (S-556a)", () => {
     ).toEqual([gone.record.id]);
   });
 
+  it("with check, says what a restore would do and saves nothing (S-556b)", async () => {
+    await ready();
+    const w = await world();
+    const gone = await object(w, "Invented cracked cup");
+    const linker = await object(w, "Invented cup hook", {
+      pair: { recordId: gone.record.id, label: "Cracked" },
+    });
+    await remove(w, linker.record.id, 1);
+    await remove(w, gone.record.id, 1);
+    const checked = ok(
+      await service.restoreDeletedRecord(at(w, w.manager), linker.record.id, { check: true }),
+    );
+    expect(checked.checked).toBe(true);
+    expect(checked.version).toBe(3);
+    expect(checked.droppedLinks).toEqual([{ field: "pair", count: 1 }]);
+    // Nothing saved: still deleted, still listed, no restore version.
+    expect(
+      ok(await service.listDeletedRecords(at(w, w.manager))).records.map((r) => r.recordId),
+    ).toContain(linker.record.id);
+    const versions = await s.owner.rows<{ action: string }>(
+      sql`SELECT action FROM public.record_versions
+          WHERE organization_id = ${w.org}::uuid AND record_id = ${linker.record.id}::uuid
+          ORDER BY version`,
+    );
+    expect(versions.map((v) => v.action)).toEqual(["save", "delete"]);
+    // A check is refused as the restore would be.
+    expect(
+      codes(
+        await service.restoreDeletedRecord(at(w, w.cataloger), linker.record.id, { check: true }),
+      ),
+    ).toEqual(["not_deleted"]);
+    expect(
+      codes(await service.restoreDeletedRecord(at(w, w.manager), linker.record.id, { check: 1 })),
+    ).toEqual(["invalid_check"]);
+    // And the restore itself still runs afterwards.
+    const restored = ok(await service.restoreDeletedRecord(at(w, w.manager), linker.record.id));
+    expect(restored.checked).toBeUndefined();
+    expect(restored.version).toBe(3);
+  });
+
   it("waits for a deleted parent to come back first", async () => {
     await ready();
     const w = await world();

@@ -85,7 +85,8 @@ describe("the people list", () => {
       within(nav)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["People", "Roles", "Audit trail"]);
+      // A system manager also has the Deleted list (S-556b).
+    ).toEqual(["People", "Roles", "Audit trail", "Deleted records"]);
   });
 
   it("says an email and last sign-in are not shown for someone seen by name only", async () => {

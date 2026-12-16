@@ -4200,4 +4200,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.archivematica.dip": "DIP:",
   "preservation.archivematica.looking_for_dip":
     "No access copy (DIP) yet; Oculus looks for one for 30 days.",
+  // The Deleted list (S-556b, D-586).
+  "deleted.nav": "Deleted records",
+  "deleted.title": "Deleted records",
+  "deleted.lead":
+    "Deleted records you can still bring back. A record comes back as a draft with its history, and is never published again on its own. Both the deletion and the restore stay in its history and the audit trail.",
+  "deleted.days_line":
+    "A deletion can be undone for {days} days; after that it can no longer be restored, unless the days are raised.",
+  "deleted.none": "No deleted records you can restore.",
+  "deleted.caption": "Deleted records, newest deletion first",
+  "deleted.col_record": "Record",
+  "deleted.col_deleted": "Deleted",
+  "deleted.col_until": "Can be restored until",
+  "deleted.col_action": "Restore",
+  "deleted.by_line": "{when} by {who}",
+  "deleted.reason": "Reason: {reason}",
+  "deleted.restore": "Restore…",
+  "deleted.restore_label": "Restore {title}…",
+  "deleted.confirm_label": "Restore {title}",
+  "deleted.confirm": "It comes back as a draft.",
+  "deleted.confirm_no_links": "Every link it had still points at a living record.",
+  "deleted.confirm_links": "Links to records deleted since will be dropped: {links}.",
+  "deleted.dropped_field": "{field} ({count})",
+  "deleted.restore_now": "Restore as a draft",
+  "deleted.cancel": "Cancel",
+  "deleted.restored": "{title} is back, as a draft.",
+  "deleted.restored_dropped": "Links dropped: {links}.",
+  "deleted.open_record": "Open it",
+  "deleted.more": "Show more",
+  "deleted.days_title": "Days a deletion can be undone",
+  "deleted.days_label": "Days",
+  "deleted.days_help":
+    "1 to 365; 30 when not set. Lowering it takes records deleted longer ago out of reach at once; raising it brings them back into the list.",
+  "deleted.days_save": "Save",
+  "deleted.days_saved": "Saved.",
+  "deleted.days_conflict":
+    "Someone else changed System settings meanwhile. Reload the page and try again.",
+  "deleted.days_reauth": "For changes to System settings",
 });

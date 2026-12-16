@@ -1305,6 +1305,43 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
 
+  {
+    name: "list_deleted_records",
+    description:
+      "The Deleted list: deleted records you may restore, newest deletion first, each with who deleted it, why, when, and the last moment it can be restored (days says how many days a deletion can be undone here). Pass next as before for the next page.",
+    input_schema: schema({
+      before: { type: "string", description: "The next value of the page before (optional)." },
+      limit: { type: "integer", description: "1 to 200 (optional; 50 by default)." },
+    }),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context, input) =>
+      outcome(
+        await service.listDeletedRecords(context, {
+          ...(input.before === undefined ? {} : { before: input.before }),
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        }),
+      ),
+  },
+  {
+    name: "restore_deleted_record",
+    description:
+      "Puts a record from the Deleted list (list_deleted_records) back as a draft, with its history and the links that still point at living records; links to records deleted since are dropped and listed (droppedLinks). It is never published by this: publishing it again is a separate step. Give check: true first to see what would happen without saving.",
+    input_schema: schema({ recordId: RECORD_ID, reason: REASON, check: CHECK }, ["recordId"]),
+    kind: "change",
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      ...(input.check === true ? { check: true } : {}),
+    }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.restoreDeletedRecord(context, recordIdOf(input), {
+          ...reasonOf(input),
+          ...(input.check === undefined ? {} : { check: input.check }),
+        }),
+      ),
+  },
+
   // -- Files -----------------------------------------------------------------
   {
     name: "upload_file",
