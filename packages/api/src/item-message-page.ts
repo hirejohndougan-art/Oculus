@@ -333,6 +333,9 @@ export async function showItemMessage(r: ItemMessageRequest): Promise<PageReply>
   });
 }
 
+/** Multipart posts read per address in an hour, whatever came of them (R1, 2026-12-16). */
+export const MULTIPART_PER_ADDRESS_PER_HOUR = FORM_LIMITS.perAddressPerHour * 2;
+
 /** A multipart post's fields and its file, or `undefined` when it can't be read (T-196c2b). */
 async function readPost(multipart: NonNullable<ItemMessageRequest["multipart"]>): Promise<
   | {
@@ -377,6 +380,38 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
   let file: { readonly fileName: string; readonly bytes: Buffer } | undefined;
   let unreadable = false;
   if (r.multipart !== undefined) {
+    // Found by R1 (2026-12-16): a multipart body (up to 10 MiB) is read
+    // into memory before the seal and the counts, and a post refused for
+    // its seal counts nothing, so one address could make the server read
+    // body after body. Every multipart post is counted per address first,
+    // twice the messages' own limit (room for a refused post sent again),
+    // and one over it is refused before a byte of its body is read.
+    const uploads = `upload:${r.client}`;
+    const limit = MULTIPART_PER_ADDRESS_PER_HOUR;
+    let mayRead: boolean;
+    if (r.shared === undefined) {
+      mayRead = r.counts.allows(uploads, limit, 3_600_000);
+      if (mayRead) r.counts.count(uploads);
+    } else {
+      mayRead = await r.shared.take("itemMessageFile", r.client, limit, 3_600_000);
+    }
+    if (!mayRead) {
+      return itemMessageFormPage(
+        r.look,
+        r.recordId,
+        title,
+        {
+          token: r.messages.seal.seal(r.site.siteId, r.recordId, r.now),
+          problems: {
+            "": pt(r.look.language, "public.message.problem.too_many", {
+              site: r.look.siteName,
+            }),
+          },
+          files,
+        },
+        429,
+      );
+    }
     const post = files ? await readPost(r.multipart) : undefined;
     if (post === undefined) unreadable = true;
     else {

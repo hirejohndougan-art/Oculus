@@ -466,6 +466,60 @@ describe("sign-in providers: who a provider's account may sign in", () => {
       ).ok,
     ).toBe(true);
   });
+
+  // Found by R1 (2026-12-16): a `sub` is unique only within one issuer (and
+  // Microsoft Entra ID's is per client), so the ties made under the old
+  // issuer or client mean nothing under the new one and would lock every
+  // tied person out of it. A change of issuer or client unties them all; a
+  // change of label, domains or secret keeps them.
+  it("unties every provider account when the issuer or the client changes, and only then", async () => {
+    const provider = await addProvider(undefined);
+    const ann = await member();
+    const begin = (subject: string) =>
+      beginProviderSession(db, { providerId: provider, email: ann.email, subject });
+    expect((await begin("s-ann-old")).ok).toBe(true);
+    const change = async (fields: Partial<SignInProviderFields>, secret?: string) => {
+      await db.transaction(async (tx) => {
+        const now = (await listSignInProviders(tx)).find((p) => p.id === provider);
+        if (now === undefined) throw new Error("no provider");
+        const written = await writeSignInProvider(
+          tx,
+          {
+            id: provider,
+            fields: {
+              label: now.label,
+              issuer: now.issuer,
+              clientId: now.clientId,
+              emailDomains: now.emailDomains,
+              trustUnverifiedEmail: now.trustUnverifiedEmail,
+              enabled: now.enabled,
+              ...fields,
+            },
+            ...(secret === undefined ? {} : { secret: { value: secret, keyring: keys } }),
+            expectedVersion: now.version,
+          },
+          admin,
+        );
+        if (!written.ok) throw new Error(written.code);
+      });
+    };
+    // Label, domains and secret: the tie stays (another account still refused).
+    await change({
+      label: "Invented Workspace, renamed",
+      emailDomains: ["example.org", "example.net"],
+    });
+    await change({}, "another-invented-client-secret");
+    expect(await begin("s-ann-other")).toEqual(PROVIDER_SIGN_IN_FAILED);
+    expect((await begin("s-ann-old")).ok).toBe(true);
+    // A new issuer: her account there is a new `sub`, and it may be tied.
+    await change({ issuer: "https://accounts.example.net" });
+    expect((await begin("s-ann-new-issuer")).ok).toBe(true);
+    expect(await begin("s-ann-old")).toEqual(PROVIDER_SIGN_IN_FAILED);
+    // A new client: likewise.
+    await change({ clientId: `client-renamed-${String(counter)}` });
+    expect((await begin("s-ann-new-client")).ok).toBe(true);
+    expect(await begin("s-ann-new-issuer")).toEqual(PROVIDER_SIGN_IN_FAILED);
+  });
 });
 
 describe("sign-in providers: the database's guards (the writer role)", () => {
@@ -503,6 +557,12 @@ describe("sign-in providers: the database's guards (the writer role)", () => {
         VALUES (${randomBytes(32)}, ${provider}::uuid, ${random43()}, ${random43()},
                 'https://admin.example.org/x', clock_timestamp() + interval '1 day')`),
     ).rejects.toMatchObject({ constraint: "sign_in_provider_states_life" });
+    // A tie is never moved to another person (only removed, on a new issuer or client).
+    await expect(
+      writer.execute(sql`
+        UPDATE public.sign_in_provider_accounts SET user_id = ${admin}::uuid
+        WHERE provider_id = ${provider}::uuid`),
+    ).rejects.toThrow();
     // The change log is append-only.
     await expect(writer.execute(sql`DELETE FROM public.sign_in_provider_events`)).rejects.toThrow();
     await expect(
