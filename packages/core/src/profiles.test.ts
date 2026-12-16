@@ -14,8 +14,11 @@ import {
   planProfiles,
   profileStatuses,
   profilesAreConsistent,
+  STARTER_STAGE_SETS,
+  starterStageSet,
   type ProfileHoldings,
 } from "./profiles.js";
+import { validateStageSet } from "./work-stages.js";
 
 const NONE: ProfileHoldings = { templateKeys: new Set(), recordTypes: new Map() };
 
@@ -189,5 +192,68 @@ describe("planning profiles", () => {
     expect(
       state({ templateKeys: new Set(["library-book"]), recordTypes: new Map() })["small-library"],
     ).toBe("partly");
+  });
+});
+
+describe("starter stage sets (S-483)", () => {
+  it("are valid stage sets, each for one kind, and every profile names only these", () => {
+    expect(STARTER_STAGE_SETS.map((s) => s.key)).toEqual([
+      "small-museum-photography",
+      "archival-processing",
+    ]);
+    for (const set of STARTER_STAGE_SETS) {
+      const checked = validateStageSet(set.definition);
+      expect(checked.ok).toBe(true);
+      expect(set.definition.appliesTo.recordType).toBeUndefined();
+    }
+    expect(
+      starterStageSet("small-museum-photography")?.definition.stages.map((s) => s.label),
+    ).toEqual(["Needs photography", "Photographed", "Cataloged", "Proofread", "Ready to publish"]);
+    expect(starterStageSet("archival-processing")?.definition.stages.map((s) => s.label)).toEqual([
+      "Accessioned",
+      "Arranged",
+      "Described",
+      "Proofread",
+    ]);
+    // A picture before an object leaves "Needs photography".
+    expect(starterStageSet("small-museum-photography")?.definition.stages[0]?.needsImage).toBe(
+      true,
+    );
+    for (const p of COLLECTION_PROFILES) {
+      for (const key of p.stageSets) expect(starterStageSet(key)).toBeDefined();
+      // A profile offers a set only for a kind its record types use.
+      for (const key of p.stageSets) {
+        const kind = starterStageSet(key)?.definition.appliesTo.kind;
+        expect(p.recordTypes.some((t) => t.kind === kind)).toBe(true);
+      }
+    }
+    expect(collectionProfile("local-history")?.stageSets).toEqual([
+      "small-museum-photography",
+      "archival-processing",
+    ]);
+    expect(collectionProfile("small-library")?.stageSets).toEqual([]);
+  });
+
+  it("are added only for a kind with no stage set yet, each once across profiles", () => {
+    const all = planProfiles(["local-history", "fine-art"], NONE);
+    expect(all.ok && all.plan.stageSets.map((s) => s.key)).toEqual([
+      "small-museum-photography",
+      "archival-processing",
+    ]);
+    expect(all.ok && all.plan.keptStageSets).toEqual([]);
+    const objectsHaveOne = planProfiles(["local-history"], {
+      ...NONE,
+      stageSetKinds: new Set(["object"]),
+    });
+    expect(objectsHaveOne.ok && objectsHaveOne.plan.stageSets.map((s) => s.key)).toEqual([
+      "archival-processing",
+    ]);
+    expect(objectsHaveOne.ok && objectsHaveOne.plan.keptStageSets).toEqual([
+      "small-museum-photography",
+    ]);
+    expect(planProfiles(["small-library"], NONE)).toMatchObject({
+      ok: true,
+      plan: { stageSets: [], keptStageSets: [] },
+    });
   });
 });

@@ -203,6 +203,7 @@ const ALL_TABLES = [
   "researchers",
   "role_assignments",
   "saved_reports",
+  "second_copy_progress",
   "second_factor_key_losses",
   "second_factors",
   "second_step_alert_notices",

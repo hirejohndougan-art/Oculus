@@ -11,11 +11,20 @@
  * warning until it is, John's answer 1), how many files are copied there,
  * waiting or failing, and for each failing copy what the other copy was
  * last found to be, so a person knows which copy is good.
+ *
+ * Putting a damaged copy back (S-542, D-623): when the other copy was last
+ * found unchanged and the second location is ready, "Put back from the
+ * other copy" (a confirm, and a recent sign-in) asks the server to read
+ * that copy again and write it over the damaged one only if it is still
+ * unchanged.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { useReauthenticated } from "../people/Reauth";
+import { ConfirmPanel } from "../records/controls";
 import { recordPath } from "../records/model";
 import styles from "../people/People.module.css";
 
@@ -66,12 +75,36 @@ export interface FixityReport {
 /** The most files the server lists by name (MAX_FIXITY_LIST). */
 const LISTED = 200;
 
+/** The server's own words for a refusal (S-542), else the usual ones. */
+function refusalText(error: unknown): string {
+  if (error instanceof ApiError && Array.isArray(error.body.issues)) {
+    const first = (error.body.issues as { message?: unknown }[])[0]?.message;
+    if (typeof first === "string" && first !== "") return first;
+  }
+  return problemText(error);
+}
+
 export function PreservationFixity() {
+  const queries = useQueryClient();
   const report = useQuery({
     queryKey: FIXITY_KEY,
     queryFn: () => api<FixityReport>("/api/system/preservation/fixity"),
     retry: false,
   });
+  /** The row asked about, with its name, while the confirm is open. */
+  const [asking, setAsking] = useState<{ file: FailingFile; name: string }>();
+  const [repaired, setRepaired] = useState<{ location: string; name: string }>();
+  const repair = useMutation({
+    mutationFn: (f: FailingFile) =>
+      api<{ repaired: string }>("/api/system/preservation/fixity/repair", {
+        method: "POST",
+        body: { sha256: f.sha256, damaged: f.location ?? "primary" },
+      }),
+    onSettled: async () => {
+      await queries.invalidateQueries({ queryKey: FIXITY_KEY });
+    },
+  });
+  const reauth = useReauthenticated(t("preservation.fixity.repair_reauth"));
 
   const title = <h2 className={styles.panelTitle}>{t("preservation.fixity.title")}</h2>;
   if (report.error instanceof ApiError && report.error.code === "not_permitted") {
@@ -169,6 +202,24 @@ export function PreservationFixity() {
                             : (f.otherOutcome ?? "none"),
                         ok: new Date(f.otherOkAt ?? 0),
                       })}`}
+                  {r.secondLocation?.state === "ready" &&
+                  f.otherOutcome === "ok" &&
+                  (f.otherOkAt ?? null) !== null ? (
+                    <>
+                      {" "}
+                      <Button
+                        variant="secondary"
+                        isDisabled={repair.isPending || asking !== undefined}
+                        onPress={() => {
+                          setRepaired(undefined);
+                          repair.reset();
+                          setAsking({ file: f, name });
+                        }}
+                      >
+                        {t("preservation.fixity.repair_button")}
+                      </Button>
+                    </>
+                  ) : null}
                 </li>
               );
             })}
@@ -184,6 +235,52 @@ export function PreservationFixity() {
           ) : null}
         </>
       )}
+      {repaired !== undefined ? (
+        <Note tone="green">
+          <span role="status">
+            {t("preservation.fixity.repaired", {
+              location: repaired.location,
+              name: repaired.name,
+            })}
+          </span>
+        </Note>
+      ) : null}
+      {repair.error !== null &&
+      !(repair.error instanceof ApiError && repair.error.code === "reauthentication_required") ? (
+        <Note tone="amber" alert>
+          {t("preservation.fixity.repair_refused", { problem: refusalText(repair.error) })}
+        </Note>
+      ) : null}
+      <ConfirmPanel
+        isOpen={asking !== undefined}
+        title={t("preservation.fixity.repair_confirm_title")}
+        confirmLabel={t("preservation.fixity.repair_confirm_label")}
+        busy={repair.isPending}
+        onCancel={() => {
+          setAsking(undefined);
+        }}
+        onConfirm={() => {
+          const chosen = asking;
+          setAsking(undefined);
+          if (chosen === undefined) return;
+          void reauth
+            .run(async () => {
+              await repair.mutateAsync(chosen.file);
+              setRepaired({ location: chosen.file.location ?? "primary", name: chosen.name });
+            })
+            .catch(() => undefined);
+        }}
+      >
+        <p>
+          {asking === undefined
+            ? ""
+            : t("preservation.fixity.repair_confirm", {
+                location: asking.file.location ?? "primary",
+                name: asking.name,
+              })}
+        </p>
+      </ConfirmPanel>
+      {reauth.form}
     </>
   );
 }

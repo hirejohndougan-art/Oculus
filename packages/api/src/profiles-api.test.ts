@@ -146,6 +146,40 @@ describe("ready-made profiles", () => {
     expect(r.json.keptTemplates).toEqual(expect.arrayContaining(["place-authority"]));
   });
 
+  it("adds a profile's starter stage sets only for a kind with none yet (S-483)", async () => {
+    // Natural history, applied above, brought the photography set for objects.
+    const sets = await call("GET", "/api/stage-sets", "cataloger");
+    const labels = (s: typeof sets) =>
+      (s.json.sets as { definition: { label: string; appliesTo: { kind: string } } }[]).map(
+        (x) => `${x.definition.label}:${x.definition.appliesTo.kind}`,
+      );
+    expect(labels(sets)).toEqual(["Small museum photography:object"]);
+    const rows = (await call("GET", "/api/profiles", "cataloger")).json.profiles as (ProfileRow & {
+      stageSets: { key: string; stages: string[]; kindHasSet: boolean }[];
+    })[];
+    expect(rows.find((p) => p.key === "local-history")?.stageSets).toEqual([
+      expect.objectContaining({ key: "small-museum-photography", kindHasSet: true }),
+      expect.objectContaining({
+        key: "archival-processing",
+        kindHasSet: false,
+        stages: ["Accessioned", "Arranged", "Described", "Proofread"],
+      }),
+    ]);
+    expect(rows.find((p) => p.key === "small-library")?.stageSets).toEqual([]);
+    const r = await call("POST", "/api/profiles", "root", { profiles: ["local-history"] });
+    expect(r.status).toBe(201);
+    expect(r.json.createdStageSets).toEqual(["archival-processing"]);
+    expect(r.json.keptStageSets).toEqual(["small-museum-photography"]);
+    const after = await call("GET", "/api/stage-sets", "cataloger");
+    expect(labels(after).sort()).toEqual([
+      "Archival processing:archival_unit",
+      "Small museum photography:object",
+    ]);
+    // Again: nothing more.
+    const again = await call("POST", "/api/profiles", "root", { profiles: ["local-history"] });
+    expect(again.json.createdStageSets).toEqual([]);
+  });
+
   it("refuses no profiles, unknown ones, repeats and unknown body keys", async () => {
     for (const profiles of [
       [],

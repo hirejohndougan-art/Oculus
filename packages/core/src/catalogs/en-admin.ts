@@ -3547,7 +3547,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.fixity.other_copy":
     "{other, select, ok {The other copy was last found unchanged {ok, date, medium}.} mismatch {The other copy has changed too.} missing {The other copy is missing too.} unreadable {The other copy couldn't be read either.} other {No other copy is known.}}",
   "preservation.fixity.repair_second":
-    "When the other copy is good, copy it over the damaged one (the second location keeps the files folder's layout). Oculus never does this by itself; a second copy found missing is copied there again by the background job.",
+    "When the other copy was last found unchanged, choose Put back from the other copy: Oculus reads that copy again first and writes it over the damaged one only if it is still unchanged. Oculus never does this by itself; a second copy found missing is copied there again by the background job. A file over 1 GB is put back by hand (the second location keeps the files folder's layout).",
+  "preservation.fixity.repair_button": "Put back from the other copy",
+  "preservation.fixity.repair_confirm_title": "Put this copy back from the other one?",
+  "preservation.fixity.repair_confirm":
+    "{location, select, second {The second location's copy of {name} will be replaced by the files folder's copy.} other {The files folder's copy of {name} will be replaced by the second location's copy.}} The other copy is read again first; if it has changed too, nothing is written. This can't be undone.",
+  "preservation.fixity.repair_confirm_label": "Put it back",
+  "preservation.fixity.repair_reauth": "To put a damaged copy back",
+  "preservation.fixity.repaired":
+    "{location, select, second {The second location's copy} other {The files folder's copy}} of {name} was put back from the other copy, which was read again and found unchanged.",
+  "preservation.fixity.repair_refused": "It wasn't put back: {problem}",
   // BagIt bags (T-144b5, D-547): Settings › Bags.
   "preservation.bags.title": "Bags (BagIt)",
   "preservation.bags.lead":
@@ -4748,6 +4757,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A profile is a ready-made set of templates and record types for one kind of collection. Choose as many as you like. Adding a profile only adds: your own templates, record types and records are never changed or removed, so you can add another later.",
   "admin.settings.profiles.default": "(the usual choice for a historical society)",
   "admin.settings.profiles.record_types": "Record types: {types}.",
+  "admin.settings.profiles.stage_set": "Working stages: {label} ({stages}).",
+  "admin.settings.profiles.stage_set_kept":
+    "Working stages: {label} ({stages}), not added: this kind of record has working stages already.",
+  "admin.settings.profiles.done_stage_sets":
+    "{count, plural, one {# set of working stages added.} other {# sets of working stages added.}}",
   "admin.settings.profiles.state.applied": "all added",
   "admin.settings.profiles.state.partly": "partly added",
   "admin.settings.profiles.state.not_applied": "not added",

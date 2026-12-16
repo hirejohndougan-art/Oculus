@@ -4572,6 +4572,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => ({ ...value, secondLocation }));
       }),
     },
+    // Putting a damaged copy back from the other copy (S-542, D-623): a
+    // system manager, with a recent sign-in; the other copy is read again
+    // and found right before anything is written.
+    {
+      method: "POST",
+      path: "/api/system/preservation/fixity/repair",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["sha256", "damaged"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const env = options.secondLocationEnv;
+        const installId = options.files?.boundTo();
+        let second: FileStore | undefined;
+        if (env !== undefined && installId !== undefined) {
+          const { secondStoreForChecks } = await import("./second-copy-pass.js");
+          second = await secondStoreForChecks(options.db, env, installId);
+        }
+        const result = await service.repairFixityCopy(context, {
+          sha256: body.sha256,
+          damaged: body.damaged,
+          second,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       method: "POST",
       path: "/api/system/preservation/formats/identify-again",

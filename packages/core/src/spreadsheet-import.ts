@@ -327,9 +327,19 @@ const shapedKinds: ReadonlySet<string> = new Set([
   "coordinates",
   "money",
   "measurement",
+  "duration",
 ]);
 
 const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
+/** A number with thousands commas, as Oculus writes one (T-192d). */
+const GROUPED_NUMBER = /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+/** A plain or grouped number as a plain one, or undefined. */
+function numberCell(text: string): string | undefined {
+  if (PLAIN_NUMBER.test(text)) return text;
+  return GROUPED_NUMBER.test(text) ? text.replace(/,/g, "") : undefined;
+}
+/** A duration in Oculus's words (`1 h 30 min 5 s`), as ISO 8601 (`PT1H30M5S`). */
+const DURATION_WORDS = /^(?:(\d{1,3})\s*h)?\s*(?:(\d{1,2})\s*min)?\s*(?:(\d{1,2})\s*s)?$/i;
 const YES_WORDS = new Set(["yes", "y", "true", "1"]);
 const NO_WORDS = new Set(["no", "n", "false", "0"]);
 
@@ -342,6 +352,13 @@ const NO_WORDS = new Set(["no", "n", "false", "0"]);
  * yes or no `yes`, `no`, `true`, `false`, `1`, `0`; coordinates
  * `29.46, -95.05`; money `12.50 USD`; a measurement `10 x 20 cm`; a duration
  * `PT1H30M`.
+ *
+ * And the words Oculus writes for them in a report's CSV and on screen
+ * (T-192d, D-622), so an exported sheet reads back: a number or an amount
+ * with thousands commas (`1,250.5`, `1,250.00 USD`), a measurement's unit
+ * word and its other system of units after it (`8 × 10 in. (20.3 × 25.4
+ * cm)`, the part in brackets left out), and a duration in words
+ * (`1 h 30 min`, `45 s`).
  */
 function shapedCell(field: FieldDefinition, part: string): Read {
   const label = shown(field.label);
@@ -371,8 +388,9 @@ function shapedCell(field: FieldDefinition, part: string): Read {
         : { value: { url: m[2] ?? "", ...((m[1] ?? "") === "" ? {} : { label: m[1] }) } };
     }
     case "number": {
-      return PLAIN_NUMBER.test(part)
-        ? { value: Number(part) }
+      const plain = numberCell(part);
+      return plain !== undefined
+        ? { value: Number(plain) }
         : bad("write a plain number such as 1250.5.");
     }
     case "yes_no": {
@@ -390,16 +408,23 @@ function shapedCell(field: FieldDefinition, part: string): Read {
       return { value: { lat: Number(lat), lon: Number(lon) } };
     }
     case "money": {
-      const m = /^(\d+(?:\.\d{1,2})?)\s*([A-Za-z]{3})$|^([A-Za-z]{3})\s*(\d+(?:\.\d{1,2})?)$/.exec(
-        part,
-      );
+      const amount = "(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)";
+      const m = new RegExp(`^${amount}\\s*([A-Za-z]{3})$|^([A-Za-z]{3})\\s*${amount}$`).exec(part);
       if (m === null) return bad("write an amount and a currency, such as 12.50 USD.");
       return {
-        value: { amount: Number(m[1] ?? m[4]), currency: (m[2] ?? m[3] ?? "").toUpperCase() },
+        value: {
+          amount: Number((m[1] ?? m[4] ?? "").replace(/,/g, "")),
+          currency: (m[2] ?? m[3] ?? "").toUpperCase(),
+        },
       };
     }
     case "measurement": {
-      const m = /^(\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?){0,2})\s*([A-Za-z]+)$/.exec(part);
+      // Oculus's own words carry a unit word ("in.") and the other system
+      // of units in brackets after it: that part is left out (T-192d).
+      const m =
+        /^(\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?){0,2})\s*([A-Za-z]+)\.?(?:\s*\([^()]*\))?$/.exec(
+          part,
+        );
       if (m === null) return bad("write one to three sizes and a unit, such as 10 x 20 cm.");
       return {
         value: {
@@ -408,8 +433,20 @@ function shapedCell(field: FieldDefinition, part: string): Read {
         },
       };
     }
+    case "duration": {
+      // Oculus's words (`1 h 30 min`) as ISO 8601; anything else is the
+      // record check's to judge, as before.
+      const m = DURATION_WORDS.exec(part);
+      if (m !== null && (m[1] ?? m[2] ?? m[3]) !== undefined) {
+        const h = m[1] === undefined ? "" : `${String(Number(m[1]))}H`;
+        const min = m[2] === undefined ? "" : `${String(Number(m[2]))}M`;
+        const sec = m[3] === undefined ? "" : `${String(Number(m[3]))}S`;
+        return { value: `PT${h}${min}${sec}` };
+      }
+      return { value: part };
+    }
     default:
-      // email, phone and duration are text; the record check says if it isn't one.
+      // email and phone are text; the record check says if it isn't one.
       return { value: part };
   }
 }

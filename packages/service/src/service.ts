@@ -241,6 +241,7 @@ import type { FileTextOperations } from "./file-texts.js";
 import type { NewspaperRecordOperations } from "./newspaper-records.js";
 import type { SiteLanguageOperations } from "./site-languages.js";
 import type { PreservationOperations } from "./preservation.js";
+import type { FixityRepairOperations } from "./fixity-repair.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
@@ -1075,6 +1076,7 @@ export interface RecordService
     NewspaperRecordOperations,
     SiteLanguageOperations,
     PreservationOperations,
+    FixityRepairOperations,
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
@@ -7484,6 +7486,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
       ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+    ),
+    // Putting a damaged copy back from the other copy (S-542, D-623).
+    ...onDemand<FixityRepairOperations>(
+      async () =>
+        (await import("./fixity-repair.js")).fixityRepairOperations(db, run, options.files),
+      ["repairFixityCopy"],
     ),
     // Preservation copies (T-144b4, D-546): the background pass, and a file's copy.
     ...onDemand<PreservationCopyOperations>(

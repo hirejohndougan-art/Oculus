@@ -32,17 +32,30 @@
  *
  * **Keeping to its time, and a hung disk.** Copies start until the budget
  * is spent. A copy is stopped when no bytes move for `STALL_MS`, or past
- * `maxCopyMs` (on cron, within its run: a file too large for one run waits
- * for resumable copies, S-541); a copy whose stop isn't answered (a hung
+ * `maxCopyMs`; a copy whose stop isn't answered (a hung
  * mount) is abandoned, never awaited, and the pass ends, so the job never
  * hangs on it. The disk's free-space floor (the file store's) stops the
  * pass with "second location: disk full". Temporary files a killed run
  * left are swept.
+ *
+ * **Large files, in parts** (S-541, D-619). A content of
+ * `RESUMABLE_FROM_BYTES` or more is copied in parts across runs: each run
+ * claims it (`second_copy_progress`, so two servers never write it at once),
+ * writes on from where the last run got into its own partial file in the
+ * second location for a third of the time a copy may take, reads that part
+ * back, and saves how far it got with SHA-256's state over the bytes read
+ * from the files folder and the partial file's stamp. A partial file found
+ * changed since (its stamp) is never taken up: the copy starts again. When
+ * the last part is written, the bytes read hash to the content's SHA-256 or
+ * nothing is placed (the files folder's copy found changed, as above).
+ * Partial files of contents no longer held, or copied since, are removed.
  */
+import { randomUUID } from "node:crypto";
 import { lstat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import type { Database } from "@oculus/db";
-import { MAX_CAP_BYTES, openFileStore, type FileStore } from "@oculus/service";
+import type { Database, Queryable } from "@oculus/db";
+import { MAX_CAP_BYTES, openFileStore, type FileStore, type ReceivedFile } from "@oculus/service";
+import { ResumableSha256 } from "./fixity-sha256.js";
 import { SECOND_LOCATION_WORDS, secondLocation, secondLocationDir } from "./second-location.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -65,6 +78,10 @@ const STALE_PART_MS = 6 * 60 * 60_000;
 const BATCH = 100;
 /** How many removed contents' copies are taken at a time. */
 const REMOVE_BATCH = 100;
+/** Contents this large or larger are copied in parts across runs (S-541). */
+export const RESUMABLE_FROM_BYTES = 64 * 1024 * 1024;
+/** How long a run's claim on a copy in parts holds: past the longest copy. */
+const PART_CLAIM_MS = ALWAYS_ON_COPY_MS + 5 * 60_000;
 
 /** What the pass puts on the Problems list. */
 export interface SecondCopyProblem {
@@ -95,6 +112,10 @@ export interface SecondCopyPassOptions {
   readonly stallMs?: number;
   /** Tests only: the second location's store (default: opened on the folder). */
   readonly openSecond?: (dir: string) => Promise<FileStore>;
+  /** Tests only: the size from which contents are copied in parts. */
+  readonly resumableFromBytes?: number;
+  /** Tests only: the most bytes one run writes of a copy in parts (rounded down to 64). */
+  readonly partBytes?: number;
 }
 
 export interface SecondCopyPassResult {
@@ -118,7 +139,7 @@ export async function openSecondStore(dir: string): Promise<FileStore> {
  * checks go on without it.
  */
 export async function secondStoreForChecks(
-  db: Database,
+  db: Queryable,
   env: Env,
   installId: string | undefined,
   appDir?: string,
@@ -163,7 +184,9 @@ type CopyOutcome =
   | "refused"
   | "write_failed"
   | "too_slow"
-  | "stalled";
+  | "stalled"
+  | "partial"
+  | "busy";
 
 /** Copies what is waiting into the second location, and removes what the purge deleted. */
 export async function copyToSecondLocation(
@@ -188,11 +211,15 @@ export async function copyToSecondLocation(
   };
   const {
     anySecondCopies,
+    claimSecondCopyProgress,
     contentStillStored,
     contentsNeedingSecondCopy,
+    dropOrphanSecondCopyProgress,
+    dropSecondCopyProgress,
     insertReplicationEvent,
     markSecondCopyRemoved,
     saveFixityCheck,
+    saveSecondCopyProgress,
     secondCopiesToRemove,
   } = await import("@oculus/db/on-demand");
 
@@ -262,6 +289,206 @@ export async function copyToSecondLocation(
     if (!isTimeout(error)) throw error;
   }
 
+  // Copies in parts no longer wanted (purged, or copied since): their
+  // partial files go.
+  try {
+    for (;;) {
+      if (overTime()) break;
+      const orphans = await dropOrphanSecondCopyProgress(db, REMOVE_BATCH);
+      for (const o of orphans) {
+        await second.dropPart(o.organizationId, o.sha256).catch(() => undefined);
+      }
+      if (orphans.length < REMOVE_BATCH) break;
+    }
+  } catch (error) {
+    if (!isTimeout(error)) throw error;
+  }
+
+  /**
+   * Puts a copy received in the second location at its place, and saves it
+   * (`event`: the PREMIS note).
+   */
+  const placeCopy = async (
+    content: { organizationId: string; sha256: string },
+    file: ReceivedFile,
+    event: string,
+  ): Promise<CopyOutcome> => {
+    const org = content.organizationId as never;
+    try {
+      const prior = await second.inspect(file);
+      if (prior !== undefined && !prior.same) {
+        // Something else is at the content's place there: never replaced.
+        await second.discard(file);
+        return "occupied";
+      }
+      await second.place(file, prior);
+    } catch {
+      await second.discard(file);
+      return "write_failed";
+    }
+    if (!(await contentStillStored(db, org, content.sha256))) {
+      // A purge took it meanwhile (it can't have: the purge waits a week),
+      // or it was never held: the copy goes.
+      if (await plainFoldersTo(place.dir, content.organizationId, content.sha256)) {
+        await unlink(second.pathFor(org, content.sha256)).catch(() => undefined);
+      }
+      return "not_held";
+    }
+    await saveFixityCheck(db, org, content.sha256, "ok", undefined, "second");
+    await insertReplicationEvent(db, org, content.sha256, event);
+    return "copied";
+  };
+
+  /**
+   * One part of a large copy (S-541): claimed, written on from where the
+   * last run got until `writeUntil`, read back, and saved; placed once the
+   * last part is written and the bytes read hash to the content.
+   */
+  const copyInParts = async (
+    content: { organizationId: string; sha256: string; bytes: number },
+    stop: AbortController,
+    moved: { bytes: number; readDoneAt?: number },
+    writeUntil: number,
+  ): Promise<CopyOutcome> => {
+    const org = content.organizationId as never;
+    const token = randomUUID();
+    const progress = await claimSecondCopyProgress(db, org, content.sha256, token, PART_CLAIM_MS);
+    if (progress === null) return "busy";
+    const giveUp = async (): Promise<void> => {
+      await dropSecondCopyProgress(db, org, content.sha256, token);
+      await second.dropPart(org, content.sha256).catch(() => undefined);
+    };
+    let from = 0;
+    let hash = new ResumableSha256();
+    if (
+      progress.doneBytes > 0 &&
+      progress.doneBytes < content.bytes &&
+      progress.hashState !== null &&
+      progress.partStamp !== null &&
+      (await second.partStamp(org, content.sha256)) === progress.partStamp
+    ) {
+      from = progress.doneBytes;
+      hash = new ResumableSha256({ doneBytes: from, state: progress.hashState });
+    }
+    const opener = await options.store.openContent(org, content.sha256, content.bytes);
+    if (opener === undefined) {
+      await giveUp();
+      return "source_gone";
+    }
+    const source = opener(from > 0 ? { start: from, end: content.bytes - 1 } : undefined);
+    source.on("error", () => undefined);
+    const onStop = (): void => {
+      source.destroy(new Error("stopped"));
+    };
+    stop.signal.addEventListener("abort", onStop, { once: true });
+    const limit =
+      options.partBytes === undefined
+        ? Number.POSITIVE_INFINITY
+        : from + Math.max(64, Math.floor(options.partBytes / 64) * 64);
+    async function* parts(): AsyncIterable<Uint8Array> {
+      for await (const raw of source as AsyncIterable<Uint8Array>) {
+        const at = from + moved.bytes;
+        let end = at + raw.length;
+        let last = false;
+        // Time's up: on to the next whole block, then stop (a saved state
+        // holds whole 64-byte blocks only).
+        if (now() >= writeUntil) {
+          const blockEnd = at + ((64 - (at % 64)) % 64);
+          if (blockEnd === at) break;
+          if (end >= blockEnd) {
+            end = blockEnd;
+            last = true;
+          }
+        }
+        if (end >= limit) {
+          end = limit;
+          last = true;
+        }
+        if (end >= content.bytes) end = content.bytes;
+        const piece = raw.subarray(0, end - at);
+        if (piece.length > 0) {
+          hash.update(piece);
+          moved.bytes += piece.length;
+          yield piece;
+        }
+        if (last || end === content.bytes) break;
+      }
+      moved.readDoneAt = now();
+    }
+    /** After a part that failed: what earlier runs kept stays, with its new stamp. */
+    const keepEarlier = async (): Promise<void> => {
+      const stamp = from > 0 ? await second.partStamp(org, content.sha256) : undefined;
+      if (from > 0 && progress.hashState !== null && stamp?.endsWith(`:${String(from)}`) === true) {
+        await saveSecondCopyProgress(db, org, content.sha256, token, {
+          doneBytes: from,
+          hashState: progress.hashState,
+          partStamp: stamp,
+        });
+      } else {
+        await giveUp();
+      }
+    };
+    let result;
+    try {
+      result = await second.appendPart(org, content.sha256, from, parts(), {
+        signal: stop.signal,
+        declaredBytes: content.bytes - from,
+      });
+    } catch {
+      await keepEarlier().catch(() => undefined);
+      return stop.signal.aborted ? "too_slow" : "write_failed";
+    } finally {
+      stop.signal.removeEventListener("abort", onStop);
+      source.destroy();
+    }
+    if (!result.ok) {
+      if (result.code === "disk_full") {
+        await keepEarlier();
+        return "disk_full";
+      }
+      // Not there as kept: the next run starts it again.
+      await giveUp();
+      return "partial";
+    }
+    if (result.size < content.bytes) {
+      const snap = hash.snapshot();
+      if (result.size === 0 || snap.doneBytes !== result.size) {
+        await giveUp();
+        return "partial";
+      }
+      await saveSecondCopyProgress(db, org, content.sha256, token, {
+        doneBytes: result.size,
+        hashState: snap.state,
+        partStamp: result.stamp,
+      });
+      return "partial";
+    }
+    if (hash.hex() !== content.sha256) {
+      // The files folder's copy didn't read as the content: its failed
+      // check, never a copy made from it.
+      await giveUp();
+      if (await contentStillStored(db, org, content.sha256)) {
+        await saveFixityCheck(db, org, content.sha256, "mismatch", {
+          sha256: null,
+          bytes: content.bytes,
+        });
+      }
+      return "source_changed";
+    }
+    const file = await second.finishPart(org, content.sha256, content.bytes);
+    if (file === undefined) {
+      await giveUp();
+      return "write_failed";
+    }
+    const outcome = await placeCopy(
+      content,
+      file,
+      "Copied to the second storage location in parts across runs, each part read back as written; the bytes copied hash to the content's SHA-256.",
+    );
+    await dropSecondCopyProgress(db, org, content.sha256, token);
+    return outcome;
+  };
+
   /** One copy, from the files folder into the second location. */
   const copyOne = async (
     content: { organizationId: string; sha256: string; bytes: number },
@@ -319,50 +546,29 @@ export async function copyToSecondLocation(
       }
       return "source_changed";
     }
-    try {
-      const prior = await second.inspect(file);
-      if (prior !== undefined && !prior.same) {
-        // Something else is at the content's place there: never replaced.
-        await second.discard(file);
-        return "occupied";
-      }
-      await second.place(file, prior);
-    } catch {
-      await second.discard(file);
-      return "write_failed";
-    }
-    if (!(await contentStillStored(db, org, content.sha256))) {
-      // A purge took it meanwhile (it can't have: the purge waits a week),
-      // or it was never held: the copy goes.
-      if (await plainFoldersTo(place.dir, content.organizationId, content.sha256)) {
-        await unlink(second.pathFor(org, content.sha256)).catch(() => undefined);
-      }
-      return "not_held";
-    }
-    await saveFixityCheck(db, org, content.sha256, "ok", undefined, "second");
-    await insertReplicationEvent(
-      db,
-      org,
-      content.sha256,
+    return placeCopy(
+      content,
+      file,
       "Copied to the second storage location; the copy's SHA-256 matched.",
     );
-    return "copied";
   };
 
-  const seen = new Set<string>();
+  const resumableFrom = options.resumableFromBytes ?? RESUMABLE_FROM_BYTES;
+  let after: Awaited<ReturnType<typeof contentsNeedingSecondCopy>>[number] | undefined;
   /** Set when the disk stopped answering or refused a write: nothing more is asked of it this pass. */
   let troubled = false;
   try {
     outer: for (;;) {
       if (overTime()) break;
-      const batch = await contentsNeedingSecondCopy(db, BATCH + seen.size, {
+      // Batch after batch in the queue's order, never the same one again.
+      const batch = await contentsNeedingSecondCopy(db, BATCH, {
         timeoutMs: timeoutMs(),
+        ...(after === undefined ? {} : { after }),
       });
-      const fresh = batch.filter((c) => !seen.has(`${c.organizationId}/${c.sha256}`));
-      if (fresh.length === 0) break;
-      for (const content of fresh) {
+      if (batch.length === 0) break;
+      for (const content of batch) {
         if (overTime()) break outer;
-        seen.add(`${content.organizationId}/${content.sha256}`);
+        after = content;
         const stop = new AbortController();
         const moved: { bytes: number; readDoneAt?: number } = { bytes: 0 };
         const onAbort = (): void => {
@@ -401,7 +607,11 @@ export async function copyToSecondLocation(
           },
           Math.min(1_000, Math.max(10, Math.floor(stallMs / 4))),
         );
-        const job = copyOne(content, stop, moved).catch((): CopyOutcome => "write_failed");
+        const job = (
+          content.bytes >= resumableFrom
+            ? copyInParts(content, stop, moved, started + maxCopyMs / 3)
+            : copyOne(content, stop, moved)
+        ).catch((): CopyOutcome => "write_failed");
         let outcome: CopyOutcome;
         try {
           outcome = await Promise.race([job, abandoned]);
@@ -414,7 +624,9 @@ export async function copyToSecondLocation(
           totals.copied++;
           continue;
         }
-        if (outcome === "not_held") continue;
+        if (outcome === "not_held" || outcome === "busy") continue;
+        // A part copied and kept: the run's time for copies is spent.
+        if (outcome === "partial") break outer;
         totals.failed++;
         if (stopped()) break outer;
         switch (outcome) {
@@ -449,6 +661,7 @@ export async function copyToSecondLocation(
             break outer;
         }
       }
+      if (batch.length < BATCH) break;
     }
   } catch (error) {
     if (!isTimeout(error)) throw error;

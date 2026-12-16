@@ -23,7 +23,12 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type RecordId } from "@oculus/core";
 import { sql } from "@oculus/db";
-import { failingContents, fileHistory, secondCopySummary } from "@oculus/db/on-demand";
+import {
+  failingContents,
+  fileHistory,
+  saveFixityCheck,
+  secondCopySummary,
+} from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { actorOf } from "../../service/src/people.fixtures.js";
@@ -151,6 +156,7 @@ beforeAll(async () => {
       service,
       log: () => undefined,
       secondLocationEnv: env,
+      files: store,
     }),
   });
   token = (await fullSession(w.db, w.root, w.a)).token;
@@ -418,5 +424,274 @@ describe("the second storage location (T-144b7)", () => {
     const missing = await probe({ ...env, OCULUS_SECOND_COPY_DIR: join(root, "nowhere") });
     expect(missing).toMatchObject({ status: "warning" });
     expect(missing.detail).toContain("doesn't exist");
+  });
+});
+
+describe("large copies in parts across runs (S-541)", () => {
+  const inParts = (
+    extra: {
+      problems?: SecondCopyProblem[];
+      openSecond?: (dir: string) => Promise<FileStore>;
+    } = {},
+  ) =>
+    copyToSecondLocation({
+      db: w.db,
+      store,
+      env,
+      installId: install,
+      resumableFromBytes: 1000,
+      partBytes: 1000,
+      report: (p) => extra.problems?.push(p),
+      ...(extra.openSecond === undefined ? {} : { openSecond: extra.openSecond }),
+    });
+  const progressOf = async (body: Buffer) => {
+    const rows = await w.db.rows<{ done_bytes: string; part_stamp: string | null }>(sql`
+      SELECT done_bytes::text AS done_bytes, part_stamp FROM public.second_copy_progress
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(body)}`);
+    return rows[0];
+  };
+  const partFile = (body: Buffer) => join(secondDir, w.a, "incoming", `${sha(body)}.resume`);
+
+  it("copies a large file a part a run, each part kept, and places it whole at the end", async () => {
+    const big = randomBytes(2600);
+    await attach(big, "invented-large.tif");
+    const problems: SecondCopyProblem[] = [];
+    expect(await inParts({ problems })).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    expect(readFileSync(partFile(big)).equals(big.subarray(0, 960))).toBe(true);
+    expect(existsSync(second.pathFor(w.a, sha(big)))).toBe(false);
+    expect(await inParts({ problems })).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("1920");
+    expect(await inParts({ problems })).toEqual({ copied: 1, removed: 0, failed: 0 });
+    expect(problems).toEqual([]);
+    expect(readFileSync(second.pathFor(w.a, sha(big))).equals(big)).toBe(true);
+    expect(await secondCheckOf(big)).toBe("ok");
+    expect(await progressOf(big)).toBeUndefined();
+    expect(existsSync(partFile(big))).toBe(false);
+    const events = await w.db.rows<{ note: string }>(sql`
+      SELECT note FROM public.file_preservation_events
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(big)} AND event_type = 'replication'`);
+    expect(events.map((e) => e.note)).toEqual([expect.stringContaining("in parts")]);
+  });
+
+  it("starts again when the partial file was changed between runs", async () => {
+    const big = randomBytes(2200);
+    await attach(big, "invented-large-two.tif");
+    expect(await inParts()).toMatchObject({ copied: 0, failed: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    // Someone's bytes in the partial file: never taken up.
+    const tampered = Buffer.from(big.subarray(0, 960));
+    tampered[3] = (tampered[3] ?? 0) ^ 0xff;
+    writeFileSync(partFile(big), tampered);
+    expect(await inParts()).toMatchObject({ copied: 0, failed: 0 });
+    // Started again from the beginning, so the first part is right again.
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    expect(readFileSync(partFile(big)).equals(big.subarray(0, 960))).toBe(true);
+    expect(await inParts()).toMatchObject({ copied: 0 });
+    expect(await inParts()).toMatchObject({ copied: 1 });
+    expect(readFileSync(second.pathFor(w.a, sha(big))).equals(big)).toBe(true);
+  });
+
+  it("keeps what earlier runs copied when a part fails to write", async () => {
+    const big = randomBytes(2100);
+    await attach(big, "invented-large-three.tif");
+    expect(await inParts()).toMatchObject({ copied: 0, failed: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    const problems: SecondCopyProblem[] = [];
+    const done = await inParts({
+      problems,
+      // A disk that refuses the next part's write.
+      openSecond: async (dir) => {
+        const real = await openSecondStore(dir);
+        return {
+          ...real,
+          appendPart: async (org, digest, from, chunks, options) =>
+            real.appendPart(
+              org,
+              digest,
+              from,
+              (async function* () {
+                for await (const chunk of chunks) {
+                  yield chunk;
+                  throw new Error("invented write failure");
+                }
+              })(),
+              options,
+            ),
+        };
+      },
+    });
+    expect(done).toMatchObject({ copied: 0, failed: 1 });
+    expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_write"]);
+    // The first part stays, with its stamp, so the next run goes on from it.
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    expect(readFileSync(partFile(big)).equals(big.subarray(0, 960))).toBe(true);
+    expect(await inParts()).toMatchObject({ copied: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("1920");
+    expect(await inParts()).toMatchObject({ copied: 1 });
+    expect(readFileSync(second.pathFor(w.a, sha(big))).equals(big)).toBe(true);
+  });
+
+  it("leaves a copy another run holds, and drops a removed content's partial file", async () => {
+    const big = randomBytes(3000);
+    const fileId = await attach(big, "invented-large-four.tif");
+    expect(await inParts()).toMatchObject({ copied: 0 });
+    // Another server's run holds it now.
+    await w.db.execute(sql`
+      UPDATE public.second_copy_progress
+      SET claim_token = ${randomUUID()}::uuid, claimed_until = clock_timestamp() + interval '1 hour'
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(big)}`);
+    expect(await inParts()).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect((await progressOf(big))?.done_bytes).toBe("960");
+    await w.db.execute(sql`
+      UPDATE public.second_copy_progress SET claimed_until = '-infinity'
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(big)}`);
+    // Removed before its copy was made: the partial file goes.
+    const removed = await service.removeFile(ctx(), asset, fileId, {
+      expectedVersion: await version(asset),
+    });
+    expect(removed.ok).toBe(true);
+    expect(await inParts()).toMatchObject({ copied: 0, failed: 0 });
+    expect(await progressOf(big)).toBeUndefined();
+    expect(existsSync(partFile(big))).toBe(false);
+  });
+
+  it("the file store's partial files: cut back on a failed part, swept only after a week", async () => {
+    const digest = sha(Buffer.from("an invented partial file"));
+    const first = await second.appendPart(
+      w.a,
+      digest,
+      0,
+      (async function* () {
+        await Promise.resolve();
+        yield Buffer.alloc(128, 1);
+      })(),
+    );
+    expect(first).toMatchObject({ ok: true, size: 128 });
+    await expect(
+      second.appendPart(
+        w.a,
+        digest,
+        128,
+        (async function* () {
+          await Promise.resolve();
+          yield Buffer.alloc(64, 2);
+          throw new Error("invented broken stream");
+        })(),
+      ),
+    ).rejects.toThrow("invented broken stream");
+    expect(readFileSync(join(secondDir, w.a, "incoming", `${digest}.resume`)).length).toBe(128);
+    // Asked to go on past what the file holds: start again.
+    expect(
+      await second.appendPart(
+        w.a,
+        digest,
+        4096,
+        (async function* () {
+          await Promise.resolve();
+          yield Buffer.alloc(64);
+        })(),
+      ),
+    ).toEqual({ ok: false, code: "restart" });
+    // The six-hour sweep of uploads leaves it; a week's sweep takes it.
+    expect(await second.staleIncoming(0)).toBe(0);
+    expect(await second.partStamp(w.a, digest)).toMatch(/^\d+:128$/);
+    const old = (Date.now() - 8 * DAY) / 1000;
+    const { utimesSync } = await import("node:fs");
+    utimesSync(join(secondDir, w.a, "incoming", `${digest}.resume`), old, old);
+    expect(await second.staleIncoming(0)).toBe(1);
+    expect(await second.partStamp(w.a, digest)).toBeUndefined();
+  });
+});
+
+describe("putting a damaged copy back from the other copy (S-542)", () => {
+  const ask = async (body: Record<string, unknown>) => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/system/preservation/fixity/repair",
+      headers: {
+        origin: SAME_ORIGIN.origin,
+        [SITE_HEADER]: w.a1,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/json",
+      },
+      payload: JSON.stringify(body),
+    });
+    return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+  };
+  const checkOf = async (body: Buffer, location: "primary" | "second") => {
+    const rows = await w.db.rows<{ outcome: string }>(sql`
+      SELECT outcome FROM public.file_fixity
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(body)} AND location = ${location}`);
+    return rows[0]?.outcome;
+  };
+  const codes = (json: Record<string, unknown>) =>
+    ((json.issues ?? []) as { code: string }[]).map((i) => i.code);
+
+  it("puts the files folder's damaged copy back from the second location's, with who did it", async () => {
+    const changed = Buffer.from(ONE);
+    changed[7] = (changed[7] ?? 0) ^ 0xff;
+    writeFileSync(store.pathFor(w.a, sha(ONE)), changed);
+    await saveFixityCheck(w.db, w.a, sha(ONE), "mismatch", { sha256: sha(changed), bytes: 4000 });
+    const { status, json } = await ask({ sha256: sha(ONE), damaged: "primary" });
+    expect(status).toBe(200);
+    expect(json).toEqual({ repaired: "primary", bytes: ONE.length });
+    expect(readFileSync(store.pathFor(w.a, sha(ONE))).equals(ONE)).toBe(true);
+    expect(await checkOf(ONE, "primary")).toBe("ok");
+    expect(await checkOf(ONE, "second")).toBe("ok");
+    const events = await w.db.rows<{ agent: string; note: string }>(sql`
+      SELECT agent, note FROM public.file_preservation_events
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(ONE)} AND event_type = 'replication'
+      ORDER BY id DESC LIMIT 1`);
+    expect(events[0]?.agent).toBe(`user:${w.root}`);
+    expect(events[0]?.note).toContain("found mismatch, put back from the second location's copy");
+    // Off the failing list.
+    expect((await failingContents(w.db, w.a)).some((f) => f.sha256 === sha(ONE))).toBe(false);
+  });
+
+  it("puts the second location's damaged copy back from the files folder's", async () => {
+    const changed = Buffer.from(TWO);
+    changed[1] = (changed[1] ?? 0) ^ 0xff;
+    writeFileSync(second.pathFor(w.a, sha(TWO)), changed);
+    await saveFixityCheck(w.db, w.a, sha(TWO), "unreadable", undefined, "second");
+    const { status } = await ask({ sha256: sha(TWO), damaged: "second" });
+    expect(status).toBe(200);
+    expect(readFileSync(second.pathFor(w.a, sha(TWO))).equals(TWO)).toBe(true);
+    expect(await checkOf(TWO, "second")).toBe("ok");
+  });
+
+  it("writes nothing when the other copy, read again, has changed too", async () => {
+    const mine = Buffer.from(THREE);
+    mine[2] = (mine[2] ?? 0) ^ 0xff;
+    const theirs = Buffer.from(THREE);
+    theirs[9] = (theirs[9] ?? 0) ^ 0xff;
+    writeFileSync(store.pathFor(w.a, sha(THREE)), mine);
+    await saveFixityCheck(w.db, w.a, sha(THREE), "mismatch", { sha256: sha(mine), bytes: 3333 });
+    // Changed since its last check, which found it right.
+    writeFileSync(second.pathFor(w.a, sha(THREE)), theirs);
+    const { status, json } = await ask({ sha256: sha(THREE), damaged: "primary" });
+    expect(status).toBe(422);
+    expect(codes(json)).toEqual(["other_copy_changed"]);
+    expect(readFileSync(store.pathFor(w.a, sha(THREE))).equals(mine)).toBe(true);
+    expect(await checkOf(THREE, "second")).toBe("mismatch");
+    // Nothing to copy from now.
+    const again = await ask({ sha256: sha(THREE), damaged: "primary" });
+    expect(codes(again.json)).toEqual(["other_copy_not_right"]);
+    writeFileSync(store.pathFor(w.a, sha(THREE)), THREE);
+    writeFileSync(second.pathFor(w.a, sha(THREE)), THREE);
+  });
+
+  it("refuses a copy not recorded as damaged, and a content nothing holds", async () => {
+    await saveFixityCheck(w.db, w.a, sha(THREE), "ok");
+    const fine = await ask({ sha256: sha(ONE), damaged: "second" });
+    expect(fine.status).toBe(422);
+    expect(codes(fine.json)).toEqual(["not_failing"]);
+    const unknown = await ask({ sha256: "e".repeat(64), damaged: "primary" });
+    expect(codes(unknown.json)).toEqual(["unknown_content"]);
+    const odd = await ask({ sha256: sha(ONE), damaged: "both" });
+    expect(codes(odd.json)).toEqual(["invalid_location"]);
+    const extra = await ask({ sha256: sha(ONE), damaged: "primary", force: true });
+    expect(extra.status).toBe(422);
   });
 });

@@ -10,12 +10,18 @@
  *   It only adds: an existing template or record type under the same key is
  *   kept as it is and listed, so choosing again is safe and nothing is lost.
  *
- * Made of the ordinary operations (`createTemplateFromPreset` and
- * `saveRecordType`), so every check they make still holds. Each is its own
+ * Starter stage sets (S-483, D-621): each profile lists the working stage
+ * sets it offers, and applying it adds each for a record kind the
+ * organization has no stage set for yet (`saveStageSet`, as the Working
+ * stages screen saves one); a kind with one keeps it, and it is listed.
+ *
+ * Made of the ordinary operations (`createTemplateFromPreset`,
+ * `saveRecordType` and `saveStageSet`), so every check they make still holds. Each is its own
  * save: a stop halfway leaves whole templates and types, and applying again
  * carries on. The module is loaded on first use (core's `profiles` is a
  * subpath of its own), so it is nowhere in start-up.
  */
+import { randomUUID } from "node:crypto";
 import type { RecordService, ServiceResult } from "@oculus/service";
 import type { ProfileHoldings } from "@oculus/core/profiles";
 import type { RateBucket } from "./rate-limit.js";
@@ -44,16 +50,24 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
 
   async function holdings(
     context: Parameters<RecordService["listTemplates"]>[0],
+    needStages = false,
   ): Promise<ServiceResult<ProfileHoldings>> {
     const templates = await service.listTemplates(context);
     if (!templates.ok) return templates;
     const types = await service.listRecordTypes(context);
     if (!types.ok) return types;
+    // The kinds with a stage set (S-483): to apply, they must be read; to
+    // list, a person who can't read them sees the sets as offered.
+    const sets = await service.listStageSets(context);
+    if (!sets.ok && needStages) return sets;
     return {
       ok: true,
       value: {
         templateKeys: new Set(templates.value.map((t) => t.template.key)),
         recordTypes: new Map(types.value.map((t) => [t.key, t.defaultTemplateKey])),
+        ...(sets.ok
+          ? { stageSetKinds: new Set(sets.value.map((x) => x.definition.appliesTo.kind)) }
+          : {}),
       },
     };
   }
@@ -65,8 +79,9 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const have = await holdings(context);
         if (!have.ok) return refused(have, reply, log);
-        const { COLLECTION_PROFILES, DEFAULT_PROFILE_KEY, profileStatuses } =
+        const { COLLECTION_PROFILES, DEFAULT_PROFILE_KEY, profileStatuses, starterStageSet } =
           await import("@oculus/core/profiles");
+        const kinds = have.value.stageSetKinds;
         const states = new Map(profileStatuses(have.value).map((s) => [s.key, s.state]));
         return {
           default: DEFAULT_PROFILE_KEY,
@@ -81,6 +96,21 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
               label: t.label,
               kind: t.kind,
             })),
+            // The working stages it offers, and whether the kind has a set already.
+            stageSets: p.stageSets.flatMap((key) => {
+              const set = starterStageSet(key);
+              if (set === undefined) return [];
+              const { kind } = set.definition.appliesTo;
+              return [
+                {
+                  key,
+                  label: set.definition.label,
+                  kind,
+                  stages: set.definition.stages.map((x) => x.label),
+                  kindHasSet: kinds?.has(kind) === true,
+                },
+              ];
+            }),
           })),
         };
       }),
@@ -94,7 +124,7 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
         if (extra) return extra;
         // As any template save (S-060a).
         recentSignIn(session);
-        const have = await holdings(context);
+        const have = await holdings(context, true);
         if (!have.ok) return refused(have, reply, log);
         const { planProfiles } = await import("@oculus/core/profiles");
         const planned = planProfiles(body.profiles, have.value);
@@ -144,12 +174,31 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
             return refused(saved, reply, log);
           }
         }
+        // Starter stage sets (S-483): each its own save, for a kind with none.
+        const createdStageSets: string[] = [];
+        const keptStageSets = [...plan.keptStageSets];
+        for (const set of plan.stageSets) {
+          const saved = await service.saveStageSet(context, randomUUID(), {
+            definition: set.definition,
+            expectedVersion: 0,
+          });
+          if (saved.ok) {
+            createdStageSets.push(set.key);
+          } else if (saved.issues.some((i) => i.code === "target_taken")) {
+            // Made by someone else since the plan: kept, not an error.
+            keptStageSets.push(set.key);
+          } else {
+            return refused(saved, reply, log);
+          }
+        }
         reply.status(201);
         return {
           createdTemplates,
           keptTemplates,
           createdRecordTypes: createdTypes,
           keptRecordTypes: keptTypes,
+          createdStageSets,
+          keptStageSets,
         };
       }),
     },
