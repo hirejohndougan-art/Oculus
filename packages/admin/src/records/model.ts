@@ -920,6 +920,22 @@ export function valueText(value: unknown): string {
 }
 
 /** A date and time for people, in their own locale. */
+/**
+ * A short date and time for a list on a narrow screen (S-544): "Dec 14,
+ * 9:15 AM", with the year only when it isn't this year's.
+ */
+export function shortWhenText(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function whenText(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

@@ -14,6 +14,9 @@ body {
   color: var(--text);
   /* 15px (--size-body) at the browser's default size, in rem so text follows the reader's setting. */
   font: 0.9375rem / 1.5 var(--font-body);
+  /* A web address or other long unbroken string breaks rather than widen a
+     phone's page; ordinary words never break (S-544). */
+  overflow-wrap: break-word;
 }
 h1,
 h2,
@@ -49,4 +52,21 @@ a:hover {
    design/icon/; drawn beside the wordmark by Frame and AuthLayout. */
 :root {
   --oculus-icon: url("/oculus-icon.svg");
+}
+
+/* Phones (S-544): every form control, styled or the browser's own, is a
+   full tap target (44 px) and no wider than the screen. */
+@media (max-width: 640px) {
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]) {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  input[type="file"] {
+    max-width: 100%;
+  }
+  input[type="file"]::file-selector-button {
+    min-height: 44px;
+  }
 }

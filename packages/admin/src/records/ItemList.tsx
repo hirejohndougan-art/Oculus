@@ -13,7 +13,7 @@ import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { Choice, StaffOnlyPill, StatePill, TextInput } from "./controls";
-import { KIND_LABELS, STATE_LABELS, recordPath, whenText } from "./model";
+import { KIND_LABELS, STATE_LABELS, recordPath, shortWhenText, whenText } from "./model";
 import { useItems, useRecordTypes, useSiteAbilities, type ListParams } from "./queries";
 import { rememberList, rememberedList } from "./listMemory";
 import styles from "./Records.module.css";
@@ -213,7 +213,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
                 {searching
                   ? t("admin.records.item_list.search_results")
@@ -254,7 +254,11 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                           </>
                         )}
                       </td>
-                      <td>{whenText(r.updatedAt)}</td>
+                      <td>
+                        <time dateTime={r.updatedAt} title={whenText(r.updatedAt)}>
+                          {shortWhenText(r.updatedAt)}
+                        </time>
+                      </td>
                     </tr>
                   );
                 })}

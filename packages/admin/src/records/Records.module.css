@@ -10,7 +10,8 @@
 .pageTitle {
   font-size: var(--size-page-title);
   font-weight: 700;
-  overflow-wrap: anywhere;
+  /* A long word breaks only when it can't fit a line alone (S-544). */
+  overflow-wrap: break-word;
 }
 .lead {
   margin: 6px 0 0;
@@ -44,6 +45,8 @@
   flex: 1 1 260px;
 }
 .tableWrap {
+  /* Positioned, so hidden words in a table that scrolls are clipped with it (S-544). */
+  position: relative;
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -72,7 +75,59 @@
   padding: 10px 14px;
   border-top: 1px solid var(--fill-soft);
   vertical-align: top;
-  overflow-wrap: anywhere;
+  /* Never inside a word that fits (S-544): a table too wide for a phone
+     scrolls inside .tableWrap instead of squeezing each word apart. */
+  overflow-wrap: break-word;
+}
+/* A list table that becomes one card per row on a phone (S-544): the first
+   cell (the title, a link) on its own line, the other cells as a small line
+   under it, the whole card the link's target and at least 44 px tall. */
+@media (max-width: 640px) {
+  .cardTable,
+  .cardTable tbody,
+  .cardTable tr,
+  .cardTable td,
+  .cardTable caption {
+    display: block;
+  }
+  .cardTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .cardTable tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 44px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--fill-soft);
+  }
+  .cardTable td {
+    padding: 0;
+    border: 0;
+    color: var(--text-muted);
+    font-size: var(--size-caption);
+  }
+  .cardTable td:first-child {
+    flex: 1 0 100%;
+    color: var(--text);
+    font-size: var(--size-body);
+    font-weight: 600;
+  }
+  .cardTable td:first-child a {
+    min-height: 0;
+    font: inherit;
+  }
+  .cardTable td:first-child a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 .pill {
   display: inline-block;
@@ -195,7 +250,7 @@
   background: var(--surface-soft);
   font-size: var(--size-caption);
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .textarea {
   min-height: 120px;
@@ -436,7 +491,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px 16px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .viewerStage {
   display: flex;

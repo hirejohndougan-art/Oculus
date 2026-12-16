@@ -16,6 +16,7 @@ import {
   recordPath,
   safeHref,
   sameDraft,
+  shortWhenText,
   storedValueOf,
   valueText,
   type FieldDefinition,
@@ -353,5 +354,21 @@ describe("the new field kinds' form values (T-192b, D-335)", () => {
   it("shows a stored value of another shape as text rather than losing it", () => {
     expect(formValueOf(field("n", "number"), "twelve")).toBe("twelve");
     expect(formValueOf(field("y", "yes_no"), "maybe")).toBe("maybe");
+  });
+});
+
+describe("shortWhenText (S-544)", () => {
+  const now = new Date(2026, 11, 15, 12, 0);
+  it("leaves out this year", () => {
+    const text = shortWhenText(new Date(2026, 11, 14, 9, 15).toISOString(), now);
+    expect(text).not.toMatch(/2026/);
+    expect(text).toMatch(/14/);
+    expect(text).toMatch(/9:15/);
+  });
+  it("gives the year of another year", () => {
+    expect(shortWhenText(new Date(2025, 2, 3, 16, 5).toISOString(), now)).toMatch(/2025/);
+  });
+  it("gives back what isn't a date", () => {
+    expect(shortWhenText("not a date", now)).toBe("not a date");
   });
 });

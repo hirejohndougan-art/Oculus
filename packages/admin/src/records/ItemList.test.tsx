@@ -51,6 +51,12 @@ describe("Item records", () => {
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("Published")).toBeTruthy();
     expect(within(row as HTMLElement).getByText("Object · Lantern")).toBeTruthy();
+    // On a phone the table becomes one card per record (S-544): the table
+    // carries the card class, and the date is short, the full one as its title.
+    expect(link.closest("table")?.className).toMatch(/cardTable/);
+    const time = (row as HTMLElement).querySelector("time");
+    expect(time?.getAttribute("dateTime")).toBe(ROW.updatedAt);
+    expect(time?.getAttribute("title")).toBeTruthy();
     // Record text is text: no element was made from it.
     expect(container.querySelector("img")).toBeNull();
     const list = sent.find((s) => s.path.startsWith("/api/records?"));

@@ -6,6 +6,7 @@ declare const styles: {
   readonly adjustRow: string;
   readonly amber: string;
   readonly blue: string;
+  readonly cardTable: string;
   readonly confirm: string;
   readonly cueNow: string;
   readonly cues: string;
