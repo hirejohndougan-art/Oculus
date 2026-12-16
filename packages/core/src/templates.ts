@@ -231,7 +231,57 @@ export interface FieldDefinition {
    * that make up one value, e.g. a measurement's dimension, value and unit.
    */
   readonly subfields?: readonly GroupSubfield[];
+  /**
+   * Smart forms (T-194, D-612): the field is shown, required and published
+   * only while another field of the template passes a test. While it is
+   * hidden it keeps any value it already had, staff only and flagged, never
+   * deleted, and can't take a new one.
+   */
+  readonly showWhen?: ShowWhen;
+  /**
+   * Smart forms (T-194, D-612): the field fills itself from other fields of
+   * the template. Its value is worked out, never typed; the server fills it
+   * on every save and refuses any other value.
+   */
+  readonly calculate?: Calculation;
 }
+
+/** The tests a `showWhen` rule may make on another field (T-194, D-612). */
+export const SHOW_WHEN_TESTS = ["filled", "empty", "equals", "not_equals", "one_of"] as const;
+export type ShowWhenTest = (typeof SHOW_WHEN_TESTS)[number];
+
+/** "Show this field only when …" (T-194, D-612). */
+export interface ShowWhen {
+  /** Another field of the same template. */
+  readonly field: string;
+  readonly test: ShowWhenTest;
+  /** `equals` and `not_equals` only: the value to compare with. */
+  readonly value?: string | number | boolean;
+  /** `one_of` only: the values, 1 to MAX_SHOW_WHEN_VALUES. */
+  readonly values?: readonly string[];
+}
+
+/**
+ * The calculations a field may make (T-194, D-612):
+ * - `sum`: the total of 2 to 20 `number` fields (an extent from boxes), in a `number` field.
+ * - `years_between`: whole years from one day-precise date to another (an age), in a `number` field.
+ * - `days_between`: days from one day-precise date to another (a duration), in a `number` field.
+ * - `join`: 2 to 10 fields' values joined, the empty ones skipped (a display title from parts), in a `text` or `long_text` field.
+ */
+export const CALCULATIONS = ["sum", "years_between", "days_between", "join"] as const;
+export type CalculationKind = (typeof CALCULATIONS)[number];
+
+/** "This field fills itself from …" (T-194, D-612). */
+export interface Calculation {
+  readonly kind: CalculationKind;
+  /** Other fields of the same template, in order (from, to for the date calculations). */
+  readonly fields: readonly string[];
+  /** `join` only: what goes between the parts, at most 10 characters; a space when left out. */
+  readonly separator?: string;
+}
+
+/** The most values a `one_of` test may list. */
+export const MAX_SHOW_WHEN_VALUES = 50;
 
 export interface FieldTemplate {
   /** Stable key for the template, e.g. `dacs-archival-unit`. Unique within its organization. */
@@ -350,6 +400,8 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "sortable",
   "publicOptIn",
   "subfields",
+  "showWhen",
+  "calculate",
 ]);
 /**
  * The kinds a field may be marked sortable for (S-214, D-304; T-192c, D-377).
@@ -659,6 +711,7 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
   if (t.screens !== undefined && issues.count === 0) {
     checkScreens(t.screens, fields as readonly JsonValue[], issues);
   }
+  if (issues.count === 0) checkSmartRules(fields as readonly JsonValue[], issues);
 
   if (issues.count > 0) return { ok: false, issues: issues.items };
   // The copy is plain, frozen data, and every property was checked above.
@@ -1574,6 +1627,19 @@ export interface TemplateCheckOptions {
    * effective record (T-008) with this off.
    */
   readonly allowMissingInherited?: boolean;
+  /**
+   * Smart forms (T-194, D-612): check the template's show-when and
+   * calculation rules. On unless `false`; turned off only by checks of a
+   * partial set of values (a public view, inherited values), which can't
+   * see every field a rule reads.
+   */
+  readonly smartRules?: boolean;
+  /**
+   * The record's values as stored before this save (T-194): a field its
+   * show-when rule hides may keep exactly the value it had here. Left out
+   * for a new record, when no hidden field may hold a value.
+   */
+  readonly previousFields?: Readonly<Record<string, JsonValue>>;
 }
 
 /**
@@ -1635,6 +1701,20 @@ export function checkRecordAgainstTemplate(
     );
     const byKey = new Map<string, FieldDefinition>();
     for (const field of fields) byKey.set(field.key, field);
+    // Smart forms (T-194, D-612): a hidden field is never required.
+    const smart = ownValue(options, "smartRules") !== false && hasSmartRules(template);
+    const hidden: ReadonlySet<string> = smart
+      ? hiddenFields(template, record.fields)
+      : new Set<string>();
+    if (smart) {
+      checkSmartValues(
+        template,
+        record.fields,
+        ownValue(options, "previousFields"),
+        hidden,
+        issues,
+      );
+    }
 
     for (const key of Object.keys(record.fields)) {
       if (!byKey.has(key)) {
@@ -1651,7 +1731,11 @@ export function checkRecordAgainstTemplate(
       const path = ["fields", field.key];
       const value = Object.hasOwn(record.fields, field.key) ? record.fields[field.key] : undefined;
       if (value === undefined) {
-        if (field.required && !(field.inherited && settings.allowMissingInherited)) {
+        if (
+          field.required &&
+          !hidden.has(field.key) &&
+          !(field.inherited && settings.allowMissingInherited)
+        ) {
           issues.add(path, "required", `${shown(field.label)} is required.`);
         }
         continue;
@@ -2145,4 +2229,590 @@ function ownOnly(
   const view = Object.create(null) as Record<string, JsonValue | undefined>;
   for (const key of Object.keys(obj)) view[key] = obj[key];
   return view;
+}
+
+// ---------------------------------------------------------------------------
+// Smart forms (T-194, D-612): fields shown only when another field passes a
+// test, and fields that fill themselves. Rules are data in the template,
+// checked here, and evaluated by the same functions in the editor, imports
+// and the server's check. Kept in this module (not one of its own) so the
+// one-request start-up loads no extra module.
+
+const SHOW_WHEN_KEYS: ReadonlySet<string> = new Set(["field", "test", "value", "values"]);
+const CALCULATION_KEYS: ReadonlySet<string> = new Set(["kind", "fields", "separator"]);
+/** Kinds whose value `equals` and `not_equals` compare: one plain value each. */
+const COMPARABLE_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>([
+  "text",
+  "list",
+  "number",
+  "yes_no",
+]);
+/** Kinds a `one_of` test reads: text values. */
+const ONE_OF_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["text", "list"]);
+/** Kinds a `join` may take parts from: values that read as one line of text. */
+const JOIN_PART_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>([
+  "text",
+  "list",
+  "date",
+  "number",
+]);
+const MAX_SEPARATOR_LENGTH = 10;
+const CALCULATION_SOURCES: Readonly<Record<CalculationKind, readonly [number, number]>> = {
+  sum: [2, 20],
+  years_between: [2, 2],
+  days_between: [2, 2],
+  join: [2, 10],
+};
+
+/**
+ * The smart rules of fields that already passed one by one: each rule names
+ * another field of the template of a kind its test or calculation can read;
+ * no rule chain loops back; a calculated field is one value, not inherited,
+ * and isn't itself a source of a calculation.
+ */
+function checkSmartRules(fields: readonly JsonValue[], issues: IssueList): void {
+  const byKey = new Map<string, Readonly<Record<string, JsonValue | undefined>>>();
+  for (const f of fields) {
+    if (isPlainObject(f) && typeof f.key === "string") byKey.set(f.key, ownOnly(f));
+  }
+  const calculated = new Set<string>();
+  for (const f of byKey.values()) {
+    if (f.calculate !== undefined && typeof f.key === "string") calculated.add(f.key);
+  }
+  fields.forEach((raw, i) => {
+    if (issues.full || !isPlainObject(raw)) return;
+    const f = ownOnly(raw);
+    const path = ["fields", i];
+    const key = typeof f.key === "string" ? f.key : "";
+    if (f.showWhen !== undefined) {
+      checkShowWhen(f.showWhen, key, byKey, [...path, "showWhen"], issues);
+      if (key === RIGHTS_FIELD_KEY || f.kind === "rights") {
+        issues.add(
+          [...path, "showWhen"],
+          "not_for_rights",
+          "The rights field is always shown, so it can't have a show-when rule.",
+        );
+      }
+    }
+    if (f.calculate !== undefined) {
+      checkCalculation(f, byKey, calculated, [...path, "calculate"], issues);
+    }
+  });
+  if (issues.count > 0) return;
+  // A show-when chain must end: a field can't depend, through others, on itself.
+  const state = new Map<string, "open" | "done">();
+  const loops = (key: string): boolean => {
+    const at = state.get(key);
+    if (at === "done") return false;
+    if (at === "open") return true;
+    state.set(key, "open");
+    const rule = byKey.get(key)?.showWhen;
+    const next = isPlainObject(rule) && typeof rule.field === "string" ? rule.field : undefined;
+    const found = next !== undefined && loops(next);
+    state.set(key, "done");
+    return found;
+  };
+  fields.forEach((raw, i) => {
+    if (issues.full || !isPlainObject(raw) || typeof raw.key !== "string") return;
+    if (raw.showWhen !== undefined && state.get(raw.key) === undefined && loops(raw.key)) {
+      issues.add(
+        ["fields", i, "showWhen"],
+        "rule_loop",
+        `${shown(raw.key)}'s show-when rule leads back to itself through other fields.`,
+      );
+    }
+  });
+}
+
+function checkShowWhen(
+  value: JsonValue,
+  self: string,
+  byKey: ReadonlyMap<string, Readonly<Record<string, JsonValue | undefined>>>,
+  path: readonly (string | number)[],
+  issues: IssueList,
+): void {
+  if (!isPlainObject(value)) {
+    issues.add(path, "not_an_object", "showWhen must be an object, or be left out.");
+    return;
+  }
+  const rule = ownOnly(value);
+  unknownProps(rule, SHOW_WHEN_KEYS, path, "a show-when rule", issues);
+  const source = typeof rule.field === "string" ? byKey.get(rule.field) : undefined;
+  if (source === undefined || rule.field === self) {
+    issues.add(
+      [...path, "field"],
+      "unknown_field",
+      "A show-when rule names another field of this template.",
+    );
+    return;
+  }
+  const test = rule.test;
+  if (!(SHOW_WHEN_TESTS as readonly unknown[]).includes(test)) {
+    issues.add([...path, "test"], "invalid_test", `test is one of: ${SHOW_WHEN_TESTS.join(", ")}.`);
+    return;
+  }
+  const kind = source.kind as FieldKind;
+  const label = shown(typeof source.label === "string" ? source.label : "");
+  if (test === "equals" || test === "not_equals") {
+    if (!COMPARABLE_KINDS.has(kind)) {
+      issues.add(
+        [...path, "test"],
+        "not_for_kind",
+        `${label} is a ${kind} field; equals compares text, list, number and yes/no fields only.`,
+      );
+      return;
+    }
+    const v = rule.value;
+    const fits =
+      kind === "number"
+        ? typeof v === "number" && Number.isFinite(v)
+        : kind === "yes_no"
+          ? typeof v === "boolean"
+          : typeof v === "string" &&
+            v.length > 0 &&
+            v.length <= MAX_SHORT_TEXT_LENGTH &&
+            (kind !== "list" || listHas(source, v));
+    if (!fits) {
+      issues.add(
+        [...path, "value"],
+        "invalid_value",
+        kind === "list"
+          ? `value must be one of ${label}'s options.`
+          : `value must be a ${kind === "yes_no" ? "yes or no (true or false)" : kind} value.`,
+      );
+    }
+    if (rule.values !== undefined) {
+      issues.add([...path, "values"], "not_for_test", "values is only for the one_of test.");
+    }
+    return;
+  }
+  if (test === "one_of") {
+    if (!ONE_OF_KINDS.has(kind)) {
+      issues.add(
+        [...path, "test"],
+        "not_for_kind",
+        `${label} is a ${kind} field; one_of reads text and list fields only.`,
+      );
+      return;
+    }
+    const list = rule.values;
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_SHOW_WHEN_VALUES) {
+      issues.add(
+        [...path, "values"],
+        "invalid_values",
+        `values lists 1 to ${String(MAX_SHOW_WHEN_VALUES)} values.`,
+      );
+    } else {
+      (list as readonly JsonValue[]).forEach((v, n) => {
+        if (
+          typeof v !== "string" ||
+          v.length === 0 ||
+          v.length > MAX_SHORT_TEXT_LENGTH ||
+          (kind === "list" && !listHas(source, v))
+        ) {
+          issues.add(
+            [...path, "values", n],
+            "invalid_value",
+            kind === "list"
+              ? `Each value must be one of ${label}'s options.`
+              : "Each value is text.",
+          );
+        }
+      });
+    }
+    if (rule.value !== undefined) {
+      issues.add([...path, "value"], "not_for_test", "value is only for equals and not_equals.");
+    }
+    return;
+  }
+  if (rule.value !== undefined || rule.values !== undefined) {
+    issues.add(path, "not_for_test", "The filled and empty tests take no value.");
+  }
+}
+
+function listHas(field: Readonly<Record<string, JsonValue | undefined>>, value: string): boolean {
+  const options = field.options;
+  return (
+    Array.isArray(options) &&
+    (options as readonly JsonValue[]).some((o) => isPlainObject(o) && o.value === value)
+  );
+}
+
+function checkCalculation(
+  f: Readonly<Record<string, JsonValue | undefined>>,
+  byKey: ReadonlyMap<string, Readonly<Record<string, JsonValue | undefined>>>,
+  calculated: ReadonlySet<string>,
+  path: readonly (string | number)[],
+  issues: IssueList,
+): void {
+  const value = f.calculate;
+  if (!isPlainObject(value)) {
+    issues.add(path, "not_an_object", "calculate must be an object, or be left out.");
+    return;
+  }
+  const calc = ownOnly(value);
+  unknownProps(calc, CALCULATION_KEYS, path, "a calculation", issues);
+  const kind = calc.kind;
+  if (!(CALCULATIONS as readonly unknown[]).includes(kind)) {
+    issues.add(
+      [...path, "kind"],
+      "invalid_calculation",
+      `kind is one of: ${CALCULATIONS.join(", ")}.`,
+    );
+    return;
+  }
+  const ck = kind as CalculationKind;
+  const target = f.kind as FieldKind;
+  const wants: readonly FieldKind[] = ck === "join" ? ["text", "long_text"] : ["number"];
+  if (!wants.includes(target)) {
+    issues.add(
+      path,
+      "not_for_kind",
+      `A ${ck} calculation fills a ${wants.join(" or ")} field, not a ${target} field.`,
+    );
+  }
+  if (f.repeatable === true || f.inherited === true) {
+    issues.add(
+      path,
+      "calculated_one_value",
+      "A calculated field holds one value of its own: it can't repeat or be inherited.",
+    );
+  }
+  if (calc.separator !== undefined) {
+    if (ck !== "join") {
+      issues.add([...path, "separator"], "not_for_calculation", "separator is only for join.");
+    } else if (
+      typeof calc.separator !== "string" ||
+      calc.separator.length > MAX_SEPARATOR_LENGTH ||
+      LINE_BREAKS.test(calc.separator)
+    ) {
+      issues.add(
+        [...path, "separator"],
+        "invalid_separator",
+        `separator is at most ${String(MAX_SEPARATOR_LENGTH)} characters on one line.`,
+      );
+    }
+  }
+  const [least, most] = CALCULATION_SOURCES[ck];
+  const sources = calc.fields;
+  if (!Array.isArray(sources) || sources.length < least || sources.length > most) {
+    issues.add(
+      [...path, "fields"],
+      "invalid_fields",
+      least === most
+        ? `A ${ck} calculation reads exactly ${String(least)} fields.`
+        : `A ${ck} calculation reads ${String(least)} to ${String(most)} fields.`,
+    );
+    return;
+  }
+  const seen = new Set<string>();
+  (sources as readonly JsonValue[]).forEach((key, n) => {
+    const at = [...path, "fields", n];
+    const source = typeof key === "string" ? byKey.get(key) : undefined;
+    if (source === undefined || key === f.key) {
+      issues.add(at, "unknown_field", "A calculation reads other fields of this template.");
+      return;
+    }
+    const k = key as string;
+    if (seen.has(k)) {
+      issues.add(at, "duplicate", `${shown(k)} is listed twice.`);
+      return;
+    }
+    seen.add(k);
+    if (calculated.has(k)) {
+      issues.add(
+        at,
+        "calculated_source",
+        `${shown(k)} is calculated itself, so it can't be read here.`,
+      );
+      return;
+    }
+    const sk = source.kind as FieldKind;
+    const ok =
+      ck === "sum"
+        ? sk === "number"
+        : ck === "join"
+          ? JOIN_PART_KINDS.has(sk) && source.repeatable !== true
+          : sk === "date" && source.repeatable !== true;
+    if (!ok) {
+      issues.add(
+        at,
+        "not_for_kind",
+        ck === "sum"
+          ? `${shown(k)} isn't a number field, so it can't be added up.`
+          : ck === "join"
+            ? `${shown(k)} must be a text, list, date or number field holding one value.`
+            : `${shown(k)} must be a date field holding one value.`,
+      );
+    }
+  });
+}
+
+/** True when the template has any smart rule (T-194). */
+export function hasSmartRules(template: FieldTemplate): boolean {
+  return template.fields.some((f) => f.showWhen !== undefined || f.calculate !== undefined);
+}
+
+function isFilled(value: JsonValue | undefined): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return (value as readonly JsonValue[]).some((v) => isFilled(v));
+  return true;
+}
+
+function scalarItems(value: JsonValue | undefined): readonly JsonValue[] {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? (value as readonly JsonValue[]) : [value];
+}
+
+function passes(rule: ShowWhen, value: JsonValue | undefined): boolean {
+  switch (rule.test) {
+    case "filled":
+      return isFilled(value);
+    case "empty":
+      return !isFilled(value);
+    case "equals":
+      return scalarItems(value).some((v) => v === rule.value);
+    case "not_equals":
+      return !scalarItems(value).some((v) => v === rule.value);
+    case "one_of": {
+      const wanted = new Set(rule.values ?? []);
+      return scalarItems(value).some((v) => typeof v === "string" && wanted.has(v));
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * The keys of the fields a record's values hide (T-194, D-612): a field is
+ * hidden when its show-when test fails on the other field's value, and a
+ * hidden field counts as empty for any rule that reads it. Rules that
+ * don't make sense (a template that never passed `validateTemplate`) hide
+ * nothing more than a loop-free walk finds. Never throws.
+ */
+export function hiddenFields(
+  template: FieldTemplate,
+  fields: Readonly<Record<string, JsonValue>>,
+): ReadonlySet<string> {
+  const hidden = new Set<string>();
+  try {
+    const byKey = new Map(template.fields.map((f) => [f.key, f]));
+    const memo = new Map<string, boolean>();
+    const isHidden = (key: string, depth: number): boolean => {
+      const known = memo.get(key);
+      if (known !== undefined) return known;
+      const rule = byKey.get(key)?.showWhen;
+      let result = false;
+      if (rule !== undefined && depth <= byKey.size) {
+        const sourceHidden = isHidden(rule.field, depth + 1);
+        const value =
+          sourceHidden || !Object.hasOwn(fields, rule.field) ? undefined : fields[rule.field];
+        result = !passes(rule, value);
+      }
+      memo.set(key, result);
+      return result;
+    };
+    for (const f of template.fields) if (isHidden(f.key, 0)) hidden.add(f.key);
+  } catch {
+    // Hide nothing more: the check refuses a template it can't read.
+  }
+  return hidden;
+}
+
+const DAY_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function dayNumber(value: JsonValue | undefined): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const m = DAY_DATE.exec(value);
+  if (m === null) return undefined;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+    return undefined;
+  }
+  return t / 86_400_000;
+}
+
+function joinPart(value: JsonValue | undefined, field: FieldDefinition | undefined): string {
+  if (value === undefined || value === null || field === undefined) return "";
+  if (field.kind === "list" && typeof value === "string") {
+    return (field.options ?? []).find((o) => o.value === value)?.label ?? value;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * What a calculated field holds for these values (T-194, D-612), or
+ * undefined when there is nothing to work out (no source has a value, a
+ * date isn't day-precise, the result would be out of range). Hidden
+ * sources count as empty. Never throws.
+ */
+export function calculatedValue(
+  field: FieldDefinition,
+  template: FieldTemplate,
+  fields: Readonly<Record<string, JsonValue>>,
+  hidden: ReadonlySet<string> = hiddenFields(template, fields),
+): JsonValue | undefined {
+  try {
+    const calc = field.calculate;
+    if (calc === undefined) return undefined;
+    const byKey = new Map(template.fields.map((f) => [f.key, f]));
+    const read = (key: string): JsonValue | undefined =>
+      hidden.has(key) || !Object.hasOwn(fields, key) ? undefined : fields[key];
+    switch (calc.kind) {
+      case "sum": {
+        let total = 0;
+        let any = false;
+        for (const key of calc.fields) {
+          for (const v of scalarItems(read(key))) {
+            if (typeof v === "number" && Number.isFinite(v)) {
+              total += v;
+              any = true;
+            }
+          }
+        }
+        if (!any) return undefined;
+        const rounded = Math.round(total * 1e6) / 1e6;
+        return Number.isFinite(rounded) && Math.abs(rounded) <= 1e12 ? rounded : undefined;
+      }
+      case "years_between":
+      case "days_between": {
+        const [fromKey, toKey] = calc.fields;
+        if (fromKey === undefined || toKey === undefined) return undefined;
+        const from = read(fromKey);
+        const to = read(toKey);
+        const a = dayNumber(from);
+        const b = dayNumber(to);
+        if (a === undefined || b === undefined || b < a) return undefined;
+        if (calc.kind === "days_between") return b - a;
+        const fm = DAY_DATE.exec(from as string);
+        const tm = DAY_DATE.exec(to as string);
+        if (fm === null || tm === null) return undefined;
+        let years = Number(tm[1]) - Number(fm[1]);
+        if (`${tm[2] ?? ""}${tm[3] ?? ""}` < `${fm[2] ?? ""}${fm[3] ?? ""}`) years -= 1;
+        return years;
+      }
+      case "join": {
+        const parts = calc.fields
+          .map((key) => joinPart(read(key), byKey.get(key)))
+          .filter((p) => p.length > 0);
+        if (parts.length === 0) return undefined;
+        return parts.join(calc.separator ?? " ");
+      }
+      default:
+        return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The values with every shown calculated field filled in (T-194, D-612):
+ * its worked-out value, or left out when there is nothing to work out.
+ * Hidden fields keep whatever they hold, calculated or not; nothing else
+ * changes. What the editor, imports and the service run before a save, so
+ * the server's check finds the same values. Never throws; a template with no
+ * calculation gives the same object back.
+ */
+export function fillCalculatedFields(
+  template: FieldTemplate,
+  fields: Readonly<Record<string, JsonValue>>,
+): Readonly<Record<string, JsonValue>> {
+  try {
+    const calculated = template.fields.filter((f) => f.calculate !== undefined);
+    if (calculated.length === 0) return fields;
+    const hidden = hiddenFields(template, fields);
+    const out: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
+    for (const key of Object.keys(fields)) out[key] = fields[key] as JsonValue;
+    let changed = false;
+    for (const f of calculated) {
+      if (hidden.has(f.key)) continue;
+      const value = calculatedValue(f, template, fields, hidden);
+      const had = Object.hasOwn(out, f.key);
+      if (value === undefined) {
+        if (had) {
+          Reflect.deleteProperty(out, f.key);
+          changed = true;
+        }
+      } else if (!had || JSON.stringify(out[f.key]) !== JSON.stringify(value)) {
+        out[f.key] = value;
+        changed = true;
+      }
+    }
+    return changed ? Object.freeze({ ...out }) : fields;
+  } catch {
+    return fields;
+  }
+}
+
+/** Words for a show-when rule, for the check's messages. */
+function ruleWords(rule: ShowWhen, source: FieldDefinition | undefined): string {
+  const label = shown(source?.label ?? rule.field);
+  switch (rule.test) {
+    case "filled":
+      return `${label} is empty`;
+    case "empty":
+      return `${label} has a value`;
+    case "equals":
+      return `${label} isn't ${shown(String(rule.value))}`;
+    case "not_equals":
+      return `${label} is ${shown(String(rule.value))}`;
+    default:
+      return `${label} isn't one of the values the rule names`;
+  }
+}
+
+/**
+ * The smart rules' part of the record check (T-194, D-612): a hidden field
+ * may only keep the value it had (`previous`; none for a new record), and a
+ * shown calculated field must hold what its calculation works out.
+ */
+function checkSmartValues(
+  template: FieldTemplate,
+  fields: Readonly<Record<string, JsonValue>>,
+  previous: unknown,
+  hidden: ReadonlySet<string>,
+  issues: IssueList,
+): void {
+  const byKey = new Map(template.fields.map((f) => [f.key, f]));
+  for (const f of template.fields) {
+    if (issues.full) return;
+    const path = ["fields", f.key];
+    const has = Object.hasOwn(fields, f.key);
+    if (hidden.has(f.key)) {
+      if (!has) continue;
+      const before = ownValue(previous, f.key);
+      if (before === undefined || JSON.stringify(before) !== JSON.stringify(fields[f.key])) {
+        const rule = f.showWhen;
+        issues.add(
+          path,
+          "hidden_field",
+          `${shown(f.label)} is hidden while ${rule === undefined ? "its rule fails" : ruleWords(rule, byKey.get(rule.field))}, so it can't take a new value.`,
+        );
+      }
+      continue;
+    }
+    if (f.calculate === undefined) continue;
+    const expected = calculatedValue(f, template, fields, hidden);
+    const value = has ? fields[f.key] : undefined;
+    if (expected === undefined) {
+      if (value !== undefined) {
+        issues.add(
+          path,
+          "calculated_mismatch",
+          `${shown(f.label)} fills itself, and there is nothing to work it out from yet. Leave it out.`,
+        );
+      }
+    } else if (value === undefined || JSON.stringify(value) !== JSON.stringify(expected)) {
+      issues.add(
+        path,
+        "calculated_mismatch",
+        `${shown(f.label)} fills itself: it should be ${shown(typeof expected === "string" ? expected : JSON.stringify(expected))}.`,
+      );
+    }
+  }
 }

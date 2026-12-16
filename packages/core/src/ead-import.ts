@@ -73,6 +73,7 @@ import {
   MAX_SHORT_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
   checkRecordAgainstTemplate,
+  fillCalculatedFields,
   indexTemplates,
   validateTemplate,
   webUrlProblem,
@@ -884,7 +885,8 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
             title,
             createdAt: stamp,
             updatedAt: stamp,
-            fields: built,
+            // Smart forms (T-194, D-612): calculated fields fill themselves.
+            fields: fillCalculatedFields(template.value, built),
           });
           if (record.ok) {
             return refusedKeys(

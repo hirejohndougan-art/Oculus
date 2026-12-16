@@ -132,6 +132,19 @@ export interface FieldDefinition {
   readonly standards?: readonly { readonly standard: string; readonly element: string }[];
   /** `group` fields only (T-155d): the parts of one value. */
   readonly subfields?: readonly GroupSubfield[];
+  /** Smart forms (T-194, D-612): shown only while another field passes a test. */
+  readonly showWhen?: {
+    readonly field: string;
+    readonly test: string;
+    readonly value?: string | number | boolean;
+    readonly values?: readonly string[];
+  };
+  /** Smart forms (T-194, D-612): fills itself from other fields. */
+  readonly calculate?: {
+    readonly kind: string;
+    readonly fields: readonly string[];
+    readonly separator?: string;
+  };
 }
 
 export interface FieldTemplate {

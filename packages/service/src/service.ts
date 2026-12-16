@@ -358,6 +358,7 @@ import {
   organizationDay,
   recordsInState,
   recordCheckIssues,
+  withCalculatedFields,
   refreshRecordTerms,
   restoreVersion as restoreStoredVersion,
   saveRecordIdentifiers,
@@ -3548,7 +3549,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       updatedAt: later(before.updatedAt, stamp.value),
     });
     if (!valid.ok) return valid;
-    const record = valid.value;
+    // Calculated fields fill themselves (T-194, D-612).
+    const record = await withCalculatedFields(tx, valid.value);
     // Moving it (another parent, another represented record) needs the
     // permission where it leaves and where it goes.
     const moved = await moveIssues(
@@ -4066,7 +4068,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       updatedAt: stamp.value,
     });
     if (!valid.ok) return valid;
-    const record = valid.value;
+    // Calculated fields fill themselves (T-194, D-612).
+    const record = await withCalculatedFields(tx, valid.value);
     // Who may make it, where it goes (T-041), before any record is locked.
     const allowed: ServiceResult<RecordAccess> =
       access === undefined ? await accessFor(tx, who) : { ok: true, value: access };
@@ -6305,7 +6308,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             updatedAt: stamp.value,
           });
           if (!valid.ok) return found(valid.issues);
-          const record = valid.value;
+          // Calculated fields fill themselves (T-194, D-612).
+          const record = await withCalculatedFields(tx, valid.value);
           const denied = await allowed.value.intoPlace(
             positionOf(record),
             createPermissions(record.kind),
@@ -6366,7 +6370,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           updatedAt: before.updatedAt,
         });
         if (!valid.ok) return found(valid.issues);
-        const record = valid.value;
+        // Calculated fields fill themselves (T-194, D-612).
+        const record = await withCalculatedFields(tx, valid.value);
         // A new parent, represented record or home site: the same visibility
         // and permission step the save takes (moveIssues), before any check
         // reads the place, so a parent or record out of sight is answered
@@ -6985,10 +6990,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // Messages from the public about an item (T-196a).
     ...onDemand<ItemMessageOperations>(
-      async () => (await import("./item-messages.js")).itemMessageOperations(run, clock),
+      async () =>
+        (await import("./item-messages.js")).itemMessageOperations(
+          run,
+          clock,
+          options.files,
+          scanQueue,
+          fileWarning,
+        ),
       [
         "itemMessageTarget",
         "receiveItemMessage",
+        "mayAttachItemMessageFile",
+        "receiveItemMessageWithFile",
+        "itemMessageFileContent",
         "listItemMessages",
         "readItemMessage",
         "updateItemMessage",

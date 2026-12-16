@@ -114,10 +114,17 @@ export interface WizardProps<A> {
    */
   readonly approvalLabel?: string;
   readonly saveForApproval?: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
+  /**
+   * The steps for the answers so far, when they depend on them (smart forms,
+   * T-194c, D-612: a field its rule hides isn't asked). Left out: `steps`.
+   */
+  readonly stepsFor?: (answers: A) => readonly WizardStep[];
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
-  const allSteps = props.steps;
+  const [answers, setAnswers] = useState<A>(props.initial);
+  // Smart forms (T-194c): the steps the answers so far leave.
+  const allSteps = props.stepsFor === undefined ? props.steps : props.stepsFor(answers);
   // The person's roles on the site, as the wizard's screen already asked for
   // them (`useSiteAbilities`), read from the cache without asking again.
   const queries = useContext(QueryClientContext);
@@ -137,7 +144,6 @@ export function Wizard<A>(props: WizardProps<A>) {
       })
     : allSteps;
   const first = allSteps[0]?.key ?? REVIEW_STEP;
-  const [answers, setAnswers] = useState<A>(props.initial);
   const [position, setPosition] = useState<WizardPosition>({ step: first, notSure: [] });
   const [returnToReview, setReturnToReview] = useState(false);
   const [keeper, setKeeper] = useState<WizardDraftKeeper | undefined>(() =>

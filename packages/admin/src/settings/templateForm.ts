@@ -104,6 +104,87 @@ export interface FieldDraft {
   /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
   readonly min: string;
   readonly max: string;
+  /** Smart forms (T-194b, D-612): "show only when" as typed; `field` "" for always shown. */
+  readonly showWhen: ShowWhenDraft;
+  /** Smart forms (T-194b, D-612): "fills itself" as chosen; `kind` "" for typed by hand. */
+  readonly calculate: CalculationDraft;
+}
+
+/** A field's show-when rule in the form (T-194b). */
+export interface ShowWhenDraft {
+  /** The other field's key, or "" when the field is always shown. */
+  readonly field: string;
+  readonly test: string;
+  /** `equals` and `not_equals`: the value as typed or chosen. */
+  readonly value: string;
+  /** `one_of`: the values, one per line. */
+  readonly values: string;
+}
+
+/** A field's calculation in the form (T-194b). */
+export interface CalculationDraft {
+  /** `sum`, `years_between`, `days_between`, `join`, or "" for none. */
+  readonly kind: string;
+  /** The other fields' keys, in order. */
+  readonly fields: readonly string[];
+  readonly separator: string;
+}
+
+export const NO_SHOW_WHEN: ShowWhenDraft = { field: "", test: "filled", value: "", values: "" };
+export const NO_CALCULATION: CalculationDraft = { kind: "", fields: [], separator: "" };
+
+function showWhenDraft(value: unknown): ShowWhenDraft {
+  if (!isPlain(value) || typeof value.field !== "string") return NO_SHOW_WHEN;
+  const v = value.value;
+  return {
+    field: value.field,
+    test: typeof value.test === "string" ? value.test : "filled",
+    value:
+      typeof v === "boolean" ? (v ? "true" : "false") : typeof v === "number" ? String(v) : text(v),
+    values: Array.isArray(value.values) ? (value.values as unknown[]).map(text).join("\n") : "",
+  };
+}
+
+function calculationDraft(value: unknown): CalculationDraft {
+  if (!isPlain(value) || typeof value.kind !== "string") return NO_CALCULATION;
+  return {
+    kind: value.kind,
+    fields: Array.isArray(value.fields) ? (value.fields as unknown[]).map(text) : [],
+    separator: text(value.separator),
+  };
+}
+
+/** A show-when rule as the API takes it, its value typed as the other field's kind (T-194b). */
+export function showWhenFromDraft(
+  d: ShowWhenDraft,
+  sourceKind: FieldKind | undefined,
+): Record<string, unknown> | undefined {
+  if (d.field === "") return undefined;
+  const out: Record<string, unknown> = { field: d.field, test: d.test };
+  if (d.test === "equals" || d.test === "not_equals") {
+    const typed = d.value.trim();
+    if (sourceKind === "number" && /^-?(?:\d+\.?\d*|\.\d+)$/.test(typed)) out.value = Number(typed);
+    else if (sourceKind === "yes_no" && (typed === "true" || typed === "false")) {
+      out.value = typed === "true";
+    } else out.value = typed;
+  }
+  if (d.test === "one_of") {
+    out.values = d.values
+      .split("\n")
+      .map((v) => v.trim())
+      .filter((v) => v !== "");
+  }
+  return out;
+}
+
+/** A calculation as the API takes it (T-194b). */
+export function calculationFromDraft(d: CalculationDraft): Record<string, unknown> | undefined {
+  if (d.kind === "") return undefined;
+  return {
+    kind: d.kind,
+    fields: d.fields,
+    ...(d.kind === "join" && d.separator !== "" ? { separator: d.separator } : {}),
+  };
 }
 
 export interface TemplateDraft {
@@ -177,6 +258,8 @@ export function fieldDraft(field: unknown): FieldDraft {
       : [],
     min: typeof f.min === "number" ? String(f.min) : "",
     max: typeof f.max === "number" ? String(f.max) : "",
+    showWhen: showWhenDraft(f.showWhen),
+    calculate: calculationDraft(f.calculate),
   };
 }
 
@@ -240,6 +323,8 @@ export function newFieldDraft(): FieldDraft {
     subfields: [],
     min: "",
     max: "",
+    showWhen: NO_SHOW_WHEN,
+    calculate: NO_CALCULATION,
   };
 }
 
@@ -308,7 +393,10 @@ function without(source: Plain, keys: readonly string[]): Record<string, unknown
 }
 
 /** The field as the API takes it. */
-export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
+export function fieldFromDraft(
+  d: FieldDraft,
+  kinds: ReadonlyMap<string, FieldKind> = new Map(),
+): Record<string, unknown> {
   // Settings of another kind go when the kind changes; the edited ones are set below.
   const dropped = Object.entries(KIND_ONLY)
     .filter(([, kinds]) => !kinds.includes(d.kind))
@@ -323,6 +411,8 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
     "subfields",
     "min",
     "max",
+    "showWhen",
+    "calculate",
   ]);
   out.key = d.key.trim();
   out.label = d.label.trim();
@@ -341,6 +431,11 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }
   if (d.kind === "group") out.subfields = d.subfields.map(subfieldFromDraft);
+  // Smart forms (T-194b, D-612): the server checks the rules with the template.
+  const showWhen = showWhenFromDraft(d.showWhen, kinds.get(d.showWhen.field));
+  if (showWhen !== undefined) out.showWhen = showWhen;
+  const calculate = calculationFromDraft(d.calculate);
+  if (calculate !== undefined) out.calculate = calculate;
   const length = d.maxLength.trim();
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.
@@ -363,7 +458,8 @@ export function templateFromDraft(d: TemplateDraft): Record<string, unknown> {
   out.label = d.label.trim();
   if (d.description.trim() !== "") out.description = d.description.trim();
   out.appliesTo = RECORD_KINDS.filter((k) => d.appliesTo.includes(k));
-  out.fields = d.fields.map(fieldFromDraft);
+  const kinds = new Map(d.fields.map((f) => [f.key.trim(), f.kind]));
+  out.fields = d.fields.map((f) => fieldFromDraft(f, kinds));
   delete out.screens;
   if (d.screens.length > 0) {
     const keyOf = new Map(d.fields.map((f) => [f.uid, f.key.trim()]));

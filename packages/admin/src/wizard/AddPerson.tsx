@@ -31,6 +31,7 @@ import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queri
 import styles from "../records/Records.module.css";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import { stepsFromTemplate, type WizardStep } from "./model";
+import { hiddenKeys, smartRecord } from "../records/smartFields";
 import { t } from "../i18n";
 
 export const ADD_PERSON = "add-person";
@@ -262,6 +263,18 @@ export function AddPerson(props: { readonly siteId: string }) {
   }
   const steps = personSteps(template);
   const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
+  // Smart forms (T-194c, D-612): a field its rule hides isn't asked, and one
+  // that fills itself never is.
+  const stepsFor = (a: PersonAnswers): readonly WizardStep[] => {
+    const values = recordDraft(personDraft(a, [], template, steps), template).fields as Readonly<
+      Record<string, unknown>
+    >;
+    const hidden = hiddenKeys(template, values);
+    return steps.filter((s) => {
+      const f = fieldOf(s);
+      return f === undefined || (!hidden.has(f.key) && f.calculate === undefined);
+    });
+  };
 
   return (
     <Wizard<PersonAnswers>
@@ -271,6 +284,7 @@ export function AddPerson(props: { readonly siteId: string }) {
       title={t("admin.wizard.add_person.add_a_person")}
       lead={t("admin.wizard.add_person.a_person_family_or_organization")}
       steps={steps}
+      stepsFor={stepsFor}
       initial={emptyAnswers(template)}
       draftId={draftParam ?? undefined}
       decode={(raw) => decodePerson(raw, template)}
@@ -347,7 +361,8 @@ export function AddPerson(props: { readonly siteId: string }) {
         const draft = personDraft(a, notSure, template, steps);
         const saved = await api<{ record: { id: string } }>("/api/records", {
           method: "POST",
-          body: { record: recordDraft(draft, template) },
+          // A hidden field sends nothing, a calculated one what it works out (T-194c).
+          body: { record: smartRecord(recordDraft(draft, template), template, undefined) },
           site: siteId,
         });
         return { title: draft.title, href: `/sites/${siteId}/authorities/${saved.record.id}` };

@@ -169,11 +169,14 @@ export async function insertItemMessage(
     readonly recordId: RecordId;
     readonly message: ItemMessage;
     readonly urgent: boolean;
+    /** Chosen beforehand when a file comes with it (T-196c2): its copy's log names the message. */
+    readonly id?: string;
   },
 ): Promise<{ readonly id: string; readonly receivedAt: string }> {
   org(organizationId);
   if (!isSiteId(input.siteId) || !isRecordId(input.recordId)) throw new TypeError("not an ID");
-  const id = randomUUID();
+  if (input.id !== undefined && !isRecordId(input.id)) throw new TypeError("not an ID");
+  const id = input.id ?? randomUUID();
   const m = input.message;
   const [row] = await tx.rows<{ received_at: string }>(sql`
     INSERT INTO public.item_messages (organization_id, id, site_id, record_id, kind, urgent,

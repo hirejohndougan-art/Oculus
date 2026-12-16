@@ -132,6 +132,8 @@ import {
   checkRecordAgainstTemplate,
   isTemplateRegistry,
   valueFitsField,
+  hasSmartRules,
+  hiddenFields,
   templateOfRecord,
   type FieldDefinition,
   type FieldTemplate,
@@ -818,6 +820,19 @@ function compose(
     });
   }
 
+  // Smart forms (T-194, D-612): a value kept in a field its show-when rule
+  // hides is staff only, never published, while the rule hides it.
+  if (hasSmartRules(own.template)) {
+    const values: Record<string, FieldValue> = Object.create(null) as Record<string, FieldValue>;
+    for (const c of candidates) values[c.key] = c.value;
+    const hidden = hiddenFields(own.template, values);
+    for (let i = 0; i < candidates.length; i += 1) {
+      const c = candidates[i];
+      if (c !== undefined && c.inTemplate && hidden.has(c.key) && c.visibility !== "staff") {
+        candidates[i] = { ...c, visibility: "staff" };
+      }
+    }
+  }
   const fitting = dropUnfit(target, own.template, candidates, up, notes, checkers);
   const shaped = withholdMisfits(fitting, own.byKey, notes);
   const typed = withholdIdentifiers(shaped, own.byKey, notes, checkers, target.organizationId);
@@ -1438,10 +1453,14 @@ function dropUnfit(
           : { ...f, required: false },
       ),
     };
+    // Inherited values only: the smart rules (T-194) read every field, and
+    // were checked when each record was saved.
     const problems = checkRecordAgainstTemplate(
       probe,
       loose,
-      (checkers === undefined ? {} : { checkers }) as TemplateCheckOptions,
+      (checkers === undefined
+        ? { smartRules: false }
+        : { checkers, smartRules: false }) as TemplateCheckOptions,
     );
     const unfit = new Map<string, Issue[]>();
     let unsure = false;

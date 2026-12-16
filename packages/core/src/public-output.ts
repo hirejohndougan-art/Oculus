@@ -1099,10 +1099,14 @@ function templateCheck(
     fields: template.fields.map((f) => ({ ...f, required: false })),
   };
   const probe = Object.freeze({ ...record, fields }) as CatalogRecord;
+  // The view holds only public values, so the smart rules (T-194), which
+  // read every field, were checked on the save, not here.
   const problems = checkRecordAgainstTemplate(
     probe,
     loose,
-    (checkers === undefined ? {} : { checkers }) as TemplateCheckOptions,
+    (checkers === undefined
+      ? { smartRules: false }
+      : { checkers, smartRules: false }) as TemplateCheckOptions,
   );
   const linkKeys = new Set(
     template.fields.filter((f) => f.kind === "record_link").map((f) => f.key),

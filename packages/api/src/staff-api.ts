@@ -486,6 +486,7 @@ export const PHOTO_TAG_ROUTES = Object.freeze([
 export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:siteId/item-messages" },
   { method: "GET", path: "/api/sites/:siteId/item-messages/:id" },
+  { method: "GET", path: "/api/sites/:siteId/item-messages/:id/file" },
   { method: "PUT", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "DELETE", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "GET", path: "/api/records/:id/item-messages/count" },

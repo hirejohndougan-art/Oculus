@@ -636,6 +636,16 @@ export type {
   ItemMessagePerson,
   StoredItemMessage,
 } from "./item-messages.js";
+// A visitor's file kept with a message (T-196c2, D-610; migration 0610).
+export {
+  ITEM_MESSAGE_FILE_MAX_BYTES,
+  ITEM_MESSAGE_FILE_TYPES,
+  insertItemMessageFile,
+  insertItemMessageFileEvent,
+  isItemMessageFileName,
+  readItemMessageFiles,
+} from "./item-message-files.js";
+export type { ItemMessageFile } from "./item-message-files.js";
 // BagIt export (T-144b5, D-547): the bags, their work lists and entries.
 export {
   BAG_KEEP_DAYS,

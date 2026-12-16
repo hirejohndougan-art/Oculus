@@ -37,6 +37,8 @@ import {
   makeRecordLinkChecker,
   indexRelationshipTypes,
   sameJson,
+  fillCalculatedFields,
+  validateRecord,
   type ArchivalLevel,
   type CatalogRecord,
   type FieldTemplate,
@@ -48,6 +50,26 @@ import { lockDefinition, readRecordType, readRecordsForChecks, readTemplate } fr
 import type { Queryable } from "./client.js";
 import { readIdentifierTypes, readRecordIdentifiers } from "./identifiers.js";
 import { sql } from "./sql.js";
+
+/**
+ * The record with its calculated fields filled in from its template as it
+ * is now (T-194, D-612), before a save's checks, so a calculated value is
+ * never typed and never stale. A record whose template has no calculation,
+ * or can't be read (the checks then refuse it), comes back as it was.
+ */
+export async function withCalculatedFields(
+  db: Queryable,
+  record: CatalogRecord,
+): Promise<CatalogRecord> {
+  const template = await readTemplate(db, record.organizationId, record.templateKey);
+  if (!template?.ok) return record;
+  const t = template.value.template;
+  if (!t.fields.some((f) => f.calculate !== undefined)) return record;
+  const fields = fillCalculatedFields(t, record.fields);
+  if (fields === record.fields) return record;
+  const valid = validateRecord({ ...record, fields });
+  return valid.ok ? valid.value : record;
+}
 
 /** How `recordCheckIssues` checks and reports. */
 export interface RecordCheckOptions {
@@ -208,6 +230,8 @@ export async function recordCheckIssues(
       problems.push(
         ...report(
           checkRecordAgainstTemplate(candidate, template.value.template, {
+            // A field its show-when rule hides keeps only what it held (T-194).
+            ...(stored === undefined ? {} : { previousFields: stored.fields }),
             checkers: {
               identifier: identifier.value,
               record_link: links.value,

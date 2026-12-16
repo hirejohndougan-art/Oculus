@@ -97,6 +97,54 @@ describe("Catalog an item (T-180)", () => {
     });
   });
 
+  it("doesn't ask for a field its rule hides, nor one that fills itself (T-194c, D-612)", async () => {
+    const smart: FieldTemplate = {
+      ...ITEM,
+      fields: [
+        f("storage_location", "Storage location", { visibility: "staff" }),
+        f("description", "Description", { kind: "long_text" }),
+        f("date", "Date", { kind: "date", showWhen: { field: "description", test: "filled" } }),
+        f("extent", "Extent", { kind: "number", calculate: { kind: "sum", fields: ["a", "b"] } }),
+      ],
+    };
+    const user = userEvent.setup();
+    const sent = server({
+      "GET /api/templates": () => [
+        200,
+        { templates: [{ key: ITEM.key, version: 1, template: smart }] },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await screen.findByRole("heading", { name: "What is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Description" });
+    // No description: the date isn't asked; the extent is never asked.
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "Storage location" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "Check your answers" });
+    expect(screen.queryByText("Date")).toBeNull();
+    expect(screen.queryByText("Extent")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save as a draft record" }));
+    expect(await screen.findByText(/Saved Invented view as a draft record/)).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/records");
+    expect((post?.body as { record: { fields: Record<string, unknown> } }).record.fields).toEqual(
+      {},
+    );
+    cleanup();
+    // With a description, the date is asked.
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await screen.findByRole("heading", { name: "What is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented harbor");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Description/ }), "A harbor");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Date" })).toBeTruthy();
+  });
+
   it("is only for people who may make item records", async () => {
     server({ "GET /api/working-site": () => [200, { createKinds: [], review: false }] });
     renderAt(`/sites/${SITE_1}/wizards/add-item`);

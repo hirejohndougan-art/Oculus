@@ -266,6 +266,7 @@ import type { ShownBook } from "./public-books.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
+import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
@@ -5335,6 +5336,8 @@ export interface PublicPageOptions {
     readonly seal: SubmissionSeal;
     readonly target: RecordService["itemMessageTarget"];
     readonly submit: RecordService["receiveItemMessage"];
+    /** A message with a photo or document (T-196c2b); left out, the form takes no file. */
+    readonly submitWithFile?: RecordService["receiveItemMessageWithFile"];
     /** Milliseconds now, for the seal and the counts (tests). */
     readonly clock?: () => number;
   };
@@ -5372,6 +5375,9 @@ export interface PublicPageOptions {
 export const FORM_SEAL_HEADER = "x-oculus-form-seal";
 /** The header naming the file block a file is sent to. */
 export const FILE_BLOCK_HEADER = "x-oculus-file-block";
+/** The most a message post may be: a 10 MiB file and the form's text (T-196c2b, D-610). */
+export const MESSAGE_POST_MAX_BYTES = 10 * 1024 * 1024 + 64 * 1024;
+
 /** Files sent (or taken off) per client address per hour (D-158), counted here. */
 export const DEED_FORM_FILE_SENDS_PER_HOUR = 60;
 
@@ -7669,12 +7675,20 @@ export function publicPages(options: PublicPageOptions): {
             ),
           )
         : {};
+    // A multipart post (T-196c2b): its bytes go to the form's module unread.
+    const upload = post ? request.upload : undefined;
+    const boundary = multipartBoundary(request.headers["content-type"]);
+    const store = options.files?.store;
     return {
       site,
       look,
       recordId,
       client: clientKey(request.ip),
       ...(post ? { fields } : {}),
+      ...(upload !== undefined && boundary !== undefined
+        ? { multipart: { boundary, chunks: () => upload.chunks() } }
+        : {}),
+      ...(store === undefined ? {} : { store }),
       messages,
       counts: messageCounts,
       ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
@@ -7953,6 +7967,10 @@ export function publicPages(options: PublicPageOptions): {
         method: "POST",
         path: "/site/messages/:recordId",
         form: true,
+        // A photo or document with the message (T-196c2b): a multipart post,
+        // streamed to the form's module; its form posts as before.
+        formFiles: true,
+        upload: { maxBytes: MESSAGE_POST_MAX_BYTES },
         handler: async (request) => {
           const r = await messageRequest(request, true);
           return (await import("./item-message-page.js")).takeItemMessage(r);

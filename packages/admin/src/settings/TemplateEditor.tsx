@@ -603,6 +603,7 @@ function TemplateForm(props: {
                     field={field}
                     index={index}
                     count={draft.fields.length}
+                    others={draft.fields.filter((_, i) => i !== index)}
                     onChange={(next) => {
                       changeField(index, next);
                     }}
@@ -752,6 +753,8 @@ function FieldCard(props: {
   readonly field: FieldDraft;
   readonly index: number;
   readonly count: number;
+  /** The template's other fields, for the smart rules (T-194b). */
+  readonly others: readonly FieldDraft[];
   readonly onChange: (next: Partial<FieldDraft>) => void;
   readonly onMove: (step: -1 | 1) => void;
   readonly onRemove: () => void;
@@ -951,7 +954,208 @@ function FieldCard(props: {
       ) : null}
       {field.kind === "list" ? <OptionsEditor field={field} onChange={onChange} /> : null}
       {field.kind === "group" ? <SubfieldsEditor field={field} onChange={onChange} /> : null}
+      <SmartRulesEditor field={field} others={props.others} onChange={onChange} />
     </section>
+  );
+}
+
+/** The kinds each test reads, and each calculation's target and sources (D-612). */
+const COMPARABLE: ReadonlySet<string> = new Set(["text", "list", "number", "yes_no"]);
+const ONE_OF: ReadonlySet<string> = new Set(["text", "list"]);
+const JOIN_PARTS: ReadonlySet<string> = new Set(["text", "list", "date", "number"]);
+
+/**
+ * Smart forms in a field's card (T-194b, D-612): "Show this field" (always,
+ * or only while another field passes a test) and "Fills itself" (a total,
+ * years or days between two dates, or parts joined). The server checks the
+ * rules when the template is saved; the choices here only offer what fits.
+ */
+function SmartRulesEditor(props: {
+  readonly field: FieldDraft;
+  readonly others: readonly FieldDraft[];
+  readonly onChange: (next: Partial<FieldDraft>) => void;
+}) {
+  const { field, others, onChange } = props;
+  const named = others.filter((o) => o.key.trim() !== "");
+  const nameOf = (o: FieldDraft) => o.label.trim() || o.key;
+  const rule = field.showWhen;
+  const source = named.find((o) => o.key.trim() === rule.field);
+  const tests = [
+    { id: "filled", label: t("smart.test.filled") },
+    { id: "empty", label: t("smart.test.empty") },
+    ...(source !== undefined && COMPARABLE.has(source.kind)
+      ? [
+          { id: "equals", label: t("smart.test.equals") },
+          { id: "not_equals", label: t("smart.test.not_equals") },
+        ]
+      : []),
+    ...(source !== undefined && ONE_OF.has(source.kind)
+      ? [{ id: "one_of", label: t("smart.test.one_of") }]
+      : []),
+  ];
+  const calc = field.calculate;
+  const kinds = [
+    ...(field.kind === "number"
+      ? [
+          { id: "sum", label: t("smart.calc.sum") },
+          { id: "years_between", label: t("smart.calc.years_between") },
+          { id: "days_between", label: t("smart.calc.days_between") },
+        ]
+      : []),
+    ...(field.kind === "text" || field.kind === "long_text"
+      ? [{ id: "join", label: t("smart.calc.join") }]
+      : []),
+  ];
+  const plain = named.filter((o) => o.calculate.kind === "" && !o.repeatable);
+  const dates = plain.filter((o) => o.kind === "date");
+  const sources =
+    calc.kind === "sum"
+      ? named.filter((o) => o.kind === "number" && o.calculate.kind === "")
+      : calc.kind === "join"
+        ? plain.filter((o) => JOIN_PARTS.has(o.kind))
+        : [];
+  const setCalc = (next: Partial<FieldDraft["calculate"]>) => {
+    onChange({ calculate: { ...calc, ...next } });
+  };
+  return (
+    <div className={records.grid}>
+      <Choice
+        label={t("smart.show")}
+        value={rule.field}
+        placeholder={t("smart.show.always")}
+        options={[
+          { id: "", label: t("smart.show.always") },
+          ...named.map((o) => ({
+            id: o.key.trim(),
+            label: t("smart.show.when", { field: nameOf(o) }),
+          })),
+        ]}
+        onChange={(v) => {
+          onChange({ showWhen: { field: v, test: "filled", value: "", values: "" } });
+        }}
+        help={t("smart.show.help")}
+      />
+      {rule.field === "" ? null : (
+        <Choice
+          label={t("smart.test")}
+          value={rule.test}
+          options={tests}
+          onChange={(v) => {
+            onChange({ showWhen: { ...rule, test: v } });
+          }}
+        />
+      )}
+      {rule.field !== "" && (rule.test === "equals" || rule.test === "not_equals") ? (
+        source?.kind === "list" || source?.kind === "yes_no" ? (
+          <Choice
+            label={t("smart.value")}
+            value={rule.value}
+            options={
+              source.kind === "list"
+                ? source.options
+                    .filter((o) => o.value.trim() !== "")
+                    .map((o) => ({ id: o.value.trim(), label: o.label.trim() || o.value }))
+                : [
+                    { id: "true", label: t("smart.yes") },
+                    { id: "false", label: t("smart.no") },
+                  ]
+            }
+            onChange={(v) => {
+              onChange({ showWhen: { ...rule, value: v } });
+            }}
+          />
+        ) : (
+          <TextInput
+            label={t("smart.value")}
+            value={rule.value}
+            onChange={(v) => {
+              onChange({ showWhen: { ...rule, value: v } });
+            }}
+            maxLength={500}
+          />
+        )
+      ) : null}
+      {rule.field !== "" && rule.test === "one_of" ? (
+        <TextInput
+          label={t("smart.values")}
+          value={rule.values}
+          multiline
+          onChange={(v) => {
+            onChange({ showWhen: { ...rule, values: v } });
+          }}
+          help={
+            source?.kind === "list"
+              ? t("smart.values.list_help", {
+                  values: source.options.map((o) => o.value.trim()).join(", "),
+                })
+              : t("smart.values.help")
+          }
+        />
+      ) : null}
+      {kinds.length === 0 ? null : (
+        <Choice
+          label={t("smart.calc")}
+          value={calc.kind}
+          placeholder={t("smart.calc.none")}
+          options={[{ id: "", label: t("smart.calc.none") }, ...kinds]}
+          onChange={(v) => {
+            onChange({ calculate: { kind: v, fields: [], separator: "" } });
+          }}
+          help={t("smart.calc.help")}
+        />
+      )}
+      {calc.kind === "years_between" || calc.kind === "days_between" ? (
+        <>
+          {(["smart.calc.from", "smart.calc.to"] as const).map((label, i) => (
+            <Choice
+              key={label}
+              label={t(label)}
+              value={calc.fields[i] ?? ""}
+              options={dates.map((o) => ({ id: o.key.trim(), label: nameOf(o) }))}
+              onChange={(v) => {
+                const next = [calc.fields[0] ?? "", calc.fields[1] ?? ""];
+                next[i] = v;
+                setCalc({ fields: next });
+              }}
+            />
+          ))}
+        </>
+      ) : null}
+      {calc.kind === "sum" || calc.kind === "join" ? (
+        <div className={styles.checks} role="group" aria-label={t("smart.calc.fields")}>
+          {sources.map((o) => {
+            const key = o.key.trim();
+            return (
+              <Check
+                key={o.uid}
+                label={nameOf(o)}
+                isSelected={calc.fields.includes(key)}
+                onChange={(on) => {
+                  // In the template's order, so a join reads as the form does.
+                  const chosen = new Set(calc.fields);
+                  if (on) chosen.add(key);
+                  else chosen.delete(key);
+                  setCalc({
+                    fields: sources.map((x) => x.key.trim()).filter((k) => chosen.has(k)),
+                  });
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+      {calc.kind === "join" ? (
+        <TextInput
+          label={t("smart.calc.separator")}
+          value={calc.separator}
+          maxLength={10}
+          onChange={(v) => {
+            setCalc({ separator: v });
+          }}
+          help={t("smart.calc.separator_help")}
+        />
+      ) : null}
+    </div>
   );
 }
 

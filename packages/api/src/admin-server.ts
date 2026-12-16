@@ -1473,6 +1473,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               service.itemMessageTarget(context, siteId, recordId),
             submit: (context, siteId, recordId, message, sealNonce) =>
               service.receiveItemMessage(context, siteId, recordId, message, sealNonce),
+            submitWithFile: (context, siteId, recordId, message, sealNonce, file) =>
+              service.receiveItemMessageWithFile(
+                context,
+                siteId,
+                recordId,
+                message,
+                sealNonce,
+                file,
+              ),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
         });
