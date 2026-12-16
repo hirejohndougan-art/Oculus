@@ -2779,6 +2779,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server couldn't hold the password for the update job, so keep this page open until the job takes it (the job starts within 5 minutes); then the password is forgotten and you can leave.",
   "admin.settings.updates_database.waiting_for_the_server_s":
     "Waiting for the server's update job to start. The password is handed to the server, which holds it in memory until the job takes it.",
+  "admin.settings.updates_database.password_goes_to_job":
+    "The owner's password goes to the server's update job (it starts within 5 minutes), is held only in memory until then, and is never stored unless you choose to remember it below. You don't need to keep this page open.",
+  "admin.settings.updates_database.uses_saved_sign_in":
+    "It uses the database owner's sign-in saved on this server (user {owner}), so you don't type it. You don't need to keep this page open.",
+  "admin.settings.updates_database.remember_sign_in":
+    "Remember the owner's sign-in on this server, so later database updates install without typing it",
+  "admin.settings.updates_database.remember_risk":
+    "Saved sealed with the server's secret key, never in the database. Anyone who gets into your hosting account's files could still open it and take full control of the database. You can forget it at any time on this tab.",
+  "admin.settings.updates_database.asked_with_saved":
+    "The update job will install it with the saved sign-in (it starts within 5 minutes, or at once where the host allows). This page updates by itself.",
+  "admin.settings.updates_database.saved_sign_in_gone":
+    "The saved owner's sign-in isn't there any more, or can't be opened. Type the owner's password instead, or save it again.",
+  "admin.settings.updates_database.database_unreachable":
+    "The database couldn't be reached to check the owner's password. Try again in a minute.",
+  "admin.settings.updates_database.saved_sign_in_title": "Saved database owner sign-in",
+  "admin.settings.updates_database.not_saved":
+    "Not saved: database updates ask for the owner's password each time. You can save it so they don't.",
+  "admin.settings.updates_database.save_sign_in_open": "Save the owner's sign-in…",
+  "admin.settings.updates_database.save_explained":
+    "Oculus checks the user name and password against the database first, and saves them only if they belong to the owner of Oculus's tables. Later database updates then install without asking for them.",
+  "admin.settings.updates_database.save_sign_in": "Save",
+  "admin.settings.updates_database.saved_since":
+    "The database owner's sign-in (user {owner}) is saved on this server since {when}, so database updates install without typing it.",
+  "admin.settings.updates_database.saved_does_not_open":
+    "A sign-in for user {owner} is saved, but this server can't open it (its secret key changed). Forget it and save it again.",
+  "admin.settings.updates_database.forget_sign_in": "Forget the saved sign-in",
+  "admin.settings.updates_database.forget_confirm":
+    "Forget it? Later database updates will ask for the owner's password again.",
+  "admin.settings.updates_database.forget_yes": "Forget it",
+  "admin.settings.updates_database.asked_again":
+    "You will be asked for your own password and code again.",
   "admin.shares.shared_with_site.title": "Title",
   "admin.shares.shared_with_site.kind": "Kind",
   "admin.shares.shared_with_site.from": "From",

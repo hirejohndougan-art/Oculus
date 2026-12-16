@@ -496,3 +496,133 @@ describe("the command update.sh runs", () => {
     expect(err.join("\n")).not.toContain(PASSWORD);
   });
 });
+
+describe("the owner's sign-in saved on the server (S-598)", () => {
+  it("installs with the saved sign-in opened by the key in oculus.env, with no socket or wait", async () => {
+    const { randomBytes } = await import("node:crypto");
+    const { loadSecretKeyring } = await import("@oculus/db");
+    const { saveOwnerSignIn, readSavedOwner } = await import("./update-owner-saved.js");
+    const secret = randomBytes(32).toString("base64url");
+    const env = join(dir, "oculus.env");
+    writeFileSync(env, `OCULUS_DATABASE_URL='${WRITER_URL}'\nOCULUS_SECRET_KEY='${secret}'\n`);
+    await saveOwnerSignIn(statusFile, loadSecretKeyring({ OCULUS_SECRET_KEY: secret }), {
+      owner: "oculus_owner",
+      password: PASSWORD,
+      by: BY,
+    });
+    await writeDbUpdateRequest(statusFile, {
+      by: BY,
+      commit: COMMIT,
+      hostBackupConfirmed: false,
+      useSaved: true,
+    });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runHandoffCli(
+      ["receive", "--status", statusFile, "--env", env],
+      (t) => out.push(t),
+      (l) => err.push(l),
+      (url) =>
+        Promise.resolve(
+          decodeURIComponent(new URL(url).password) === PASSWORD ? "ok" : "wrong_password",
+        ),
+    );
+    expect(code).toBe(0);
+    const settings = parseEnvFile(out.join(""));
+    expect(settings.OCULUS_UPDATE_COMMIT).toBe(COMMIT);
+    expect(decodeURIComponent(new URL(settings.OCULUS_DATABASE_URL ?? "").password)).toBe(PASSWORD);
+    expect(err.join("\n")).not.toContain(PASSWORD);
+    // No socket was made, the request is taken, and nothing on disk holds the password.
+    expect(await readDbUpdateRequest(statusFile)).toBeNull();
+    expect(everyFileText(dir)).not.toContain(PASSWORD);
+    expect(await readSavedOwner(statusFile)).not.toBeNull();
+  });
+
+  it("refuses and forgets a saved sign-in the database refuses, and refuses one that doesn't open", async () => {
+    const { randomBytes } = await import("node:crypto");
+    const { loadSecretKeyring } = await import("@oculus/db");
+    const { saveOwnerSignIn, readSavedOwner } = await import("./update-owner-saved.js");
+    const env = join(dir, "oculus.env");
+    // The key in oculus.env isn't the one it was saved with.
+    writeFileSync(
+      env,
+      `OCULUS_DATABASE_URL='${WRITER_URL}'\nOCULUS_SECRET_KEY='${randomBytes(32).toString("base64url")}'\n`,
+    );
+    await saveOwnerSignIn(
+      statusFile,
+      loadSecretKeyring({ OCULUS_SECRET_KEY: randomBytes(32).toString("base64url") }),
+      { owner: "oculus_owner", password: PASSWORD, by: BY },
+    );
+    await writeDbUpdateRequest(statusFile, {
+      by: BY,
+      commit: COMMIT,
+      hostBackupConfirmed: false,
+      useSaved: true,
+    });
+    const err: string[] = [];
+    const ok = () => Promise.resolve("ok" as const);
+    expect(
+      await runHandoffCli(
+        ["receive", "--status", statusFile, "--env", env],
+        () => undefined,
+        (l) => err.push(l),
+        ok,
+      ),
+    ).toBe(1);
+    expect(err.join("\n")).toContain("doesn't open");
+    expect((await readDbUpdateProgress(statusFile))?.state).toBe("refused");
+    // Not forgotten for a key mismatch: the right key may come back.
+    expect(await readSavedOwner(statusFile)).not.toBeNull();
+
+    // Refused by the database: forgotten.
+    const secret = randomBytes(32).toString("base64url");
+    writeFileSync(env, `OCULUS_DATABASE_URL='${WRITER_URL}'\nOCULUS_SECRET_KEY='${secret}'\n`);
+    await saveOwnerSignIn(statusFile, loadSecretKeyring({ OCULUS_SECRET_KEY: secret }), {
+      owner: "oculus_owner",
+      password: PASSWORD,
+      by: BY,
+    });
+    await writeDbUpdateRequest(statusFile, {
+      by: BY,
+      commit: COMMIT,
+      hostBackupConfirmed: false,
+      useSaved: true,
+    });
+    expect(
+      await runHandoffCli(
+        ["receive", "--status", statusFile, "--env", env],
+        () => undefined,
+        (l) => err.push(l),
+        () => Promise.resolve("wrong_password"),
+      ),
+    ).toBe(1);
+    expect(err.join("\n")).toContain("so it was forgotten");
+    expect(await readSavedOwner(statusFile)).toBeNull();
+    expect(everyFileText(dir)).not.toContain(PASSWORD);
+  });
+
+  it("reads an older request without useSaved as typed", () => {
+    const r = dbUpdateRequestFrom({
+      version: 1,
+      at: "2026-12-01T00:00:00Z",
+      expiresAt: "2026-12-01T00:30:00Z",
+      by: BY,
+      commit: COMMIT,
+      hostBackupConfirmed: false,
+      ticketHash: "0".repeat(64),
+    });
+    expect(r?.useSaved).toBe(false);
+    expect(
+      dbUpdateRequestFrom({
+        version: 1,
+        at: "2026-12-01T00:00:00Z",
+        expiresAt: "2026-12-01T00:30:00Z",
+        by: BY,
+        commit: COMMIT,
+        hostBackupConfirmed: false,
+        ticketHash: "0".repeat(64),
+        useSaved: "yes",
+      }),
+    ).toBeNull();
+  });
+});

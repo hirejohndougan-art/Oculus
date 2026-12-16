@@ -545,3 +545,119 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
   }, 15_000);
 });
+
+describe("the owner's sign-in saved on the server, an option (S-598)", () => {
+  const SAVED = { owner: "saved_owner", savedAt: "2026-12-15T23:00:00Z", mine: true, opens: true };
+  const route = (dbUpdate: unknown): Record<string, Reply> => ({
+    "GET /api/system/update": [200, status(dbUpdate)],
+    "POST /api/system/update/git-database": [
+      200,
+      { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+    ],
+    "POST /api/system/update/git-database/password": [200, { accepted: true }],
+    "PUT /api/system/update/owner-sign-in": [200, { saved: SAVED }],
+    "DELETE /api/system/update/owner-sign-in": [200, { forgotten: true }],
+  });
+
+  it("installs with the saved sign-in: no password asked for or sent", async () => {
+    const user = userEvent.setup();
+    const sent = server(route({ request: null, progress: null, saved: SAVED, canSave: true }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    expect(await screen.findByText(/saved on this server \(user saved_owner\)/)).toBeTruthy();
+    expect(screen.queryByLabelText(/The database owner's password/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/system/update/git-database")).toBe(true);
+    });
+    const asked = sent.find((s) => s.path === "/api/system/update/git-database");
+    expect(asked?.body).toMatchObject({ commit: B, useSaved: true });
+    expect(await screen.findByText(/install it with the saved sign-in/)).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/system/update/git-database/password")).toBe(false);
+  });
+
+  it("remembers the sign-in when asked at the install, then installs with it", async () => {
+    const user = userEvent.setup();
+    const sent = server(
+      route({
+        request: null,
+        progress: null,
+        ownerRole: "saved_owner",
+        saved: null,
+        canSave: true,
+      }),
+    );
+    renderAt("/settings/updates");
+    await startInstall(user);
+    await user.type(await screen.findByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(screen.getByRole("checkbox", { name: /Remember the owner's sign-in/ }));
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/system/update/git-database")).toBe(true);
+    });
+    const save = sent.find(
+      (s) => s.path === "/api/system/update/owner-sign-in" && s.method === "PUT",
+    );
+    expect(save?.body).toEqual({ owner: "saved_owner", password: PASSWORD });
+    const asked = sent.find((s) => s.path === "/api/system/update/git-database");
+    expect(asked?.body).toMatchObject({ useSaved: true });
+    expect(sent.some((s) => s.path === "/api/system/update/git-database/password")).toBe(false);
+    expect(JSON.stringify(window.localStorage)).not.toContain(PASSWORD);
+    expect(JSON.stringify(window.sessionStorage)).not.toContain(PASSWORD);
+  });
+
+  it("doesn't offer remembering where the server can't save it", async () => {
+    const user = userEvent.setup();
+    server(route({ request: null, progress: null, saved: null, canSave: false }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    await screen.findByLabelText(/The database owner's password/);
+    expect(screen.queryByRole("checkbox", { name: /Remember the owner's sign-in/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Saved database owner sign-in" })).toBeNull();
+  });
+
+  it("forgets the saved sign-in after a confirming click", async () => {
+    const user = userEvent.setup();
+    const sent = server(route({ request: null, progress: null, saved: SAVED, canSave: true }));
+    renderAt("/settings/updates");
+    const panel = await screen.findByRole("region", { name: "Saved database owner sign-in" });
+    expect(within(panel).getByText(/user saved_owner\) is saved on this server/)).toBeTruthy();
+    await user.click(within(panel).getByRole("button", { name: "Forget the saved sign-in" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(within(panel).getByRole("button", { name: "Forget it" }));
+    await waitFor(() => {
+      expect(
+        sent.some((s) => s.path === "/api/system/update/owner-sign-in" && s.method === "DELETE"),
+      ).toBe(true);
+    });
+  });
+
+  it("saves the sign-in from the tab when no update waits, and says when it can't be opened", async () => {
+    const user = userEvent.setup();
+    const sent = server(
+      route({
+        request: null,
+        progress: null,
+        ownerRole: "saved_owner",
+        saved: null,
+        canSave: true,
+      }),
+    );
+    renderAt("/settings/updates");
+    const panel = await screen.findByRole("region", { name: "Saved database owner sign-in" });
+    await user.click(within(panel).getByRole("button", { name: "Save the owner's sign-in…" }));
+    await user.type(within(panel).getByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(
+        sent.some((s) => s.path === "/api/system/update/owner-sign-in" && s.method === "PUT"),
+      ).toBe(true);
+    });
+    cleanup();
+    server(
+      route({ request: null, progress: null, saved: { ...SAVED, opens: false }, canSave: true }),
+    );
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/can't open it \(its secret key changed\)/)).toBeTruthy();
+  });
+});

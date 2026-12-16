@@ -86,6 +86,21 @@ export interface DbUpdate {
    * S-263), to fill in the form. A user name only, never a password.
    */
   readonly ownerRole?: string | null;
+  /**
+   * The owner's sign-in saved on the server, an option (S-598, D-557): who
+   * and when, and whether it still opens with the server's key. Never the
+   * password.
+   */
+  readonly saved?: SavedOwner | null;
+  /** Whether this server offers saving it (it has the key and the database setting). */
+  readonly canSave?: boolean;
+}
+
+export interface SavedOwner {
+  readonly owner: string;
+  readonly savedAt: string;
+  readonly mine: boolean;
+  readonly opens: boolean;
 }
 
 /** The states in which the job is working on it (the status is polled). */
@@ -420,6 +435,10 @@ function handoffProblem(error: unknown): string {
         return "The install request is no longer waiting (it lapsed after 30 minutes, or someone withdrew or replaced it). Ask again.";
       case "no_database_update_waiting":
         return "That update isn't the one waiting any more. Reload the page and look again.";
+      case "owner_sign_in_not_saved":
+        return t("admin.settings.updates_database.saved_sign_in_gone");
+      case "database_unreachable":
+        return t("admin.settings.updates_database.database_unreachable");
       default:
         break;
     }
@@ -457,6 +476,11 @@ export function DatabaseUpdateInstall(props: {
   const owner = typedOwner ?? props.dbUpdate?.ownerRole ?? "";
   const [password, setPassword] = useState("");
   const [hostBackup, setHostBackup] = useState(false);
+  // S-598: remember the owner's sign-in on the server as well.
+  const [remember, setRemember] = useState(false);
+  const saved = props.dbUpdate?.saved ?? null;
+  const useSaved = saved?.opens === true;
+  const canSave = props.dbUpdate?.canSave === true && saved === null;
   const [problem, setProblem] = useState<string>();
   const beganAt = props.begin?.at ?? null;
   const beganHost = props.begin?.hostBackupConfirmed ?? false;
@@ -583,14 +607,30 @@ export function DatabaseUpdateInstall(props: {
     try {
       await reauth.run(async () => {
         try {
+          // S-598: save the owner's sign-in first (the server checks it
+          // against the database), then install with it.
+          const saving = !useSaved && canSave && remember;
+          if (saving) {
+            await api("/api/system/update/owner-sign-in", {
+              method: "PUT",
+              body: { owner: owner.trim(), password },
+            });
+          }
+          const withSaved = useSaved || saving;
+          const backup = skipBackup
+            ? { commit: props.commit, hostBackupConfirmed: true, skipBackup: true }
+            : { commit: props.commit, hostBackupConfirmed: hostBackup };
           const reply = await api<{ ticket: string; expiresAt: string }>(
             "/api/system/update/git-database",
-            {
-              body: skipBackup
-                ? { commit: props.commit, hostBackupConfirmed: true, skipBackup: true }
-                : { commit: props.commit, hostBackupConfirmed: hostBackup },
-            },
+            { body: withSaved ? { ...backup, useSaved: true } : backup },
           );
+          if (withSaved) {
+            // Nothing more goes from this page: the job uses the saved sign-in.
+            setPassword("");
+            setRemember(false);
+            setPhase("sent");
+            return;
+          }
           ticket.current = reply.ticket;
           secret.current = password;
           ownerName.current = owner.trim();
@@ -716,31 +756,55 @@ export function DatabaseUpdateInstall(props: {
             {skipBackup
               ? t("admin.settings.updates_database.oculus_doesn_t_back_up")
               : t("admin.settings.updates_database.oculus_backs_up_the_database")}{" "}
-            If anything fails, the site stays on its version. The owner&apos;s password goes to the
-            server&apos;s update job (it starts within 5 minutes), is held only in memory until
-            then, and is never stored. You don&apos;t need to keep this page open. You will be asked
-            for your own password and code again.
+            If anything fails, the site stays on its version.{" "}
+            {useSaved
+              ? t("admin.settings.updates_database.uses_saved_sign_in", {
+                  owner: saved.owner,
+                })
+              : t("admin.settings.updates_database.password_goes_to_job")}{" "}
+            {t("admin.settings.updates_database.asked_again")}
           </p>
-          <Field
-            label={t("admin.settings.updates_database.the_database_owner_s_user")}
-            name="db-owner"
-            value={owner}
-            onChange={setOwner}
-            autoComplete="off"
-            help={t("admin.settings.updates_database.the_postgresql_user_that_ran")}
-            isRequired
-            maxLength={63}
-          />
-          <Field
-            label={t("admin.settings.updates_database.the_database_owner_s_password")}
-            name="db-owner-password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={setPassword}
-            isRequired
-            maxLength={1024}
-          />
+          {useSaved ? null : (
+            <>
+              <Field
+                label={t("admin.settings.updates_database.the_database_owner_s_user")}
+                name="db-owner"
+                value={owner}
+                onChange={setOwner}
+                autoComplete="off"
+                help={t("admin.settings.updates_database.the_postgresql_user_that_ran")}
+                isRequired
+                maxLength={63}
+              />
+              <Field
+                label={t("admin.settings.updates_database.the_database_owner_s_password")}
+                name="db-owner-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                isRequired
+                maxLength={1024}
+              />
+              {canSave ? (
+                <div className={styles.label}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                        setRemember(event.target.checked);
+                      }}
+                    />{" "}
+                    {t("admin.settings.updates_database.remember_sign_in")}
+                  </label>
+                  <p className={styles.muted}>
+                    {t("admin.settings.updates_database.remember_risk")}
+                  </p>
+                </div>
+              ) : null}
+            </>
+          )}
           {fromCard ? null : (
             <div className={styles.label}>
               <label>
@@ -761,7 +825,7 @@ export function DatabaseUpdateInstall(props: {
             <Button
               type="submit"
               variant="primary"
-              isDisabled={busy || owner.trim() === "" || password === ""}
+              isDisabled={busy || (!useSaved && (owner.trim() === "" || password === ""))}
             >
               {t("admin.settings.updates_database.update_2")}
             </Button>
@@ -780,7 +844,11 @@ export function DatabaseUpdateInstall(props: {
         </form>
       ) : null}
       {phase === "sent" && shownProgress === null ? (
-        <Note tone="blue">{t("admin.settings.updates_database.the_update_job_has_the")}</Note>
+        <Note tone="blue">
+          {useSaved || saved !== null
+            ? t("admin.settings.updates_database.asked_with_saved")
+            : t("admin.settings.updates_database.the_update_job_has_the")}
+        </Note>
       ) : null}
       {phase === "held" && !working ? (
         <div>
@@ -880,5 +948,183 @@ export function DatabaseUpdateInstall(props: {
         </Note>
       )}
     </div>
+  );
+}
+
+/**
+ * The owner's sign-in saved on the server (S-598, D-557), an option: shown
+ * on the Updates tab whether or not an update waits. Saving asks for the
+ * person's own password and code again and is checked against the database
+ * as the owner; forgetting needs neither (it only lowers the risk).
+ */
+export function SavedOwnerSignIn(props: { readonly dbUpdate: DbUpdate | null }) {
+  const queries = useQueryClient();
+  const reauth = useReauthenticated("For saving the database owner's sign-in");
+  const saved = props.dbUpdate?.saved ?? null;
+  const canSave = props.dbUpdate?.canSave === true;
+  const [open, setOpen] = useState(false);
+  const [typedOwner, setOwner] = useState<string>();
+  const owner = typedOwner ?? props.dbUpdate?.ownerRole ?? "";
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [confirmForget, setConfirmForget] = useState(false);
+  if (saved === null && !canSave) return null;
+
+  const refresh = () => queries.invalidateQueries({ queryKey: ["system", "update"] });
+
+  async function save(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await reauth.run(async () => {
+        try {
+          await api("/api/system/update/owner-sign-in", {
+            method: "PUT",
+            body: { owner: owner.trim(), password },
+          });
+          setPassword("");
+          setOpen(false);
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
+          setProblem(handoffProblem(error));
+        } finally {
+          await refresh();
+        }
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function forget() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await api("/api/system/update/owner-sign-in", { method: "DELETE", body: {} });
+      setConfirmForget(false);
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  return (
+    <section aria-label={t("admin.settings.updates_database.saved_sign_in_title")}>
+      <h3>{t("admin.settings.updates_database.saved_sign_in_title")}</h3>
+      {reauth.form}
+      {saved === null ? (
+        open ? (
+          <form
+            onSubmit={(e) => void save(e)}
+            aria-label={t("admin.settings.updates_database.saved_sign_in_title")}
+          >
+            <p>{t("admin.settings.updates_database.save_explained")}</p>
+            <Note tone="amber">{t("admin.settings.updates_database.remember_risk")}</Note>
+            <Field
+              label={t("admin.settings.updates_database.the_database_owner_s_user")}
+              name="saved-owner"
+              value={owner}
+              onChange={setOwner}
+              autoComplete="off"
+              help={t("admin.settings.updates_database.the_postgresql_user_that_ran")}
+              isRequired
+              maxLength={63}
+            />
+            <Field
+              label={t("admin.settings.updates_database.the_database_owner_s_password")}
+              name="saved-owner-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={setPassword}
+              isRequired
+              maxLength={1024}
+            />
+            <div className={styles.actions}>
+              <Button
+                type="submit"
+                variant="primary"
+                isDisabled={busy || owner.trim() === "" || password === ""}
+              >
+                {t("admin.settings.updates_database.save_sign_in")}
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setOpen(false);
+                  setPassword("");
+                  setProblem(undefined);
+                }}
+              >
+                {t("admin.settings.updates_database.cancel")}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div>
+            <p className={styles.muted}>{t("admin.settings.updates_database.not_saved")}</p>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setOpen(true);
+                setProblem(undefined);
+              }}
+            >
+              {t("admin.settings.updates_database.save_sign_in_open")}
+            </Button>
+          </div>
+        )
+      ) : (
+        <div>
+          {saved.opens ? (
+            <Note tone="green">
+              {t("admin.settings.updates_database.saved_since", {
+                owner: saved.owner,
+                when: when(saved.savedAt),
+              })}
+            </Note>
+          ) : (
+            <Note tone="amber">
+              {t("admin.settings.updates_database.saved_does_not_open", { owner: saved.owner })}
+            </Note>
+          )}
+          {confirmForget ? (
+            <div className={styles.actions}>
+              <span>{t("admin.settings.updates_database.forget_confirm")}</span>
+              <Button variant="primary" isDisabled={busy} onPress={() => void forget()}>
+                {t("admin.settings.updates_database.forget_yes")}
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setConfirmForget(false);
+                }}
+              >
+                {t("admin.settings.updates_database.cancel")}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              isDisabled={busy}
+              onPress={() => {
+                setConfirmForget(true);
+              }}
+            >
+              {t("admin.settings.updates_database.forget_sign_in")}
+            </Button>
+          )}
+        </div>
+      )}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+    </section>
   );
 }
