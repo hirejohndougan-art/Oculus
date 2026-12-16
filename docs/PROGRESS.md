@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 18:20 CT · John's chat · S-598
+
+- Task: S-598, saving the database owner's sign-in on the server as an option, with Forget (John, 17:55 CT: "build it and merge it immediately"). D-557. Numbers taken: S-598, S-599 (follow-up: change-log rows, needs a migration), D-557.
+- Result: done. Off by default. Updates tab: "Saved database owner sign-in" (save / forget) and a "Remember" box in the update form; sealed with `OCULUS_SECRET_KEY` in the update job's private folder, never the database; the job's `receive` uses it with no socket or wait. No migrations, update.sh unchanged.
+- Review: independent subagent before merge: no blocking hole; seven findings fixed (try limit on saving, long multi-byte passwords, concurrent saves, forgetting only the sign-in it opened, a UI note, who in the log lines, rollback-safe request), three left as said in D-557.
+- Gate: not the full gate (John: merge immediately). Run: typecheck of api and admin, ESLint and Prettier on the changed files, the i18n literal check, the build and `npm run budgets` (admin first load 539 of 570 KB; one-request start-up 338 of 340), and the update, SiteGround-update, Updates-tab, catalog and i18n tests (444 passed). REVIEW-LATER.md has its line.
+
 ## 2026-12-15 16:20 CT · merge train M3, train-M3-15 (round 3, thirteenth batch)
 
 Merged 1 task line, unreviewed (Stage 2b): N7's T-176b1 (the page a shared report's link opens; T-176b2, the links' table and route, still to build). REVIEW-LATER.md has a line for it.

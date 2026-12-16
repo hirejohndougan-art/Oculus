@@ -389,6 +389,23 @@ reaches the site within half an hour, without a review (D-003).
   password (as they could read `~/oculus-owner.env` during an SSH install),
   and the first install of a version with this button still goes over SSH.
   If your browser offers to save the owner's password, say no.
+- **Or save the owner's sign-in, an option** (S-598, D-557). On System
+  settings > Updates, "Saved database owner sign-in" (or the "Remember"
+  box in the update form) saves the owner's user name and password on the
+  server, so later database updates install with one press of **Update**
+  and nothing typed. Oculus checks them against the database first, seals
+  the password with `OCULUS_SECRET_KEY` and keeps it in
+  `.oculus-update-handoff/owner-saved.json` beside the update status file
+  (the folder 0700, the file 0600), never in the database. **Forget the
+  saved sign-in** on the same tab removes it at any time. Said plainly:
+  anyone who gets into your hosting account's files (including
+  `~/oculus.env`) can open it and take full control of the database. If you
+  change the owner's password in Site Tools, the next update says the saved
+  one was refused and forgets it; save the new one. If you change
+  `OCULUS_SECRET_KEY`, the tab says the saved sign-in can't be opened:
+  forget it and save it again. The first version with this option is
+  installed the usual way (it is the running copy that opens the saved
+  sign-in).
 - **The backup before a database change** (D-271). If Oculus can't make it
   (no `pg_dump` as new as the database; the command says so), nothing
   changes. Make a backup yourself in Site Tools >
