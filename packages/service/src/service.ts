@@ -7077,7 +7077,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // The NAGPRA switch and mark (T-171b1, D-602).
     ...onDemand<NagpraOperations>(
       async () => (await import("./nagpra.js")).nagpraOperations(run),
-      ["nagpraSettings", "setNagpraSettings", "nagpraMark", "setNagpraMark", "nagpraHistory"],
+      [
+        "nagpraSettings",
+        "setNagpraSettings",
+        "nagpraMark",
+        "setNagpraMark",
+        "nagpraHistory",
+        "nagpraConsents",
+        "recordNagpraConsent",
+        "withdrawNagpraConsent",
+      ],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(

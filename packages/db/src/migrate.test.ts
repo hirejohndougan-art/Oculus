@@ -171,6 +171,7 @@ const ALL_TABLES = [
   "record_cultural_labels",
   "record_identifiers",
   "record_label_events",
+  "record_nagpra_consents",
   "record_nagpra_events",
   "record_nagpra_marks",
   "record_protocols",

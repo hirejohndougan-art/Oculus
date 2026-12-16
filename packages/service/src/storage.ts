@@ -358,6 +358,14 @@ function refusal(path: (string | number)[], code: string, message: string): Refu
   return { ok: false, issues: [issue(path, code, message)] };
 }
 
+/** Move reasons that are a use a NAGPRA consent governs (T-171b2, D-603), and that use. */
+const NAGPRA_MOVE_USES: Readonly<Partial<Record<string, string>>> = Object.freeze({
+  exhibition: "exhibition",
+  loan_out: "loan",
+  photography: "photography",
+  research: "research",
+});
+
 const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
 const UNKNOWN_RECORD = (): Refusal =>
   refusal(["recordId"], "unknown_record", "There is no such record here.");
@@ -1676,6 +1684,26 @@ export function storageOperations(run: Runner): StorageOperations {
         }
         const made = createStorageMove(fields as never, new Date(now));
         if (!made.ok) return { ok: false, issues: made.issues };
+        // A move for a use a NAGPRA consent governs (T-171b2, D-603): a
+        // marked record (or a scan of one) needs a consent in force that day.
+        const use = NAGPRA_MOVE_USES[made.value.reason];
+        if (use !== undefined) {
+          const { nagpraConsentMissing } = await import("@oculus/db/on-demand");
+          const missing = await nagpraConsentMissing(
+            tx,
+            who.organizationId,
+            [made.value.recordId],
+            use,
+            made.value.movedOn,
+          );
+          if (missing.length > 0) {
+            return refusal(
+              ["move", "recordId"],
+              "nagpra_consent_needed",
+              `This object needs a NAGPRA consent for ${use === "loan" ? "a loan" : use} first: someone with NAGPRA access records it.`,
+            );
+          }
+        }
         const stored = await readStorage(tx, who.organizationId);
         const log = logOf(who.organizationId, stored);
         if (!log.ok) return log;

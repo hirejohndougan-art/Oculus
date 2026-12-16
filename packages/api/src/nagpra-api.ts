@@ -12,6 +12,11 @@
  * - `PUT` there `{ mark: { category, note?, handling? } }` or
  *   `{ mark: null }` (`nagpra.edit`, the tools on).
  * - `GET /api/records/:id/nagpra/history`: `{ changes }`, newest first.
+ * - `GET /api/records/:id/nagpra/consents` (T-171b2, D-603): `{ recordId,
+ *   marked, today, consents, canChange }` (`nagpra.view`).
+ * - `POST` there `{ consent: { parties, givenOn, uses, conditions?,
+ *   endsOn? } }` (`nagpra.edit`, the tools on, a marked record): `201`.
+ * - `POST /api/records/:id/nagpra/consents/:consentId/withdraw` `{ reason }`.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
@@ -72,6 +77,47 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         const extra = onlyKeys(body, ["mark"], reply);
         if (extra) return extra;
         const result = await service.setNagpraMark(context, id(request), { mark: body.mark });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/nagpra/consents",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.nagpraConsents(context, id(request));
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/nagpra/consents",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["consent"], reply);
+        if (extra) return extra;
+        const result = await service.recordNagpraConsent(context, id(request), {
+          consent: body.consent,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/nagpra/consents/:consentId/withdraw",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["reason"], reply);
+        if (extra) return extra;
+        const result = await service.withdrawNagpraConsent(
+          context,
+          id(request),
+          request.params.consentId ?? "",
+          { reason: body.reason },
+        );
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),
