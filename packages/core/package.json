@@ -40,6 +40,10 @@
       "types": "./dist/mods.d.ts",
       "import": "./dist/mods.js"
     },
+    "./collection-use": {
+      "types": "./dist/collection-use.d.ts",
+      "import": "./dist/collection-use.js"
+    },
     "./map-points": {
       "types": "./dist/map-points.d.ts",
       "import": "./dist/map-points.js"
