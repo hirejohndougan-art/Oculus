@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-16 14:22 CT · merge train M3, train-M3-22 (round 3, twentieth batch)
+
+Merged N12 and N18 (both Opus, straight to the gate); R1 had nothing new. 11 builder lines marked merged.
+- N12: T-171b3b (a NAGPRA-marked record's files kept from staff without nagpra.view, D-605), T-175a (a word as a record and the Language materials profile, D-556), T-140c (volunteer transcription on the public item page, D-606; migration 0603 renumbered 0618 above main's 0617, catalog fingerprints regenerated).
+- N18: T-190b with T-190b1 and T-190b2 (site setup, the rest, D-616 and D-617), S-501 (inventory: missing flag, CSV and printed report, guide), S-453 (Content Search on adjusted pictures), S-454 (public search passes its words to the item page), S-576 (first-time term suggestions, D-618), S-577 (first-time examples by kind of site).
+- Train fixes: a conflict in en-admin.ts (both sides kept). The first gate failed two tests, both S-577: its catalog keys used hyphens (`…example.fine-art`), which messages.test's key rule refuses, and with N12's T-175a merged the one-profile template map lacked `dictionary-entry`. Keys now use underscores and the map has dictionary-entry (its steps keep the local-history examples until language examples are written).
+- R1 reviewed 0 items this batch (its branch had nothing new).
+- Gate: on train-M3-22: case, Prettier, ESLint in parts (each package, then the rest; the whole-tree run was killed for memory on this 8 GB machine), typecheck, 11,612 tests, build, budgets (admin first load 550 of 570 KB; one-request start-up 338 of 340), e2e (14), audit, licenses, baseline: all passed. Baseline raised 11,563 to 11,612. Main did not move meanwhile.
+- Left: N6's T-186 waits on T-116 (still open); N15's S-585 waits on John; N12 (T-175b, T-171c to e, T-172, T-174 and others) and N18 still have lines to build and are on. No builder woken: N6 and N15 are off and none of their waiting lines' deps finished.
+
 ## 2026-12-16 09:55 CT · merge train M3, train-M3-21 (round 3, nineteenth batch)
 
 Merged reviewer R1's branch alone (no builder branch had new commits): R1's review of six round 3 items, docs only (REVIEW-LATER.md ticks and one roadmap line). No builder task merged, so no new REVIEW-LATER lines.
