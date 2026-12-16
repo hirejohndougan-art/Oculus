@@ -116,6 +116,10 @@ export default defineConfig({
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
       ),
+      // Nomenclature 4.0's file reader (S-558a): loaded only by its loader.
+      "@oculus/core/nomenclature": fileURLToPath(
+        new URL("./packages/core/src/nomenclature.ts", import.meta.url),
+      ),
       // The Omeka S import (Phase 6, D-526): loaded only with its routes.
       "@oculus/core/omeka": fileURLToPath(new URL("./packages/core/src/omeka.ts", import.meta.url)),
       "@oculus/core/spreadsheet-import": fileURLToPath(

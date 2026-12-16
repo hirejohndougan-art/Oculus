@@ -4,7 +4,8 @@
  * (S-188's budget, D-273): the Authorities and Data Cleaning screens
  * (T-138a, T-138e1), linking typed names (T-138e2) and exhibitions
  * (T-154a), collection management events (T-159a), members (T-142b), gifts
- * (T-142c) and the Collections screen (S-310). The service's own modules for
+ * (T-142c), the Collections screen (S-310), the Deleted list (S-556a)
+ * and the Nomenclature picker (S-558a). The service's own modules for
  * them are loaded the same way.
  */
 export {
@@ -16,6 +17,22 @@ export {
   readAuthorities,
   recordsLinkingTo,
 } from "./authorities.js";
+export {
+  MAX_NOMENCLATURE_MATCHES,
+  nomenclatureStatus,
+  searchNomenclature,
+  type NomenclatureMatch,
+  type NomenclatureStatus,
+} from "./nomenclature.js";
+export {
+  MAX_DELETED_LISTED,
+  deletedRecordDays,
+  listDeletedRecords,
+  readDeletion,
+  restoreDeletedRecord,
+  type DeletedRecord,
+  type RestoredRecord,
+} from "./deleted-records.js";
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,

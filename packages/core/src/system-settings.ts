@@ -49,6 +49,12 @@ export interface SystemSettings {
    * database reads the stored value again (0567).
    */
   readonly lostCodeByEmail?: boolean;
+  /**
+   * Days a deleted record stays in the Deleted list and can be restored
+   * (S-556a, D-586), 1 to 365. Left out, 30; the database reads the stored
+   * value itself (0586's `deleted_record_days`).
+   */
+  readonly deletedRecordDays?: number;
 }
 
 /** The two-step rule's older words (T-104a, D-215), still read and written. */
@@ -160,6 +166,15 @@ export function lostCodeByEmailOf(settings: SystemSettings): boolean {
   return settings.lostCodeByEmail !== false;
 }
 
+/** The days a deletion can be undone (S-556a). */
+export const DEFAULT_DELETED_RECORD_DAYS = 30;
+export const MAX_DELETED_RECORD_DAYS = 365;
+
+/** The days a deleted record can be restored, as the settings say (S-556a): 30 unless set. */
+export function deletedRecordDaysOf(settings: SystemSettings): number {
+  return settings.deletedRecordDays ?? DEFAULT_DELETED_RECORD_DAYS;
+}
+
 /** The map tile provider the settings choose: the default when they don't say, `null` for none. */
 export function mapTilesOf(settings: SystemSettings): MapTiles | null {
   return settings.mapTiles === undefined ? DEFAULT_MAP_TILES : settings.mapTiles;
@@ -211,7 +226,8 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       (!(KEYS as string[]).includes(key) &&
         key !== "mapTiles" &&
         key !== "secondStepMethods" &&
-        key !== "lostCodeByEmail")
+        key !== "lostCodeByEmail" &&
+        key !== "deletedRecordDays")
     ) {
       issues.push(issue([String(key)], "unknown_setting", "There is no such system setting."));
     }
@@ -284,6 +300,28 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       issues.push(issue(["lostCodeByEmail"], "invalid_setting", "This is true or false."));
     }
   }
+  // S-556a: the days a deletion can be undone, a whole number from 1 to 365.
+  let deletedRecordDays: number | undefined;
+  const daysSlot = Object.getOwnPropertyDescriptor(input, "deletedRecordDays");
+  if (daysSlot !== undefined) {
+    const value: unknown = "value" in daysSlot ? daysSlot.value : undefined;
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 1 &&
+      value <= MAX_DELETED_RECORD_DAYS
+    ) {
+      deletedRecordDays = value;
+    } else {
+      issues.push(
+        issue(
+          ["deletedRecordDays"],
+          "invalid_setting",
+          `This is a whole number of days from 1 to ${String(MAX_DELETED_RECORD_DAYS)}.`,
+        ),
+      );
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -292,6 +330,7 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       ...(mapTiles === undefined ? {} : { mapTiles }),
       ...(secondStepMethods === undefined ? {} : { secondStepMethods }),
       ...(lostCodeByEmail === undefined ? {} : { lostCodeByEmail }),
+      ...(deletedRecordDays === undefined ? {} : { deletedRecordDays }),
     }) as unknown as SystemSettings,
   };
 }

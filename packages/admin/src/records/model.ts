@@ -861,6 +861,7 @@ export const REVIEW_FIRST =
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   save: "Saved",
   delete: "Deleted",
+  restore: "Restored after deletion",
   submit_for_review: "Sent for review",
   return_to_draft: "Returned to draft",
   publish: "Published",

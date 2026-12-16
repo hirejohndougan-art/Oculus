@@ -560,6 +560,19 @@ function versionRefusal<T>(
         "workflow_move",
         "The record's workflow state can't change this way. Read it again.",
       );
+    case "record_versions_restore_too_late":
+      // 0586 (S-556a): past the days a deletion can be undone, for good.
+      return refused(
+        ["recordId"],
+        "too_late",
+        "This record was deleted longer ago than the days a deletion can be undone; it is gone for good.",
+      );
+    case "record_versions_restore_after_delete":
+      return refused(
+        ["recordId"],
+        "not_deleted",
+        "This record is not in the Deleted list (restored already, or never deleted). Read it again.",
+      );
     case "record_versions_delete_published":
       return refused(
         ["recordId"],
@@ -630,8 +643,11 @@ export async function inSavepoint<T>(
   }
 }
 
-/** The kind-specific columns of a validated record. */
-function columnsOf(r: CatalogRecord) {
+/**
+ * The kind-specific columns of a validated record.
+ * @internal Also used by `restoreDeletedRecord` (deleted-records.ts).
+ */
+export function columnsOf(r: CatalogRecord) {
   const coordinates = r.kind === "place" ? r.coordinates : undefined;
   return {
     level: r.kind === "archival_unit" ? r.level : null,

@@ -168,6 +168,8 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   const [op, setOp] = useState<Op>("set");
   const [value, setValue] = useState("");
   const [find, setFind] = useState("");
+  const [anyCase, setAnyCase] = useState(false);
+  const [wholeWords, setWholeWords] = useState(false);
   const [asJson, setAsJson] = useState(false);
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<Preview<EditPreviewRow> | undefined>();
@@ -192,7 +194,16 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   const edit = (): Record<string, unknown> | string => {
     if (field === "") return "Choose a field.";
     if (op === "clear") return { field, op };
-    if (op === "replace") return { field, op, find, value };
+    if (op === "replace") {
+      return {
+        field,
+        op,
+        find,
+        value,
+        ...(anyCase ? { matchCase: false } : {}),
+        ...(wholeWords ? { wholeWords: true } : {}),
+      };
+    }
     if (!asJson) return { field, op, value };
     try {
       return { field, op, value: JSON.parse(value) as unknown };
@@ -356,6 +367,20 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
             label={t("admin.sets.batch_panels.find_exactly_as_written")}
             value={find}
             onChange={setFind}
+          />
+        ) : null}
+        {op === "replace" ? (
+          <Tick
+            label={t("admin.sets.batch_panels.any_case")}
+            isSelected={anyCase}
+            onChange={setAnyCase}
+          />
+        ) : null}
+        {op === "replace" ? (
+          <Tick
+            label={t("admin.sets.batch_panels.whole_words_only")}
+            isSelected={wholeWords}
+            onChange={setWholeWords}
           />
         ) : null}
         {op === "clear" ? null : (

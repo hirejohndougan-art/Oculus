@@ -73,7 +73,9 @@ export interface RecordVersion {
   /**
    * `save` for every write of the record, `delete` for its deletion (T-032,
    * D-067): a deletion version holds the record as it was when deleted, is
-   * always the record's last, and its `changedFields` is empty. One of the
+   * the record's last unless it is restored, and its `changedFields` is
+   * empty. `restore` for a deleted record put back, as a draft, within the
+   * days a deletion can be undone (S-556a, D-586, migration 0586). One of the
    * four workflow actions (`publish`, `withdraw`, `submit_for_review`,
    * `return_to_draft`, D-075, D-076) for a change of state: the record is
    * the same as in the version before, and `changedFields` is
@@ -89,7 +91,7 @@ export interface RecordVersion {
 }
 
 /** What a version records: a write of the record, its deletion, or a change of its workflow state. */
-export type RecordAction = "save" | "delete" | WorkflowAction;
+export type RecordAction = "save" | "delete" | "restore" | WorkflowAction;
 
 export interface RecordVersions {
   /** Oldest first. */
@@ -239,7 +241,10 @@ function versionFromRow(
     (row.reason !== null && !isReason(row.reason)) ||
     !Array.isArray(changed) ||
     !changed.every((name): name is string => typeof name === "string") ||
-    (row.action !== "save" && row.action !== "delete" && !isWorkflowAction(row.action)) ||
+    (row.action !== "save" &&
+      row.action !== "delete" &&
+      row.action !== "restore" &&
+      !isWorkflowAction(row.action)) ||
     !isWorkflowState(row.workflow_state)
   ) {
     return refused([], "row_mismatch", "The stored version doesn't match its row.");
@@ -407,7 +412,10 @@ export async function readVersionSummaries(
       (row.reason !== null && !isReason(row.reason)) ||
       !Array.isArray(changed) ||
       !changed.every((name): name is string => typeof name === "string") ||
-      (row.action !== "save" && row.action !== "delete" && !isWorkflowAction(row.action)) ||
+      (row.action !== "save" &&
+        row.action !== "delete" &&
+        row.action !== "restore" &&
+        !isWorkflowAction(row.action)) ||
       !isWorkflowState(row.workflow_state)
     ) {
       return refused([row.version], "row_mismatch", "The stored version doesn't match its row.");

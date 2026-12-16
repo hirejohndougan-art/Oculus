@@ -29,6 +29,9 @@
  *   loans and checks are kept for good, so it is too;
  * - `has_moves`, `storage_agent`: it has a storage history (T-018d, D-115),
  *   or an outside storage location names it as its agent;
+ * - `has_protocol`, `hidden_asset`: a cultural protocol is set on it, or it
+ *   is a hidden digital asset (S-556a, D-586: a deletion can be undone, so
+ *   it must not be a way round them);
  * - `has_role_grants`: roles are granted for this unit's subtree (D-072);
  *   those grants are changed first (granting one locks the unit `FOR KEY
  *   SHARE` through its foreign key, so it waits for or blocks a deletion).
@@ -473,6 +476,35 @@ export async function deleteRecord(
           ["recordId"],
           "tagged_in_photos",
           "This person is tagged in photos. Change or remove those tags first.",
+        ),
+      );
+    }
+    // Cultural protocols and hidden assets (S-556a, D-586): a deletion can
+    // be undone now, and these rows go with the row (their foreign keys),
+    // so a record keeps them until they are taken off: deleting and
+    // restoring must never be a way round them. (Labels and Notices are put
+    // back from their log on restore.)
+    const [guarded] = await db.rows<{ protocol: boolean; hidden: boolean }>(sql`
+      SELECT
+        EXISTS (SELECT 1 FROM public.record_protocols
+                WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS protocol,
+        EXISTS (SELECT 1 FROM public.hidden_assets
+                WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS hidden`);
+    if (guarded?.protocol === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_protocol",
+          "A cultural protocol is set on this record. Take it off first (someone who may publish can).",
+        ),
+      );
+    }
+    if (guarded?.hidden === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "hidden_asset",
+          "This digital asset is hidden. Show it again first, then delete it.",
         ),
       );
     }

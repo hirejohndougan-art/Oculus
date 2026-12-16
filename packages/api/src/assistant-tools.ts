@@ -946,7 +946,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "update_records",
     description:
-      'Changes the same fields of up to 25 records at once (200 where Oculus runs on a server of its own), without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" (every "find" in a text field becomes value, exactly as typed: { "field": "note", "op": "replace", "find": "old text", "value": "new text" }; each up to 1,000 characters). Up to 10 edits a call, each field once; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change (a published record under the approval step is then proposed instead), "not_reached" when the call ran out of time first (send those again), or "refused" with why).',
+      'Changes the same fields of up to 25 records at once (200 where Oculus runs on a server of its own), without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" (every "find" in a text field becomes value, exactly as typed: { "field": "note", "op": "replace", "find": "old text", "value": "new text" }; each up to 1,000 characters; "find" is plain text, never a pattern; add "matchCase": false to find it in any case and "wholeWords": true to take it only as a whole word). Up to 10 edits a call, each field once; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change (a published record under the approval step is then proposed instead), "not_reached" when the call ran out of time first (send those again), or "refused" with why).',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -961,6 +961,14 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
               op: { type: "string", enum: ["set", "clear", "add", "remove", "replace"] },
               value: { description: "The value (not for clear; the new text for replace)." },
               find: { type: "string", description: "replace only: the text to look for." },
+              matchCase: {
+                type: "boolean",
+                description: "replace only: false finds the text in any case (default true).",
+              },
+              wholeWords: {
+                type: "boolean",
+                description: "replace only: true takes the text only as a whole word.",
+              },
             },
             required: ["field", "op"],
           },

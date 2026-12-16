@@ -292,6 +292,69 @@ describe("batch edit of a set (T-147b)", () => {
     }
   });
 
+  it("finds and replaces text in any case and whole words only, previewed, saved or proposed, and undone (S-559)", async () => {
+    const draft = await makeObject(w, w.a, w.a1, "Invented tin box");
+    const published = await makeObject(w, w.a, w.a1, "Invented tin cup");
+    await publishAs(w, w.a, published.id, published.version);
+    const setId = await makeSet("cataloger", [draft.id, published.id]);
+    const swap = [
+      {
+        field: "note",
+        op: "replace",
+        find: "TIN",
+        value: "Pewter",
+        matchCase: false,
+        wholeWords: true,
+      },
+    ];
+    // A pattern is never taken from the browser: an unknown option is refused.
+    const bad = await call("POST", `/api/sets/${setId}/batch-edit/preview`, "cataloger", {
+      edits: [{ field: "note", op: "replace", find: "t.n", value: "x", regex: true }],
+    });
+    expect(codes(bad)).toEqual(["unknown_property"]);
+    const preview = await call("POST", `/api/sets/${setId}/batch-edit/preview`, "cataloger", {
+      edits: swap,
+    });
+    expect(preview.status).toBe(200);
+    const rows = preview.json.rows as Row[];
+    expect(rows.map((r) => r.changes)).toEqual([
+      [{ field: "note", before: "Tin.", after: "Pewter." }],
+      [{ field: "note", before: "Tin.", after: "Pewter." }],
+    ]);
+    ok(await w.service.changeApprovalStep(root(), true));
+    try {
+      const applied = await call("POST", `/api/sets/${setId}/batch-edit/apply`, "cataloger", {
+        edits: swap,
+        records: rows.map((r) => ({ id: r.id, version: r.version })),
+      });
+      const results = applied.json.results as Result[];
+      expect(results.map((r) => r.outcome)).toEqual(["saved", "proposed"]);
+      expect(ok(await w.service.readRecord(root(), draft.id as RecordId)).record.fields.note).toBe(
+        "Pewter.",
+      );
+      expect(
+        ok(await w.service.readRecord(root(), published.id as RecordId)).record.fields.note,
+      ).toBe("Tin.");
+      const undone = await call("POST", `/api/sets/${setId}/batch-edit/undo`, "cataloger", {
+        steps: results.map((r) =>
+          r.outcome === "saved"
+            ? { id: r.id, from: r.from, to: r.to }
+            : { id: r.id, changeId: r.changeId },
+        ),
+        confirmMadePublic: ["note"],
+      });
+      expect((undone.json.results as Result[]).map((r) => r.outcome)).toEqual([
+        "restored",
+        "withdrawn",
+      ]);
+      expect(ok(await w.service.readRecord(root(), draft.id as RecordId)).record.fields.note).toBe(
+        "Tin.",
+      );
+    } finally {
+      ok(await w.service.changeApprovalStep(root(), false));
+    }
+  });
+
   it("answers 404 for another organization's set, and refuses bad input and a missing CSRF token", async () => {
     const one = await makeObject(w, w.a, w.a1, "Invented lantern C");
     const setId = await makeSet("cataloger", [one.id]);

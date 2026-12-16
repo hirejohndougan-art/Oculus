@@ -1044,6 +1044,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Signed by the recipient: ______________________   Date: ____________",
   "admin.people.admin_nav.administration": "Administration",
   "admin.people.audit.audit_trail": "Audit trail",
+  "admin.people.audit.restored": "Restored after deletion",
   "admin.people.audit.every_change_to_records_their":
     "Every change to records, their files, places and shares, people and settings you may see, newest first. Deleted records keep their history here.",
   "admin.people.audit.you_don_t_have_a": "You don't have a role that shows the audit trail.",
@@ -1856,8 +1857,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Each record is saved on its own, as if you edited it, with its own version; records waiting for approval are sent for review. Nothing is saved until you look at the preview.",
   "admin.sets.batch_panels.field": "Field",
   "admin.sets.batch_panels.change": "Change",
-  "admin.sets.batch_panels.find_exactly_as_written": "Find (exactly as written)",
+  "admin.sets.batch_panels.find_exactly_as_written": "Find (the text as written)",
   "admin.sets.batch_panels.replace_with": "Replace with",
+  "admin.sets.batch_panels.any_case": "Find it in any case (ship, Ship, SHIP)",
+  "admin.sets.batch_panels.whole_words_only": "Whole words only (ship, not shipwreck)",
   "admin.sets.batch_panels.value": "Value",
   "admin.sets.batch_panels.the_value_is_json_for":
     "The value is JSON (for dates, terms, links and other structured fields)",

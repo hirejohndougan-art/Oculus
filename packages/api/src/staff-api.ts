@@ -3086,6 +3086,55 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Nomenclature 4.0 for the object name picker (S-558a, D-588).
+      method: "GET",
+      path: "/api/nomenclature",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const query = queryText(request, "q") ?? "";
+        const limit = queryNumber(request, "limit", 50);
+        const result = await service.searchNomenclature(
+          context,
+          query,
+          limit === undefined ? {} : { limit },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // The Deleted list (S-556a, D-586): records the person may restore.
+      method: "GET",
+      path: "/api/deleted-records",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const limit = queryNumber(request, "limit", 200);
+        const before = queryText(request, "before");
+        const result = await service.listDeletedRecords(context, {
+          ...(limit === undefined ? {} : { limit }),
+          ...(before === undefined ? {} : { before }),
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Puts a deleted record back as a draft (S-556a).
+      method: "POST",
+      path: "/api/deleted-records/:id/restore",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        let reason: unknown;
+        if (request.body !== undefined) {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, ["reason"], reply);
+          if (extra) return extra;
+          reason = body.reason;
+        }
+        const result = await service.restoreDeletedRecord(
+          context,
+          recordId(request),
+          reason === undefined ? {} : { reason },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "GET",
       path: "/api/search",
       handler: signedIn("search", false, async (request, reply, { context }) => {

@@ -1,0 +1,437 @@
+/**
+ * The Deleted list: putting a deleted record back (S-556a, D-586, 0586).
+ *
+ * A deletion (record-delete.ts, T-032, D-067) removes the record row and
+ * stores its deletion version: the record exactly as it was, who, when and
+ * why. History was never removed and still isn't. For the install's
+ * days to restore (the System setting `deletedRecordDays`, 30 when not set)
+ * the record is in the Deleted list and can be put back; after that the
+ * database refuses its restore, for every writer, and it is gone for good
+ * (its history stays, as before).
+ *
+ * **What comes back.** The record row as the deletion version holds it,
+ * as a draft (whatever state it was deleted in; a published record is
+ * never deleted), at the version number after its deletion, with a
+ * `restore` version: the deletion and the restore both show in its History
+ * and in the audit trail. Links in its fields to records that still exist
+ * come back as they were; links to records deleted since are dropped, and
+ * which fields lost them is reported (`droppedLinks`). Its term usages are
+ * rebuilt by the service (`refreshRecordTerms`), as after any save, and its
+ * TK and BC Labels and Notices are put back from their log (T-173a). A
+ * cultural protocol or a hidden flag never needs putting back: a record
+ * holding one isn't deleted (record-delete.ts, D-586).
+ *
+ * **What a deletion never took, so needs nothing here.** A record is
+ * deleted only once nothing needs it (record-delete.ts): no units filed
+ * under it, no scans of it, no files, no numbers, no links to it, no role
+ * grants. Files and numbers removed before its deletion went their own way
+ * (S-052's purge for files, D-061 for numbers) and are added again like
+ * any file or number. Shares, site showings and the other rows a deletion
+ * ends through their foreign keys are not brought back (D-586).
+ *
+ * **Refused, storing nothing:** a record that is not in the Deleted list
+ * (`not_deleted`: never deleted, restored already, or another
+ * organization's), one deleted longer ago than the days (`too_late`), one
+ * whose unit or collection, or whose represented record, was deleted since
+ * (`parent_gone`, `represented_gone`: restore that first), and one that no
+ * longer passes today's checks (its template, record type or field rules
+ * changed since; fixed messages, D-065, since a refusal must not quote the
+ * old values).
+ *
+ * Runs in a savepoint of the caller's transaction, Read Committed, holding
+ * the organization's arrangement lock (0006) to COMMIT: restores and moves
+ * take turns, and a second restore of the same record finds it restored.
+ * The service checks who may restore (D-586) and reads only what they may.
+ * STAFF ONLY.
+ */
+import {
+  isOrganizationId,
+  isRecordId,
+  issue,
+  type CatalogRecord,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import { columnsOf, inSavepoint } from "./catalog.js";
+import { writeRecordLabels, type StoredCulturalLabel } from "./cultural-labels.js";
+import type { Queryable } from "./client.js";
+import { fixedMessages, linkedIds, recordCheckIssues } from "./record-checks.js";
+import { readVersion, validateRecordChange } from "./record-versions.js";
+import { sql } from "./sql.js";
+
+/** The most entries one read of the Deleted list returns. */
+export const MAX_DELETED_LISTED = 200;
+
+/** One record in the Deleted list. */
+export interface DeletedRecord {
+  readonly recordId: RecordId;
+  /** Its title, kind and home site as deleted. */
+  readonly title: string;
+  readonly kind: string;
+  readonly siteId: SiteId | null;
+  /** Its deletion version's number. */
+  readonly version: number;
+  /** Who deleted it (`user:<id>` or `system:<name>`) and why, if said. */
+  readonly actor: string;
+  readonly reason?: string;
+  /** When it was deleted, and the last moment it can be restored, in core's form. */
+  readonly deletedAt: string;
+  readonly restoreUntil: string;
+}
+
+/** A restored record, and what could not come back with it. */
+export interface RestoredRecord {
+  readonly record: CatalogRecord;
+  /** The restore version's number (one past the deletion's). */
+  readonly version: number;
+  readonly recordedAt: string;
+  /** The deletion version it undid. */
+  readonly deletedVersion: number;
+  /** Fields whose links named records deleted since, and how many were dropped from each. */
+  readonly droppedLinks: readonly { readonly field: string; readonly count: number }[];
+}
+
+function refused(path: readonly (string | number)[], code: string, message: string) {
+  return { ok: false as const, issues: [issue(path, code, message)] };
+}
+
+/** The days a deletion can be undone, as the database counts them (0586). */
+export async function deletedRecordDays(db: Queryable): Promise<number> {
+  const [row] = await db.rows<{ days: number }>(sql`SELECT public.deleted_record_days() AS days`);
+  return row?.days ?? 30;
+}
+
+/**
+ * The organization's records that can still be restored, newest deletion
+ * first: on `sites` (their home site as deleted), or every one with
+ * `"all"` (a system manager, who also sees records on no site). `before`
+ * pages: the `deletedAt` and record ID of the last entry of the page before.
+ */
+export async function listDeletedRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: {
+    readonly sites: readonly SiteId[] | "all";
+    readonly limit?: number;
+    readonly before?: { readonly deletedAt: string; readonly recordId: RecordId };
+  },
+): Promise<readonly DeletedRecord[]> {
+  if (!isOrganizationId(organizationId)) return [];
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), MAX_DELETED_LISTED);
+  const all = options.sites === "all";
+  const sites = all ? [] : [...options.sites];
+  if (!all && sites.length === 0) return [];
+  const before = options.before;
+  const rows = await db.rows<{
+    record_id: RecordId;
+    title: string | null;
+    kind: string | null;
+    site_id: string | null;
+    version: number;
+    actor: string;
+    reason: string | null;
+    deleted_at: string;
+    restore_until: string;
+  }>(sql`
+    SELECT v.record_id::text AS record_id, v.record ->> 'title' AS title,
+           v.record ->> 'kind' AS kind, v.record ->> 'siteId' AS site_id, v.version, v.actor,
+           v.reason,
+           to_char(v.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS deleted_at,
+           to_char((v.recorded_at + make_interval(days => public.deleted_record_days()))
+                     AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS restore_until
+    FROM public.record_versions v
+    WHERE v.organization_id = ${organizationId}::uuid
+      AND v.action = 'delete'
+      AND v.recorded_at >= now() - make_interval(days => public.deleted_record_days())
+      AND NOT EXISTS (SELECT 1 FROM public.record_versions w
+                      WHERE w.organization_id = v.organization_id
+                        AND w.record_id = v.record_id AND w.version > v.version)
+      AND (${all}::boolean OR (v.record ->> 'siteId') = ANY (${sites}::text[]))
+      AND (${before?.deletedAt ?? null}::timestamptz IS NULL
+           OR (v.recorded_at, v.record_id) < (${before?.deletedAt ?? null}::timestamptz,
+                                              ${before?.recordId ?? null}::uuid))
+    ORDER BY v.recorded_at DESC, v.record_id DESC
+    LIMIT ${limit}`);
+  return rows.map((r) =>
+    Object.freeze({
+      recordId: r.record_id,
+      title: r.title ?? "",
+      kind: r.kind ?? "",
+      siteId: (r.site_id ?? null) as SiteId | null,
+      version: r.version,
+      actor: r.actor,
+      ...(r.reason === null ? {} : { reason: r.reason }),
+      deletedAt: r.deleted_at,
+      restoreUntil: r.restore_until,
+    }),
+  );
+}
+
+/**
+ * The deletion a restore would undo: the record's latest version, if it is
+ * its deletion and still within the days (module header). `undefined` for
+ * a record not in the Deleted list; `too_late` once past the days.
+ */
+export async function readDeletion(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<
+  | { readonly ok: true; readonly version: number; readonly siteId: SiteId | null }
+  | { readonly ok: false; readonly code: "not_deleted" }
+  | { readonly ok: false; readonly code: "too_late"; readonly siteId: SiteId | null }
+> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
+    return { ok: false, code: "not_deleted" };
+  }
+  const [last] = await db.rows<{
+    version: number;
+    action: string;
+    site_id: string | null;
+    in_time: boolean;
+    living: boolean;
+  }>(sql`
+    SELECT v.version, v.action, v.record ->> 'siteId' AS site_id,
+           v.recorded_at >= now() - make_interval(days => public.deleted_record_days()) AS in_time,
+           EXISTS (SELECT 1 FROM public.records r
+                   WHERE r.organization_id = v.organization_id AND r.id = v.record_id) AS living
+    FROM public.record_versions v
+    WHERE v.organization_id = ${organizationId}::uuid AND v.record_id = ${recordId}::uuid
+    ORDER BY v.version DESC
+    LIMIT 1`);
+  if (last?.action !== "delete" || last.living) {
+    return { ok: false, code: "not_deleted" };
+  }
+  if (!last.in_time) {
+    return { ok: false, code: "too_late", siteId: (last.site_id ?? null) as SiteId | null };
+  }
+  return { ok: true, version: last.version, siteId: (last.site_id ?? null) as SiteId | null };
+}
+
+const NOT_DELETED =
+  "This record is not in the Deleted list (restored already, or never deleted). Read the list again.";
+const TOO_LATE =
+  "This record was deleted longer ago than the days a deletion can be undone; it is gone for good.";
+
+/**
+ * Puts the deleted record back as a draft (module header), stored as a
+ * `restore` version by `change.actor`, with an optional `change.reason`.
+ */
+export async function restoreDeletedRecord(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  change: { readonly actor: string; readonly reason?: string },
+  options: { readonly now?: Date } = {},
+): Promise<Validated<RestoredRecord>> {
+  if (!isOrganizationId(organizationId)) {
+    return refused(
+      ["organizationId"],
+      "invalid_organization",
+      "The organization ID must be a lowercase version 4 UUID.",
+    );
+  }
+  if (!isRecordId(recordId)) {
+    return refused(["recordId"], "invalid_id", "The record ID must be a lowercase version 4 UUID.");
+  }
+  const who = validateRecordChange({
+    actor: change.actor,
+    ...(change.reason === undefined ? {} : { reason: change.reason }),
+  });
+  if (!who.ok) {
+    return {
+      ok: false,
+      issues: who.issues.map((i) => issue(["change", ...i.path], i.code, i.message)),
+    };
+  }
+  const now = options.now ?? new Date();
+  if (Number.isNaN(now.getTime())) {
+    return refused(["now"], "invalid_time", "The clock gave an invalid time.");
+  }
+  const org = organizationId;
+  return inSavepoint(db, "restore", async (): Promise<Validated<RestoredRecord>> => {
+    // Restores and moves take turns (module header): Read Committed, so
+    // each statement after the lock sees what committed while it waited.
+    await db.execute(sql`SELECT public.arrangement_require_read_committed()`);
+    await db.execute(sql`SELECT public.arrangement_lock(${org}::uuid)`);
+    const deletion = await readDeletion(db, org, recordId);
+    if (!deletion.ok) {
+      return deletion.code === "too_late"
+        ? refused(["recordId"], "too_late", TOO_LATE)
+        : refused(["recordId"], "not_deleted", NOT_DELETED);
+    }
+    const stored = await readVersion(db, org, recordId, deletion.version);
+    if (stored === undefined) return refused(["recordId"], "not_deleted", NOT_DELETED);
+    if (!stored.ok) return { ok: false, issues: fixedMessages(stored.issues, []) };
+    const was = stored.value.record;
+
+    // What it points at, as it is now; locked so none goes before COMMIT.
+    const parentId =
+      was.kind === "archival_unit" || was.kind === "object" ? was.parentId : undefined;
+    const represents = was.kind === "digital_asset" ? was.represents : undefined;
+    const pointed = [
+      ...new Set([
+        ...linkedIds(was),
+        ...(parentId === undefined ? [] : [parentId]),
+        ...(represents === undefined ? [] : [represents]),
+      ]),
+    ]
+      .filter((id) => id !== recordId)
+      .sort();
+    const living = new Set(
+      (
+        await db.rows<{ id: string }>(sql`
+          SELECT id::text AS id FROM public.records
+          WHERE organization_id = ${org}::uuid AND id = ANY (${pointed}::uuid[])
+          ORDER BY id
+          FOR KEY SHARE`)
+      ).map((r) => r.id),
+    );
+    living.add(recordId);
+    if (parentId !== undefined && !living.has(parentId)) {
+      return refused(
+        ["parentId"],
+        "parent_gone",
+        "The unit or collection this record was filed in was deleted too. Restore that first.",
+      );
+    }
+    if (represents !== undefined && !living.has(represents)) {
+      return refused(
+        ["represents"],
+        "represented_gone",
+        "The record this was a scan or recording of was deleted too. Restore that first.",
+      );
+    }
+    const { fields, dropped } = withoutLinksTo(was.fields, living);
+    const candidate = {
+      ...was,
+      fields,
+      updatedAt: later(was.updatedAt, now.toISOString()),
+    } as CatalogRecord;
+    const r = candidate;
+    const c = columnsOf(r);
+    const version = deletion.version + 1;
+    await db.execute(sql`
+      INSERT INTO public.records (
+        id, organization_id, site_id, kind, template_key, record_type_key, title,
+        level, parent_id, media_type, represents_id, agent_type, latitude, longitude,
+        fields, created_at, updated_at, version, workflow_state
+      ) VALUES (
+        ${r.id}::uuid, ${r.organizationId}::uuid, ${r.siteId ?? null}::uuid, ${r.kind},
+        ${r.templateKey}, ${r.recordTypeKey ?? null}, ${r.title},
+        ${c.level}, ${c.parentId}::uuid, ${c.mediaType}, ${c.represents}::uuid, ${c.agentType},
+        ${c.lat}::double precision, ${c.lng}::double precision,
+        ${JSON.stringify(r.fields)}::jsonb, ${r.createdAt}::timestamptz,
+        ${r.updatedAt}::timestamptz, ${version}, 'draft'
+      )`);
+    // Today's checks, with the row back (its identifier fields are read
+    // against the numbers it holds: none, since a record holding numbers is
+    // never deleted). A refusal rolls the row back with the savepoint.
+    const problems: Issue[] = await recordCheckIssues(db, candidate, undefined, {
+      messages: "fixed",
+      identifierFields: true,
+    });
+    if (problems.length > 0) return { ok: false, issues: problems };
+    const [written] = await db.rows<{ version: number; recorded_at: string }>(sql`
+      INSERT INTO public.record_versions (organization_id, record_id, version, record, actor,
+                                          reason, action)
+      SELECT organization_id, id, version, public.record_snapshot(rec), ${who.value.actor},
+             ${who.value.reason ?? null}, 'restore'
+      FROM public.records rec
+      WHERE organization_id = ${org}::uuid AND id = ${recordId}::uuid
+      RETURNING version,
+        to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`);
+    if (written === undefined) throw new Error("The restore version was not stored.");
+    await restoreLabels(db, org, recordId, who.value.actor);
+    return {
+      ok: true,
+      value: Object.freeze({
+        record: r,
+        version: written.version,
+        recordedAt: written.recorded_at,
+        deletedVersion: deletion.version,
+        droppedLinks: Object.freeze(dropped),
+      }),
+    };
+  });
+}
+
+/**
+ * The record's TK and BC Labels and Notices (T-173a) as its label log last
+ * set them, put back: they went with the row at its deletion (their foreign
+ * key), and the log outlives it. Logged as a change by the restorer (or, for
+ * a job, by whoever set them last).
+ */
+async function restoreLabels(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: string,
+): Promise<void> {
+  const [last] = await db.rows<{ labels: unknown; actor_id: string }>(sql`
+    SELECT labels, actor_id::text AS actor_id FROM public.record_label_events
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT 1`);
+  if (last === undefined || !Array.isArray(last.labels) || last.labels.length === 0) return;
+  const text = (x: unknown): string => (typeof x === "string" ? x : "");
+  const maybe = (x: unknown): string | null => (typeof x === "string" ? x : null);
+  const labels: StoredCulturalLabel[] = [];
+  for (const item of last.labels as unknown[]) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const v = item as Record<string, unknown>;
+    if (typeof v.code !== "string") continue;
+    labels.push({
+      code: v.code,
+      community: text(v.community),
+      text: text(v.text),
+      language: maybe(v.language),
+      projectId: maybe(v.projectId),
+    });
+  }
+  const user = actor.startsWith("user:") ? actor.slice(5) : last.actor_id;
+  await writeRecordLabels(db, organizationId, recordId, labels, user as UserId);
+}
+
+/**
+ * `fields` without the link values (`{ recordId }` items, single or in a
+ * list, at a field's top level as `linkedIds` reads them) whose record is
+ * not in `living`. A field left with no value at all is left out.
+ */
+export function withoutLinksTo(
+  fields: CatalogRecord["fields"],
+  living: ReadonlySet<string>,
+): {
+  readonly fields: CatalogRecord["fields"];
+  readonly dropped: { readonly field: string; readonly count: number }[];
+} {
+  const out: Record<string, unknown> = {};
+  const dropped: { field: string; count: number }[] = [];
+  const dead = (item: unknown): boolean => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
+    const id = (item as Readonly<Record<string, unknown>>).recordId;
+    return isRecordId(id) && !living.has(id);
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    if (Array.isArray(value)) {
+      const kept = (value as readonly unknown[]).filter((item) => !dead(item));
+      if (kept.length < value.length)
+        dropped.push({ field: key, count: value.length - kept.length });
+      if (kept.length > 0) out[key] = kept;
+    } else if (dead(value)) {
+      dropped.push({ field: key, count: 1 });
+    } else {
+      out[key] = value;
+    }
+  }
+  dropped.sort((a, b) => (a.field < b.field ? -1 : a.field > b.field ? 1 : 0));
+  return { fields: out as CatalogRecord["fields"], dropped };
+}
+
+function later(a: string, b: string): string {
+  return a > b ? a : b;
+}

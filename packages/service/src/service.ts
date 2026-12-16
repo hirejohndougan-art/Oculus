@@ -574,6 +574,56 @@ export interface DeleteOptions {
   readonly reason?: string;
 }
 
+/** One record in the Deleted list (S-556a, D-586), as the service gives it. */
+export interface DeletedRecordEntry {
+  readonly recordId: RecordId;
+  readonly title: string;
+  readonly kind: string;
+  readonly siteId: SiteId | null;
+  /** The deletion version's number. */
+  readonly version: number;
+  /** Who deleted it: their name when known, else the stored actor. */
+  readonly deletedBy: string;
+  readonly reason?: string;
+  readonly deletedAt: string;
+  readonly restoreUntil: string;
+}
+
+/** What the object name picker finds in Nomenclature 4.0 (S-558a, D-588). */
+export interface NomenclatureSearch {
+  /** How many terms are loaded (0: none yet; the picker says how to load them). */
+  readonly termCount: number;
+  readonly loadedAt: string | null;
+  readonly matches: readonly {
+    readonly id: number;
+    readonly uri: string;
+    readonly label: string;
+    readonly level: string;
+    readonly category: string | null;
+    readonly className: string | null;
+    readonly subClass: string | null;
+  }[];
+}
+
+/** A page of the Deleted list. */
+export interface DeletedRecordPage {
+  readonly records: readonly DeletedRecordEntry[];
+  /** The days a deletion can be undone (the System setting, 30 when not set). */
+  readonly days: number;
+  /** The `before` for the next page; `null` when nothing follows. */
+  readonly next: string | null;
+}
+
+/** A deleted record put back (S-556a): a draft again, and what could not come back. */
+export interface RestoredDeletedRecord {
+  readonly recordId: RecordId;
+  /** Its restore version (one past its deletion). */
+  readonly version: number;
+  readonly title: string;
+  /** Fields whose links named records deleted since, and how many were dropped from each. */
+  readonly droppedLinks: readonly { readonly field: string; readonly count: number }[];
+}
+
 export interface WorkflowOptions {
   /** The version the person was looking at (a change of state is the record's next version). */
   readonly expectedVersion: number;
@@ -1253,6 +1303,35 @@ export interface RecordService
     recordId: RecordId,
     options: DeleteOptions,
   ): Promise<ServiceResult<RecordDeletion>>;
+  /**
+   * Nomenclature 4.0's terms whose label holds every word of `query`, with
+   * their category, class and sub-class (S-558a, D-588), for anyone who may
+   * view records somewhere. `options`: `{ limit? }` (1 to 50).
+   */
+  searchNomenclature(
+    context: ServiceContext,
+    query: string,
+    options?: unknown,
+  ): Promise<ServiceResult<NomenclatureSearch>>;
+  /**
+   * The Deleted list (S-556a, D-586): deleted records the person may
+   * restore, newest first, within the days a deletion can be undone.
+   * `options`: `{ before?, limit? }`.
+   */
+  listDeletedRecords(
+    context: ServiceContext,
+    options?: unknown,
+  ): Promise<ServiceResult<DeletedRecordPage>>;
+  /**
+   * Puts a deleted record back as a draft (S-556a, D-586): a system manager,
+   * or someone who may view, edit and delete the whole catalog of its home
+   * site. `options`: `{ reason? }`.
+   */
+  restoreDeletedRecord(
+    context: ServiceContext,
+    recordId: RecordId,
+    options?: unknown,
+  ): Promise<ServiceResult<RestoredDeletedRecord>>;
   /** Sends a draft (or withdrawn) record for review (D-075). */
   submitForReview(
     context: ServiceContext,
@@ -1467,6 +1546,34 @@ function plainCopy(
       : refusal([], "not_an_object", `The ${what} must be a plain object.`);
   }
   return { ok: true, value: copy };
+}
+
+/** What restoring a deleted record needs on its home site (S-556a, D-586). */
+const RESTORE_PERMISSIONS = ["records.view", "records.edit", "records.delete"] as const;
+
+/**
+ * Whether `access` may restore a deleted record whose home site is `siteId`
+ * (D-586): a system manager, or someone holding view, edit and delete for
+ * the whole catalog of that site. A record on no site: system managers only.
+ */
+function mayRestoreOn(access: Access, siteId: SiteId | null): boolean {
+  if (access.systemManager) return true;
+  if (siteId === null) return false;
+  return RESTORE_PERMISSIONS.every((p) => holdsForWholeCatalog(access, p, siteId));
+}
+
+/** The home sites whose deleted records `access` may restore, or `"all"` for a system manager. */
+async function restoreSites(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  access: Access,
+): Promise<readonly SiteId[] | "all"> {
+  if (access.systemManager) return "all";
+  if (!access.grants.some((g) => g.scope === null)) return [];
+  const rows = await tx.rows<{ id: SiteId }>(sql`
+    SELECT id::text AS id FROM public.sites WHERE organization_id = ${organizationId}::uuid
+    ORDER BY id`);
+  return rows.map((r) => r.id).filter((id) => mayRestoreOn(access, id));
 }
 
 function own(copy: Plain, key: string): JsonValue | undefined {
@@ -5557,6 +5664,179 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         });
         if (deleted.ok || allowed.checker.access.systemManager) return deleted;
         return withoutHiddenUses(deleted);
+      });
+    },
+
+    async searchNomenclature(context, query, searchOptions) {
+      return run("searchNomenclature", context, async (tx, who) => {
+        const opts = readOptions(searchOptions, ["limit"]);
+        if (!opts.ok) return opts;
+        const limitValue = own(opts.value, "limit") ?? 25;
+        if (
+          typeof limitValue !== "number" ||
+          !Number.isInteger(limitValue) ||
+          limitValue < 1 ||
+          limitValue > 50
+        ) {
+          return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 50.");
+        }
+        if (typeof query !== "string" || query.length > 200) {
+          return refusal(["q"], "invalid_query", "The search is text of up to 200 characters.");
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
+        const { nomenclatureStatus, searchNomenclature } = await import("@oculus/db/on-demand");
+        const status = await nomenclatureStatus(tx);
+        const matches =
+          status.termCount === 0 ? [] : await searchNomenclature(tx, query, limitValue);
+        return {
+          ok: true,
+          value: Object.freeze({
+            termCount: status.termCount,
+            loadedAt: status.loadedAt,
+            matches: Object.freeze(matches),
+          }),
+        };
+      });
+    },
+
+    async listDeletedRecords(context, listOptions) {
+      return run("listDeletedRecords", context, async (tx, who) => {
+        const opts = readOptions(listOptions, ["before", "limit"]);
+        if (!opts.ok) return opts;
+        const limitValue = own(opts.value, "limit") ?? 50;
+        if (
+          typeof limitValue !== "number" ||
+          !Number.isInteger(limitValue) ||
+          limitValue < 1 ||
+          limitValue > 200
+        ) {
+          return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 200.");
+        }
+        const beforeValue = own(opts.value, "before");
+        let before: { deletedAt: string; recordId: RecordId } | undefined;
+        if (beforeValue !== undefined) {
+          const [at, id] = typeof beforeValue === "string" ? beforeValue.split("|") : [];
+          if (
+            at === undefined ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) ||
+            !isRecordId(id)
+          ) {
+            return refusal(
+              ["before"],
+              "invalid_after",
+              "This is the next value of the page before.",
+            );
+          }
+          before = { deletedAt: at, recordId: id };
+        }
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const sites = await restoreSites(tx, who.organizationId, allowed.value.access);
+        const { deletedRecordDays, listDeletedRecords } = await import("@oculus/db/on-demand");
+        const rows = await listDeletedRecords(tx, who.organizationId, {
+          sites,
+          limit: limitValue + 1,
+          ...(before === undefined ? {} : { before }),
+        });
+        const page = rows.slice(0, limitValue);
+        const userIds = [
+          ...new Set(
+            page
+              .map((r) => (r.actor.startsWith("user:") ? r.actor.slice(5) : undefined))
+              .filter((id): id is string => id !== undefined),
+          ),
+        ];
+        const names = new Map(
+          (
+            await tx.rows<{ id: string; display_name: string }>(sql`
+              SELECT id::text AS id, display_name FROM public.users
+              WHERE id = ANY (${userIds}::uuid[])`)
+          ).map((u) => [u.id, u.display_name]),
+        );
+        const last = page[page.length - 1];
+        return {
+          ok: true,
+          value: Object.freeze({
+            records: Object.freeze(
+              page.map((r) =>
+                Object.freeze({
+                  recordId: r.recordId,
+                  title: r.title,
+                  kind: r.kind,
+                  siteId: r.siteId,
+                  version: r.version,
+                  deletedBy:
+                    (r.actor.startsWith("user:") ? names.get(r.actor.slice(5)) : undefined) ??
+                    r.actor,
+                  ...(r.reason === undefined ? {} : { reason: r.reason }),
+                  deletedAt: r.deletedAt,
+                  restoreUntil: r.restoreUntil,
+                }),
+              ),
+            ),
+            days: await deletedRecordDays(tx),
+            next:
+              rows.length > limitValue && last !== undefined
+                ? `${last.deletedAt}|${last.recordId}`
+                : null,
+          }),
+        };
+      });
+    },
+
+    async restoreDeletedRecord(context, recordId, restoreOptions) {
+      return run("restoreDeletedRecord", context, async (tx, who) => {
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        const opts = readOptions(restoreOptions, ["reason"]);
+        if (!opts.ok) return opts;
+        const reason = readReason(opts.value);
+        if (!reason.ok) return reason;
+        const allowed = await accessFor(tx, who);
+        if (!allowed.ok) return allowed;
+        const access = allowed.value.access;
+        const { readDeletion, restoreDeletedRecord } = await import("@oculus/db/on-demand");
+        // Who may (D-586): a record the person may not restore is answered
+        // as one not in the list, so the list's contents never show.
+        const deletion = await readDeletion(tx, who.organizationId, recordId);
+        if (!deletion.ok && deletion.code === "too_late" && mayRestoreOn(access, deletion.siteId)) {
+          return refusal(
+            ["recordId"],
+            "too_late",
+            "This record was deleted longer ago than the days a deletion can be undone; it is gone for good.",
+          );
+        }
+        if (!deletion.ok || !mayRestoreOn(access, deletion.siteId)) {
+          return refusal(
+            ["recordId"],
+            "not_deleted",
+            "This record is not in the Deleted list (restored already, or never deleted). Read the list again.",
+          );
+        }
+        const restored = await restoreDeletedRecord(tx, who.organizationId, recordId, {
+          actor: who.actor,
+          ...(reason.value === undefined ? {} : { reason: reason.value }),
+        });
+        if (!restored.ok) return restored;
+        // The site it came back to is the one checked above (the deletion's,
+        // read again under the arrangement lock by the restore).
+        if (!mayRestoreOn(access, restored.value.record.siteId ?? null)) {
+          throw new Error("A restored record's site changed under the restore.");
+        }
+        const terms = await refreshTerms(tx, who.organizationId, recordId);
+        if (terms) return terms;
+        return {
+          ok: true,
+          value: Object.freeze({
+            recordId,
+            version: restored.value.version,
+            title: restored.value.record.title,
+            droppedLinks: restored.value.droppedLinks,
+          }),
+        };
       });
     },
 
