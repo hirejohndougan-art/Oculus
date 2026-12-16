@@ -2808,6 +2808,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_database.forget_confirm":
     "Forget it? Later database updates will ask for the owner's password again.",
   "admin.settings.updates_database.forget_yes": "Forget it",
+  "admin.settings.updates_database.save_locked":
+    "Too many wrong owner passwords: saving waits an hour. Check the owner's password in your host's database settings.",
   "admin.settings.updates_database.asked_again":
     "You will be asked for your own password and code again.",
   "admin.shares.shared_with_site.title": "Title",

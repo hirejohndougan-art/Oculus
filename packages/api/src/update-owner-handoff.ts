@@ -157,9 +157,12 @@ export async function writeDbUpdateRequest(
     useSaved: ask.useSaved === true,
     ticketHash: sha256(ticket),
   };
+  // `useSaved` written only when true, so an older copy (after a rollback)
+  // still reads a typed install's request.
+  const { useSaved, ...written } = request;
   await writeWhole(
     handoffPaths(statusFile).request,
-    `${JSON.stringify({ version: 1, ...request })}\n`,
+    `${JSON.stringify({ version: 1, ...written, ...(useSaved ? { useSaved } : {}) })}\n`,
   );
   return { ticket, at: request.at, expiresAt: request.expiresAt };
 }
@@ -569,9 +572,13 @@ export interface ReceiveOptions {
    * `null` when none is saved or it doesn't open. Asked only for a request
    * made with `useSaved`.
    */
-  readonly openSaved?: () => Promise<{ readonly owner: string; readonly password: string } | null>;
-  /** Forgets the saved sign-in (the database refused it). */
-  readonly forgetSaved?: () => Promise<unknown>;
+  readonly openSaved?: () => Promise<{
+    readonly owner: string;
+    readonly password: string;
+    readonly savedAt?: string;
+  } | null>;
+  /** Forgets the saved sign-in the database refused (only the one saved at `savedAt`). */
+  readonly forgetSaved?: (savedAt?: string) => Promise<unknown>;
 }
 
 /**
@@ -823,7 +830,7 @@ async function useSavedSignIn(
     );
   }
   if (checked !== "ok") {
-    await options.forgetSaved?.().catch(() => undefined);
+    await options.forgetSaved?.(saved.savedAt).catch(() => undefined);
     return refuse(
       checked === "wrong_password"
         ? "update: the database refused the saved owner's password (changed since it was saved?), so it was forgotten; nothing changed. Save it again or type it in the admin."
@@ -901,7 +908,8 @@ export async function runHandoffCli(
     const { loadSecretKeyring } = await import("@oculus/db");
     return (await saved()).openSavedOwner(statusFile, loadSecretKeyring(siteEnv));
   };
-  const forgetSaved = async () => (await saved()).forgetOwnerSignIn(statusFile);
+  const forgetSaved = async (savedAt?: string) =>
+    (await saved()).forgetOwnerSignIn(statusFile, savedAt);
   const result = await receiveOwnerPassword({
     statusFile,
     siteEnv,

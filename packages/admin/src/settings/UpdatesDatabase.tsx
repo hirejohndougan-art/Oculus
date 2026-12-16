@@ -421,7 +421,10 @@ type Phase = "idle" | "form" | "waiting" | "held" | "sent";
 /** How often the page tries to hand the password over while the job hasn't started. */
 export const HANDOFF_RETRY_MS = 5000;
 
-function handoffProblem(error: unknown): string {
+function handoffProblem(error: unknown, saving = false): string {
+  if (saving && error instanceof ApiError && error.code === "too_many_tries") {
+    return t("admin.settings.updates_database.save_locked");
+  }
   if (error instanceof ApiError) {
     switch (error.code) {
       case "owner_password_wrong":
@@ -478,6 +481,8 @@ export function DatabaseUpdateInstall(props: {
   const [hostBackup, setHostBackup] = useState(false);
   // S-598: remember the owner's sign-in on the server as well.
   const [remember, setRemember] = useState(false);
+  // The install went up asking to use a saved sign-in (saved just now, or before).
+  const [sentWithSaved, setSentWithSaved] = useState(false);
   const saved = props.dbUpdate?.saved ?? null;
   const useSaved = saved?.opens === true;
   const canSave = props.dbUpdate?.canSave === true && saved === null;
@@ -628,6 +633,7 @@ export function DatabaseUpdateInstall(props: {
             // Nothing more goes from this page: the job uses the saved sign-in.
             setPassword("");
             setRemember(false);
+            setSentWithSaved(true);
             setPhase("sent");
             return;
           }
@@ -640,7 +646,7 @@ export function DatabaseUpdateInstall(props: {
           setPhase("waiting");
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
-          setProblem(handoffProblem(error));
+          setProblem(handoffProblem(error, !useSaved && canSave && remember));
         } finally {
           await refresh();
         }
@@ -845,7 +851,7 @@ export function DatabaseUpdateInstall(props: {
       ) : null}
       {phase === "sent" && shownProgress === null ? (
         <Note tone="blue">
-          {useSaved || saved !== null
+          {useSaved || sentWithSaved
             ? t("admin.settings.updates_database.asked_with_saved")
             : t("admin.settings.updates_database.the_update_job_has_the")}
         </Note>
@@ -988,7 +994,7 @@ export function SavedOwnerSignIn(props: { readonly dbUpdate: DbUpdate | null }) 
           setOpen(false);
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
-          setProblem(handoffProblem(error));
+          setProblem(handoffProblem(error, true));
         } finally {
           await refresh();
         }

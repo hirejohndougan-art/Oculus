@@ -614,6 +614,8 @@ describe("the status", () => {
     expect(asked.status).toBe(200);
     const ticket = asked.json.ticket as string;
     expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // Written without `useSaved`, so an older copy still reads it (S-598's review).
+    expect(await readFile(handoffPaths(gitStatusFile).request, "utf8")).not.toContain("useSaved");
     const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
     expect(waiting.json.dbUpdate).toMatchObject({
       request: { commit, hostBackupConfirmed: false, mine: true },
@@ -887,6 +889,32 @@ describe("the status", () => {
         })
       ).json.error,
     ).toBe("owner_sign_in_unavailable");
+    // A long password of two-byte letters saves and opens (the review's case).
+    const long = "é".repeat(1024);
+    const longSave = await call("PUT", "/api/system/update/owner-sign-in", {
+      as: "root",
+      server: offSaved,
+      body: { owner: "oculus_owner", password: long },
+    });
+    expect(longSave.status).toBe(422);
+    const { saveOwnerSignIn } = await import("./update-owner-saved.js");
+    await saveOwnerSignIn(savedStatusFile, SAVED_KEYRING, {
+      owner: "oculus_owner",
+      password: long,
+      by: "11111111-2222-4333-8444-555555555555",
+    });
+    expect((await openSavedOwner(savedStatusFile, SAVED_KEYRING))?.password).toBe(long);
+    await forgetOwnerSignIn(savedStatusFile);
+    // The save is no way to guess the owner's password: 5 wrong, then a wait.
+    for (let i = 0; i < 4; i++) {
+      expect(
+        (await save("root", { owner: "oculus_owner", password: `guess ${String(i)}` })).status,
+      ).toBe(422);
+    }
+    const locked = await save("root", good);
+    expect([locked.status, locked.json.error]).toEqual([429, "too_many_tries"]);
+    expect(logged.some((r) => r.operation === "owner_sign_in_refused")).toBe(true);
+    expect(JSON.stringify(logged)).not.toContain("guess 1");
   });
 
   it("hands the password to a courier when the job isn't listening, so the page may close (S-330)", async () => {

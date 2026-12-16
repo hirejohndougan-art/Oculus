@@ -554,7 +554,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           useSaved,
         });
         if (!useSaved) return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
-        log({ event: "update_event", operation: "owner_sign_in_used" });
+        log({ event: "update_event", operation: "owner_sign_in_used", code: who.userId });
         // Nothing more comes from the tab: start the job now where the host
         // lets it (T-125b); cron takes it within 5 minutes otherwise.
         const startedNow =
@@ -645,6 +645,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           throw new Refusal(422, "owner_role_invalid");
         }
         if (!h.passwordAcceptable(password)) throw new Refusal(422, "owner_password_invalid");
+        const m = await savedModule();
+        // At most 5 wrong owner passwords, then an hour's wait (S-598's
+        // review): the save is never a way to guess the owner's password.
+        if (await m.saveLocked(file)) throw new Refusal(429, "too_many_tries");
         let checked: "ok" | "wrong_password" | "not_owner" | "unreachable";
         try {
           const ownerUrl = h.ownerUrlFrom(writerUrl, owner, password);
@@ -657,17 +661,18 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           checked = "unreachable";
         }
         if (checked !== "ok") {
+          if (checked !== "unreachable") await m.countWrongSave(file);
+          log({ event: "update_event", operation: "owner_sign_in_refused", code: who.userId });
           const [status, code] = HANDOFF_REFUSALS[checked] ?? [500, "internal_error"];
           throw new Refusal(status, code);
         }
-        const saved = await (
-          await savedModule()
-        ).saveOwnerSignIn(file, keyring, {
+        await m.clearWrongSaves(file);
+        const saved = await m.saveOwnerSignIn(file, keyring, {
           owner,
           password,
           by: who.userId,
         });
-        log({ event: "update_event", operation: "owner_sign_in_saved" });
+        log({ event: "update_event", operation: "owner_sign_in_saved", code: who.userId });
         return { saved: { owner: saved.owner, savedAt: saved.savedAt, mine: true, opens: true } };
       }),
     },
@@ -682,7 +687,9 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const read = body(request, reply, []);
         if ("refusal" in read) return read.refusal;
         const had = await (await savedModule()).forgetOwnerSignIn(gitFile());
-        if (had) log({ event: "update_event", operation: "owner_sign_in_forgotten" });
+        if (had) {
+          log({ event: "update_event", operation: "owner_sign_in_forgotten", code: who.userId });
+        }
         return { forgotten: true };
       }),
     },
