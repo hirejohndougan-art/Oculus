@@ -4162,6 +4162,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "transcribe.credits.title": "Credited volunteers",
   "transcribe.credits.none": "No credited volunteer yet.",
   "transcribe.credits.one": "{name}: {pages} pages",
+  "transcribe.erase.title": "Erase a volunteer's email address",
+  "transcribe.erase.lead":
+    "When a volunteer asks, their address is taken from every page they sent to this site. Their text, their name and their credit stay. Only the site's managers can do this.",
+  "transcribe.erase.email": "The volunteer's email address",
+  "transcribe.erase.start": "Erase this address",
+  "transcribe.erase.are_you_sure":
+    "Erase {email} from every page sent to this site? This can't be undone.",
+  "transcribe.erase.confirm": "Yes, erase it",
+  "transcribe.erase.cancel": "Cancel",
+  "transcribe.erase.done":
+    "{count, plural, =0 {No page sent here had that address.} one {Erased from # page.} other {Erased from # pages.}}",
+  "transcribe.erase.not_permitted": "Only the site's managers can erase a volunteer's address.",
   "labels.record.title": "TK and BC Labels",
   "labels.record.help":
     "Local Contexts Labels a community applied to this record, and Notices placed while it hasn't yet. They inform; they hide nothing (a cultural protocol does).",

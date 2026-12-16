@@ -252,3 +252,48 @@ describe("TranscriptionPanel (T-140d2)", () => {
     expect(columnsFrom("Name\r\n Sum \n\nDate")).toEqual(["Name", "Sum", "Date"]);
   });
 });
+
+describe("Erasing a volunteer's address (S-563)", () => {
+  it("erases a typed address after a confirmation, and says how many pages", async () => {
+    const user = userEvent.setup();
+    const sent = server({
+      [`GET ${LIST}?state=pending`]: [200, { transcriptions: [DIARY] }],
+      [`GET /api/sites/${SITE_1}/transcription-credits`]: [200, { credits: [] }],
+      [`POST ${LIST}/erase-email`]: [200, { erased: 2 }],
+    });
+    renderAt(PAGE);
+    await user.click(await screen.findByText("Erase a volunteer's email address"));
+    await user.type(
+      screen.getByLabelText("The volunteer's email address"),
+      "volunteer@example.org",
+    );
+    await user.click(screen.getByRole("button", { name: "Erase this address" }));
+    expect(
+      screen.getByText(
+        "Erase volunteer@example.org from every page sent to this site? This can't be undone.",
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Yes, erase it" }));
+    expect(await screen.findByText("Erased from 2 pages.")).toBeTruthy();
+    expect(sent.find((s) => s.path === `${LIST}/erase-email`)?.body).toEqual({
+      email: "volunteer@example.org",
+    });
+  });
+
+  it("says only managers may when the server refuses", async () => {
+    const user = userEvent.setup();
+    server({
+      [`GET ${LIST}?state=pending`]: [200, { transcriptions: [] }],
+      [`GET /api/sites/${SITE_1}/transcription-credits`]: [200, { credits: [] }],
+      [`POST ${LIST}/erase-email`]: [403, { error: "not_permitted" }],
+    });
+    renderAt(PAGE);
+    await user.click(await screen.findByText("Erase a volunteer's email address"));
+    await user.type(screen.getByLabelText("The volunteer's email address"), "x@example.org");
+    await user.click(screen.getByRole("button", { name: "Erase this address" }));
+    await user.click(screen.getByRole("button", { name: "Yes, erase it" }));
+    expect(
+      await screen.findByText("Only the site's managers can erase a volunteer's address."),
+    ).toBeTruthy();
+  });
+});
