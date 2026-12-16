@@ -3975,31 +3975,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.category.public": "Public sites",
   "settings.category.files": "Files and preservation",
   "settings.category.system": "System",
-  "printed_fonts.tab": "Fonts for printed forms",
-  "printed_fonts.title": "Fonts for printed forms",
-  "printed_fonts.lead":
-    "Printed forms in Chinese, Japanese or Korean need fonts that are too large to come with Oculus. Download a language's font here when you need it: Oculus fetches it from the fonts' own project and keeps it only if it is exactly the expected file. Until then, a form in that language prints its letters as \"?\" and says so.",
-  "printed_fonts.caption": "Fonts by language",
-  "printed_fonts.column.language": "Language",
-  "printed_fonts.column.state": "Installed",
-  "printed_fonts.column.action": "Download",
-  "printed_fonts.language.sc": "Chinese (Simplified)",
-  "printed_fonts.language.tc": "Chinese (Traditional)",
-  "printed_fonts.language.jp": "Japanese",
-  "printed_fonts.language.kr": "Korean",
-  "printed_fonts.installed": "Installed",
-  "printed_fonts.not_installed": "Not installed",
-  "printed_fonts.download": "Download {language} ({size} MB)",
-  "printed_fonts.downloading": "Downloading…",
-  "printed_fonts.done": "The {language} font is installed. Printed forms use it from now on.",
-  "printed_fonts.mismatch":
-    "The file downloaded wasn't exactly the expected font, so it wasn't kept. Try again later.",
-  "printed_fonts.unreachable":
-    "The fonts' project couldn't be reached from this server. Try again later, or ask your host whether the server may make outside connections.",
-  "printed_fonts.no_folder":
-    "This server has no files folder (OCULUS_FILES_DIR), so there is nowhere to keep the fonts.",
-  "printed_fonts.reauth": "Downloading a font needs your password again.",
-  "printed_fonts.source": "Fonts: Noto Sans CJK, SIL Open Font License 1.1, from {source}",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",

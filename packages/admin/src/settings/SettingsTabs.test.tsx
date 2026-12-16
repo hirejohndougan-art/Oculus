@@ -102,15 +102,7 @@ describe("System settings' tabs", () => {
       within(pages)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual([
-      "Check my setup",
-      "Health",
-      "Problems",
-      "Updates",
-      "Backups",
-      "Time zone",
-      "Fonts for printed forms",
-    ]);
+    ).toEqual(["Check my setup", "Health", "Problems", "Updates", "Backups", "Time zone"]);
     // The sub-tabs sit in the category's panel; the page in the page tab's.
     const categoryPanel = pages.closest('[role="tabpanel"]');
     expect(categoryPanel?.getAttribute("aria-labelledby")).toBe(system.id);
@@ -135,12 +127,10 @@ describe("System settings' tabs", () => {
     expect(document.activeElement?.textContent).toBe("Problems");
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
     // Round from the first to the last.
-    expect(document.activeElement?.textContent).toBe("Fonts for printed forms");
+    expect(document.activeElement?.textContent).toBe("Time zone");
     await userEvent.keyboard("{Home}");
     expect(document.activeElement?.textContent).toBe("Check my setup");
     await userEvent.keyboard("{End}");
-    expect(document.activeElement?.textContent).toBe("Fonts for printed forms");
-    await userEvent.keyboard("{ArrowLeft}");
     expect(document.activeElement?.textContent).toBe("Time zone");
     await userEvent.keyboard(" ");
     await waitFor(() => {

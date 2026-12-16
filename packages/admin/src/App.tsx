@@ -117,7 +117,6 @@ import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { BagsLazy } from "./settings/BagsLazy";
-import { PrintedFontsLazy } from "./settings/PrintedFontsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
@@ -443,8 +442,6 @@ export const ROUTES: RouteObject[] = [
               // Two-way Archivematica (T-144b6, D-548).
               { path: "archivematica", element: <ArchivematicaLazy /> },
               { path: "backups", element: <Backups /> },
-              // Fonts for printed forms: Chinese, Japanese and Korean, downloaded (S-127d, D-541).
-              { path: "printed-fonts", element: <PrintedFontsLazy /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },
             ],

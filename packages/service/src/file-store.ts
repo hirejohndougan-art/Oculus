@@ -294,8 +294,6 @@ export interface ReceiveOptions {
 }
 
 export interface FileStore {
-  /** The folder itself (its `.oculus-fonts/` holds the printed forms' downloaded fonts, S-127d). */
-  readonly dir?: string;
   readonly maxFileBytes: number;
   readonly maxOrganizationBytes: number;
   /**
@@ -1175,7 +1173,6 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   }
 
   const store: FileStore = {
-    dir: root,
     maxFileBytes,
     maxOrganizationBytes,
     pathFor,
@@ -1370,13 +1367,10 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     async isEmpty() {
       return (
         (await readdir(root)).filter(
-          // The servers' notes, the lease lock's files, the file system
-          // clock's probes (a crash can leave one; a lock holder tidies them)
-          // and the downloaded fonts.
+          // The servers' notes, the lease lock's files and the file system
+          // clock's probes (a crash can leave one; a lock holder tidies them).
           (name) =>
             name !== SERVERS_FOLDER &&
-            // Fonts downloaded for the printed forms (S-127d), not uploads.
-            name !== ".oculus-fonts" &&
             !name.startsWith(".oculus-lease.") &&
             !/^\.(now|mtime)-[0-9a-f]{16}$/.test(name),
         ).length === 0
