@@ -163,6 +163,17 @@ describe("volunteer transcription for staff over HTTP (T-140d1)", () => {
     const after = await call("GET", opening, "manager");
     expect(after.json).toMatchObject({ open: true, pagesDone: 1 });
 
+    // S-507: the site's manager erases a volunteer's address at their request.
+    const erase = `/api/sites/${w.a1}/transcriptions/erase-email`;
+    const erased = await call("POST", erase, "manager", { email: "volunteer@example.org" });
+    expect([erased.status, erased.json]).toEqual([200, { erased: 2 }]);
+    expect(codes(await call("POST", erase, "manager", { email: "x", why: 1 }))).toEqual([
+      "unknown_property",
+    ]);
+    expect((await call("POST", erase, "stranger", { email: "volunteer@example.org" })).status).toBe(
+      404,
+    );
+
     expect((await call("PUT", opening, "manager", { open: false })).json).toMatchObject({
       open: false,
     });

@@ -376,3 +376,99 @@ describe("PublicSubjects", () => {
     expect(slow.statusFor(w.a, w.a1)?.counting).toBe(false);
   });
 });
+
+describe("one-request mode (S-447, D-560): the counts kept in the database", () => {
+  it("the cron run stores them and each request serves them, under the same freshness rules", async () => {
+    await counts.execute(sql`DELETE FROM public.public_subject_counts`);
+    let t = now + 10_000_000;
+    const reader = new PublicSubjects({ db: counts, sites: [site], clock: () => t, mode: "read" });
+    const front = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: publicSubjectsRoutes({ subjects: reader }),
+    });
+    const ask = () =>
+      front.inject({ method: "GET", url: "/subjects", headers: { host: "127.0.0.1" } });
+    interface Body {
+      subjects: { label: string }[];
+      asOf: string;
+    }
+    try {
+      // A request counts nothing: with nothing stored, not ready.
+      reader.start();
+      await reader.check();
+      expect((await ask()).statusCode).toBe(503);
+      expect((await reader.statusNow(w.a, w.a1))?.shown).toBe(false);
+      expect(
+        (await front.inject({ method: "GET", url: "/subjects", headers: { host: "localhost" } }))
+          .statusCode,
+      ).toBe(404);
+
+      // The cron run counts and stores them; a request (another process) serves them.
+      const cron = () =>
+        new PublicSubjects({
+          db: counts,
+          sites: [site],
+          clock: () => t,
+          mode: "store",
+          minGapMs: 0,
+        });
+      await cron().check();
+      const first = await ask();
+      expect(first.statusCode).toBe(200);
+      const body = first.json<Body>();
+      expect(body.subjects.map((s) => s.label)).toContain("Fishing");
+      expect(first.body).not.toMatch(/leftOut|Secret staff term|[0-9a-f]{8}-[0-9a-f]{4}-4/);
+      const staffView = await reader.statusNow(w.a, w.a1);
+      expect(staffView).toMatchObject({ shown: true, asOf: body.asOf, counting: false });
+      expect(staffView?.lastCounted).toBe(body.asOf);
+
+      // The next cron run starts from the stored counts: nothing changed, so
+      // nothing is counted again, and asOf stays.
+      t += 120_000;
+      await cron().check();
+      expect((await ask()).json<Body>().asOf).toBe(body.asOf);
+      expect((await reader.statusNow(w.a, w.a1))?.lastCounted).toBe(body.asOf);
+
+      // No cron run vouching for them within staleMs: a change could have
+      // been made unseen, so they aren't shown; the next run shows them again.
+      t += 1_800_001;
+      expect((await ask()).statusCode).toBe(503);
+      await cron().check();
+      expect((await ask()).json<Body>().asOf).toBe(body.asOf);
+
+      // A change whose recount is refused: the old counts are shown only
+      // until staleMs after the change was first seen, across cron runs.
+      await subjectRecord(w.a1, "An invented oar", [term("Oars")]);
+      t += 1000;
+      const refused = () =>
+        new PublicSubjects({
+          db: counts,
+          sites: [site],
+          clock: () => t,
+          mode: "store",
+          timeLimitMs: 1,
+        });
+      await refused().check();
+      expect(JSON.stringify((await ask()).json())).not.toContain("Oars");
+      t += 1_000_000;
+      await refused().check();
+      expect((await ask()).statusCode).toBe(200);
+      t += 800_001;
+      await refused().check();
+      expect((await ask()).statusCode).toBe(503);
+      // A good recount shows the change, with a new asOf.
+      await cron().check();
+      const after = (await ask()).json<Body>();
+      expect(after.subjects.map((s) => s.label)).toContain("Oars");
+      expect(after.asOf).not.toBe(body.asOf);
+
+      // Never counts a day old.
+      await counts.execute(
+        sql`UPDATE public.public_subject_counts SET counted_at = counted_at - interval '25 hours'`,
+      );
+      expect((await ask()).statusCode).toBe(503);
+    } finally {
+      await front.close();
+    }
+  });
+});

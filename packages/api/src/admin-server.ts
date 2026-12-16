@@ -867,6 +867,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       : new PublicSubjects({
           db: options.countsDb,
           sites: publicSites,
+          // One-request mode (S-447, D-560): the cron run counts and keeps the
+          // counts in the database; every other process there serves them.
+          mode:
+            options.servingMode !== "one-request"
+              ? "count"
+              : options.housekeeping !== false
+                ? "store"
+                : "read",
           log,
           // The datestamps this pass stores (S-041, D-108) are what OAI-PMH's
           // lists read, and also what the public browse page, the "recent

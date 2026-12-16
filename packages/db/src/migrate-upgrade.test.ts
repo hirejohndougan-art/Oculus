@@ -254,6 +254,13 @@ const COVERED = [
   // 0586 (S-556a, N15; built as 0584, renumbered by train-M3-17) rewrites record_versions' action check with `restore`,
   // wider: every stored version (the seed's saves and deletions) passes it.
   "0586_deleted_record_restore.sql",
+  // 0590 (S-507, N18; built as 0586, renumbered by train-M3-17) lets transcriptions.volunteer_email be NULL (wider) and
+  // adds a delete guard: every stored row keeps. The table is 0554's, after
+  // the seed's schema, so the seed holds none.
+  "0590_transcription_purge.sql",
+  // 0591 (S-418, N18; built as 0587, renumbered by train-M3-17) rewrites system_events' kind and shape checks with
+  // `setup_test_mail`, wider: every stored event passes them.
+  "0591_setup_test_mail_log.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
