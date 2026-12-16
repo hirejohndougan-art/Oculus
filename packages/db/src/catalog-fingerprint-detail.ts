@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0584_deleted_record_restore.sql";
+export const CATALOG_DETAIL_MIGRATION = "0585_nomenclature_terms.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -123,6 +123,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "b64a9b978ac33cc6",
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
+    nomenclature_loads: "35241c1e67b39a75",
+    nomenclature_terms: "b6441e970f1bd213",
     oai_datestamps: "e6cc4aa3b70196a8",
     object_valuations: "c54fc3ed6dcd3ccc",
     oculus_migrations: "d563bbe8fb3aa02d",
@@ -381,6 +383,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
+    nomenclature_loads: "fb5df116f1bd07f3",
+    nomenclature_terms: "6304cd461c3ef8ca",
     oai_datestamps: "234b13968d826b3c",
     object_valuations: "26111c4b5326eeb2",
     oculus_migrations: "bffa7cb922c44de4",
@@ -636,6 +640,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
+    nomenclature_loads: "0938f47edf3b8fef",
+    nomenclature_terms: "472932a931efc21b",
     oai_datestamps: "7697161f1a48205e",
     object_valuations: "044568d5269487c0",
     oculus_migrations: "9effc43660157764",
@@ -889,6 +895,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
+    nomenclature_loads: "4fdaee1cd06c1ca3",
+    nomenclature_terms: "cba7d80ffb2204ee",
     oai_datestamps: "f0d971b04023bcf8",
     object_valuations: "25765a38ebcd7f32",
     oculus_migrations: "610ebcfb11ecfc43",

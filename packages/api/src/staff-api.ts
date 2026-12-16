@@ -3076,6 +3076,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Nomenclature 4.0 for the object name picker (S-558a, D-588).
+      method: "GET",
+      path: "/api/nomenclature",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const query = queryText(request, "q") ?? "";
+        const limit = queryNumber(request, "limit", 50);
+        const result = await service.searchNomenclature(
+          context,
+          query,
+          limit === undefined ? {} : { limit },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // The Deleted list (S-556a, D-586): records the person may restore.
       method: "GET",
       path: "/api/deleted-records",

@@ -588,6 +588,22 @@ export interface DeletedRecordEntry {
   readonly restoreUntil: string;
 }
 
+/** What the object name picker finds in Nomenclature 4.0 (S-558a, D-588). */
+export interface NomenclatureSearch {
+  /** How many terms are loaded (0: none yet; the picker says how to load them). */
+  readonly termCount: number;
+  readonly loadedAt: string | null;
+  readonly matches: readonly {
+    readonly id: number;
+    readonly uri: string;
+    readonly label: string;
+    readonly level: string;
+    readonly category: string | null;
+    readonly className: string | null;
+    readonly subClass: string | null;
+  }[];
+}
+
 /** A page of the Deleted list. */
 export interface DeletedRecordPage {
   readonly records: readonly DeletedRecordEntry[];
@@ -1285,6 +1301,16 @@ export interface RecordService
     recordId: RecordId,
     options: DeleteOptions,
   ): Promise<ServiceResult<RecordDeletion>>;
+  /**
+   * Nomenclature 4.0's terms whose label holds every word of `query`, with
+   * their category, class and sub-class (S-558a, D-588), for anyone who may
+   * view records somewhere. `options`: `{ limit? }` (1 to 50).
+   */
+  searchNomenclature(
+    context: ServiceContext,
+    query: string,
+    options?: unknown,
+  ): Promise<ServiceResult<NomenclatureSearch>>;
   /**
    * The Deleted list (S-556a, D-586): deleted records the person may
    * restore, newest first, within the days a deletion can be undone.
@@ -5636,6 +5662,40 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         });
         if (deleted.ok || allowed.checker.access.systemManager) return deleted;
         return withoutHiddenUses(deleted);
+      });
+    },
+
+    async searchNomenclature(context, query, searchOptions) {
+      return run("searchNomenclature", context, async (tx, who) => {
+        const opts = readOptions(searchOptions, ["limit"]);
+        if (!opts.ok) return opts;
+        const limitValue = own(opts.value, "limit") ?? 25;
+        if (
+          typeof limitValue !== "number" ||
+          !Number.isInteger(limitValue) ||
+          limitValue < 1 ||
+          limitValue > 50
+        ) {
+          return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 50.");
+        }
+        if (typeof query !== "string" || query.length > 200) {
+          return refusal(["q"], "invalid_query", "The search is text of up to 200 characters.");
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
+        const { nomenclatureStatus, searchNomenclature } = await import("@oculus/db/on-demand");
+        const status = await nomenclatureStatus(tx);
+        const matches =
+          status.termCount === 0 ? [] : await searchNomenclature(tx, query, limitValue);
+        return {
+          ok: true,
+          value: Object.freeze({
+            termCount: status.termCount,
+            loadedAt: status.loadedAt,
+            matches: Object.freeze(matches),
+          }),
+        };
       });
     },
 
