@@ -76,6 +76,9 @@ export default defineConfig({
       "@oculus/core/library-books": fileURLToPath(
         new URL("./packages/core/src/library-books.ts", import.meta.url),
       ),
+      "@oculus/core/profiles": fileURLToPath(
+        new URL("./packages/core/src/profiles.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),

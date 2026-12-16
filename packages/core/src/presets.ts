@@ -2092,6 +2092,279 @@ export const LIBRARY_BOOK_PRESET: TemplatePreset = deepFreeze({
   fields: BOOK_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// Ready-made profiles' object templates (T-177, D-481): fine art, anthropology
+// and archaeology, and natural history. Each is the Spectrum object form (the
+// museum standard Oculus already carries) with the fields that kind of
+// collection adds, so every object keeps the same field keys, the same
+// Dublin Core mapping and the same exports. Fields that can point to where a
+// living person, a grave, a find site or an endangered species is are staff
+// only to begin with (the rule at the top of this file).
+
+function darwin(term: string): StandardMapping {
+  // Darwin Core's terms are at http://rs.tdwg.org/dwc/terms/<term>; as the other
+  // standards' citations do, the field names the term and gives no URI.
+  return { standard: "darwin-core", element: term };
+}
+function nagpra(element: string): StandardMapping {
+  return { standard: "nagpra", element };
+}
+
+/** The Spectrum object fields with `extra` put in just before the rights statement. */
+function objectFieldsWith(extra: readonly FieldDefinition[]): readonly FieldDefinition[] {
+  const at = SPECTRUM_FIELDS.findIndex((f) => f.key === RIGHTS_FIELD_KEY);
+  return [...SPECTRUM_FIELDS.slice(0, at), ...extra, ...SPECTRUM_FIELDS.slice(at)];
+}
+
+function extraField(
+  key: string,
+  label: string,
+  kind: "text" | "long_text" | "controlled_term" | "date",
+  visibility: "public" | "staff",
+  help: string | undefined,
+  standards: readonly StandardMapping[],
+  repeatable = false,
+): FieldDefinition {
+  return {
+    key,
+    label,
+    ...(help === undefined ? {} : { help }),
+    kind,
+    required: false,
+    repeatable,
+    visibility,
+    inherited: false,
+    ...(kind === "text" ? { maxLength: 500 } : {}),
+    ...(standards.length === 0 ? {} : { standards }),
+  };
+}
+
+const FINE_ART_FIELDS = objectFieldsWith([
+  extraField(
+    "artist_dates",
+    "Artist's dates and nationality",
+    "text",
+    "public",
+    "For example: 1880 to 1950, American.",
+    [spectrum("Object production person")],
+  ),
+  extraField(
+    "signature_marks",
+    "Signature and marks",
+    "long_text",
+    "public",
+    "Where the work is signed, dated or marked, and what the marks say.",
+    [spectrum("Inscription content")],
+  ),
+  extraField(
+    "edition",
+    "Edition",
+    "text",
+    "public",
+    "For a print, cast or photograph: the number in the edition, such as 12 of 50.",
+    [spectrum("Physical description")],
+  ),
+  extraField(
+    "style_period",
+    "Style or movement",
+    "controlled_term",
+    "public",
+    undefined,
+    [spectrum("Content - concept")],
+    true,
+  ),
+  extraField("framed_dimensions", "Framed or mounted dimensions", "text", "public", undefined, [
+    spectrum("Dimension"),
+  ]),
+  extraField(
+    "exhibition_history",
+    "Exhibition history",
+    "long_text",
+    "public",
+    "Shows the work has been in, with dates.",
+    [spectrum("Exhibition procedure (information group)")],
+  ),
+  extraField(
+    "provenance",
+    "Provenance",
+    "long_text",
+    "staff",
+    "Staff only: the chain of owners. Earlier owners can be private people.",
+    [spectrum("Object history note")],
+  ),
+  extraField(
+    "insurance_value_note",
+    "Appraisal and insurance note",
+    "long_text",
+    "staff",
+    "Staff only. Values themselves belong in Valuation.",
+    [spectrum("Valuation information group")],
+  ),
+]);
+
+export const FINE_ART_OBJECT_PRESET: TemplatePreset = deepFreeze({
+  key: "fine-art-object",
+  label: "Fine art object",
+  description:
+    "Paintings, prints, drawings, sculpture and photographs as works of art: the Spectrum object form with the artist's dates, signature and marks, edition, style, exhibition history and provenance added.",
+  appliesTo: ["object"],
+  fields: FINE_ART_FIELDS,
+});
+
+const ANTHROPOLOGY_FIELDS = objectFieldsWith([
+  extraField(
+    "culture",
+    "Culture or people",
+    "controlled_term",
+    "staff",
+    "Staff only until the community the object belongs to has been asked how it should be described.",
+    [spectrum("Object production organisation")],
+    true,
+  ),
+  extraField(
+    "cultural_affiliation",
+    "Cultural affiliation",
+    "text",
+    "staff",
+    "Staff only: the determination of which people the object is affiliated with, and who made it. Not legal advice; the NAGPRA tools record the formal steps.",
+    [nagpra("Cultural affiliation")],
+    true,
+  ),
+  extraField(
+    "nagpra_status",
+    "NAGPRA review",
+    "text",
+    "staff",
+    "Staff only: whether the object has been reviewed under NAGPRA and what was decided. The NAGPRA tools, once turned on, hold the full record.",
+    [nagpra("Summary and inventory")],
+  ),
+  extraField(
+    "excavation_site",
+    "Site or excavation",
+    "text",
+    "staff",
+    "Staff only: the site name or number. Exact locations of finds and graves are never public.",
+    [darwin("locality")],
+  ),
+  extraField(
+    "excavation_context",
+    "Context",
+    "long_text",
+    "staff",
+    "Staff only: trench, unit, layer or level, and what was found with it.",
+    [spectrum("Object history note")],
+  ),
+  extraField("collected_by", "Excavated or collected by", "text", "staff", undefined, [
+    darwin("recordedBy"),
+  ]),
+  extraField("collection_date", "Date excavated or collected", "date", "staff", undefined, [
+    darwin("eventDate"),
+  ]),
+  extraField(
+    "handling_restrictions",
+    "Handling and viewing notes",
+    "long_text",
+    "staff",
+    "Staff only: any limits on who may handle, photograph or see the object, as asked by the community it belongs to.",
+    [spectrum("Acquisition provisos")],
+  ),
+]);
+
+export const ANTHROPOLOGY_OBJECT_PRESET: TemplatePreset = deepFreeze({
+  key: "anthropology-object",
+  label: "Anthropology and archaeology object",
+  description:
+    "Ethnographic and archaeological objects: the Spectrum object form with culture, site and excavation context, who collected it and NAGPRA fields. The sensitive fields are staff only to begin with.",
+  appliesTo: ["object"],
+  fields: ANTHROPOLOGY_FIELDS,
+});
+
+const NATURAL_HISTORY_FIELDS = objectFieldsWith([
+  extraField(
+    "scientific_name",
+    "Scientific name",
+    "text",
+    "public",
+    "The name of the taxon as identified, such as Quercus alba.",
+    [darwin("scientificName")],
+  ),
+  extraField("taxon_rank", "Taxon rank", "text", "public", "Species, genus, family and so on.", [
+    darwin("taxonRank"),
+  ]),
+  extraField("kingdom", "Kingdom", "text", "public", undefined, [darwin("kingdom")]),
+  extraField("phylum", "Phylum", "text", "public", undefined, [darwin("phylum")]),
+  extraField("class_name", "Class", "text", "public", undefined, [darwin("class")]),
+  extraField("order_name", "Order", "text", "public", undefined, [darwin("order")]),
+  extraField("family", "Family", "text", "public", undefined, [darwin("family")]),
+  extraField("genus", "Genus", "text", "public", undefined, [darwin("genus")]),
+  extraField("specific_epithet", "Specific epithet", "text", "public", undefined, [
+    darwin("specificEpithet"),
+  ]),
+  extraField(
+    "common_name",
+    "Common name",
+    "text",
+    "public",
+    undefined,
+    [darwin("vernacularName")],
+    true,
+  ),
+  extraField(
+    "identified_by",
+    "Identified by",
+    "text",
+    "staff",
+    "Staff only: who identified the specimen, and when.",
+    [darwin("identifiedBy")],
+  ),
+  extraField(
+    "type_status",
+    "Type status",
+    "text",
+    "public",
+    "Holotype, paratype and so on, when the specimen is a type.",
+    [darwin("typeStatus")],
+  ),
+  extraField("collector", "Collector", "text", "staff", "Staff only.", [darwin("recordedBy")]),
+  extraField("collecting_date", "Date collected", "date", "public", undefined, [
+    darwin("eventDate"),
+  ]),
+  extraField(
+    "locality",
+    "Locality",
+    "text",
+    "staff",
+    "Staff only: where it was collected. Public localities can lead poachers to rare species.",
+    [darwin("locality")],
+  ),
+  extraField("state_province", "State or province", "text", "public", undefined, [
+    darwin("stateProvince"),
+  ]),
+  extraField("country", "Country", "text", "public", undefined, [darwin("country")]),
+  extraField("habitat", "Habitat", "text", "public", undefined, [darwin("habitat")]),
+  extraField(
+    "preparations",
+    "Preparation",
+    "text",
+    "public",
+    "How the specimen is kept: pressed, skin, in alcohol, slide.",
+    [darwin("preparations")],
+  ),
+  extraField("life_stage_sex", "Life stage and sex", "text", "public", undefined, [
+    darwin("lifeStage"),
+    darwin("sex"),
+  ]),
+]);
+
+export const NATURAL_HISTORY_SPECIMEN_PRESET: TemplatePreset = deepFreeze({
+  key: "natural-history-specimen",
+  label: "Natural history specimen",
+  description:
+    "Plants, animals, fossils and minerals: the Spectrum object form with taxonomy and collecting fields named as Darwin Core's terms. The exact locality is staff only to begin with.",
+  appliesTo: ["object"],
+  fields: NATURAL_HISTORY_FIELDS,
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
@@ -2100,6 +2373,9 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   ISAAR_CPF_AGENT_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  FINE_ART_OBJECT_PRESET,
+  ANTHROPOLOGY_OBJECT_PRESET,
+  NATURAL_HISTORY_SPECIMEN_PRESET,
   LIBRARY_BOOK_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);

@@ -224,6 +224,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/profiles">
+              {t("admin.settings.profiles.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/omeka-import">
               {t("omeka_import.tab")}
             </NavLink>
