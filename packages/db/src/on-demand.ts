@@ -41,8 +41,10 @@ export {
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,
+  MAX_USED_TERMS,
   lcTermsWithoutUri,
   staleLinkLabels,
+  termsUsedInField,
 } from "./data-cleaning.js";
 export {
   MAX_NAME_RECORDS,

@@ -7556,7 +7556,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // The Data Cleaning screen (T-138e1, D-298).
     ...onDemand<DataCleaningOperations>(
       async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),
-      ["dataCleaning"],
+      ["dataCleaning", "termSuggestions"],
     ),
     // Reconciling free-text names (T-138e2, D-318).
     ...onDemand<NameOperations>(

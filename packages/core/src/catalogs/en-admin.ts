@@ -4362,6 +4362,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.term.find": "Find matching words",
   "wizard.term.finding": "Looking…",
   "wizard.term.suggestions": "Matching words: choose one",
+  "wizard.term.used": "Already used on this site",
+  "wizard.term.starters": "Common choices",
   "wizard.term.none": "Nothing matched. Try other words, or use your own words.",
   "wizard.term.use_own": "Use my own words",
   "wizard.term.own_note":

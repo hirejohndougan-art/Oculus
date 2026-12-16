@@ -611,7 +611,7 @@ export function AddItem(props: { readonly siteId: string }) {
         };
         // S-543 (3): on the first-time path a term is chosen from ordinary words, never an address.
         if (mode.firstTime && field.kind === "controlled_term") {
-          return <PlainTerm field={field} value={value} onChange={change} />;
+          return <PlainTerm siteId={siteId} field={field} value={value} onChange={change} />;
         }
         const input = (
           <FieldInput

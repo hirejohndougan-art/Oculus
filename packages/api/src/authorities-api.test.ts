@@ -51,7 +51,10 @@ beforeAll(async () => {
       key: "t-obj",
       label: "Object",
       appliesTo: ["object"],
-      fields: [field("creator", "record_link")],
+      fields: [
+        field("creator", "record_link"),
+        field("subjects", "controlled_term", { repeatable: true }),
+      ],
     },
   ]) {
     const saved = await w.service.saveTemplate(me, template, { expectedVersion: 0 });
@@ -76,6 +79,25 @@ beforeAll(async () => {
     title: "Invented lantern",
     templateKey: "t-obj",
     fields: { creator: { recordId: agentA1, label: "Invented Ada Teller" } },
+  });
+  // Subjects for S-576's suggestions: two uses of one, one of another, one on site two.
+  const railroads = {
+    label: "Railroads",
+    vocabulary: "lcsh",
+    uri: "http://id.loc.gov/authorities/subjects/sh85110870",
+  };
+  const fires = { label: "Invented town fires", vocabulary: "lcsh" };
+  for (const [title, subjects] of [
+    ["Invented depot photograph", [railroads, fires]],
+    ["Invented timetable", [railroads]],
+  ] as const) {
+    await create(w.a1, { kind: "object", title, templateKey: "t-obj", fields: { subjects } });
+  }
+  await create(w.a2, {
+    kind: "object",
+    title: "Invented site-two map",
+    templateKey: "t-obj",
+    fields: { subjects: [{ label: PRIVATE_LABEL, vocabulary: "lcsh" }] },
   });
   await create(w.a2, {
     kind: "object",
@@ -215,6 +237,54 @@ describe("GET /api/data-cleaning (T-138e1)", () => {
     }
     expect((await get("/api/data-cleaning", "donor", w.a1)).status).toBe(403);
     expect((await get("/api/data-cleaning", undefined, w.a1)).status).toBe(401);
+  });
+});
+
+describe("GET /api/term-suggestions (S-576)", () => {
+  it("lists the field's terms used on the working site, most used first, then the starter list", async () => {
+    const r = await get("/api/term-suggestions?field=subjects&vocabulary=lcsh", "cataloger", w.a1);
+    expect(r.status, r.body).toBe(200);
+    expect(r.json.used).toEqual([
+      {
+        label: "Railroads",
+        uri: "http://id.loc.gov/authorities/subjects/sh85110870",
+        vocabulary: "lcsh",
+        uses: 2,
+      },
+      { label: "Invented town fires", uri: "", vocabulary: "lcsh", uses: 1 },
+    ]);
+    expect(r.body).not.toContain(PRIVATE_LABEL);
+    const starters = r.json.starters as string[];
+    expect(starters).toContain("Churches");
+    // What the site uses already isn't offered again.
+    expect(starters).not.toContain("Railroads");
+    const narrowed = await get(
+      "/api/term-suggestions?field=subjects&vocabulary=lcsh&words=FIRE",
+      "cataloger",
+      w.a1,
+    );
+    expect(narrowed.json).toEqual({
+      used: [{ label: "Invented town fires", uri: "", vocabulary: "lcsh", uses: 1 }],
+      starters: ["Fires"],
+    });
+    const genres = await get(
+      "/api/term-suggestions?field=genre&vocabulary=lcgft",
+      "cataloger",
+      w.a1,
+    );
+    expect(genres.json.used).toEqual([]);
+    expect(genres.json.starters).toContain("Photographs");
+  });
+
+  it("refuses malformed queries, and answers 403 and 401 as the other routes", async () => {
+    expect((await get("/api/term-suggestions", "cataloger", w.a1)).status).toBe(400);
+    for (const query of ["field=Bad-Key", `field=subjects&words=${"x".repeat(201)}`]) {
+      expect((await get(`/api/term-suggestions?${query}`, "cataloger", w.a1)).status, query).toBe(
+        422,
+      );
+    }
+    expect((await get("/api/term-suggestions?field=subjects", "donor", w.a1)).status).toBe(403);
+    expect((await get("/api/term-suggestions?field=subjects", undefined, w.a1)).status).toBe(401);
   });
 });
 
