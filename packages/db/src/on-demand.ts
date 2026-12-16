@@ -19,8 +19,10 @@ export {
 } from "./authorities.js";
 export {
   MAX_NOMENCLATURE_MATCHES,
+  matchNomenclatureName,
   nomenclatureStatus,
   searchNomenclature,
+  type NomenclatureGuess,
   type NomenclatureMatch,
   type NomenclatureStatus,
 } from "./nomenclature.js";

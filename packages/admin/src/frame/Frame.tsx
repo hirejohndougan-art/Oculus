@@ -155,7 +155,7 @@ export function Frame() {
   const exhibitionLinks = useExhibitionLinks();
   const deaccessionLinks = useDeaccessionLinks();
   const storageLinks = useStorageLinks();
-  const adminLinks = useAdminLinks();
+  const adminLinks = useAdminLinks(signedIn?.systemAdmin === true);
   // The Design link is for those who may change the site's look: decided
   // from what the server says the person may do here (`design`, from their
   // roles; T-084a2b2), not from whether the site's theme settings loaded, so

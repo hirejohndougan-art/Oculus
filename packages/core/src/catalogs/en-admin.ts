@@ -4613,4 +4613,61 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.profiles.unreadable": "The profiles could not be read: {problem}",
   "admin.settings.profiles.done":
     "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}. {kept, plural, =0 {Nothing you already had was changed.} one {# you already had was left as it is.} other {# you already had were left as they are.}}",
+  // The Deleted list (S-556b, D-586).
+  "deleted.nav": "Deleted records",
+  "deleted.title": "Deleted records",
+  "deleted.lead":
+    "Deleted records you can still bring back. A record comes back as a draft with its history, and is never published again on its own. Both the deletion and the restore stay in its history and the audit trail.",
+  "deleted.days_line":
+    "A deletion can be undone for {days} days; after that it can no longer be restored, unless the days are raised.",
+  "deleted.none": "No deleted records you can restore.",
+  "deleted.caption": "Deleted records, newest deletion first",
+  "deleted.col_record": "Record",
+  "deleted.col_deleted": "Deleted",
+  "deleted.col_until": "Can be restored until",
+  "deleted.col_action": "Restore",
+  "deleted.by_line": "{when} by {who}",
+  "deleted.reason": "Reason: {reason}",
+  "deleted.restore": "Restore…",
+  "deleted.restore_label": "Restore {title}…",
+  "deleted.confirm_label": "Restore {title}",
+  "deleted.confirm": "It comes back as a draft.",
+  "deleted.confirm_no_links": "Every link it had still points at a living record.",
+  "deleted.confirm_links": "Links to records deleted since will be dropped: {links}.",
+  "deleted.dropped_field": "{field} ({count})",
+  "deleted.restore_now": "Restore as a draft",
+  "deleted.cancel": "Cancel",
+  "deleted.restored": "{title} is back, as a draft.",
+  "deleted.restored_dropped": "Links dropped: {links}.",
+  "deleted.open_record": "Open it",
+  "deleted.more": "Show more",
+  "deleted.days_title": "Days a deletion can be undone",
+  "deleted.days_label": "Days",
+  "deleted.days_help":
+    "1 to 365; 30 when not set. Lowering it takes records deleted longer ago out of reach at once; raising it brings them back into the list.",
+  "deleted.days_save": "Save",
+  "deleted.days_saved": "Saved.",
+  "deleted.days_conflict":
+    "Someone else changed System settings meanwhile. Reload the page and try again.",
+  "deleted.days_reauth": "For changes to System settings",
+  // The Object name field's Nomenclature picker (S-558b, D-588).
+  "nomenclature.open": "Find {field} in Nomenclature",
+  "nomenclature.group": "Nomenclature terms for {field}",
+  "nomenclature.search_label": "Words in the object name",
+  "nomenclature.search_help":
+    "In any order, such as water jar. Picking a term fills the category, class and sub-class where the form has them. A name not in the list can be typed in the field as a local term.",
+  // Core's NOMENCLATURE_ATTRIBUTION, as words (core's module isn't for the browser).
+  "nomenclature.attribution":
+    "Nomenclature for Museum Cataloging, AASLH and the Canadian Heritage Information Network (CHIN), CC BY 4.0, nomenclature.info",
+  "nomenclature.search": "Search",
+  "nomenclature.close": "Close",
+  "nomenclature.results": "Nomenclature terms found",
+  "nomenclature.likely": "Nomenclature terms the name in the field most likely is",
+  "nomenclature.no_likely":
+    "No Nomenclature term shares a word with the name in the field. Search other words, or keep it as a local term.",
+  "nomenclature.pick": "Use {label}",
+  "nomenclature.no_match":
+    "No Nomenclature term has all these words. Try fewer words, or type the name in the field as a local term.",
+  "nomenclature.none_loaded":
+    "No Nomenclature terms are loaded on this install yet. Whoever runs the server loads them once from a Nomenclature file, as the database owner, with npm run nomenclature:load; until then, type the name as a local term.",
 });

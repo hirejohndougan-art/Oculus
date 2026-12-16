@@ -191,4 +191,63 @@ describe("Nomenclature 4.0 for the object name picker (S-558a)", () => {
     expect((await load("id,label,parent,level\n1,Only Category,,category\n")).code).toBe(0);
     expect(ok(await service.searchNomenclature(as(cataloger), "jar")).termCount).toBe(1);
   });
+
+  it("matches older names to the 4.0 terms they most likely are (S-558c)", async () => {
+    await ready();
+    const org = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: org, name: "Invented Society M" }));
+    const site = await makeSite(service, folks.root, org, "Invented archive M");
+    const cataloger = await folks.member(org, "cataloger-m");
+    await grant(service, folks.root, org, { userId: cataloger, role: "cataloger", siteId: site });
+    const nobody = await folks.member(org, "nobody-m");
+    const as = (user: string) => ({ organizationId: org, actor: actorOf(user as never) });
+
+    expect(
+      (
+        await load(
+          [
+            FILE,
+            '42,"Jar, Storage",30,primary',
+            '43,"Pitcher, Water",30,primary',
+            "70,Personal Gear,,category",
+            "80,Containers,70,class",
+            '90,"Jar, Water",80,primary',
+          ].join("\n"),
+        )
+      ).code,
+    ).toBe(0);
+    const answer = ok(
+      await service.matchNomenclature(as(cataloger), [
+        { name: "Jars, water", category: "Building Furnishings / Household Accessory" },
+        "Water Pitcher",
+        "Spinning wheel",
+      ]),
+    );
+    expect(answer.termCount).toBe(12);
+    const [jar, pitcher, wheel] = answer.names;
+    // The same words first; of the two "Jar, Water", the one whose hierarchy
+    // shares the older category's words.
+    expect(jar?.matches.map((m) => [m.id, m.fit])).toEqual([
+      [40, "same_name"],
+      [90, "same_name"],
+      [42, "some_words"],
+      [41, "some_words"],
+      [43, "some_words"],
+    ]);
+    expect(jar?.matches[0]?.subClass).toBe("Household Accessory");
+    expect(pitcher?.matches[0]).toMatchObject({ id: 43, fit: "same_name" });
+    expect(wheel?.matches).toEqual([]);
+    // One a name, and the limit.
+    expect(
+      ok(await service.matchNomenclature(as(cataloger), ["jar"], { limit: 1 })).names[0]?.matches,
+    ).toHaveLength(1);
+    expect(codes(await service.matchNomenclature(as(cataloger), []))).toEqual(["invalid_names"]);
+    expect(codes(await service.matchNomenclature(as(cataloger), [{ name: "jar", x: 1 }]))).toEqual([
+      "invalid_name",
+    ]);
+    expect(codes(await service.matchNomenclature(as(cataloger), ["jar"], { limit: 11 }))).toEqual([
+      "invalid_limit",
+    ]);
+    expect(codes(await service.matchNomenclature(as(nobody), ["jar"]))).toEqual(["not_permitted"]);
+  });
 });

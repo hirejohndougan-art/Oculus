@@ -157,3 +157,96 @@ export function readNomenclatureFile(text: unknown): Validated<readonly Nomencla
   if (problems.length > 0) return { ok: false, issues: problems };
   return { ok: true, value: Object.freeze(terms) };
 }
+
+// ---------------------------------------------------------------------------
+// Matching an older (2.0 or 3.0) object name to 4.0 terms (S-558c, D-588).
+
+/** Words that say nothing about what an object is. */
+const STOP_WORDS: ReadonlySet<string> = new Set(["a", "an", "and", "for", "of", "or", "the", "to"]);
+
+/**
+ * A name's words for matching: lower case, split at anything that isn't a
+ * letter or digit, without words like "of", each cut to a simple stem (a
+ * plural's -es or -s) so "Jars" and "Jar" match.
+ */
+export function nomenclatureStems(text: string): readonly string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w !== "" && !STOP_WORDS.has(w))
+    .map((w) =>
+      w.length > 4 && /(?:ches|shes|sses|xes)$/.test(w)
+        ? w.slice(0, -2)
+        : w.length > 3 && w.endsWith("s") && !w.endsWith("ss")
+          ? w.slice(0, -1)
+          : w,
+    );
+}
+
+/** How a 4.0 term fits an older name: the same words, all of them, or some. */
+export type NomenclatureFit = "same_name" | "all_words" | "some_words";
+
+/** A term as the match reads it: its label, level and where it sits. */
+export interface NomenclatureCandidate {
+  readonly label: string;
+  readonly level: string;
+  readonly category: string | null;
+  readonly className: string | null;
+  readonly subClass: string | null;
+}
+
+/**
+ * How likely `candidate` is the 4.0 term an older `name` meant ("Jar,
+ * Water"), or `undefined` when they share no word. `hint` is the older
+ * record's category or class ("Building Furnishings / Household
+ * Accessory"), whose words count a little where the term's own hierarchy
+ * shares them. Higher is likelier; `fit` says why. Object terms (primary
+ * and below) come before categories and classes, which name no object.
+ */
+export function scoreNomenclatureCandidate(
+  name: string,
+  candidate: NomenclatureCandidate,
+  hint?: string,
+): { readonly fit: NomenclatureFit; readonly score: number } | undefined {
+  const nameStems = nomenclatureStems(name);
+  const labelStems = nomenclatureStems(candidate.label);
+  if (nameStems.length === 0 || labelStems.length === 0) return undefined;
+  const labelSet = new Set(labelStems);
+  const nameSet = new Set(nameStems);
+  const shared = [...nameSet].filter((s) => labelSet.has(s)).length;
+  if (shared === 0) return undefined;
+  const missing = nameSet.size - shared;
+  const extra = [...labelSet].filter((s) => !nameSet.has(s)).length;
+  let fit: NomenclatureFit;
+  let score: number;
+  if (missing === 0 && extra === 0) {
+    fit = "same_name";
+    score = 1000;
+  } else if (missing === 0) {
+    fit = "all_words";
+    score = 500 - 10 * extra;
+  } else {
+    fit = "some_words";
+    score = 100 * shared - 30 * missing - 10 * extra;
+  }
+  // The head noun ("Jar" of "Jar, Water") is what the object is.
+  if (nameStems[0] === labelStems[0]) score += 50;
+  if (hint !== undefined) {
+    const above = new Set(
+      nomenclatureStems(
+        [candidate.category, candidate.className, candidate.subClass]
+          .filter((p): p is string => p !== null)
+          .join(" "),
+      ),
+    );
+    score += 15 * new Set(nomenclatureStems(hint).filter((s) => above.has(s))).size;
+  }
+  if (
+    candidate.level === "category" ||
+    candidate.level === "class" ||
+    candidate.level === "sub-class"
+  ) {
+    score -= 400;
+  }
+  return { fit, score };
+}

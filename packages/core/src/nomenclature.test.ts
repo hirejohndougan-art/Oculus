@@ -2,7 +2,12 @@
 // and parents are checked; a file with problems is refused whole. The terms
 // below are Nomenclature-like, invented for the test.
 import { describe, expect, it } from "vitest";
-import { readNomenclatureFile } from "./nomenclature.js";
+import {
+  nomenclatureStems,
+  readNomenclatureFile,
+  scoreNomenclatureCandidate,
+  type NomenclatureCandidate,
+} from "./nomenclature.js";
 
 const FILE = [
   "id,label,parent,level",
@@ -49,5 +54,55 @@ describe("readNomenclatureFile (S-558a)", () => {
     ]);
     expect(readNomenclatureFile("id,label\n1,A").ok).toBe(false);
     expect(readNomenclatureFile(42).ok).toBe(false);
+  });
+});
+
+describe("matching an older name to 4.0 terms (S-558c)", () => {
+  const term = (
+    label: string,
+    extra: Partial<NomenclatureCandidate> = {},
+  ): NomenclatureCandidate => ({
+    label,
+    level: "primary",
+    category: "Invented Furnishings",
+    className: "Invented Household Accessory",
+    subClass: null,
+    ...extra,
+  });
+
+  it("reads words without case, stop words or plural endings", () => {
+    expect(nomenclatureStems("Jars, Water")).toEqual(["jar", "water"]);
+    expect(nomenclatureStems("Box of Matches")).toEqual(["box", "match"]);
+    expect(nomenclatureStems("Glass")).toEqual(["glass"]);
+    expect(nomenclatureStems(" , ")).toEqual([]);
+  });
+
+  it("puts the same name first, then all the words, then some", () => {
+    const same = scoreNomenclatureCandidate("Jar, Water", term("Jar, Water"));
+    const all = scoreNomenclatureCandidate("Jar, Water", term("Jar, Water, Storage"));
+    const some = scoreNomenclatureCandidate("Jar, Water", term("Jar, Storage"));
+    expect([same?.fit, all?.fit, some?.fit]).toEqual(["same_name", "all_words", "some_words"]);
+    expect(same?.score ?? 0).toBeGreaterThan(all?.score ?? 0);
+    expect(all?.score ?? 0).toBeGreaterThan(some?.score ?? 0);
+    // Word order and case don't matter.
+    expect(scoreNomenclatureCandidate("water jar", term("Jar, Water"))?.fit).toBe("same_name");
+    expect(scoreNomenclatureCandidate("Jar, Water", term("Bowl, Sugar"))).toBeUndefined();
+  });
+
+  it("prefers the head noun, the older category's words, and object terms", () => {
+    const head = scoreNomenclatureCandidate("Jar, Water", term("Jar, Oil"))?.score ?? 0;
+    const notHead = scoreNomenclatureCandidate("Jar, Water", term("Pitcher, Water"))?.score ?? 0;
+    expect(head).toBeGreaterThan(notHead);
+    const hinted =
+      scoreNomenclatureCandidate(
+        "Jar, Water",
+        term("Jar, Water, Storage"),
+        "Building Furnishings / Household Accessory",
+      )?.score ?? 0;
+    const plain = scoreNomenclatureCandidate("Jar, Water", term("Jar, Water, Storage"))?.score ?? 0;
+    expect(hinted).toBeGreaterThan(plain);
+    const asClass = scoreNomenclatureCandidate("Jar", term("Jar", { level: "class" }))?.score ?? 0;
+    const asObject = scoreNomenclatureCandidate("Jar", term("Jar"))?.score ?? 0;
+    expect(asObject).toBeGreaterThan(asClass);
   });
 });

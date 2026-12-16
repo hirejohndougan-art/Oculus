@@ -4,6 +4,11 @@
  * object name picker with each term's category, class and sub-class. Loaded
  * with `import("@oculus/db/on-demand")` when used, never at start-up.
  */
+import {
+  nomenclatureStems,
+  scoreNomenclatureCandidate,
+  type NomenclatureFit,
+} from "@oculus/core/nomenclature";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -143,4 +148,95 @@ export async function searchNomenclature(
       subClass: r.sub_class,
     }),
   );
+}
+
+/** A 4.0 term an older name likely is (S-558c), with how it fits. */
+export interface NomenclatureGuess extends NomenclatureMatch {
+  readonly fit: NomenclatureFit;
+  readonly score: number;
+}
+
+/** The terms read for one name before they are scored. */
+const CANDIDATES = 300;
+/** The best of those given their hierarchy and scored. */
+const SCORED = 60;
+
+/**
+ * The 4.0 terms an older (2.0 or 3.0) object name most likely is ("Jar,
+ * Water" in "Building Furnishings / Household Accessory"), best first, at
+ * most `limit`: terms sharing a word with the name, scored by core's
+ * `scoreNomenclatureCandidate` (the same words, all of them, then some; the
+ * head noun; the older category's words in the term's hierarchy). Empty for
+ * a name with no words or nothing near it.
+ */
+export async function matchNomenclatureName(
+  db: Queryable,
+  name: string,
+  hint: string | undefined,
+  limit = 5,
+): Promise<readonly NomenclatureGuess[]> {
+  const stems = [...new Set(nomenclatureStems(name))].slice(0, 8);
+  if (stems.length === 0) return [];
+  const patterns = stems.map((w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  const n = Math.min(Math.max(Math.trunc(limit), 1), 20);
+  // The terms holding most of the name's words first, so the few scored
+  // are the likeliest of a vocabulary of thousands.
+  const rows = await db.rows<{
+    id: number;
+    label: string;
+    level: string;
+    category: string | null;
+    class_name: string | null;
+    sub_class: string | null;
+  }>(sql`
+    WITH RECURSIVE candidates AS (
+      SELECT t.id, t.label, t.level,
+             (SELECT count(*) FROM unnest(${patterns}::text[]) AS w(p)
+              WHERE lower(t.label) LIKE w.p) AS hits
+      FROM public.nomenclature_terms t
+      WHERE lower(t.label) LIKE ANY (${patterns}::text[])
+      ORDER BY hits DESC, length(t.label), t.id
+      LIMIT ${CANDIDATES}
+    ),
+    found AS (
+      SELECT id, label, level FROM candidates
+      ORDER BY hits DESC, (level IN ('category', 'class', 'sub-class')), length(label), id
+      LIMIT ${SCORED}
+    ),
+    up AS (
+      SELECT f.id AS term, p.id, p.label, p.level, p.parent_id, 0 AS depth
+      FROM found f JOIN public.nomenclature_terms p ON p.id = f.id
+      UNION ALL
+      SELECT u.term, p.id, p.label, p.level, p.parent_id, u.depth + 1
+      FROM up u JOIN public.nomenclature_terms p ON p.id = u.parent_id
+      WHERE u.depth < 8
+    )
+    SELECT f.id, f.label, f.level,
+           (SELECT label FROM up WHERE up.term = f.id AND up.level = 'category' LIMIT 1) AS category,
+           (SELECT label FROM up WHERE up.term = f.id AND up.level = 'class' LIMIT 1) AS class_name,
+           (SELECT label FROM up WHERE up.term = f.id AND up.level = 'sub-class' LIMIT 1) AS sub_class
+    FROM found f`);
+  const scored: NomenclatureGuess[] = [];
+  for (const r of rows) {
+    const candidate = {
+      label: r.label,
+      level: r.level,
+      category: r.category,
+      className: r.class_name,
+      subClass: r.sub_class,
+    };
+    const fit = scoreNomenclatureCandidate(name, candidate, hint);
+    if (fit === undefined) continue;
+    scored.push(
+      Object.freeze({
+        id: r.id,
+        uri: `${URI_BASE}${String(r.id)}`,
+        ...candidate,
+        fit: fit.fit,
+        score: fit.score,
+      }),
+    );
+  }
+  scored.sort((a, b) => b.score - a.score || a.label.length - b.label.length || a.id - b.id);
+  return Object.freeze(scored.slice(0, n));
 }
