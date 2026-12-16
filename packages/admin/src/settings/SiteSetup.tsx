@@ -17,11 +17,15 @@
  * 5. check and open: what was done, where to change each part later, "View
  *    public site" and "Catalog your first item".
  *
+ * T-190b1 (D-615, SiteSetupSteps.tsx) adds ID numbers (after the name),
+ * rights and publishing (after what you'll catalog) and the look (after who
+ * can see it).
+ *
  * Every change goes through the same routes, permission checks, recent
  * sign-in and change log as the matching settings screens; this screen
- * decides nothing the server doesn't. Steps left for T-190b (ID numbers,
- * rights and publishing, who works here, the look, the starting pages'
- * wording, the address answering) point to where each is set today.
+ * decides nothing the server doesn't. Steps left for T-190b2 (who works
+ * here, the starting pages' wording, the address answering, the path for a
+ * site manager) point to where each is set today.
  * Fetched when opened (SiteSetupLazy.tsx), outside the admin's first load.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +41,7 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { PROFILES_KEY, applyBody, type ProfileRow, type ProfilesView } from "./Profiles";
 import { Problems } from "./Settings";
+import { IdNumbersStep, LookStep, PublishingStep } from "./SiteSetupSteps";
 import styles from "./Settings.module.css";
 
 export const SITE_KINDS = ["archive", "library", "museum", "exhibit"] as const;
@@ -78,7 +83,7 @@ interface AccessState {
   readonly passwordSet: boolean;
 }
 
-const STEPS = ["kind", "name", "catalog", "access", "finish"] as const;
+const STEPS = ["kind", "name", "ids", "catalog", "publishing", "access", "look", "finish"] as const;
 type Step = (typeof STEPS)[number];
 
 /** Whether the person may go on from a step: the site must exist after "name". */
@@ -98,6 +103,7 @@ export function SiteSetup() {
   const [added, setAdded] = useState<{ templates: number; types: number }>();
   const [picked, setAccess] = useState<SiteAccess>();
   const [accessSaved, setAccessSaved] = useState<SiteAccess>();
+  const [look, setLook] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const step: Step = STEPS[at] ?? "kind";
   const reauth = useReauthenticated(t("site_setup.reauth"));
@@ -224,7 +230,10 @@ export function SiteSetup() {
   const titles: Readonly<Record<Step, string>> = {
     kind: t("site_setup.kind_title"),
     name: t("site_setup.name_title"),
+    ids: t("site_setup.ids_title"),
     catalog: t("site_setup.catalog_title"),
+    publishing: t("site_setup.publishing_title"),
+    look: t("site_setup.look_title"),
     access: t("site_setup.access_title"),
     finish: t("site_setup.finish_title"),
   };
@@ -315,6 +324,15 @@ export function SiteSetup() {
             <p className={records.meta}>{t("site_setup.name_later")}</p>
           </div>
         );
+      break;
+    case "ids":
+      body = <IdNumbersStep organizationId={organizationId} />;
+      break;
+    case "publishing":
+      body = made === undefined ? null : <PublishingStep siteId={made.id} />;
+      break;
+    case "look":
+      body = made === undefined ? null : <LookStep siteId={made.id} onChosen={setLook} />;
       break;
     case "catalog":
       body = (
@@ -437,6 +455,11 @@ export function SiteSetup() {
                   : t("site_setup.access_saved", {
                       choice: t(`site_setup.access.${accessSaved}`),
                     })}
+              </li>
+              <li>
+                {look === undefined
+                  ? t("site_setup.finish_look_unchanged")
+                  : t("site_setup.look_saved", { name: look })}
               </li>
               <li>{t("site_setup.finish_drafts")}</li>
             </ul>

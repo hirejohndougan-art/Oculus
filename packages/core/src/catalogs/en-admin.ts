@@ -4789,6 +4789,60 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.no_address_yet": "It has no public address yet, so there is no public site to open.",
   "site_setup.view_public_site": "View public site",
   "site_setup.first_item": "Catalog your first item",
+  "site_setup.ids_title": "How will you number things?",
+  "site_setup.ids_lead":
+    "ID numbers are shared by every site of your organization. Each kind of number either is typed in by staff or is given out in order, and the first number it gives out is shown here.",
+  "site_setup.ids_none": "Your organization has no ID numbers yet.",
+  "site_setup.ids_list": "Your organization's ID numbers",
+  "site_setup.ids_typed": "{name}: typed in by staff",
+  "site_setup.ids_auto": "{name}: given out in order, starting at {first}",
+  "site_setup.ids_new": "Add a way of numbering",
+  "site_setup.ids_name": "Its name",
+  "site_setup.ids_name_help": "For example Accession number or Library number.",
+  "site_setup.ids_style": "How the numbers look",
+  "site_setup.ids_style.prefix": "A fixed start, then a running number (DPL1, DHS-0001)",
+  "site_setup.ids_style.year": "The year, then a number that restarts each year (2026.001)",
+  "site_setup.ids_start": "The fixed start",
+  "site_setup.ids_start_help": "Letters and marks such as DPL or DHS-. It can't end with a digit.",
+  "site_setup.ids_digits": "Digits in the running number",
+  "site_setup.ids_digits_help":
+    "1 to {most}. Shorter numbers are padded with zeros: 4 digits gives 0001.",
+  "site_setup.ids_start_digit":
+    "The fixed start can't end with a digit, or the numbers couldn't be told apart from it.",
+  "site_setup.ids_preview_waiting": "The first number will show here.",
+  "site_setup.ids_preview": "The first number will be {first}.",
+  "site_setup.ids_add": "Add this way of numbering",
+  "site_setup.ids_added": "Added {name}.",
+  "site_setup.ids_later":
+    "Change these later, or add a format check, under System settings › ID numbers. New ones are staff only and never reuse a number until you change that there.",
+  "site_setup.publishing_title": "Rights and publishing",
+  "site_setup.approval_title": "The approval step",
+  "site_setup.approval_on": "Records are reviewed before they are published",
+  "site_setup.approval_help":
+    "When it is on, editors submit records for review and a reviewer publishes them. It applies to every site of your organization.",
+  "site_setup.approval_save": "Keep this choice",
+  "site_setup.approval_saved_on": "The approval step is on.",
+  "site_setup.approval_saved_off": "The approval step is off.",
+  "site_setup.rights_default":
+    "A record's rights statement is chosen when it is catalogued, from the choices ticked above; there is no default statement to set.",
+  "site_setup.accessibility":
+    "The accessibility check is always on: every page, theme and colour is checked against WCAG 2.2 AA before it is published, and anything that fails waits until it is fixed.",
+  "site_setup.publishing_later":
+    "Change the approval step later under System settings › Publishing, and the rights choices in the site's Site settings.",
+  "site_setup.look_title": "How should it look?",
+  "site_setup.look_lead":
+    "A theme sets the public site's colours, fonts and layouts, and passes the accessibility check as it comes. Choosing one puts it live on this site at once; its pages stay drafts.",
+  "site_setup.look_legend": "Theme",
+  "site_setup.look_current": "{name} (this site's theme)",
+  "site_setup.look_starter": "{name} (installed when you choose it)",
+  "site_setup.look_use": "Use this theme",
+  "site_setup.look_saved": "Its theme: {name}.",
+  "site_setup.look_warnings":
+    "The accessibility check found things that may make the site harder to use with {name}:",
+  "site_setup.look_anyway": "Use it anyway",
+  "site_setup.look_later":
+    "Change the theme, its colours, fonts and logo later in Site Design › Themes and Theme settings.",
+  "site_setup.finish_look_unchanged": "Its theme was left as it was.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

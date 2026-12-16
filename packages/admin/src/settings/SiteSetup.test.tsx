@@ -5,6 +5,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mayGoOn, suggestedProfiles } from "./SiteSetup";
+import { firstNumber, keyFromName, lookChoices, storedFirstNumber } from "./SiteSetupSteps";
 import type { ProfileRow } from "./Profiles";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -58,6 +59,7 @@ const ROWS: ProfileRow[] = [
 
 function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
   let made = false;
+  let themeSaved = false;
   return fakeServer({
     "GET /api/me": () => [200, { ...me(made ? [A1, NEW] : [A1]), systemAdmin }],
     "GET /api/people": [403, { error: "not_permitted" }],
@@ -87,6 +89,72 @@ function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
         keptRecordTypes: [],
       },
     ],
+    "GET /api/identifier-types": [
+      200,
+      {
+        identifierTypes: [
+          {
+            type: {
+              organizationId: ORG_A,
+              key: "accession",
+              label: "Accession number",
+              uniqueness: "all_time",
+              autoNumber: { style: "year", separator: ".", digits: 3 },
+            },
+            tag: "1",
+          },
+        ],
+      },
+    ],
+    "PUT /api/identifier-types/library_number": [201, { type: {}, tag: "1" }],
+    "GET /api/organization/approval-step": [
+      200,
+      { required: false, changedBy: null, changedAt: null },
+    ],
+    "PUT /api/organization/approval-step": [
+      200,
+      { required: true, changedBy: null, changedAt: null },
+    ],
+    [`GET /api/sites/${NEW_SITE}/rights-choices`]: [
+      200,
+      { hidden: [], version: 0, canChange: true },
+    ],
+    "GET /api/themes": [
+      200,
+      {
+        themes: [
+          {
+            theme: {
+              key: "reading-room",
+              name: "Reading Room",
+              version: "1.0.0",
+              colors: { page: "#ffffff", text: "#111111" },
+              fonts: {},
+            },
+            revision: 1,
+            installedAt: "2026-12-01T00:00:00Z",
+          },
+        ],
+      },
+    ],
+    "GET /api/themes/starters": [
+      200,
+      { starters: [{ key: "harbor", name: "Harbor", description: "Blues and greys." }] },
+    ],
+    [`GET /api/sites/${NEW_SITE}/theme`]: [
+      200,
+      { settings: { themeKey: "reading-room", adjustments: {}, version: 1 } },
+    ],
+    [`GET /api/sites/${NEW_SITE}/design`]: () => [
+      200,
+      { draft: { theme: themeSaved ? { settings: { version: 1 } } : null, tag: "d" } },
+    ],
+    "POST /api/themes/starters/harbor": [201, { theme: {}, revision: 1 }],
+    [`PUT /api/sites/${NEW_SITE}/design/theme`]: () => {
+      themeSaved = true;
+      return [200, { theme: { settings: { version: 1 } } }];
+    },
+    [`POST /api/sites/${NEW_SITE}/design/publish`]: [200, { published: ["theme"] }],
     [`GET /api/sites/${NEW_SITE}/public-access`]: [
       200,
       { access: "open", version: 0, passwordSet: false, effective: "open" },
@@ -115,6 +183,46 @@ describe("site setup's suggestions", () => {
     expect(mayGoOn("name", false)).toBe(false);
     expect(mayGoOn("name", true)).toBe(true);
     expect(mayGoOn("kind", false)).toBe(true);
+  });
+});
+
+describe("site setup's ID numbers and looks", () => {
+  it("shows the first number a style gives out, as the server formats it", () => {
+    expect(firstNumber("prefix", "DPL", "1", 2026)).toBe("DPL1");
+    expect(firstNumber("prefix", "DHS-", "4", 2026)).toBe("DHS-0001");
+    expect(firstNumber("year", "", "3", 2026)).toBe("2026.001");
+    expect(firstNumber("prefix", "DPL", "0", 2026)).toBeUndefined();
+    expect(firstNumber("prefix", "DPL", "12", 2026)).toBeUndefined();
+    expect(storedFirstNumber({ label: "Typed" }, 2026)).toBeUndefined();
+    expect(
+      storedFirstNumber({ autoNumber: { style: "year", separator: "-", digits: 2 } }, 2026),
+    ).toBe("2026-01");
+  });
+
+  it("makes a key from a name that core accepts and that isn't taken", () => {
+    expect(keyFromName("Library number", new Set())).toBe("library_number");
+    expect(keyFromName("Library number", new Set(["library_number"]))).toBe("library_number_2");
+    expect(keyFromName("Número de préstamo", new Set())).toBe("numero_de_prestamo");
+    expect(keyFromName("2026 objects", new Set())).toBe("objects");
+    expect(keyFromName("¡¡", new Set())).toBe("number");
+  });
+
+  it("offers the installed themes, then the starters not installed", () => {
+    const installed = [
+      {
+        theme: { key: "a", name: "A", version: "1", colors: {}, fonts: {} },
+        revision: 1,
+        installedAt: "",
+      },
+    ] as never;
+    const list = lookChoices(installed, [
+      { key: "a", name: "A again" },
+      { key: "b", name: "B" },
+    ]);
+    expect(list.map((c) => [c.key, c.installed])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
   });
 });
 
@@ -165,6 +273,40 @@ describe("Set up a site step by step", () => {
     });
     await next();
 
+    // ID numbers: the organization's, with their first number, and a new one.
+    expect(
+      await screen.findByRole("heading", { name: "How will you number things?" }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(/Accession number: given out in order, starting at \d{4}\.001/),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: /Its name/ }), {
+      target: { value: "Library number" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /The fixed start/ }), {
+      target: { value: "DPL" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /Digits/ }), {
+      target: { value: "1" },
+    });
+    expect(screen.getByText("The first number will be DPL1.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add this way of numbering" }));
+    expect(await screen.findByText("Added Library number.")).toBeTruthy();
+    const typePut = sent.find(
+      (r) => r.method === "PUT" && r.path.startsWith("/api/identifier-types"),
+    );
+    expect(typePut?.path).toBe("/api/identifier-types/library_number");
+    expect(typePut?.headers["if-none-match"]).toBe("*");
+    expect(typePut?.body).toEqual({
+      identifierType: {
+        organizationId: ORG_A,
+        label: "Library number",
+        uniqueness: "all_time",
+        autoNumber: { style: "prefix", prefix: "DPL", digits: 1 },
+      },
+    });
+    await next();
+
     // What you'll catalog: the library's profile ticked, the one already added not offered.
     expect(await screen.findByRole("heading", { name: "What will you catalog?" })).toBeTruthy();
     const library = await screen.findByRole<HTMLInputElement>("checkbox", {
@@ -185,6 +327,24 @@ describe("Set up a site step by step", () => {
     });
     await next();
 
+    // Rights and publishing: the approval step, the site's rights choices, the check.
+    expect(await screen.findByRole("heading", { name: "Rights and publishing" })).toBeTruthy();
+    const approval = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Records are reviewed before they are published",
+    });
+    await waitFor(() => {
+      expect(approval.disabled).toBe(false);
+    });
+    fireEvent.click(approval);
+    fireEvent.click(screen.getByRole("button", { name: "Keep this choice" }));
+    expect(await screen.findByText("The approval step is on.")).toBeTruthy();
+    expect(
+      sent.find((r) => r.method === "PUT" && r.path === "/api/organization/approval-step")?.body,
+    ).toEqual({ required: true });
+    expect(await screen.findByRole("heading", { name: "Rights choices" })).toBeTruthy();
+    expect(screen.getByText(/accessibility check is always on/)).toBeTruthy();
+    await next();
+
     // Who can see it: staff only suggested for a new site.
     expect(
       await screen.findByRole("heading", { name: "Who can see the public site?" }),
@@ -198,10 +358,31 @@ describe("Set up a site step by step", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Keep this choice" }));
     expect(await screen.findByText("Who can see it: Staff only for now.")).toBeTruthy();
-    const put = sent.find((r) => r.method === "PUT");
+    const put = sent.find((r) => r.method === "PUT" && r.path.endsWith("/public-access"));
     expect(put?.path).toBe(`/api/sites/${NEW_SITE}/public-access`);
     expect(put?.body).toEqual({ access: "restricted" });
     expect(put?.headers["if-none-match"] ?? put?.headers["If-None-Match"]).toBe("*");
+    await next();
+
+    // The look: the site's theme, and a starter installed, saved and put live.
+    expect(await screen.findByRole("heading", { name: "How should it look?" })).toBeTruthy();
+    expect(
+      await screen.findByRole("radio", { name: "Reading Room (this site's theme)" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("radio", { name: "Harbor (installed when you choose it)" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Use this theme" }));
+    expect(await screen.findByText("Its theme: Harbor.")).toBeTruthy();
+    expect(sent.some((r) => r.method === "POST" && r.path === "/api/themes/starters/harbor")).toBe(
+      true,
+    );
+    const themePut = sent.find((r) => r.path === `/api/sites/${NEW_SITE}/design/theme`);
+    expect(themePut?.body).toEqual({ themeKey: "harbor", adjustments: {} });
+    expect(themePut?.headers["if-none-match"]).toBe("*");
+    const publish = sent.find((r) => r.path === `/api/sites/${NEW_SITE}/design/publish`);
+    expect(publish?.body).toEqual({ only: ["theme"] });
+    expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     await next();
 
     // Check and open.
