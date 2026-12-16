@@ -37,7 +37,7 @@ import type {
   ThemeDraftView,
 } from "../sitedesign/types";
 import { RightsChoicesSection } from "../sitesettings/RightsChoicesSection";
-import { TYPE_KEY, newTypeDraft, typeDraft, typeFromDraft } from "./identifierTypeForm";
+import { isNewTypeKey, newTypeDraft, typeDraft, typeFromDraft } from "./identifierTypeForm";
 import { APPROVAL_STEP_KEY } from "./Publishing";
 import { Problems } from "./Settings";
 import styles from "./Settings.module.css";
@@ -93,7 +93,7 @@ export function keyFromName(name: string, taken: ReadonlySet<string>): string {
     .slice(0, 50);
   const base = plain === "" ? "number" : plain;
   let key = base;
-  for (let i = 2; taken.has(key) || !TYPE_KEY.test(key); i += 1) key = `${base}_${String(i)}`;
+  for (let i = 2; taken.has(key) || !isNewTypeKey(key); i += 1) key = `${base}_${String(i)}`;
   return key;
 }
 
@@ -127,6 +127,7 @@ export function IdNumbersStep(props: { readonly organizationId: string }) {
   const preview = firstNumber(style, start.trim(), digits, year);
   const endsInDigit = style === "prefix" && /\p{Nd}$/u.test(start.trim());
 
+  const reauth = useReauthenticated(t("site_setup.reauth"));
   const save = useMutation({
     mutationFn: async (args: { key: string; body: Record<string, unknown> }) =>
       api<TaggedType>(`/api/identifier-types/${args.key}`, {
@@ -143,7 +144,8 @@ export function IdNumbersStep(props: { readonly organizationId: string }) {
   });
 
   function add() {
-    const types = list.data ?? [];
+    if (list.data === undefined) return;
+    const types = list.data;
     const taken = new Set(types.map((x) => field(x.type, "key")));
     const label = name.trim();
     const draft = {
@@ -155,11 +157,18 @@ export function IdNumbersStep(props: { readonly organizationId: string }) {
       digits: digits.trim(),
     };
     setAdded(undefined);
-    save.mutate({ key: keyFromName(label, taken), body: typeFromDraft(draft) });
+    const args = { key: keyFromName(label, taken), body: typeFromDraft(draft) };
+    // The server wants a recent sign-in (as Settings › ID numbers should ask too).
+    void reauth
+      .run(async () => {
+        await save.mutateAsync(args);
+      })
+      .catch(() => undefined);
   }
 
   const types = list.data ?? [];
   const ready =
+    list.data !== undefined &&
     name.trim() !== "" &&
     preview !== undefined &&
     !endsInDigit &&
@@ -255,6 +264,7 @@ export function IdNumbersStep(props: { readonly organizationId: string }) {
         </div>
       </form>
       <p className={records.meta}>{t("site_setup.ids_later")}</p>
+      {reauth.form}
     </>
   );
 }
@@ -266,12 +276,17 @@ interface ApprovalStep {
   readonly required: boolean;
 }
 
-export function PublishingStep(props: { readonly siteId: string }) {
+export function PublishingStep(props: {
+  readonly siteId: string;
+  /** The approval step is the organization's: only system managers see it here. */
+  readonly systemManager: boolean;
+}) {
   const queries = useQueryClient();
   const reauth = useReauthenticated(t("site_setup.reauth"));
   const read = useQuery({
     queryKey: APPROVAL_STEP_KEY,
     queryFn: () => api<ApprovalStep>("/api/organization/approval-step"),
+    enabled: props.systemManager,
   });
   const [wanted, setWanted] = useState<boolean>();
   const [saved, setSaved] = useState<boolean>();
@@ -286,46 +301,48 @@ export function PublishingStep(props: { readonly siteId: string }) {
   const required = wanted ?? read.data?.required ?? false;
   return (
     <>
-      <section className={records.panel} aria-labelledby="site-setup-approval">
-        <h4 id="site-setup-approval">{t("site_setup.approval_title")}</h4>
-        <Problems error={read.error} />
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={required}
-            disabled={read.data === undefined}
-            onChange={(event) => {
-              setWanted(event.currentTarget.checked);
-              setSaved(undefined);
-            }}
-          />
-          {t("site_setup.approval_on")}
-        </label>
-        <p className={records.meta}>{t("site_setup.approval_help")}</p>
-        <Problems error={change.error} />
-        {saved === undefined ? null : (
-          <p role="status">
-            {saved ? t("site_setup.approval_saved_on") : t("site_setup.approval_saved_off")}
-          </p>
-        )}
-        <div className={records.actions}>
-          <Button
-            variant="secondary"
-            isDisabled={
-              change.isPending || read.data === undefined || required === read.data.required
-            }
-            onPress={() => {
-              void reauth
-                .run(async () => {
-                  await change.mutateAsync(required);
-                })
-                .catch(() => undefined);
-            }}
-          >
-            {t("site_setup.approval_save")}
-          </Button>
-        </div>
-      </section>
+      {props.systemManager ? (
+        <section className={records.panel} aria-labelledby="site-setup-approval">
+          <h4 id="site-setup-approval">{t("site_setup.approval_title")}</h4>
+          <Problems error={read.error} />
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={required}
+              disabled={read.data === undefined}
+              onChange={(event) => {
+                setWanted(event.currentTarget.checked);
+                setSaved(undefined);
+              }}
+            />
+            {t("site_setup.approval_on")}
+          </label>
+          <p className={records.meta}>{t("site_setup.approval_help")}</p>
+          <Problems error={change.error} />
+          {saved === undefined ? null : (
+            <p role="status">
+              {saved ? t("site_setup.approval_saved_on") : t("site_setup.approval_saved_off")}
+            </p>
+          )}
+          <div className={records.actions}>
+            <Button
+              variant="secondary"
+              isDisabled={
+                change.isPending || read.data === undefined || required === read.data.required
+              }
+              onPress={() => {
+                void reauth
+                  .run(async () => {
+                    await change.mutateAsync(required);
+                  })
+                  .catch(() => undefined);
+              }}
+            >
+              {t("site_setup.approval_save")}
+            </Button>
+          </div>
+        </section>
+      ) : null}
       <RightsChoicesSection siteId={props.siteId} />
       <p className={records.meta}>{t("site_setup.rights_default")}</p>
       <Note tone="blue">{t("site_setup.accessibility")}</Note>
@@ -385,6 +402,8 @@ const SWATCH_ROLES = ["page", "surface", "accent", "headerBackground", "text"] a
 
 export function LookStep(props: {
   readonly siteId: string;
+  /** Only system managers install the starter themes (T-081c). */
+  readonly systemManager: boolean;
   readonly onChosen: (name: string) => void;
 }) {
   const { siteId } = props;
@@ -398,6 +417,7 @@ export function LookStep(props: {
   const starters = useQuery({
     queryKey: ["themes", "starters"],
     queryFn: async () => (await api<{ starters: Starter[] }>("/api/themes/starters")).starters,
+    enabled: props.systemManager,
     retry: false,
   });
   const live = useQuery({
@@ -420,9 +440,12 @@ export function LookStep(props: {
   const chosenKey = picked ?? currentKey ?? choices[0]?.key;
   const chosen = choices.find((c) => c.key === chosenKey);
 
-  async function publish(confirm?: Confirmation["confirm"]) {
-    const draft = await api<{ draft: SiteDesignDraft }>(`/api/sites/${site}/design`);
-    const version = draft.draft.theme?.settings.version;
+  /** Publishes just the theme's draft, at `version` (read again when not known). */
+  async function publish(version: number | undefined, confirm?: Confirmation["confirm"]) {
+    if (version === undefined) {
+      const draft = await api<{ draft: SiteDesignDraft }>(`/api/sites/${site}/design`);
+      version = draft.draft.theme?.settings.version;
+    }
     await api<{ published: string[] }>(`/api/sites/${site}/design/publish`, {
       body: confirm === undefined ? { only: ["theme"] } : { only: ["theme"], confirm },
       ifMatchDraft: version === undefined ? "d" : `d-theme.${String(version)}`,
@@ -435,8 +458,17 @@ export function LookStep(props: {
     setWarnings(undefined);
     setDone(undefined);
     setBusy(true);
+    // Refreshed inside the change, so a run again after the password form refreshes too.
+    const refresh = async () => {
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: ["themes"] }),
+        queries.invalidateQueries({ queryKey: ["site", siteId, "theme"] }),
+        queries.invalidateQueries({ queryKey: ["site", siteId, "design"] }),
+      ]);
+    };
     void reauth
       .run(async () => {
+        setBusy(true);
         try {
           await change();
           setDone(name);
@@ -450,15 +482,12 @@ export function LookStep(props: {
           } else {
             setError(caught);
           }
+        } finally {
+          setBusy(false);
+          await refresh();
         }
       })
-      .catch(() => undefined)
-      .finally(() => {
-        setBusy(false);
-        void queries.invalidateQueries({ queryKey: ["themes"] });
-        void queries.invalidateQueries({ queryKey: ["site", siteId, "theme"] });
-        void queries.invalidateQueries({ queryKey: ["site", siteId, "design"] });
-      });
+      .catch(() => undefined);
   }
 
   function useIt() {
@@ -470,12 +499,12 @@ export function LookStep(props: {
       }
       const draft = await api<{ draft: SiteDesignDraft }>(`/api/sites/${site}/design`);
       const theme = draft.draft.theme;
-      await api<{ theme: ThemeDraftView }>(`/api/sites/${site}/design/theme`, {
+      const saved = await api<{ theme: ThemeDraftView }>(`/api/sites/${site}/design/theme`, {
         method: "PUT",
         body: { themeKey: choice.key, adjustments: current?.adjustments ?? {} },
         ...(theme === null ? { ifNoneMatch: true } : { ifMatch: theme.settings.version }),
       });
-      await publish();
+      await publish(saved.theme.settings.version);
     }, choice.name);
   }
 
@@ -538,7 +567,7 @@ export function LookStep(props: {
               isDisabled={busy}
               onPress={() => {
                 const confirm = warnings.confirm;
-                attempt(() => publish(confirm), chosen?.name ?? "");
+                attempt(() => publish(undefined, confirm), chosen?.name ?? "");
               }}
             >
               {t("site_setup.look_anyway")}

@@ -30,8 +30,8 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
-import { api } from "../api";
+import { Link, useParams } from "react-router";
+import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { ME_KEY, useMe } from "../frame/useMe";
@@ -42,6 +42,7 @@ import records from "../records/Records.module.css";
 import { PROFILES_KEY, applyBody, type ProfileRow, type ProfilesView } from "./Profiles";
 import { Problems } from "./Settings";
 import { IdNumbersStep, LookStep, PublishingStep } from "./SiteSetupSteps";
+import { AddressCheck, PagesStep, PeopleStep } from "./SiteSetupMore";
 import styles from "./Settings.module.css";
 
 export const SITE_KINDS = ["archive", "library", "museum", "exhibit"] as const;
@@ -83,34 +84,62 @@ interface AccessState {
   readonly passwordSet: boolean;
 }
 
-const STEPS = ["kind", "name", "ids", "catalog", "publishing", "access", "look", "finish"] as const;
+const STEPS = [
+  "kind",
+  "name",
+  "ids",
+  "catalog",
+  "publishing",
+  "access",
+  "look",
+  "pages",
+  "people",
+  "finish",
+] as const;
 type Step = (typeof STEPS)[number];
+
+/**
+ * The steps for a site that already exists (T-190b2, D-617): a site
+ * manager given a site, or a system manager coming back to one. What
+ * belongs to the whole organization (ID numbers, profiles, the approval
+ * step) is left to the system managers' path.
+ */
+const SITE_STEPS: readonly Step[] = ["publishing", "access", "look", "pages", "people", "finish"];
 
 /** Whether the person may go on from a step: the site must exist after "name". */
 export function mayGoOn(step: Step, made: boolean): boolean {
   return step !== "name" || made;
 }
 
-export function SiteSetup() {
+export function SiteSetup(props: { readonly siteId?: string } = {}) {
   const me = useMe();
+  const existingId = props.siteId;
+  const steps: readonly Step[] = existingId === undefined ? STEPS : SITE_STEPS;
   const queries = useQueryClient();
   const [at, setAt] = useState(0);
   const [kind, setKind] = useState<SiteKind>("archive");
   const [name, setName] = useState("");
   const [publicPath, setPublicPath] = useState("");
-  const [made, setMade] = useState<MadeSite>();
+  const [madeHere, setMade] = useState<MadeSite>();
+  const existing =
+    existingId === undefined ? undefined : me.data?.sites.find((s) => s.siteId === existingId);
+  const made: MadeSite | undefined =
+    existing === undefined
+      ? madeHere
+      : { id: existing.siteId, name: existing.siteName, publicPath: null };
   const [chosen, setChosen] = useState<ReadonlySet<string>>();
   const [added, setAdded] = useState<{ templates: number; types: number }>();
   const [picked, setAccess] = useState<SiteAccess>();
   const [accessSaved, setAccessSaved] = useState<SiteAccess>();
   const [look, setLook] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const step: Step = STEPS[at] ?? "kind";
+  const step: Step = steps[at] ?? "finish";
   const reauth = useReauthenticated(t("site_setup.reauth"));
 
   const paths = useQuery({
     queryKey: ["site-setup", "public-paths"],
     queryFn: () => api<PublicPaths>("/api/sites/public-paths"),
+    enabled: existingId === undefined,
   });
   const profiles = useQuery({
     queryKey: PROFILES_KEY,
@@ -234,6 +263,8 @@ export function SiteSetup() {
     catalog: t("site_setup.catalog_title"),
     publishing: t("site_setup.publishing_title"),
     look: t("site_setup.look_title"),
+    pages: t("site_setup.pages_title"),
+    people: t("site_setup.people_title"),
     access: t("site_setup.access_title"),
     finish: t("site_setup.finish_title"),
   };
@@ -329,10 +360,25 @@ export function SiteSetup() {
       body = <IdNumbersStep organizationId={organizationId} />;
       break;
     case "publishing":
-      body = made === undefined ? null : <PublishingStep siteId={made.id} />;
+      body =
+        made === undefined ? null : (
+          <PublishingStep siteId={made.id} systemManager={me.data.systemAdmin} />
+        );
       break;
     case "look":
-      body = made === undefined ? null : <LookStep siteId={made.id} onChosen={setLook} />;
+      body =
+        made === undefined ? null : (
+          <LookStep siteId={made.id} systemManager={me.data.systemAdmin} onChosen={setLook} />
+        );
+      break;
+    case "pages":
+      body =
+        made === undefined ? null : (
+          <PagesStep siteId={made.id} passwordAccess={(accessSaved ?? access) === "password"} />
+        );
+      break;
+    case "people":
+      body = made === undefined ? null : <PeopleStep siteId={made.id} />;
       break;
     case "catalog":
       body = (
@@ -441,14 +487,16 @@ export function SiteSetup() {
           <>
             <Note tone="green">{t("site_setup.finish_lead", { name: made.name })}</Note>
             <ul className={styles.setupList}>
-              <li>
-                {added === undefined
-                  ? t("site_setup.finish_no_profiles")
-                  : t("site_setup.profiles_added", {
-                      templates: added.templates,
-                      types: added.types,
-                    })}
-              </li>
+              {existingId === undefined ? (
+                <li>
+                  {added === undefined
+                    ? t("site_setup.finish_no_profiles")
+                    : t("site_setup.profiles_added", {
+                        templates: added.templates,
+                        types: added.types,
+                      })}
+                </li>
+              ) : null}
               <li>
                 {accessSaved === undefined
                   ? t("site_setup.finish_access_unchanged")
@@ -471,12 +519,16 @@ export function SiteSetup() {
               <li>
                 <Link to={`/sites/${made.id}/settings`}>{t("site_setup.later_settings")}</Link>
               </li>
-              <li>
-                <Link to="/settings/identifier-types">{t("site_setup.later_ids")}</Link>
-              </li>
-              <li>
-                <Link to="/settings/publishing">{t("site_setup.later_publishing")}</Link>
-              </li>
+              {me.data.systemAdmin ? (
+                <>
+                  <li>
+                    <Link to="/settings/identifier-types">{t("site_setup.later_ids")}</Link>
+                  </li>
+                  <li>
+                    <Link to="/settings/publishing">{t("site_setup.later_publishing")}</Link>
+                  </li>
+                </>
+              ) : null}
               <li>
                 <Link to="/people">{t("site_setup.later_people")}</Link>
               </li>
@@ -485,9 +537,12 @@ export function SiteSetup() {
               {home === undefined ? (
                 <p className={records.meta}>{t("site_setup.no_address_yet")}</p>
               ) : (
-                <a href={home} target="_blank" rel="noopener noreferrer">
-                  {t("site_setup.view_public_site")}
-                </a>
+                <>
+                  <a href={home} target="_blank" rel="noopener noreferrer">
+                    {t("site_setup.view_public_site")}
+                  </a>
+                  <AddressCheck home={home} />
+                </>
               )}
               <Link to={`/sites/${made.id}/wizards/add-item`}>{t("site_setup.first_item")}</Link>
             </div>
@@ -499,8 +554,12 @@ export function SiteSetup() {
   const goOn = mayGoOn(step, made !== undefined);
   return (
     <section aria-labelledby="site-setup-step">
-      <h2 className={records.sectionTitle}>{t("site_setup.title")}</h2>
-      <p className={records.meta}>{t("setup.step", { step: at + 1, steps: STEPS.length })}</p>
+      <h2 className={records.sectionTitle}>
+        {made !== undefined && existingId !== undefined
+          ? t("site_setup.title_site", { name: made.name })
+          : t("site_setup.title")}
+      </h2>
+      <p className={records.meta}>{t("setup.step", { step: at + 1, steps: steps.length })}</p>
       <h3 id="site-setup-step" ref={heading} tabIndex={-1}>
         {titles[step]}
       </h3>
@@ -516,7 +575,7 @@ export function SiteSetup() {
             {t("setup.back")}
           </Button>
         ) : null}
-        {at < STEPS.length - 1 ? (
+        {at < steps.length - 1 ? (
           <Button
             variant="primary"
             isDisabled={!goOn}
@@ -531,4 +590,30 @@ export function SiteSetup() {
       {reauth.form}
     </section>
   );
+}
+
+/**
+ * Sites › Site settings › "Set up this site step by step" (T-190b2, D-617):
+ * the steps for a site that exists, for its managers and system managers.
+ * The server decides who may: anyone else's `GET
+ * /api/sites/:id/public-access` is 404, and the page says so.
+ */
+export function SiteSetupForSite() {
+  const { siteId = "" } = useParams();
+  const gate = useQuery({
+    queryKey: ["site", siteId, "public-access"],
+    queryFn: () => api<AccessState>(`/api/sites/${encodeURIComponent(siteId)}/public-access`),
+    enabled: siteId !== "",
+  });
+  if (gate.error instanceof ApiError && gate.error.status === 404) {
+    return <Note tone="blue">{t("site_setup.site_managers_only")}</Note>;
+  }
+  if (gate.data === undefined) {
+    return gate.error === null ? (
+      <p role="status">{t("common.loading")}</p>
+    ) : (
+      <Problems error={gate.error} />
+    );
+  }
+  return <SiteSetup siteId={siteId} />;
 }

@@ -28,12 +28,14 @@
  *
  * And "Advanced design" (T-131f, D-247): AdvancedDesignSection.tsx.
  *
+ * And a link to "Set up this site step by step" (T-190b2, D-617).
+ *
  * And "Languages" (T-139a4b, D-611): which languages the public site offers
  * and its default, SiteLanguagesSection.tsx, its own chunk.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import { Suspense, lazy, useState, type SubmitEvent } from "react";
-import { useOutletContext, useParams } from "react-router";
+import { Link, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
@@ -136,7 +138,12 @@ export function SiteSettings() {
           </Note>
         )
       ) : (
-        <PublicAccessForm siteId={siteId} current={state.data} />
+        <>
+          <p>
+            <Link to={`/sites/${siteId}/setup`}>{t("site_setup.site_link")}</Link>
+          </p>
+          <PublicAccessForm siteId={siteId} current={state.data} />
+        </>
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : (

@@ -4843,6 +4843,53 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.look_later":
     "Change the theme, its colours, fonts and logo later in Site Design › Themes and Theme settings.",
   "site_setup.finish_look_unchanged": "Its theme was left as it was.",
+  "site_setup.title_site": "Set up “{name}” step by step",
+  "site_setup.site_link": "Set up this site step by step",
+  "site_setup.site_managers_only": "Only this site's managers and system managers can set it up.",
+  "site_setup.pages_title": "Its starting pages",
+  "site_setup.pages_lead":
+    "The site starts with draft pages whose wording in square brackets is yours to fill in. Nothing shows to the public until you publish it.",
+  "site_setup.pages_list": "The site's pages",
+  "site_setup.pages_page": "{title} ({address})",
+  "site_setup.pages_legal_all":
+    "It has its privacy notice, terms of use and accessibility statement.",
+  "site_setup.pages_legal_title": "Legal pages from the approved wording",
+  "site_setup.pages_legal_lead":
+    "Add {pages} from the starter wording your organization's attorney approved, as drafts linked from every page's footer once published.",
+  "site_setup.pages_features": "Include the paragraphs for what this site uses",
+  "site_setup.pages_legal_add": "Add the legal pages",
+  "site_setup.pages_added": "Added {count, plural, one {# page} other {# pages}} to the drafts.",
+  "site_setup.pages_later":
+    "Fill in the words in brackets, change the pages and publish them in Site Design › Pages.",
+  "site_setup.people_title": "Who works here?",
+  "site_setup.people_lead":
+    "Give people a role on this site. A role says what they may do here: catalog, review, manage the site and so on.",
+  "site_setup.people_none": "Nobody has a role on this site yet, apart from system managers.",
+  "site_setup.people_list": "People with a role here",
+  "site_setup.people_row": "{name}: {roles}",
+  "site_setup.people_give": "Give someone a role here",
+  "site_setup.people_person": "Person",
+  "site_setup.people_choose_person": "Choose a person",
+  "site_setup.people_role": "Role",
+  "site_setup.people_choose_role": "Choose a role",
+  "site_setup.people_role_help": "Only the roles you may give are offered.",
+  "site_setup.people_give_button": "Give the role",
+  "site_setup.people_given": "{name} is now {role} on this site.",
+  "site_setup.people_invite": "Invite someone new",
+  "site_setup.people_email": "Their email address",
+  "site_setup.people_invite_help":
+    "They get an email with a link that works for 7 days. Give them a role here once they have accepted.",
+  "site_setup.people_invite_button": "Send the invitation",
+  "site_setup.people_invited": "An invitation is on its way to {email}.",
+  "site_setup.people_later": "Change roles later under People.",
+  "site_setup.address_check": "Check the address",
+  "site_setup.address_answers": "{address} answers.",
+  "site_setup.address_not_yet":
+    "The address doesn't answer yet (the server said {status}). Check the server's settings, or ask whoever runs it.",
+  "site_setup.address_unreachable":
+    "The address couldn't be reached. Check the server's settings, or ask whoever runs it.",
+  "site_setup.address_elsewhere":
+    "{address} is on a host of its own, which this page can't check. Open View public site to see that it answers.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

@@ -642,6 +642,38 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
     });
   });
 
+  it("takes the site's exhibits back with its pages (T-190b2's review: the Pages tab sends them)", async () => {
+    const site = w.a2;
+    const cover = {
+      id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+      title: "Cover",
+      address: "/depot",
+      blocks: [],
+    };
+    const one = {
+      id: "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
+      title: "One",
+      address: "/depot/one",
+      blocks: [],
+    };
+    const exhibit = {
+      id: "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+      title: "An invented exhibit",
+      coverPageId: cover.id,
+      pageIds: [one.id],
+    };
+    const saved = await call("PUT", `/api/sites/${site}/design/pages`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: { pages: [cover, one], exhibits: [exhibit] },
+    });
+    expect(saved.status).toBe(200);
+    const draft = await call("GET", `/api/sites/${site}/design`, { as: "root" });
+    const pages = (draft.json as { draft: { pages: { pages: { exhibits?: unknown[] } } } }).draft
+      .pages.pages;
+    expect(pages.exhibits).toHaveLength(1);
+  });
+
   it("answers 404 for a site out of reach", async () => {
     for (const [who, site] of [
       ["manager", w.a2],

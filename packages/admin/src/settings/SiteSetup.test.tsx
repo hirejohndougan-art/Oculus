@@ -6,6 +6,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mayGoOn, suggestedProfiles } from "./SiteSetup";
 import { firstNumber, keyFromName, lookChoices, storedFirstNumber } from "./SiteSetupSteps";
+import {
+  checkAddress,
+  legalDefaults,
+  missingLegalPages,
+  withLegalPages,
+  workersOf,
+} from "./SiteSetupMore";
 import type { ProfileRow } from "./Profiles";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -22,6 +29,7 @@ const A1 = {
   publicOrigin: "https://invented.example.org",
 };
 const NEW_SITE = "0b6f1d1e-4c3a-4f5e-9a2b-1c2d3e4f5a6b";
+const PERSON = "00000000-0000-4000-8000-0000000000aa";
 const NEW = {
   siteId: NEW_SITE,
   organizationId: ORG_A,
@@ -62,7 +70,6 @@ function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
   let themeSaved = false;
   return fakeServer({
     "GET /api/me": () => [200, { ...me(made ? [A1, NEW] : [A1]), systemAdmin }],
-    "GET /api/people": [403, { error: "not_permitted" }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
     "GET /api/sites/public-paths": [200, { base: "https://example.org/", paths: [], fixed: [] }],
     "POST /api/sites": () => {
@@ -155,6 +162,32 @@ function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
       return [200, { theme: { settings: { version: 1 } } }];
     },
     [`POST /api/sites/${NEW_SITE}/design/publish`]: [200, { published: ["theme"] }],
+    [`GET /api/sites/${NEW_SITE}/pages`]: [
+      200,
+      {
+        pages: { pages: [{ id: "p1", title: "About", address: "/about", blocks: [] }] },
+        version: 0,
+      },
+    ],
+    [`PUT /api/sites/${NEW_SITE}/design/pages`]: [200, { pages: { version: 1 } }],
+    "GET /api/people": [
+      200,
+      {
+        people: [{ userId: PERSON, displayName: "Bea Invented", roles: [] }],
+        truncated: false,
+        rights: { systemManager: true, manageSites: [], manageAccounts: true },
+      },
+    ],
+    "GET /api/roles": [
+      200,
+      {
+        roles: [
+          { role: "cataloger", label: "Cataloger", permissions: [], grantable: true },
+          { role: "owner", label: "Owner", permissions: [], grantable: false },
+        ],
+      },
+    ],
+    [`POST /api/people/${PERSON}/roles`]: [201, {}],
     [`GET /api/sites/${NEW_SITE}/public-access`]: [
       200,
       { access: "open", version: 0, passwordSet: false, effective: "open" },
@@ -223,6 +256,104 @@ describe("site setup's ID numbers and looks", () => {
       ["a", true],
       ["b", false],
     ]);
+  });
+});
+
+describe("site setup's pages, people and address check", () => {
+  it("adds only the legal pages a site lacks, keeping everything else", () => {
+    const pages = {
+      pages: [{ id: "p", title: "Privacy notice", address: "/privacy", blocks: [] }],
+      globals: [],
+      exhibits: [{ any: 1 }],
+    };
+    const missing = missingLegalPages(pages);
+    expect(missing.map((m) => m.address)).toEqual(["/terms-of-use", "/accessibility"]);
+    let n = 0;
+    const next = withLegalPages(pages, missing, new Set(), () => `id-${String((n += 1))}`);
+    expect(next.pages.map((p) => [p.id, p.address])).toEqual([
+      ["p", "/privacy"],
+      ["id-1", "/terms-of-use"],
+      ["id-2", "/accessibility"],
+    ]);
+    expect(next.exhibits).toEqual([{ any: 1 }]);
+    expect(next.pages[1]?.layout).toBeTruthy();
+  });
+
+  it("ticks the legal paragraphs for what the site's pages use, as the Pages tab does", () => {
+    const pages = {
+      pages: [
+        {
+          id: "p",
+          title: "Visit",
+          address: "/visit",
+          blocks: [{ type: "map" }],
+          popup: { globalId: "g", title: "Notice" },
+        },
+      ],
+    } as never;
+    expect(legalDefaults(pages, true)).toEqual({
+      password: true,
+      popups: true,
+      maps: true,
+      forms: true,
+      deedForm: false,
+    });
+    expect(legalDefaults({ pages: [] }, false)).toMatchObject({ maps: false, popups: false });
+  });
+
+  it("lists the people with a role here or on every site", () => {
+    const list = {
+      people: [
+        {
+          userId: "a",
+          displayName: "A",
+          roles: [{ id: "1", role: "cataloger", siteId: "s", scope: null, grantedAt: "" }],
+        },
+        {
+          userId: "b",
+          displayName: "B",
+          roles: [{ id: "2", role: "cataloger", siteId: "other", scope: null, grantedAt: "" }],
+        },
+        {
+          userId: "c",
+          displayName: "C",
+          roles: [{ id: "3", role: "viewer", siteId: null, scope: null, grantedAt: "" }],
+        },
+      ],
+      truncated: false,
+      rights: { systemManager: true, manageSites: [], manageAccounts: true },
+    };
+    expect(workersOf(list, "s")).toEqual([
+      { name: "A", roles: ["cataloger"] },
+      { name: "C", roles: ["viewer"] },
+    ]);
+  });
+
+  it("checks an address on the admin's own origin as a visitor, and says when it can't", async () => {
+    const here = "https://example.org";
+    const ok = () => Promise.resolve({ status: 200 });
+    expect(await checkAddress("https://example.org/library/", here, ok)).toEqual({
+      kind: "answers",
+    });
+    // A closed site (a password, restricted) still answers.
+    expect(
+      await checkAddress("https://example.org/library/", here, () =>
+        Promise.resolve({ status: 401 }),
+      ),
+    ).toEqual({ kind: "answers" });
+    expect(
+      await checkAddress("https://example.org/library/", here, () =>
+        Promise.resolve({ status: 404 }),
+      ),
+    ).toEqual({ kind: "not_yet", status: 404 });
+    expect(
+      await checkAddress("https://example.org/library/", here, () => Promise.reject(new Error())),
+    ).toEqual({ kind: "unreachable" });
+    const never = vi.fn(ok);
+    expect(await checkAddress("https://archive.example.net/", here, never)).toEqual({
+      kind: "elsewhere",
+    });
+    expect(never).not.toHaveBeenCalled();
   });
 });
 
@@ -385,6 +516,40 @@ describe("Set up a site step by step", () => {
     expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     await next();
 
+    // Starting pages: the legal pages from the approved wording added to the drafts.
+    expect(await screen.findByRole("heading", { name: "Its starting pages" })).toBeTruthy();
+    expect(await screen.findByText("About (/about)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add the legal pages" }));
+    expect(await screen.findByText("Added 3 pages to the drafts.")).toBeTruthy();
+    const pagesPut = sent.find((r) => r.path === `/api/sites/${NEW_SITE}/design/pages`);
+    expect(pagesPut?.headers["if-none-match"]).toBe("*");
+    const putPages = (pagesPut?.body as { pages: { address: string; layout?: unknown }[] }).pages;
+    expect(putPages.map((p) => p.address)).toEqual([
+      "/about",
+      "/privacy",
+      "/terms-of-use",
+      "/accessibility",
+    ]);
+    expect(putPages[1]?.layout).toBeTruthy();
+    await next();
+
+    // Who works here: a role on the new site for someone already here.
+    expect(await screen.findByRole("heading", { name: "Who works here?" })).toBeTruthy();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Person" }), {
+      target: { value: PERSON },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Role" }), {
+      target: { value: "cataloger" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Give the role" }));
+    expect(await screen.findByText("Bea Invented is now Cataloger on this site.")).toBeTruthy();
+    expect(sent.find((r) => r.path === `/api/people/${PERSON}/roles`)?.body).toEqual({
+      role: "cataloger",
+      siteId: NEW_SITE,
+      scope: null,
+    });
+    await next();
+
     // Check and open.
     expect(await screen.findByRole("heading", { name: "Check and open" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Catalog your first item" }).getAttribute("href")).toBe(
@@ -427,5 +592,38 @@ describe("Set up a site step by step", () => {
     renderAt("/settings/site-setup");
     expect(await screen.findByText(/Only system managers/)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "What kind of site is it?" })).toBeNull();
+  });
+});
+
+describe("Set up this site step by step (a site's managers)", () => {
+  it("is linked from Site settings and offers only the site's own steps", async () => {
+    server({ "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }] }, false);
+    renderAt(`/sites/${NEW_SITE}/settings`);
+    const link = await screen.findByRole("link", { name: "Set up this site step by step" });
+    expect(link.getAttribute("href")).toBe(`/sites/${NEW_SITE}/setup`);
+    cleanup();
+    const sent = server({ "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }] }, false);
+    renderAt(`/sites/${NEW_SITE}/setup`);
+    expect(
+      await screen.findByRole("heading", { name: "Set up “Invented Library” step by step" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Rights and publishing" })).toBeTruthy();
+    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+    // The approval step is the organization's: not offered.
+    expect(screen.queryByRole("checkbox", { name: /reviewed before/ })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Rights choices" })).toBeTruthy();
+    expect(sent.some((r) => r.path === "/api/sites/public-paths")).toBe(false);
+  });
+
+  it("says so to someone who can't manage the site", async () => {
+    server(
+      {
+        "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }],
+        [`GET /api/sites/${NEW_SITE}/public-access`]: [404, { error: "not_found" }],
+      },
+      false,
+    );
+    renderAt(`/sites/${NEW_SITE}/setup`);
+    expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
   });
 });
