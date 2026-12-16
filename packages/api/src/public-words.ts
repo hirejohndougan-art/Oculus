@@ -6,6 +6,8 @@
  * Anything these don't recognize is shown as it is.
  */
 
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
+
 const MONTHS = [
   "January",
   "February",
@@ -157,4 +159,78 @@ export function pt(language: string | undefined, key: string, values?: MessageVa
 /** `ltr` or `rtl` for a page in a language (T-139a3); `ltr` until the words are loaded. */
 export function pageDirection(language: string | undefined): "ltr" | "rtl" {
   return words?.i18n.directionOf(language ?? "en") === "rtl" ? "rtl" : "ltr";
+}
+
+/**
+ * What a public page's request says about the visitor's language (T-139a4b,
+ * D-611): a `?lang=` in its address, the choice the switcher kept in the
+ * language cookie, the browser's `Accept-Language`, and the address itself
+ * (for the switcher's way back). Raw text: `visitorLanguageOf` checks it.
+ */
+export interface VisitorLanguageRequest {
+  /** The address asked for, path and query, as the request gave it. */
+  readonly url: string;
+  /** `lang` from the address's query, when it has exactly one. */
+  readonly lang?: string;
+  /** The language cookie's value, read through cookies.ts. */
+  readonly cookie?: string;
+  readonly acceptLanguage?: string;
+}
+
+/**
+ * The request being answered (T-139a4b): entered by the server for every
+ * request to a public host before its hooks and routes run, so the pages'
+ * look (made in many places, some far from the request) follows the
+ * visitor's language without each caller passing it. Outside a request:
+ * nothing, so the site's default.
+ */
+const visitorRequests = new AsyncLocalStorage<VisitorLanguageRequest>();
+
+/**
+ * Runs `next` (Fastify's `done`) inside `request`'s scope and gives back a
+ * handle that re-enters it (`reenter`), for the steps Fastify runs after
+ * reading a body, where the scope would otherwise be lost.
+ */
+export function enterVisitorRequest(
+  request: VisitorLanguageRequest,
+  next: () => void,
+): AsyncResource {
+  return visitorRequests.run(request, () => {
+    const scope = new AsyncResource("oculus-visitor-language");
+    scope.runInAsyncScope(next);
+    return scope;
+  });
+}
+
+/** The request being answered, if any. */
+export function visitorRequest(): VisitorLanguageRequest | undefined {
+  return visitorRequests.getStore();
+}
+
+/**
+ * The language a public page shows (T-139a4b, D-611): of the site's
+ * languages with a reviewed catalog (and drafts too when `drafts`, a test
+ * install's reviewer), the one the address's
+ * `?lang=` names, else the one the switcher kept, else the browser's best,
+ * else the site's default. English until the words are loaded (core's
+ * `visitorLanguage` comes with them, so start-up loads nothing more).
+ */
+export function visitorLanguageOf(
+  stored: { readonly offered: readonly string[]; readonly default: string } | null | undefined,
+  drafts = false,
+): { readonly language: string; readonly offered: readonly string[] } {
+  if (words === undefined) return { language: "en", offered: ["en"] };
+  const site = words.i18n.visitorLanguages(
+    stored ?? undefined,
+    drafts ? words.i18n.siteLanguageChoices() : undefined,
+  );
+  const request = visitorRequest();
+  const language = words.i18n.visitorLanguage({
+    chosen: request?.lang ?? request?.cookie,
+    acceptLanguage: request?.acceptLanguage,
+    offered: site.offered,
+    siteDefault: site.default,
+    available: site.offered,
+  });
+  return { language, offered: site.offered };
 }

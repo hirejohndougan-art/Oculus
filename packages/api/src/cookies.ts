@@ -50,6 +50,9 @@ export const OCULUS_COOKIES = {
   // The search view a visitor last chose (S-203, D-268): "browse" or
   // "research" only, on that site's own host. A preference, no tracking.
   searchView: "__Host-oculus_search_view",
+  // The language a visitor chose with a public site's switcher (T-139a4b,
+  // D-611): a language tag only, on that site's own host. A preference.
+  language: "__Host-oculus_language",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];

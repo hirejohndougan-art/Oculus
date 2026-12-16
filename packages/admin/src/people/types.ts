@@ -434,6 +434,18 @@ export type AuditEntry =
       readonly version: number;
     }
   | {
+      /** A site's languages changed (T-139a4b): those it offers and its default. */
+      readonly type: "site_languages";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly offered: readonly string[];
+      readonly default: string;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
       /** A site's public access set (T-080f4): open, password or restricted. */
       readonly type: "site_public_access";
       readonly at: string;

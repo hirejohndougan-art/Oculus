@@ -1441,6 +1441,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(mailer === undefined ? {} : { deliverDeedCopy: mailer.deliverDeedCopy }),
           // T-089: read a translation's draft on a test install before John approves it.
           deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
+          // T-139a4b: offer draft languages to visitors on a test install, for their reviewer.
+          draftLanguages: env.OCULUS_PUBLIC_DRAFT_LANGUAGES === "on",
           // A page, its stylesheet and its logo share one read of the look (S-113).
           lookCacheMs: lookCacheFromEnv(env),
           files: {

@@ -27,6 +27,9 @@
  * (it changes only one line of the footer).
  *
  * And "Advanced design" (T-131f, D-247): AdvancedDesignSection.tsx.
+ *
+ * And "Languages" (T-139a4b, D-611): which languages the public site offers
+ * and its default, SiteLanguagesSection.tsx, its own chunk.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import { Suspense, lazy, useState, type SubmitEvent } from "react";
@@ -42,6 +45,11 @@ import { RightsChoicesSection } from "./RightsChoicesSection";
 import { AdvancedDesignSection } from "./AdvancedDesignSection";
 import styles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+
+/** A site's languages (T-139a4b): its own chunk, loaded with Site settings' page. */
+const SiteLanguagesSection = lazy(() =>
+  import("./SiteLanguagesSection").then((m) => ({ default: m.SiteLanguagesSection })),
+);
 
 const CulturalProtocolsSection = lazy(() =>
   import("./CulturalProtocolsSection").then((m) => ({ default: m.CulturalProtocolsSection })),
@@ -131,6 +139,11 @@ export function SiteSettings() {
         <PublicAccessForm siteId={siteId} current={state.data} />
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
+      {state.data === undefined ? null : (
+        <Suspense fallback={null}>
+          <SiteLanguagesSection siteId={siteId} />
+        </Suspense>
+      )}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
       {state.data === undefined ? null : <AdvancedDesignSection siteId={siteId} />}
       {state.data === undefined ? null : (

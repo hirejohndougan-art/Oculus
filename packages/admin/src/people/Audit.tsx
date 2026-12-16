@@ -307,6 +307,13 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const site = sites.get(entry.siteId) ?? "a site";
     return `${entry.shown ? "Showed" : "Hid"} “Powered by Oculus” in the footer of ${site}`;
   }
+  if (entry.type === "site_languages") {
+    return t("audit.site_languages", {
+      site: sites.get(entry.siteId) ?? t("audit.a_site"),
+      offered: entry.offered.join(", "),
+      language: entry.default,
+    });
+  }
   if (entry.type === "site_advanced_design") {
     const site = sites.get(entry.siteId) ?? "a site";
     return `Turned Advanced design ${entry.enabled ? "on" : "off"} for ${site}`;

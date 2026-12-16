@@ -222,6 +222,8 @@ const ALL_TABLES = [
   "site_footer_credit_events",
   "site_footer_credits",
   "site_header_footers",
+  "site_language_events",
+  "site_languages",
   "site_logo_descriptions",
   "site_logo_events",
   "site_logos",

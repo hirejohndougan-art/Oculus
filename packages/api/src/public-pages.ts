@@ -292,7 +292,15 @@ import {
   watermarkTextOf,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
-import { dateWords, loadPublicWords, pageDirection, pt, typeWords } from "./public-words.js";
+import {
+  dateWords,
+  loadPublicWords,
+  pageDirection,
+  pt,
+  typeWords,
+  visitorLanguageOf,
+  visitorRequest,
+} from "./public-words.js";
 import {
   FONT_FILE_NAMES,
   fontFaces,
@@ -468,6 +476,76 @@ export interface Look {
   readonly poweredBy?: boolean;
   /** The language the page's own words show in (T-139a3); English when left out. */
   readonly language?: string;
+  /**
+   * The languages the site offers its visitors (T-139a4b, D-611), in its
+   * order, and the address the switcher sends them back to: the switcher is
+   * drawn only when there is more than one.
+   */
+  readonly languages?: { readonly offered: readonly string[]; readonly back: string };
+}
+
+/** The path the language switcher sends `/site/language` (T-139a4b). */
+export const LANGUAGE_PATH = "/site/language";
+
+/** How long a visitor's language choice is kept: one year (the cookie's limit is 400 days). */
+export const LANGUAGE_SECONDS = 365 * 24 * 60 * 60;
+
+/** The address asked for, without its `lang`, for the switcher's way back (`/` when it can't be read). */
+export function languageBack(url: string | undefined): string {
+  if (url === undefined || url.length > RETURN_PATH_MAX) return "/";
+  let parsed: URL;
+  try {
+    parsed = new URL(url, "http://site.invalid");
+  } catch {
+    return "/";
+  }
+  parsed.searchParams.delete("lang");
+  return safeReturnPath(`${parsed.pathname}${parsed.search}`);
+}
+
+/** The look's language and switcher (T-139a4b): from the site's languages and the request being answered. */
+function languageOfLook(
+  stored: PublicSiteLook,
+  drafts: boolean,
+): Pick<Look, "language" | "languages"> {
+  const chosen = visitorLanguageOf(stored.languages, drafts);
+  return {
+    language: chosen.language,
+    ...(chosen.offered.length > 1
+      ? { languages: { offered: chosen.offered, back: languageBack(visitorRequest()?.url) } }
+      : {}),
+  };
+}
+
+/** The switcher (T-139a4b): each language named in its own words, the one shown marked. */
+function languageSwitchHtml(look: Look): SafeHtml | "" {
+  const languages = look.languages;
+  if (languages === undefined || languages.offered.length < 2) return "";
+  const back = encodeURIComponent(languages.back);
+  return html`<nav
+    class="site-nav site-languages"
+    aria-label="${pt(look.language, "public.language.label")}"
+  >
+    <ul>
+      ${languages.offered.map((l) =>
+        l === look.language
+          ? html`<li>
+              <a
+                href="${LANGUAGE_PATH}?lang=${l}&amp;return=${back}"
+                hreflang="${l}"
+                lang="${l}"
+                aria-current="true"
+                >${pt(l, "public.language.name")}</a
+              >
+            </li>`
+          : html`<li>
+              <a href="${LANGUAGE_PATH}?lang=${l}&amp;return=${back}" hreflang="${l}" lang="${l}"
+                >${pt(l, "public.language.name")}</a
+              >
+            </li>`,
+      )}
+    </ul>
+  </nav>`;
 }
 
 /** A header, footer or page block ready to draw: its links already those that may be shown. */
@@ -793,7 +871,12 @@ export function descriptionText(value: string, length: number = PAGE_DESCRIPTION
 }
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
-export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.now()): Look {
+export function lookOf(
+  stored: PublicSiteLook,
+  logoShown: boolean,
+  now = Date.now(),
+  drafts = false,
+): Look {
   const logo =
     stored.logo !== null && logoShown
       ? {
@@ -819,6 +902,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
     poweredBy: stored.footerCredit !== false,
+    ...languageOfLook(stored, drafts),
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -1463,7 +1547,7 @@ export function layout(
                     ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                   </div>`
             }
-            ${nav("Legal", look.legal)}
+            ${nav("Legal", look.legal)} ${languageSwitchHtml(look)}
             <p>${look.siteName}</p>
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
           </footer>
@@ -5195,6 +5279,13 @@ export interface PublicPageOptions {
    * logo or site name shows on the public site within this long.
    */
   readonly lookCacheMs?: number;
+  /**
+   * Whether visitors may also be offered languages whose catalog is a draft
+   * still waiting for review (T-139a4b, D-611), as a site offers them: for a
+   * test install where the fluent reviewer reads the pages
+   * (`OCULUS_PUBLIC_DRAFT_LANGUAGES=on`). Off: only reviewed catalogs.
+   */
+  readonly draftLanguages?: boolean;
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
@@ -5472,6 +5563,10 @@ export function publicPages(options: PublicPageOptions): {
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
+  /** A site's look for the request being answered, in its visitor's language (T-139a4b). */
+  const siteLook = (stored: PublicSiteLook, logoShown: boolean, at = Date.now()): Look =>
+    lookOf(stored, logoShown, at, options.draftLanguages === true);
+
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => imageServed(stored.logo);
 
@@ -5500,6 +5595,19 @@ export function publicPages(options: PublicPageOptions): {
 
   /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
+    const look = await readLook(site);
+    // The catalogs of the languages the site offers its visitors (T-139a4b),
+    // so the page and the switcher's names show in them; loaded once each.
+    if (look !== undefined) {
+      for (const language of visitorLanguageOf(look.languages, options.draftLanguages === true)
+        .offered) {
+        await loadPublicWords(language);
+      }
+    }
+    return look;
+  };
+
+  const readLook = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
     // The words the pages show (T-139a3), loaded when the first page is made.
     await loadPublicWords();
     if (lookCacheMs > 0) {
@@ -6505,7 +6613,7 @@ export function publicPages(options: PublicPageOptions): {
   /** The look for a locked site's pages; the default one (named) when it can't be read. */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined ? undefined : lookOf(stored, logoServed(stored), now());
+    return stored === undefined ? undefined : siteLook(stored, logoServed(stored), now());
   };
 
   /**
@@ -7090,7 +7198,7 @@ export function publicPages(options: PublicPageOptions): {
     if (origins.length === 0) throw new Refusal(404, "not_found");
     const kept = await read(site);
     if (kept === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(kept, logoServed(kept), now());
+    const look = siteLook(kept, logoServed(kept), now());
     return {
       site,
       embed,
@@ -7268,7 +7376,7 @@ export function publicPages(options: PublicPageOptions): {
     const forms = options.deedForms;
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(stored, logoServed(stored), clock());
+    const look = siteLook(stored, logoServed(stored), clock());
     const form =
       forms === undefined
         ? undefined
@@ -7304,7 +7412,7 @@ export function publicPages(options: PublicPageOptions): {
     const forms = options.deedForms;
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(stored, logoServed(stored), clock());
+    const look = siteLook(stored, logoServed(stored), clock());
     const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
     const form = forms === undefined ? undefined : await formOf(forms, context, site, request);
     if (forms === undefined || !form?.ok) return notFoundPage(look);
@@ -7470,7 +7578,7 @@ export function publicPages(options: PublicPageOptions): {
   const passRefused = async (site: PublicSite): Promise<PageReply> => {
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(stored, logoServed(stored), now());
+    const look = siteLook(stored, logoServed(stored), now());
     return pageReply(
       403,
       layout(look, {
@@ -7497,7 +7605,7 @@ export function publicPages(options: PublicPageOptions): {
     const site = siteOf(request);
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(stored, logoServed(stored), now());
+    const look = siteLook(stored, logoServed(stored), now());
     const messages = options.itemMessages;
     const recordId = request.params.recordId ?? "";
     if (messages === undefined || !isRecordId(recordId)) throw new Refusal(404, "not_found");
@@ -7528,7 +7636,7 @@ export function publicPages(options: PublicPageOptions): {
     const site = siteOf(request);
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = lookOf(stored, logoServed(stored));
+    const look = siteLook(stored, logoServed(stored));
     const pageId = request.params.pageId ?? "";
     const addresses = stored.pageAddresses ?? {};
     const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
@@ -7862,7 +7970,7 @@ export function publicPages(options: PublicPageOptions): {
             checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
-          return pageStyles(layoutOf, lookOf(stored, logoServed(stored), now())).css;
+          return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
         },
       },
       {
@@ -7873,7 +7981,7 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
-          return siteCss(lookOf(stored, logoServed(stored), now()));
+          return siteCss(siteLook(stored, logoServed(stored), now()));
         },
       },
       {
@@ -7974,7 +8082,13 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (page > pages) throw new Refusal(404, "not_found");
-          return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
+          return browsePage(
+            siteLook(stored, logoServed(stored), now()),
+            cards,
+            page,
+            pages,
+            listing,
+          );
         },
       })),
       {
@@ -8064,7 +8178,7 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (page > pages) throw new Refusal(404, "not_found");
-          return booksPage(lookOf(stored, logoServed(stored), now()), books, {
+          return booksPage(siteLook(stored, logoServed(stored), now()), books, {
             page,
             pages,
             q,
@@ -8093,7 +8207,7 @@ export function publicPages(options: PublicPageOptions): {
           if (asked === undefined) throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored), now());
+          const look = siteLook(stored, logoServed(stored), now());
           if (!slots.take()) throw new Refusal(503, "busy");
           try {
             const found = await readPortal(
@@ -8222,7 +8336,7 @@ export function publicPages(options: PublicPageOptions): {
           let state: SearchState = parsed;
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored), now());
+          const look = siteLook(stored, logoServed(stored), now());
           // The view: the address's, else the visitor's last choice (a
           // first-party cookie set by SEARCH_VIEW_PATH, no tracking), else
           // the theme's (S-203).
@@ -8490,6 +8604,32 @@ export function publicPages(options: PublicPageOptions): {
           const to = safeReturnPath(back);
           reply.setCookie(OCULUS_COOKIES.searchView, view, { maxAgeSeconds: SEARCH_VIEW_SECONDS });
           reply.status(303).header("location", to.startsWith("/search") ? to : "/search");
+          return undefined;
+        },
+      },
+      {
+        // The language switcher (T-139a4b, D-611): keeps the visitor's
+        // choice in a small first-party cookie on the site's own host (a
+        // language the site offers, nothing else) and sends them back to
+        // the page they were on (`safeReturnPath`: this host only).
+        method: "GET",
+        path: LANGUAGE_PATH,
+        handler: async (request: OculusRequest, reply: OculusReply) => {
+          const site = siteOf(request);
+          const asked = request.query.lang;
+          const back = request.query.return;
+          if (typeof asked !== "string" || Array.isArray(back)) {
+            throw new Refusal(404, "not_found");
+          }
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const offered = visitorLanguageOf(
+            stored.languages,
+            options.draftLanguages === true,
+          ).offered;
+          if (!offered.includes(asked)) throw new Refusal(404, "not_found");
+          reply.setCookie(OCULUS_COOKIES.language, asked, { maxAgeSeconds: LANGUAGE_SECONDS });
+          reply.status(303).header("location", safeReturnPath(back));
           return undefined;
         },
       },
@@ -8967,7 +9107,7 @@ export function publicPages(options: PublicPageOptions): {
       async item(site, view) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
-        const look = lookOf(stored, logoServed(stored), now());
+        const look = siteLook(stored, logoServed(stored), now());
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -9008,7 +9148,7 @@ export function publicPages(options: PublicPageOptions): {
         const stored = await read(site);
         return stored === undefined
           ? undefined
-          : notFoundPage(lookOf(stored, logoServed(stored), now()));
+          : notFoundPage(siteLook(stored, logoServed(stored), now()));
       },
     },
     gate,
@@ -9046,7 +9186,7 @@ export function publicPages(options: PublicPageOptions): {
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
-      const look = lookOf(stored, logoServed(stored), now());
+      const look = siteLook(stored, logoServed(stored), now());
       // The site's news and events (T-088j2, D-176)?
       const news = newsAddressOf(request.url);
       if (news !== undefined) {

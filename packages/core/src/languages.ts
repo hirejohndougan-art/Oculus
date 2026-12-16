@@ -113,15 +113,18 @@ export function bestLanguage(
  * The language for a public page: the visitor's own choice (`chosen`, from
  * the switcher's link or cookie) when the site offers it, else their
  * browser's best the site offers, else the site's default. `offered` is the
- * site's languages that have a catalog; the default is always among them.
+ * site's languages; only those in `available` (the reviewed catalogs,
+ * `CATALOG_LANGUAGES`, unless a caller names others) are ever chosen.
  */
 export function visitorLanguage(options: {
   readonly chosen?: unknown;
   readonly acceptLanguage?: unknown;
   readonly offered: readonly string[];
   readonly siteDefault: string;
+  readonly available?: readonly string[];
 }): string {
-  const offered = options.offered.filter((l) => CATALOG_LANGUAGES.includes(l));
+  const available = options.available ?? CATALOG_LANGUAGES;
+  const offered = options.offered.filter((l) => available.includes(l));
   const fallback = offered.includes(options.siteDefault)
     ? options.siteDefault
     : (offered[0] ?? "en");

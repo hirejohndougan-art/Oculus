@@ -683,6 +683,33 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // A public site's languages (T-139a4b, D-611): offered and default, live when saved, logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/languages",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteLanguages(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/languages",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["offered", "default"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteLanguages(context, request.params.id ?? "", body, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
     // Revisions of a builder page (T-131c2, D-247): listed, read with what
     // changed since, and restored into the pages' draft (never live), logged.
     {

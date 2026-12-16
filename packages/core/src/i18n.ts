@@ -21,6 +21,15 @@ export {
   languageTag,
   visitorLanguage,
 } from "./languages.js";
+export {
+  DEFAULT_SITE_LANGUAGES,
+  MAX_SITE_LANGUAGES,
+  awaitsReview,
+  siteLanguageChoices,
+  validateSiteLanguages,
+  visitorLanguages,
+} from "./site-languages.js";
+export type { SiteLanguages } from "./site-languages.js";
 export { EN } from "./catalogs/en.js";
 export { EN_BASE } from "./catalogs/en-base.js";
 export {

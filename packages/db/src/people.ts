@@ -1058,6 +1058,21 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's languages changed (T-139a4b, D-611): those it offers and
+       * its default. For whole-organization viewers only.
+       */
+      readonly type: "site_languages";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly offered: readonly string[];
+      readonly default: string;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
+      /**
        * A site's Advanced design turned on or off by a system manager
        * (T-131f, D-247). For whole-organization viewers only.
        */
@@ -1171,10 +1186,11 @@ export interface AuditPage {
  * made or revoked, S-356; `z`: a sync key made or revoked, S-360; `w`: a site's footer credit
  * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b;
- * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420).
+ * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420;
+ * `sl`: a site's languages changed, T-139a4b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:sl[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1235,6 +1251,7 @@ interface AuditRow {
     | "site_password"
     | "site_public_access"
     | "site_footer_credit"
+    | "site_languages"
     | "site_advanced_design"
     | "site_rights_choices"
     | "cultural_protocol"
@@ -1381,6 +1398,16 @@ function auditEntryOf(
         ...base,
         eventId: r.event_id ?? "",
         shown: r.kind === "shown",
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
+    case "site_languages":
+      return Object.freeze({
+        type: "site_languages" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        offered: Object.freeze([...(r.changed_fields ?? [])]),
+        default: r.kind ?? "",
         siteId: r.site_id ?? "",
         version: r.version ?? 0,
       });
@@ -2187,6 +2214,21 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR w.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR w.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's languages changed (T-139a4b, D-611), for whole-organization viewers.
+      SELECT 'site_languages', l.occurred_at, 'sl' || l.id::text, 'user:' || l.actor_id::text,
+             NULL, l.version, NULL, NULL, NULL, l.offered, NULL, NULL,
+             l.id::text, l.default_language, NULL, NULL,
+             l.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_language_events l
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND l.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR l.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR l.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR l.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
