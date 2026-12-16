@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-15 19:13 CT · merge train M3, train-M3-16 (round 3, fourteenth batch)
+
+Merged 7 task lines, unreviewed (Stage 2b): N3 (T-157 with T-157a to T-157d: word positions kept beside OCR text, IIIF Content Search, finding words on the public item page's pictures, the book view) and N11 (S-560, the bundle made safe to fail on SiteGround; T-148, inventory checks, part T-148a). REVIEW-LATER.md has a line for each, with N11's unfixed review findings.
+- Review (N11 is a Sonnet branch; an independent reviewer read its diff): permissions, organization scope and lazy loading sound. Fixed in the train, with tests: index.php answers again only GET and HEAD after the bundle dies (a POST could have been written before it died; other methods get a 503 and the bundle is still turned off, so the person's retry goes to cgi.js; D-501 amended, John may choose otherwise); the inventory list and missing list limit after the site filter (a site-only reader's list came back short); a whole-site inventory over 5,000 records is refused, not silently cut short. Left for the later review: each mark reads the whole organization's storage and returns every entry (heavy per CGI request); finishing with places written down is refused whole if an "elsewhere" record was deleted; a deploy keeping old file times can leave the bundle off.
+- Fixed in the train (gate): N3's new public route `/iiif/{id}/search` added to docs/api/public-v1.openapi.json (public-openapi.test.ts); a lint fix in the new refusal's words.
+- Migrations: N3's 0452 renumbered 0584 and N11's 0498 renumbered 0585, fingerprints written again. 0582 (N7) and 0583 (N12), given by train-M3-15, now sort below main's highest and will be renumbered by the train when they land.
+- Left out: N6, N12 and N16 (waiting notes only); N7 had nothing new.
+- Gate: on train-M3-16 (main 78b64efa with N3, N11 and the fixes): case, Prettier, ESLint (in parts, as train-M3-15), typecheck, then the tests: one run failed only public-openapi (fixed), the next only the per-minute thumbnail budget test (staff-api.file-reads B3, a minute rolled over on this slow machine; passes alone), so the tests and every later step were run again in full and passed: 11,198 tests, build, budgets (admin first load 539 of 570 KB; one-request start-up 338 of 340), e2e (13), audit (one low), licenses, baseline (raised to 11,198). One run was lost when the session restarted. Main's later commits (S-598 and John's roadmap triage, with code) merged in under the lock; typecheck and format:check passed; the roadmap conflict at T-157 kept main's S-442 to S-445 lines and the branch's T-157 lines.
+
 ## 2026-12-15 18:20 CT · John's chat · S-598
 
 - Task: S-598, saving the database owner's sign-in on the server as an option, with Forget (John, 17:55 CT: "build it and merge it immediately"). D-557. Numbers taken: S-598, S-599 (follow-up: change-log rows, needs a migration), D-557.
