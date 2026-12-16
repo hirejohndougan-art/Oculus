@@ -326,3 +326,460 @@ export function consentAllows(
     (consent.endsOn === null || consent.endsOn >= day)
   );
 }
+
+// ---------------------------------------------------------------------------
+// Federal business days (43 CFR 10.1(f), T-171c, D-607)
+
+/** `YYYY-MM-DD` of a UTC date. */
+function dayText(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function utc(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/** The `nth` (1-based) `weekday` (0 Sunday) of a month, or the last when `nth` is -1. */
+function nthWeekday(year: number, month: number, weekday: number, nth: number): Date {
+  if (nth === -1) {
+    const last = utc(year, month + 1, 0);
+    const back = (last.getUTCDay() - weekday + 7) % 7;
+    return utc(year, month, last.getUTCDate() - back);
+  }
+  const first = utc(year, month, 1);
+  const ahead = (weekday - first.getUTCDay() + 7) % 7;
+  return utc(year, month, 1 + ahead + (nth - 1) * 7);
+}
+
+/** A fixed-date holiday's observed day: Saturday's on the Friday before, Sunday's on the Monday after (5 U.S.C. 6103(b)). */
+function observed(date: Date): Date {
+  const wd = date.getUTCDay();
+  if (wd === 6) return new Date(date.getTime() - 86_400_000);
+  if (wd === 0) return new Date(date.getTime() + 86_400_000);
+  return date;
+}
+
+/**
+ * The Federal holidays (5 U.S.C. 6103(a)) observed in `year`, `YYYY-MM-DD`,
+ * in order: New Year's Day, Birthday of Martin Luther King Jr. (from 1986),
+ * Washington's Birthday, Memorial Day, Juneteenth (from 2021), Independence
+ * Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving and Christmas.
+ * A next New Year's Day on a Saturday is observed on 31 December of this
+ * year. Inauguration Day (only around Washington, D.C.) is left out.
+ * The rules as they stand since 1971 (Monday holidays); earlier years are
+ * worked out by the same rules.
+ */
+export function federalHolidays(year: number): readonly string[] {
+  if (!Number.isInteger(year) || year < 1000 || year > 9999) return [];
+  const days: Date[] = [];
+  const jan1 = utc(year, 1, 1);
+  // A Saturday New Year's Day is observed in the year before.
+  if (jan1.getUTCDay() !== 6) days.push(observed(jan1));
+  if (year >= 1986) days.push(nthWeekday(year, 1, 1, 3));
+  days.push(nthWeekday(year, 2, 1, 3));
+  days.push(nthWeekday(year, 5, 1, -1));
+  if (year >= 2021) days.push(observed(utc(year, 6, 19)));
+  days.push(observed(utc(year, 7, 4)));
+  days.push(nthWeekday(year, 9, 1, 1));
+  days.push(nthWeekday(year, 10, 1, 2));
+  days.push(observed(utc(year, 11, 11)));
+  days.push(nthWeekday(year, 11, 4, 4));
+  days.push(observed(utc(year, 12, 25)));
+  if (year < 9999 && utc(year + 1, 1, 1).getUTCDay() === 6) days.push(utc(year, 12, 31));
+  return Object.freeze(days.map(dayText).sort());
+}
+
+/** Whether `day` (`YYYY-MM-DD`) is a Saturday, a Sunday or an observed Federal holiday. */
+export function isFederalNonBusinessDay(day: string): boolean {
+  if (!isConsentDay(day)) return false;
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const wd = utc(y, m, d).getUTCDay();
+  if (wd === 0 || wd === 6) return true;
+  return federalHolidays(y).includes(day);
+}
+
+/**
+ * `day`, or the next business day when it falls on a weekend or a Federal
+ * holiday (43 CFR 10.1(f): a deadline on such a day moves to the next
+ * business day).
+ */
+export function nextFederalBusinessDay(day: string): string {
+  if (!isConsentDay(day)) throw new TypeError("not a day");
+  let at = day;
+  // At most a weekend and a holiday in a row: never more than a few steps.
+  for (let i = 0; i < 10 && isFederalNonBusinessDay(at); i += 1) at = addDays(at, 1);
+  return at;
+}
+
+/** `day` plus `days` calendar days. */
+export function addDays(day: string, days: number): string {
+  if (!isConsentDay(day) || !Number.isInteger(days)) throw new TypeError("not a day");
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const out = dayText(new Date(utc(y, m, d).getTime() + days * 86_400_000));
+  if (!isConsentDay(out)) throw new TypeError("out of range");
+  return out;
+}
+
+/** `day` plus `months` months, the day kept or, past the month's end, its last day (31 Aug + 6 months = 28 or 29 Feb). */
+export function addMonths(day: string, months: number): string {
+  if (!isConsentDay(day) || !Number.isInteger(months)) throw new TypeError("not a day");
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const index = y * 12 + (m - 1) + months;
+  const year = Math.floor(index / 12);
+  if (year < 1000 || year > 9999) throw new TypeError("out of range");
+  const month = (index % 12) + 1;
+  const last = utc(year, month + 1, 0).getUTCDate();
+  return dayText(utc(year, month, Math.min(d, last)));
+}
+
+// ---------------------------------------------------------------------------
+// Summaries and inventories (43 CFR 10.9, 10.10; T-171c, D-607)
+
+/** A summary (10.9: unassociated funerary objects, sacred objects, cultural patrimony) or an inventory (10.10: human remains and associated funerary objects). */
+export const NAGPRA_DOCUMENT_KINDS = ["summary", "inventory"] as const;
+export type NagpraDocumentKind = (typeof NAGPRA_DOCUMENT_KINDS)[number];
+
+/**
+ * What starts the clock: acquiring possession or control (a transfer
+ * included), locating items thought lost, or first receiving Federal funds;
+ * for an inventory, also one submitted before the rule whose notice of
+ * inventory completion wasn't published by 12 January 2024.
+ */
+export const NAGPRA_SITUATIONS = [
+  "acquired",
+  "located",
+  "federal_funds",
+  "submitted_before_2024",
+] as const;
+export type NagpraSituation = (typeof NAGPRA_SITUATIONS)[number];
+
+/** An inventory entry's determination (10.10(c)). */
+export const NAGPRA_DETERMINATIONS = [
+  "lineal_descendant",
+  "clearly_identified",
+  "reasonably_identified",
+  "none",
+] as const;
+export type NagpraDetermination = (typeof NAGPRA_DETERMINATIONS)[number];
+
+/** The mark categories each kind lists (an undetermined mark fits either). */
+export const NAGPRA_DOCUMENT_CATEGORIES: Readonly<
+  Record<NagpraDocumentKind, readonly NagpraCategory[]>
+> = Object.freeze({
+  summary: Object.freeze([
+    "unassociated_funerary_object",
+    "sacred_object",
+    "cultural_patrimony",
+    "undetermined",
+  ] as NagpraCategory[]),
+  inventory: Object.freeze([
+    "human_remains",
+    "associated_funerary_object",
+    "undetermined",
+  ] as NagpraCategory[]),
+});
+
+/** The fixed deadline for an inventory submitted before the rule without a published notice. */
+export const NAGPRA_PRE_2024_INVENTORY_DUE = "2029-01-10";
+
+/** The months each situation allows (10.9(c), 10.10(d)). */
+const DEADLINE_MONTHS: Readonly<
+  Record<NagpraDocumentKind, Partial<Record<NagpraSituation, number>>>
+> = {
+  summary: { acquired: 6, located: 6, federal_funds: 36 },
+  inventory: { acquired: 24, located: 24, federal_funds: 60 },
+};
+
+export function isNagpraSituationFor(kind: NagpraDocumentKind, situation: unknown): boolean {
+  if (typeof situation !== "string") return false;
+  if (situation === "submitted_before_2024") return kind === "inventory";
+  return (NAGPRA_SITUATIONS as readonly string[]).includes(situation);
+}
+
+/**
+ * The deadline Oculus works out (the staff may set another): for a summary,
+ * 6 months after acquiring or locating, 3 years after first Federal funds;
+ * for an inventory, 2 years, 5 years, or 10 January 2029 for one submitted
+ * before the rule; then moved past a weekend or Federal holiday (10.1(f)).
+ * Not legal advice: the staff check it against the rule.
+ */
+export function nagpraDueDay(
+  kind: NagpraDocumentKind,
+  situation: NagpraSituation,
+  situationOn: string | null,
+): string {
+  if (situation === "submitted_before_2024") {
+    if (kind !== "inventory") throw new TypeError("only an inventory");
+    return nextFederalBusinessDay(NAGPRA_PRE_2024_INVENTORY_DUE);
+  }
+  const months = DEADLINE_MONTHS[kind][situation];
+  if (months === undefined || situationOn === null) throw new TypeError("no deadline");
+  return nextFederalBusinessDay(addMonths(situationOn, months));
+}
+
+/** The notice of inventory completion's deadline: 6 months after the inventory is completed (10.10(e)). */
+export function noticeOfCompletionDue(completedOn: string): string {
+  return nextFederalBusinessDay(addMonths(completedOn, 6));
+}
+
+export const MAX_NAGPRA_DOCUMENT_TITLE = 300;
+/** At most this many entries in one summary or inventory. */
+export const MAX_NAGPRA_DOCUMENT_ITEMS = 5_000;
+/** A count of individuals or objects: at most this. */
+export const MAX_NAGPRA_COUNT = 1_000_000;
+/** Parties agreeing to an extension: at most this many. */
+export const MAX_EXTENSION_PARTIES = 50;
+
+export interface NagpraDocumentInput {
+  readonly title: string;
+  readonly situation: NagpraSituation;
+  /** The day the clock started; null only for `submitted_before_2024`. */
+  readonly situationOn: string | null;
+  /** The estimated number and a description (a summary), or an overview (an inventory). */
+  readonly description: string;
+  /** The geographical location (provenience). */
+  readonly location: string;
+  /** The acquisition history (provenance). */
+  readonly acquisition: string;
+  /** Any hazardous substance treatment. */
+  readonly hazards: string;
+  /** Other information. */
+  readonly other: string;
+}
+
+const DOCUMENT_TEXTS = ["description", "location", "acquisition", "hazards", "other"] as const;
+
+/**
+ * A summary's or inventory's own fields as sent (untrusted), checked for
+ * `kind`: `{ title, situation, situationOn?, description?, location?,
+ * acquisition?, hazards?, other? }`.
+ */
+export function validateNagpraDocument(
+  kind: NagpraDocumentKind,
+  value: unknown,
+): Validated<NagpraDocumentInput> {
+  if (!isPlainObject(value)) {
+    return {
+      ok: false,
+      issues: [issue([], "invalid_document", "Give the title, situation and its day.")],
+    };
+  }
+  const issues: Issue[] = [];
+  const allowed = ["title", "situation", "situationOn", ...DOCUMENT_TEXTS];
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) {
+      issues.push(issue([key], "unknown_field", `Only ${allowed.join(", ")} are given.`));
+    }
+  }
+  const before = issues.length;
+  const title = plain(value.title, ["title"], MAX_NAGPRA_DOCUMENT_TITLE, issues, true);
+  if (issues.length === before && title === "") {
+    issues.push(issue(["title"], "empty", "Give it a title."));
+  }
+  let situation: NagpraSituation = "acquired";
+  if (!isNagpraSituationFor(kind, value.situation)) {
+    issues.push(
+      issue(
+        ["situation"],
+        "invalid_situation",
+        kind === "inventory"
+          ? "What started the clock: acquired, located, federal_funds or submitted_before_2024."
+          : "What started the clock: acquired, located or federal_funds.",
+      ),
+    );
+  } else {
+    situation = value.situation as NagpraSituation;
+  }
+  let situationOn: string | null = null;
+  if (situation === "submitted_before_2024") {
+    if (value.situationOn !== undefined && value.situationOn !== null) {
+      issues.push(
+        issue(["situationOn"], "not_needed", "An inventory submitted before 2024 has no day."),
+      );
+    }
+  } else if (!isConsentDay(value.situationOn)) {
+    issues.push(issue(["situationOn"], "invalid_day", "The day the clock started, as YYYY-MM-DD."));
+  } else {
+    situationOn = value.situationOn;
+  }
+  const texts: Record<string, string> = {};
+  for (const key of DOCUMENT_TEXTS) {
+    texts[key] = plain(value[key], [key], MAX_NAGPRA_TEXT, issues, false);
+  }
+  if (issues.length > 0) return { ok: false, issues };
+  return {
+    ok: true,
+    value: Object.freeze({
+      title,
+      situation,
+      situationOn,
+      description: texts.description ?? "",
+      location: texts.location ?? "",
+      acquisition: texts.acquisition ?? "",
+      hazards: texts.hazards ?? "",
+      other: texts.other ?? "",
+    }),
+  };
+}
+
+export interface NagpraDocumentItemInput {
+  /** Individuals (an inventory's entry); null for a summary's. */
+  readonly individuals: number | null;
+  /** Objects: associated funerary objects (an inventory), or the estimated number (a summary). */
+  readonly objects: number;
+  /** An inventory entry's determination, or null while not made (always null for a summary). */
+  readonly determination: NagpraDetermination | null;
+  readonly note: string;
+}
+
+function count(v: unknown, path: string, issues: Issue[]): number {
+  if (v === undefined || v === null) return 0;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > MAX_NAGPRA_COUNT) {
+    issues.push(
+      issue(
+        [path],
+        "invalid_count",
+        `A whole number from 0 to ${MAX_NAGPRA_COUNT.toLocaleString("en-US")}.`,
+      ),
+    );
+    return 0;
+  }
+  return v;
+}
+
+/** An entry's details as sent (untrusted): `{ individuals?, objects?, determination?, note? }`. */
+export function validateNagpraDocumentItem(
+  kind: NagpraDocumentKind,
+  value: unknown,
+): Validated<NagpraDocumentItemInput> {
+  if (!isPlainObject(value)) {
+    return { ok: false, issues: [issue([], "invalid_item", "Give the entry's counts.")] };
+  }
+  const issues: Issue[] = [];
+  const allowed =
+    kind === "inventory"
+      ? ["individuals", "objects", "determination", "note"]
+      : ["objects", "note"];
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) {
+      issues.push(
+        issue(
+          [key],
+          "unknown_field",
+          kind === "inventory"
+            ? "Only individuals, objects, determination and note are given."
+            : "A summary's entry has only objects and note.",
+        ),
+      );
+    }
+  }
+  const individuals = kind === "inventory" ? count(value.individuals, "individuals", issues) : null;
+  const objects = count(value.objects, "objects", issues);
+  let determination: NagpraDetermination | null = null;
+  if (kind === "inventory" && value.determination !== undefined && value.determination !== null) {
+    if (
+      typeof value.determination !== "string" ||
+      !(NAGPRA_DETERMINATIONS as readonly string[]).includes(value.determination)
+    ) {
+      issues.push(
+        issue(
+          ["determination"],
+          "invalid_determination",
+          "The determination is lineal_descendant, clearly_identified, reasonably_identified or none.",
+        ),
+      );
+    } else {
+      determination = value.determination as NagpraDetermination;
+    }
+  }
+  const note = plain(value.note, ["note"], MAX_NAGPRA_TEXT, issues, false);
+  if (issues.length > 0) return { ok: false, issues };
+  return { ok: true, value: Object.freeze({ individuals, objects, determination, note }) };
+}
+
+export const NAGPRA_EXTENSION_OUTCOMES = ["requested", "granted", "denied"] as const;
+export type NagpraExtensionOutcome = (typeof NAGPRA_EXTENSION_OUTCOMES)[number];
+
+export interface NagpraExtensionInput {
+  /** The day it was asked for: before the deadline (10.9(c), 10.10(d)). */
+  readonly requestedOn: string;
+  /** The consulting parties who agreed in writing (a majority is needed; T-171d names them). */
+  readonly agreedBy: readonly string[];
+  /** The plan to finish. */
+  readonly plan: string;
+  /** The funding proposal. */
+  readonly funding: string;
+}
+
+/** An extension's request as sent (untrusted): `{ requestedOn, agreedBy, plan, funding? }`. */
+export function validateNagpraExtension(value: unknown): Validated<NagpraExtensionInput> {
+  if (!isPlainObject(value)) {
+    return {
+      ok: false,
+      issues: [issue([], "invalid_extension", "Give requestedOn, agreedBy, plan and funding.")],
+    };
+  }
+  const issues: Issue[] = [];
+  for (const key of Object.keys(value)) {
+    if (!["requestedOn", "agreedBy", "plan", "funding"].includes(key)) {
+      issues.push(
+        issue([key], "unknown_field", "Only requestedOn, agreedBy, plan and funding are given."),
+      );
+    }
+  }
+  if (!isConsentDay(value.requestedOn)) {
+    issues.push(issue(["requestedOn"], "invalid_day", "The day it was asked for, as YYYY-MM-DD."));
+  }
+  const agreedBy: string[] = [];
+  if (
+    !Array.isArray(value.agreedBy) ||
+    value.agreedBy.length < 1 ||
+    value.agreedBy.length > MAX_EXTENSION_PARTIES
+  ) {
+    issues.push(
+      issue(
+        ["agreedBy"],
+        "invalid_parties",
+        `Name the consulting parties who agreed in writing: 1 to ${String(MAX_EXTENSION_PARTIES)}.`,
+      ),
+    );
+  } else {
+    const seen = new Set<string>();
+    value.agreedBy.forEach((p: unknown, i: number) => {
+      const before = issues.length;
+      if (typeof p !== "string") {
+        issues.push(issue(["agreedBy", i], "invalid_text", "A party's name is plain text."));
+        return;
+      }
+      const name = plain(p, ["agreedBy", i], MAX_CONSENT_PARTY, issues, true);
+      if (issues.length > before) return;
+      if (name === "") {
+        issues.push(issue(["agreedBy", i], "empty", "A party has a name."));
+        return;
+      }
+      const key = name.toLocaleLowerCase("en-US");
+      if (seen.has(key)) {
+        issues.push(issue(["agreedBy", i], "duplicate", "Each party is named once."));
+        return;
+      }
+      seen.add(key);
+      agreedBy.push(name);
+    });
+  }
+  const before = issues.length;
+  const plan = plain(value.plan, ["plan"], MAX_NAGPRA_TEXT, issues, false);
+  if (issues.length === before && plan === "") {
+    issues.push(issue(["plan"], "empty", "An extension needs a plan to finish."));
+  }
+  const funding = plain(value.funding, ["funding"], MAX_NAGPRA_TEXT, issues, false);
+  if (issues.length > 0) return { ok: false, issues };
+  return {
+    ok: true,
+    value: Object.freeze({
+      requestedOn: value.requestedOn as string,
+      agreedBy: Object.freeze(agreedBy),
+      plan,
+      funding,
+    }),
+  };
+}

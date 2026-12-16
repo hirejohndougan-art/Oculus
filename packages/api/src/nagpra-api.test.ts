@@ -48,7 +48,12 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "PUT" | "POST", url: string, as: string, body?: unknown) {
+async function call(
+  method: "GET" | "PUT" | "POST" | "DELETE",
+  url: string,
+  as: string,
+  body?: unknown,
+) {
   const token = tokens[as] ?? "";
   const res = await app.inject({
     method,
@@ -138,6 +143,63 @@ describe("NAGPRA consents over HTTP (T-171b2)", () => {
     expect(
       (await call("POST", `${path}/${id}/withdraw`, "root", { reason: "Again." })).status,
     ).toBe(422);
+  });
+});
+
+describe("NAGPRA summaries and inventories over HTTP (T-171c1)", () => {
+  it("are made and filled by a system manager, hidden from a cataloger", async () => {
+    expect((await call("PUT", "/api/nagpra/settings", "root", { enabled: true })).status).toBe(200);
+    expect(
+      (
+        await call("PUT", `/api/records/${basket}/nagpra`, "root", {
+          mark: { category: "sacred_object" },
+        })
+      ).status,
+    ).toBe(200);
+    const document = {
+      title: "Invented summary",
+      situation: "acquired",
+      situationOn: "2026-03-02",
+    };
+    expect(
+      (
+        await call("POST", "/api/nagpra/documents", "cataloger", {
+          siteId: w.a1,
+          kind: "summary",
+          document,
+        })
+      ).status,
+    ).toBe(404);
+    const bad = await call("POST", "/api/nagpra/documents", "root", {
+      siteId: w.a1,
+      kind: "summary",
+      document: { ...document, situation: "submitted_before_2024" },
+    });
+    expect(bad.status).toBe(422);
+    expect(codes(bad)).toEqual(["invalid_situation"]);
+    const made = await call("POST", "/api/nagpra/documents", "root", {
+      siteId: w.a1,
+      kind: "summary",
+      document,
+    });
+    expect(made.status).toBe(201);
+    expect(made.json).toMatchObject({ dueOn: "2026-09-02", version: 1 });
+    const path = `/api/nagpra/documents/${String(made.json.id)}`;
+    expect((await call("GET", path, "cataloger")).status).toBe(404);
+    expect(
+      (await call("GET", "/api/nagpra/documents/00000000-0000-4000-8000-000000000000", "root"))
+        .status,
+    ).toBe(404);
+    const item = await call("PUT", `${path}/items/${basket}`, "root", { item: { objects: 3 } });
+    expect(item.status).toBe(200);
+    expect(item.json).toMatchObject({ totals: { individuals: 0, objects: 3 }, version: 2 });
+    const stale = await call("PUT", path, "root", { expectedVersion: 1, document });
+    expect(stale.status).toBe(412);
+    expect((await call("DELETE", `${path}/items/${basket}`, "root")).status).toBe(200);
+    const listed = await call("GET", "/api/nagpra/documents", "root");
+    expect((listed.json.documents as unknown[]).length).toBe(1);
+    const history = await call("GET", `${path}/history`, "root");
+    expect((history.json.changes as unknown[]).length).toBe(3);
   });
 });
 

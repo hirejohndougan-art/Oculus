@@ -460,6 +460,16 @@ export const NAGPRA_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/nagpra/consents" },
   { method: "POST", path: "/api/records/:id/nagpra/consents" },
   { method: "POST", path: "/api/records/:id/nagpra/consents/:consentId/withdraw" },
+  // Summaries and inventories (T-171c1, D-607).
+  { method: "GET", path: "/api/nagpra/documents" },
+  { method: "POST", path: "/api/nagpra/documents" },
+  { method: "GET", path: "/api/nagpra/documents/:id" },
+  { method: "PUT", path: "/api/nagpra/documents/:id" },
+  { method: "GET", path: "/api/nagpra/documents/:id/history" },
+  { method: "PUT", path: "/api/nagpra/documents/:id/items/:recordId" },
+  { method: "DELETE", path: "/api/nagpra/documents/:id/items/:recordId" },
+  { method: "POST", path: "/api/nagpra/documents/:id/extensions" },
+  { method: "POST", path: "/api/nagpra/documents/:id/extensions/:extensionId/decide" },
 ] as const);
 
 /** A Local Contexts Hub project's Labels (T-173c, D-601), their module loaded on first use. */
@@ -1349,6 +1359,8 @@ export function refused(
         // A recording's file and track out of sight or missing alike (T-141c).
         (i.code === "unknown_file" && onPath(i, "fileId")) ||
         (i.code === "unknown_track" && onPath(i, "trackId")) ||
+        // A NAGPRA summary or inventory out of sight and a missing one alike (T-171c1).
+        (i.code === "unknown_document" && onPath(i, "id")) ||
         // A page with no text, or no such page, as any missing thing (T-117a).
         (i.code === "no_text" && onPath(i, "page")),
     )

@@ -586,6 +586,31 @@ export {
   type StoredNagpraConsent,
   type StoredNagpraMark,
 } from "./nagpra.js";
+// NAGPRA summaries and inventories (T-171c1, D-607; migration 0619).
+export {
+  MAX_NAGPRA_DOCUMENTS_LISTED,
+  MAX_NAGPRA_DOCUMENT_HISTORY,
+  MAX_NAGPRA_EXTENSIONS,
+  decideNagpraExtension,
+  deleteNagpraDocumentItem,
+  insertNagpraDocument,
+  insertNagpraExtension,
+  listNagpraDocuments,
+  logNagpraDocumentEvent,
+  readNagpraDocument,
+  readNagpraDocumentEvents,
+  readNagpraDocumentItem,
+  readNagpraDocumentItems,
+  readNagpraExtensions,
+  saveNagpraDocumentItem,
+  touchNagpraDocument,
+  updateNagpraDocument,
+  type NagpraDocumentFields,
+  type StoredNagpraDocument,
+  type StoredNagpraDocumentEvent,
+  type StoredNagpraDocumentItem,
+  type StoredNagpraExtension,
+} from "./nagpra-documents.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,

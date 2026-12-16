@@ -19,6 +19,14 @@
  * - `POST` there `{ consent: { parties, givenOn, uses, conditions?,
  *   endsOn? } }` (`nagpra.edit`, the tools on, a marked record): `201`.
  * - `POST /api/records/:id/nagpra/consents/:consentId/withdraw` `{ reason }`.
+ * - Summaries and inventories (T-171c1, D-607; service: nagpra-documents.ts):
+ *   `GET /api/nagpra/documents` (`{ today, documents, canCreateOn }`);
+ *   `POST` there `{ siteId, kind, document, dueOn? }` (`201`);
+ *   `GET`/`PUT /api/nagpra/documents/:id` (`PUT`: `{ expectedVersion,
+ *   document, dueOn?, completedOn? }`); `…/history` (`{ changes }`);
+ *   `PUT`/`DELETE …/items/:recordId` (`PUT`: `{ item, expectedVersion? }`);
+ *   `POST …/extensions` `{ extension }` (`201`); `POST
+ *   …/extensions/:extensionId/decide` `{ outcome, decidedOn, newDueOn? }`.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
@@ -128,6 +136,134 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
           id(request),
           request.params.consentId ?? "",
           { reason: body.reason },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/nagpra/documents",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listNagpraDocuments(context);
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/nagpra/documents",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["siteId", "kind", "document", "dueOn"], reply);
+        if (extra) return extra;
+        const given: Record<string, unknown> = {
+          siteId: body.siteId,
+          kind: body.kind,
+          document: body.document,
+        };
+        if ("dueOn" in body) given.dueOn = body.dueOn;
+        const result = await service.createNagpraDocument(context, given);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/nagpra/documents/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readNagpraDocument(context, id(request));
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/nagpra/documents/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const keys = ["expectedVersion", "document", "dueOn", "completedOn"];
+        const extra = onlyKeys(body, keys, reply);
+        if (extra) return extra;
+        const given: Record<string, unknown> = {};
+        for (const key of keys) if (key in body) given[key] = body[key];
+        const result = await service.updateNagpraDocument(context, id(request), given);
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/nagpra/documents/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.nagpraDocumentHistory(context, id(request));
+        if (!result.ok) return refused(result, reply, log);
+        return { changes: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/nagpra/documents/:id/items/:recordId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["item", "expectedVersion"], reply);
+        if (extra) return extra;
+        const given: Record<string, unknown> = { item: body.item };
+        if ("expectedVersion" in body) given.expectedVersion = body.expectedVersion;
+        const result = await service.saveNagpraDocumentItem(
+          context,
+          id(request),
+          request.params.recordId ?? "",
+          given,
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/nagpra/documents/:id/items/:recordId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.removeNagpraDocumentItem(
+          context,
+          id(request),
+          request.params.recordId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/nagpra/documents/:id/extensions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["extension"], reply);
+        if (extra) return extra;
+        const result = await service.requestNagpraExtension(context, id(request), {
+          extension: body.extension,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/nagpra/documents/:id/extensions/:extensionId/decide",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const keys = ["outcome", "decidedOn", "newDueOn"];
+        const extra = onlyKeys(body, keys, reply);
+        if (extra) return extra;
+        const given: Record<string, unknown> = {};
+        for (const key of keys) if (key in body) given[key] = body[key];
+        const result = await service.decideNagpraExtension(
+          context,
+          id(request),
+          request.params.extensionId ?? "",
+          given,
         );
         if (!result.ok) return refused(result, reply, log);
         return result.value;

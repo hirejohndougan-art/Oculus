@@ -1,0 +1,635 @@
+// NAGPRA summaries and inventories through the service (T-171c1, D-607), over
+// a fresh database as the writer role: only nagpra.view with records.view for
+// the site's whole catalog reads them, only nagpra.edit with the tools on
+// changes them; entries are marked records of the kind's categories in the
+// document's site; deadlines are worked out, set by hand, or moved by a
+// granted extension (asked for before the deadline, decided once); every
+// change is logged. Every name here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  insertOrganization,
+  insertTemplateVersion,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  storeDirectVersion,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  reader: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const suffix = newRecordId().slice(0, 8);
+    const roles = [`oculus_t171c_writer_${suffix}`, `oculus_t171c_reader_${suffix}`];
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      for (const role of roles) {
+        await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+      }
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction(async (q) => {
+      await grantWriterRole(q, roles[0] ?? "");
+      await grantPublicReaderRole(q, roles[1] ?? "");
+    });
+    const as = (role: string): Database => {
+      const u = new URL(testDb.url);
+      u.username = role;
+      return openDatabase(u.toString(), { max: 4 });
+    };
+    return { testDb, owner, writer: as(roles[0] ?? ""), reader: as(roles[1] ?? ""), roles };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.reader, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+interface World {
+  org: OrganizationId;
+  site: SiteId;
+  otherSite: SiteId;
+  root: UserId;
+  officer: UserId;
+  reader: UserId;
+  manager: UserId;
+  partial: UserId;
+  remains: RecordId;
+  basket: RecordId;
+  unmarked: RecordId;
+  elsewhere: RecordId;
+}
+
+let count = 0;
+async function world(): Promise<World> {
+  count += 1;
+  const tag = String(count);
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name: `Invented Society ${tag}` }));
+  ok(
+    await insertTemplateVersion(s.owner, {
+      key: "t-object",
+      organizationId: org,
+      label: "t-object",
+      appliesTo: ["object"],
+      fields: [
+        {
+          key: "description",
+          label: "description",
+          kind: "text",
+          required: false,
+          repeatable: false,
+          visibility: "public" as const,
+          inherited: false,
+        },
+      ],
+    }),
+  );
+  const root = folks.root;
+  const site = await makeSite(service, root, org, `Invented archive ${tag}`);
+  const otherSite = await makeSite(service, root, org, `Invented library ${tag}`);
+  await s.owner.execute(sql`
+    INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+    VALUES (${org}::uuid, 'nagpra_officer', 'Invented NAGPRA officer',
+            ARRAY['records.view', 'nagpra.view', 'nagpra.edit'], ${root}::uuid),
+           (${org}::uuid, 'nagpra_reader', 'Invented NAGPRA reader',
+            ARRAY['records.view', 'nagpra.view'], ${root}::uuid)`);
+  const officer = await folks.member(org, `officer-${tag}`);
+  await grant(service, root, org, { userId: officer, role: "nagpra_officer", siteId: site });
+  const reader = await folks.member(org, `reader-${tag}`);
+  await grant(service, root, org, { userId: reader, role: "nagpra_reader", siteId: site });
+  const manager = await folks.member(org, `manager-${tag}`);
+  await grant(service, root, org, { userId: manager, role: "site_manager", siteId: site });
+  // nagpra.edit on the other site only.
+  const partial = await folks.member(org, `partial-${tag}`);
+  await grant(service, root, org, { userId: partial, role: "nagpra_officer", siteId: otherSite });
+  const make = async (title: string, at: SiteId) =>
+    ok(
+      await service.createRecord(
+        { organizationId: org, actor: actorOf(root), siteId: at },
+        { kind: "object", title, templateKey: "t-object", fields: { description: "Invented." } },
+      ),
+    ).record.id;
+  const remains = await make("Invented burial lot 4", site);
+  const basket = await make("Invented woven basket", site);
+  const unmarked = await make("Invented lantern", site);
+  const elsewhere = await make("Invented bowl", otherSite);
+  ok(await service.setNagpraSettings(who(org, root), { enabled: true }));
+  for (const [id, category] of [
+    [remains, "human_remains"],
+    [basket, "sacred_object"],
+    [elsewhere, "associated_funerary_object"],
+  ] as const) {
+    ok(await service.setNagpraMark(who(org, root), id, { mark: { category } }));
+  }
+  return {
+    org,
+    site,
+    otherSite,
+    root,
+    officer,
+    reader,
+    manager,
+    partial,
+    remains,
+    basket,
+    unmarked,
+    elsewhere,
+  };
+}
+
+function who(org: OrganizationId, user: UserId) {
+  return { organizationId: org, actor: actorOf(user) };
+}
+
+const INVENTORY = {
+  title: "Invented Valley inventory",
+  situation: "acquired",
+  situationOn: "2026-11-11",
+  location: "Invented Valley, site 12",
+  acquisition: "Invented collector's gift, 1931",
+};
+
+describe("NAGPRA summaries and inventories (T-171c1)", () => {
+  it("are seen and changed only by NAGPRA holders of the site's whole catalog", async () => {
+    await ready();
+    const w = await world();
+    // A site manager holds no NAGPRA permission; someone of the other site doesn't see this one's.
+    for (const user of [w.manager, w.partial]) {
+      expect(
+        codes(
+          await service.createNagpraDocument(who(w.org, user), {
+            siteId: w.site,
+            kind: "inventory",
+            document: INVENTORY,
+          }),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
+    expect(
+      codes(
+        await service.createNagpraDocument(who(w.org, w.reader), {
+          siteId: w.site,
+          kind: "inventory",
+          document: INVENTORY,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const made = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+    // Two years on is a Saturday: the next business day.
+    expect(made).toMatchObject({
+      kind: "inventory",
+      dueOn: "2028-11-13",
+      dueSource: "worked_out",
+      workedOutDue: "2028-11-13",
+      version: 1,
+      canChange: true,
+      entries: [],
+    });
+    const readerView = ok(await service.readNagpraDocument(who(w.org, w.reader), made.id));
+    expect(readerView.canChange).toBe(false);
+    for (const user of [w.manager, w.partial]) {
+      expect(codes(await service.readNagpraDocument(who(w.org, user), made.id))).toEqual([
+        "unknown_document",
+      ]);
+    }
+    expect(ok(await service.listNagpraDocuments(who(w.org, w.partial)))).toMatchObject({
+      documents: [],
+      canCreateOn: [w.otherSite],
+    });
+    const listed = ok(await service.listNagpraDocuments(who(w.org, w.reader)));
+    expect(listed.documents.map((d) => d.id)).toEqual([made.id]);
+    expect(listed.canCreateOn).toEqual([]);
+    // Turned off: nothing changes, even for a holder of nagpra.edit.
+    ok(await service.setNagpraSettings(who(w.org, w.root), { enabled: false }));
+    expect(
+      codes(
+        await service.updateNagpraDocument(who(w.org, w.officer), made.id, {
+          expectedVersion: 1,
+          document: INVENTORY,
+        }),
+      ),
+    ).toEqual(["nagpra_off"]);
+    expect(ok(await service.readNagpraDocument(who(w.org, w.officer), made.id)).canChange).toBe(
+      false,
+    );
+  });
+
+  it("lists marked records of its kind and site, with counts and determinations", async () => {
+    await ready();
+    const w = await world();
+    const inv = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+    const add = (recordId: RecordId, item: unknown) =>
+      service.saveNagpraDocumentItem(who(w.org, w.officer), inv.id, recordId, { item });
+    expect(codes(await add(w.unmarked, {}))).toEqual(["not_marked"]);
+    expect(codes(await add(w.basket, {}))).toEqual(["wrong_category"]);
+    // Another site's record answers as a missing one.
+    expect(codes(await add(w.elsewhere, {}))).toEqual(["unknown_record"]);
+    expect(codes(await add(newRecordId(), {}))).toEqual(["unknown_record"]);
+    expect(codes(await add(w.remains, { individuals: -2 }))).toEqual(["invalid_count"]);
+    const one = ok(
+      await add(w.remains, { individuals: 2, objects: 7, determination: "reasonably_identified" }),
+    );
+    expect(one.entries).toMatchObject([
+      {
+        recordId: w.remains,
+        title: "Invented burial lot 4",
+        category: "human_remains",
+        individuals: 2,
+        objects: 7,
+        determination: "reasonably_identified",
+      },
+    ]);
+    expect(one.totals).toEqual({ individuals: 2, objects: 7 });
+    expect(one.version).toBe(2);
+    // A stale version is refused.
+    expect(
+      codes(
+        await service.saveNagpraDocumentItem(who(w.org, w.officer), inv.id, w.remains, {
+          item: { individuals: 3 },
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    const removed = ok(
+      await service.removeNagpraDocumentItem(who(w.org, w.officer), inv.id, w.remains),
+    );
+    expect(removed.entries).toEqual([]);
+    expect(
+      codes(await service.removeNagpraDocumentItem(who(w.org, w.officer), inv.id, w.remains)),
+    ).toEqual(["not_listed"]);
+    // A summary lists the basket, with only objects counted.
+    const sum = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "summary",
+        document: {
+          title: "Invented summary",
+          situation: "federal_funds",
+          situationOn: "2026-12-16",
+        },
+      }),
+    );
+    expect(sum.dueOn).toBe("2029-12-17");
+    expect(
+      codes(
+        await service.saveNagpraDocumentItem(who(w.org, w.officer), sum.id, w.basket, {
+          item: { individuals: 1 },
+        }),
+      ),
+    ).toEqual(["unknown_field"]);
+    const withBasket = ok(
+      await service.saveNagpraDocumentItem(who(w.org, w.officer), sum.id, w.basket, {
+        item: { objects: 40 },
+      }),
+    );
+    expect(withBasket.entries[0]).toMatchObject({ individuals: null, objects: 40 });
+    const history = ok(await service.nagpraDocumentHistory(who(w.org, w.reader), inv.id));
+    expect(history.map((h) => h.action)).toEqual(["item_removed", "item_added", "created"]);
+  });
+
+  it("works its deadline out, takes one set by hand, and moves it for a granted extension", async () => {
+    await ready();
+    const w = await world();
+    const inv = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+        dueOn: "2028-06-30",
+      }),
+    );
+    expect(inv).toMatchObject({ dueOn: "2028-06-30", dueSource: "staff" });
+    // Kept when the situation changes, since staff set it.
+    const changed = ok(
+      await service.updateNagpraDocument(who(w.org, w.officer), inv.id, {
+        expectedVersion: 1,
+        document: { ...INVENTORY, situation: "federal_funds" },
+      }),
+    );
+    expect(changed).toMatchObject({ dueOn: "2028-06-30", workedOutDue: "2031-11-12" }); // Veterans Day
+    // null works it out again.
+    const again = ok(
+      await service.updateNagpraDocument(who(w.org, w.officer), inv.id, {
+        expectedVersion: 2,
+        document: { ...INVENTORY, situation: "submitted_before_2024", situationOn: null },
+        dueOn: null,
+      }),
+    );
+    expect(again).toMatchObject({ dueOn: "2029-01-10", dueSource: "worked_out" });
+    // An extension after the deadline, or on a day to come, is refused.
+    const ext = {
+      requestedOn: "2026-12-01",
+      agreedBy: ["Invented Tribe A", "Invented Tribe B"],
+      plan: "Finish by spring.",
+    };
+    expect(
+      codes(
+        await service.requestNagpraExtension(who(w.org, w.officer), inv.id, {
+          extension: { ...ext, requestedOn: "2099-01-01" },
+        }),
+      ),
+    ).toEqual(["requested_later"]);
+    const asked = ok(
+      await service.requestNagpraExtension(who(w.org, w.officer), inv.id, { extension: ext }),
+    );
+    expect(asked.extensions).toMatchObject([
+      { outcome: "requested", dueBefore: "2029-01-10", agreedBy: ext.agreedBy },
+    ]);
+    expect(asked.extensionsWaiting).toBe(1);
+    expect(
+      codes(
+        await service.requestNagpraExtension(who(w.org, w.officer), inv.id, { extension: ext }),
+      ),
+    ).toEqual(["extension_waiting"]);
+    const extensionId = asked.extensions[0]?.id ?? "";
+    expect(
+      codes(
+        await service.decideNagpraExtension(who(w.org, w.officer), inv.id, extensionId, {
+          outcome: "granted",
+          decidedOn: "2026-12-02",
+          newDueOn: "2029-01-10",
+        }),
+      ),
+    ).toEqual(["not_later"]);
+    const granted = ok(
+      await service.decideNagpraExtension(who(w.org, w.officer), inv.id, extensionId, {
+        outcome: "granted",
+        decidedOn: "2026-12-02",
+        newDueOn: "2030-06-28",
+      }),
+    );
+    expect(granted).toMatchObject({ dueOn: "2030-06-28", dueSource: "extension" });
+    expect(granted.extensions[0]).toMatchObject({ outcome: "granted", newDueOn: "2030-06-28" });
+    // Decided once.
+    expect(
+      codes(
+        await service.decideNagpraExtension(who(w.org, w.officer), inv.id, extensionId, {
+          outcome: "denied",
+          decidedOn: "2026-12-03",
+        }),
+      ),
+    ).toEqual(["unknown_extension"]);
+    // The database keeps it so, for the writer too.
+    await expect(
+      s.writer.execute(sql`
+        UPDATE public.nagpra_document_extensions SET plan = 'changed'
+        WHERE id = ${extensionId}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.nagpra_documents WHERE id = ${inv.id}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.nagpra_document_events`),
+    ).rejects.toThrow();
+    // Completed: the notice of inventory completion is due 6 months later; no later than today.
+    expect(
+      codes(
+        await service.updateNagpraDocument(who(w.org, w.officer), inv.id, {
+          expectedVersion: granted.version,
+          document: { ...INVENTORY, situation: "submitted_before_2024", situationOn: null },
+          completedOn: "2099-01-01",
+        }),
+      ),
+    ).toEqual(["completed_later"]);
+    const done = ok(
+      await service.updateNagpraDocument(who(w.org, w.officer), inv.id, {
+        expectedVersion: granted.version,
+        document: { ...INVENTORY, situation: "submitted_before_2024", situationOn: null },
+        completedOn: "2026-06-25",
+      }),
+    );
+    expect(done).toMatchObject({
+      completedOn: "2026-06-25",
+      noticeDue: "2026-12-28",
+      dueOn: "2030-06-28",
+      overdue: false,
+    });
+    expect(
+      codes(
+        await service.requestNagpraExtension(who(w.org, w.officer), inv.id, { extension: ext }),
+      ),
+    ).toEqual(["completed"]);
+    const history = ok(await service.nagpraDocumentHistory(who(w.org, w.officer), inv.id));
+    expect(history.map((h) => h.action)).toEqual([
+      "changed",
+      "extension_decided",
+      "extension_requested",
+      "changed",
+      "changed",
+      "created",
+    ]);
+    // Long texts are logged as changed, never copied.
+    expect(JSON.stringify(history)).not.toContain("Invented collector");
+  });
+
+  it("keeps what is out of sight out, and refuses impossible days", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const inv = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+    ok(
+      await service.saveNagpraDocumentItem(who(w.org, w.officer), inv.id, w.remains, {
+        item: { individuals: 1 },
+      }),
+    );
+    // Another organization's system manager and officer get "no such document".
+    for (const user of [other.root, other.officer]) {
+      expect(codes(await service.readNagpraDocument(who(other.org, user), inv.id))).toEqual([
+        "unknown_document",
+      ]);
+    }
+    // nagpra.view without records.view sees nothing.
+    await s.owner.execute(sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${w.org}::uuid, 'nagpra_only', 'Invented NAGPRA only', ARRAY['nagpra.view'],
+              ${w.root}::uuid)`);
+    const narrow = await folks.member(w.org, `narrow-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: narrow, role: "nagpra_only", siteId: w.site });
+    expect(codes(await service.readNagpraDocument(who(w.org, narrow), inv.id))).toEqual([
+      "unknown_document",
+    ]);
+    // A listed record moved to another site keeps its entry, without its title or mark.
+    await s.owner.transaction(async (q) => {
+      await q.execute(sql`
+        UPDATE public.records SET site_id = ${w.otherSite}::uuid, version = version + 1
+        WHERE organization_id = ${w.org}::uuid AND id = ${w.remains}::uuid`);
+      await storeDirectVersion(q, w.org, w.remains);
+    });
+    const after = ok(await service.readNagpraDocument(who(w.org, w.reader), inv.id));
+    expect(after.entries).toMatchObject([{ recordId: w.remains, title: null, category: null }]);
+    // The clock can't start on a day still to come (and far years never break the arithmetic).
+    for (const situationOn of ["2099-01-01", "9999-01-01"]) {
+      expect(
+        codes(
+          await service.createNagpraDocument(who(w.org, w.officer), {
+            siteId: w.site,
+            kind: "inventory",
+            document: { ...INVENTORY, situation: "federal_funds", situationOn },
+          }),
+        ),
+      ).toEqual(["clock_later"]);
+    }
+  });
+
+  it("never grants an extension earlier than a deadline set since it was asked for", async () => {
+    await ready();
+    const w = await world();
+    const inv = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+    const asked = ok(
+      await service.requestNagpraExtension(who(w.org, w.officer), inv.id, {
+        extension: { requestedOn: "2026-12-01", agreedBy: ["Invented Tribe A"], plan: "p" },
+      }),
+    );
+    const moved = ok(
+      await service.updateNagpraDocument(who(w.org, w.officer), inv.id, {
+        expectedVersion: asked.version,
+        document: INVENTORY,
+        dueOn: "2030-01-02",
+      }),
+    );
+    expect(moved.dueOn).toBe("2030-01-02");
+    expect(
+      codes(
+        await service.decideNagpraExtension(
+          who(w.org, w.officer),
+          inv.id,
+          asked.extensions[0]?.id ?? "",
+          { outcome: "granted", decidedOn: "2026-12-02", newDueOn: "2029-06-01" },
+        ),
+      ),
+    ).toEqual(["not_later"]);
+    // The database keeps one waiting extension at a time.
+    await expect(
+      s.writer.execute(sql`
+        INSERT INTO public.nagpra_document_extensions
+          (organization_id, id, document_id, requested_on, agreed_by, plan, due_before, recorded_by)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${inv.id}::uuid, '2026-12-01', ARRAY['X'], 'p',
+                '2030-01-02', ${w.root}::uuid)`),
+    ).rejects.toThrow();
+  });
+
+  it("flags one past its deadline", async () => {
+    await ready();
+    const w = await world();
+    const old = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "summary",
+        document: {
+          title: "Invented old summary",
+          situation: "acquired",
+          situationOn: "2020-01-06",
+        },
+      }),
+    );
+    expect(old).toMatchObject({ dueOn: "2020-07-06", overdue: true });
+    expect(
+      codes(
+        await service.requestNagpraExtension(who(w.org, w.officer), old.id, {
+          extension: { requestedOn: "2020-08-01", agreedBy: ["Invented Tribe A"], plan: "p" },
+        }),
+      ),
+    ).toEqual(["after_deadline"]);
+  });
+});

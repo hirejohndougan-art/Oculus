@@ -89,7 +89,7 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
-/** The writer's grants on 0595's and 0602's tables (T-171b1, T-171b2): the NAGPRA switch, mark and consents. Here, so start-up never loads nagpra.ts. */
+/** The writer's grants on 0595's, 0602's and 0619's tables (T-171b1, T-171b2, T-171c1): the NAGPRA switch, mark, consents, summaries and inventories. Here, so start-up never loads nagpra.ts. */
 export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // The organization's switch: set and changed, never deleted.
   organization_nagpra: Object.freeze(["INSERT", "UPDATE"]),
@@ -99,6 +99,12 @@ export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>
   record_nagpra_events: Object.freeze(["INSERT"]),
   // Consents (T-171b2, 0602): recorded, and withdrawn once (0602's guard).
   record_nagpra_consents: Object.freeze(["INSERT", "UPDATE"]),
+  // Summaries and inventories (T-171c1, 0619): never deleted; entries come and go;
+  // extensions decided once (0619's guard); the log insert only.
+  nagpra_documents: Object.freeze(["INSERT", "UPDATE"]),
+  nagpra_document_items: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  nagpra_document_extensions: Object.freeze(["INSERT", "UPDATE"]),
+  nagpra_document_events: Object.freeze(["INSERT"]),
 });
 
 /** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
