@@ -7222,6 +7222,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           update: (tx, who, recordId, draft, options) =>
             updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
           heldForReview,
+          // Carrying a restore across (S-583, D-590): the record put back
+          // here as the Deleted list would, its terms rebuilt. Only for a
+          // record of the key's set, whose maker `setOf` has checked is a
+          // system manager, who may restore any record (D-586).
+          restore: async (tx, who, recordId, reason) => {
+            const { restoreDeletedRecord } = await import("@oculus/db/on-demand");
+            const restored = await restoreDeletedRecord(tx, who.organizationId, recordId, {
+              actor: who.actor,
+              reason,
+            });
+            if (!restored.ok) return restored;
+            const terms = await refreshTerms(tx, who.organizationId, recordId);
+            return terms ?? { ok: true, value: { version: restored.value.version } };
+          },
         }),
       [
         "syncSetRecords",
