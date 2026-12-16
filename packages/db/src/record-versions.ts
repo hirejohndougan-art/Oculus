@@ -75,7 +75,7 @@ export interface RecordVersion {
    * D-067): a deletion version holds the record as it was when deleted, is
    * the record's last unless it is restored, and its `changedFields` is
    * empty. `restore` for a deleted record put back, as a draft, within the
-   * days a deletion can be undone (S-556a, D-586, migration 0584). One of the
+   * days a deletion can be undone (S-556a, D-586, migration 0586). One of the
    * four workflow actions (`publish`, `withdraw`, `submit_for_review`,
    * `return_to_draft`, D-075, D-076) for a change of state: the record is
    * the same as in the version before, and `changedFields` is

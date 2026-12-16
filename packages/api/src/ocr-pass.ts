@@ -37,7 +37,8 @@ import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import type { Database } from "@oculus/db";
+import type { Database, Queryable } from "@oculus/db";
+import type { WantedFileText } from "@oculus/db/on-demand";
 import { imageDimensions, type FileStore } from "@oculus/service";
 import {
   findOcrEngine,
@@ -45,6 +46,7 @@ import {
   readPage,
   type OcrPage,
   type OcrResult,
+  type OcrWords,
   type TesseractFound,
 } from "./ocr.js";
 import { tiffPagePatch, walkGif, walkTiff, type ByteReader } from "./ocr-pages.js";
@@ -225,7 +227,11 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         );
         // A person's text is never replaced by a machine's (D-384).
         if (before?.source === "person") continue;
-        if (before?.text === page.text) continue;
+        if (before?.text === page.text) {
+          // The same words: only their boxes kept, for a page read before them (T-157a).
+          if (page.words !== undefined) await keepWords(tx, want, page.page, page.words);
+          continue;
+        }
         const done = await saveFileText(
           tx,
           {
@@ -245,12 +251,35 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         // Refused (a conflict, the file gone, or the guard): the statement
         // failed, so nothing more is tried in this transaction.
         if (!done.ok) return false;
+        if (page.words !== undefined) await keepWords(tx, want, page.page, page.words);
       }
       await dropWantedFileText(tx, want);
       return true;
     });
     return saved ? "read" : mark("failed");
   }
+}
+
+/**
+ * Keeps a page's word boxes beside its text (T-157a): loaded only when a
+ * reading has boxes. They hold for the text they were read with (the
+ * table's check), so a person's later correction leaves them unused.
+ */
+async function keepWords(
+  tx: Queryable,
+  want: { readonly organizationId: WantedFileText["organizationId"]; readonly fileId: string },
+  page: number,
+  words: OcrWords,
+): Promise<void> {
+  const { saveFileTextWords } = await import("@oculus/db/on-demand");
+  await saveFileTextWords(tx, {
+    organizationId: want.organizationId,
+    fileId: want.fileId,
+    page,
+    width: words.width,
+    height: words.height,
+    boxes: words.boxes,
+  });
 }
 
 /** Copies the stored file to a private temporary file, hands it to `use`, and deletes it. */
@@ -335,7 +364,12 @@ async function readCopyPages(
     if (!result.ok) return result;
     const one = result.pages.find((p) => p.page === 1);
     pages.push(
-      Object.freeze({ page: i + 1, text: one?.text ?? "", confidence: one?.confidence ?? null }),
+      Object.freeze({
+        page: i + 1,
+        text: one?.text ?? "",
+        confidence: one?.confidence ?? null,
+        ...(one?.words === undefined ? {} : { words: one.words }),
+      }),
     );
   }
   return { ok: true, pages };

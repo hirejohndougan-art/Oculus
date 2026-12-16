@@ -29,6 +29,9 @@ import { lstatSync } from "node:fs";
 import { UPLOAD_PART_BYTES, UpdateManager, type RunScript } from "./update-manager.js";
 import { tempDir, testKey, testPackage, writeTemp, type TestKey } from "./update.fixtures.js";
 import { Refusal } from "./errors.js";
+import { randomBytes } from "node:crypto";
+import { loadSecretKeyring } from "@oculus/db";
+import { openSavedOwner, forgetOwnerSignIn, savedOwnerPath } from "./update-owner-saved.js";
 
 let w: World;
 let app: FastifyInstance;
@@ -41,6 +44,14 @@ let ownerBad: FastifyInstance;
 /** The same, with a stand-in courier (S-330) in a folder of its own. */
 let offCourier: FastifyInstance;
 let offGitNow: FastifyInstance;
+/** With the option to save the owner's sign-in (S-598), in a folder of its own. */
+let offSaved: FastifyInstance;
+let savedStatusFile = "";
+const SAVED_KEYRING = loadSecretKeyring({
+  OCULUS_SECRET_KEY: randomBytes(32).toString("base64url"),
+});
+const SAVED_PASSWORD = "Invented saved owner p@ss #9";
+const savedJobs: string[] = [];
 let nowStatusFile = "";
 const githubAsked: string[] = [];
 let courierStatusFile = "";
@@ -98,6 +109,9 @@ beforeAll(async () => {
       message: { ticket: string; by: string; owner: string; password: string },
     ) => Promise<{ state: string; reason: string | null; startedAt: string } | null>;
     startJobNow?: (file: string) => Promise<boolean>;
+    keyring?: typeof SAVED_KEYRING;
+    writerUrl?: string;
+    checkOwner?: (url: string) => Promise<"ok" | "wrong_password" | "not_owner" | "unreachable">;
   }) => staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
   app = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   off = await buildServer({
@@ -177,6 +191,29 @@ beforeAll(async () => {
       },
     }),
   });
+  await mkdir(join(scratch, "saved"));
+  savedStatusFile = join(scratch, "saved", "oculus-update-status.json");
+  offSaved = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile: savedStatusFile,
+      keyring: SAVED_KEYRING,
+      writerUrl: "postgresql://oculus_writer:w@localhost:5432/oculus",
+      checkOwner: (url) => {
+        const u = new URL(url);
+        if (decodeURIComponent(u.username) !== "oculus_owner") return Promise.resolve("not_owner");
+        return Promise.resolve(
+          decodeURIComponent(u.password) === SAVED_PASSWORD ? "ok" : "wrong_password",
+        );
+      },
+      startJobNow: (file) => {
+        savedJobs.push(file);
+        return Promise.resolve(true);
+      },
+    }),
+  });
   const make = async (name: string, user: (typeof w)["root"]) => {
     const s = await fullSession(w.db, user, w.a);
     tokens[name] = s.token;
@@ -198,6 +235,7 @@ afterAll(async () => {
   await ownerBad.close();
   await offCourier.close();
   await offGitNow.close();
+  await offSaved.close();
   await w.db.close();
   await w.testDb.drop();
   await rm(home, { recursive: true, force: true });
@@ -551,6 +589,8 @@ describe("the status", () => {
       progress: null,
       courier: null,
       ownerRole: null,
+      saved: null,
+      canSave: false,
     });
     const ask = (as: string, body: unknown) =>
       call("POST", "/api/system/update/git-database", { as, server: offGit, body });
@@ -574,6 +614,8 @@ describe("the status", () => {
     expect(asked.status).toBe(200);
     const ticket = asked.json.ticket as string;
     expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // Written without `useSaved`, so an older copy still reads it (S-598's review).
+    expect(await readFile(handoffPaths(gitStatusFile).request, "utf8")).not.toContain("useSaved");
     const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
     expect(waiting.json.dbUpdate).toMatchObject({
       request: { commit, hostBackupConfirmed: false, mine: true },
@@ -674,6 +716,205 @@ describe("the status", () => {
         })
       ).status,
     ).toBe(503);
+  });
+
+  it("saves the owner's sign-in as an option, uses it for an install, and forgets it (S-598)", async () => {
+    const commit = "9".repeat(40);
+    const held = () =>
+      writeFile(
+        savedStatusFile,
+        JSON.stringify({
+          version: 1,
+          checkedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+          state: "held",
+          branch: "main",
+          running: "c".repeat(40),
+          latest: commit,
+          migrations: 3,
+        }),
+      );
+    await held();
+    const status = async () =>
+      (await call("GET", "/api/system/update", { as: "root", server: offSaved })).json.dbUpdate as {
+        saved: unknown;
+        canSave: boolean;
+      };
+    expect(await status()).toMatchObject({ saved: null, canSave: true });
+    const save = (as: string, body: unknown) =>
+      call("PUT", "/api/system/update/owner-sign-in", { as, server: offSaved, body });
+    const good = { owner: "oculus_owner", password: SAVED_PASSWORD };
+    // System managers only, signed in again in the last 10 minutes.
+    expect((await save("cataloger", good)).status).toBe(403);
+    expect((await save("manager", good)).status).toBe(403);
+    expect((await save("stale", good)).json.error).toBe("reauthentication_required");
+    // Checked against the database first: never saved when wrong.
+    const wrong = await save("root", { owner: "oculus_owner", password: "not it" });
+    expect([wrong.status, wrong.json.error]).toEqual([422, "owner_password_wrong"]);
+    const notOwner = await save("root", { owner: "oculus_writer", password: SAVED_PASSWORD });
+    expect([notOwner.status, notOwner.json.error]).toEqual([422, "not_database_owner"]);
+    expect((await save("root", { owner: "bad name", password: SAVED_PASSWORD })).status).toBe(422);
+    expect((await save("root", { ...good, extra: 1 })).status).toBe(422);
+    expect(await status()).toMatchObject({ saved: null });
+    // A wrong owner's sign-in leaves no file.
+    await expect(readFile(savedOwnerPath(savedStatusFile))).rejects.toThrow();
+
+    const saved = await save("root", good);
+    expect(saved.status).toBe(200);
+    expect(saved.json.saved).toMatchObject({ owner: "oculus_owner", mine: true, opens: true });
+    // Sealed, in a private folder, never in plain text, a log or an answer.
+    const file = savedOwnerPath(savedStatusFile);
+    expect(lstatSync(file).mode & 0o777).toBe(0o600);
+    expect(lstatSync(dirname(file)).mode & 0o777).toBe(0o700);
+    const text = await readFile(file, "utf8");
+    expect(text).not.toContain(SAVED_PASSWORD);
+    expect(text).not.toContain(Buffer.from(SAVED_PASSWORD).toString("base64"));
+    expect(JSON.stringify(logged)).not.toContain(SAVED_PASSWORD);
+    const shown = await call("GET", "/api/system/update", { as: "root", server: offSaved });
+    expect(JSON.stringify(shown.json)).not.toContain(SAVED_PASSWORD);
+    expect((shown.json.dbUpdate as { saved: unknown }).saved).toMatchObject({
+      owner: "oculus_owner",
+      mine: true,
+      opens: true,
+    });
+    expect(logged.some((r) => r.operation === "owner_sign_in_saved")).toBe(true);
+    // Another server's key can't open it.
+    const otherKey = loadSecretKeyring({
+      OCULUS_SECRET_KEY: randomBytes(32).toString("base64url"),
+    });
+    expect(await openSavedOwner(savedStatusFile, otherKey)).toBeNull();
+    // Copied under another owner's name, it doesn't open either.
+    const moved = JSON.parse(text) as Record<string, unknown>;
+    await writeFile(file, JSON.stringify({ ...moved, owner: "someone_else" }));
+    expect(await openSavedOwner(savedStatusFile, SAVED_KEYRING)).toBeNull();
+    expect(await status()).toMatchObject({ saved: { owner: "someone_else", opens: false } });
+    await writeFile(file, text);
+
+    // Install with it: the tab sends nothing more, and the job starts now.
+    const asked = await call("POST", "/api/system/update/git-database", {
+      as: "root",
+      server: offSaved,
+      body: { commit, hostBackupConfirmed: false, useSaved: true },
+    });
+    expect(asked.status).toBe(200);
+    expect(asked.json).toMatchObject({ useSaved: true, startedNow: true });
+    expect(savedJobs).toContain(savedStatusFile);
+    expect(logged.some((r) => r.operation === "owner_sign_in_used")).toBe(true);
+    const request = JSON.parse(await readFile(handoffPaths(savedStatusFile).request, "utf8")) as {
+      useSaved: boolean;
+    };
+    expect(request.useSaved).toBe(true);
+    // The update job's run opens it with the key and answers the owner's settings.
+    const lines: string[] = [];
+    const run = await receiveOwnerPassword({
+      statusFile: savedStatusFile,
+      siteEnv: { OCULUS_DATABASE_URL: "postgresql://oculus_writer:w@localhost:5432/oculus" },
+      checkOwner: (url) =>
+        Promise.resolve(
+          decodeURIComponent(new URL(url).password) === SAVED_PASSWORD ? "ok" : "wrong_password",
+        ),
+      log: (line) => lines.push(line),
+      openSaved: () => openSavedOwner(savedStatusFile, SAVED_KEYRING),
+      forgetSaved: () => forgetOwnerSignIn(savedStatusFile),
+    });
+    expect(run.ok).toBe(true);
+    if (run.ok) {
+      expect(run.ownerEnv).toContain("oculus_owner:");
+      expect(run.ownerEnv).toContain(`OCULUS_UPDATE_COMMIT='${commit}'`);
+    }
+    expect(JSON.stringify(lines)).not.toContain(SAVED_PASSWORD);
+    // Taken: the request is gone, the saved sign-in stays.
+    expect((await status()).saved).not.toBeNull();
+    expect(
+      (await call("GET", "/api/system/update", { as: "root", server: offSaved })).json.dbUpdate,
+    ).toMatchObject({ request: null });
+
+    // A saved password the database now refuses is forgotten at once.
+    await call("POST", "/api/system/update/git-database", {
+      as: "root",
+      server: offSaved,
+      body: { commit, hostBackupConfirmed: false, useSaved: true },
+    });
+    const refused = await receiveOwnerPassword({
+      statusFile: savedStatusFile,
+      siteEnv: { OCULUS_DATABASE_URL: "postgresql://oculus_writer:w@localhost:5432/oculus" },
+      checkOwner: () => Promise.resolve("wrong_password"),
+      log: () => undefined,
+      openSaved: () => openSavedOwner(savedStatusFile, SAVED_KEYRING),
+      forgetSaved: () => forgetOwnerSignIn(savedStatusFile),
+    });
+    expect(refused).toEqual({ ok: false, reason: "saved_refused" });
+    expect((await status()).saved).toBeNull();
+    const progress = await call("GET", "/api/system/update", { as: "root", server: offSaved });
+    expect((progress.json.dbUpdate as { progress: { state: string } }).progress.state).toBe(
+      "refused",
+    );
+
+    // Saved again, then forgotten by a system manager (no fresh entry needed).
+    expect((await save("root", good)).status).toBe(200);
+    expect(
+      (
+        await call("DELETE", "/api/system/update/owner-sign-in", {
+          as: "cataloger",
+          server: offSaved,
+        })
+      ).status,
+    ).toBe(403);
+    const forgot = await call("DELETE", "/api/system/update/owner-sign-in", {
+      as: "stale",
+      server: offSaved,
+    });
+    expect([forgot.status, forgot.json]).toEqual([200, { forgotten: true }]);
+    expect((await status()).saved).toBeNull();
+    await expect(readFile(file)).rejects.toThrow();
+    expect(logged.some((r) => r.operation === "owner_sign_in_forgotten")).toBe(true);
+    // Forgotten: an install can't ask to use it.
+    const without = await call("POST", "/api/system/update/git-database", {
+      as: "root",
+      server: offSaved,
+      body: { commit, hostBackupConfirmed: false, useSaved: true },
+    });
+    expect([without.status, without.json.error]).toEqual([409, "owner_sign_in_not_saved"]);
+    // Forgetting when nothing is saved is fine.
+    expect(
+      (await call("DELETE", "/api/system/update/owner-sign-in", { as: "root", server: offSaved }))
+        .status,
+    ).toBe(200);
+    // Not offered on a server without the key or the database setting.
+    expect(
+      (
+        await call("PUT", "/api/system/update/owner-sign-in", {
+          as: "root",
+          server: offGit,
+          body: good,
+        })
+      ).json.error,
+    ).toBe("owner_sign_in_unavailable");
+    // A long password of two-byte letters saves and opens (the review's case).
+    const long = "é".repeat(1024);
+    const longSave = await call("PUT", "/api/system/update/owner-sign-in", {
+      as: "root",
+      server: offSaved,
+      body: { owner: "oculus_owner", password: long },
+    });
+    expect(longSave.status).toBe(422);
+    const { saveOwnerSignIn } = await import("./update-owner-saved.js");
+    await saveOwnerSignIn(savedStatusFile, SAVED_KEYRING, {
+      owner: "oculus_owner",
+      password: long,
+      by: "11111111-2222-4333-8444-555555555555",
+    });
+    expect((await openSavedOwner(savedStatusFile, SAVED_KEYRING))?.password).toBe(long);
+    await forgetOwnerSignIn(savedStatusFile);
+    // The save is no way to guess the owner's password: 5 wrong, then a wait.
+    for (let i = 0; i < 4; i++) {
+      expect(
+        (await save("root", { owner: "oculus_owner", password: `guess ${String(i)}` })).status,
+      ).toBe(422);
+    }
+    const locked = await save("root", good);
+    expect([locked.status, locked.json.error]).toEqual([429, "too_many_tries"]);
+    expect(logged.some((r) => r.operation === "owner_sign_in_refused")).toBe(true);
+    expect(JSON.stringify(logged)).not.toContain("guess 1");
   });
 
   it("hands the password to a courier when the job isn't listening, so the page may close (S-330)", async () => {

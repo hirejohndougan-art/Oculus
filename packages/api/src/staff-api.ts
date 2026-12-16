@@ -502,6 +502,16 @@ export const WORK_STAGE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/sets/:id/batch-stage" },
 ] as const);
 
+/** Inventory checks' routes (T-148a), their module loaded on first use. */
+export const INVENTORY_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/inventories" },
+  { method: "POST", path: "/api/inventories" },
+  { method: "GET", path: "/api/inventories/:id" },
+  { method: "POST", path: "/api/inventories/:id/marks" },
+  { method: "POST", path: "/api/inventories/:id/finish" },
+  { method: "GET", path: "/api/missing-records" },
+] as const);
+
 /** Saved sets' routes (T-147a), their module loaded on first use. */
 export const RECORD_SET_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sets" },
@@ -3716,6 +3726,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         ...(options.omekaImport?.get === undefined ? {} : { get: options.omekaImport.get }),
         ...(options.omekaImport?.sleep === undefined ? {} : { sleep: options.omekaImport.sleep }),
       }),
+    ),
+    // Inventory checks (T-148a, D-501).
+    ...lazyRoutes(INVENTORY_ROUTES, async () =>
+      (await import("./inventories-api.js")).inventoryApiRoutes({ service, log, signedIn }),
     ),
     // Saved sets of records (T-147a, D-353).
     ...lazyRoutes(RECORD_SET_ROUTES, async () =>

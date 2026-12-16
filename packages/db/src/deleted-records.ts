@@ -1,5 +1,5 @@
 /**
- * The Deleted list: putting a deleted record back (S-556a, D-586, 0584).
+ * The Deleted list: putting a deleted record back (S-556a, D-586, 0586).
  *
  * A deletion (record-delete.ts, T-032, D-067) removes the record row and
  * stores its deletion version: the record exactly as it was, who, when and
@@ -99,7 +99,7 @@ function refused(path: readonly (string | number)[], code: string, message: stri
   return { ok: false as const, issues: [issue(path, code, message)] };
 }
 
-/** The days a deletion can be undone, as the database counts them (0584). */
+/** The days a deletion can be undone, as the database counts them (0586). */
 export async function deletedRecordDays(db: Queryable): Promise<number> {
   const [row] = await db.rows<{ days: number }>(sql`SELECT public.deleted_record_days() AS days`);
   return row?.days ?? 30;

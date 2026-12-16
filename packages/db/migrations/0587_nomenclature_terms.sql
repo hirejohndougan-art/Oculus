@@ -1,5 +1,5 @@
 -- Nomenclature 4.0's terms and hierarchy, for the object name picker
--- (S-558a, D-588). Numbered 0585, after N15's 0584.
+-- (S-558a, D-588). Numbered 0587 (built as 0585; renumbered after main took 0584 and 0585).
 --
 -- Install-wide, as Nomenclature is one published vocabulary: loaded from a
 -- file the organization downloads (`npm run nomenclature:load`, run as the

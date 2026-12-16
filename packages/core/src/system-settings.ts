@@ -52,7 +52,7 @@ export interface SystemSettings {
   /**
    * Days a deleted record stays in the Deleted list and can be restored
    * (S-556a, D-586), 1 to 365. Left out, 30; the database reads the stored
-   * value itself (0584's `deleted_record_days`).
+   * value itself (0586's `deleted_record_days`).
    */
   readonly deletedRecordDays?: number;
 }
