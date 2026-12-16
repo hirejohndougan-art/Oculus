@@ -75,9 +75,16 @@ export interface FieldInputProps {
   readonly inherited: InheritedValue | undefined;
   readonly siteId: string;
   readonly isReadOnly: boolean;
+  /**
+   * The field is a wizard step's only question (S-543): the step's title and
+   * help already say what the field's label and help would, so the label is
+   * kept for screen readers only and the template's help isn't repeated.
+   */
+  readonly stepTitled?: boolean;
 }
 
-function labelOf(field: FieldDefinition) {
+function labelOf(field: FieldDefinition, stepTitled = false) {
+  if (stepTitled) return <span className="visually-hidden">{field.label}</span>;
   return (
     <>
       {field.label}
@@ -89,9 +96,9 @@ function labelOf(field: FieldDefinition) {
   );
 }
 
-function helpOf(field: FieldDefinition): string | undefined {
+function helpOf(field: FieldDefinition, stepTitled = false): string | undefined {
   const parts: string[] = [];
-  if (field.help !== undefined) parts.push(field.help);
+  if (field.help !== undefined && !stepTitled) parts.push(field.help);
   if (field.kind === "date") parts.push(DATE_HELP);
   const kindHelp = KIND_HELP[field.kind];
   if (kindHelp !== undefined) parts.push(kindHelp);
@@ -402,7 +409,7 @@ function firstValue(value: FormValue, field: FieldDefinition): PartValue {
 
 export function FieldInput(props: FieldInputProps) {
   const { field } = props;
-  const help = helpOf(field);
+  const help = helpOf(field, props.stepTitled);
   const own = storedValueOf(field, props.value);
   const inherited =
     own === undefined && props.inherited !== undefined ? (
@@ -431,7 +438,7 @@ export function FieldInput(props: FieldInputProps) {
           value={firstValue(props.value, field)}
           onChange={props.onChange}
           onBlur={props.onBlur}
-          label={labelOf(field)}
+          label={labelOf(field, props.stepTitled)}
           help={help}
           errors={props.errors}
           isReadOnly={props.isReadOnly}
@@ -447,7 +454,7 @@ export function FieldInput(props: FieldInputProps) {
     : [props.value as PartValue];
   return (
     <fieldset className={`${styles.fieldset} ${wide}`}>
-      <legend className={styles.legend}>{labelOf(field)}</legend>
+      <legend className={styles.legend}>{labelOf(field, props.stepTitled)}</legend>
       {help === undefined ? null : <p className={styles.meta}>{help}</p>}
       {list.map((entry, index) => (
         <div className={styles.entry} key={index}>

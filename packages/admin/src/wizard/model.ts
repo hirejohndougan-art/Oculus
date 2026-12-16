@@ -16,6 +16,7 @@
  * Pure: no React here.
  */
 import type { FieldDefinition, FieldTemplate } from "../records/model";
+import { isExpertField, plainKeyOf } from "./plain";
 
 /** The key of the review step every wizard ends with. */
 export const REVIEW_STEP = "review";
@@ -35,6 +36,18 @@ export interface WizardStep {
   readonly standard?: string;
   /** Whether "Not sure" is offered. Every step that isn't required offers it. */
   readonly allowNotSure: boolean;
+  /**
+   * The plain-words entry for the first-time path (S-543, D-579): the
+   * catalog's `wizard.plain.<plainKey>.*` words, which ask the question in
+   * everyday words, with the archival name (`question`) second and small.
+   */
+  readonly plainKey?: string;
+  /**
+   * A detail for experienced archivists (identifiers, authority addresses,
+   * description rules): the first-time path keeps it behind one optional
+   * step. Never set on a required step.
+   */
+  readonly expert?: boolean;
 }
 
 /** Where a wizard is: the step reached, and the questions answered "not sure". */
@@ -84,6 +97,7 @@ export function stepsFromTemplate(
     if (options.only !== undefined && !options.only(field)) continue;
     const standard = options.requiredBy?.[field.key];
     const required = field.required || standard !== undefined;
+    const plainKey = plainKeyOf(field);
     steps.push(
       Object.freeze({
         key: fieldStepKey(field.key),
@@ -93,6 +107,8 @@ export function stepsFromTemplate(
         required,
         ...(standard === undefined ? {} : { standard }),
         allowNotSure: !required,
+        ...(plainKey === undefined ? {} : { plainKey }),
+        ...(!required && isExpertField(field) ? { expert: true } : {}),
       }),
     );
   }

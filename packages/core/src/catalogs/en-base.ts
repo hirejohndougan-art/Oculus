@@ -609,7 +609,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "There is no template for items yet. A system manager can add one under Settings, Templates.",
   "wizard.back_to_wizards": "← Wizards",
   "wizard.add_item.lead":
-    "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later. Add the scan or photograph from the record once it is saved.",
+    "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later.",
   "wizard.add_item.what_kind": "What kind of item?",
   "wizard.add_item.title_label": "Title",
   "wizard.send_for_approval": "Save and send for approval",
