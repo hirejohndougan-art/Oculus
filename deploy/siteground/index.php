@@ -577,7 +577,8 @@ AddType image/x-icon .ico
 AddType image/png .png
 AddType image/jpeg .jpg
 AddType "text/plain; charset=utf-8" .txt
-<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt)$">
+AddType "application/xml; charset=utf-8" .xml
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt|xml)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -659,9 +660,9 @@ function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
 }
 
-/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b), kept with the cards. */
+/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b) or .xml (S-440d), kept with the cards. */
 function oculusIsSitemapUri($uri) {
-    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.txt$#', $uri) === 1;
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.(?:txt|xml)$#', $uri) === 1;
 }
 
 /** The card copies' generation (S-258): changes each time they are all taken away. */
@@ -770,9 +771,9 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     } elseif ($mark === 'sitemap') {
         // A path site's sitemap (S-440b): in the cards' folder, so any
         // change takes it away with them; only under this request's generation.
-        if ($query !== '' || $rest !== 'sitemap.txt') return;
+        if ($query !== '' || ($rest !== 'sitemap.txt' && $rest !== 'sitemap.xml')) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
-        $relative = $name . '/card/sitemap.txt';
+        $relative = $name . '/card/' . $rest;
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
         if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;

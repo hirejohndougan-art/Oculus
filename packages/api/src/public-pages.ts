@@ -181,6 +181,7 @@ import {
   readPublicHiddenAsset,
   readPublicHiddenAssets,
   listSitemapRecords,
+  listSitemapDays,
   MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
@@ -267,7 +268,7 @@ import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
-import { fileReply } from "./file-replies.js";
+import { fileReply, sitemapXmlReply, SITEMAP_PROLOGUE } from "./file-replies.js";
 import {
   artifactIconHtml,
   html,
@@ -748,7 +749,8 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
     : [
         "User-agent: *",
         "Allow: /",
-        ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.txt`]),
+        // S-440d: the XML sitemap, which carries each address's last-changed day.
+        ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",
       ].join("\n");
 }
@@ -777,6 +779,53 @@ export function sitemapText(
     ...recordIds.filter((id) => isRecordId(id)).map((id) => `${origin}/records/${id}`),
   ].slice(0, MAX_SITEMAP_URLS);
   return `${urls.join("\n")}\n`;
+}
+
+/** Text as XML character data: `&`, `<`, `>`, `"` and `'` as entities. */
+function xmlText(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c] ?? c,
+  );
+}
+
+/** A stored day the sitemap may show: `YYYY-MM-DD`, a real date. */
+function isSitemapDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * A site's XML sitemap (S-440d, D-564; amends D-169 and D-428): the same
+ * addresses as `sitemapText`, in the same order and to the same limit, each
+ * with the day its public page last changed (`<lastmod>`, `YYYY-MM-DD`, no
+ * time of day) when one is stored. The home page carries no day. Through
+ * `sitemapXmlReply`'s checks only.
+ */
+export function sitemapXml(
+  origin: string,
+  pages: readonly { readonly address: string; readonly day?: string | undefined }[],
+  records: readonly { readonly id: string; readonly day?: string | null | undefined }[],
+): string {
+  const seen = new Set<string>();
+  const pageUrls = pages
+    .filter((p) => isPageAddress(p.address) && !seen.has(p.address) && seen.add(p.address))
+    .sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
+    .map((p) => ({ loc: `${origin}${p.address}`, day: p.day }));
+  const urls = [
+    { loc: `${origin}/`, day: undefined as string | null | undefined },
+    ...pageUrls,
+    ...records
+      .filter((r) => isRecordId(r.id))
+      .map((r) => ({ loc: `${origin}/records/${r.id}`, day: r.day })),
+  ].slice(0, MAX_SITEMAP_URLS);
+  const body = urls.map(({ loc, day }) =>
+    isSitemapDay(day)
+      ? `<url><loc>${xmlText(loc)}</loc><lastmod>${day}</lastmod></url>`
+      : `<url><loc>${xmlText(loc)}</loc></url>`,
+  );
+  return `${SITEMAP_PROLOGUE}\n${body.join("\n")}${body.length === 0 ? "" : "\n"}</urlset>\n`;
 }
 
 /** The longest description a page gives (D-169's limit for the site's own). */
@@ -7770,6 +7819,55 @@ export function publicPages(options: PublicPageOptions): {
           }
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
+        },
+      },
+      {
+        // The site's XML sitemap (S-440d, D-564): the same addresses, each
+        // with the day its public page last changed, as the background pass
+        // stored it (day only, in the organization's time zone). The same
+        // rules as /sitemap.txt; robots.txt names this one.
+        method: "GET",
+        path: "/sitemap.xml",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
+          let records: readonly { readonly id: string; readonly day?: string | null }[];
+          let pageDays: Readonly<Record<string, string>> = {};
+          const listDb = options.listDb;
+          if (listDb !== undefined) {
+            if (!slots.take()) throw new Refusal(503, "busy");
+            try {
+              const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
+                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+              });
+              records = listed.records;
+              pageDays = listed.pageDays;
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "sitemapRecords",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+              throw new Refusal(503, "unavailable");
+            } finally {
+              slots.give();
+            }
+          } else {
+            records = (options.shownRecords?.(site.origin) ?? []).map((id) => ({ id }));
+          }
+          const cardCopy =
+            options.cardCopies === true &&
+            (options.accessDb === undefined ||
+              (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                .then((a) => a?.effective === "open")
+                .catch(() => false)));
+          const pages = Object.entries(stored.pageAddresses ?? {}).map(([id, address]) => ({
+            address,
+            day: Object.hasOwn(pageDays, id) ? pageDays[id] : undefined,
+          }));
+          return sitemapXmlReply(sitemapXml(site.origin, pages, records), { cardCopy });
         },
       },
       {

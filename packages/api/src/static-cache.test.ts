@@ -190,6 +190,30 @@ describe("a path site's sitemap kept with the cards (S-440b)", () => {
     expect(ok("/sitemap.txt", { headers: { ...marked, "set-cookie": "a=b" } })).toBeUndefined();
   });
 
+  it("marks the XML sitemap the same way (S-440d)", () => {
+    expect(ok("/sitemap.xml", { headers: marked })).toBe("sitemap");
+    expect(ok("/sitemap.xml")).toBeUndefined();
+    expect(ok("/sitemap.xml?x=1", { headers: marked })).toBeUndefined();
+    expect(ok("/sitemap.json", { headers: marked })).toBeUndefined();
+  });
+
+  it("deletes an old XML sitemap in the cron run too (S-440d)", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s440d-"));
+    try {
+      const card = join(web, "oculus-cache", "archives", "card");
+      mkdirSync(card, { recursive: true });
+      const sitemap = join(card, "sitemap.xml");
+      writeFileSync(sitemap, "<urlset/>\n");
+      expect(removeOldCardCopies(web)).toBe(0);
+      const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+      utimesSync(sitemap, hourAgo, hourAgo);
+      expect(removeOldCardCopies(web)).toBe(1);
+      expect(existsSync(sitemap)).toBe(false);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
   it("is deleted with the old cards in the cron run, and taken away with every card", () => {
     const web = mkdtempSync(join(tmpdir(), "oculus-s440b-"));
     try {

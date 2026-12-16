@@ -23,6 +23,7 @@ import {
   sql,
   writeOaiStamps,
   writePublicSearchDocuments,
+  writeSitemapDays,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -1389,7 +1390,7 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
     expect([before.statusCode, before.headers["content-type"], before.body]).toEqual([
       200,
       "text/plain; charset=utf-8",
-      `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.txt\n`,
+      `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.xml\n`,
     ]);
     // The sitemap (S-440): the home page, then the records the background
     // pass stamped as shown (as Browse lists them, kept in the database),
@@ -1458,6 +1459,100 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
     );
     expect((await get("/robots.txt")).body).toContain("Sitemap:");
     expect((await get("/sitemap.txt")).statusCode).toBe(200);
+  });
+});
+
+describe("the XML sitemap's last-changed days (S-440d)", () => {
+  const dayOf = async (id: string) => {
+    const rows = await w.db.rows<{ day: string }>(sql`
+      SELECT to_char(day, 'YYYY-MM-DD') AS day FROM public.sitemap_days
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND item_id = ${id}::uuid`);
+    return rows[0]?.day;
+  };
+  const today = async () => {
+    const rows = await w.db.rows<{ day: string }>(sql`
+      SELECT to_char((clock_timestamp() AT TIME ZONE o.time_zone)::date, 'YYYY-MM-DD') AS day
+      FROM public.organizations o WHERE o.id = ${w.a}::uuid`);
+    return rows[0]?.day ?? "";
+  };
+
+  it("moves a record's day only when its public page changes, day only, in the organization's time zone", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const one = (await makeObject(w, w.a, w.a1, "An invented lastmod lantern")).id;
+    await publishAs(w, w.a, one);
+    await writeOaiStamps(w.db, w.a, w.a1, new Map([[one, "e".repeat(64)]]));
+    // Seen for the first time: the day of its datestamp (when first shown).
+    await w.db.execute(sql`
+      UPDATE public.oai_datestamps SET stamp = '2026-03-04T12:00:00.000Z'
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND record_id = ${one}::uuid`);
+    expect(
+      await writeSitemapDays(w.db, w.a, w.a1, new Map([[one, "1".repeat(64)]])),
+    ).toBeGreaterThan(0);
+    expect(await dayOf(one)).toBe("2026-03-04");
+    // The same public page again (a recount, a staff-only edit): no move.
+    expect(await writeSitemapDays(w.db, w.a, w.a1, new Map([[one, "1".repeat(64)]]))).toBe(0);
+    expect(await dayOf(one)).toBe("2026-03-04");
+    // What its page shows changed: today, in the organization's time zone.
+    await w.db.execute(
+      sql`UPDATE public.organizations SET time_zone = 'Pacific/Kiritimati' WHERE id = ${w.a}::uuid`,
+    );
+    try {
+      await writeSitemapDays(w.db, w.a, w.a1, new Map([[one, "2".repeat(64)]]));
+      expect(await dayOf(one)).toBe(await today());
+    } finally {
+      await w.db.execute(
+        sql`UPDATE public.organizations SET time_zone = 'UTC' WHERE id = ${w.a}::uuid`,
+      );
+    }
+    // The XML sitemap shows the day, no time of day; robots.txt names it.
+    const xml = await get("/sitemap.xml");
+    expect([xml.statusCode, xml.headers["content-type"]]).toEqual([
+      200,
+      "application/xml; charset=utf-8",
+    ]);
+    expect(xml.headers["x-content-type-options"]).toBe("nosniff");
+    expect(xml.body).toMatch(
+      new RegExp(
+        `<url><loc>${PUBLIC}/records/${one}</loc><lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod></url>`,
+      ),
+    );
+    expect(xml.body).not.toMatch(/T\d{2}:/);
+    expect(xml.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset')).toBe(true);
+    // No longer shown: its row goes, so one that comes back takes a new day.
+    await writeSitemapDays(w.db, w.a, w.a1, new Map());
+    expect(await dayOf(one)).toBeUndefined();
+    // Withdrawn: it leaves the XML sitemap at once, as the text one.
+    await writeSitemapDays(w.db, w.a, w.a1, new Map([[one, "2".repeat(64)]]));
+    const now = ok(await w.service.readRecord(as, one as never));
+    ok(await w.service.withdraw(as, one as never, { expectedVersion: now.version }));
+    expect((await get("/sitemap.xml")).body).not.toContain(`/records/${one}<`);
+  });
+
+  it("gives a live page the day its live version was published, kept while it is unchanged", async () => {
+    const page = "0b0e0c4a-2222-4333-8444-555566667777";
+    const stored = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.site_pages
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
+    const pages = {
+      pages: [{ id: page, title: "Invented visit", address: "/invented-visit", blocks: [] }],
+    };
+    if (stored[0]?.n === 0) {
+      await w.db.execute(sql`
+        INSERT INTO public.site_pages (organization_id, site_id, pages, version, changed_by)
+        VALUES (${w.a}::uuid, ${w.a1}::uuid, ${JSON.stringify(pages)}::jsonb, 1, ${w.root}::uuid)`);
+    } else {
+      await w.db.execute(sql`
+        UPDATE public.site_pages SET pages = ${JSON.stringify(pages)}::jsonb, version = version + 1,
+          changed_by = ${w.root}::uuid, changed_at = clock_timestamp()
+        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
+    }
+    await writeSitemapDays(w.db, w.a, w.a1, new Map());
+    expect(await dayOf(page)).toBe(await today());
+    await w.db.execute(sql`
+      UPDATE public.sitemap_days SET day = '2026-01-02'
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND item_id = ${page}::uuid`);
+    expect(await writeSitemapDays(w.db, w.a, w.a1, new Map())).toBe(0);
+    expect(await dayOf(page)).toBe("2026-01-02");
   });
 });
 

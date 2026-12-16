@@ -243,6 +243,7 @@ const ALL_TABLES = [
   "site_search_settings",
   "site_themes",
   "site_visitor_unlocks",
+  "sitemap_days",
   "sites",
   "spent_form_seals",
   "stage_sets",

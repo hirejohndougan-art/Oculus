@@ -125,11 +125,12 @@ export function staticMarkOf(input: {
   ) {
     return "card";
   }
-  // A public site's sitemap (S-440b): kept with the cards, so any change
-  // takes it away with them, and the cron run's backstop within the hour.
+  // A public site's sitemap (S-440b; its XML one too, S-440d): kept with the
+  // cards, so any change takes it away with them, and the cron run's
+  // backstop within the hour.
   if (
     query === "" &&
-    path === "/sitemap.txt" &&
+    (path === "/sitemap.txt" || path === "/sitemap.xml") &&
     input.body.length <= MAX_CARD_COPY_BYTES &&
     Object.entries(input.headers).some(
       ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
@@ -215,7 +216,7 @@ export const CARD_COPY_MAX_AGE_MS = 60 * 60 * 1000;
 /**
  * The cron run's backstop (S-258): deletes card copies older than
  * `maxAgeMs` (a change made some way Oculus didn't see still ends within
- * the hour), the sitemap kept with them (S-440b) too, and folders renamed
+ * the hour), the sitemaps kept with them (S-440b, S-440d) too, and folders renamed
  * away by a clear. Only plain files and
  * folders under `oculus-cache/<name>/card/<record>/`; never follows a link.
  * Returns how many copies it deleted.
@@ -253,15 +254,17 @@ export function removeOldCardCopies(
     if (!realDir(card)) continue;
     // The sitemap kept with the cards (S-440b): a record published since
     // reaches it within the hour, even with no other change.
-    const sitemap = join(card, "sitemap.txt");
-    try {
-      const info = lstatSync(sitemap);
-      if (info.isFile() && now - info.mtimeMs > maxAgeMs) {
-        unlinkSync(sitemap);
-        removed++;
+    for (const kept of ["sitemap.txt", "sitemap.xml"]) {
+      const sitemap = join(card, kept);
+      try {
+        const info = lstatSync(sitemap);
+        if (info.isFile() && now - info.mtimeMs > maxAgeMs) {
+          unlinkSync(sitemap);
+          removed++;
+        }
+      } catch {
+        // None kept.
       }
-    } catch {
-      // None kept.
     }
     for (const record of list(card)) {
       const folder = join(card, record);

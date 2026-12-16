@@ -91,6 +91,10 @@ if (card !== null) {
 if (req.url === "/${SITE}/sitemap.txt") {
   ans = { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("https://example.invalid/${SITE}/\\n") };
 }
+// S-440d: its XML sitemap, kept the same way.
+if (req.url === "/${SITE}/sitemap.xml") {
+  ans = { status: 200, headers: { "content-type": "application/xml; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("<urlset/>\\n") };
+}
 if (req.method === "POST") ans = { status: 200, headers: { "content-type": "application/json" }, body: b64("{}") };
 // Oculus names the site an answer under a path site's address is for (S-233).
 if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
@@ -309,6 +313,22 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.txt"))).toBe(false);
       await get(at);
       expect(reached().length).toBe(before + 3);
+    });
+
+    it("keeps a path site's XML sitemap with the cards too, as XML, gone at any change (S-440d)", async () => {
+      const at = `/${SITE}/sitemap.xml`;
+      expect((await get(at)).body).toBe("<urlset/>\n");
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.xml"))).toBe(true);
+      const before = reached().length;
+      const again = await get(at);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe("<urlset/>\n");
+      expect(again.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+      expect(again.headers.get("cache-control")).toBe("private, max-age=300");
+      expect(again.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(again.headers.get("content-security-policy")).toContain("sandbox");
+      await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.xml"))).toBe(false);
     });
 
     it("sends a copy whose file is gone back to Oculus", async () => {
