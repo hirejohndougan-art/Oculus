@@ -76,6 +76,10 @@ export default defineConfig({
       "@oculus/core/library-books": fileURLToPath(
         new URL("./packages/core/src/library-books.ts", import.meta.url),
       ),
+      // Newspaper batches (T-118b1): loaded only by the batch import.
+      "@oculus/core/newspaper-batch": fileURLToPath(
+        new URL("./packages/core/src/newspaper-batch.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),
