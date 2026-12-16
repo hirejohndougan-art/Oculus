@@ -49,13 +49,13 @@ function failure(error: unknown) {
 function Tabs() {
   return (
     <nav aria-label={t("admin.loans.loans.loan_screens")} className={styles.actions}>
-      <NavLink className={frame.navLink} to="/loans" end>
+      <NavLink className={styles.pageTab} to="/loans" end>
         {t("admin.loans.loans.loan_book")}
       </NavLink>
-      <NavLink className={frame.navLink} to="/loans/overdue">
+      <NavLink className={styles.pageTab} to="/loans/overdue">
         {t("admin.loans.loans.overdue")}
       </NavLink>
-      <NavLink className={frame.navLink} to="/loans/unexplained">
+      <NavLink className={styles.pageTab} to="/loans/unexplained">
         {t("admin.loans.loans.unexplained_moves")}
       </NavLink>
     </nav>
@@ -142,7 +142,7 @@ export function LoanBook() {
         <p className={styles.empty}>{t("admin.loans.loans.no_loans_match_these_filters")}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <caption>{t("admin.loans.loans.loans_by_number")}</caption>
             <thead>
               <tr>
@@ -274,7 +274,7 @@ export function OverdueLoans() {
         <p className={styles.empty}>{t("admin.loans.loans.nothing_is_overdue")}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <caption>{t("admin.loans.loans.overdue_loans_and_what_is")}</caption>
             <thead>
               <tr>

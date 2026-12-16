@@ -72,7 +72,7 @@ export function Donors() {
             </>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${styles.cardTable}`}>
                 <caption>{t("admin.accessions.donors.donors_latest_gift_first")}</caption>
                 <thead>
                   <tr>
@@ -88,13 +88,15 @@ export function Donors() {
                       <td>
                         <TextLink href={`/donors/${d.agentId}`}>{d.label}</TextLink>
                       </td>
-                      <td>{String(d.accessions)}</td>
-                      <td>
+                      <td data-label={t("admin.accessions.donors.accessions")}>
+                        {String(d.accessions)}
+                      </td>
+                      <td data-label={t("admin.accessions.donors.last_gift")}>
                         {d.lastReceivedOn === null
                           ? t("admin.accessions.donors.none_yet")
                           : dayText(d.lastReceivedOn)}
                       </td>
-                      <td>
+                      <td data-label={t("admin.accessions.donors.contact_details")}>
                         {d.hasContact
                           ? t("admin.accessions.donors.saved")
                           : t("admin.accessions.donors.none")}

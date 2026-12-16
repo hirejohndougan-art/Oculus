@@ -32,6 +32,7 @@ declare const styles: {
   readonly meta: string;
   readonly option: string;
   readonly pageImage: string;
+  readonly pageTab: string;
   readonly pageText: string;
   readonly pageTitle: string;
   readonly pager: string;

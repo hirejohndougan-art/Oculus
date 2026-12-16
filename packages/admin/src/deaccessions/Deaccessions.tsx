@@ -91,7 +91,7 @@ export function DeaccessionList() {
         <p>{t("admin.deaccessions.deaccessions.no_deaccessions_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <caption>{t("admin.deaccessions.deaccessions.deaccessions_newest_first")}</caption>
             <thead>
               <tr>

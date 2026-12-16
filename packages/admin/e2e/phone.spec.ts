@@ -157,7 +157,6 @@ const DETAILS = [
  */
 const PARTS_LEFT: readonly RegExp[] = [
   /\/design\//, // site design
-  /^\/(accessions|deeds|donors|donor-links|signed-forms|loans|researchers|checkouts|copies|reading-room|intakes|exits|exhibitions|deaccessions|deed-templates)/, // donors and loans
 ];
 
 interface Finding {

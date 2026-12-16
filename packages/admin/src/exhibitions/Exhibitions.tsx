@@ -99,7 +99,7 @@ export function ExhibitionList() {
         <p>{t("admin.exhibitions.exhibitions.no_exhibitions_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <caption>{t("admin.exhibitions.exhibitions.exhibitions_newest_first")}</caption>
             <thead>
               <tr>
