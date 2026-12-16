@@ -48,6 +48,8 @@ declare const styles: {
   readonly proposalDecision: string;
   readonly proposalTitle: string;
   readonly proposals: string;
+  readonly recordTab: string;
+  readonly recordTabs: string;
   readonly red: string;
   readonly screenNote: string;
   readonly search: string;
@@ -55,6 +57,7 @@ declare const styles: {
   readonly sectionTitle: string;
   readonly select: string;
   readonly selectButton: string;
+  readonly tabPanel: string;
   readonly table: string;
   readonly tableWrap: string;
   readonly tag: string;
@@ -63,6 +66,7 @@ declare const styles: {
   readonly thumbButton: string;
   readonly thumbNote: string;
   readonly thumbPlaceholder: string;
+  readonly unsavedDot: string;
   readonly upload: string;
   readonly uploadName: string;
   readonly uploads: string;

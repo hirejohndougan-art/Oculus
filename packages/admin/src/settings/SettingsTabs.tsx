@@ -7,8 +7,9 @@
  * shown under them is the tab panel; its category and page go in the
  * browser's title.
  */
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import { tabRowKeys } from "../components/tabRow";
 import { t } from "../i18n";
 import styles from "./Settings.module.css";
 
@@ -123,37 +124,8 @@ export function settingsPlace(
   return undefined;
 }
 
-/**
- * A row of tabs: arrows, Home and End move the focus along it (the way the
- * page reads in right-to-left languages too); Space opens the tab, as Enter
- * already does for a link.
- */
-function rowKeys(event: KeyboardEvent<HTMLElement>, navigate: (to: string) => void) {
-  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('[role="tab"]'));
-  const at = tabs.indexOf(event.target as HTMLAnchorElement);
-  if (at < 0) return;
-  const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
-  const forward = rtl ? "ArrowLeft" : "ArrowRight";
-  const back = rtl ? "ArrowRight" : "ArrowLeft";
-  let next: number | undefined;
-  if (event.key === forward) next = (at + 1) % tabs.length;
-  else if (event.key === back) next = (at - 1 + tabs.length) % tabs.length;
-  else if (event.key === "Home") next = 0;
-  else if (event.key === "End") next = tabs.length - 1;
-  else if (event.key === " ") {
-    event.preventDefault();
-    const href = tabs[at]?.getAttribute("href");
-    if (href !== null && href !== undefined) navigate(href);
-    return;
-  }
-  if (next === undefined) return;
-  event.preventDefault();
-  tabs[next]?.focus();
-}
-
 export function SettingsTabs(props: { readonly children: ReactNode }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const baseId = useId();
   const place = settingsPlace(location.pathname);
   const category = place?.category;
@@ -186,9 +158,6 @@ export function SettingsTabs(props: { readonly children: ReactNode }) {
   }, [placeKey]);
   const tabId = (id: string) => `${baseId}-tab-${id}`;
   const pageTabId = (path: string) => `${baseId}-page-${path}`;
-  const go = (to: string) => {
-    void navigate(to);
-  };
   return (
     <>
       <nav aria-label={title} ref={rowsRef}>
@@ -196,9 +165,7 @@ export function SettingsTabs(props: { readonly children: ReactNode }) {
           role="tablist"
           aria-label={t("settings.categories")}
           className={styles.tabs}
-          onKeyDown={(e) => {
-            rowKeys(e, go);
-          }}
+          onKeyDown={tabRowKeys}
         >
           {SETTINGS_CATEGORIES.map((c) => {
             const selected = c.id === category?.id;
@@ -232,9 +199,7 @@ export function SettingsTabs(props: { readonly children: ReactNode }) {
               role="tablist"
               aria-label={category.label()}
               className={styles.subTabs}
-              onKeyDown={(e) => {
-                rowKeys(e, go);
-              }}
+              onKeyDown={tabRowKeys}
             >
               {category.pages.map((p) => {
                 const selected = p === place?.page;

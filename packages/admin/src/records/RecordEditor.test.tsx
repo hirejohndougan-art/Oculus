@@ -33,6 +33,7 @@ import {
   recordReply,
 } from "./records.fixtures";
 import { forgetLists } from "./listMemory";
+import { recordTabs, tabOfHash } from "./RecordEditor";
 
 afterEach(() => {
   cleanup();
@@ -574,7 +575,7 @@ describe("the history panel", () => {
         },
       ],
     });
-    const { container } = renderAt(PATH);
+    const { container } = renderAt(`${PATH}?tab=history`);
     await opened();
     const list = await screen.findByRole("list", { name: "Versions, newest first" });
     const items = within(list).getAllByRole("listitem");
@@ -621,7 +622,7 @@ describe("the history panel", () => {
         return [200, { record: {}, version: 4 }];
       },
     });
-    renderAt(PATH);
+    renderAt(`${PATH}?tab=history`);
     await opened();
     await userEvent.click(await screen.findByRole("button", { name: "Restore version 1" }));
     const ask = await screen.findByRole("region", { name: "Restore version 1?" });
@@ -953,5 +954,90 @@ describe("the approval step (S-085b)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     });
+  });
+});
+
+describe("the record editor's tabs (S-620)", () => {
+  it("shows a tab only when it has something for that kind of record", () => {
+    const editor = { edit: true, publish: false, history: true };
+    const none = { deed: false, stage: false };
+    expect(recordTabs(undefined, editor, none)).toEqual(["details"]);
+    expect(recordTabs("object", editor, none)).toEqual([
+      "details",
+      "files",
+      "access",
+      "community",
+      "history",
+    ]);
+    expect(recordTabs("digital_asset", editor, { deed: true, stage: true })).toEqual([
+      "details",
+      "files",
+      "access",
+      "images",
+      "community",
+      "donation",
+      "workflow",
+      "history",
+    ]);
+    expect(recordTabs("object", { edit: false, publish: false, history: false }, none)).toEqual([
+      "details",
+      "files",
+      "community",
+    ]);
+  });
+
+  it("opens Details first, and the tab in the address or an old panel link", async () => {
+    expect(tabOfHash("#history-title")).toBe("history");
+    expect(tabOfHash(`#play=${RECORD_ID}&t=12`)).toBe("files");
+    expect(tabOfHash("#nagpra-title")).toBe("community");
+    expect(tabOfHash("#somewhere")).toBeUndefined();
+
+    server([200, recordReply({ can: CATALOGER })]);
+    const first = renderAt(PATH);
+    await opened();
+    const tablist = screen.getByRole("tablist", { name: "Parts of this record" });
+    expect(
+      within(tablist).getByRole("tab", { name: "Details" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.queryByRole("list", { name: "Versions, newest first" })).toBeNull();
+    await userEvent.click(within(tablist).getByRole("tab", { name: "History" }));
+    expect(await screen.findByRole("list", { name: "Versions, newest first" })).toBeTruthy();
+    expect(first.router.state.location.search).toBe("?tab=history");
+    first.unmount();
+
+    // A reload or a link lands on its tab; so does an old link to the history panel.
+    server([200, recordReply({ can: CATALOGER })]);
+    renderAt(`${PATH}#history-title`);
+    await opened();
+    expect(screen.getByRole("tab", { name: "History" }).getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("list", { name: "Versions, newest first" })).toBeTruthy();
+  });
+
+  it("keeps edits across tabs and marks the tab that has unsaved changes", async () => {
+    server([200, recordReply({ can: CATALOGER })]);
+    renderAt(PATH);
+    await opened();
+    const note = screen.getByLabelText(/^Note \(required\)/);
+    await userEvent.clear(note);
+    await userEvent.type(note, "Tin and glass.");
+    expect(screen.getByRole("tab", { name: "Details, unsaved changes" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    expect(await screen.findByRole("list", { name: "Versions, newest first" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "Details, unsaved changes" }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Note \(required\)/).value).toBe(
+      "Tin and glass.",
+    );
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("moves along the row with the arrow keys and opens a tab with Space", async () => {
+    server([200, recordReply({ can: CATALOGER })]);
+    renderAt(PATH);
+    await opened();
+    screen.getByRole("tab", { name: "Details" }).focus();
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "History" }));
+    await userEvent.keyboard(" ");
+    expect(await screen.findByRole("list", { name: "Versions, newest first" })).toBeTruthy();
   });
 });
