@@ -150,6 +150,9 @@ export function DeletedRecords() {
               <TextLink href={doneLink}>{t("deleted.open_record")}</TextLink>
             )}
           </Note>
+          {done.entry.kind === "digital_asset" ? (
+            <ReturnableFiles recordId={done.restored.recordId} version={done.restored.version} />
+          ) : null}
         </div>
       )}
       {problem === undefined ? null : (
@@ -381,5 +384,90 @@ function DaysForm(props: {
       </form>
       {reauth.form}
     </>
+  );
+}
+
+interface ReturnableFile {
+  readonly fileId: string;
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly removedAt: string;
+}
+
+/**
+ * The files removed from a restored asset in the days before its deletion
+ * (S-582, D-591), offered back: all ticked; Bring back attaches again those
+ * whose copies are still on the server, and says which are gone.
+ */
+function ReturnableFiles(props: { readonly recordId: string; readonly version: number }) {
+  const offered = useQuery({
+    queryKey: ["returnable-files", props.recordId],
+    queryFn: () =>
+      api<{ files: readonly ReturnableFile[] }>(`/api/records/${props.recordId}/returnable-files`),
+  });
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const take = useMutation({
+    mutationFn: (fileIds: readonly string[]) =>
+      api<{ returned: readonly { readonly held: boolean }[]; gone: readonly string[] }>(
+        `/api/records/${props.recordId}/returnable-files`,
+        { method: "POST", body: { fileIds }, ifMatch: props.version },
+      ),
+  });
+  const files = offered.data?.files ?? [];
+  if (files.length === 0) return null;
+  const chosen = files.filter((f) => !unticked.has(f.fileId)).map((f) => f.fileId);
+  if (take.data !== undefined) {
+    return (
+      <Note tone={take.data.gone.length === 0 ? "green" : "amber"}>
+        {t("deleted.files_back", { count: take.data.returned.length })}
+        {take.data.gone.length === 0
+          ? null
+          : ` ${t("deleted.files_gone", { count: take.data.gone.length })}`}
+        {take.data.returned.some((r) => r.held) ? ` ${t("deleted.files_held")}` : null}
+      </Note>
+    );
+  }
+  return (
+    <section aria-labelledby="returnable-files-title">
+      <h2 id="returnable-files-title">{t("deleted.files_title")}</h2>
+      <p className={styles.muted}>{t("deleted.files_lead")}</p>
+      <ul>
+        {files.map((f) => (
+          <li key={f.fileId}>
+            <label>
+              <input
+                type="checkbox"
+                checked={!unticked.has(f.fileId)}
+                disabled={take.isPending}
+                onChange={(e) => {
+                  const next = new Set(unticked);
+                  if (e.target.checked) next.delete(f.fileId);
+                  else next.add(f.fileId);
+                  setUnticked(next);
+                }}
+              />{" "}
+              {f.name}
+            </label>{" "}
+            <span className={styles.muted}>
+              {t("deleted.file_removed", { when: when(f.removedAt) })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {take.error === null ? null : (
+        <Note tone="amber" alert>
+          {problemText(take.error)}
+        </Note>
+      )}
+      <Button
+        isDisabled={chosen.length === 0 || take.isPending}
+        onPress={() => {
+          take.mutate(chosen);
+        }}
+      >
+        {t("deleted.files_bring_back")}
+      </Button>
+    </section>
   );
 }

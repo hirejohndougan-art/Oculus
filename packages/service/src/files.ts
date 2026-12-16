@@ -45,7 +45,7 @@
  * off meanwhile. Locks, always in this order: the record's row, the
  * organization's file lock, then the hold's row.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
   cleanFileName,
@@ -144,12 +144,14 @@ import {
 } from "@oculus/db";
 import { editPermissions, notPermitted, readAccess, RecordAccess, type Refusal } from "./access.js";
 import type { Runner } from "./admin.js";
+import type { ReturnableFile } from "@oculus/db/on-demand";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
   LeaseLockBusy,
   thumbnailAdjustKeyOf,
   type ContentOpener,
+  type CopyStamp,
   type FileStore,
   type ReceivedFile,
   type StoreMarker,
@@ -219,6 +221,27 @@ export type RemovedFile =
   { readonly removed: true } | { readonly removed: false; readonly hold: FileHold };
 
 /** A file's waiting change, as the asset's file list shows it. */
+/** A file a restored record may take back (S-582): the removed row's ID, name, size and type. */
+export interface ReturnableFileView {
+  readonly fileId: string;
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly removedAt: string;
+}
+
+/** What `returnRemovedFiles` did. */
+export interface ReturnedFiles {
+  readonly returned: readonly {
+    readonly fileId: string;
+    readonly file: StoredFile;
+    /** Waiting for approval before the public sites show it (S-082). */
+    readonly held: boolean;
+  }[];
+  /** Asked for, but its copy is gone (or it is no longer offered). */
+  readonly gone: readonly string[];
+}
+
 export interface ListedFileHold {
   readonly id: string;
   readonly change: FileHold["change"];
@@ -532,6 +555,27 @@ export interface FileOperations {
     fileId: string,
     options: RemoveFileOptions,
   ): Promise<ServiceResult<RemovedFile>>;
+  /**
+   * The files a restored record may take back (S-582, D-591): removed from
+   * it in the days before the deletion its restore undid, their copies not
+   * purged. For those who may attach files to it.
+   */
+  listReturnableFiles(
+    context: ServiceContext,
+    recordId: RecordId,
+  ): Promise<ServiceResult<readonly ReturnableFileView[]>>;
+  /**
+   * Attaches again some of those files (by the removed row's ID), from their
+   * copies still on disk (one in the trash put back first), as the person
+   * attaching them, at `expectedVersion` of the asset: each with its old
+   * name and type, scanned as any attach, counted against the
+   * organization's total. A copy found gone is reported in `gone`.
+   */
+  returnRemovedFiles(
+    context: ServiceContext,
+    recordId: RecordId,
+    options: { readonly fileIds: unknown; readonly expectedVersion: number },
+  ): Promise<ServiceResult<ReturnedFiles>>;
   /**
    * The organization's waiting file changes (S-082, D-181) on assets the
    * person may edit or publish, oldest first, each with whether they may
@@ -1149,6 +1193,42 @@ export function fileOperations(
   ): Promise<ServiceRefusal | undefined> {
     const checked = await placeFor(tx, who, recordId, expectedVersion);
     return checked.ok ? undefined : checked;
+  }
+
+  /**
+   * The files a restored asset may take back (S-582), each with the ID it
+   * would be attached under: without `records.edit` (a Scanner, who has
+   * `media.attach` alone) only those the person attached themselves, as
+   * `removeFile` lets them remove only those (review).
+   */
+  async function returnable(
+    tx: Queryable,
+    who: Parameters<PlaceCheck>[1],
+    recordId: RecordId,
+    allowed: { readonly place: RecordPlace; readonly checker: RecordAccess },
+  ): Promise<readonly ReturnableFile[]> {
+    const { returnableFiles } = await import("@oculus/db/on-demand");
+    const files = await returnableFiles(tx, who.organizationId, recordId);
+    const editor = await showsEdit(allowed, recordId);
+    return files.filter((f) => editor || f.createdBy === who.actor);
+  }
+
+  /** The SHA-256 of a stored copy of `size` bytes, or undefined when it can't be read whole. */
+  async function hashOfCopy(
+    organizationId: OrganizationId,
+    sha256: string,
+    size: number,
+  ): Promise<string | undefined> {
+    if (store === undefined) return undefined;
+    const opener = await store.openContent(organizationId, sha256, size).catch(() => undefined);
+    if (opener === undefined) return undefined;
+    try {
+      const hash = createHash("sha256");
+      for await (const chunk of opener()) hash.update(chunk as Uint8Array);
+      return hash.digest("hex");
+    } catch {
+      return undefined;
+    }
   }
 
   /** `attachable`, answering the place and checker when allowed. */
@@ -1876,6 +1956,209 @@ export function fileOperations(
         }
         return { ok: true, value: Object.freeze({ removed: true as const }) };
       });
+    },
+
+    async listReturnableFiles(context, recordId) {
+      return run(
+        "listReturnableFiles",
+        context,
+        async (tx, who): Promise<ServiceResult<readonly ReturnableFileView[]>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          // The attach rule (records.edit, or media.attach for an asset).
+          const allowed = await mayChange(tx, who, recordId, "share", [], editPermissions);
+          if (!allowed.ok) return allowed;
+          if (allowed.place.kind !== "digital_asset") return { ok: true, value: Object.freeze([]) };
+          const files = await returnable(tx, who, recordId, allowed);
+          return {
+            ok: true,
+            value: Object.freeze(
+              files.map((f) =>
+                Object.freeze({
+                  fileId: f.fileId,
+                  name: f.name,
+                  size: f.size,
+                  mediaType: f.mediaType,
+                  removedAt: f.removedAt,
+                }),
+              ),
+            ),
+          };
+        },
+      );
+    },
+
+    async returnRemovedFiles(context, recordId, options) {
+      const { MAX_RETURNABLE_FILES } = await import("@oculus/db/on-demand");
+      const { fileIds } = options;
+      if (
+        !Array.isArray(fileIds) ||
+        fileIds.length === 0 ||
+        fileIds.length > MAX_RETURNABLE_FILES ||
+        !fileIds.every((id) => typeof id === "string" && isRecordId(id))
+      ) {
+        return refusal(
+          ["fileIds"],
+          "invalid_files",
+          `Name 1 to ${String(MAX_RETURNABLE_FILES)} files offered back, by their IDs.`,
+        );
+      }
+      const wanted = [...new Set(fileIds as string[])];
+      // 1. The intent, committed on its own before any copy is moved or
+      // touched (as an attach's, review): each file's `placing` event, so
+      // the purge no longer takes the content whatever happens next, and a
+      // first look at the organization's total for the whole set.
+      const intent = await run(
+        "returnIntent",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{
+            readonly org: OrganizationId;
+            readonly files: ReadonlyMap<string, ReturnableFile & { readonly newId: string }>;
+          }>
+        > => {
+          if (store === undefined) return NO_STORE;
+          const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
+          if (!allowed.ok) return allowed;
+          const offered = await returnable(tx, who, recordId, allowed);
+          const chosen = offered
+            .filter((f) => wanted.includes(f.fileId))
+            .map((f) => Object.freeze({ ...f, newId: randomUUID() }));
+          const extra = chosen.reduce((sum, f) => sum + f.size, 0);
+          if (
+            (await organizationFileBytes(tx, who.organizationId)) + extra >
+            store.maxOrganizationBytes
+          ) {
+            return overQuota();
+          }
+          for (const f of chosen) {
+            await insertStoredFileEvent(
+              tx,
+              who.organizationId,
+              "placing",
+              { id: f.newId, recordId, sha256: f.sha256, size: f.size },
+              who.actor,
+            );
+          }
+          return {
+            ok: true,
+            value: { org: who.organizationId, files: new Map(chosen.map((f) => [f.fileId, f])) },
+          };
+        },
+      );
+      if (!intent.ok) return intent;
+      if (store === undefined) return NO_STORE;
+      // 2. A trashed copy put back (under the file lock, as an attach does).
+      const fromTrash = await run("returnFromTrash", context, async (tx, who) => {
+        await lockOrganizationFiles(tx, who.organizationId);
+        for (const f of intent.value.files.values()) {
+          const back = await store.restoreFromTrash(who.organizationId, f.sha256);
+          if (back !== "none") {
+            await insertSystemEvent(tx, {
+              actorId: userOf(who.actor),
+              kind: "files_restored",
+              files: 1,
+              bytes: f.size,
+            });
+          }
+        }
+        return { ok: true as const, value: true };
+      });
+      if (!fromTrash.ok) return fromTrash;
+      // 3. Each copy hashed, outside any lock (no hashing under the file
+      // lock, S-052 second review): only bytes that are the content named
+      // come back; its stamp, to check nothing changed it meanwhile.
+      const checked = new Map<string, CopyStamp>();
+      const org = intent.value.org;
+      for (const f of intent.value.files.values()) {
+        const stamp = await store.copyStamp(org, f.sha256).catch(() => undefined);
+        if (stamp?.size !== f.size) continue;
+        if ((await hashOfCopy(org, f.sha256, f.size)) !== f.sha256) continue;
+        checked.set(f.fileId, stamp);
+      }
+      // 4. Attached, under the file lock, at the asset's version.
+      const done = await run(
+        "returnRemovedFiles",
+        context,
+        async (tx, who): Promise<ServiceResult<ReturnedFiles>> => {
+          const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
+          if (!allowed.ok) return allowed;
+          await lockOrganizationFiles(tx, who.organizationId);
+          // Read again under the lock: what is offered now.
+          const offered = new Map(
+            (await returnable(tx, who, recordId, allowed)).map((f) => [f.fileId, f]),
+          );
+          const returned: { fileId: string; file: StoredFile; held: boolean }[] = [];
+          const gone: string[] = [];
+          for (const fileId of wanted) {
+            const was = offered.get(fileId);
+            const stamp = checked.get(fileId);
+            const now = await store.copyStamp(who.organizationId, was?.sha256 ?? "0".repeat(64));
+            if (
+              was === undefined ||
+              stamp === undefined ||
+              now?.size !== stamp.size ||
+              now.mtimeNs !== stamp.mtimeNs
+            ) {
+              gone.push(fileId);
+              continue;
+            }
+            // Touched, as every attach touches it (the purge relies on it).
+            const touched = await store.touch(who.organizationId, was.sha256);
+            if (touched === "missing") {
+              gone.push(fileId);
+              continue;
+            }
+            if (!(await organizationHasContent(tx, who.organizationId, was.sha256))) {
+              const used = await organizationFileBytes(tx, who.organizationId);
+              if (used + was.size > store.maxOrganizationBytes) return overQuota();
+            }
+            const file = await insertStoredFile(tx, {
+              organizationId: who.organizationId,
+              id: intent.value.files.get(fileId)?.newId ?? randomUUID(),
+              recordId,
+              sha256: was.sha256,
+              size: was.size,
+              mediaType: was.mediaType,
+              claimedType: was.claimedType,
+              name: was.name,
+              createdBy: who.actor,
+              createdAt: new Date(Math.floor(clock().getTime())),
+            });
+            // Its scan queued as any attach's (S-040): known content keeps its result.
+            if (scanning) await queueScan(tx, who.organizationId, was.sha256);
+            await insertStoredFileEvent(
+              tx,
+              who.organizationId,
+              "attached",
+              file,
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            // Held while the approval step reviews files of a published asset (0144).
+            const held = (await waitingFileHold(tx, who.organizationId, file.id)) !== undefined;
+            returned.push({ fileId, file, held });
+          }
+          return {
+            ok: true,
+            value: Object.freeze({
+              returned: Object.freeze(returned.map((r) => Object.freeze(r))),
+              gone: Object.freeze(gone),
+            }),
+          };
+        },
+      );
+      if (done.ok && done.value.returned.length > 0) scans?.kick();
+      return done;
     },
 
     async listFileHolds(context, listOptions = {}) {

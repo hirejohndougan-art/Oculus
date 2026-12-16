@@ -477,3 +477,97 @@ export function withoutLinksTo(
 function later(a: string, b: string): string {
   return a > b ? a : b;
 }
+
+/** A file removed from a record in the days before its deletion (S-582). */
+export interface ReturnableFile {
+  /** The removed row's ID. */
+  readonly fileId: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly claimedType: string | null;
+  readonly name: string;
+  readonly createdBy: string;
+  readonly removedAt: string;
+}
+
+/** The most files one restored record is offered back. */
+export const MAX_RETURNABLE_FILES = 100;
+
+/**
+ * The files a restored record may take back (S-582, D-591, 0617): those
+ * removed from it in the install's days (`deletedRecordDays`) before the
+ * deletion its newest restore undid, as `removed_files` kept them, whose
+ * content it doesn't hold again since and whose copy S-052's purge hasn't
+ * deleted (a copy in the trash still counts: an attach puts it back). The
+ * copy on disk is checked again when one is taken back (the service).
+ * Empty for a record never restored, or one deleted again since.
+ */
+export async function returnableFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly ReturnableFile[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return [];
+  const rows = await db.rows<{
+    file_id: string;
+    sha256: string;
+    size: number;
+    media_type: string;
+    claimed_type: string | null;
+    name: string;
+    created_by: string;
+    removed_at: string;
+  }>(sql`
+    WITH restored AS (
+      SELECT d.recorded_at AS deleted_at
+      FROM public.record_versions r
+      JOIN public.record_versions d
+        ON d.organization_id = r.organization_id AND d.record_id = r.record_id
+       AND d.version = r.version - 1 AND d.action = 'delete'
+      WHERE r.organization_id = ${organizationId}::uuid AND r.record_id = ${recordId}::uuid
+        AND r.action = 'restore'
+        AND EXISTS (SELECT 1 FROM public.records x
+                    WHERE x.organization_id = r.organization_id AND x.id = r.record_id)
+      ORDER BY r.version DESC
+      LIMIT 1
+    )
+    SELECT DISTINCT ON (f.sha256) f.file_id::text AS file_id, f.sha256,
+           f.byte_size::float8 AS size, f.media_type, f.claimed_type, f.original_name AS name,
+           f.created_by,
+           to_char(f.removed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS removed_at
+    FROM public.removed_files f, restored
+    WHERE f.organization_id = ${organizationId}::uuid AND f.record_id = ${recordId}::uuid
+      -- The deletion's time is cut to milliseconds (0005): a removal in
+      -- the same millisecond, just before it, counts.
+      AND f.removed_at < restored.deleted_at + interval '1 millisecond'
+      AND f.removed_at >= restored.deleted_at - make_interval(days => public.deleted_record_days())
+      AND NOT EXISTS (SELECT 1 FROM public.stored_files s
+                      WHERE s.organization_id = f.organization_id AND s.record_id = f.record_id
+                        AND s.sha256 = f.sha256)
+      AND NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT p.kind FROM public.file_purge_steps p
+          WHERE p.organization_id = f.organization_id AND p.sha256 = f.sha256
+          ORDER BY p.occurred_at DESC, p.id DESC LIMIT 1) newest
+        WHERE newest.kind = 'deleted'
+          AND NOT public.stored_content_kept(f.organization_id, f.sha256))
+    ORDER BY f.sha256, f.removed_at DESC
+    LIMIT ${MAX_RETURNABLE_FILES}`);
+  return Object.freeze(
+    rows
+      .map((r) =>
+        Object.freeze({
+          fileId: r.file_id,
+          sha256: r.sha256,
+          size: r.size,
+          mediaType: r.media_type,
+          claimedType: r.claimed_type,
+          name: r.name,
+          createdBy: r.created_by,
+          removedAt: r.removed_at,
+        }),
+      )
+      .sort((a, b) => (a.removedAt < b.removedAt ? 1 : a.removedAt > b.removedAt ? -1 : 0)),
+  );
+}

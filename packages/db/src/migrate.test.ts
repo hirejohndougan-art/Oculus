@@ -186,6 +186,7 @@ const ALL_TABLES = [
   "recording_tracks",
   "records",
   "relationship_types",
+  "removed_files",
   "request_counts",
   "researcher_events",
   "researcher_visits",

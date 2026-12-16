@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0616_final_deletions.sql";
+export const CATALOG_DETAIL_MIGRATION = "0617_removed_files.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -175,6 +175,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     recording_tracks: "281c97e44f55ad71",
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
+    removed_files: "1479ff5518f221a2",
     request_counts: "5becc655640df233",
     researcher_events: "acbde8a8f92f500f",
     researcher_visits: "38ec04bcc3ebbc0d",
@@ -439,6 +440,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     recording_tracks: "9bc3ec4ce20630b5",
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
+    removed_files: "0e75612df768a0be",
     request_counts: "467909bfc1ad3102",
     researcher_events: "b4adaba8f79776de",
     researcher_visits: "cae2ee4278ad65a5",
@@ -701,6 +703,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     recording_tracks: "da632edfd4dca610",
     records: "444f3d4330aca853",
     relationship_types: "038e1812662bc969",
+    removed_files: "62abf6b69e328be3",
     request_counts: "7150ead68a6ff623",
     researcher_events: "4491aae40f87ad60",
     researcher_visits: "2998349f920f0151",
@@ -961,6 +964,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     recording_tracks: "dc393f9413700841",
     records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
+    removed_files: "db877b42cf88991a",
     request_counts: "dde7cac986439d7a",
     researcher_events: "a12ffb0ea5e179b4",
     researcher_visits: "2ef8a1b88f1572d7",
@@ -1380,6 +1384,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files_check_new: "9df9ea937bee3c82",
     stored_files_fixed: "cc011fdf29ce0b3a",
     stored_files_hold_new: "f0292dedc312f1ab",
+    stored_files_keep_removed: "07df0c7b827b946f",
     submission_records_check: "d3b5a36cd319ff2d",
     sync_keys_guard: "b9ebf4395e329e57",
     system_events_append_only: "92892d0ad752cce8",
@@ -1524,6 +1529,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     recording_tracks: "3e4df78e80f92e2b",
     records: "916d9557d4296fbc",
     relationship_types: "46fd7c02f7852222",
+    removed_files: "f34053c3acf1806d",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",
     researchers: "eca6e0dfa4abac89",
@@ -1582,7 +1588,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     storage_moves: "f13d8dfd6cf8977f",
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
-    stored_files: "ce705a86abf459b7",
+    stored_files: "de0f44c6bba3562d",
     submission_records: "77e83158ef153b27",
     sync_keys: "9b4fc5195d11fd18",
     system_events: "24dc6c78a8ed707b",

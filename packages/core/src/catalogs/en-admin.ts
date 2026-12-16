@@ -4259,6 +4259,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.restored": "{title} is back, as a draft.",
   "deleted.restored_dropped": "Links dropped: {links}.",
   "deleted.open_record": "Open it",
+  // Files removed before the deletion, offered back (S-582, D-591).
+  "deleted.files_title": "Files removed before it was deleted",
+  "deleted.files_lead":
+    "These files were taken off it in the days before its deletion, and their copies may still be on the server. Bring back the ones you want; each comes back with its old name and is checked again as any upload.",
+  "deleted.file_removed": "removed {when}",
+  "deleted.files_bring_back": "Bring back the ticked files",
+  "deleted.files_back": "{count} file(s) brought back.",
+  "deleted.files_held":
+    "Some wait for approval before the public sites show them, as any new file of a published record.",
+  "deleted.files_gone":
+    "{count} could not be: their copies are no longer on the server. Upload them again if you have them.",
   "deleted.more": "Show more",
   "deleted.days_title": "Days a deletion can be undone",
   "deleted.days_label": "Days",
