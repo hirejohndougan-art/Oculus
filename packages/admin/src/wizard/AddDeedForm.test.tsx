@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+// "Make a deed of gift form" (T-188) on the wizard framework (T-179): a
+// starter is copied as a draft, the choices the person turned off are taken
+// out, and the copy is saved as a draft for approval; nothing is approved.
+// Every name here is invented.
+import { cleanup, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { A1 } from "../records/records.fixtures";
+import type { DeedTemplate } from "../deeds/model";
+import { copyBody, decodeDeedForm, shapeDeedTemplate } from "./AddDeedForm";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const TEMPLATE_ID = "d1111111-1111-4111-8111-111111111111";
+
+function template(): DeedTemplate {
+  return {
+    format: "oculus-deed-template",
+    formatVersion: 1,
+    title: "Deed of gift",
+    language: "en",
+    sections: [
+      { id: "about", title: "About you", blocks: [{ id: "donor-name", type: "name" }] },
+      {
+        id: "terms",
+        title: "Terms",
+        blocks: [
+          {
+            id: "restriction",
+            type: "singleChoice",
+            label: "Restrictions",
+            options: [{ id: "none", label: "None" }],
+          },
+          { id: "closed-until-date", type: "date", label: "Until" },
+          { id: "disposal-lead", type: "text", text: "Items we don't keep" },
+          { id: "disposal", type: "singleChoice", label: "Then", options: [] },
+        ],
+      },
+      {
+        id: "extra",
+        title: "Restrictions only",
+        blocks: [{ id: "restriction-other", type: "longAnswer" }],
+      },
+    ],
+  };
+}
+
+describe("Make a deed of gift form (T-188)", () => {
+  it("copies a starter, leaves out what was turned off, and saves a draft", async () => {
+    const user = userEvent.setup();
+    const view = (version: number, title: string) => ({
+      template: {
+        id: TEMPLATE_ID,
+        title,
+        language: "en",
+        status: "draft",
+        version,
+        approvedVersion: null,
+        copiedFrom: null,
+        changedAt: "2026-12-15T00:00:00Z",
+        shownVersion: version,
+        template: template(),
+        problems: [],
+      },
+    });
+    const sent = fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/deed-templates/starters": () => [
+        200,
+        { starters: [{ key: "standard-deed", title: "Standard deed", purpose: "Family papers." }] },
+      ],
+      "GET /api/deed-templates": () => [200, { templates: [] }],
+      "POST /api/deed-templates": () => [201, view(1, "Standard deed")],
+      [`PUT /api/deed-templates/${TEMPLATE_ID}`]: () => [200, view(2, "Our deed")],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-deed-form`);
+    await screen.findByRole("heading", {
+      name: "Which form do you want to start from? (required)",
+    });
+    await user.click(await screen.findByRole("button", { name: /Start from/ }));
+    await user.click(await screen.findByRole("option", { name: "Standard deed" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "What should the form be called? (required)" });
+    const name = screen.getByRole("textbox", { name: /Name of the form/ });
+    await user.clear(name);
+    await user.type(name, "Our deed");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Whose name goes on it?" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Can the donor ask for restrictions?" });
+    await user.click(screen.getByRole("button", { name: /Include the restrictions question/ }));
+    await user.click(await screen.findByRole("option", { name: "No, leave it out" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", {
+      name: "Does the donor say what happens to items you don't keep?",
+    });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Ready to save it for approval?" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Check your answers" });
+    await user.click(await screen.findByRole("button", { name: "Save the form for approval" }));
+    expect(await screen.findByText(/Saved Our deed as a draft deed of gift form/)).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/deed-templates");
+    expect(post?.body).toEqual({ copyOf: { starter: "standard-deed" } });
+    const put = sent.find(
+      (s) => s.method === "PUT" && s.path === `/api/deed-templates/${TEMPLATE_ID}`,
+    );
+    const saved = (put?.body as { template: DeedTemplate }).template;
+    expect(saved.title).toBe("Our deed");
+    const ids = saved.sections.flatMap((s) => s.blocks.map((b) => b.id));
+    expect(ids).toEqual(["donor-name", "disposal-lead", "disposal"]);
+    // Nothing is approved by the wizard.
+    expect(sent.some((s) => s.path.endsWith("/approve"))).toBe(false);
+  });
+
+  it("takes out only what was turned off, and a section left empty goes with it", () => {
+    const base = { title: " T ", source: "starter:x" };
+    const kept = shapeDeedTemplate(template(), { ...base, restrictions: "keep", disposal: "keep" });
+    expect(kept.title).toBe("T");
+    expect(kept.sections).toHaveLength(3);
+    const noRestrictions = shapeDeedTemplate(template(), {
+      ...base,
+      restrictions: "leave out",
+      disposal: "keep",
+    });
+    expect(noRestrictions.sections.map((s) => s.id)).toEqual(["about", "terms"]);
+    // "Not sure" keeps the question in.
+    const unsure = shapeDeedTemplate(
+      template(),
+      { ...base, restrictions: "leave out", disposal: "leave out" },
+      ["restrictions", "disposal"],
+    );
+    expect(unsure.sections).toHaveLength(3);
+    expect(unsure.sections[1]?.blocks).toHaveLength(4);
+  });
+
+  it("reads a source choice and only its own saved shape", () => {
+    expect(copyBody("starter:standard-deed")).toEqual({ copyOf: { starter: "standard-deed" } });
+    expect(copyBody(`template:${TEMPLATE_ID}`)).toEqual({ copyOf: { templateId: TEMPLATE_ID } });
+    expect(copyBody("")).toBeUndefined();
+    expect(copyBody("starter:")).toBeUndefined();
+    expect(decodeDeedForm({ title: 3 })).toBeUndefined();
+    expect(decodeDeedForm({ title: "A" })?.restrictions).toBe("keep");
+  });
+});

@@ -43,6 +43,35 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "shipping-label",
     "wax-seal",
   ]),
+  // T-181: work through records that need something.
+  entry("reconcile", "File records that need sorting", "reconcile", [
+    "catalog-card",
+    "archive-box",
+    "magnifier",
+  ]),
+  // T-191: the Spectrum procedures for things coming in and going out.
+  entry("add-object-entry", "Object entry", "add-object-entry", [
+    "archive-box",
+    "shipping-label",
+    "catalog-card",
+  ]),
+  entry("add-object-exit", "Object exit", "add-object-exit", [
+    "archive-box",
+    "shipping-label",
+    "wax-seal",
+  ]),
+  // T-182: someone brought something in.
+  entry("add-donation", "Log a donation", "add-donation", [
+    "archive-box",
+    "catalog-card",
+    "wax-seal",
+  ]),
+  // T-188: a deed of gift form from a starter or a copy.
+  entry("add-deed-form", "Make a deed of gift form", "add-deed-form", [
+    "wax-seal",
+    "quill-pen",
+    "letter",
+  ]),
   // T-187: invite someone or give a role.
   entry("add-team-member", "Add a team member", "add-team-member", [
     "invitation",
