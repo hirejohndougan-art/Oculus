@@ -9,11 +9,12 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ORG_A,
-  SITE_1,
   fakeServer,
   me,
+  openNavGroup,
+  ORG_A,
   renderAt,
+  SITE_1,
   type Reply,
   type Sent,
 } from "../testing.fixtures";
@@ -92,7 +93,8 @@ describe("who sees Design", () => {
   it("shows the link to the site's managers, and nothing to others", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
     renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    // Under the sidebar's Review and public site group (S-561).
+    const nav = await openNavGroup("Review and public site");
     expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
     cleanup();
     server({
@@ -107,14 +109,14 @@ describe("who sees Design", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Design" })).toBeNull();
     const sidebar = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
+    expect(within(sidebar).queryByRole("link", { name: "Design", hidden: true })).toBeNull();
   });
 
   it("decides the sidebar's link from what the person may do, not from the theme loading (T-084a2b2)", async () => {
     // A manager whose theme settings fail to load still has the link.
     server({ [`GET /api/sites/${SITE_1}/theme`]: [500, { error: "internal_error" }] });
     renderAt(`/sites/${SITE_1}`);
-    let nav = await screen.findByRole("navigation", { name: "Oculus" });
+    let nav = await openNavGroup("Review and public site");
     expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
     cleanup();
     // Someone without the right has no link, even though the theme would load.
@@ -125,7 +127,7 @@ describe("who sees Design", () => {
     renderAt(`/sites/${SITE_1}`);
     nav = await screen.findByRole("navigation", { name: "Oculus" });
     await screen.findByRole("heading", { level: 1 });
-    expect(within(nav).queryByRole("link", { name: "Design" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Design", hidden: true })).toBeNull();
     cleanup();
     // An older server that doesn't say: no link.
     server({
@@ -135,7 +137,7 @@ describe("who sees Design", () => {
     renderAt(`/sites/${SITE_1}`);
     nav = await screen.findByRole("navigation", { name: "Oculus" });
     await screen.findByRole("heading", { level: 1 });
-    expect(within(nav).queryByRole("link", { name: "Design" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Design", hidden: true })).toBeNull();
   });
 
   it("has its tabs", async () => {

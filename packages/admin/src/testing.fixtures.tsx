@@ -3,7 +3,7 @@
  * with a fresh Query client, and a fake `fetch` answering from a table of
  * replies, recording every request (method, path, headers, body).
  */
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { vi } from "vitest";
@@ -115,4 +115,16 @@ export function me(
     csrfToken: "f".repeat(43),
     sites,
   };
+}
+
+/**
+ * Opens the sidebar's group whose heading starts with `name` (S-561) if it
+ * is shut, as a person would to reach its links.
+ */
+export async function openNavGroup(name: string): Promise<HTMLElement> {
+  const nav = await screen.findByRole("navigation", { name: "Oculus" });
+  const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+  const button = await within(nav).findByRole("button", { name: pattern });
+  if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
+  return nav;
 }

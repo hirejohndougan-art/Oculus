@@ -10,11 +10,12 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ORG_A,
-  SITE_1,
   fakeServer,
   me,
+  openNavGroup,
+  ORG_A,
   renderAt,
+  SITE_1,
   type Reply,
   type Sent,
 } from "../testing.fixtures";
@@ -144,8 +145,9 @@ describe("the Accessions list", () => {
   it("gives the sidebar links to people with Donor relations", async () => {
     server({ "GET /api/accessions": FIRST_PAGE });
     renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    const links = await within(nav).findByRole("list", { name: "Donor relations" });
+    // Under the sidebar's Donors group (S-561).
+    const nav = await openNavGroup("Donors");
+    const links = await within(nav).findByRole("list", { name: "Donors" });
     expect(within(links).getByRole("link", { name: "Accessions" }).getAttribute("href")).toBe(
       "/accessions",
     );

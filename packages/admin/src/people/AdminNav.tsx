@@ -3,18 +3,14 @@
  * only where the server answers: the screens ask, the server decides.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-aria-components";
-import { useLocation } from "react-router";
 import { api } from "../api";
-import styles from "./People.module.css";
 import { usePeople } from "./shared";
-import { NavIcon } from "../icons/NavIcon";
+import type { NavEntry } from "../frame/SidebarNav";
 import { t } from "../i18n";
 
 export const AUDIT_ACCESS_KEY = ["audit", "access"] as const;
 
-export function AdminNav() {
-  const location = useLocation();
+export function useAdminLinks(): NavEntry[] {
   const people = usePeople();
   const audit = useQuery({
     queryKey: AUDIT_ACCESS_KEY,
@@ -25,26 +21,15 @@ export function AdminNav() {
     queryKey: ["deed-templates", "access"],
     queryFn: () => api<unknown>("/api/deed-templates"),
   });
-  const links: [string, string, string][] = [];
+  const links: NavEntry[] = [];
   if (people.data !== undefined)
-    links.push(["/people", "People", "ribbon-badge"], ["/roles", "Roles", "key"]);
-  if (audit.data !== undefined) links.push(["/audit", "Audit trail", "logbook"]);
-  if (deeds.data !== undefined) links.push(["/deed-templates", "Deed templates", "will"]);
-  if (links.length === 0) return null;
-  return (
-    <ul className={styles.nav} aria-label={t("admin.people.admin_nav.administration")}>
-      {links.map(([href, label, icon]) => (
-        <li key={href}>
-          <Link
-            className={styles.navLink}
-            href={href}
-            {...(location.pathname.startsWith(href) ? { "aria-current": "page" as const } : {})}
-          >
-            <NavIcon id={icon} />
-            {label}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
+    links.push(
+      { to: "/people", label: t("frame.nav.people"), icon: "ribbon-badge" },
+      { to: "/roles", label: t("frame.nav.roles"), icon: "key" },
+    );
+  if (audit.data !== undefined)
+    links.push({ to: "/audit", label: t("frame.nav.audit"), icon: "logbook" });
+  if (deeds.data !== undefined)
+    links.push({ to: "/deed-templates", label: t("frame.nav.deed_templates"), icon: "will" });
+  return links;
 }

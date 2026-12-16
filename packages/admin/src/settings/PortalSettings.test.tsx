@@ -40,7 +40,7 @@ describe("the Portal settings", () => {
   it("is a tab of System settings", async () => {
     fakeServer({ "GET /api/me": [200, admin], "GET /api/system/portal": [200, { sites: [] }] });
     renderAt("/settings/portal");
-    const tab = await screen.findByRole("link", { name: "Portal" });
+    const tab = await screen.findByRole("tab", { name: "Portal" });
     expect(tab.getAttribute("href")).toBe("/settings/portal");
   });
 

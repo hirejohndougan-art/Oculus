@@ -4,7 +4,7 @@
 // arrival, insurance, where it is kept, and a loan "in" saved through the
 // ordinary loan route; "not sure" answers are never sent. Every name here is
 // invented.
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
@@ -65,7 +65,7 @@ describe("Borrow an item (T-185)", () => {
     await screen.findByRole("heading", { name: /Which items are coming/ });
     await user.type(screen.getByRole("searchbox", { name: /Find an item/ }), "Invented");
     await user.click(screen.getByRole("button", { name: /Search/ }));
-    await user.click(await screen.findByRole("button", { name: /Add/ }));
+    await user.click(await within(screen.getByRole("main")).findByRole("button", { name: /Add/ }));
     await user.type(
       await screen.findByRole("textbox", { name: /Lender's number for Invented print/ }),
       "L-77",

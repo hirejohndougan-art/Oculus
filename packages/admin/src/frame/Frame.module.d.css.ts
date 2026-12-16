@@ -11,7 +11,17 @@ declare const styles: {
   readonly cardTitle: string;
   readonly cog: string;
   readonly content: string;
+  readonly findBox: string;
+  readonly findCount: string;
+  readonly findInput: string;
+  readonly findLabel: string;
+  readonly foundGroup: string;
+  readonly foundText: string;
   readonly frame: string;
+  readonly groupChevron: string;
+  readonly groupCount: string;
+  readonly groupHeading: string;
+  readonly groupName: string;
   readonly icon: string;
   readonly initials: string;
   readonly lead: string;
@@ -45,6 +55,7 @@ declare const styles: {
   readonly separator: string;
   readonly settingsButton: string;
   readonly sidebar: string;
+  readonly sideNav: string;
   readonly skip: string;
   readonly topbar: string;
   readonly topbarBrand: string;

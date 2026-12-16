@@ -3972,6 +3972,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Words from N10 (merged by train-M3-9).
   // System settings › Sync conflicts (T-162d, D-492).
   "settings.tab.sync_conflicts": "Sync conflicts",
+  "settings.categories": "Kinds of setting",
+  "settings.category.records": "Sites and records",
+  "settings.category.people": "People and access",
+  "settings.category.public": "Public sites",
+  "settings.category.files": "Files and preservation",
+  "settings.category.system": "System",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",

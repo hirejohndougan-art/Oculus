@@ -10,6 +10,7 @@
  * "you may not see researchers". Nothing is kept in the browser beyond the
  * query cache in memory, and no ID number is ever asked for.
  */
+import type { NavEntry } from "../frame/SidebarNav";
 import { useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,6 @@ import { dayText } from "../accessions/model";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
-import { NavIcon } from "../icons/NavIcon";
 import { t } from "../i18n";
 import { useRecordTitles } from "../loans/queries";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
@@ -112,45 +112,22 @@ export function Tabs() {
 }
 
 /** The sidebar's Reading room links, shown only when the server lists researchers for this person. */
-export function ReadingRoomNav() {
+export function useReadingRoomLinks(): NavEntry[] {
   const list = useQuery({
     queryKey: RESEARCHERS,
     queryFn: () => api<{ researchers: ResearcherView[] }>("/api/researchers"),
   });
-  if (list.data === undefined) return null;
-  return (
-    <div className={frame.navGroup}>
-      <span className={frame.selectorLabel}>
-        {t("admin.readingroom.reading_room.reading_room")}
-      </span>
-      <ul className={frame.navList} aria-label={t("admin.readingroom.reading_room.reading_room")}>
-        <li>
-          <NavLink className={frame.navLink} to="/researchers">
-            <NavIcon id="magnifier" />
-            {t("admin.readingroom.reading_room.researchers")}
-          </NavLink>
-        </li>
-        <li>
-          <NavLink className={frame.navLink} to="/checkouts">
-            <NavIcon id="archive-box" />
-            {t("admin.readingroom.reading_room.checkouts")}
-          </NavLink>
-        </li>
-        <li>
-          <NavLink className={frame.navLink} to="/copies">
-            <NavIcon id="magnifier" />
-            {t("readingroom.copies")}
-          </NavLink>
-        </li>
-        <li>
-          <NavLink className={frame.navLink} to="/reading-room/statistics">
-            <NavIcon id="archive-box" />
-            {t("readingroom.statistics")}
-          </NavLink>
-        </li>
-      </ul>
-    </div>
-  );
+  if (list.data === undefined) return [];
+  return [
+    {
+      to: "/researchers",
+      label: t("admin.readingroom.reading_room.researchers"),
+      icon: "magnifier",
+    },
+    { to: "/checkouts", label: t("admin.readingroom.reading_room.checkouts"), icon: "archive-box" },
+    { to: "/copies", label: t("readingroom.copies"), icon: "magnifier" },
+    { to: "/reading-room/statistics", label: t("readingroom.statistics"), icon: "archive-box" },
+  ];
 }
 
 const TODAY = () => new Date().toISOString().slice(0, 10);

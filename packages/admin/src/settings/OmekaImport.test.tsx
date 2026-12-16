@@ -86,7 +86,7 @@ describe("Import from Omeka S", () => {
     renderAt("/settings/omeka-import");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
     expect(
-      within(tabs).getByRole("link", { name: "Import from Omeka S" }).getAttribute("href"),
+      within(tabs).getByRole("tab", { name: "Import from Omeka S" }).getAttribute("href"),
     ).toBe("/settings/omeka-import");
     expect(await screen.findByText(/sets OCULUS_OMEKA_DIR/)).toBeTruthy();
   });

@@ -66,7 +66,7 @@ describe("time zone settings", () => {
     ).toBeTruthy();
     expect(screen.getByText("For Invented Archive only.")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("link", { name: "Time zone" })).toBeTruthy();
+    expect(within(nav).getByRole("tab", { name: "Time zone" })).toBeTruthy();
     await user.type(field(), "  America/Chicago ");
     await user.click(screen.getByRole("button", { name: "Change the time zone" }));
     // Asked first, saying what changes; nothing sent yet.

@@ -324,6 +324,122 @@
   padding: 0 10px;
 }
 
+/* The sidebar's folding groups and "Find a page" (S-561, D-540). */
+.sideNav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* A shut group's links (the class's display would otherwise win over [hidden]). */
+.navList[hidden] {
+  display: none;
+}
+.findBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px;
+}
+.findLabel {
+  font: 600 11px var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--nav-group-label);
+}
+.findInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--nav-group-label);
+  border-radius: var(--radius-control);
+  background: var(--frame-dark);
+  color: #ffffff;
+  font: 400 var(--size-small) var(--font-body);
+}
+.findInput:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.findCount {
+  margin: 0;
+  min-height: 0;
+  font-size: var(--size-caption);
+  color: var(--nav-text-muted);
+}
+.findCount:empty {
+  display: none;
+}
+.foundText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  padding: 4px 0;
+}
+.foundGroup {
+  font-weight: 400;
+  font-size: var(--size-caption);
+  color: var(--nav-text-muted);
+}
+.groupHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--nav-group-label);
+  font: 600 11px var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  text-align: left;
+  cursor: pointer;
+}
+.groupHeading:hover {
+  color: #ffffff;
+  background: var(--nav-active);
+}
+.groupHeading:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.groupChevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.groupHeading[aria-expanded="true"] .groupChevron {
+  transform: rotate(45deg);
+}
+.groupName {
+  flex: 1;
+}
+.groupCount {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--nav-active);
+  color: var(--nav-text-muted);
+  text-align: center;
+  letter-spacing: 0;
+}
+[dir="rtl"] .groupHeading {
+  text-align: right;
+}
+[dir="rtl"] .groupChevron {
+  transform: rotate(135deg);
+}
+[dir="rtl"] .groupHeading[aria-expanded="true"] .groupChevron {
+  transform: rotate(45deg);
+}
+
 /* "View public site" (T-070): under the site selector, and in Settings › Sites. */
 .publicLink,
 .publicLinkLight {

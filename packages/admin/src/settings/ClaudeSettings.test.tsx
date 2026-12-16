@@ -63,7 +63,7 @@ describe("System settings › Claude", () => {
     renderAt("/settings/claude");
     expect(await screen.findByRole("heading", { name: "Claude" })).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("link", { name: "Claude" })).toBeTruthy();
+    expect(within(nav).getByRole("tab", { name: "Claude" })).toBeTruthy();
     expect(screen.getByText(/sent to Anthropic/)).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: "Claude is on for this organization" }));
     await user.type(

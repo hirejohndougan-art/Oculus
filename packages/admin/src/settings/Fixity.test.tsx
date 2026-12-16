@@ -78,7 +78,7 @@ describe("Settings › Fixity checks", () => {
     server([200, REPORT]);
     renderAt("/settings/fixity");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Fixity checks" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Fixity checks" }).getAttribute("href")).toBe(
       "/settings/fixity",
     );
     expect(await screen.findByText("2 stored files failed their last check.")).toBeTruthy();

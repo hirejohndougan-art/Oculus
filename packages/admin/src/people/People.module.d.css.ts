@@ -11,8 +11,6 @@ declare const styles: {
   readonly list: string;
   readonly listItem: string;
   readonly muted: string;
-  readonly nav: string;
-  readonly navLink: string;
   readonly notes: string;
   readonly panel: string;
   readonly panelTitle: string;

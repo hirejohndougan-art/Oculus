@@ -6,13 +6,11 @@
  *
  * STAFF ONLY.
  */
-import { NavLink } from "react-router";
+import type { NavEntry } from "../frame/SidebarNav";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
-import frame from "../frame/Frame.module.css";
-import { NavIcon } from "../icons/NavIcon";
 import styles from "../records/Records.module.css";
 import {
   STATUS_LABELS,
@@ -33,22 +31,17 @@ export function daysText(e: {
 }
 
 /** The sidebar's link, shown only when the server lists exhibitions for this person. */
-export function ExhibitionNav() {
+export function useExhibitionLinks(): NavEntry[] {
   const list = useExhibitions();
-  if (list.data === undefined) return null;
-  return (
-    <div className={frame.navGroup}>
-      <span className={frame.selectorLabel}>{t("admin.exhibitions.exhibitions.exhibitions")}</span>
-      <ul className={frame.navList} aria-label={t("admin.exhibitions.exhibitions.exhibitions")}>
-        <li>
-          <NavLink className={frame.navLink} to="/exhibitions" end>
-            <NavIcon id="picture-frame" />
-            {t("admin.exhibitions.exhibitions.exhibitions")}
-          </NavLink>
-        </li>
-      </ul>
-    </div>
-  );
+  if (list.data === undefined) return [];
+  return [
+    {
+      to: "/exhibitions",
+      label: t("admin.exhibitions.exhibitions.exhibitions"),
+      icon: "picture-frame",
+      end: true,
+    },
+  ];
 }
 
 function Row(props: { readonly view: ExhibitionView }) {

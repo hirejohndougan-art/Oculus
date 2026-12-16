@@ -1,6 +1,7 @@
 // The class names of Settings.module.css (checked by styles.test.ts).
 declare const styles: {
   readonly box: string;
+  readonly categoryPanel: string;
   readonly check: string;
   readonly checks: string;
   readonly fieldCard: string;
@@ -13,6 +14,9 @@ declare const styles: {
   readonly passwordForm: string;
   readonly row: string;
   readonly rowLink: string;
+  readonly settingsPage: string;
+  readonly subTab: string;
+  readonly subTabs: string;
   readonly tab: string;
   readonly tabs: string;
 };

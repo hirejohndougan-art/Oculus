@@ -54,7 +54,7 @@ describe("Clean up removed files", () => {
     server(STATUS);
     renderAt("/settings/removed-files");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Removed files" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Removed files" }).getAttribute("href")).toBe(
       "/settings/removed-files",
     );
     expect(
