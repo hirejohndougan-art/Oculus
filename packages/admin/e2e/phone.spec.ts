@@ -130,7 +130,6 @@ const ORGANIZATION_ROUTES = [
   "settings/updates",
   "settings/backups",
   "settings/time-zone",
-  "settings/printed-fonts",
 ];
 
 /** The lists whose first entry is opened and measured too. */
