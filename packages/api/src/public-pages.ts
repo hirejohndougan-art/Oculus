@@ -353,12 +353,14 @@ import {
   MAX_RESULTS_PAGE,
   RESULTS_PAGE_SIZE,
   SEARCH_VIEW_PATH,
+  MAX_ITEM_FIND_WORDS,
   SEARCH_VIEW_SECONDS,
   SearchCache,
   chipsOf,
   filtersWithout,
   isSearch,
   parseSearchState,
+  resultHref,
   resultsCsv,
   searchResultsPage,
   searchWordsOf,
@@ -2812,6 +2814,8 @@ export type HomeCard = BrowseEntry & {
   readonly inPerson?: boolean;
   /** The record the picture belongs to, when it isn't the card's own (a scan). */
   readonly pictureOf?: string;
+  /** The words searched for, found on its pages (S-454): its link asks the item page to mark them. */
+  readonly findWords?: string;
 };
 
 export interface HomeContent {
@@ -2983,7 +2987,7 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
     ${cards.map(
       (e) =>
         html`<li>
-          <a href="/records/${e.id}">
+          <a href="${resultHref(e)}">
             ${
               e.fileId === undefined && e.inPerson === true
                 ? inPersonHtml(e.id, "card")
@@ -8896,6 +8900,33 @@ export function publicPages(options: PublicPageOptions): {
             // The page's placeholders in one read (S-416).
             if (format !== "csv") {
               entries.splice(0, entries.length, ...(await withPlaceholders(site, entries)));
+              // Results found by their pages' text link to the item page
+              // with the words, so it marks them (S-454): one read for the
+              // page, cached with its other reads, left off when it fails.
+              // The words travel only as long as the item page reads them.
+              const asked = state.q.trim();
+              if (asked !== "" && asked.length <= MAX_ITEM_FIND_WORDS && entries.length > 0) {
+                const shown = entries.map((e) => e.id);
+                const found = await cached(
+                  `word-hits ${JSON.stringify([asked, shown])}`,
+                  async () => {
+                    const { recordsWithPublicWordHits } = await import("@oculus/db/on-demand");
+                    return recordsWithPublicWordHits(
+                      options.db,
+                      site.organizationId,
+                      site.siteId,
+                      shown,
+                      asked,
+                      timeLimit,
+                    );
+                  },
+                ).catch(() => new Set<string>());
+                entries.splice(
+                  0,
+                  entries.length,
+                  ...entries.map((e) => (found.has(e.id) ? { ...e, findWords: asked } : e)),
+                );
+              }
             }
           } catch (error) {
             slots.give();

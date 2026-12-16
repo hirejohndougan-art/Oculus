@@ -316,6 +316,7 @@ export type {
   CleaningSites,
   StaleLinkRow,
   TermWithoutUriRow,
+  UsedTermRow,
 } from "./data-cleaning.js";
 export type {
   ExhibitionSaveOutcome,

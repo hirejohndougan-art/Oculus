@@ -4267,6 +4267,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.flagged_line": "missing in {inventory} on {day}; recorded in {place}",
   "inventory.no_place": "no place recorded",
   "inventory.deleted_record": "A record that has been deleted",
+  "inventory.download_csv": "Download the report (CSV)",
+  "inventory.print": "Print the report",
+  "inventory.csv_title": "Title",
+  "inventory.csv_record": "Record ID",
+  "inventory.csv_outcome": "Found",
+  "inventory.csv_expected": "Where it should be",
+  "inventory.csv_found": "Where it was found",
+  "inventory.csv_note": "Note",
+  "inventory.csv_written": "Place written down",
+  "inventory.csv_yes": "Yes",
+  "inventory.missing_flag": "Missing since {day}, found missing by the inventory check",
+  "inventory.missing_flag_place": "It should be in {place}.",
+  "inventory.missing_flag_until":
+    "It stays marked missing until a move or a later inventory finds it.",
+  "inventory.missing_pill": "Missing since {day}",
   "inventory.back": "All inventories",
   "inventory.open_lead": "Started {day}. Mark each item as you find it.",
   "inventory.finished_lead": "Finished {day}. This is the report; it can't be changed.",
@@ -4393,6 +4408,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.term.find": "Find matching words",
   "wizard.term.finding": "Looking…",
   "wizard.term.suggestions": "Matching words: choose one",
+  "wizard.term.used": "Already used on this site",
+  "wizard.term.starters": "Common choices",
   "wizard.term.none": "Nothing matched. Try other words, or use your own words.",
   "wizard.term.use_own": "Use my own words",
   "wizard.term.own_note":
@@ -4496,6 +4513,49 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.plain.language.explain":
     "The language of any writing or speech in it. Leave it empty if there is none.",
   "wizard.plain.language.example": "English; Spanish.",
+  // The examples for a kind of site's templates (S-577, T-177's profiles).
+  "wizard.plain.item_title.example.fine-art": "Harbor at Dusk, oil on canvas",
+  "wizard.plain.item_title.example.anthropology-archaeology":
+    "Shell-tempered pottery sherd from the bayou site",
+  "wizard.plain.item_title.example.natural-history": "Blue crab, collected at the bayou mouth",
+  "wizard.plain.item_title.example.small-library":
+    "A History of the Gulf Coast Railroad, first edition",
+  "wizard.plain.description.example.fine-art":
+    "A small oil painting of fishing boats in an orange evening light, signed lower right.",
+  "wizard.plain.description.example.anthropology-archaeology":
+    "A rim sherd with incised lines, found in the second test pit, with charcoal nearby.",
+  "wizard.plain.description.example.natural-history":
+    "An adult male crab, dried, with both claws; one leg is missing.",
+  "wizard.plain.description.example.small-library":
+    "A bound history of the local railroad, with fold-out maps and the author's signature.",
+  "wizard.plain.creator.example.fine-art": "The artist's signature, lower right: J. Invented.",
+  "wizard.plain.creator.example.anthropology-archaeology":
+    "Made by the people who lived at the bayou site; maker unknown.",
+  "wizard.plain.creator.example.natural-history": "Collected by the museum's 1978 field survey.",
+  "wizard.plain.creator.example.small-library":
+    "Written by an invented local author; printed by a Galveston press.",
+  "wizard.plain.material.example.fine-art": "Oil on canvas; bronze on a marble base.",
+  "wizard.plain.material.example.anthropology-archaeology": "Fired clay with crushed shell.",
+  "wizard.plain.material.example.natural-history": "Dried specimen; in alcohol.",
+  "wizard.plain.material.example.small-library": "Cloth binding; paperback.",
+  "wizard.plain.extent.example.fine-art": "24 x 36 inches, framed.",
+  "wizard.plain.extent.example.anthropology-archaeology": "1 sherd, 5 cm across.",
+  "wizard.plain.extent.example.natural-history": "1 specimen, 14 cm across the shell.",
+  "wizard.plain.extent.example.small-library": "1 volume, 312 pages.",
+  "wizard.plain.date.example.fine-art": "Painted about 1935; 1960s.",
+  "wizard.plain.date.example.anthropology-archaeology":
+    "Excavated June 1987; made about AD 800 to 1200.",
+  "wizard.plain.date.example.natural-history": "Collected May 12, 1978.",
+  "wizard.plain.date.example.small-library": "Published 1922; reprinted 1950.",
+  "wizard.plain.subject.example.fine-art": "A seascape: harbors, boats, sunsets.",
+  "wizard.plain.subject.example.anthropology-archaeology":
+    "Pottery; shell middens; the site's name.",
+  "wizard.plain.subject.example.natural-history": "Crabs; estuaries; the place it was found.",
+  "wizard.plain.subject.example.small-library": "Railroads; the history of the town.",
+  "wizard.plain.place.example.fine-art": "Painted at the harbor in Galveston, Texas.",
+  "wizard.plain.place.example.anthropology-archaeology": "The bayou site, test pit 2, 40 cm down.",
+  "wizard.plain.place.example.natural-history": "Mouth of the bayou, Galveston County, Texas.",
+  "wizard.plain.place.example.small-library": "Published in Houston, Texas.",
   "wizard.plain.history.question": "What do you know about their life or history?",
   "wizard.plain.history.why":
     "A few lines help people tell them apart from others with the same name.",
@@ -4838,6 +4898,107 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.files.kept": "Kept from view (NAGPRA)",
   "nagpra.files.kept_note":
     "This record is marked as possibly NAGPRA-related. Its files are listed, but only someone with NAGPRA access can open, preview or download them.",
+  "site_setup.ids_title": "How will you number things?",
+  "site_setup.ids_lead":
+    "ID numbers are shared by every site of your organization. Each kind of number either is typed in by staff or is given out in order, and the first number it gives out is shown here.",
+  "site_setup.ids_none": "Your organization has no ID numbers yet.",
+  "site_setup.ids_list": "Your organization's ID numbers",
+  "site_setup.ids_typed": "{name}: typed in by staff",
+  "site_setup.ids_auto": "{name}: given out in order, starting at {first}",
+  "site_setup.ids_new": "Add a way of numbering",
+  "site_setup.ids_name": "Its name",
+  "site_setup.ids_name_help": "For example Accession number or Library number.",
+  "site_setup.ids_style": "How the numbers look",
+  "site_setup.ids_style.prefix": "A fixed start, then a running number (DPL1, DHS-0001)",
+  "site_setup.ids_style.year": "The year, then a number that restarts each year (2026.001)",
+  "site_setup.ids_start": "The fixed start",
+  "site_setup.ids_start_help": "Letters and marks such as DPL or DHS-. It can't end with a digit.",
+  "site_setup.ids_digits": "Digits in the running number",
+  "site_setup.ids_digits_help":
+    "1 to {most}. Shorter numbers are padded with zeros: 4 digits gives 0001.",
+  "site_setup.ids_start_digit":
+    "The fixed start can't end with a digit, or the numbers couldn't be told apart from it.",
+  "site_setup.ids_preview_waiting": "The first number will show here.",
+  "site_setup.ids_preview": "The first number will be {first}.",
+  "site_setup.ids_add": "Add this way of numbering",
+  "site_setup.ids_added": "Added {name}.",
+  "site_setup.ids_later":
+    "Change these later, or add a format check, under System settings › ID numbers. New ones are staff only and never reuse a number until you change that there.",
+  "site_setup.publishing_title": "Rights and publishing",
+  "site_setup.approval_title": "The approval step",
+  "site_setup.approval_on": "Records are reviewed before they are published",
+  "site_setup.approval_help":
+    "When it is on, editors submit records for review and a reviewer publishes them. It applies to every site of your organization.",
+  "site_setup.approval_save": "Keep this choice",
+  "site_setup.approval_saved_on": "The approval step is on.",
+  "site_setup.approval_saved_off": "The approval step is off.",
+  "site_setup.rights_default":
+    "A record's rights statement is chosen when it is catalogued, from the choices ticked above; there is no default statement to set.",
+  "site_setup.accessibility":
+    "The accessibility check is always on: every page, theme and colour is checked against WCAG 2.2 AA before it is published, and anything that fails waits until it is fixed.",
+  "site_setup.publishing_later":
+    "Change the approval step later under System settings › Publishing, and the rights choices in the site's Site settings.",
+  "site_setup.look_title": "How should it look?",
+  "site_setup.look_lead":
+    "A theme sets the public site's colours, fonts and layouts, and passes the accessibility check as it comes. Choosing one puts it live on this site at once; its pages stay drafts.",
+  "site_setup.look_legend": "Theme",
+  "site_setup.look_current": "{name} (this site's theme)",
+  "site_setup.look_starter": "{name} (installed when you choose it)",
+  "site_setup.look_use": "Use this theme",
+  "site_setup.look_saved": "Its theme: {name}.",
+  "site_setup.look_warnings":
+    "The accessibility check found things that may make the site harder to use with {name}:",
+  "site_setup.look_anyway": "Use it anyway",
+  "site_setup.look_later":
+    "Change the theme, its colours, fonts and logo later in Site Design › Themes and Theme settings.",
+  "site_setup.finish_look_unchanged": "Its theme was left as it was.",
+  "site_setup.title_site": "Set up “{name}” step by step",
+  "site_setup.site_link": "Set up this site step by step",
+  "site_setup.site_managers_only": "Only this site's managers and system managers can set it up.",
+  "site_setup.pages_title": "Its starting pages",
+  "site_setup.pages_lead":
+    "The site starts with draft pages whose wording in square brackets is yours to fill in. Nothing shows to the public until you publish it.",
+  "site_setup.pages_list": "The site's pages",
+  "site_setup.pages_page": "{title} ({address})",
+  "site_setup.pages_legal_all":
+    "It has its privacy notice, terms of use and accessibility statement.",
+  "site_setup.pages_legal_title": "Legal pages from the approved wording",
+  "site_setup.pages_legal_lead":
+    "Add {pages} from the starter wording your organization's attorney approved, as drafts linked from every page's footer once published.",
+  "site_setup.pages_features": "Include the paragraphs for what this site uses",
+  "site_setup.pages_legal_add": "Add the legal pages",
+  "site_setup.pages_added": "Added {count, plural, one {# page} other {# pages}} to the drafts.",
+  "site_setup.pages_later":
+    "Fill in the words in brackets, change the pages and publish them in Site Design › Pages.",
+  "site_setup.people_title": "Who works here?",
+  "site_setup.people_lead":
+    "Give people a role on this site. A role says what they may do here: catalog, review, manage the site and so on.",
+  "site_setup.people_none": "Nobody has a role on this site yet, apart from system managers.",
+  "site_setup.people_list": "People with a role here",
+  "site_setup.people_row": "{name}: {roles}",
+  "site_setup.people_give": "Give someone a role here",
+  "site_setup.people_person": "Person",
+  "site_setup.people_choose_person": "Choose a person",
+  "site_setup.people_role": "Role",
+  "site_setup.people_choose_role": "Choose a role",
+  "site_setup.people_role_help": "Only the roles you may give are offered.",
+  "site_setup.people_give_button": "Give the role",
+  "site_setup.people_given": "{name} is now {role} on this site.",
+  "site_setup.people_invite": "Invite someone new",
+  "site_setup.people_email": "Their email address",
+  "site_setup.people_invite_help":
+    "They get an email with a link that works for 7 days. Give them a role here once they have accepted.",
+  "site_setup.people_invite_button": "Send the invitation",
+  "site_setup.people_invited": "An invitation is on its way to {email}.",
+  "site_setup.people_later": "Change roles later under People.",
+  "site_setup.address_check": "Check the address",
+  "site_setup.address_answers": "{address} answers.",
+  "site_setup.address_not_yet":
+    "The address doesn't answer yet (the server said {status}). Check the server's settings, or ask whoever runs it.",
+  "site_setup.address_unreachable":
+    "The address couldn't be reached. Check the server's settings, or ask whoever runs it.",
+  "site_setup.address_elsewhere":
+    "{address} is on a host of its own, which this page can't check. Open View public site to see that it answers.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

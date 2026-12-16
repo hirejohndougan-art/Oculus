@@ -8,6 +8,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { inventoryCsv, inventoryFileName } from "./report";
 
 afterEach(() => {
   cleanup();
@@ -183,9 +184,52 @@ describe("inventory checks", () => {
       applyMoves: true,
       confirm: true,
     });
+    // The report can be downloaded and printed.
+    expect(await screen.findByRole("button", { name: "Download the report (CSV)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Print the report" })).toBeTruthy();
     // The report has no buttons to change it.
     await screen.findByText(/Finished 2026-12-15\./);
     expect(screen.queryByRole("button", { name: /Take back/ })).toBeNull();
     expect(screen.getByText(/Missing: 2\./)).toBeTruthy();
+  });
+});
+
+describe("an inventory's report (S-501)", () => {
+  const words = {
+    columns: ["Title", "Record ID", "Found", "Expected", "Found at", "Note", "Written"],
+    outcome: {
+      pending: "Not checked",
+      in_place: "In place",
+      elsewhere: "Elsewhere",
+      missing: "Missing",
+    },
+    deleted: "Deleted",
+    yes: "Yes",
+  };
+
+  it("lists the missing and misplaced first, with every cell safe to open", () => {
+    const view = open({
+      state: "finished",
+      finishedAt: "2026-12-15T11:00:00.000Z",
+      entries: [
+        entry(R1, "Invented jug", "in_place"),
+        { ...entry(R2, '=HYPERLINK("x")', "missing"), note: "Shelf, top" },
+        {
+          ...entry("b3333333-3333-4333-8333-333333333333", "", "elsewhere"),
+          title: null,
+          foundLabel: "Invented Room B",
+          applied: true,
+        },
+      ],
+    }) as never;
+    const csv = inventoryCsv(view, words);
+    expect(csv.split("\r\n")).toEqual([
+      "Title,Record ID,Found,Expected,Found at,Note,Written",
+      `"'=HYPERLINK(""x"")",${R2},Missing,Invented Room A,,"Shelf, top",`,
+      "Deleted,b3333333-3333-4333-8333-333333333333,Elsewhere,Invented Room A,Invented Room B,,Yes",
+      `Invented jug,${R1},In place,Invented Room A,,,`,
+      "",
+    ]);
+    expect(inventoryFileName(view)).toBe("inventory-room-a-2026-12-15.csv");
   });
 });

@@ -119,6 +119,25 @@ export function authorityApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     {
+      // The first-time path's term suggestions (S-576): terms already used
+      // in a field on the working site, and the built-in starter list.
+      method: "GET",
+      path: "/api/term-suggestions",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const field = queryText(request, "field");
+        const vocabulary = queryText(request, "vocabulary");
+        const words = queryText(request, "words");
+        if (field === undefined) throw new Refusal(400, "bad_query");
+        const result = await service.termSuggestions(context, {
+          field,
+          ...(vocabulary === undefined ? {} : { vocabulary }),
+          ...(words === undefined ? {} : { words }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
       method: "GET",
       path: "/api/name-groups",
       handler: signedIn("search", false, async (request, reply, { context }) => {

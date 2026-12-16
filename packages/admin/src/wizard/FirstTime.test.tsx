@@ -167,6 +167,64 @@ describe("the first-time path (S-543)", () => {
     expect(record.fields).not.toHaveProperty("level_of_description");
   });
 
+  it("offers the site's own terms and the starter list first, before any look-up (S-576)", async () => {
+    const user = userEvent.setup();
+    const sent = server(["cataloger"], {
+      "GET /api/term-suggestions?field=subject&vocabulary=lcsh": () => [
+        200,
+        {
+          used: [
+            { label: "Invented shrimping", uri: INVENTED_URI, vocabulary: "lcsh", uses: 4 },
+            { label: "Invented docks", uri: "", vocabulary: "lcsh", uses: 1 },
+          ],
+          starters: ["Churches", "Ships"],
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Shrimp boats");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Describe it in a few sentences" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Topics: what is this item about?" });
+    await screen.findByRole("group", { name: "Already used on this site" });
+    const asked = sent.find((s) => s.path.startsWith("/api/term-suggestions"));
+    expect(asked?.headers["x-oculus-site"]).toBe(SITE_1);
+    // Typing narrows both lists.
+    await user.type(screen.getByRole("textbox", { name: /ordinary words/ }), "sh");
+    const used = screen.getByRole("group", { name: "Already used on this site" });
+    expect(within(used).getByRole("button", { name: "Invented shrimping" })).toBeTruthy();
+    expect(within(used).queryByRole("button", { name: "Invented docks" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Common choices" })).queryByRole("button", {
+        name: "Churches",
+      }),
+    ).toBeNull();
+    await user.click(within(used).getByRole("button", { name: "Invented shrimping" }));
+    expect(screen.getByRole("button", { name: "Remove Invented shrimping" })).toBeTruthy();
+    // A chosen term isn't offered again; the starters are all back once the words are cleared.
+    expect(screen.queryByRole("group", { name: "Already used on this site" })).not.toBeNull();
+    await user.click(
+      within(screen.getByRole("group", { name: "Common choices" })).getByRole("button", {
+        name: "Ships",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "When was it made?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "More details for experienced archivists" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Save as a draft record" }));
+    await screen.findByText(/Saved Shrimp boats as a draft record/);
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/records");
+    const record = (post?.body as { record: { fields: Record<string, unknown> } }).record;
+    expect(record.fields.subject).toEqual([
+      { label: "Invented shrimping", uri: INVENTED_URI, vocabulary: "lcsh" },
+      // A starter term is kept as own words are.
+      { label: "Ships", vocabulary: "lcsh" },
+    ]);
+  });
+
   it("asks the expert details only when they are turned on, and can be turned off", async () => {
     const user = userEvent.setup();
     server(["cataloger"]);

@@ -4,13 +4,17 @@
  * words and picks from what Oculus suggests; Oculus fills in the authorized
  * name, its address and its vocabulary itself. Suggestions come from the
  * Library of Congress look-up, only where the site has turned look-ups on
- * (`/api/authority-lookup`, T-138f2); terms already used on the site and the
- * starter lists are S-576's. "Use my own words" is always there: the words
+ * (`/api/authority-lookup`, T-138f2). Offered first, before the look-up
+ * (S-576, `/api/term-suggestions`): the terms already used in the field on
+ * the site, most used first, and the built-in starter list, both narrowed
+ * by the words typed; a starter term is kept as "my own words" are (labels
+ * only). "Use my own words" is always there: the words
  * are kept as a term with no address, which Data Cleaning's list of Library
  * of Congress terms without an address (T-009a) shows a staff member to
  * match later.
  */
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
@@ -50,7 +54,39 @@ interface Found {
   readonly uri: string;
 }
 
+/** What `/api/term-suggestions` answers (S-576). */
+export interface TermSuggestions {
+  readonly used: readonly {
+    readonly label: string;
+    readonly uri: string;
+    readonly vocabulary: string;
+    readonly uses: number;
+  }[];
+  readonly starters: readonly string[];
+}
+
+/** The most suggestions of each kind shown at once. */
+const SHOWN = 8;
+
+/** The suggestions holding the words typed (any case), at most `SHOWN` of each, none already chosen. */
+export function narrowSuggestions(
+  suggestions: TermSuggestions | undefined,
+  words: string,
+  chosen: readonly string[],
+): TermSuggestions {
+  const wanted = words.trim().toLowerCase();
+  const taken = new Set(chosen.map((c) => c.toLowerCase()));
+  const fits = (label: string) =>
+    !taken.has(label.toLowerCase()) && (wanted === "" || label.toLowerCase().includes(wanted));
+  return {
+    used: (suggestions?.used ?? []).filter((u) => fits(u.label)).slice(0, SHOWN),
+    starters: (suggestions?.starters ?? []).filter(fits).slice(0, SHOWN),
+  };
+}
+
 export function PlainTerm(props: {
+  /** The working site, whose terms are suggested (S-576). */
+  readonly siteId?: string;
   readonly field: FieldDefinition;
   readonly value: FormValue;
   readonly onChange: (value: FormValue) => void;
@@ -65,6 +101,21 @@ export function PlainTerm(props: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
   const chosen = chosenTerms(props.value);
+  const suggestions = useQuery({
+    queryKey: ["term-suggestions", props.siteId ?? "", field.key, source],
+    queryFn: () =>
+      api<TermSuggestions>(
+        `/api/term-suggestions?${new URLSearchParams({ field: field.key, vocabulary: source }).toString()}`,
+        props.siteId === undefined ? {} : { site: props.siteId },
+      ),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const offered = narrowSuggestions(
+    suggestions.data,
+    words,
+    chosen.map((c) => (typeof c === "string" ? c : (c.label ?? ""))),
+  );
 
   function add(term: PartValue) {
     props.onChange(withTerm(field, props.value, term));
@@ -115,6 +166,48 @@ export function PlainTerm(props: {
                 </li>
               );
             })}
+          </ul>
+        </div>
+      )}
+      {offered.used.length === 0 ? null : (
+        <div role="group" aria-label={t("wizard.term.used")}>
+          <p className={styles.meta}>{t("wizard.term.used")}</p>
+          <ul>
+            {offered.used.map((u) => (
+              <li key={`${u.label}-${u.uri}-${u.vocabulary}`}>
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    add({
+                      label: u.label,
+                      uri: u.uri,
+                      vocabulary: u.vocabulary === "" ? source : u.vocabulary,
+                    });
+                  }}
+                >
+                  {u.label}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {offered.starters.length === 0 ? null : (
+        <div role="group" aria-label={t("wizard.term.starters")}>
+          <p className={styles.meta}>{t("wizard.term.starters")}</p>
+          <ul>
+            {offered.starters.map((label) => (
+              <li key={label}>
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    add(ownWordsTerm(field, label));
+                  }}
+                >
+                  {label}
+                </Button>
+              </li>
+            ))}
           </ul>
         </div>
       )}

@@ -237,3 +237,69 @@ export async function staleLinkLabels(
       : {}),
   });
 }
+
+/** A term used in a field on the sites asked about, and how often (S-576). */
+export interface UsedTermRow {
+  readonly label: string;
+  /** Empty when the term was kept without an address. */
+  readonly uri: string;
+  readonly vocabulary: string;
+  readonly uses: number;
+}
+
+/** The most used terms one suggestion read returns. */
+export const MAX_USED_TERMS = 30;
+
+const TERM_FIELD = /^[a-z][a-z0-9_]{0,63}$/;
+const TERM_VALUES = 'lax $[*] ? (@.label.type() == "string" && @.label != "")';
+
+/**
+ * STAFF ONLY: the terms already used in template field `field` of records on
+ * `sites` (one organization), grouped by label, address and vocabulary,
+ * most used first, at most `limit` (S-576's suggestions on the first-time
+ * path). `words`, when given, keeps those whose label holds it, any case.
+ */
+export async function termsUsedInField(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: CleaningSites,
+  field: string,
+  options: { readonly words?: string; readonly limit?: number } = {},
+): Promise<readonly UsedTermRow[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (sites !== "all" && (!Array.isArray(sites) || !sites.every((s) => isSiteId(s)))) {
+    throw new TypeError('sites is "all" or a list of site IDs.');
+  }
+  if (!TERM_FIELD.test(field)) throw new TypeError("Not a field key.");
+  const limit = options.limit ?? MAX_USED_TERMS;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_USED_TERMS) {
+    throw new TypeError("Not a limit.");
+  }
+  const words = (options.words ?? "").normalize("NFC").trim().slice(0, 200);
+  if (sites !== "all" && sites.length === 0) return Object.freeze([]);
+  const all = sites === "all";
+  const rows = await db.rows<{ label: string; uri: string; vocabulary: string; uses: number }>(sql`
+    SELECT v ->> 'label' AS label, coalesce(v ->> 'uri', '') AS uri,
+           coalesce(v ->> 'vocabulary', '') AS vocabulary, count(*)::integer AS uses
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_path_query(r.fields -> ${field}::text, ${TERM_VALUES}::jsonpath) AS v
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND r.fields ? ${field}::text
+      AND (${words}::text = '' OR strpos(lower(v ->> 'label'), lower(${words}::text)) > 0)
+    GROUP BY 1, 2, 3
+    ORDER BY uses DESC, lower(v ->> 'label'), 1, 2, 3
+    LIMIT ${limit}::integer`);
+  return Object.freeze(
+    rows
+      .filter((r) => typeof r.label === "string" && r.label.trim() !== "")
+      .map((r) =>
+        Object.freeze({
+          label: r.label.slice(0, 500),
+          uri: r.uri,
+          vocabulary: r.vocabulary,
+          uses: r.uses,
+        }),
+      ),
+  );
+}

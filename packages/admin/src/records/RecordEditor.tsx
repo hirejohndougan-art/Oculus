@@ -100,6 +100,7 @@ import {
   useTemplates,
 } from "./queries";
 import styles from "./Records.module.css";
+import { MissingNote } from "../inventories/MissingNote";
 
 /** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
 const ImageAdjustmentsPanel = lazy(() =>
@@ -937,6 +938,13 @@ function Editor(props: EditorProps) {
           siteId={props.siteId}
           recordId={reply.record.id}
           recordSiteId={reply.record.siteId}
+        />
+      )}
+      {reply === undefined ? null : (
+        <MissingNote
+          key={`${reply.record.id}-missing`}
+          siteId={siteId}
+          recordId={reply.record.id}
         />
       )}
       {/* NAGPRA (T-171b3), near the top so whoever handles it reads how: handling instructions for anyone who sees the record; the mark and consents for nagpra.view holders (the server says). */}

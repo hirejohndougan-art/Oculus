@@ -9,6 +9,7 @@ import {
   helpNote,
   parseSearchState,
   plainWords,
+  resultHref,
   resultsCsv,
   searchWordsOf,
   spellingSuggestion,
@@ -208,5 +209,15 @@ describe("range filters on sortable fields (T-192c)", () => {
   it("ignores an empty box and a name that is not a range", () => {
     const state = parse({ q: "x", "num.copies.min": "", "num.Copies.min": undefined });
     expect(state.filters.ranges).toBeUndefined();
+  });
+});
+
+describe("a result found by its pages' text (S-454)", () => {
+  const id = "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+  it("links to its item page with the words, opening the book at the first place found", () => {
+    expect(resultHref({ id })).toBe(`/records/${id}`);
+    expect(resultHref({ id, findWords: "ferry ledger & co" })).toBe(
+      `/records/${id}?q=ferry%20ledger%20%26%20co&book=found`,
+    );
   });
 });

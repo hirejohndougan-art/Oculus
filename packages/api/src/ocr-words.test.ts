@@ -18,7 +18,11 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
-import { readPublicWordHits, saveFileTextWords } from "@oculus/db/on-demand";
+import {
+  readPublicWordHits,
+  recordsWithPublicWordHits,
+  saveFileTextWords,
+} from "@oculus/db/on-demand";
 import {
   createInProcessRenderer,
   createService,
@@ -333,6 +337,17 @@ describe("searching inside a published item (T-157b)", () => {
       await readPublicWordHits(reader, w.a, w.a2, ids.ledger as never, "ferry", { maxHits: 10 }),
     ).toEqual([]);
     expect((await get(`/iiif/${ids.photo ?? ""}/search?q=ferry`)).statusCode).toBe(404);
+  });
+
+  it("says which search results have the words on their pages (S-454)", async () => {
+    const both = [ids.ledger ?? "", ids.photo ?? "", "not an id"];
+    expect([...(await recordsWithPublicWordHits(reader, w.a, w.a1, both, "Ferry"))]).toEqual([
+      ids.ledger,
+    ]);
+    expect((await recordsWithPublicWordHits(reader, w.a, w.a1, both, "steamboat")).size).toBe(0);
+    expect((await recordsWithPublicWordHits(reader, w.a, w.a1, both, "  ")).size).toBe(0);
+    // Another site's pages: nothing.
+    expect((await recordsWithPublicWordHits(reader, w.a, w.a2, both, "ferry")).size).toBe(0);
   });
 
   it("marks the words looked for on the item page's pictures (T-157c)", async () => {

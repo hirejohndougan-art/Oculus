@@ -381,7 +381,11 @@ export type {
   CollectionPathStep,
   CollectionUnitRow,
 } from "./collections.js";
-export type { DataCleaningOperations, DataCleaningReport } from "./data-cleaning.js";
+export type {
+  DataCleaningOperations,
+  DataCleaningReport,
+  TermSuggestions,
+} from "./data-cleaning.js";
 export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";

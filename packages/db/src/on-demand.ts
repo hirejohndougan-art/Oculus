@@ -41,8 +41,10 @@ export {
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,
+  MAX_USED_TERMS,
   lcTermsWithoutUri,
   staleLinkLabels,
+  termsUsedInField,
 } from "./data-cleaning.js";
 export {
   MAX_NAME_RECORDS,
@@ -195,7 +197,12 @@ export {
   wantFileText,
   wantedFileTexts,
 } from "./file-texts.js";
-export { MAX_WORD_SEARCH_TERMS, readPublicWordHits, saveFileTextWords } from "./file-text-words.js";
+export {
+  MAX_WORD_SEARCH_TERMS,
+  readPublicWordHits,
+  recordsWithPublicWordHits,
+  saveFileTextWords,
+} from "./file-text-words.js";
 export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
   FileTextProblem,

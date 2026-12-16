@@ -128,7 +128,7 @@ import { BagsLazy } from "./settings/BagsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
-import { SiteSetupLazy } from "./settings/SiteSetupLazy";
+import { SiteSetupForSiteLazy, SiteSetupLazy } from "./settings/SiteSetupLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -261,6 +261,7 @@ export const ROUTES: RouteObject[] = [
           { path: "*", element: <NotFound /> },
           { path: "sites/:siteId", element: <SiteHome /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
+          { path: "sites/:siteId/setup", element: <SiteSetupForSiteLazy /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },

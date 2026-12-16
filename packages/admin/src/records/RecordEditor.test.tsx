@@ -65,6 +65,46 @@ async function opened() {
   return screen.findByRole("heading", { level: 1, name: "An invented lantern" });
 }
 
+describe("the missing flag (S-501)", () => {
+  it("says when the latest inventory found the record missing, linking to it", async () => {
+    const inventory = "c1111111-1111-4111-8111-111111111111";
+    server([200, recordReply()], {
+      [`GET /api/missing-records?record=${RECORD_ID}`]: [
+        200,
+        {
+          missing: [
+            {
+              recordId: RECORD_ID,
+              title: "An invented lantern",
+              siteId: SITE_1,
+              inventoryId: inventory,
+              inventoryName: "Invented Room A",
+              since: "2026-12-15T11:00:00.000Z",
+              expectedLabel: "Invented shelf 2",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(PATH);
+    await opened();
+    expect(
+      await screen.findByText(/Missing since 2026-12-15, found missing by the inventory check/),
+    ).toBeTruthy();
+    expect(screen.getByText(/It should be in Invented shelf 2\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invented Room A" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/inventories/${inventory}`,
+    );
+  });
+
+  it("shows nothing when the record isn't missing or the read fails", async () => {
+    server([200, recordReply()]);
+    renderAt(PATH);
+    await opened();
+    expect(screen.queryByText(/Missing since/)).toBeNull();
+  });
+});
+
 describe("the record editor's form", () => {
   it("is built from the template, with help, staff marks and inherited values", async () => {
     server([

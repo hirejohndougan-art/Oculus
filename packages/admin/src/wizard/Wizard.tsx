@@ -381,7 +381,7 @@ export function Wizard<A>(props: WizardProps<A>) {
   );
 
   const mode: StepMode = { firstTime };
-  const plain = firstTime ? plainWords(step?.plainKey) : undefined;
+  const plain = firstTime ? plainWords(step?.plainKey, step?.plainProfile) : undefined;
   const nameOf = (s: WizardStep) =>
     (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;
 

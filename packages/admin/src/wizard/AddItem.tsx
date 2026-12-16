@@ -47,6 +47,7 @@ import { Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
 import { DateInWordsHelper } from "./DateInWords";
 import { stepsFromTemplate, type WizardStep } from "./model";
 import { PlainTerm } from "./PlainTerm";
+import { profileOfTemplate } from "./plain";
 import { addFileToItem, scanTemplateFor } from "./itemFiles";
 import { hiddenKeys, smartRecord } from "../records/smartFields";
 
@@ -215,10 +216,14 @@ export function itemSteps(
   });
   const rank = (s: WizardStep) => GROUP_ORDER.indexOf(groupOf.get(s.fieldKey ?? "") ?? "what");
   const ordered = [...asked].sort((a, b) => rank(a) - rank(b));
+  // The wizard's own steps give the template's kind of site's examples too (S-577).
+  const profile = profileOfTemplate(template.key);
+  const own = (step: WizardStep): WizardStep =>
+    profile === undefined ? step : { ...step, plainProfile: profile };
   return [
-    ...(hasTypes ? [TYPE_STEP] : []),
-    ...(offersFiles ? [filesStep()] : []),
-    TITLE_STEP,
+    ...(hasTypes ? [own(TYPE_STEP)] : []),
+    ...(offersFiles ? [own(filesStep())] : []),
+    own(TITLE_STEP),
     ...ordered,
   ];
 }
@@ -611,7 +616,7 @@ export function AddItem(props: { readonly siteId: string }) {
         };
         // S-543 (3): on the first-time path a term is chosen from ordinary words, never an address.
         if (mode.firstTime && field.kind === "controlled_term") {
-          return <PlainTerm field={field} value={value} onChange={change} />;
+          return <PlainTerm siteId={siteId} field={field} value={value} onChange={change} />;
         }
         const input = (
           <FieldInput
