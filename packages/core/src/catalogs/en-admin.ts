@@ -4525,6 +4525,56 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.donation.deed": "Deed of gift",
   "admin.wizard.donation.no_deed_yet":
     "A deed of gift comes if you later decide to accept it as a gift.",
+  "admin.wizard.deed_gift.title": "Get a deed of gift signed",
+  "admin.wizard.deed_gift.no_rights":
+    "Your role on this site doesn't include donor links or deeds.",
+  "admin.wizard.deed_gift.lead":
+    "From an accession to a signed deed: which accession and form, what the deed covers, and how the donor signs: a QR code on their phone, an emailed link, this tablet, or a printed form scanned back.",
+  "admin.wizard.deed_gift.accessions_failed":
+    "The accessions couldn't be loaded. Try again in a moment.",
+  "admin.wizard.deed_gift.chosen": "Chosen:",
+  "admin.wizard.deed_gift.find_accession": "Find an accession by number or donor",
+  "admin.wizard.deed_gift.none_waiting": "No accession waiting for a deed matches.",
+  "admin.wizard.deed_gift.choose": "Choose",
+  "admin.wizard.deed_gift.log_first": "The gift isn't an accession yet: log the donation first",
+  "admin.wizard.deed_gift.no_approved_form":
+    "No deed of gift form is approved yet. Make one with Make a deed of gift form, then have it approved.",
+  "admin.wizard.deed_gift.form": "Deed of gift form",
+  "admin.wizard.deed_gift.pick_accession_first": "Choose the accession first.",
+  "admin.wizard.deed_gift.accession_failed": "The accession couldn't be loaded.",
+  "admin.wizard.deed_gift.nothing_listed":
+    "The accession lists nothing that arrived, so the deed would be empty. Fix the accession first.",
+  "admin.wizard.deed_gift.edit_list": "Fix the list on the accession",
+  "admin.wizard.deed_gift.how": "How will the donor sign?",
+  "admin.wizard.deed_gift.site": "Site whose public pages open the form",
+  "admin.wizard.deed_gift.days": "Days the link stays open (1 to 60)",
+  "admin.wizard.deed_gift.email": "The donor's email address",
+  "admin.wizard.deed_gift.standing": "Where the deed stands",
+  "admin.wizard.deed_gift.not_marked_sent":
+    "The deed went out, but the accession couldn't be marked sent. Mark it on the accession's deed screen.",
+  "admin.wizard.deed_gift.deed_is": "The accession's deed is",
+  "admin.wizard.deed_gift.printed_waiting":
+    "Printed and waiting for its scan. Attach the signed scan below (it goes through the virus scan), then check it and mark the deed signed.",
+  "admin.wizard.deed_gift.check_and_mark": "Check the scan and mark the deed signed",
+  "admin.wizard.deed_gift.address_gone":
+    "The link's address is shown only once. To show the QR code again, make a new link; the old one is withdrawn.",
+  "admin.wizard.deed_gift.emailed": "The link was emailed to the donor.",
+  "admin.wizard.deed_gift.qr_label": "QR code that opens the deed of gift form",
+  "admin.wizard.deed_gift.qr_help":
+    "The donor scans this with their phone camera. It holds only the link, which works once and expires.",
+  "admin.wizard.deed_gift.open_tablet": "Open the form on this tablet",
+  "admin.wizard.deed_gift.not_public":
+    "This site has no public address here yet, so only the link's path is shown.",
+  "admin.wizard.deed_gift.copy": "Copy the link",
+  "admin.wizard.deed_gift.copied": "Copied",
+  "admin.wizard.deed_gift.send_again": "Send again",
+  "admin.wizard.deed_gift.show_again": "Show the QR code again",
+  "admin.wizard.deed_gift.until": "open until",
+  "admin.wizard.deed_gift.cancel_link": "Cancel this link",
+  "admin.wizard.deed_gift.state_signed": "Signed",
+  "admin.wizard.deed_gift.state_withdrawn": "Cancelled",
+  "admin.wizard.deed_gift.state_expired": "Expired",
+  "admin.wizard.deed_gift.state_sent": "Sent, not signed yet",
   "admin.wizard.reconcile.title": "File records that need sorting",
   "admin.wizard.reconcile.lead":
     "Pick one thing to look for. Records are read one at a time; those that don't have the problem are passed over, and each that does gets the one question that fixes it. Stop whenever you like: nothing is saved until you say so.",

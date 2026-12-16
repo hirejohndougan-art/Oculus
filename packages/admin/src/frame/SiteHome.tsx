@@ -33,6 +33,9 @@ const Reconcile = lazy(() => import("../wizard/Reconcile").then((m) => ({ defaul
 const AddDonation = lazy(() =>
   import("../wizard/AddDonation").then((m) => ({ default: m.AddDonation })),
 );
+const DeedOfGift = lazy(() =>
+  import("../wizard/DeedOfGift").then((m) => ({ default: m.DeedOfGift })),
+);
 const AddDeedForm = lazy(() =>
   import("../wizard/AddDeedForm").then((m) => ({ default: m.AddDeedForm })),
 );
@@ -583,6 +586,25 @@ export function SiteAddDonation() {
       render={(site) => (
         <WizardLoading>
           <AddDonation
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/deed-of-gift`: "Get a deed of gift signed" (T-183). */
+export function SiteDeedOfGift() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <DeedOfGift
             key={`${site.siteId}/${draft ?? "new"}`}
             siteId={site.siteId}
             draftId={draft}

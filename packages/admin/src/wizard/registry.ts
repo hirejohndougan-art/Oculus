@@ -66,6 +66,12 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "catalog-card",
     "wax-seal",
   ]),
+  // T-183: an accession to a signed deed.
+  entry("deed-of-gift", "Get a deed of gift signed", "deed-of-gift", [
+    "wax-seal",
+    "quill-pen",
+    "archive-box",
+  ]),
   // T-188: a deed of gift form from a starter or a copy.
   entry("add-deed-form", "Make a deed of gift form", "add-deed-form", [
     "wax-seal",
