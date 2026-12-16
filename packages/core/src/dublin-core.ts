@@ -419,6 +419,38 @@ export const LIBRARY_BOOK_DUBLIN_CORE: DublinCoreMappingPreset = mapping("librar
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/**
+ * Newspapers (T-118, D-444): a title's MARC 21 fields by the Library of
+ * Congress's crosswalk, its earlier and later names as `replaces` and
+ * `isReplacedBy`; an issue's date as `date` (what its title's page lists it
+ * by), its volume, number and edition as its `bibliographicCitation`.
+ */
+export const NEWSPAPER_TITLE_DUBLIN_CORE: DublinCoreMappingPreset = mapping("newspaper-title", [
+  ["place_of_publication", "spatial"],
+  ["publisher", "publisher"],
+  ["years_published", "date"],
+  ["frequency", "description"],
+  ["lccn", "identifier"],
+  ["issn", "identifier"],
+  ["oclc_number", "identifier"],
+  ["language", "language"],
+  ["preceding_titles", "replaces"],
+  ["succeeding_titles", "isReplacedBy"],
+  ["summary", "description"],
+  ["subjects", "subject"],
+  ["issues_held", "extent"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
+export const NEWSPAPER_ISSUE_DUBLIN_CORE: DublinCoreMappingPreset = mapping("newspaper-issue", [
+  ["issue_date", "date"],
+  ["volume", "bibliographicCitation"],
+  ["issue_number", "bibliographicCitation"],
+  ["edition", "bibliographicCitation"],
+  ["missing_pages", "description"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const DIGITAL_ASSET_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   "dublin-core-digital-asset",
   [
@@ -444,6 +476,8 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     PLACE_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
     LIBRARY_BOOK_DUBLIN_CORE,
+    NEWSPAPER_TITLE_DUBLIN_CORE,
+    NEWSPAPER_ISSUE_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),
 );

@@ -32,6 +32,10 @@
       "types": "./dist/library-books.d.ts",
       "import": "./dist/library-books.js"
     },
+    "./newspaper-batch": {
+      "types": "./dist/newspaper-batch.d.ts",
+      "import": "./dist/newspaper-batch.js"
+    },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
       "import": "./dist/photo-tags.js"

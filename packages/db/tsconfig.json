@@ -18,6 +18,7 @@
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/library-books": ["../core/src/library-books.ts"],
+      "@oculus/core/newspaper-batch": ["../core/src/newspaper-batch.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],

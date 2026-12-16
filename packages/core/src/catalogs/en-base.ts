@@ -1191,6 +1191,24 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.books.local_call_number": "Call number",
   "public.books.copy_number": "Copy",
   "public.books.shelf_location": "Shelf",
+  // A newspaper title's issues by year and date (T-118, D-444).
+  "public.newspaper.browse": "Issues by year",
+  "public.newspaper.all_issues": "Browse every year",
+  "public.newspaper.page_title": "{title}: issues",
+  "public.newspaper.year_title": "{title}, {year}",
+  "public.newspaper.lead": "Choose a year, then an issue to read it page by page with its text.",
+  "public.newspaper.year_lead": "Choose an issue to read it page by page with its text.",
+  "public.newspaper.years": "Years",
+  "public.newspaper.no_issues": "No issues of this paper have been published here yet.",
+  "public.newspaper.issue_count": "{count, plural, one {# issue} other {# issues}}",
+  "public.newspaper.undated":
+    "{count, plural, one {# issue has no date and is listed} other {# issues have no date and are listed}} on the paper’s own page.",
+  "public.newspaper.earlier": "Earlier: {year}",
+  "public.newspaper.later": "Later: {year}",
+  "public.newspaper.all_years": "All years",
+  "public.newspaper.about": "About {title}",
+  "public.newspaper.search_label": "Search the text of every issue",
+  "public.newspaper.first_only": "Only the first {count, number} issues of this year are listed.",
   // People tagged in a photo, in the admin (T-195c, D-475).
   "phototags.title": "People in the photos",
   "phototags.lead":

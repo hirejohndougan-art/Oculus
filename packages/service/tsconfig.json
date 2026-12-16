@@ -25,6 +25,7 @@
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],
       "@oculus/core/omeka": ["../core/src/omeka.ts"],
       "@oculus/core/library-books": ["../core/src/library-books.ts"],
+      "@oculus/core/newspaper-batch": ["../core/src/newspaper-batch.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
@@ -46,7 +47,8 @@
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],
       "@oculus/db/researchers": ["../db/src/researchers.ts"],
-      "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"]
+      "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"],
+      "@oculus/db/newspapers": ["../db/src/newspapers.ts"]
     }
   },
   "include": ["src"]

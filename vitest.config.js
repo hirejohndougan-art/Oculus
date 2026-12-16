@@ -76,6 +76,10 @@ export default defineConfig({
       "@oculus/core/library-books": fileURLToPath(
         new URL("./packages/core/src/library-books.ts", import.meta.url),
       ),
+      // Newspaper batches (T-118b1): loaded only by the batch import.
+      "@oculus/core/newspaper-batch": fileURLToPath(
+        new URL("./packages/core/src/newspaper-batch.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),
@@ -137,6 +141,10 @@ export default defineConfig({
       ),
       "@oculus/db/saved-reports": fileURLToPath(
         new URL("./packages/db/src/saved-reports.ts", import.meta.url),
+      ),
+      // Newspapers' issue lists (T-118): loaded only by a title's public pages.
+      "@oculus/db/newspapers": fileURLToPath(
+        new URL("./packages/db/src/newspapers.ts", import.meta.url),
       ),
       "@oculus/db/owner-check": fileURLToPath(
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
