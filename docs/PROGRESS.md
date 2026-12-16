@@ -4,6 +4,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-16 09:55 CT · merge train M3, train-M3-21 (round 3, nineteenth batch)
+
+Merged reviewer R1's branch alone (no builder branch had new commits): R1's review of six round 3 items, docs only (REVIEW-LATER.md ticks and one roadmap line). No builder task merged, so no new REVIEW-LATER lines.
+- R1 reviewed 6 items and fixed 0: S-422's group (S-422, S-420, S-421 (a), S-410: lost-code reset, sign-in pictures), S-441 (lost-code reset ends sessions), S-447 (public Subjects counts), T-157b (IIIF Content Search), T-139a4b (a public site's languages) and T-171b1 (the NAGPRA mark never public). No security findings. One correctness finding filed as S-618, BUILD LATER (John, 2026-12-16 triage rule), under T-157b: Content Search's 500-hit cap is applied before it keeps page 1 of each file and leaves out adjusted pictures, so words on later pictures can be missed. It is a bug in round 3 work; R1 marked it BUILD LATER, so it waits for John (it overlaps S-453, N18's adjusted-picture hits).
+- Gate: on train-M3-21: case, Prettier, ESLint in parts (each package, then the rest; the whole-tree run was killed for memory again on this 7 GB machine), typecheck, 11,563 tests, build, budgets (admin first load 549 of 570 KB; one-request start-up 338 of 340), e2e (14), audit, licenses, baseline: all passed. Baseline stays 11,563 (no code changed). Main did not move meanwhile.
+- Left: N6's T-186 waits on T-116 (still open); N15's S-585 waits on John; N12's T-171b3b and other lines still to build (N12 and N18 are on). No builder woken: N6 and N15 are off and none of their waiting lines' deps finished.
+- Numbers: next free migration 0618, decision D-616, S-619.
+
 ## 2026-12-16 07:53 CT · merge train M3, train-M3-20 (round 3, eighteenth batch)
 
 Merged 8 task lines (2 parent lines now done too): N6 (T-183, the deed of gift wizard), N12 (T-171b2 NAGPRA consents, T-171b3a the NAGPRA tools in the admin), N15 (S-582, S-583, S-584) and N18 (T-118b2 newspaper batch import, so T-118b and T-118 are done; S-563 erasing a volunteer's email); unreviewed (Stage 2b). REVIEW-LATER.md has a line for each.
