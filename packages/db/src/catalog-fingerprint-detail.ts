@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0581_archivematica.sql";
+export const CATALOG_DETAIL_MIGRATION = "0584_deleted_record_restore.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -675,7 +675,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_terms: "de494bd83b3fcbf1",
     record_type_versions: "d029ddb5118d8e85",
     record_types: "257ac9e265f7b305",
-    record_versions: "5d5fcc5922b2ff59",
+    record_versions: "46727390c25a0019",
     recording_track_events: "d7f2ef201c42b565",
     recording_tracks: "da632edfd4dca610",
     records: "444f3d4330aca853",
@@ -928,7 +928,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_terms: "8e21e394de5be74b",
     record_type_versions: "6e63117d864910c0",
     record_types: "3b38a22927203aca",
-    record_versions: "193d6907497aed4f",
+    record_versions: "9cef2058493da997",
     recording_track_events: "2d2916053d1f2d57",
     recording_tracks: "dc393f9413700841",
     records: "d130dee6418db7fb",
@@ -1074,6 +1074,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_events_log: "6af52d8a7aea1aad",
     definition_lock: "0edf8872bc1a5130",
     definition_versions_append_only: "f2651b980ada3489",
+    deleted_record_days: "1e27840b8f8e9e4c",
     desktop_install_marked: "7c504bf0b27e3951",
     donor_contacts_guard: "7d193d739a5d6e49",
     drop_protocol_hidden_from_public: "51c26e4eed0fa91c",
@@ -1214,7 +1215,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions_lock: "608bf07fc61af588",
     record_under_unconfirmed_staff_only: "c0bd9d3db2035eb8",
     record_versions_append_only: "dd1de5ffc7e0f80a",
-    record_versions_check: "d034b03813557ee9",
+    record_versions_check: "18745cbe5ff9cb8e",
     record_versions_delete_done: "fca9d6b7680a630c",
     recording_track_events_frozen: "67903542443b14c6",
     recording_track_events_log: "055d6c5d6565a317",
@@ -1230,10 +1231,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_item_collection_guard: "d3f61a1518c55685",
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
-    records_not_deleted: "443dcb8e0a3dc8f6",
+    records_not_deleted: "a7d5c05f25dd482d",
     records_not_under_deaccessioned: "2cfcc587860a35fd",
     records_require_version: "fd11353fa8cde6c6",
-    records_version_step: "7c0d3e99b96b7cd6",
+    records_version_step: "3a47f637e0e0fbce",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
     researcher_events_stamp: "7c93a7e9b8e8c7c3",

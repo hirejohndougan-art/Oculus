@@ -415,7 +415,9 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "record") {
     const title = entry.title ?? "a record";
     const version = `version ${String(entry.version)}`;
-    return `${ACTIONS[entry.action] ?? entry.action} “${title}” (${version}${entry.deleted ? ", since deleted" : ""})`;
+    const action =
+      entry.action === "restore" ? t("admin.people.audit.restored") : ACTIONS[entry.action];
+    return `${action ?? entry.action} “${title}” (${version}${entry.deleted ? ", since deleted" : ""})`;
   }
   const subject = entry.subjectName ?? entry.invitedEmail ?? "someone";
   const role =

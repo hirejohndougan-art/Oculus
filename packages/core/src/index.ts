@@ -866,10 +866,13 @@ export type {
   PermissionTarget,
 } from "./permissions.js";
 export {
+  DEFAULT_DELETED_RECORD_DAYS,
   DEFAULT_SYSTEM_SETTINGS,
+  MAX_DELETED_RECORD_DAYS,
   SECOND_STEP_METHODS,
   SYSTEM_SETTING_BOUNDS,
   allowedSecondStepMethods,
+  deletedRecordDaysOf,
   lostCodeByEmailOf,
   mapTilesOf,
   secondStepMethodsOf,

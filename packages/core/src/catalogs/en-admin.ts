@@ -1044,6 +1044,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Signed by the recipient: ______________________   Date: ____________",
   "admin.people.admin_nav.administration": "Administration",
   "admin.people.audit.audit_trail": "Audit trail",
+  "admin.people.audit.restored": "Restored after deletion",
   "admin.people.audit.every_change_to_records_their":
     "Every change to records, their files, places and shares, people and settings you may see, newest first. Deleted records keep their history here.",
   "admin.people.audit.you_don_t_have_a": "You don't have a role that shows the audit trail.",

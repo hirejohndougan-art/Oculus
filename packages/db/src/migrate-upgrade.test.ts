@@ -251,6 +251,9 @@ const COVERED = [
   // 0580 (S-298, renumbered from 0551, N9) adds oai_datestamps.record_type_key, empty for every
   // stored row (the next pass fills it): a test of its own below.
   "0580_oai_set_of_each_record_type.sql",
+  // 0584 (S-556a, N15) rewrites record_versions' action check with `restore`,
+  // wider: every stored version (the seed's saves and deletions) passes it.
+  "0584_deleted_record_restore.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
