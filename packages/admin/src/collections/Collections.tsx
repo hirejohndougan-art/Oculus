@@ -220,7 +220,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>Collections, page {String(pages.length)}</caption>
               <thead>
                 <tr>
@@ -240,14 +240,16 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
                         {href === undefined ? c.title : <TextLink href={href}>{c.title}</TextLink>}
                       </td>
                       <td>{levelName(c.level)}</td>
-                      <td>
+                      <td data-label={t("admin.collections.collections.identifier")}>
                         {c.identifier ?? (
                           <span className={styles.meta}>
                             {t("admin.collections.collections.none")}
                           </span>
                         )}
                       </td>
-                      <td>{belowText(c)}</td>
+                      <td data-label={t("admin.collections.collections.below_it")}>
+                        {belowText(c)}
+                      </td>
                       <td>
                         <StatePill state={c.state} />
                       </td>

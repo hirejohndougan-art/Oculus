@@ -56,6 +56,16 @@
   cursor: pointer;
   flex: none;
 }
+/* A full tap target on a phone (S-544). */
+@media (max-width: 640px) {
+  .chevron {
+    width: 44px;
+    height: 44px;
+  }
+  .leaf {
+    width: 44px;
+  }
+}
 .chevron[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;
@@ -67,7 +77,7 @@
 .title {
   font-weight: 600;
   color: var(--link);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .meta {
   color: var(--text-muted);

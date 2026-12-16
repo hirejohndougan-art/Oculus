@@ -156,10 +156,8 @@ const DETAILS = [
  * failed, until their part is built (each part empties its own line).
  */
 const PARTS_LEFT: readonly RegExp[] = [
-  /\/(collections|authorities|data-cleaning|link-names)/, // collections and authorities
   /\/design\//, // site design
   /^\/(accessions|deeds|donors|donor-links|signed-forms|loans|researchers|checkouts|copies|reading-room|intakes|exits|exhibitions|deaccessions|deed-templates)/, // donors and loans
-  /^\/storage/, // storage
 ];
 
 interface Finding {

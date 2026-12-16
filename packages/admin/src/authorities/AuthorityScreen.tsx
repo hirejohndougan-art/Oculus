@@ -136,7 +136,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           <p>{t("admin.authorities.authority_screen.no_record_on_this_site")}</p>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
                 Records linking to {authority.title}, page {String(pages.length)}
               </caption>
