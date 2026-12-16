@@ -50,7 +50,7 @@ import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
-import type { Queryable } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { PASSWORD_RESET_TABLE_PRIVILEGES } from "./password-resets.js";
 import { SECOND_FACTOR_TABLE_PRIVILEGES } from "./second-factor.js";
 import { ALERT_NOTICE_TABLE_PRIVILEGES } from "./alert-notices.js";
@@ -793,29 +793,35 @@ async function checkRoleConnection(
   const pairs = Object.entries(profile.privileges).flatMap(([table, privileges]) =>
     privileges.map((privilege) => [table, privilege] as const),
   );
-  const rows = await db.rows<{
-    current: boolean;
-    superuser: boolean;
-    createrole: boolean;
-    bypass: boolean;
-    replication: boolean;
-    memberships: number;
-    owner: boolean;
-    extra: string[] | null;
-    columns: string[] | null;
-    defaults: string[] | null;
-    database_create: string[] | null;
-    schema_create: string[] | null;
-    parameters: string[] | null;
-    replica: boolean;
-    settings: string[] | null;
-    owns: string[] | null;
-    objects: string[] | null;
-    triggers: string[] | null;
-    subscriptions: string[] | null;
-    definers: string[] | null;
-    privileges: boolean;
-  }>(sql`
+  // A catalog read, never worth compiling: once the allowlist passed about 450
+  // pairs, the planner's estimate passed jit_above_cost and every check spent
+  // some 170 ms in JIT (train-M3-18). Off for this transaction only: the
+  // caller's, or one of its own when `db` is a pool.
+  const read = async (q: Queryable) => {
+    await q.rows(sql`SELECT pg_catalog.set_config('jit', 'off', true)`);
+    return q.rows<{
+      current: boolean;
+      superuser: boolean;
+      createrole: boolean;
+      bypass: boolean;
+      replication: boolean;
+      memberships: number;
+      owner: boolean;
+      extra: string[] | null;
+      columns: string[] | null;
+      defaults: string[] | null;
+      database_create: string[] | null;
+      schema_create: string[] | null;
+      parameters: string[] | null;
+      replica: boolean;
+      settings: string[] | null;
+      owns: string[] | null;
+      objects: string[] | null;
+      triggers: string[] | null;
+      subscriptions: string[] | null;
+      definers: string[] | null;
+      privileges: boolean;
+    }>(sql`
     WITH who AS (
       SELECT r.oid, r.rolname, r.rolsuper, r.rolcreaterole, r.rolbypassrls, r.rolreplication,
              w.current
@@ -989,6 +995,11 @@ async function checkRoleConnection(
                                        pg_catalog.has_function_privilege(w.oid, f, 'EXECUTE'))
                               FROM unnest(${[...profile.functions]}::text[]) AS f), true))) AS privileges
     FROM who w`);
+  };
+  const rows =
+    typeof (db as Partial<Database>).transaction === "function"
+      ? await (db as Database).transaction(read)
+      : await read(db);
   const problems: WriterRoleProblem[] = [];
   const add = (code: WriterRoleProblem["code"], message: string): void => {
     problems.push({ code, message });
