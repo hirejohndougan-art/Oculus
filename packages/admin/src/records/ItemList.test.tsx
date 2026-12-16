@@ -109,6 +109,31 @@ describe("Item records", () => {
     expect(within(plain).queryByText("Under a staff-only unit")).toBeNull();
   });
 
+  it("flags a record the latest inventory found missing (S-501)", async () => {
+    server({
+      "GET /api/missing-records": [
+        200,
+        {
+          missing: [
+            {
+              recordId: RECORD_ID,
+              title: "An invented lantern",
+              siteId: SITE_1,
+              inventoryId: "c1111111-1111-4111-8111-111111111111",
+              inventoryName: "Invented Room A",
+              since: "2026-12-15T11:00:00.000Z",
+              expectedLabel: null,
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const link = await screen.findByRole("link", { name: ROW.title });
+    const row = link.closest("tr") as HTMLElement;
+    expect(await within(row).findByText("Missing since 2026-12-15")).toBeTruthy();
+  });
+
   it("says when the site has no records, and when nothing matches", async () => {
     server({ "GET /api/records?limit=25": [200, { records: [], next: null }] });
     renderAt(`/sites/${SITE_1}`);

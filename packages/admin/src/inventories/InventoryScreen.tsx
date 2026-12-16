@@ -6,7 +6,7 @@
  * marks a listed item missing; a mark can be taken back. Finishing asks for
  * confirmation, turns what was never found into missing and, if ticked,
  * writes down where items were found as ordinary storage moves. A finished
- * inventory is a report. Nothing here has rights of its own: the server
+ * inventory is a report, downloaded as CSV or printed (S-501). Nothing here has rights of its own: the server
  * decides, and its words are shown as given.
  *
  * STAFF ONLY. Every title and note is shown as text.
@@ -32,6 +32,7 @@ import {
   type InventoryEntry,
   type InventoryView,
 } from "./queries";
+import { downloadCsv, inventoryCsv, inventoryFileName } from "./report";
 
 const OUTCOME_WORDS = {
   pending: "inventory.outcome_pending",
@@ -181,6 +182,47 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
           waiting: view.counts.pending,
         })}
       </p>
+      {open ? null : (
+        <div className={styles.actions}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              downloadCsv(
+                inventoryCsv(view, {
+                  columns: [
+                    t("inventory.csv_title"),
+                    t("inventory.csv_record"),
+                    t("inventory.csv_outcome"),
+                    t("inventory.csv_expected"),
+                    t("inventory.csv_found"),
+                    t("inventory.csv_note"),
+                    t("inventory.csv_written"),
+                  ],
+                  outcome: {
+                    pending: t(OUTCOME_WORDS.pending),
+                    in_place: t(OUTCOME_WORDS.in_place),
+                    elsewhere: t(OUTCOME_WORDS.elsewhere),
+                    missing: t(OUTCOME_WORDS.missing),
+                  },
+                  deleted: t("inventory.deleted_record"),
+                  yes: t("inventory.csv_yes"),
+                }),
+                inventoryFileName(view),
+              );
+            }}
+          >
+            {t("inventory.download_csv")}
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              window.print();
+            }}
+          >
+            {t("inventory.print")}
+          </Button>
+        </div>
+      )}
       {view.skipped > 0 ? (
         <Note tone="blue">{t("inventory.skipped", { count: view.skipped })}</Note>
       ) : null}

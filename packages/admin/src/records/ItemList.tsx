@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { MissingPill, useMissingIndex } from "../inventories/MissingNote";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -41,6 +42,8 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const abilities = useSiteAbilities(siteId);
   const navigate = useNavigate();
   const queries = useQueryClient();
+  // The missing flag (S-501): records the latest finished inventory didn't find.
+  const missing = useMissingIndex(siteId);
   const [setName, setSetName] = useState("");
   const [setProblem, setSetProblem] = useState<string | undefined>();
 
@@ -231,6 +234,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               <tbody>
                 {records.map((r) => {
                   const href = recordPath(siteId, r.recordId);
+                  const flag = missing.get(r.recordId);
                   return (
                     <tr key={r.recordId}>
                       <td>
@@ -247,6 +251,12 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                       </td>
                       <td>
                         <StatePill state={r.state} />
+                        {flag === undefined ? null : (
+                          <>
+                            {" "}
+                            <MissingPill flag={flag} />
+                          </>
+                        )}
                         {r.staffOnlyImport === undefined ? null : (
                           <>
                             {" "}
