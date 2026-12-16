@@ -53,6 +53,7 @@ const KIND_STEP: WizardStep = {
   why: "It decides how the name is written and which details are asked for.",
   required: true,
   allowNotSure: false,
+  plainKey: "person_kind",
 };
 
 const NAME_STEP: WizardStep = {
@@ -61,6 +62,7 @@ const NAME_STEP: WizardStep = {
   why: "The name is written in the order the Library of Congress uses, so it sorts and matches with other collections. It is public once the record is published.",
   required: true,
   allowNotSure: false,
+  plainKey: "person_name",
 };
 
 /** The template fields asked about at the start: required ones, dates, history, occupations. */
@@ -85,7 +87,11 @@ export function personTemplate(
 }
 
 export function personSteps(template: FieldTemplate): WizardStep[] {
-  return [KIND_STEP, NAME_STEP, ...stepsFromTemplate(template, { only: askedAtStart })];
+  // S-543: a person's dates are when they lived, not when something was made.
+  const asked = stepsFromTemplate(template, { only: askedAtStart }).map((s) =>
+    s.plainKey === "date" ? { ...s, plainKey: "person_dates" } : s,
+  );
+  return [KIND_STEP, NAME_STEP, ...asked];
 }
 
 function emptyAnswers(template: FieldTemplate): PersonAnswers {
@@ -306,6 +312,7 @@ export function AddPerson(props: { readonly siteId: string }) {
             inherited={undefined}
             siteId={siteId}
             isReadOnly={false}
+            stepTitled
           />
         );
       }}
