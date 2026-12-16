@@ -540,6 +540,86 @@ export function imageSourceRegion(
 }
 
 /**
+ * Where a box of the original (in its `size` pixels, such as a word OCR
+ * found, S-453) is on the adjusted image: turned and mirrored with it,
+ * turned by the straightening about the centres (the upright box around
+ * its corners), moved by the crop and cut to it. With the adjusted image's
+ * size; `undefined` when the box is wholly cropped away, isn't inside the
+ * original, or the recipe isn't for a picture of this size.
+ */
+export function adjustedBox(
+  a: ImageAdjustment,
+  size: ImageSize,
+  box: PixelRect,
+): { readonly box: PixelRect; readonly size: ImageSize } | undefined {
+  const adjusted = adjustedImageSize(a, size);
+  if (
+    adjusted === undefined ||
+    !isNumberIn(box.x, 0, size.width) ||
+    !isNumberIn(box.y, 0, size.height) ||
+    !isNumberIn(box.width, 0, size.width - box.x) ||
+    !isNumberIn(box.height, 0, size.height - box.y) ||
+    box.width <= 0 ||
+    box.height <= 0
+  ) {
+    return undefined;
+  }
+  const turned = orientedSize(a, size);
+  // Whole pixels for the turning (as `orientRect` counts them), kept inside.
+  const x0 = Math.min(size.width - 1, Math.floor(box.x));
+  const y0 = Math.min(size.height - 1, Math.floor(box.y));
+  const whole = {
+    x: x0,
+    y: y0,
+    width: Math.max(1, Math.min(size.width - x0, Math.ceil(box.x + box.width) - x0)),
+    height: Math.max(1, Math.min(size.height - y0, Math.ceil(box.y + box.height) - y0)),
+  };
+  let r: { x: number; y: number; width: number; height: number } = orientRect(whole, size, a);
+  const angle = a.angle ?? 0;
+  if (angle !== 0) {
+    // The inverse of `imageSourceRegion`'s `back`: the turned picture's
+    // pixels onto the straightened one's, both about their centres.
+    const straight = straightenedSize(turned, angle);
+    const rad = (angle * Math.PI) / 180;
+    const sin = Math.sin(rad);
+    const cos = Math.cos(rad);
+    const on = (px: number, py: number): { x: number; y: number } => {
+      const dx = px - turned.width / 2;
+      const dy = py - turned.height / 2;
+      return {
+        x: straight.width / 2 + dx * cos - dy * sin,
+        y: straight.height / 2 + dx * sin + dy * cos,
+      };
+    };
+    const corners = [
+      on(r.x, r.y),
+      on(r.x + r.width, r.y),
+      on(r.x, r.y + r.height),
+      on(r.x + r.width, r.y + r.height),
+    ];
+    const left = Math.min(...corners.map((c) => c.x));
+    const top = Math.min(...corners.map((c) => c.y));
+    r = {
+      x: left,
+      y: top,
+      width: Math.max(...corners.map((c) => c.x)) - left,
+      height: Math.max(...corners.map((c) => c.y)) - top,
+    };
+  }
+  const offsetX = a.crop?.x ?? 0;
+  const offsetY = a.crop?.y ?? 0;
+  const left = Math.max(0, Math.floor(r.x - offsetX));
+  const top = Math.max(0, Math.floor(r.y - offsetY));
+  const right = Math.min(adjusted.width, Math.ceil(r.x + r.width - offsetX));
+  const bottom = Math.min(adjusted.height, Math.ceil(r.y + r.height - offsetY));
+  if (right <= left || bottom <= top) return undefined;
+  return {
+    box: { x: left, y: top, width: right - left, height: bottom - top },
+    size: adjusted,
+  };
+}
+
+/**
  * The tone of a recipe as one table of 256 values, the same for red, green
  * and blue (greyscale is applied before it). `undefined` when the recipe
  * changes no tone.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adjustedBox,
   adjustedDrawing,
   adjustedImageSize,
   applyImageSteps,
@@ -509,5 +510,84 @@ describe("straightening (S-437d)", () => {
     expect(mb * 650 + md * 350 + mf).toBeCloseTo(shown.height / 2, 3);
     expect(ma).toBeCloseTo(Math.cos((5 * Math.PI) / 180), 5);
     expect(mb).toBeCloseTo(Math.sin((5 * Math.PI) / 180), 5);
+  });
+});
+
+describe("adjustedBox (S-453: words found on an adjusted picture)", () => {
+  it("follows every pixel through each orientation and crop, as the decoder moves it", () => {
+    const size = { width: 5, height: 3 };
+    const g = grid(size.width, size.height);
+    for (const turns of [0, 1, 2, 3] as const) {
+      for (const flip of [false, true]) {
+        for (const crop of [undefined, { x: 1, y: 1, width: 2, height: 2 }]) {
+          const a = ok({ turns, flip, ...(crop === undefined ? {} : { crop }) });
+          const out = adjusted(g, a);
+          for (let y = 0; y < size.height; y++) {
+            for (let x = 0; x < size.width; x++) {
+              const mapped = adjustedBox(a, size, { x, y, width: 1, height: 1 });
+              const label = `${String(x)},${String(y)}`;
+              const row = out.findIndex((r) => r.includes(label));
+              if (row === -1) {
+                expect(mapped).toBeUndefined();
+                continue;
+              }
+              expect(mapped?.box).toEqual({
+                x: out[row]?.indexOf(label),
+                y: row,
+                width: 1,
+                height: 1,
+              });
+              expect(mapped?.size).toEqual({ width: out[0]?.length, height: out.length });
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("cuts a box to the crop and keeps a box of several pixels whole", () => {
+    const a = ok({ turns: 1, crop: { x: 40, y: 20, width: 40, height: 40 } });
+    // 100 wide, 80 high: turned, 80 wide and 100 high.
+    const box = adjustedBox(a, { width: 100, height: 80 }, { x: 30, y: 5, width: 20, height: 10 });
+    // (30..50, 5..15) turns to (80-15..80-5, 30..50) = (65..75, 30..50), less the crop's (40, 20).
+    expect(box).toEqual({
+      box: { x: 25, y: 10, width: 10, height: 20 },
+      size: { width: 40, height: 40 },
+    });
+    // Partly inside: cut to the crop's edge.
+    expect(
+      adjustedBox(a, { width: 100, height: 80 }, { x: 30, y: 0, width: 20, height: 45 })?.box,
+    ).toEqual({ x: 0, y: 10, width: 40, height: 20 });
+    // Wholly outside the crop: nothing.
+    expect(adjustedBox(a, { width: 100, height: 80 }, { x: 0, y: 0, width: 5, height: 5 })).toBe(
+      undefined,
+    );
+    // Not inside the original, or a recipe for another size: nothing.
+    expect(adjustedBox(a, { width: 100, height: 80 }, { x: 95, y: 0, width: 10, height: 5 })).toBe(
+      undefined,
+    );
+    expect(adjustedBox(a, { width: 10, height: 10 }, { x: 1, y: 1, width: 1, height: 1 })).toBe(
+      undefined,
+    );
+  });
+
+  it("turns a box with the straightening, and back again as the image service reads it", () => {
+    const a = ok({ angle: 5 });
+    const size = { width: 1000, height: 800 };
+    const found = adjustedBox(a, size, { x: 400, y: 300, width: 200, height: 40 });
+    expect(found).toBeDefined();
+    if (found === undefined) return;
+    expect(found.size).toEqual(straightenedSize(size, 5));
+    // The image service's region for that box reads back around the original box.
+    const source = imageSourceRegion(a, size, found.box, found.box.width, found.box.height);
+    expect(source).toBeDefined();
+    const r = source?.region;
+    expect(r !== undefined && r.x <= 400 && r.y <= 300).toBe(true);
+    expect(r !== undefined && r.x + r.width >= 600 && r.y + r.height >= 340).toBe(true);
+    // And the centre stays the centre.
+    const centre = adjustedBox(a, size, { x: 499, y: 399, width: 2, height: 2 })?.box;
+    const s = straightenedSize(size, 5);
+    expect(Math.abs((centre?.x ?? 0) + 1 - s.width / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs((centre?.y ?? 0) + 1 - s.height / 2)).toBeLessThanOrEqual(2);
   });
 });

@@ -180,7 +180,11 @@ import {
   type ByteSlice,
 } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
-import type { AdjustedDrawing } from "@oculus/core/image-adjustments";
+import type {
+  AdjustedDrawing,
+  ImageAdjustment,
+  adjustedBox as AdjustedBoxFn,
+} from "@oculus/core/image-adjustments";
 import {
   buildManifest,
   contentSearchPage,
@@ -676,6 +680,46 @@ export class SlowReads {
 }
 
 /** The site part of a `slowKey`. */
+/** A picture shown adjusted by its recipe (S-437), with its original's size. */
+interface AdjustedPicture {
+  readonly adjust: ImageAdjustment;
+  readonly size: { readonly width: number; readonly height: number };
+}
+
+/**
+ * A word found on an adjusted picture, moved onto the adjusted picture
+ * (S-453): its box scaled from the page image it was read on to the
+ * original's pixels (the recipe's), moved by the recipe, and given in the
+ * adjusted picture's size (the canvas's, which the search page scales to).
+ * Undefined when the word is cropped away.
+ */
+export function adjustedHit(
+  hit: PublicWordHit,
+  picture: AdjustedPicture,
+  move: typeof AdjustedBoxFn,
+): PublicWordHit | undefined {
+  const sx = picture.size.width / hit.width;
+  const sy = picture.size.height / hit.height;
+  const x = hit.x * sx;
+  const y = hit.y * sy;
+  const moved = move(picture.adjust, picture.size, {
+    x,
+    y,
+    width: Math.min(hit.w * sx, picture.size.width - x),
+    height: Math.min(hit.h * sy, picture.size.height - y),
+  });
+  if (moved === undefined) return undefined;
+  return {
+    ...hit,
+    width: moved.size.width,
+    height: moved.size.height,
+    x: moved.box.x,
+    y: moved.box.y,
+    w: moved.box.width,
+    h: moved.box.height,
+  };
+}
+
 function siteOfKey(key: string): string {
   return key.slice(0, Math.max(0, key.lastIndexOf(":")));
 }
@@ -1490,7 +1534,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     site: PublicSite,
     id: string,
     listed: readonly PublicFile[],
-  ): Promise<{ images: ManifestImage[]; adjusted: ReadonlySet<string> }> => {
+  ): Promise<{ images: ManifestImage[]; adjusted: ReadonlyMap<string, AdjustedPicture> }> => {
     const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
     if (pictures.length === 0) throw NOT_FOUND();
     // Reading headers from storage is the costly part and an anonymous
@@ -1498,8 +1542,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
     if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
     const images: ManifestImage[] = [];
-    // Pictures with a recipe (S-437): their canvases are the adjusted picture.
-    const adjusted = new Set<string>();
+    // Pictures painted adjusted by their recipe (S-437), with the
+    // original's size, for the search's boxes (S-453).
+    const adjusted = new Map<string, AdjustedPicture>();
     if (reads) sizings += 1;
     try {
       for (const file of pictures) {
@@ -1512,10 +1557,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // shown directly there is no such service: a recipe leaves the
         // original as it is; a cap paints the capped copy once it is made
         // (T-158c), and leaves the picture out until then.
-        if (file.adjust !== undefined) adjusted.add(file.id);
         if (file.adjust !== undefined || file.largestSide !== undefined) {
           const service = await imageServiceOf(site, id, file);
           if (service !== undefined && service.direct !== true) {
+            // Only here is the canvas the adjusted picture; shown directly,
+            // a canvas is the original as stored, and so are its words.
+            if (file.adjust !== undefined) adjusted.set(file.id, { adjust: file.adjust, size });
             images.push({
               id: file.id,
               url: `${site.origin}${service.service}/full/max/0/default.jpg`,
@@ -3296,22 +3343,31 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         if (!found) throw NOT_FOUND();
         // Only a picture painted whole on its own canvas has its words there:
-        // a single image's page (a TIFF's or a PDF's pages are no canvases),
-        // not turned or cropped by a recipe (whose mapping waits, S-453).
-        const shown = hits.filter((hit) => hit.page === 1);
+        // a single image's page (a TIFF's or a PDF's pages are no canvases).
+        // A picture whose canvas is painted turned, straightened or cropped
+        // by its recipe has its words' boxes moved with it (S-453), and a
+        // word cropped away left out; one shown directly is the original.
+        let shown = hits.filter((hit) => hit.page === 1);
         let canvases = new Map<string, ManifestImage>();
-        let adjusted: ReadonlySet<string> = new Set();
         if (shown.length > 0) {
           const pictures = await manifestPictures(site, id, listed);
           canvases = new Map(pictures.images.map((image) => [image.id, image]));
-          adjusted = pictures.adjusted;
+          if (shown.some((hit) => pictures.adjusted.has(hit.fileId))) {
+            const { adjustedBox } = await import("@oculus/core/image-adjustments");
+            shown = shown.flatMap((hit) => {
+              const picture = pictures.adjusted.get(hit.fileId);
+              if (picture === undefined) return [hit];
+              const moved = adjustedHit(hit, picture, adjustedBox);
+              return moved === undefined ? [] : [moved];
+            });
+          }
         }
         reply.type("application/ld+json; charset=utf-8");
         return contentSearchPage({
           searchUrl: `${site.origin}/iiif/${id}/search`,
           canvasBase: `${site.origin}/iiif/${id}/canvas/`,
           query: q,
-          hits: shown.filter((hit) => !adjusted.has(hit.fileId)),
+          hits: shown,
           canvases,
         });
       }),
