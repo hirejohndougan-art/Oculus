@@ -53,7 +53,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import type { Database } from "@oculus/db";
+import type { Database, Queryable } from "@oculus/db";
 import { MAX_CAP_BYTES, openFileStore, type FileStore, type ReceivedFile } from "@oculus/service";
 import { ResumableSha256 } from "./fixity-sha256.js";
 import { SECOND_LOCATION_WORDS, secondLocation, secondLocationDir } from "./second-location.js";
@@ -139,7 +139,7 @@ export async function openSecondStore(dir: string): Promise<FileStore> {
  * checks go on without it.
  */
 export async function secondStoreForChecks(
-  db: Database,
+  db: Queryable,
   env: Env,
   installId: string | undefined,
   appDir?: string,

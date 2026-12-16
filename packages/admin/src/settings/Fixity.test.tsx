@@ -5,6 +5,7 @@
 // plain refusal for people who aren't system managers. Nothing on it claims
 // a file is safe or preserved. Everything is invented.
 import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -64,14 +65,33 @@ const REPORT = {
   ],
 };
 
-function server(report: Reply): void {
-  fakeServer({
+function server(report: Reply, extra: Parameters<typeof fakeServer>[0] = {}) {
+  return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
     "GET /api/system/preservation/fixity": report,
+    ...extra,
   });
 }
+
+const WITH_SECOND = (() => {
+  const [first, second] = REPORT.failingFiles;
+  return {
+    ...REPORT,
+    secondLocation: { state: "ready", sameDisk: false },
+    second: { copied: 110, waiting: 0, failing: 1, lastCheckedAt: null },
+    failingFiles: [
+      {
+        ...first,
+        location: "primary",
+        otherOutcome: "ok",
+        otherOkAt: "2026-12-10T10:00:00.000000Z",
+      },
+      { ...second, location: "second", otherOutcome: "missing", otherOkAt: null },
+    ],
+  };
+})();
 
 describe("Settings › Fixity checks", () => {
   it("is a System settings tab with the counts and the files that failed", async () => {
@@ -148,7 +168,7 @@ describe("Settings › Fixity checks", () => {
     expect(screen.getByText(/on the same disk as the files folder/)).toBeTruthy();
     expect(screen.getByText(/Files folder:.*The other copy was last found unchanged/)).toBeTruthy();
     expect(screen.getByText(/Second location:.*The other copy is missing too\./)).toBeTruthy();
-    expect(screen.getByText(/copy it over the damaged one/)).toBeTruthy();
+    expect(screen.getByText(/writes it over the damaged one only if/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(is|are) preserved|\bsafe\b|\bcertified\b/i);
   });
 
@@ -156,5 +176,55 @@ describe("Settings › Fixity checks", () => {
     server([403, { error: "not_permitted" }]);
     renderAt("/settings/fixity");
     expect(await screen.findByText("Only system managers can see fixity checks.")).toBeTruthy();
+  });
+
+  it("puts a damaged copy back from the other copy, asked first (S-542)", async () => {
+    const user = userEvent.setup();
+    const sent = server([200, WITH_SECOND], {
+      "POST /api/system/preservation/fixity/repair": [200, { repaired: "primary", bytes: 4096 }],
+    });
+    renderAt("/settings/fixity");
+    // Only where the other copy was last found unchanged.
+    const buttons = await screen.findAllByRole("button", { name: "Put back from the other copy" });
+    expect(buttons).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Put back from the other copy" }));
+    expect(
+      screen.getByText(/The files folder's copy of invented-letter\.tif will be replaced/),
+    ).toBeTruthy();
+    expect(sent.some((r) => r.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(
+      await screen.findByText(
+        /The files folder's copy of invented-letter\.tif was put back from the other copy/,
+      ),
+    ).toBeTruthy();
+    const post = sent.find((r) => r.method === "POST");
+    expect(post?.path).toBe("/api/system/preservation/fixity/repair");
+    expect(post?.body).toEqual({ sha256: "a".repeat(64), damaged: "primary" });
+  });
+
+  it("says in the server's words why a copy wasn't put back", async () => {
+    const user = userEvent.setup();
+    server([200, WITH_SECOND], {
+      "POST /api/system/preservation/fixity/repair": [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["damaged"],
+              code: "other_copy_changed",
+              message: "the second location's copy has changed too: nothing was written.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt("/settings/fixity");
+    await user.click(await screen.findByRole("button", { name: "Put back from the other copy" }));
+    await user.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(
+      await screen.findByText(/It wasn't put back: the second location's copy has changed too/),
+    ).toBeTruthy();
   });
 });

@@ -472,6 +472,67 @@ export async function markSecondCopyRemoved(
   return n > 0;
 }
 
+/** A content's two copies as last checked, for putting a damaged one back (S-542, D-620). */
+export interface FixityRepairState {
+  /** The content's size. */
+  readonly bytes: number;
+  /** The files folder's copy since it was last stored: null when not checked since (taken as right). */
+  readonly primary: FixityOutcome | null;
+  /** The second location's copy: null when none was ever made or checked since it was stored. */
+  readonly second: FixityOutcome | null;
+}
+
+/**
+ * The content's copies as last checked (S-542), as the Fixity report lists
+ * them; undefined when no file holds the content.
+ */
+export async function fixityRepairState(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<FixityRepairState | undefined> {
+  const rows = await db.rows<{
+    byte_size: string | number;
+    p_outcome: FixityOutcome | null;
+    s_outcome: FixityOutcome | null;
+  }>(sql`
+    SELECT c.byte_size, c.outcome AS p_outcome,
+           CASE WHEN x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable')
+                THEN x.outcome END AS s_outcome
+    FROM ${FIXITY_CONTENTS} c
+    LEFT JOIN public.file_fixity x
+      ON x.organization_id = c.organization_id AND x.sha256 = c.sha256 AND x.location = 'second'
+    WHERE c.organization_id = ${organizationId}::uuid AND c.sha256 = ${sha256}
+      AND public.stored_content_kept(c.organization_id, c.sha256)
+    LIMIT 1`);
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    bytes: Number(row.byte_size),
+    primary: row.p_outcome,
+    second: row.s_outcome,
+  });
+}
+
+/**
+ * Records a damaged copy put back from the other copy by a person (S-542,
+ * D-620) in the content's preservation history: a PREMIS `replication`
+ * (an exact copy made from the copy read again and found right), with who.
+ */
+export async function insertRepairEvent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  agent: string,
+  note: string,
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.file_preservation_events
+      (organization_id, sha256, event_type, outcome, agent, note)
+    VALUES (${organizationId}::uuid, ${sha256}, 'replication', 'success', ${agent.slice(0, 120)},
+            ${note.slice(0, 500)})`);
+}
+
 /** How far a large second copy made in parts got (S-541, D-619). */
 export interface SecondCopyProgress {
   /** Bytes copied and read back so far (whole 64-byte blocks; 0: nothing kept). */
