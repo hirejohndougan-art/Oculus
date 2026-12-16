@@ -2292,14 +2292,657 @@ export const NEWSPAPER_ISSUE_PRESET: TemplatePreset = deepFreeze({
   fields: NEWSPAPER_ISSUE_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// Ready-made profiles' object templates (T-177, D-481): fine art, anthropology
+// and archaeology, and natural history. Each is the Spectrum object form (the
+// museum standard Oculus already carries) with the fields that kind of
+// collection adds, so every object keeps the same field keys, the same
+// Dublin Core mapping and the same exports. Fields that can point to where a
+// living person, a grave, a find site or an endangered species is are staff
+// only to begin with (the rule at the top of this file).
+
+function darwin(term: string): StandardMapping {
+  // Darwin Core's terms are at http://rs.tdwg.org/dwc/terms/<term>; as the other
+  // standards' citations do, the field names the term and gives no URI.
+  return { standard: "darwin-core", element: term };
+}
+function nagpra(element: string): StandardMapping {
+  return { standard: "nagpra", element };
+}
+
+/** The Spectrum object fields with `extra` put in just before the rights statement. */
+function objectFieldsWith(extra: readonly FieldDefinition[]): readonly FieldDefinition[] {
+  const at = SPECTRUM_FIELDS.findIndex((f) => f.key === RIGHTS_FIELD_KEY);
+  return [...SPECTRUM_FIELDS.slice(0, at), ...extra, ...SPECTRUM_FIELDS.slice(at)];
+}
+
+function extraField(
+  key: string,
+  label: string,
+  kind: "text" | "long_text" | "controlled_term" | "date",
+  visibility: "public" | "staff",
+  help: string | undefined,
+  standards: readonly StandardMapping[],
+  repeatable = false,
+): FieldDefinition {
+  return {
+    key,
+    label,
+    ...(help === undefined ? {} : { help }),
+    kind,
+    required: false,
+    repeatable,
+    visibility,
+    inherited: false,
+    ...(kind === "text" ? { maxLength: 500 } : {}),
+    ...(standards.length === 0 ? {} : { standards }),
+  };
+}
+
+const FINE_ART_FIELDS = objectFieldsWith([
+  extraField(
+    "artist_dates",
+    "Artist's dates and nationality",
+    "text",
+    "public",
+    "For example: 1880 to 1950, American.",
+    [spectrum("Object production person")],
+  ),
+  extraField(
+    "signature_marks",
+    "Signature and marks",
+    "long_text",
+    "public",
+    "Where the work is signed, dated or marked, and what the marks say.",
+    [spectrum("Inscription content")],
+  ),
+  extraField(
+    "edition",
+    "Edition",
+    "text",
+    "public",
+    "For a print, cast or photograph: the number in the edition, such as 12 of 50.",
+    [spectrum("Physical description")],
+  ),
+  extraField(
+    "style_period",
+    "Style or movement",
+    "controlled_term",
+    "public",
+    undefined,
+    [spectrum("Content - concept")],
+    true,
+  ),
+  extraField("framed_dimensions", "Framed or mounted dimensions", "text", "public", undefined, [
+    spectrum("Dimension"),
+  ]),
+  extraField(
+    "exhibition_history",
+    "Exhibition history",
+    "long_text",
+    "public",
+    "Shows the work has been in, with dates.",
+    [spectrum("Exhibition procedure (information group)")],
+  ),
+  extraField(
+    "provenance",
+    "Provenance",
+    "long_text",
+    "staff",
+    "Staff only: the chain of owners. Earlier owners can be private people.",
+    [spectrum("Object history note")],
+  ),
+  extraField(
+    "insurance_value_note",
+    "Appraisal and insurance note",
+    "long_text",
+    "staff",
+    "Staff only. Values themselves belong in Valuation.",
+    [spectrum("Valuation information group")],
+  ),
+]);
+
+export const FINE_ART_OBJECT_PRESET: TemplatePreset = deepFreeze({
+  key: "fine-art-object",
+  label: "Fine art object",
+  description:
+    "Paintings, prints, drawings, sculpture and photographs as works of art: the Spectrum object form with the artist's dates, signature and marks, edition, style, exhibition history and provenance added.",
+  appliesTo: ["object"],
+  fields: FINE_ART_FIELDS,
+});
+
+const ANTHROPOLOGY_FIELDS = objectFieldsWith([
+  extraField(
+    "culture",
+    "Culture or people",
+    "controlled_term",
+    "staff",
+    "Staff only until the community the object belongs to has been asked how it should be described.",
+    [spectrum("Object production organisation")],
+    true,
+  ),
+  extraField(
+    "cultural_affiliation",
+    "Cultural affiliation",
+    "text",
+    "staff",
+    "Staff only: the determination of which people the object is affiliated with, and who made it. Not legal advice; the NAGPRA tools record the formal steps.",
+    [nagpra("Cultural affiliation")],
+    true,
+  ),
+  extraField(
+    "nagpra_status",
+    "NAGPRA review",
+    "text",
+    "staff",
+    "Staff only: whether the object has been reviewed under NAGPRA and what was decided. The NAGPRA tools, once turned on, hold the full record.",
+    [nagpra("Summary and inventory")],
+  ),
+  extraField(
+    "excavation_site",
+    "Site or excavation",
+    "text",
+    "staff",
+    "Staff only: the site name or number. Exact locations of finds and graves are never public.",
+    [darwin("locality")],
+  ),
+  extraField(
+    "excavation_context",
+    "Context",
+    "long_text",
+    "staff",
+    "Staff only: trench, unit, layer or level, and what was found with it.",
+    [spectrum("Object history note")],
+  ),
+  extraField("collected_by", "Excavated or collected by", "text", "staff", undefined, [
+    darwin("recordedBy"),
+  ]),
+  extraField("collection_date", "Date excavated or collected", "date", "staff", undefined, [
+    darwin("eventDate"),
+  ]),
+  extraField(
+    "handling_restrictions",
+    "Handling and viewing notes",
+    "long_text",
+    "staff",
+    "Staff only: any limits on who may handle, photograph or see the object, as asked by the community it belongs to.",
+    [spectrum("Acquisition provisos")],
+  ),
+]);
+
+export const ANTHROPOLOGY_OBJECT_PRESET: TemplatePreset = deepFreeze({
+  key: "anthropology-object",
+  label: "Anthropology and archaeology object",
+  description:
+    "Ethnographic and archaeological objects: the Spectrum object form with culture, site and excavation context, who collected it and NAGPRA fields. The sensitive fields are staff only to begin with.",
+  appliesTo: ["object"],
+  fields: ANTHROPOLOGY_FIELDS,
+});
+
+const NATURAL_HISTORY_FIELDS = objectFieldsWith([
+  extraField(
+    "scientific_name",
+    "Scientific name",
+    "text",
+    "public",
+    "The name of the taxon as identified, such as Quercus alba.",
+    [darwin("scientificName")],
+  ),
+  extraField("taxon_rank", "Taxon rank", "text", "public", "Species, genus, family and so on.", [
+    darwin("taxonRank"),
+  ]),
+  extraField("kingdom", "Kingdom", "text", "public", undefined, [darwin("kingdom")]),
+  extraField("phylum", "Phylum", "text", "public", undefined, [darwin("phylum")]),
+  extraField("class_name", "Class", "text", "public", undefined, [darwin("class")]),
+  extraField("order_name", "Order", "text", "public", undefined, [darwin("order")]),
+  extraField("family", "Family", "text", "public", undefined, [darwin("family")]),
+  extraField("genus", "Genus", "text", "public", undefined, [darwin("genus")]),
+  extraField("specific_epithet", "Specific epithet", "text", "public", undefined, [
+    darwin("specificEpithet"),
+  ]),
+  extraField(
+    "common_name",
+    "Common name",
+    "text",
+    "public",
+    undefined,
+    [darwin("vernacularName")],
+    true,
+  ),
+  extraField(
+    "identified_by",
+    "Identified by",
+    "text",
+    "staff",
+    "Staff only: who identified the specimen, and when.",
+    [darwin("identifiedBy")],
+  ),
+  extraField(
+    "type_status",
+    "Type status",
+    "text",
+    "public",
+    "Holotype, paratype and so on, when the specimen is a type.",
+    [darwin("typeStatus")],
+  ),
+  extraField("collector", "Collector", "text", "staff", "Staff only.", [darwin("recordedBy")]),
+  extraField("collecting_date", "Date collected", "date", "public", undefined, [
+    darwin("eventDate"),
+  ]),
+  extraField(
+    "locality",
+    "Locality",
+    "text",
+    "staff",
+    "Staff only: where it was collected. Public localities can lead poachers to rare species.",
+    [darwin("locality")],
+  ),
+  extraField("state_province", "State or province", "text", "public", undefined, [
+    darwin("stateProvince"),
+  ]),
+  extraField("country", "Country", "text", "public", undefined, [darwin("country")]),
+  extraField("habitat", "Habitat", "text", "public", undefined, [darwin("habitat")]),
+  extraField(
+    "preparations",
+    "Preparation",
+    "text",
+    "public",
+    "How the specimen is kept: pressed, skin, in alcohol, slide.",
+    [darwin("preparations")],
+  ),
+  extraField("life_stage_sex", "Life stage and sex", "text", "public", undefined, [
+    darwin("lifeStage"),
+    darwin("sex"),
+  ]),
+]);
+
+export const NATURAL_HISTORY_SPECIMEN_PRESET: TemplatePreset = deepFreeze({
+  key: "natural-history-specimen",
+  label: "Natural history specimen",
+  description:
+    "Plants, animals, fossils and minerals: the Spectrum object form with taxonomy and collecting fields named as Darwin Core's terms. The exact locality is staff only to begin with.",
+  appliesTo: ["object"],
+  fields: NATURAL_HISTORY_FIELDS,
+});
+
+// ---------------------------------------------------------------------------
+// MODS (T-160a, D-483): library-style digital objects described with the Library
+// of Congress's Metadata Object Description Schema 3.8, by element. Each field
+// cites the MODS element it is written as (`mods.ts` writes the record from the
+// public Dublin Core values these fields map to, so it holds nothing a site keeps
+// staff-only).
+
+const MODS_FIELDS: readonly FieldDefinition[] = [
+  {
+    key: "type_of_resource",
+    label: "Type of resource",
+    help: "What kind of thing it is: a text, a still image, a sound recording and so on.",
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    // The DCMI Type names, which `mods.ts` turns into MODS's own resource types.
+    options: [
+      { value: "Text", label: "Text" },
+      { value: "StillImage", label: "Still image" },
+      { value: "MovingImage", label: "Moving image" },
+      { value: "Sound", label: "Sound recording" },
+      { value: "PhysicalObject", label: "Three-dimensional object" },
+      { value: "Software", label: "Software or multimedia" },
+      { value: "Collection", label: "Mixed material (a collection)" },
+    ],
+    standards: [mods("typeOfResource"), dcterms("type")],
+  },
+  extraField(
+    "genre",
+    "Genre",
+    "controlled_term",
+    "public",
+    "Such as photographs, maps or diaries.",
+    [mods("genre")],
+    true,
+  ),
+  extraField(
+    "names",
+    "Creators and contributors",
+    "controlled_term",
+    "public",
+    "People and organizations with a part in making it.",
+    [mods("name"), dcterms("creator")],
+    true,
+  ),
+  extraField("publisher", "Publisher", "text", "public", undefined, [
+    mods("originInfo/publisher"),
+    dcterms("publisher"),
+  ]),
+  extraField("date_issued", "Date issued", "date", "public", "As EDTF.", [
+    mods("originInfo/dateIssued"),
+    dcterms("date"),
+  ]),
+  extraField("date_created", "Date created", "date", "public", "As EDTF.", [
+    mods("originInfo/dateCreated"),
+    dcterms("created"),
+  ]),
+  extraField("place_of_origin", "Place of origin", "text", "public", undefined, [
+    mods("originInfo/place"),
+  ]),
+  extraField("edition", "Edition", "text", "public", undefined, [mods("originInfo/edition")]),
+  extraField(
+    "languages",
+    "Language",
+    "text",
+    "public",
+    undefined,
+    [mods("language/languageTerm"), dcterms("language")],
+    true,
+  ),
+  extraField("extent", "Extent", "text", "public", "Pages, minutes, a number of items.", [
+    mods("physicalDescription/extent"),
+    dcterms("extent"),
+  ]),
+  extraField(
+    "physical_form",
+    "Physical form",
+    "text",
+    "public",
+    "Such as paper, gelatin silver print, or a media type.",
+    [mods("physicalDescription/form"), dcterms("medium")],
+  ),
+  extraField("abstract", "Abstract", "long_text", "public", undefined, [
+    mods("abstract"),
+    dcterms("abstract"),
+  ]),
+  extraField(
+    "general_description",
+    "Description",
+    "long_text",
+    "public",
+    undefined,
+    [mods("note"), dcterms("description")],
+    true,
+  ),
+  extraField(
+    "subjects",
+    "Subjects",
+    "controlled_term",
+    "public",
+    undefined,
+    [mods("subject/topic"), dcterms("subject")],
+    true,
+  ),
+  extraField(
+    "places",
+    "Places as subjects",
+    "controlled_term",
+    "public",
+    undefined,
+    [mods("subject/geographic"), dcterms("spatial")],
+    true,
+  ),
+  extraField(
+    "classification",
+    "Classification",
+    "text",
+    "public",
+    "A call number or classification number.",
+    [mods("classification")],
+    true,
+  ),
+  extraField(
+    "part_of",
+    "Part of",
+    "text",
+    "public",
+    "The series, serial or host item this belongs to.",
+    [mods('relatedItem type="host"'), dcterms("isPartOf")],
+  ),
+  {
+    key: "identifier",
+    label: "Identifier",
+    kind: "identifier",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [mods("identifier"), dcterms("identifier")],
+  },
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [mods("accessCondition"), dcterms("rights")],
+  },
+  extraField(
+    "physical_location",
+    "Where the original is",
+    "text",
+    "staff",
+    "Staff only: the shelf, box or building.",
+    [mods("location/physicalLocation")],
+  ),
+  extraField(
+    "record_source",
+    "Record source",
+    "text",
+    "staff",
+    "Staff only: who made this description.",
+    [mods("recordInfo/recordContentSource")],
+  ),
+];
+
+export const MODS_ITEM_PRESET: TemplatePreset = deepFreeze({
+  key: "mods-item",
+  label: "Digital object (MODS)",
+  description:
+    "Library-style digital objects described with the Library of Congress's MODS 3.8: each field cites the MODS element it is written as, and the public MODS record (and Dublin Core) is made from it.",
+  appliesTo: ["digital_asset"],
+  fields: MODS_FIELDS,
+});
+
+// ---------------------------------------------------------------------------
+// ISDIAH (T-160b, D-483): the International Council on Archives' "ISDIAH:
+// International Standard for Describing Institutions with Archival Holdings"
+// (first edition, 2008), for the organization and each site as a holding
+// institution. Elements by their numbers (5.1.1 to 5.6.9). An institution is an
+// organization, so the template is for agent records (a record type "repository"
+// of agent type organization uses it). An institution's own name, address,
+// hours and services are the point of the description and public; contact
+// persons and the control area's maintenance notes are staff only.
+
+function isdiah(element: string): StandardMapping {
+  return { standard: "isdiah", element };
+}
+
+const ISDIAH_FIELDS: readonly FieldDefinition[] = [
+  extraField(
+    "institution_identifier",
+    "Identifier",
+    "text",
+    "public",
+    "The code that identifies the institution, such as its ISIL or archives code.",
+    [isdiah("5.1.1 Identifier")],
+  ),
+  extraField(
+    "parallel_names",
+    "Parallel forms of name",
+    "text",
+    "public",
+    "The name in other languages or scripts.",
+    [isdiah("5.1.3 Parallel form(s) of name")],
+    true,
+  ),
+  extraField(
+    "other_names",
+    "Other forms of name",
+    "text",
+    "public",
+    "Earlier names and acronyms.",
+    [isdiah("5.1.4 Other form(s) of name"), dcterms("alternative")],
+    true,
+  ),
+  extraField(
+    "institution_type",
+    "Type of institution",
+    "text",
+    "public",
+    "For example: historical society, county archives, museum library.",
+    [isdiah("5.1.5 Type of repository")],
+  ),
+  extraField(
+    "institution_address",
+    "Location and address",
+    "long_text",
+    "public",
+    "Street address, city, state and postal code, and directions.",
+    [isdiah("5.2.1 Location and address(es)")],
+  ),
+  extraField(
+    "contact_line",
+    "Telephone, fax and email",
+    "long_text",
+    "public",
+    "The institution's own public contact details.",
+    [isdiah("5.2.2 Telephone, fax, email")],
+  ),
+  extraField("website", "Website", "text", "public", undefined, [
+    isdiah("5.2.2 Telephone, fax, email"),
+  ]),
+  extraField(
+    "contact_persons",
+    "Contact persons",
+    "long_text",
+    "staff",
+    "Staff only until the organization chooses to publish a named person.",
+    [isdiah("5.2.3 Contact persons")],
+  ),
+  extraField("repository_history", "History", "long_text", "public", "The institution's history.", [
+    isdiah("5.3.1 Repository history"),
+    dcterms("description"),
+  ]),
+  extraField(
+    "geographical_context",
+    "Geographical and cultural context",
+    "long_text",
+    "public",
+    undefined,
+    [isdiah("5.3.2 Geographical and cultural context")],
+  ),
+  extraField("mandates", "Mandates and sources of authority", "long_text", "public", undefined, [
+    isdiah("5.3.3 Mandates/Sources of authority"),
+  ]),
+  extraField(
+    "administrative_structure",
+    "Administrative structure",
+    "long_text",
+    "public",
+    undefined,
+    [isdiah("5.3.4 Administrative structure")],
+  ),
+  extraField(
+    "collecting_policies",
+    "Records management and collecting policies",
+    "long_text",
+    "public",
+    undefined,
+    [isdiah("5.3.5 Records management and collecting policies")],
+  ),
+  extraField("buildings", "Buildings", "long_text", "public", undefined, [
+    isdiah("5.3.6 Building(s)"),
+  ]),
+  extraField(
+    "holdings",
+    "Archival and other holdings",
+    "long_text",
+    "public",
+    "A summary of what the institution holds.",
+    [isdiah("5.3.7 Archival and other holdings")],
+  ),
+  extraField(
+    "finding_aids",
+    "Finding aids, guides and publications",
+    "long_text",
+    "public",
+    undefined,
+    [isdiah("5.3.8 Finding aids, guides and publications")],
+  ),
+  extraField("opening_times", "Opening times", "long_text", "public", undefined, [
+    isdiah("5.4.1 Opening times"),
+  ]),
+  extraField(
+    "access_conditions",
+    "Conditions and requirements for access and use",
+    "long_text",
+    "public",
+    "Rules for visitors; never donors' or researchers' private reasons.",
+    [isdiah("5.4.2 Conditions and requirements for access and use")],
+  ),
+  extraField(
+    "accessibility",
+    "Accessibility",
+    "long_text",
+    "public",
+    "Steps, lifts, parking, assistive services.",
+    [isdiah("5.4.3 Accessibility")],
+  ),
+  extraField("research_services", "Research services", "long_text", "public", undefined, [
+    isdiah("5.5.1 Research services"),
+  ]),
+  extraField("reproduction_services", "Reproduction services", "long_text", "public", undefined, [
+    isdiah("5.5.2 Reproduction services"),
+  ]),
+  extraField("public_areas", "Public areas", "long_text", "public", undefined, [
+    isdiah("5.5.3 Public areas"),
+  ]),
+  extraField("description_identifier", "Description identifier", "text", "staff", "Staff only.", [
+    isdiah("5.6.1 Description identifier"),
+  ]),
+  extraField("rules_used", "Rules and conventions used", "long_text", "staff", "Staff only.", [
+    isdiah("5.6.3 Rules and/or conventions used"),
+  ]),
+  extraField("maintenance_notes", "Maintenance notes", "long_text", "staff", "Staff only.", [
+    isdiah("5.6.9 Maintenance notes"),
+  ]),
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [dcterms("rights")],
+  },
+];
+
+export const ISDIAH_INSTITUTION_PRESET: TemplatePreset = deepFreeze({
+  key: "isdiah-institution",
+  label: "Holding institution (ISDIAH)",
+  description:
+    "The organization, or each of its sites, described as an institution with archival holdings: identity, contact, history and holdings, opening times and access, and services, each by its ISDIAH element number. For a record type of agent type organization.",
+  appliesTo: ["agent"],
+  fields: ISDIAH_FIELDS,
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
   ISADG_ARCHIVAL_UNIT_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   ISAAR_CPF_AGENT_PRESET,
+  ISDIAH_INSTITUTION_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  FINE_ART_OBJECT_PRESET,
+  ANTHROPOLOGY_OBJECT_PRESET,
+  NATURAL_HISTORY_SPECIMEN_PRESET,
+  MODS_ITEM_PRESET,
   LIBRARY_BOOK_PRESET,
   NEWSPAPER_TITLE_PRESET,
   NEWSPAPER_ISSUE_PRESET,

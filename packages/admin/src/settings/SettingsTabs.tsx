@@ -51,6 +51,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "relationship-types", label: () => t("admin.settings.settings.relationships") },
       { path: "work-stages", label: () => t("stages.settings_tab") },
       { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
+      // Ready-made profiles by kind of collection (T-177, D-481).
+      { path: "profiles", label: () => t("admin.settings.profiles.tab") },
     ],
   },
   {

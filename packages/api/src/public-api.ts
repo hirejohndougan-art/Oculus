@@ -2318,6 +2318,68 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     });
   }
 
+  // A published record as MODS 3.8 (T-160a, D-483): `GET /records/:id/mods`,
+  // written from the same public Dublin Core values the record's page and OAI-PMH
+  // record are written from (readPublicRecord, the public reader), so it holds
+  // nothing a site keeps staff-only. Shares the EAD download's brake and slot;
+  // everything else answers 404 as an unknown record does. A download, never rendered.
+  eadRoutes.push({
+    method: "GET",
+    path: "/records/:id/mods",
+    handler: async (request) => {
+      const origin = originOf(request);
+      const site = origin === undefined ? undefined : byOrigin.get(origin);
+      if (site === undefined) throw NOT_FOUND();
+      if (!limiter.take(clientKey(request.ip), "ead")) {
+        throw new Refusal(429, "rate_limited");
+      }
+      const id = request.params.id ?? "";
+      if (!isRecordId(id)) throw NOT_FOUND();
+      if (!eadSlots.take()) throw new Refusal(503, "busy");
+      if (!slots.take()) {
+        eadSlots.give();
+        throw new Refusal(503, "busy");
+      }
+      let xml: string | undefined;
+      try {
+        const read = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+          baseUrl: `${site.origin}/records/`,
+          ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+        });
+        if (read.ok) {
+          const mods = await import("@oculus/core/mods");
+          const made = mods.modsFromDublinCore(read.value.dublinCore, {
+            url: `${site.origin}/records/${id}`,
+          });
+          if (made.ok) xml = made.value;
+        }
+      } catch (error) {
+        log({
+          event: "service_error",
+          operation: "readPublicRecord",
+          name: isDatabaseTimeout(error)
+            ? "timeout"
+            : error instanceof Error
+              ? error.constructor.name.slice(0, 40)
+              : "unknown",
+        });
+        throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+      } finally {
+        slots.give();
+        eadSlots.give();
+      }
+      if (xml === undefined) throw NOT_FOUND();
+      const bytes = new TextEncoder().encode(xml);
+      return fileReply({
+        body: bytes,
+        size: bytes.byteLength,
+        mediaType: "application/xml",
+        fileName: `record-${id}-mods.xml`,
+        disposition: "attachment",
+      });
+    },
+  });
+
   /**
    * A route whose "not here" (404) is the site's page-not-found page when the
    * request asks for a page (D-133, D-147), byte for byte the same as an

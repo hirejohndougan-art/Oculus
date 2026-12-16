@@ -339,6 +339,42 @@ describe("records as findingAidFromUnits makes them (T-135a review)", () => {
     expect(tags(rec, "720")).toEqual([]);
   });
 
+  it("takes the kind of a creator linked as an agent record from the record, not the words (S-238)", () => {
+    const rec = fromFields("collection", [
+      {
+        key: "creator_agent",
+        label: "Creator (linked record)",
+        kind: "record_link",
+        // "Smith Brothers" has none of the words that mark an organization, and
+        // "Church of the Brethren" has one but is named as the record says.
+        value: [{ label: "Smith Brothers" }, { label: "Invented Row" }, { label: "Lee, Ann" }],
+        staffOnly: false,
+        agentLinks: [
+          { label: "Smith Brothers", agentType: "organization" },
+          { label: "Invented Row", agentType: "family" },
+          { label: "Lee, Ann", agentType: "person" },
+        ],
+      },
+    ]);
+    expect(sub(rec, "110", "a")).toEqual(["Smith Brothers"]);
+    expect(tags(rec, "110")[0]?.ind1).toBe("2");
+    expect(sub(rec, "700", "a")).toEqual(["Invented Row", "Lee, Ann"]);
+    expect(tags(rec, "700").map((f) => f.ind1)).toEqual(["3", "1"]);
+  });
+
+  it("never writes an agent link nobody vouched for (S-238)", () => {
+    const plain = fromFields("collection", [
+      {
+        key: "creator_agent",
+        label: "Creator (linked record)",
+        kind: "record_link",
+        value: [{ label: "Unvouched Person" }],
+        staffOnly: false,
+      },
+    ]);
+    expect(JSON.stringify(plain)).not.toContain("Unvouched Person");
+  });
+
   it("finds language codes from labels for 041 and 008", () => {
     const rec = fromFields("collection", [
       {

@@ -80,6 +80,18 @@ export default defineConfig({
       "@oculus/core/newspaper-batch": fileURLToPath(
         new URL("./packages/core/src/newspaper-batch.ts", import.meta.url),
       ),
+      "@oculus/core/profiles": fileURLToPath(
+        new URL("./packages/core/src/profiles.ts", import.meta.url),
+      ),
+      "@oculus/core/mods": fileURLToPath(
+        new URL("./packages/core/src/mods.ts", import.meta.url),
+      ),
+      "@oculus/core/collection-use": fileURLToPath(
+        new URL("./packages/core/src/collection-use.ts", import.meta.url),
+      ),
+      "@oculus/core/map-points": fileURLToPath(
+        new URL("./packages/core/src/map-points.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),

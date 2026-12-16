@@ -73,15 +73,21 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  // T-118 (D-444) added the newspaper title and issue presets after the library book.
-  it("lists the ten presets, DACS first", () => {
+  // T-118 (D-444) added the newspaper title and issue presets after the library book;
+  // T-177 (D-481) the ISDIAH, fine art, anthropology, natural history and MODS ones.
+  it("lists the fifteen presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
       "rad-archival-unit",
       "isaar-cpf-agent",
+      "isdiah-institution",
       "place-authority",
       "spectrum-object",
+      "fine-art-object",
+      "anthropology-object",
+      "natural-history-specimen",
+      "mods-item",
       "library-book",
       "newspaper-title",
       "newspaper-issue",
@@ -189,7 +195,16 @@ describe("standard presets", () => {
     const keys = new Set(STANDARD_PRESETS.map((p) => p.key));
     expect(keys.size).toBe(STANDARD_PRESETS.length);
     // T-149 (D-472): the library book is a second choice for objects, beside Spectrum.
-    const kinds = STANDARD_PRESETS.filter((p) => p.key !== "library-book")
+    // T-177 (D-481): so are the fine art, anthropology and natural history forms.
+    const alternatives = new Set([
+      "library-book",
+      "fine-art-object",
+      "anthropology-object",
+      "natural-history-specimen",
+      "mods-item",
+      "isdiah-institution",
+    ]);
+    const kinds = STANDARD_PRESETS.filter((p) => !alternatives.has(p.key))
       .flatMap((p) => p.appliesTo)
       .filter((k) => k !== "archival_unit");
     expect(new Set(kinds).size).toBe(kinds.length);
@@ -386,9 +401,12 @@ describe("visibility", () => {
     // information: public, as researchers need them.
     // A library book's shelf location is where a reader finds it on the open
     // shelves, which the public pages show by design (T-149, D-472).
+    // A holding institution's own address is the point of describing it (ISDIAH
+    // 5.2.1, T-160b); the place template's address stays staff only.
     const allowed = new Set([
       "access_conditions",
       "repository",
+      "institution_address",
       RIGHTS_FIELD_KEY,
       "mandates",
       "shelf_location",

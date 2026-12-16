@@ -81,6 +81,18 @@ export interface EadExportField {
    * `spatial`). Written as `geogname`. Without it, record links are left out.
    */
   readonly publishedPlaceLink?: boolean;
+  /**
+   * A `record_link` field of links to agent records (S-238, D-482): for each
+   * value, the linked record's own kind (`agentType`) and its label, which the
+   * caller vouches for the way it does `publishedPlaceLink`'s. Written as a
+   * creator (`origination`, MARC 1XX/7XX) named by that kind (a person, a
+   * family or a corporate body) instead of guessed from the words in the name.
+   * Without it, or on a staff-only field, record links are left out.
+   */
+  readonly agentLinks?: readonly {
+    readonly label: string;
+    readonly agentType: "person" | "organization" | "family";
+  }[];
   /** A group's subfields (T-155d1), to write "Label: value" for each part. */
   readonly subfields?: readonly {
     readonly key: string;
@@ -459,6 +471,24 @@ function mapField(
     if (values.length === 0) return;
   }
 
+  if (field.kind === "record_link" && field.agentLinks !== undefined && !field.staffOnly) {
+    // The caller vouches for each label and kind (S-238); nothing else is read.
+    for (const agent of field.agentLinks) {
+      const label = line(agent.label);
+      if (label === undefined) continue;
+      if (b.creators.some((c) => c.label === label)) continue;
+      b.creators.push({
+        element:
+          agent.agentType === "organization"
+            ? "corpname"
+            : agent.agentType === "family"
+              ? "famname"
+              : "persname",
+        label,
+      });
+    }
+    return;
+  }
   if (field.kind === "record_link" && field.publishedPlaceLink === true) {
     // The caller vouches for each label (S-375); only the label is read.
     for (const v of values) {

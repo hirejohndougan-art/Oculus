@@ -123,6 +123,7 @@ import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { BagsLazy } from "./settings/BagsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
+import { ProfilesLazy } from "./settings/ProfilesLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -451,6 +452,8 @@ export const ROUTES: RouteObject[] = [
               { path: "bags", element: <BagsLazy /> },
               // Two-way Archivematica (T-144b6, D-548).
               { path: "archivematica", element: <ArchivematicaLazy /> },
+              // Ready-made profiles by kind of collection (T-177, D-481).
+              { path: "profiles", element: <ProfilesLazy /> },
               { path: "backups", element: <Backups /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },

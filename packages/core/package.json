@@ -36,6 +36,22 @@
       "types": "./dist/newspaper-batch.d.ts",
       "import": "./dist/newspaper-batch.js"
     },
+    "./profiles": {
+      "types": "./dist/profiles.d.ts",
+      "import": "./dist/profiles.js"
+    },
+    "./mods": {
+      "types": "./dist/mods.d.ts",
+      "import": "./dist/mods.js"
+    },
+    "./collection-use": {
+      "types": "./dist/collection-use.d.ts",
+      "import": "./dist/collection-use.js"
+    },
+    "./map-points": {
+      "types": "./dist/map-points.d.ts",
+      "import": "./dist/map-points.js"
+    },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
       "import": "./dist/photo-tags.js"

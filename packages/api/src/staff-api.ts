@@ -315,6 +315,12 @@ import {
   type RateBucket,
 } from "./rate-limit.js";
 
+/** Ready-made profiles' routes (T-177, D-481), their module loaded on first use. */
+export const PROFILE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/profiles" },
+  { method: "POST", path: "/api/profiles" },
+] as const);
+
 /** Saved reports' routes (T-143b), their module loaded on first use. */
 export const SAVED_REPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/reports/saved" },
@@ -3703,6 +3709,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>
       (await import("./api-keys-api.js")).apiKeyApiRoutes({ service, log, signedIn }),
+    ),
+    // Ready-made profiles by kind of collection (T-177, D-481).
+    ...lazyRoutes(PROFILE_ROUTES, async () =>
+      (await import("./profiles-api.js")).profileApiRoutes({ service, log, signedIn }),
     ),
     // Saved reports (T-143b, D-326).
     ...lazyRoutes(SAVED_REPORT_ROUTES, async () =>

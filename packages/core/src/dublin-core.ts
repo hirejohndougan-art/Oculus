@@ -405,6 +405,51 @@ export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-o
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/**
+ * The ready-made profiles' object templates (T-177, D-481) keep Spectrum's
+ * field keys, so their public fields go out as the same Dublin Core terms;
+ * natural history adds the scientific name as a subject.
+ */
+const SPECTRUM_ENTRIES = SPECTRUM_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const);
+export const FINE_ART_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "fine-art-object",
+  SPECTRUM_ENTRIES,
+);
+export const ANTHROPOLOGY_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "anthropology-object",
+  SPECTRUM_ENTRIES,
+);
+export const NATURAL_HISTORY_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "natural-history-specimen",
+  [...SPECTRUM_ENTRIES, ["scientific_name", "subject"]],
+);
+
+/** Holding institutions (T-160b, D-483): the public fields that have a DCMI term. */
+export const ISDIAH_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isdiah-institution", [
+  ["other_names", "alternative"],
+  ["repository_history", "description"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
+/** MODS items (T-160a, D-483): each public field names the term it goes out as. */
+export const MODS_ITEM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("mods-item", [
+  ["type_of_resource", "type"],
+  ["names", "creator"],
+  ["publisher", "publisher"],
+  ["date_issued", "date"],
+  ["date_created", "created"],
+  ["languages", "language"],
+  ["extent", "extent"],
+  ["physical_form", "medium"],
+  ["abstract", "abstract"],
+  ["general_description", "description"],
+  ["subjects", "subject"],
+  ["places", "spatial"],
+  ["part_of", "isPartOf"],
+  ["identifier", "identifier"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 /** Library books (T-149, D-472): MARC 21's own crosswalk to Dublin Core, in brief. */
 export const LIBRARY_BOOK_DUBLIN_CORE: DublinCoreMappingPreset = mapping("library-book", [
   ["authors", "creator"],
@@ -475,6 +520,11 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     AGENT_DUBLIN_CORE,
     PLACE_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
+    FINE_ART_DUBLIN_CORE,
+    ANTHROPOLOGY_DUBLIN_CORE,
+    NATURAL_HISTORY_DUBLIN_CORE,
+    MODS_ITEM_DUBLIN_CORE,
+    ISDIAH_DUBLIN_CORE,
     LIBRARY_BOOK_DUBLIN_CORE,
     NEWSPAPER_TITLE_DUBLIN_CORE,
     NEWSPAPER_ISSUE_DUBLIN_CORE,

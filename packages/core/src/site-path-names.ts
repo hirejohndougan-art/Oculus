@@ -30,6 +30,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "archivematica",
   // System settings › Bags (T-144b5, D-547; added by train-M3-12).
   "bags",
+  // System settings › Collection profiles (T-177, D-481).
+  "profiles",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",

@@ -1,0 +1,26 @@
+name: Something is not working
+description: A mistake, a broken page or a wrong result
+labels: ["problem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste passwords, sign-in links, or private details about real people. If it is a security problem, use the private form instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+  - type: input
+    id: version
+    attributes:
+      label: Oculus version (Settings, About)
+  - type: input
+    id: host
+    attributes:
+      label: Where it runs (shared host, VPS, Docker, desktop) and the browser

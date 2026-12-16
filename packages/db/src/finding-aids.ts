@@ -95,6 +95,9 @@ export interface PublicFindingAidOptions {
 /** How long one public finding aid may take to read, in all (T-059b review). */
 export const PUBLIC_FINDING_AID_DEADLINE_MS = 20_000;
 
+/** The most agent links of one unit read for its creators (S-238). */
+const MAX_CREATOR_LINKS = 20;
+
 interface UnitRow {
   readonly id: string;
   readonly parentId: string | null;
@@ -250,6 +253,42 @@ export async function readPublicFindingAid(
           publishedPlaceLink: true,
         });
       }
+      // S-238 (D-482): links to agent records published on this site, written
+      // as creators named by the record's own kind (person, family, organization).
+      const creatorField = creatorLinkField(template.fields, mapped, mapping);
+      if (creatorField !== undefined) {
+        const links = publishedCreatorLinks(read.value, options.baseUrl);
+        // Each linked agent's own kind, from the public read of that record on this
+        // site (a record this site does not show reads as nothing, and is left out).
+        const kinds = new Map<string, "person" | "organization" | "family">();
+        for (const link of links.slice(0, MAX_CREATOR_LINKS)) {
+          const agent = await publicRecordIn(
+            tx,
+            organizationId,
+            siteId,
+            link.id as RecordId,
+            options.baseUrl,
+            undefined,
+          );
+          if (agent.ok && agent.value.agentType !== undefined) {
+            kinds.set(link.id, agent.value.agentType);
+          }
+        }
+        const agentLinks = links.flatMap((l) => {
+          const agentType = kinds.get(l.id);
+          return agentType === undefined ? [] : [{ label: l.label, agentType }];
+        });
+        if (agentLinks.length > 0) {
+          fields.push({
+            key: creatorField.key,
+            label: creatorField.label,
+            kind: "record_link",
+            value: agentLinks.map(({ label }) => ({ label })),
+            staffOnly: false,
+            agentLinks,
+          });
+        }
+      }
       kept.add(row.id);
       units.push({
         id: row.id,
@@ -310,6 +349,56 @@ function publishedPlaceTitles(read: PublicRecordRead, baseUrl: string): readonly
     if (!titles.includes(label)) titles.push(label);
   }
   return titles;
+}
+
+/**
+ * The creators of a record that are links to records published on this site
+ * (S-238): the record id and label of each `dcterms:creator` that is a link
+ * to this site, which the record link checker has vouched for as it does the
+ * places, so a draft, staff-only or other organization's record is never here.
+ */
+function publishedCreatorLinks(
+  read: PublicRecordRead,
+  baseUrl: string,
+): readonly { readonly id: string; readonly label: string }[] {
+  const creator: unknown = read.output.jsonLd["dcterms:creator"];
+  const items: readonly unknown[] = Array.isArray(creator) ? creator : [creator];
+  const found: { id: string; label: string }[] = [];
+  for (const item of items) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const iri: unknown = (item as Record<string, unknown>)["@id"];
+    const label: unknown = (item as Record<string, unknown>)["rdfs:label"];
+    if (typeof iri !== "string" || !iri.startsWith(baseUrl) || typeof label !== "string") continue;
+    const id = iri.slice(baseUrl.length);
+    if (!isRecordId(id) || found.some((f) => f.id === id)) continue;
+    found.push({ id, label });
+  }
+  return found;
+}
+
+/** The mapped public `record_link` field that links agent records as `creator`, or undefined. */
+function creatorLinkField(
+  fields: FieldTemplate["fields"],
+  mapped: ReadonlySet<string>,
+  mapping: unknown,
+): { readonly key: string; readonly label: string } | undefined {
+  const entries = (mapping as { entries?: unknown } | null | undefined)?.entries;
+  if (!Array.isArray(entries)) return undefined;
+  const toCreator = new Set<string>();
+  for (const e of entries as unknown[]) {
+    const entry = e as { field?: unknown; term?: unknown } | null;
+    if (entry?.term === "creator" && typeof entry.field === "string") toCreator.add(entry.field);
+  }
+  return fields.find(
+    (f) =>
+      f.kind === "record_link" &&
+      f.visibility === "public" &&
+      mapped.has(f.key) &&
+      toCreator.has(f.key) &&
+      f.recordKinds !== undefined &&
+      f.recordKinds.length > 0 &&
+      f.recordKinds.every((k) => k === "agent"),
+  );
 }
 
 /**

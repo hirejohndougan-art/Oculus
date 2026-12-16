@@ -1,0 +1,409 @@
+/**
+ * Ready-made profiles by kind of collection (T-177, D-481).
+ *
+ * A profile is a starter set for one kind of collection, as CollectionSpace's
+ * profiles are: which of the built-in templates (`STANDARD_PRESETS`) the
+ * organization starts with, and the record types that use them. Local
+ * history is the default for historical societies. An organization chooses
+ * one or more when it sets up, and can add another later: applying a profile
+ * only adds. It never changes or removes a template, a record type or a
+ * record, so choosing again is always safe and "changing" a profile loses no
+ * data. A template or record type the organization already has under the same
+ * key is kept as it is and reported as kept.
+ *
+ * Pure data and checks, no database: `planProfiles` says what applying would
+ * add given the keys the organization already has, `profileStatuses` how far
+ * each profile is applied, and the service (profiles.ts there) carries the
+ * plan out with the ordinary template and record type operations, so every
+ * check those make (who may, versions, locks) still applies.
+ *
+ * Not in a profile: vocabularies (the controlled vocabularies are built in
+ * and each template's term fields already name theirs), reports (saved
+ * reports belong to the person who makes them), and the NAGPRA tools, which
+ * the organization turns on itself (D-503).
+ */
+import { standardPreset } from "./presets.js";
+import type { RecordKind } from "./records.js";
+
+/** A record type a profile makes; its default template is one of the profile's templates. */
+export interface ProfileRecordType {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+  readonly kind: RecordKind;
+  /** A built-in preset's key; the template is made under the same key. */
+  readonly templateKey: string;
+}
+
+export interface CollectionProfile {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+  /** The built-in presets (by key) whose templates it makes, in order. */
+  readonly templates: readonly string[];
+  readonly recordTypes: readonly ProfileRecordType[];
+}
+
+/** The profile a historical society starts with. */
+export const DEFAULT_PROFILE_KEY = "local-history";
+
+function type(
+  key: string,
+  label: string,
+  kind: RecordKind,
+  templateKey: string,
+  description: string,
+): ProfileRecordType {
+  return Object.freeze({ key, label, description, kind, templateKey });
+}
+
+const SHARED = {
+  person: type(
+    "person",
+    "Person",
+    "agent",
+    "isaar-cpf-agent",
+    "A person: an artist, donor, creator, collector or someone in the records.",
+  ),
+  family: type("family", "Family", "agent", "isaar-cpf-agent", "A family or a family's papers."),
+  organization: type(
+    "organization",
+    "Organization",
+    "agent",
+    "isaar-cpf-agent",
+    "A business, school, church, club, agency or other group.",
+  ),
+  place: type(
+    "place",
+    "Place",
+    "place",
+    "place-authority",
+    "A town, building, landmark or other named place records link to.",
+  ),
+  digital: type(
+    "digital-asset",
+    "Digital file",
+    "digital_asset",
+    "dublin-core-digital-asset",
+    "A scan, photograph, recording or born-digital file.",
+  ),
+  collection: type(
+    "archival-collection",
+    "Archival collection",
+    "archival_unit",
+    "dacs-archival-unit",
+    "A collection, series, folder or item of papers and records, described with DACS.",
+  ),
+} as const;
+
+const FROZEN: readonly CollectionProfile[] = [
+  {
+    key: "local-history",
+    label: "Local history",
+    description:
+      "A historical society or local archive: archival collections with finding aids, museum objects, photographs and scans, people, families, organizations and places.",
+    templates: [
+      "dacs-archival-unit",
+      "spectrum-object",
+      "dublin-core-digital-asset",
+      "isaar-cpf-agent",
+      "isdiah-institution",
+      "place-authority",
+    ],
+    recordTypes: [
+      SHARED.collection,
+      type(
+        "object",
+        "Museum object",
+        "object",
+        "spectrum-object",
+        "A three-dimensional object or artifact, described as Spectrum asks.",
+      ),
+      SHARED.digital,
+      SHARED.person,
+      SHARED.family,
+      SHARED.organization,
+      type(
+        "repository",
+        "Holding institution",
+        "agent",
+        "isdiah-institution",
+        "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
+      ),
+      SHARED.place,
+    ],
+  },
+  {
+    key: "fine-art",
+    label: "Fine art",
+    description:
+      "An art museum or gallery: works of art with artist, signature, edition, exhibition history and provenance, and the artists as records of their own.",
+    templates: [
+      "fine-art-object",
+      "isaar-cpf-agent",
+      "place-authority",
+      "dublin-core-digital-asset",
+    ],
+    recordTypes: [
+      type(
+        "artwork",
+        "Work of art",
+        "object",
+        "fine-art-object",
+        "A painting, print, drawing, sculpture, photograph or other work of art.",
+      ),
+      type(
+        "artist",
+        "Artist",
+        "agent",
+        "isaar-cpf-agent",
+        "An artist, studio or workshop, with their dates and history.",
+      ),
+      SHARED.organization,
+      SHARED.place,
+      SHARED.digital,
+    ],
+  },
+  {
+    key: "anthropology-archaeology",
+    label: "Anthropology and archaeology",
+    description:
+      "Ethnographic and archaeological collections: objects with culture, site and excavation context, field records, and the sensitive fields (cultural affiliation, finds' locations, NAGPRA review) staff only to begin with.",
+    templates: [
+      "anthropology-object",
+      "dacs-archival-unit",
+      "isaar-cpf-agent",
+      "place-authority",
+      "dublin-core-digital-asset",
+    ],
+    recordTypes: [
+      type(
+        "anthropology-object",
+        "Ethnographic or archaeological object",
+        "object",
+        "anthropology-object",
+        "An object with its culture, site and excavation context.",
+      ),
+      type(
+        "field-records",
+        "Field records",
+        "archival_unit",
+        "dacs-archival-unit",
+        "Field notes, site files, excavation records and the papers that go with a collection.",
+      ),
+      SHARED.person,
+      type(
+        "community",
+        "Community or organization",
+        "agent",
+        "isaar-cpf-agent",
+        "A community, nation, institution or group that made, owns or has a claim on objects.",
+      ),
+      type(
+        "site",
+        "Site",
+        "place",
+        "place-authority",
+        "An archaeological or collecting site. Exact locations are never public.",
+      ),
+      SHARED.digital,
+    ],
+  },
+  {
+    key: "natural-history",
+    label: "Natural history",
+    description:
+      "Plants, animals, fossils and minerals: specimens with taxonomy and collecting data named as Darwin Core's terms, collectors and localities.",
+    templates: [
+      "natural-history-specimen",
+      "dacs-archival-unit",
+      "isaar-cpf-agent",
+      "place-authority",
+      "dublin-core-digital-asset",
+    ],
+    recordTypes: [
+      type(
+        "specimen",
+        "Specimen",
+        "object",
+        "natural-history-specimen",
+        "A plant, animal, fossil, mineral or other natural specimen.",
+      ),
+      type(
+        "field-notes",
+        "Field notes and collecting records",
+        "archival_unit",
+        "dacs-archival-unit",
+        "Field notebooks, collecting permits and expedition records.",
+      ),
+      type(
+        "collector",
+        "Collector or naturalist",
+        "agent",
+        "isaar-cpf-agent",
+        "The person who collected or identified specimens.",
+      ),
+      type(
+        "locality",
+        "Collecting locality",
+        "place",
+        "place-authority",
+        "Where specimens were collected. The exact place can point to rare species, so it is staff only to begin with.",
+      ),
+      SHARED.digital,
+    ],
+  },
+  {
+    key: "small-library",
+    label: "Small library",
+    description:
+      "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, and their authors.",
+    templates: ["library-book", "isaar-cpf-agent"],
+    recordTypes: [
+      type(
+        "book",
+        "Book",
+        "object",
+        "library-book",
+        "A book or other printed work in the library.",
+      ),
+      type(
+        "author",
+        "Author",
+        "agent",
+        "isaar-cpf-agent",
+        "An author, editor, illustrator or publisher.",
+      ),
+    ],
+  },
+].map((p) =>
+  Object.freeze({
+    ...p,
+    templates: Object.freeze([...p.templates]),
+    recordTypes: Object.freeze([...p.recordTypes]),
+  }),
+);
+
+/** Every ready-made profile, the default first. */
+export const COLLECTION_PROFILES: readonly CollectionProfile[] = Object.freeze(FROZEN);
+
+const BY_KEY: ReadonlyMap<string, CollectionProfile> = new Map(
+  COLLECTION_PROFILES.map((p) => [p.key, p]),
+);
+
+/** The profile with this key, or undefined. Never throws. */
+export function collectionProfile(key: unknown): CollectionProfile | undefined {
+  return typeof key === "string" ? BY_KEY.get(key) : undefined;
+}
+
+/** The most profiles one call may apply. */
+export const MAX_PROFILES_AT_ONCE = 10;
+
+/** What the organization has already, by key. */
+export interface ProfileHoldings {
+  readonly templateKeys: ReadonlySet<string>;
+  /** Record type key to the default template key it has. */
+  readonly recordTypes: ReadonlyMap<string, string>;
+}
+
+/** What applying profiles would add and leave as it is. */
+export interface ProfilePlan {
+  /** Preset keys to make templates from, each once, in order. */
+  readonly templates: readonly string[];
+  readonly recordTypes: readonly ProfileRecordType[];
+  /** Templates the organization already has, left as they are. */
+  readonly keptTemplates: readonly string[];
+  /**
+   * Record types the organization already has, left as they are; `different`
+   * when the one it has uses another default template than the profile's.
+   */
+  readonly keptRecordTypes: readonly { readonly key: string; readonly different: boolean }[];
+}
+
+/**
+ * What applying the profiles named by `keys` adds, given what the
+ * organization holds. Unknown keys, a repeated key or too many are refused
+ * with the first problem. Pure.
+ */
+export function planProfiles(
+  keys: unknown,
+  holdings: ProfileHoldings,
+):
+  | { readonly ok: true; readonly plan: ProfilePlan }
+  | { readonly ok: false; readonly code: string; readonly message: string } {
+  if (!Array.isArray(keys) || keys.length === 0) {
+    return { ok: false, code: "no_profiles", message: "Name at least one profile." };
+  }
+  if (keys.length > MAX_PROFILES_AT_ONCE) {
+    return { ok: false, code: "too_many_profiles", message: "Too many profiles at once." };
+  }
+  const chosen: CollectionProfile[] = [];
+  for (const key of keys as unknown[]) {
+    const profile = collectionProfile(key);
+    if (profile === undefined) {
+      return { ok: false, code: "unknown_profile", message: "There is no such profile." };
+    }
+    if (chosen.includes(profile)) {
+      return { ok: false, code: "repeated_profile", message: "A profile is named twice." };
+    }
+    chosen.push(profile);
+  }
+  const templates: string[] = [];
+  const keptTemplates: string[] = [];
+  const recordTypes: ProfileRecordType[] = [];
+  const keptRecordTypes: { key: string; different: boolean }[] = [];
+  const typeKeys = new Set<string>();
+  for (const profile of chosen) {
+    for (const key of profile.templates) {
+      if (templates.includes(key) || keptTemplates.includes(key)) continue;
+      (holdings.templateKeys.has(key) ? keptTemplates : templates).push(key);
+    }
+    for (const t of profile.recordTypes) {
+      if (typeKeys.has(t.key)) continue;
+      typeKeys.add(t.key);
+      const have = holdings.recordTypes.get(t.key);
+      if (have === undefined) recordTypes.push(t);
+      else keptRecordTypes.push({ key: t.key, different: have !== t.templateKey });
+    }
+  }
+  return {
+    ok: true,
+    plan: Object.freeze({
+      templates: Object.freeze(templates),
+      recordTypes: Object.freeze(recordTypes),
+      keptTemplates: Object.freeze(keptTemplates),
+      keptRecordTypes: Object.freeze(keptRecordTypes),
+    }),
+  };
+}
+
+/** How far a profile is applied: all of its templates and record types, some, or none. */
+export type ProfileState = "applied" | "partly" | "not_applied";
+
+/** Each profile's state for what the organization holds. */
+export function profileStatuses(
+  holdings: ProfileHoldings,
+): readonly { readonly key: string; readonly state: ProfileState }[] {
+  return COLLECTION_PROFILES.map((p) => {
+    const have =
+      p.templates.filter((k) => holdings.templateKeys.has(k)).length +
+      p.recordTypes.filter((t) => holdings.recordTypes.has(t.key)).length;
+    const all = p.templates.length + p.recordTypes.length;
+    return { key: p.key, state: have === all ? "applied" : have === 0 ? "not_applied" : "partly" };
+  });
+}
+
+/** Every template key a profile names is a built-in preset: for tests and a guard at start-up. */
+export function profilesAreConsistent(): boolean {
+  return COLLECTION_PROFILES.every(
+    (p) =>
+      p.templates.every((k) => standardPreset(k) !== undefined) &&
+      p.recordTypes.every(
+        (t) =>
+          p.templates.includes(t.templateKey) &&
+          (standardPreset(t.templateKey)?.appliesTo as readonly string[] | undefined)?.includes(
+            t.kind,
+          ) === true,
+      ),
+  );
+}

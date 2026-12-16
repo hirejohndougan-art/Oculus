@@ -371,6 +371,151 @@ describe("a public link to a place in a public EAD file (S-375)", () => {
   }, 60_000);
 });
 
+describe("creators linked as agent records take their kind from the record (S-238)", () => {
+  it("writes a published agent's own kind as the creator's name element, in the public and the staff file, and a draft's not at all", async () => {
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-s238-agent",
+        organizationId: w.a,
+        label: "Agent",
+        appliesTo: ["agent"],
+        fields: [field("rights", "rights")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-s238-agent",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-s238-unit",
+        organizationId: w.a,
+        label: "Unit",
+        appliesTo: ["archival_unit"],
+        fields: [
+          field("scope_and_content", "long_text", { label: "Scope and content" }),
+          field("creator_agent", "record_link", {
+            label: "Creator (linked record)",
+            repeatable: true,
+            recordKinds: ["agent"],
+          }),
+          field("rights", "rights"),
+        ],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-s238-unit",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "scope_and_content", term: "description" },
+            { field: "creator_agent", term: "creator" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const ctx = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    const agent = async (
+      title: string,
+      agentType: "person" | "organization" | "family",
+      publish: boolean,
+    ): Promise<string> => {
+      const made = ok(
+        await w.service.createRecord(ctx, {
+          kind: "agent",
+          agentType,
+          title,
+          templateKey: "t-s238-agent",
+          fields: { rights: { uri: INC } },
+        }),
+      );
+      if (publish) await publishAs(w, w.a, made.record.id);
+      return made.record.id;
+    };
+    // No word in "Smith Brothers" marks a corporate body: only the record says so.
+    const firm = await agent("S238 Smith Brothers", "organization", true);
+    const kin = await agent("S238 Invented Row", "family", true);
+    const person = await agent("S238 Lee, Ann", "person", true);
+    const draft = await agent("S238 Draft Creator", "person", false);
+    const link = (recordId: string, label: string) => ({ recordId, label });
+    const made = ok(
+      await w.service.createRecord(ctx, {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented S238 fonds",
+        templateKey: "t-s238-unit",
+        fields: {
+          scope_and_content: "Public scope.",
+          rights: { uri: INC },
+          creator_agent: [
+            link(firm, "S238 Smith Brothers"),
+            link(kin, "S238 Invented Row"),
+            link(person, "S238 Lee, Ann"),
+            link(draft, "S238 Draft Creator"),
+          ],
+        },
+      }),
+    );
+    await publishAs(w, w.a, made.record.id);
+
+    const names = (xml: string) => {
+      const read = readEad(xml);
+      if (!read.ok) throw new Error(JSON.stringify(read.issues));
+      return read.value.findingAid.archdesc.creators.map((c) => [c.element, c.label]);
+    };
+    const expected = [
+      ["corpname", "S238 Smith Brothers"],
+      ["famname", "S238 Invented Row"],
+      ["persname", "S238 Lee, Ann"],
+    ];
+    const reply = await get("127.0.0.1", `/records/${made.record.id}/ead`, undefined, "10.8.8.8");
+    expect(reply.statusCode).toBe(200);
+    expect(names(reply.body)).toEqual(expected);
+    expect(reply.body).not.toContain("S238 Draft Creator");
+    expect(reply.body).not.toContain(draft);
+    const staff = await get(
+      "localhost",
+      `/api/records/${made.record.id}/ead?version=ead3`,
+      (await fullSession(w.db, w.root, w.a)).token,
+    );
+    expect(staff.statusCode).toBe(200);
+    expect(names(staff.body).slice(0, 3)).toEqual(expected);
+  }, 60_000);
+});
+
+describe("a published record as MODS (T-160a)", () => {
+  it("gives the public values as MODS 3.8, and nothing of a draft or a staff-only value", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/mods`);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-type"]).toBe("application/octet-stream");
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+    expect(reply.body).toContain('<mods xmlns="http://www.loc.gov/mods/v3"');
+    expect(reply.body).toContain("<title>Invented fonds</title>");
+    expect(reply.body).toContain(`/records/${id("fonds")}</url>`);
+    expect(reply.body).not.toContain("STAFF");
+    expect(reply.body).not.toContain("draftfile");
+    // A draft is the unknown record's 404, and so is a path that isn't an ID.
+    const draft = await get("127.0.0.1", `/records/${id("draftfile")}/mods`);
+    const unknown = await get(
+      "127.0.0.1",
+      `/records/${"0".repeat(8)}-0000-4000-8000-000000000000/mods`,
+    );
+    expect(draft.statusCode).toBe(404);
+    expect(unknown.statusCode).toBe(404);
+    expect((await get("127.0.0.1", "/records/nope/mods")).statusCode).toBe(404);
+    // Not a public host: an unknown path.
+    expect((await get("localhost", `/records/${id("fonds")}/mods`)).statusCode).toBe(404);
+  });
+});
+
 describe("GET /api/records/:id/ead for staff", () => {
   it("gives the whole tree with staff-only values marked staff-only", async () => {
     const reply = await get(
