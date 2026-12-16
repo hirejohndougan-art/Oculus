@@ -67,6 +67,7 @@ import {
   REVIEW_FIRST,
   draftOf,
   fieldsShown,
+  formValueOf,
   issuesByTarget,
   issuesIn,
   newDraft,
@@ -84,6 +85,7 @@ import {
   type RecordTypeSummary,
   type WorkflowMove,
 } from "./model";
+import { calculated, hiddenKeys, ruleText, smartRecord } from "./smartFields";
 import {
   approvalStepKey,
   mappingFits,
@@ -521,6 +523,15 @@ function Editor(props: EditorProps) {
     !(proposedAs !== undefined && sameDraft(draft, proposedAs, template));
   const readOnly = !can.edit;
   const fieldKeys = useMemo(() => new Set((template?.fields ?? []).map((f) => f.key)), [template]);
+  // Smart forms (T-194b, D-611): the values as they would be saved, for the rules.
+  const smartValues = useMemo(
+    () =>
+      (recordDraft(draft, template, reply?.record).fields ?? {}) as Readonly<
+        Record<string, unknown>
+      >,
+    [draft, template, reply],
+  );
+  const hiddenNow = useMemo(() => hiddenKeys(template, smartValues), [template, smartValues]);
   const byTarget = issuesByTarget(issues, fieldKeys);
   const shownErrors = (target: string) =>
     showAll || touched.has(target) ? byTarget.get(target) : undefined;
@@ -560,7 +571,11 @@ function Editor(props: EditorProps) {
   async function check(force = false): Promise<readonly Issue[] | undefined> {
     if (readOnly) return [];
     const body = {
-      record: recordDraft(draft, template, reply?.record),
+      record: smartRecord(
+        recordDraft(draft, template, reply?.record),
+        template,
+        reply?.record.fields,
+      ),
       ...(reply === undefined ? {} : { recordId: reply.record.id }),
     };
     const text = JSON.stringify(body);
@@ -611,7 +626,11 @@ function Editor(props: EditorProps) {
         });
         return;
       }
-      const record = recordDraft(draft, template, reply?.record);
+      const record = smartRecord(
+        recordDraft(draft, template, reply?.record),
+        template,
+        reply?.record.fields,
+      );
       if (reply === undefined) {
         const saved = await api<{ record: { id: string }; version: number }>("/api/records", {
           method: "POST",
@@ -687,7 +706,7 @@ function Editor(props: EditorProps) {
       await proposeChange(
         siteId,
         reply.record.id,
-        recordDraft(draft, template, reply.record),
+        smartRecord(recordDraft(draft, template, reply.record), template, reply.record.fields),
         reply.version,
         propose.reason,
       );
@@ -1293,23 +1312,56 @@ function Editor(props: EditorProps) {
               screen,
               allFields,
               new Set([...revealed, ...withProblems]),
-            ).map((field) => (
-              <FieldInput
-                key={field.key}
-                field={field}
-                siteId={siteId}
-                value={draft.fields[field.key] ?? ""}
-                isReadOnly={readOnly}
-                errors={shownErrors(`fields.${field.key}`)}
-                inherited={inheritedFor(field.key)}
-                onChange={(value) => {
-                  setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
-                }}
-                onBlur={() => {
-                  touch(`fields.${field.key}`);
-                }}
-              />
-            ))}
+            ).map((field) => {
+              // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
+              if (
+                template !== undefined &&
+                field.showWhen !== undefined &&
+                hiddenNow.has(field.key)
+              ) {
+                if (reply?.record.fields[field.key] === undefined) return null;
+                const why = ruleText(field.showWhen, template);
+                return (
+                  <Note key={field.key} tone="blue">
+                    {t("smart.hidden_kept", { field: field.label })} {t(why.key, why.params)}
+                  </Note>
+                );
+              }
+              // Fills itself (T-194b): shown as worked out, never typed; the server fills it again.
+              if (template !== undefined && field.calculate !== undefined) {
+                const worked = calculated(field, template, smartValues, hiddenNow);
+                return (
+                  <FieldInput
+                    key={field.key}
+                    field={{ ...field, help: t("smart.fills_itself") }}
+                    siteId={siteId}
+                    value={worked === undefined ? "" : formValueOf(field, worked)}
+                    isReadOnly
+                    errors={shownErrors(`fields.${field.key}`)}
+                    inherited={inheritedFor(field.key)}
+                    onChange={() => undefined}
+                    onBlur={() => undefined}
+                  />
+                );
+              }
+              return (
+                <FieldInput
+                  key={field.key}
+                  field={field}
+                  siteId={siteId}
+                  value={draft.fields[field.key] ?? ""}
+                  isReadOnly={readOnly}
+                  errors={shownErrors(`fields.${field.key}`)}
+                  inherited={inheritedFor(field.key)}
+                  onChange={(value) => {
+                    setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
+                  }}
+                  onBlur={() => {
+                    touch(`fields.${field.key}`);
+                  }}
+                />
+              );
+            })}
           </div>
 
           {readOnly || props.templateMissing ? null : (

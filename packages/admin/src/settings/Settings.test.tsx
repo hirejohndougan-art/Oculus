@@ -684,6 +684,39 @@ describe("templates", () => {
     });
   });
 
+  it("sets a field to show only when another has a value (T-194b, D-611)", async () => {
+    const sent = server({
+      "PUT /api/templates/lantern": (s) => [
+        200,
+        {
+          key: "lantern",
+          version: 4,
+          template: { key: "lantern", ...(s.body as { template: object }).template },
+          publishedRecords: [],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    await screen.findByRole("region", { name: "Maker" });
+    // The second card is Maker's (the cards are in the template's order).
+    const shows = screen.getAllByRole("button", { name: /Show this field/ });
+    expect(shows).toHaveLength(2);
+    const makerShow = shows[1];
+    if (makerShow === undefined) throw new Error("no Show this field for Maker");
+    await user.click(makerShow);
+    await user.click(await screen.findByRole("option", { name: "Only depending on Rights" }));
+    expect(screen.getByRole("button", { name: /Show it when that field/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    const fields = (put?.body as { template: { fields: Record<string, unknown>[] } }).template
+      .fields;
+    expect(fields[1]?.showWhen).toEqual({ field: "rights", test: "filled" });
+    // A text field may fill itself (by joining others); a rights field may not.
+    expect(screen.getAllByRole("button", { name: /Fills itself/ })).toHaveLength(1);
+  });
+
   it("makes a screen for some roles (T-155e), offering custom roles too", async () => {
     const sent = server({
       "GET /api/custom-roles": [
