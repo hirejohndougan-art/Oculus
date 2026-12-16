@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0619_nagpra_documents.sql";
+export const CATALOG_DETAIL_MIGRATION = "0621_transcriptions_delete_guard.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -192,6 +192,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researchers: "f455cd75e8c792de",
     role_assignments: "356a00f2f8311164",
     saved_reports: "c10526de3c668328",
+    second_copy_progress: "d92cb9ab9846a043",
     second_factor_key_losses: "fa31178dc34117eb",
     second_factors: "dc3dd7aefe9f437a",
     second_step_alert_notices: "c08692eb5d946d03",
@@ -470,6 +471,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researchers: "995fce8942af868f",
     role_assignments: "2d7fd5db891eb823",
     saved_reports: "29ad369d03a9f209",
+    second_copy_progress: "27f618bafe290b7a",
     second_factor_key_losses: "4eceddce0b638682",
     second_factors: "0ea0b0dc7e47d3d8",
     second_step_alert_notices: "eeb4cc5b3e8ec696",
@@ -746,6 +748,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researchers: "29d847d457d59dd4",
     role_assignments: "3afc87654b12904d",
     saved_reports: "80cf4fd134bbd9ae",
+    second_copy_progress: "010387bba7263cbe",
     second_factor_key_losses: "768ded89e49e0506",
     second_factors: "21b9f76937df67ad",
     second_step_alert_notices: "d1a31dafe5d6cf4e",
@@ -908,7 +911,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_records: "e891db237e95d84c",
     exit_versions: "c2df8dbbd8f66ca8",
     exits: "6e7f3665bb291086",
-    file_fixity: "0ade4dbec14aa3e5",
+    file_fixity: "87d9be0beae9394d",
     file_fixity_failures: "0807d11a5932217c",
     file_fixity_progress: "9f780fee9c8b756d",
     file_format_waits: "bf3b31f7809e28ed",
@@ -1020,6 +1023,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researchers: "cc928560cbe96057",
     role_assignments: "7da4160c3f7596bd",
     saved_reports: "e0c81f0e4bade545",
+    second_copy_progress: "cb9a2370935119ed",
     second_factor_key_losses: "25a3cd1b3f7114d8",
     second_factors: "c244f08b8585bbe4",
     second_step_alert_notices: "73ecce616e4d7bc1",
@@ -1476,7 +1480,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes_next_revision: "aa3100f6b0621314",
     totp_step_now: "30ee786a6cf44524",
     transcriptions_check: "13096f84375feb39",
-    transcriptions_check_delete: "09b90526aa048ba5",
+    transcriptions_check_delete: "e9a884f0a7dfbde6",
     transcriptions_no_delete: "ed4c3bfa4a86164e",
     users_check_invitation: "570067a35ad63eed",
     users_end_sessions: "a1746f89c26766dd",
