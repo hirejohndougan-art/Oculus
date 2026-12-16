@@ -93,3 +93,5 @@ LOCKED: M3 · train-M3-21 · 2026-12-16 09:55 CT
 FREE
 LOCKED: M3 · train-M3-22 · 2026-12-16 14:22 CT
 FREE
+LOCKED: J1 chat · roadmap S-619 (OCR for older files, build later) · 2026-12-16 14:24 CT
+FREE
