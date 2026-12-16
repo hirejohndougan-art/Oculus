@@ -208,7 +208,7 @@ export function MovementList(props: { readonly kind: MovementKind }) {
         <p className={styles.meta}>{`No ${c.list} yet.`}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <thead>
               <tr>
                 <th scope="col">{t("admin.movements.movements.number")}</th>

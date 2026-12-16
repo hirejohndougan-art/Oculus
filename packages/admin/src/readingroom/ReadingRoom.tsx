@@ -95,16 +95,16 @@ export function Tabs() {
       aria-label={t("admin.readingroom.reading_room.reading_room_screens")}
       className={styles.actions}
     >
-      <NavLink className={frame.navLink} to="/researchers" end>
+      <NavLink className={styles.pageTab} to="/researchers" end>
         {t("admin.readingroom.reading_room.researchers")}
       </NavLink>
-      <NavLink className={frame.navLink} to="/checkouts" end>
+      <NavLink className={styles.pageTab} to="/checkouts" end>
         {t("admin.readingroom.reading_room.checkouts")}
       </NavLink>
-      <NavLink className={frame.navLink} to="/copies" end>
+      <NavLink className={styles.pageTab} to="/copies" end>
         {t("readingroom.copies")}
       </NavLink>
-      <NavLink className={frame.navLink} to="/reading-room/statistics" end>
+      <NavLink className={styles.pageTab} to="/reading-room/statistics" end>
         {t("readingroom.statistics")}
       </NavLink>
     </nav>
@@ -307,7 +307,7 @@ export function Researchers() {
         <p className={styles.meta}>{t("admin.readingroom.reading_room.no_researchers_yet")}</p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <thead>
               <tr>
                 <th scope="col">{t("admin.readingroom.reading_room.name")}</th>

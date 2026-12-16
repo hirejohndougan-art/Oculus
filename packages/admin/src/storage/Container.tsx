@@ -173,7 +173,7 @@ export function ContainerScreen() {
             <p className={styles.empty}>{t("admin.storage.container.no_records_you_can_see")}</p>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${styles.cardTable}`}>
                 <caption className="visually-hidden">Records in {data.location.name}</caption>
                 <thead>
                   <tr>
@@ -195,7 +195,9 @@ export function ContainerScreen() {
                         <td>
                           {href === undefined ? title : <TextLink href={href}>{title}</TextLink>}
                         </td>
-                        <td>{r.position ?? "—"}</td>
+                        <td data-label={t("admin.storage.container.folder_or_position")}>
+                          {r.position ?? "—"}
+                        </td>
                         {within ? <td>{names.get(r.locationId) ?? ""}</td> : null}
                       </tr>
                     );

@@ -65,7 +65,7 @@ export function Deeds() {
             <p className={styles.empty}>{t("admin.accessions.deeds.no_accessions_yet")}</p>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${styles.cardTable}`}>
                 <caption>{t("admin.accessions.deeds.deeds_those_still_waiting_first")}</caption>
                 <thead>
                   <tr>

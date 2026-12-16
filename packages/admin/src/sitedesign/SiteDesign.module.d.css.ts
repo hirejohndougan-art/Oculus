@@ -5,6 +5,8 @@ declare const styles: {
   readonly colorInput: string;
   readonly colorRow: string;
   readonly current: string;
+  readonly designTab: string;
+  readonly designTabs: string;
   readonly draftBar: string;
   readonly draftText: string;
   readonly fileLabel: string;

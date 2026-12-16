@@ -4,6 +4,7 @@ import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
+import records from "../records/Records.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
 import { when } from "./types";
@@ -46,7 +47,7 @@ export function PeopleList() {
       {people.data.truncated ? (
         <Note tone="blue">{t("admin.people.people_list.only_the_first_2_000")}</Note>
       ) : null}
-      <table className={styles.table}>
+      <table className={`${styles.table} ${records.cardTable}`}>
         <caption className={styles.muted}>
           {people.data.people.length === 1
             ? t("admin.people.people_list.1_person")
@@ -94,7 +95,7 @@ export function PeopleList() {
                   ))
                 )}
               </td>
-              <td>
+              <td data-label={t("admin.people.people_list.last_signed_in")}>
                 {p.nameOnly === true ? (
                   <span className={styles.muted}>{t("admin.people.people_list.not_shown")}</span>
                 ) : (

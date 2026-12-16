@@ -103,6 +103,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "updates", label: () => t("admin.settings.settings.updates") },
       { path: "backups", label: () => t("admin.settings.settings.backups") },
       { path: "time-zone", label: () => t("admin.settings.settings.time_zone") },
+      { path: "printed-fonts", label: () => t("printed_fonts.tab") },
     ],
   },
 ];

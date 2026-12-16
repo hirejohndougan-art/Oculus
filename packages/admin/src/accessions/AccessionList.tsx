@@ -184,7 +184,7 @@ export function AccessionList() {
         </p>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.cardTable}`}>
             <caption>{t("admin.accessions.accession_list.accessions_newest_first")}</caption>
             <thead>
               <tr>

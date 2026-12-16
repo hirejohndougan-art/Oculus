@@ -211,7 +211,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
                 {KIND_NAMES[params.kind]}, page {String(pages.length)}
               </caption>

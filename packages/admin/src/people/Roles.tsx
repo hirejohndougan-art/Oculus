@@ -34,37 +34,39 @@ export function Roles() {
         <p className={frame.lead}>{t("admin.people.roles.what_each_role_lets_a")}</p>
       </div>
       <Note tone="blue">{t("admin.people.roles.these_are_oculus_s_built")}</Note>
-      <table className={styles.table}>
-        <caption className={styles.muted}>
-          {t("admin.people.roles.built_in_roles_and_what")}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("admin.people.roles.role")}</th>
-            {permissions.map((p) => (
-              <th key={p} scope="col">
-                {PERMISSION_NAMES[p]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {roles.data.map((r) => (
-            <tr key={r.role}>
-              <th scope="row">{r.label}</th>
+      <div className={styles.scroll}>
+        <table className={styles.table}>
+          <caption className={styles.muted}>
+            {t("admin.people.roles.built_in_roles_and_what")}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("admin.people.roles.role")}</th>
               {permissions.map((p) => (
-                <td key={p}>
-                  {r.permissions.includes(p) ? (
-                    t("admin.people.roles.yes")
-                  ) : (
-                    <span className={styles.muted}>{t("admin.people.roles.no")}</span>
-                  )}
-                </td>
+                <th key={p} scope="col">
+                  {PERMISSION_NAMES[p]}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {roles.data.map((r) => (
+              <tr key={r.role}>
+                <th scope="row">{r.label}</th>
+                {permissions.map((p) => (
+                  <td key={p}>
+                    {r.permissions.includes(p) ? (
+                      t("admin.people.roles.yes")
+                    ) : (
+                      <span className={styles.muted}>{t("admin.people.roles.no")}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
