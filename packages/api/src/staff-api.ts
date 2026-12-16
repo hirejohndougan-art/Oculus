@@ -306,6 +306,7 @@ import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
+import type { HttpGet } from "./update-github.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import {
@@ -438,6 +439,21 @@ export const LABEL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/cultural-labels" },
   { method: "PUT", path: "/api/records/:id/cultural-labels" },
   { method: "GET", path: "/api/records/:id/cultural-labels/history" },
+] as const);
+
+/** The NAGPRA switch and mark (T-171b1, D-602), their module loaded on first use. */
+export const NAGPRA_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/nagpra/settings" },
+  { method: "PUT", path: "/api/nagpra/settings" },
+  { method: "GET", path: "/api/records/:id/nagpra" },
+  { method: "PUT", path: "/api/records/:id/nagpra" },
+  { method: "GET", path: "/api/records/:id/nagpra/history" },
+] as const);
+
+/** A Local Contexts Hub project's Labels (T-173c, D-601), their module loaded on first use. */
+export const LOCAL_CONTEXTS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/local-contexts/status" },
+  { method: "GET", path: "/api/local-contexts/projects/:projectId" },
 ] as const);
 
 /** Volunteer transcription's staff routes (T-140d1), their module loaded on first use. */
@@ -688,6 +704,8 @@ export interface ApiLogRecord {
     // A look-up in an outside authority file failed (T-138f1): the source as
     // `operation`, the reason as `code`; never the words looked up.
     | "authority_lookup_failed"
+    // A Local Contexts Hub fetch that failed (T-173c): why only, as `code`.
+    | "local_contexts_fetch_failed"
     // S-290: the notice to every system manager couldn't be queued (`operation` what).
     | "system_manager_notice_failed"
     // A sign-in with a provider failed (T-156a, D-417): a fixed reason as `code`,
@@ -781,6 +799,15 @@ export interface StaffApiOptions {
   readonly publicSubjects?: Pick<PublicSubjects, "statusNow">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
   readonly authorityLookups?: AuthorityLookupOptions;
+  /**
+   * Fetching a Local Contexts Hub project's Labels (T-173c, D-601): the
+   * environment holding `OCULUS_LOCAL_CONTEXTS_API_KEY` (off without it),
+   * read when the routes' module first loads; tests give a transport.
+   */
+  readonly localContexts?: {
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly get?: HttpGet;
+  };
   /**
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
@@ -3801,6 +3828,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // TK and BC Labels on records (T-173d).
     ...lazyRoutes(LABEL_ROUTES, async () =>
       (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
+    ),
+    // The NAGPRA switch and mark (T-171b1, D-602).
+    ...lazyRoutes(NAGPRA_ROUTES, async () =>
+      (await import("./nagpra-api.js")).nagpraApiRoutes({ service, log, signedIn }),
+    ),
+    // A Local Contexts Hub project's Labels, for staff to look over (T-173c, D-601).
+    ...lazyRoutes(LOCAL_CONTEXTS_ROUTES, async () =>
+      (await import("./local-contexts-api.js")).localContextsApiRoutes({
+        log,
+        signedIn,
+        ...(options.localContexts === undefined ? {} : { hub: options.localContexts }),
+      }),
     ),
     // Volunteer transcription for staff (T-140d1, D-504).
     ...lazyRoutes(TRANSCRIPTION_ROUTES, async () =>

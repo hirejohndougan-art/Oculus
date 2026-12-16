@@ -154,6 +154,7 @@ import {
   type StyleTheme,
   type WidgetNode,
   MAX_PAGE_PICTURES,
+  type PublicCulturalLabel,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
@@ -3438,6 +3439,44 @@ export function recordingsHtml(
   </section>`;
 }
 
+/**
+ * A record's TK and BC Labels and Notices (T-173b, D-600), as text readable
+ * with scripts off: each one's name and short form, the community that
+ * applied it, and the community's own wording marked with its language.
+ * Local Contexts' icons and standard wording aren't shown (D-502's addendum:
+ * they come with the Hub, T-173c).
+ */
+export function culturalLabelsHtml(
+  look: Look,
+  labels: readonly PublicCulturalLabel[] | undefined,
+): SafeHtml | "" {
+  if (labels === undefined || labels.length === 0) return "";
+  const lang = look.language;
+  return html`<section class="item-labels" aria-labelledby="item-labels">
+    <h2 id="item-labels">${pt(lang, "public.item.labels")}</h2>
+    <p class="muted">${pt(lang, "public.item.labels_about")}</p>
+    <ul>
+      ${labels.map(
+        (l) =>
+          html`<li
+            class="item-label item-label-${l.code.startsWith("notice_") ? "notice" : l.code.slice(0, 2)}"
+          >
+            <strong>${l.name}</strong
+            >${l.abbreviation === "" ? "" : html` <abbr>${`(${l.abbreviation})`}</abbr>`}
+            ${l.community === "" ? "" : html`<span class="item-label-by">${pt(lang, "public.item.label_by", { community: l.community })}</span>`}
+            ${
+              l.text === ""
+                ? ""
+                : l.language === null
+                  ? html`<p>${l.text}</p>`
+                  : html`<p lang="${l.language}">${l.text}</p>`
+            }
+          </li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
 /** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
 export function exhibitionHistoryHtml(
   look: Look,
@@ -3723,6 +3762,7 @@ export function itemPage(
           // 2026-12-09, S-432), its "Label: value" lines as tiles.
           story === "" ? "" : html`<div class="item-story">${story}</div>`
         }
+        ${culturalLabelsHtml(look, view.culturalLabels)}
         ${recordingsHtml(look, view.recordId, recordings)}
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">

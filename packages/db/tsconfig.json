@@ -27,7 +27,8 @@
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
       "@oculus/core/item-messages": ["../core/src/item-messages.ts"],
-      "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"]
+      "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
+      "@oculus/core/cultural-labels": ["../core/src/cultural-labels.ts"]
     }
   },
   "include": ["src"]

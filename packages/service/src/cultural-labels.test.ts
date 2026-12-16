@@ -12,15 +12,18 @@ import {
   type Issue,
   type OrganizationId,
   type RecordId,
+  type SiteId,
   type UserId,
   type Validated,
 } from "@oculus/core";
 import {
+  grantPublicReaderRole,
   grantWriterRole,
   insertOrganization,
   insertTemplateVersion,
   migrate,
   openDatabase,
+  readPublicRecord,
   sql,
   type Database,
   type Queryable,
@@ -37,6 +40,7 @@ interface Setup {
   testDb: TestDatabase;
   owner: Database;
   writer: Database;
+  reader: Database;
   roles: string[];
 }
 
@@ -58,7 +62,8 @@ async function ready(): Promise<void> {
   setup ??= (async () => {
     const testDb = await freshDatabase();
     await migrate({ connectionString: testDb.url });
-    const roles = [`oculus_t173a_writer_${newRecordId().slice(0, 8)}`];
+    const suffix = newRecordId().slice(0, 8);
+    const roles = [`oculus_t173a_writer_${suffix}`, `oculus_t173b_reader_${suffix}`];
     const server = openDatabase(testServerUrl(), { max: 1 });
     try {
       for (const role of roles) {
@@ -68,10 +73,16 @@ async function ready(): Promise<void> {
       await server.close();
     }
     const owner = openDatabase(testDb.url, { max: 4 });
-    await owner.transaction((q) => grantWriterRole(q, roles[0] ?? ""));
-    const u = new URL(testDb.url);
-    u.username = roles[0] ?? "";
-    return { testDb, owner, writer: openDatabase(u.toString(), { max: 4 }), roles };
+    await owner.transaction(async (q) => {
+      await grantWriterRole(q, roles[0] ?? "");
+      await grantPublicReaderRole(q, roles[1] ?? "");
+    });
+    const as = (role: string): Database => {
+      const u = new URL(testDb.url);
+      u.username = role;
+      return openDatabase(u.toString(), { max: 4 });
+    };
+    return { testDb, owner, writer: as(roles[0] ?? ""), reader: as(roles[1] ?? ""), roles };
   })();
   s = await setup;
   service = createService(s.writer);
@@ -88,7 +99,7 @@ beforeAll(() => ready().catch(() => undefined));
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
   if (!done) return;
-  for (const pool of [done.writer, done.owner]) await pool.close();
+  for (const pool of [done.writer, done.reader, done.owner]) await pool.close();
   await done.testDb.drop();
   const server = openDatabase(testServerUrl(), { max: 1 });
   try {
@@ -112,6 +123,7 @@ function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
 
 interface World {
   org: OrganizationId;
+  site: SiteId;
   cataloger: UserId;
   watcher: UserId;
   stranger: UserId;
@@ -155,6 +167,19 @@ async function world(): Promise<World> {
     }),
   );
   const root = folks.root;
+  ok(
+    await service.saveDublinCoreMapping(
+      { organizationId: org, actor: actorOf(root) },
+      "t-object",
+      {
+        entries: [
+          { field: "description", term: "description" },
+          { field: "rights", term: "rights" },
+        ],
+      },
+      { expectedVersion: 0 },
+    ),
+  );
   const site = await makeSite(service, root, org, `Invented archive ${tag}`);
   const otherSite = await makeSite(service, root, org, `Invented library ${tag}`);
   const cataloger = await folks.member(org, `cataloger-${tag}`);
@@ -179,7 +204,7 @@ async function world(): Promise<World> {
   const basket = await make("Invented woven basket");
   ok(await service.publish(at, basket.id, { expectedVersion: 1 }));
   const draft = await make("Invented carved paddle");
-  return { org, cataloger, watcher, stranger, root, basket: basket.id, draft: draft.id };
+  return { org, site, cataloger, watcher, stranger, root, basket: basket.id, draft: draft.id };
 }
 
 const who = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
@@ -394,5 +419,85 @@ describe("TK and BC Labels in the audit trail (S-509)", () => {
       }),
     );
     expect((await lines(w.root)).map((l) => l[1])).toEqual([null, null, "Invented woven basket"]);
+  });
+});
+
+describe("TK and BC Labels on public pages and in exports (T-173b)", () => {
+  const BASE = "https://archive.example.org/records/";
+  it("are in a public record's output, in order, after its own rights", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.setRecordLabels(who(w, w.root), w.basket, {
+        labels: [
+          {
+            code: "tk_seasonal",
+            community: "Invented River People",
+            text: "Shown in winter\nonly.",
+            language: "en",
+          },
+          { code: "notice_attribution_incomplete", projectId: "abc-123" },
+        ],
+      }),
+    );
+    const out = ok(await readPublicRecord(s.reader, w.org, w.site, w.basket, { baseUrl: BASE }));
+    const rights = out.dublinCore.rights ?? [];
+    expect(rights.slice(-2)).toEqual([
+      "TK Seasonal (Invented River People): Shown in winter only.",
+      "Attribution Incomplete Notice",
+    ]);
+    // The record's own rights statement comes first.
+    expect(rights.length).toBe(3);
+    expect(out.culturalLabels).toEqual([
+      {
+        code: "tk_seasonal",
+        name: "TK Seasonal",
+        abbreviation: "TK S",
+        community: "Invented River People",
+        text: "Shown in winter\nonly.",
+        language: "en",
+      },
+      {
+        code: "notice_attribution_incomplete",
+        name: "Attribution Incomplete Notice",
+        abbreviation: "",
+        community: "",
+        text: "",
+        language: null,
+      },
+    ]);
+    expect(out.jsonLdText).toContain("TK Seasonal (Invented River People): Shown in winter only.");
+    expect(JSON.parse(out.jsonLdText)).toEqual(out.jsonLd);
+    expect(out.oaiDcXml).toContain("<dc:rights>Attribution Incomplete Notice</dc:rights>");
+    // The Hub project ID stays staff-only.
+    expect(JSON.stringify(out)).not.toContain("abc-123");
+  });
+
+  it("are read only for a record public on the site", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.setRecordLabels(who(w, w.cataloger), w.draft, {
+        labels: [{ code: "tk_attribution", community: "Invented Hill Clan" }],
+      }),
+    );
+    const read = async (record: RecordId, site: SiteId = w.site) =>
+      (
+        await s.reader.rows<{ labels: unknown }>(sql`
+          SELECT public.public_record_labels(${w.org}::uuid, ${site}::uuid, ${record}::uuid)
+            AS labels`)
+      )[0]?.labels;
+    expect(await read(w.draft)).toEqual([]);
+    expect((await readPublicRecord(s.reader, w.org, w.site, w.draft, { baseUrl: BASE })).ok).toBe(
+      false,
+    );
+    // Without Labels, a public record's output is as it was.
+    const plain = ok(await readPublicRecord(s.reader, w.org, w.site, w.basket, { baseUrl: BASE }));
+    expect(plain.culturalLabels).toBeUndefined();
+    expect(plain.dublinCore.rights).toHaveLength(1);
+    // The reader has no privilege on the table itself.
+    await expect(
+      s.reader.rows(sql`SELECT count(*) FROM public.record_cultural_labels`),
+    ).rejects.toThrow();
   });
 });

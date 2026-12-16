@@ -499,6 +499,8 @@ export const PERMISSION_NAMES: Readonly<Record<string, string>> = {
   "finances.edit": "Record amounts of money",
   "researchers.view": "See reading-room researchers",
   "researchers.edit": "Register researchers and their visits",
+  "nagpra.view": "See the NAGPRA mark and marked records",
+  "nagpra.edit": "Mark records as possibly NAGPRA-related",
   "site.settings": "Site settings",
   "site.people": "Manage the site's people",
 };

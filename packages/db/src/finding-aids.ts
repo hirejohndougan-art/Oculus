@@ -290,12 +290,20 @@ export async function readPublicFindingAid(
         }
       }
       kept.add(row.id);
+      const labelLines = (read.value.output.culturalLabels ?? []).map((l) => {
+        let text = l.name;
+        if (l.community !== "") text += ` (${l.community})`;
+        if (l.text !== "") text += `: ${l.text.replace(/\s+/gu, " ")}`;
+        return text;
+      });
       units.push({
         id: row.id,
         ...(parentId === undefined ? {} : { parentId: parentId as RecordId }),
         level: row.level,
         title: view.title,
         fields,
+        // Its TK and BC Labels and Notices (T-173b), as its public output carries them.
+        ...(labelLines.length === 0 ? {} : { culturalLabelLines: labelLines }),
       });
     }
     const made = findingAidFromUnits(rootId, units, { audience: "public", fileId: rootId });

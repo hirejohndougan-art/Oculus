@@ -126,6 +126,10 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.recording_download":
     "Este navegador no puede reproducir la grabación aquí. Descárguela.",
   "public.item.transcript": "Transcripción",
+  "public.item.labels": "Etiquetas de Conocimiento Tradicional y Bioculturales",
+  "public.item.labels_about":
+    "Etiquetas y Avisos de Local Contexts: cómo piden las comunidades de origen que se vea, se use y se reconozca.",
+  "public.item.label_by": "Aplicada por {community}",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
   "common.save": "Guardar",

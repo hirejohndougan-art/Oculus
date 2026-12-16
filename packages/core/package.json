@@ -88,6 +88,14 @@
       "types": "./dist/cultural-labels.d.ts",
       "import": "./dist/cultural-labels.js"
     },
+    "./nagpra": {
+      "types": "./dist/nagpra.d.ts",
+      "import": "./dist/nagpra.js"
+    },
+    "./local-contexts-hub": {
+      "types": "./dist/local-contexts-hub.d.ts",
+      "import": "./dist/local-contexts-hub.js"
+    },
     "./cultural-protocols": {
       "types": "./dist/cultural-protocols.d.ts",
       "import": "./dist/cultural-protocols.js"

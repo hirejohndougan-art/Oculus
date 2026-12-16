@@ -1630,6 +1630,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
+      // A Local Contexts Hub project's Labels (T-173c, D-601): on with
+      // OCULUS_LOCAL_CONTEXTS_API_KEY, read when first used.
+      localContexts: { env },
       // BagIt export (T-144b5, D-547): bags go to the backup folder's bags/;
       // a public bag names a site with a public address on this server.
       bags: { dir: bagFolder, siteOrigin: bagSiteOrigin },

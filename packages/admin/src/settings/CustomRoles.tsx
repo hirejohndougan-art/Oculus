@@ -57,6 +57,8 @@ export const ROLE_PERMISSIONS = [
   "finances.edit",
   "researchers.view",
   "researchers.edit",
+  "nagpra.view",
+  "nagpra.edit",
   "site.settings",
   "site.people",
 ] as const;
@@ -70,6 +72,8 @@ export const SENSITIVE = new Set<string>([
   "finances.edit",
   "researchers.view",
   "researchers.edit",
+  "nagpra.view",
+  "nagpra.edit",
   "site.people",
 ]);
 

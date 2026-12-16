@@ -504,12 +504,14 @@ export {
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
+  withCulturalLabels,
 } from "./public-output.js";
 export type {
   BookPlaceKey,
   PublishOptions,
   PublicOutput,
   PublicLinkRelation,
+  PublicCulturalLabel,
   DublinCoreValues,
 } from "./public-output.js";
 
@@ -841,6 +843,7 @@ export type { OtpauthLabel } from "./totp.js";
 export {
   CATALOG_PERMISSIONS,
   FINANCE_PERMISSIONS,
+  NAGPRA_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,

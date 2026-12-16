@@ -89,6 +89,16 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0601's tables (T-171b1): the NAGPRA switch and mark. Here, so start-up never loads nagpra.ts. */
+export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  // The organization's switch: set and changed, never deleted.
+  organization_nagpra: Object.freeze(["INSERT", "UPDATE"]),
+  // A record's mark: made, changed and taken off.
+  record_nagpra_marks: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  // The change log: insert only (0601's guard).
+  record_nagpra_events: Object.freeze(["INSERT"]),
+});
+
 /** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */
 export const CULTURAL_LABEL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -430,6 +440,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // TK and BC Labels (T-173a): a record's list replaced whole; the log
   // insert only.
   ...CULTURAL_LABEL_TABLE_PRIVILEGES,
+  // The NAGPRA switch and mark (T-171b1): the mark made, changed and taken
+  // off; its log insert only.
+  ...NAGPRA_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place
@@ -1153,6 +1166,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
   // T-155b3b (D-524): the labels of the relationship types a public output names.
   "public.public_relationship_labels(uuid, text[])",
+  // T-173b (D-600): the TK and BC Labels and Notices of a public record.
+  "public.public_record_labels(uuid, uuid, uuid)",
 ]);
 
 /**

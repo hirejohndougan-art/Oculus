@@ -157,6 +157,8 @@ const SENSITIVE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   "finances.edit": "record and change membership dues, gifts and pledges",
   "researchers.view": "see the reading room's researchers and their visits",
   "researchers.edit": "register, change and delete researchers and their visits",
+  "nagpra.view": "see the NAGPRA mark on records, its notes and handling instructions",
+  "nagpra.edit": "mark records as possibly NAGPRA-related, which keeps them from the public",
   "site.people": "grant and revoke roles on their sites (those within their own)",
 });
 

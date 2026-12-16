@@ -85,7 +85,21 @@ export const CATALOG_PERMISSIONS = [
   "researchers.view",
   /** Register, change and delete researchers and record their visits. */
   "researchers.edit",
+  /**
+   * See the NAGPRA mark on records, its category, notes and handling
+   * instructions, and records the mark keeps from staff screens (T-171b,
+   * D-503, D-602). Held by no built-in role: system managers, and a custom role.
+   */
+  "nagpra.view",
+  /** Mark records as possibly NAGPRA-related and change the mark (T-171b); with `nagpra.view`. */
+  "nagpra.edit",
 ] as const;
+
+/**
+ * The NAGPRA permissions (T-171b, D-503, D-602): held by no built-in role,
+ * not even the site manager; given through a custom role only.
+ */
+export const NAGPRA_PERMISSIONS: ReadonlySet<string> = new Set(["nagpra.view", "nagpra.edit"]);
 
 /**
  * The Finances permissions (T-142, D-338): of the built-in roles only the
@@ -171,7 +185,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<BuiltInRole, readonly RolePermiss
   Object.freeze({
     // Everything on the site, the Finances permissions included (S-302, D-462).
     site_manager: freeze<RolePermission>([
-      ...CATALOG_PERMISSIONS,
+      // Every catalog permission but the NAGPRA ones (D-503).
+      ...CATALOG_PERMISSIONS.filter((p) => !NAGPRA_PERMISSIONS.has(p)),
       ...ORGANIZATION_PERMISSIONS,
       ...SITE_PERMISSIONS,
     ]),
@@ -397,6 +412,8 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set(
   "finances.edit",
   "researchers.view",
   "researchers.edit",
+  "nagpra.view",
+  "nagpra.edit",
   "site.people",
 ]);
 
@@ -471,7 +488,10 @@ export interface CustomRole {
  * lets its holder see what they act on. Migration 0143's CHECK says the same.
  */
 const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
-  Record<"records.view" | "donors.view" | "researchers.view", readonly CustomRolePermission[]>
+  Record<
+    "records.view" | "donors.view" | "researchers.view" | "nagpra.view",
+    readonly CustomRolePermission[]
+  >
 > = Object.freeze({
   "records.view": Object.freeze([
     "records.create",
@@ -483,6 +503,7 @@ const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
   ] as const),
   "donors.view": Object.freeze(["donors.edit", "finances.view", "finances.edit"] as const),
   "researchers.view": Object.freeze(["researchers.edit"] as const),
+  "nagpra.view": Object.freeze(["nagpra.edit"] as const),
 });
 
 /**
@@ -580,6 +601,7 @@ export function validateCustomRole(input: unknown): Validated<CustomRole> {
     ["records.view", "records"],
     ["donors.view", "donors, accessions, deeds of gift and their amounts"],
     ["researchers.view", "the reading room's researchers"],
+    ["nagpra.view", "the NAGPRA mark"],
   ] as const) {
     const actions = CUSTOM_ROLE_NEEDS_VIEW[needs];
     if (chosen.some((p) => actions.includes(p)) && !chosen.includes(needs)) {

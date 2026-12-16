@@ -354,6 +354,28 @@ export interface PublicOutput {
    * page, which shows the type's labels. Absent when there are none.
    */
   readonly relations?: readonly PublicLinkRelation[];
+  /**
+   * Its TK and BC Labels and Notices from Local Contexts (T-173b, D-600),
+   * in the order the record shows them, for the public item page. Their
+   * text lines are in `dublinCore.rights` and the JSON-LD's `dcterms:rights`
+   * too (`withCulturalLabels`). Absent when there are none.
+   */
+  readonly culturalLabels?: readonly PublicCulturalLabel[];
+}
+
+/** One of a public record's Labels or Notices (T-173b): see `PublicOutput.culturalLabels`. */
+export interface PublicCulturalLabel {
+  readonly code: string;
+  /** "TK Seasonal" */
+  readonly name: string;
+  /** "TK S"; empty for a Notice. */
+  readonly abbreviation: string;
+  /** The community that applied it; empty for a Notice that names none. */
+  readonly community: string;
+  /** The community's own wording; empty for none. */
+  readonly text: string;
+  /** The wording's language tag, or null. */
+  readonly language: string | null;
 }
 
 /** One public record link's relationship type (T-155b3b): see `PublicOutput.relations`. */
@@ -781,6 +803,81 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     ...(bookPlace === undefined ? {} : { bookPlace }),
     ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
   });
+}
+
+/** Text with every control character (C0, DEL, C1) turned into a space, then trimmed. */
+function oneLine(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/gu, " ").trim();
+}
+
+/**
+ * `output` with a record's TK and BC Labels and Notices (T-173b, D-600):
+ * `rightsLines` (core's `culturalLabelRightsLines`) added after the
+ * record's own Dublin Core `rights` values, in the JSON-LD's
+ * `dcterms:rights` and the OAI-PMH record alike, and the Labels themselves
+ * as `culturalLabels` for the item page. The same output when there are
+ * none. Refused (`too_large`) past `MAX_OUTPUT_CHARS`, as every form is.
+ */
+export function withCulturalLabels(
+  output: PublicOutput,
+  labels: readonly PublicCulturalLabel[],
+  rightsLines: readonly string[],
+): Validated<PublicOutput> {
+  if (labels.length === 0 && rightsLines.length === 0) return { ok: true, value: output };
+  try {
+    const lines = rightsLines.map(oneLine).filter((l) => l !== "");
+    const dublinCore = Object.freeze({
+      ...output.dublinCore,
+      ...(lines.length === 0
+        ? {}
+        : { rights: Object.freeze([...(output.dublinCore.rights ?? []), ...lines]) }),
+    }) as DublinCoreValues;
+    let jsonLd = output.jsonLd;
+    if (lines.length > 0) {
+      const before = output.jsonLd["dcterms:rights"];
+      const had: readonly JsonValue[] =
+        before === undefined
+          ? []
+          : Array.isArray(before)
+            ? (before as readonly JsonValue[])
+            : [before];
+      const added = lines.map((text) => jsonLdValue("class", outValue(text)));
+      const all = Object.freeze([...had, ...added]);
+      const [only] = all;
+      jsonLd = nullObject([
+        ...Object.entries(output.jsonLd).filter(([k]) => k !== "dcterms:rights"),
+        ["dcterms:rights", all.length === 1 && only !== undefined ? only : all],
+      ]);
+    }
+    const shown = labels.map((l) =>
+      Object.freeze({
+        code: l.code,
+        name: l.name,
+        abbreviation: l.abbreviation,
+        community: oneLine(l.community),
+        text: l.text,
+        language: l.language,
+      }),
+    );
+    return {
+      ok: true,
+      value: Object.freeze({
+        ...output,
+        dublinCore,
+        jsonLd,
+        jsonLdText: writeJson(jsonLd),
+        oaiDcXml: oaiDc(dublinCore),
+        ...(shown.length === 0 ? {} : { culturalLabels: Object.freeze(shown) }),
+      }),
+    };
+  } catch (error) {
+    const issues =
+      error instanceof OutputError
+        ? error.issues
+        : [issue([], "unreadable", "The public output could not be made from this data.")];
+    return { ok: false, issues };
+  }
 }
 
 /**

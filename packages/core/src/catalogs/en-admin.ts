@@ -3711,6 +3711,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.item.recording_download":
     "This browser can't play the recording here. Download it instead.",
   "public.item.transcript": "Transcript",
+  // A public record's TK and BC Labels and Notices from Local Contexts (T-173b, D-600).
+  "public.item.labels": "Traditional Knowledge and Biocultural Labels",
+  "public.item.labels_about":
+    "Labels and Notices from Local Contexts: how the communities this comes from ask that it be seen, used and credited.",
+  "public.item.label_by": "Applied by {community}",
   // A unit's finding aid as a PDF (T-152d).
   "public.item.print_finding_aid": "Print this finding aid (PDF)",
   // The page builder's video widget (T-131n).
@@ -4168,6 +4173,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.record.add": "Add",
   "labels.record.remove": "Remove {name}",
   "labels.record.saved": "Saved.",
+  // Fetching a Local Contexts Hub project's Labels (T-173c, D-601).
+  "labels.hub.project": "Local Contexts Hub project ID",
+  "labels.hub.fetch": "Fetch from the Hub",
+  "labels.hub.found":
+    "{count} Labels and Notices in “{title}”. Using them replaces this project's Labels on the record.",
+  "labels.hub.use": "Use these",
+  "labels.hub.unmatched": "Not recognized, add by hand if needed: {names}",
+  "labels.hub.off":
+    "Fetching from the Local Contexts Hub isn't set up on this server: enter Labels by hand.",
   "inventory.title": "Inventory checks",
   "inventory.lead":
     "Check what is really on the shelves at {site}: list what storage says is there, mark each item found, found somewhere else or missing, and keep the result.",

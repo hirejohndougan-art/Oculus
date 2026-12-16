@@ -36,6 +36,7 @@
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
       "@oculus/core/item-messages": ["../core/src/item-messages.ts"],
       "@oculus/core/cultural-labels": ["../core/src/cultural-labels.ts"],
+      "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"],
