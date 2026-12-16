@@ -51,11 +51,29 @@ export function NomenclaturePicker(props: {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(props.words);
   const [asked, setAsked] = useState<string | undefined>();
+  // What the field already holds is matched as an older name might be
+  // (S-558c: "Jar, Water" to the 4.0 terms it most likely is); words typed
+  // in the box are searched.
+  const [likely, setLikely] = useState(false);
   const search = useQuery({
-    queryKey: ["nomenclature", asked],
+    queryKey: ["nomenclature", likely ? "match" : "search", asked],
     enabled: asked !== undefined,
-    queryFn: () =>
-      api<Search>(`/api/nomenclature?${new URLSearchParams({ q: asked ?? "" }).toString()}`),
+    queryFn: async (): Promise<Search> => {
+      if (!likely) {
+        return api<Search>(
+          `/api/nomenclature?${new URLSearchParams({ q: asked ?? "" }).toString()}`,
+        );
+      }
+      const matched = await api<{
+        termCount: number;
+        names: { matches: NomenclatureMatch[] }[];
+      }>("/api/nomenclature/match", { method: "POST", body: { names: [asked ?? ""] } });
+      return {
+        termCount: matched.termCount,
+        loadedAt: null,
+        matches: matched.names[0]?.matches ?? [],
+      };
+    },
   });
   if (props.isReadOnly) return null;
   if (!open) {
@@ -66,7 +84,10 @@ export function NomenclaturePicker(props: {
           onPress={() => {
             setOpen(true);
             setTyped(props.words);
-            if (props.words.trim() !== "") setAsked(props.words.trim());
+            if (props.words.trim() !== "") {
+              setLikely(true);
+              setAsked(props.words.trim());
+            }
           }}
         >
           {t("nomenclature.open", { field: props.fieldLabel })}
@@ -86,6 +107,7 @@ export function NomenclaturePicker(props: {
         onKeyDown={(event) => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
             event.preventDefault();
+            setLikely(false);
             setAsked(typed.trim());
           }
         }}
@@ -99,6 +121,7 @@ export function NomenclaturePicker(props: {
         <Button
           variant="secondary"
           onPress={() => {
+            setLikely(false);
             setAsked(typed.trim());
           }}
         >
@@ -120,9 +143,11 @@ export function NomenclaturePicker(props: {
       {data === undefined ? null : data.termCount === 0 ? (
         <p className={styles.meta}>{t("nomenclature.none_loaded")}</p>
       ) : data.matches.length === 0 ? (
-        <p className={styles.meta}>{t("nomenclature.no_match")}</p>
+        <p className={styles.meta}>
+          {likely ? t("nomenclature.no_likely") : t("nomenclature.no_match")}
+        </p>
       ) : (
-        <ul aria-label={t("nomenclature.results")}>
+        <ul aria-label={likely ? t("nomenclature.likely") : t("nomenclature.results")}>
           {data.matches.map((m) => (
             <li key={m.id}>
               <Button

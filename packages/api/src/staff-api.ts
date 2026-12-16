@@ -3101,6 +3101,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Older object names matched to Nomenclature 4.0 terms (S-558c, D-588):
+      // `{ names: [name or { name, category? }], limit? }`; a POST only for
+      // its list (it changes nothing).
+      method: "POST",
+      path: "/api/nomenclature/match",
+      handler: signedIn("search", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["names", "limit"], reply);
+        if (extra) return extra;
+        const result = await service.matchNomenclature(
+          context,
+          body.names,
+          body.limit === undefined ? {} : { limit: body.limit },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // The Deleted list (S-556a, D-586): records the person may restore.
       method: "GET",
       path: "/api/deleted-records",

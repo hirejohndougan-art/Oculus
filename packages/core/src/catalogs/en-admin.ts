@@ -4249,6 +4249,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nomenclature.search": "Search",
   "nomenclature.close": "Close",
   "nomenclature.results": "Nomenclature terms found",
+  "nomenclature.likely": "Nomenclature terms the name in the field most likely is",
+  "nomenclature.no_likely":
+    "No Nomenclature term shares a word with the name in the field. Search other words, or keep it as a local term.",
   "nomenclature.pick": "Use {label}",
   "nomenclature.no_match":
     "No Nomenclature term has all these words. Try fewer words, or type the name in the field as a local term.",

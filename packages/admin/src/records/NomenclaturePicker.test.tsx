@@ -107,7 +107,10 @@ describe("the Nomenclature picker", () => {
 
   it("says how to load the terms when none are", async () => {
     fakeServer({
-      "GET /api/nomenclature?q=Jar": [200, { termCount: 0, loadedAt: null, matches: [] }],
+      "POST /api/nomenclature/match": [
+        200,
+        { termCount: 0, names: [{ name: "Jar", matches: [] }] },
+      ],
     });
     const user = userEvent.setup();
     show({ label: "Jar", uri: "", vocabulary: "" });
@@ -115,5 +118,35 @@ describe("the Nomenclature picker", () => {
       await screen.findByRole("button", { name: "Find Object name in Nomenclature" }),
     );
     expect(await screen.findByText(/No Nomenclature terms are loaded/)).toBeTruthy();
+  });
+
+  it("offers the terms a name already in the field most likely is (S-558c)", async () => {
+    const sent = fakeServer({
+      "POST /api/nomenclature/match": [
+        200,
+        {
+          termCount: 12,
+          names: [{ name: "Jars, water", matches: [{ ...JAR, fit: "same_name" }] }],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    const { onChange } = show({ label: "Jars, water", uri: "", vocabulary: "" });
+    await user.click(
+      await screen.findByRole("button", { name: "Find Object name in Nomenclature" }),
+    );
+    const likely = await screen.findByRole("list", {
+      name: "Nomenclature terms the name in the field most likely is",
+    });
+    expect(likely.textContent).toContain("Invented Furnishings › Invented Household Accessory");
+    expect(sent.find((r) => r.path === "/api/nomenclature/match")?.body).toEqual({
+      names: ["Jars, water"],
+    });
+    await user.click(screen.getByRole("button", { name: "Use Jar, Invented Water" }));
+    expect(onChange).toHaveBeenCalledWith({
+      label: "Jar, Invented Water",
+      uri: "https://nomenclature.info/nom/9001",
+      vocabulary: "nomenclature",
+    });
   });
 });

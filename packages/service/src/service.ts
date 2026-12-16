@@ -605,6 +605,21 @@ export interface NomenclatureSearch {
   }[];
 }
 
+/** For each older object name, the 4.0 terms it most likely is (S-558c). */
+export interface NomenclatureNameMatches {
+  readonly termCount: number;
+  readonly names: readonly {
+    readonly name: string;
+    readonly matches: readonly (NomenclatureSearch["matches"][number] & {
+      readonly fit: "same_name" | "all_words" | "some_words";
+      readonly score: number;
+    })[];
+  }[];
+}
+
+/** The most older names one match call takes (S-558c). */
+export const MAX_NOMENCLATURE_NAMES = 50;
+
 /** A page of the Deleted list. */
 export interface DeletedRecordPage {
   readonly records: readonly DeletedRecordEntry[];
@@ -1318,6 +1333,17 @@ export interface RecordService
     query: string,
     options?: unknown,
   ): Promise<ServiceResult<NomenclatureSearch>>;
+  /**
+   * The Nomenclature 4.0 terms older (2.0 or 3.0) object names most likely
+   * are (S-558c, D-588), for anyone who may view records somewhere: `names`
+   * is up to 50 of `{ name, category? }` (the older record's category or
+   * class helps a little). `options`: `{ limit? }` (1 to 10 a name, 5).
+   */
+  matchNomenclature(
+    context: ServiceContext,
+    names: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<NomenclatureNameMatches>>;
   /**
    * The Deleted list (S-556a, D-586): deleted records the person may
    * restore, newest first, within the days a deletion can be undone.
@@ -5703,6 +5729,71 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             loadedAt: status.loadedAt,
             matches: Object.freeze(matches),
           }),
+        };
+      });
+    },
+
+    async matchNomenclature(context, names, matchOptions) {
+      return run("matchNomenclature", context, async (tx, who) => {
+        const opts = readOptions(matchOptions, ["limit"]);
+        if (!opts.ok) return opts;
+        const limitValue = own(opts.value, "limit") ?? 5;
+        if (
+          typeof limitValue !== "number" ||
+          !Number.isInteger(limitValue) ||
+          limitValue < 1 ||
+          limitValue > 10
+        ) {
+          return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 10.");
+        }
+        if (!Array.isArray(names) || names.length === 0 || names.length > MAX_NOMENCLATURE_NAMES) {
+          return refusal(
+            ["names"],
+            "invalid_names",
+            `names is a list of 1 to ${String(MAX_NOMENCLATURE_NAMES)} names.`,
+          );
+        }
+        const asked: { name: string; category?: string }[] = [];
+        for (const [index, item] of (names as unknown[]).entries()) {
+          const entry =
+            typeof item === "string" ? { name: item } : (item as Record<string, unknown> | null);
+          const name = entry === null || typeof entry !== "object" ? undefined : entry.name;
+          const category = entry === null || typeof entry !== "object" ? undefined : entry.category;
+          const keys = entry === null || typeof entry !== "object" ? [] : Object.keys(entry);
+          if (
+            typeof name !== "string" ||
+            name.length > 200 ||
+            (category !== undefined && (typeof category !== "string" || category.length > 200)) ||
+            keys.some((k) => k !== "name" && k !== "category")
+          ) {
+            return refusal(
+              ["names", index],
+              "invalid_name",
+              "Each name is text of up to 200 characters, or { name, category? }.",
+            );
+          }
+          asked.push(category === undefined ? { name } : { name, category });
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
+        const { matchNomenclatureName, nomenclatureStatus } = await import("@oculus/db/on-demand");
+        const status = await nomenclatureStatus(tx);
+        const answered = [];
+        for (const a of asked) {
+          answered.push(
+            Object.freeze({
+              name: a.name,
+              matches:
+                status.termCount === 0
+                  ? Object.freeze([])
+                  : await matchNomenclatureName(tx, a.name, a.category, limitValue),
+            }),
+          );
+        }
+        return {
+          ok: true,
+          value: Object.freeze({ termCount: status.termCount, names: Object.freeze(answered) }),
         };
       });
     },
