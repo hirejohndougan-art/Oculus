@@ -83,7 +83,7 @@ describe("System settings › Health", () => {
     const sent = server([200, { checks: saved(PROBES) }]);
     renderAt("/settings/health");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Health" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Health" }).getAttribute("href")).toBe(
       "/settings/health",
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Health" })).toBeTruthy();

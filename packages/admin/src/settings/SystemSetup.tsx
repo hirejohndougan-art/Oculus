@@ -12,6 +12,10 @@
  * to change, it never asks for a setting's value or writes one. The checks
  * are made again on each visit.
  *
+ * T-144b7 (D-549): the server step pushes for a second storage location
+ * (John's answer 1 to T-144a): the host check's "Second storage location"
+ * stays a warning until one is set, and a line under the checks says why.
+ *
  * T-189b (D-534): the organization step keeps the organization's postal
  * address and contact email; the sign-in step shows the sign-in rules'
  * current values; "Finish setup" on the last step stops the admin offering
@@ -403,6 +407,7 @@ export function SystemSetup() {
           )}
           <CheckList checks={hostChecks(host.data?.checks ?? [])} />
           <p className={records.meta}>{t("setup.backups_reminder")}</p>
+          <p className={records.meta}>{t("setup.second_location_reminder")}</p>
         </>
       );
       break;

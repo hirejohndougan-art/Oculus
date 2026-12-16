@@ -308,7 +308,12 @@ import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
-import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  SessionRateLimiter,
+  databaseCounts,
+  type RateBucket,
+} from "./rate-limit.js";
 
 /** Saved reports' routes (T-143b), their module loaded on first use. */
 export const SAVED_REPORT_ROUTES = Object.freeze([
@@ -438,6 +443,7 @@ export const TRANSCRIPTION_ROUTES = Object.freeze([
   { method: "POST", path: "/api/transcriptions/:id/reject" },
   { method: "GET", path: "/api/sites/:id/transcription-credits" },
   { method: "GET", path: "/api/records/:id/transcription-tables" },
+  { method: "POST", path: "/api/sites/:id/transcriptions/erase-email" },
 ] as const);
 
 /** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
@@ -758,8 +764,14 @@ export interface StaffApiOptions {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
+  /**
+   * The server's environment, for the second storage location's state on
+   * the Fixity report (T-144b7, D-549): set, not set, or why it can't be
+   * used (never its path).
+   */
+  readonly secondLocationEnv?: Readonly<Record<string, string | undefined>>;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
-  readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  readonly publicSubjects?: Pick<PublicSubjects, "statusNow">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
   readonly authorityLookups?: AuthorityLookupOptions;
   /**
@@ -3571,7 +3583,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     workflowRoute("/api/records/:id/withdraw", "withdraw"),
     ...(options.people === undefined
       ? []
-      : peopleApiRoutes(options.people, { service, log, signedIn })),
+      : peopleApiRoutes(options.people, {
+          // S-418: staff-repeatable links counted in the database.
+          counts: databaseCounts(db),
+          service,
+          log,
+          signedIn,
+        })),
     ...(options.updates === undefined
       ? []
       : updateApiRoutes(options.updates, { service, log, signedIn })),
@@ -4371,7 +4389,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
               (g.siteId === null || g.siteId === siteId),
           );
         if (!manages) throw new Refusal(403, "not_permitted");
-        const status = options.publicSubjects?.statusFor(context.organizationId, siteId);
+        const status = await options.publicSubjects?.statusNow(context.organizationId, siteId);
         if (status === undefined) throw new Refusal(404, "not_found");
         return status;
       }),
@@ -4420,7 +4438,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/system/preservation/fixity",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.fixityReport(context);
-        return answer(result, reply, (value) => value);
+        // The second location as the server finds it now (T-144b7), never its path.
+        const env = options.secondLocationEnv;
+        let secondLocation: Record<string, unknown> = { state: "not_set" };
+        if (env !== undefined && result.ok) {
+          const { secondLocation: check } = await import("./second-location.js");
+          const { anySecondCopies } = await import("@oculus/db/on-demand");
+          // As the copy pass sees it: a lost mark with copies recorded is said.
+          const place = await check(env, { hasCopies: await anySecondCopies(options.db) });
+          secondLocation =
+            place.state === "ready"
+              ? { state: "ready", sameDisk: place.sameDisk }
+              : place.state === "problem"
+                ? { state: "problem", problem: place.problem }
+                : { state: "not_set" };
+        }
+        return answer(result, reply, (value) => ({ ...value, secondLocation }));
       }),
     },
     {

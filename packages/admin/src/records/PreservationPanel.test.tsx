@@ -189,6 +189,31 @@ describe("a file's preservation history (T-144b3)", () => {
     expect(link.getAttribute("href")).toBe(`${FILES}/${FILE.id}/preservation-copy`);
   });
 
+  it("says how its copy in the second storage location was last found (T-144b7)", async () => {
+    server({
+      ...HISTORY,
+      secondFixity: {
+        outcome: "ok",
+        checkedAt: "2026-12-11T10:00:00.000000Z",
+        lastOkAt: "2026-12-11T10:00:00.000000Z",
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "History of invented-letter.tif" }),
+    );
+    expect(
+      await screen.findByText(
+        /Its copy in the second storage location was last checked or made, and found unchanged/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows what the organization's Archivematica keeps of it (T-144b6)", async () => {
     server({
       ...HISTORY,

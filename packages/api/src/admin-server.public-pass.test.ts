@@ -3,7 +3,8 @@
 // list are written with OAI-PMH off too (before, browse stayed empty on any
 // install without OCULUS_OAI_ADMIN_EMAIL), and the shared-hosting cron run
 // (one-request mode with housekeeping on) lets a pass finish before it
-// closes, however short its stay. Every record here is invented.
+// closes, however short its stay; and a request there serves the Subjects
+// counts that run kept in the database (S-447). Every record here is invented.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,6 +146,22 @@ describe("the public pass (S-178)", () => {
       expect(r.statusCode, r.body).toBe(200);
       expect(r.body).toContain(`href="/records/${shown}"`);
       expect(r.body).toContain("An invented ferry bell");
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
+  it("and the Subjects counts the cron run kept answer a request (S-447)", async () => {
+    // Before, they lived only in the cron run's memory: every request was 503 not_ready.
+    const page = await build({ servingMode: "one-request", housekeeping: false });
+    try {
+      const r = await page.inject({
+        method: "GET",
+        url: "/subjects",
+        headers: { host: "127.0.0.1" },
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json<{ recordsCounted: number }>().recordsCounted).toBe(1);
     } finally {
       await page.close();
     }

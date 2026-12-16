@@ -17,6 +17,7 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -48,8 +49,8 @@ export interface StoredTranscription {
   readonly page: number;
   readonly text: string;
   readonly volunteerName: string;
-  /** STAFF ONLY. */
-  readonly volunteerEmail: string;
+  /** STAFF ONLY. Null once erased at the volunteer's request (S-507). */
+  readonly volunteerEmail: string | null;
   readonly credit: boolean;
   readonly receivedAt: string;
   readonly state: "pending" | "approved" | "rejected";
@@ -235,6 +236,69 @@ export async function countRecentTranscriptions(
   return row?.n ?? 0;
 }
 
+/**
+ * How many transcriptions a site has taken since `since` from one volunteer
+ * email address (S-507: one sender can't use up the site's day).
+ */
+export async function countSenderTranscriptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  email: string,
+  since: Date,
+): Promise<number> {
+  org(organizationId);
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.transcriptions
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND received_at >= ${since.toISOString()}::timestamptz
+      AND volunteer_email = ${email}`);
+  return row?.n ?? 0;
+}
+
+/**
+ * Erases a volunteer's email address from every page they sent on a site
+ * (S-507, at their request): the text, the review, the name and the credit
+ * stay. Returns how many sends were changed.
+ */
+export async function eraseVolunteerEmail(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  email: string,
+): Promise<number> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  return tx.execute(sql`
+    UPDATE public.transcriptions SET volunteer_email = NULL
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND volunteer_email = ${email}`);
+}
+
+/** How long a rejected send is kept after its review (S-507, D-562). */
+export const REJECTED_TRANSCRIPTION_DAYS = 90;
+
+/**
+ * Deletes rejected sends reviewed more than `REJECTED_TRANSCRIPTION_DAYS`
+ * ago (S-507; the hourly cleanup), in batches. 0590 refuses any other delete.
+ */
+export async function deleteOldRejectedTranscriptions(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  const old = sql`t.state = 'rejected'
+    AND t.reviewed_at < clock_timestamp() - make_interval(days => ${REJECTED_TRANSCRIPTION_DAYS})`;
+  return deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.transcriptions t
+      WHERE (t.organization_id, t.id) IN (
+          SELECT t.organization_id, t.id FROM public.transcriptions t WHERE ${old} LIMIT ${limit})
+        AND ${old}`,
+    batches,
+  );
+}
+
 /** Stores what a volunteer sent, waiting for review, and marks the page as needing review. */
 export async function insertTranscription(
   tx: Queryable,
@@ -283,7 +347,7 @@ interface Row {
   page: number;
   text: string;
   volunteer_name: string;
-  volunteer_email: string;
+  volunteer_email: string | null;
   credit: boolean;
   received_at: string;
   state: "pending" | "approved" | "rejected";

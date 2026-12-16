@@ -211,6 +211,8 @@ export {
   publicTermCounts,
   publicTermCountsForStaff,
   publicOutputMarker,
+  readStoredPublicSubjects,
+  storePublicSubjects,
   MAX_PUBLIC_COUNT_RECORDS,
 } from "./public-terms.js";
 export type {
@@ -218,6 +220,7 @@ export type {
   PublicTermCountOptions,
   PublicTermCounts,
   PublicTermCountsForStaff,
+  StoredPublicSubjects,
 } from "./public-terms.js";
 export type { RecordDeletion, RecordDeletionResult } from "./record-delete.js";
 export {

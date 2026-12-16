@@ -321,3 +321,21 @@ export async function makeLockedSite(input: {
     await db.close();
   }
 }
+
+/**
+ * Opens one of the sidebar's folding groups (S-561, D-540) by keyboard, if it
+ * isn't open already: only the group holding the current page starts open, so
+ * a link in another group is reached as a person reaches it, by its heading.
+ */
+export async function openSidebarGroup(
+  page: Page,
+  group: "collection" | "add" | "review" | "donors" | "visitors" | "storage" | "administration",
+): Promise<void> {
+  const heading = page.locator(`[data-group="${group}"] > button`);
+  await expect(heading).toBeVisible();
+  if ((await heading.getAttribute("aria-expanded")) !== "true") {
+    await heading.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
+}

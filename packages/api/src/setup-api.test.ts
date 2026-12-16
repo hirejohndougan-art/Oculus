@@ -145,6 +145,17 @@ describe("check my setup (T-189)", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("logs each test message sent in the change log: who asked and when, never the address (S-418)", async () => {
+    const { sql } = await import("@oculus/db");
+    const rows = await w.db.rows<{ actor: string | null; n: string; row: string }>(sql`
+      SELECT actor_id::text AS actor, count(*)::text AS n,
+             max(to_jsonb(s)::text) AS row
+      FROM public.system_events s WHERE kind = 'setup_test_mail' GROUP BY actor_id`);
+    // Three were queued above; the refused fourth isn't logged.
+    expect(rows.map((r) => [r.actor, r.n])).toEqual([[w.root, "3"]]);
+    expect(rows[0]?.row).not.toContain("@");
+  });
+
   it("needs the CSRF token", async () => {
     const token = tokens.root ?? "";
     const res = await app.inject({

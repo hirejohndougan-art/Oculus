@@ -1,5 +1,5 @@
 /**
- * Nomenclature 4.0's terms in the database (S-558a, D-588, migration 0587, built as 0585):
+ * Nomenclature 4.0's terms in the database (S-558a, D-588, migration 0587):
  * loaded whole from the organization's downloaded file, and searched for the
  * object name picker with each term's category, class and sub-class. Loaded
  * with `import("@oculus/db/on-demand")` when used, never at start-up.

@@ -61,7 +61,7 @@ describe("Settings › Bags", () => {
     server([200, VIEW]);
     renderAt("/settings/bags");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Bags" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Bags" }).getAttribute("href")).toBe(
       "/settings/bags",
     );
     expect(await screen.findByText(/12 records, 40 files in all/)).toBeTruthy();

@@ -78,7 +78,7 @@ describe("Settings › Fixity checks", () => {
     server([200, REPORT]);
     renderAt("/settings/fixity");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Fixity checks" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Fixity checks" }).getAttribute("href")).toBe(
       "/settings/fixity",
     );
     expect(await screen.findByText("2 stored files failed their last check.")).toBeTruthy();
@@ -107,6 +107,49 @@ describe("Settings › Fixity checks", () => {
     renderAt("/settings/fixity");
     expect(await screen.findByText("No file failed its last check.")).toBeTruthy();
     expect(screen.queryByText(/failed their last check\./)).toBeNull();
+  });
+
+  it("warns until a second storage location is set (T-144b7)", async () => {
+    server([200, { ...REPORT, secondLocation: { state: "not_set" } }]);
+    renderAt("/settings/fixity");
+    expect(await screen.findByText(/No second storage location is set/)).toBeTruthy();
+    expect(screen.getByText(/OCULUS_SECOND_COPY_DIR/)).toBeTruthy();
+  });
+
+  it("says why a second location can't be used", async () => {
+    server([200, { ...REPORT, secondLocation: { state: "problem", problem: "folder_lost" } }]);
+    renderAt("/settings/fixity");
+    expect(await screen.findByText(/its disk may not be mounted/)).toBeTruthy();
+  });
+
+  it("shows the second copies, and which copy is good when one failed", async () => {
+    const [first, second] = REPORT.failingFiles;
+    server([
+      200,
+      {
+        ...REPORT,
+        secondLocation: { state: "ready", sameDisk: true },
+        second: { copied: 110, waiting: 8, failing: 1, lastCheckedAt: null },
+        failingFiles: [
+          {
+            ...first,
+            location: "primary",
+            otherOutcome: "ok",
+            otherOkAt: "2026-12-10T10:00:00.000000Z",
+          },
+          { ...second, location: "second", otherOutcome: "missing", otherOkAt: null },
+        ],
+      },
+    ]);
+    renderAt("/settings/fixity");
+    expect(await screen.findByText("110 files copied there and found unchanged.")).toBeTruthy();
+    expect(screen.getByText("8 files waiting to be copied.")).toBeTruthy();
+    expect(screen.getByText("1 file whose second copy failed its last check.")).toBeTruthy();
+    expect(screen.getByText(/on the same disk as the files folder/)).toBeTruthy();
+    expect(screen.getByText(/Files folder:.*The other copy was last found unchanged/)).toBeTruthy();
+    expect(screen.getByText(/Second location:.*The other copy is missing too\./)).toBeTruthy();
+    expect(screen.getByText(/copy it over the damaged one/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\b(is|are) preserved|\bsafe\b|\bcertified\b/i);
   });
 
   it("tells people who aren't system managers in plain words", async () => {

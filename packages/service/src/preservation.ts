@@ -22,11 +22,13 @@ import {
   formatSummary,
   preservationCopySummary,
   requestFormatIdentification,
+  secondCopySummary,
   type ContentAtRisk,
   type FailingContent,
   type FixitySummary,
   type FormatSummary,
   type PreservationCopySummary,
+  type SecondCopySummary,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -43,6 +45,8 @@ export interface FormatReport extends FormatSummary {
 /** The Fixity report: counts over the contents still stored, and the failing ones by name. */
 export interface FixityReport extends FixitySummary {
   readonly failingFiles: readonly FailingContent[];
+  /** The second location's copies (T-144b7, D-549): made, waiting and failing. */
+  readonly second: SecondCopySummary;
 }
 
 export interface PreservationOperations {
@@ -124,7 +128,8 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
         if (!access.value.systemManager) return NOT_PERMITTED();
         const summary = await fixitySummary(tx, who.organizationId);
         const failing = await failingContents(tx, who.organizationId);
-        return { ok: true, value: Object.freeze({ ...summary, failingFiles: failing }) };
+        const second = await secondCopySummary(tx, who.organizationId);
+        return { ok: true, value: Object.freeze({ ...summary, failingFiles: failing, second }) };
       });
     },
 

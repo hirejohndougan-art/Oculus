@@ -107,7 +107,7 @@ describe("Settings › Archivematica", () => {
     server([200, VIEW]);
     renderAt("/settings/archivematica");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("link", { name: "Archivematica" }).getAttribute("href")).toBe(
+    expect(within(tabs).getByRole("tab", { name: "Archivematica" }).getAttribute("href")).toBe(
       "/settings/archivematica",
     );
     expect(await screen.findByText(/40 files linked of 40 sent/)).toBeTruthy();

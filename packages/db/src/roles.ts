@@ -103,8 +103,9 @@ export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
   Object.freeze({
     // Opened by INSERT, its columns changed (0557), closed by DELETE.
     transcription_openings: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    // Sent by INSERT; only the review is set, once (0554's trigger); never deleted here.
-    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
+    // Sent by INSERT; only the review is set, once, and the address erased
+    // (0554, 0590); deleted only when rejected three months ago (S-507).
+    transcriptions: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // A page's state set and changed.
     transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
@@ -439,6 +440,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The public search index (T-080d2, D-153): each site's set replaced by
   // the background pass; a record no longer shown loses its row.
   public_search_documents: ["INSERT", "UPDATE", "DELETE"],
+  // The public Subjects counts kept for one-request mode (S-447, D-560): one
+  // row per site, replaced in place by the background pass.
+  public_subject_counts: ["INSERT", "UPDATE"],
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.

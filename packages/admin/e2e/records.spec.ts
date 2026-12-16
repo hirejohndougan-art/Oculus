@@ -9,7 +9,14 @@
 // rules run on each new screen and state; no CSP refusal or script error
 // may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, seed, setApprovalStep, signInAndSetUp } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  openSidebarGroup,
+  seed,
+  setApprovalStep,
+  signInAndSetUp,
+} from "./helpers";
 
 /** Presses Enter on a control after moving focus to it. */
 async function press(page: Page, name: string | RegExp, role: "button" | "link" = "button") {
@@ -174,6 +181,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
       return asked.status;
     }, recordId);
     expect(proposed).toBe(201);
+    await openSidebarGroup(page, "review");
     await press(page, "Waiting for review", "link");
     const waiting = page.getByRole("region", { name: "Changes waiting for approval" });
     await expect(waiting.getByRole("link", { name: recordTitle })).toBeVisible();

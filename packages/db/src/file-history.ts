@@ -87,6 +87,16 @@ export interface FileHistory {
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
   } | null;
+  /**
+   * The second location's copy (T-144b7, D-549), as last checked or made;
+   * null when none was ever made. `missing` after the copy was found gone
+   * (the copy pass makes it again).
+   */
+  readonly secondFixity: {
+    readonly outcome: string;
+    readonly checkedAt: string;
+    readonly lastOkAt: string | null;
+  } | null;
   /** The baseline TIFF made from the content (T-144b4, D-546), if one was. */
   readonly preservationCopy: {
     readonly sha256: string;
@@ -158,14 +168,15 @@ export async function fileHistory(
     SELECT puid, name, version, media_type, risk, identifier, to_char(identified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS identified_at
     FROM public.file_formats WHERE organization_id = ${org} AND sha256 = ${sha}`);
   const fixities = await db.rows<{
+    location: string;
     outcome: string;
     checked_at: string;
     last_ok_at: string | null;
   }>(
     sql`
-    SELECT outcome, to_char(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS checked_at, to_char(last_ok_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_ok_at
+    SELECT location, outcome, to_char(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS checked_at, to_char(last_ok_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_ok_at
     FROM public.file_fixity
-    WHERE organization_id = ${org} AND sha256 = ${sha} AND location = 'primary'`,
+    WHERE organization_id = ${org} AND sha256 = ${sha} AND location IN ('primary', 'second')`,
   );
 
   const copies = await db.rows<{
@@ -254,7 +265,8 @@ export async function fileHistory(
     }),
   );
   const f = formats[0];
-  const x = fixities[0];
+  const x = fixities.find((r) => r.location === "primary");
+  const second = fixities.find((r) => r.location === "second");
   const c = copies[0];
   return Object.freeze({
     file,
@@ -274,6 +286,14 @@ export async function fileHistory(
       x === undefined
         ? null
         : Object.freeze({ outcome: x.outcome, checkedAt: x.checked_at, lastOkAt: x.last_ok_at }),
+    secondFixity:
+      second === undefined
+        ? null
+        : Object.freeze({
+            outcome: second.outcome,
+            checkedAt: second.checked_at,
+            lastOkAt: second.last_ok_at,
+          }),
     preservationCopy:
       c === undefined
         ? null

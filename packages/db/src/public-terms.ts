@@ -690,3 +690,137 @@ export function fieldSortKeys(
   }
   return count === 0 ? undefined : Object.freeze(keys);
 }
+
+/**
+ * A public site's last good Subjects counts as the background pass keeps
+ * them in the database (S-447, D-560), so one-request mode, where each
+ * request is a process of its own, can serve them. Times are milliseconds
+ * since the epoch.
+ */
+export interface StoredPublicSubjects {
+  readonly counts: readonly PublicTermCount[];
+  readonly recordsCounted: number;
+  readonly recordsLeftOut: number;
+  readonly leftOut: Readonly<Record<string, number>>;
+  /** Since when the counts have been the same (ISO, to the second). */
+  readonly asOf: string;
+  /** When they were counted. */
+  readonly countedAt: number;
+  /** The marker of public output they were made at (`publicOutputMarker`). */
+  readonly marker: string;
+  /** When the pass last read the marker. */
+  readonly checkedAt: number;
+  /** When it first saw a change the counts don't reflect; null: none seen. */
+  readonly changedSince: number | null;
+}
+
+const MAX_STORED_MARKER = 4000;
+
+/** Replaces a site's stored Subjects counts (S-447): one row per site. */
+export async function storePublicSubjects(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  stored: StoredPublicSubjects,
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) {
+    throw new TypeError("not an organization or site ID");
+  }
+  const times = [stored.countedAt, stored.checkedAt, stored.changedSince ?? 0];
+  if (
+    times.some((t) => !Number.isSafeInteger(t) || t < 0) ||
+    !Number.isSafeInteger(stored.recordsCounted) ||
+    stored.recordsCounted < 0 ||
+    !Number.isSafeInteger(stored.recordsLeftOut) ||
+    stored.recordsLeftOut < 0 ||
+    stored.marker.length > MAX_STORED_MARKER ||
+    Number.isNaN(Date.parse(stored.asOf))
+  ) {
+    throw new RangeError("stored Subjects counts out of range");
+  }
+  const at = (ms: number): string => new Date(ms).toISOString();
+  await db.transaction(async (tx) => {
+    // Bounded, so a migration's lock can't hang the pass.
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('lock_timeout', '30000', true),
+                 pg_catalog.set_config('statement_timeout', '30000', true)`,
+    );
+    await tx.execute(sql`
+      INSERT INTO public.public_subject_counts AS c
+        (organization_id, site_id, counts, records_counted, records_left_out, left_out,
+         as_of, counted_at, marker, checked_at, changed_since)
+      VALUES (${organizationId}::uuid, ${siteId}::uuid, ${JSON.stringify(stored.counts)}::jsonb,
+              ${stored.recordsCounted}, ${stored.recordsLeftOut},
+              ${JSON.stringify(stored.leftOut)}::jsonb, ${stored.asOf}::timestamptz,
+              ${at(stored.countedAt)}::timestamptz, ${stored.marker},
+              ${at(stored.checkedAt)}::timestamptz,
+              ${stored.changedSince === null ? null : at(stored.changedSince)}::timestamptz)
+      ON CONFLICT (organization_id, site_id) DO UPDATE SET
+        counts = excluded.counts,
+        records_counted = excluded.records_counted,
+        records_left_out = excluded.records_left_out,
+        left_out = excluded.left_out,
+        as_of = excluded.as_of,
+        counted_at = excluded.counted_at,
+        marker = excluded.marker,
+        checked_at = excluded.checked_at,
+        changed_since = excluded.changed_since`);
+  });
+}
+
+/** A site's stored Subjects counts (S-447), or undefined when none were stored. */
+export async function readStoredPublicSubjects(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+): Promise<StoredPublicSubjects | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) {
+    throw new TypeError("not an organization or site ID");
+  }
+  const [row] = await db.rows<{
+    counts: unknown;
+    records_counted: number;
+    records_left_out: number;
+    left_out: unknown;
+    as_of: string;
+    counted_at: string;
+    marker: string;
+    checked_at: string;
+    changed_since: string | null;
+  }>(sql`
+    SELECT counts, records_counted, records_left_out, left_out,
+           to_char(as_of AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS as_of,
+           (extract(epoch FROM counted_at) * 1000)::bigint::text AS counted_at,
+           marker,
+           (extract(epoch FROM checked_at) * 1000)::bigint::text AS checked_at,
+           (extract(epoch FROM changed_since) * 1000)::bigint::text AS changed_since
+      FROM public.public_subject_counts
+     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
+  if (row === undefined) return undefined;
+  const counts: PublicTermCount[] = [];
+  if (Array.isArray(row.counts)) {
+    for (const c of row.counts as unknown[]) {
+      if (typeof c !== "object" || c === null) continue;
+      const { label, uri, records } = c as Record<string, unknown>;
+      if (typeof label !== "string" || typeof records !== "number") continue;
+      counts.push(typeof uri === "string" ? { label, uri, records } : { label, records });
+    }
+  }
+  const leftOut: Record<string, number> = {};
+  if (typeof row.left_out === "object" && row.left_out !== null) {
+    for (const [code, n] of Object.entries(row.left_out as Record<string, unknown>)) {
+      if (typeof n === "number") leftOut[code] = n;
+    }
+  }
+  return {
+    counts,
+    recordsCounted: row.records_counted,
+    recordsLeftOut: row.records_left_out,
+    leftOut,
+    asOf: row.as_of,
+    countedAt: Number(row.counted_at),
+    marker: row.marker,
+    checkedAt: Number(row.checked_at),
+    changedSince: row.changed_since === null ? null : Number(row.changed_since),
+  };
+}

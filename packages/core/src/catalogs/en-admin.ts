@@ -3512,6 +3512,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.fixity_failed":
     "Its last check, {when, date, medium}, found that {failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}}.",
   "preservation.history.checksum": "SHA-256 checksum:",
+  // The second storage location (T-144b7, D-549).
+  "preservation.history.second_ok":
+    "Its copy in the second storage location was last checked or made, and found unchanged, {when, date, medium}.",
+  "preservation.history.second_failed":
+    "{failure, select, missing {Its copy in the second storage location was found missing {when, date, medium}; the background job copies it there again while the files folder's copy isn't failing.} mismatch {Its copy in the second storage location had changed when checked {when, date, medium}.} other {Its copy in the second storage location couldn't be read when checked {when, date, medium}.}}",
+  "preservation.fixity.second_title": "Second storage location",
+  "preservation.fixity.second_not_set":
+    "No second storage location is set, so each stored file has one copy, on this server: one failed disk could lose them all. Ask whoever runs the server to set OCULUS_SECOND_COPY_DIR to an empty folder on another disk, a network share or a storage bucket mounted as a folder. Oculus then copies every stored file there and checks those copies on the same cycle.",
+  "preservation.fixity.second_problem":
+    "A second storage location is set but can't be used, so no second copies are being made: {problem, select, folder_missing {its folder doesn't exist (if it is on another disk or a share, it may not be mounted).} folder_lost {it has lost Oculus's mark although copies are recorded there (its disk may not be mounted).} folder_not_ours {it holds other files; Oculus only fills an empty folder.} folder_shared {it is marked as another Oculus install's.} folder_same_disk {it is an empty folder on the files folder's own disk, often a disk that isn't mounted.} folder_stalled {it didn't answer in time (a network share or disk may have stopped responding).} other {its folder isn't one Oculus may use.}} System settings › Health says how to fix it.",
+  "preservation.fixity.second_same_disk":
+    "The second storage location is on the same disk as the files folder: its copies guard against a changed file, not a failed disk.",
+  "preservation.fixity.second_ready":
+    "The background job copies each stored file to the second storage location and checks those copies on the same cycle. The counts below say how far it has got.",
+  "preservation.fixity.second_copied":
+    "{count, plural, one {# file copied there and found unchanged.} other {# files copied there and found unchanged.}}",
+  "preservation.fixity.second_waiting":
+    "{count, plural, one {# file waiting to be copied.} other {# files waiting to be copied.}}",
+  "preservation.fixity.second_failing":
+    "{count, plural, one {# file whose second copy failed its last check.} other {# files whose second copy failed their last check.}}",
+  "preservation.fixity.where":
+    "{location, select, second {Second location:} other {Files folder:}}",
+  "preservation.fixity.other_copy":
+    "{other, select, ok {The other copy was last found unchanged {ok, date, medium}.} mismatch {The other copy has changed too.} missing {The other copy is missing too.} unreadable {The other copy couldn't be read either.} other {No other copy is known.}}",
+  "preservation.fixity.repair_second":
+    "When the other copy is good, copy it over the damaged one (the second location keeps the files folder's layout). Oculus never does this by itself; a second copy found missing is copied there again by the background job.",
   // BagIt bags (T-144b5, D-547): Settings › Bags.
   "preservation.bags.title": "Bags (BagIt)",
   "preservation.bags.lead":
@@ -3972,6 +3998,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Words from N10 (merged by train-M3-9).
   // System settings › Sync conflicts (T-162d, D-492).
   "settings.tab.sync_conflicts": "Sync conflicts",
+  "settings.categories": "Kinds of setting",
+  "settings.category.records": "Sites and records",
+  "settings.category.people": "People and access",
+  "settings.category.public": "Public sites",
+  "settings.category.files": "Files and preservation",
+  "settings.category.system": "System",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",
@@ -4257,4 +4289,186 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "No Nomenclature term has all these words. Try fewer words, or type the name in the field as a local term.",
   "nomenclature.none_loaded":
     "No Nomenclature terms are loaded on this install yet. Whoever runs the server loads them once from a Nomenclature file, as the database owner, with npm run nomenclature:load; until then, type the name as a local term.",
+  // The first-time path through the wizards (S-543, D-579): plain words per step.
+  "wizard.first_time.toggle": "First time cataloguing? Explain each step in plain words",
+  "wizard.first_time.toggle_help":
+    "Each step says what it is for and gives an example. You can turn this off at any time.",
+  "wizard.first_time.whats_this": "What's this?",
+  "wizard.first_time.example": "For example: {example}",
+  "wizard.first_time.archival_name": "Archivists call this: {name}",
+  "wizard.first_time.optional":
+    "Optional. Skip it if you aren't sure: a staff member can add this later.",
+  "wizard.first_time.steps": "The steps",
+  "wizard.first_time.current": "{name} (this step)",
+  "wizard.first_time.summary": "Here is what you told us",
+  "wizard.first_time.summary_lead":
+    "Read it through. Choose Edit beside anything to change it. Nothing is saved until you choose Save.",
+  "wizard.first_time.expert_question": "More details for experienced archivists",
+  "wizard.first_time.expert_why":
+    "These details follow the rules archivists use. A staff member can add them later, so most people leave this off.",
+  "wizard.first_time.expert_show": "Show the details for experienced archivists",
+  "wizard.first_time.expert_on": "Shown",
+  "wizard.first_time.expert_off": "Left for a staff member",
+  // A term chosen from ordinary words (S-543): no address or code to paste.
+  "wizard.term.search": "Type a few ordinary words",
+  "wizard.term.search_help": "For example: fishing boats, a church picnic, the 1900 storm.",
+  "wizard.term.find": "Find matching words",
+  "wizard.term.finding": "Looking…",
+  "wizard.term.suggestions": "Matching words: choose one",
+  "wizard.term.none": "Nothing matched. Try other words, or use your own words.",
+  "wizard.term.use_own": "Use my own words",
+  "wizard.term.own_note":
+    "Your own words are kept as they are, and a staff member matches them to the standard words later.",
+  "wizard.term.chosen": "Chosen",
+  "wizard.term.remove": "Remove {label}",
+  "wizard.term.remove_button": "Remove",
+  "wizard.term.problem": "The look-up didn't answer. Use your own words for now.",
+  "wizard.term.no_lookup":
+    "Type the words you would use to describe it. A staff member matches them to the standard words later.",
+  // The plain words of each kind of step (S-543): question, why, what's this, example.
+  "wizard.plain.item_kind.question": "What kind of thing is it?",
+  "wizard.plain.item_kind.why": "It decides which questions come next.",
+  "wizard.plain.item_kind.explain":
+    "Pick the kind that fits best: a photograph, a letter or other paper, an object, a book, a recording. If none fits, choose Not sure.",
+  "wizard.plain.item_kind.example":
+    "A picture printed on paper is a photograph, even if it is in an album.",
+  "wizard.plain.item_title.question": "Give it a short name",
+  "wizard.plain.item_title.why": "The name is how people will see it in lists and searches.",
+  "wizard.plain.item_title.explain":
+    "Say what it is in a few words, as you would to a friend. You can improve it later. Once the record is published, anyone can read it.",
+  "wizard.plain.item_title.example": "Shrimp boats at the Dickinson Bayou dock",
+  "wizard.plain.item_files.question": "Add a photo or scan of it",
+  "wizard.plain.item_files.why": "A picture lets people see it without handling the original.",
+  "wizard.plain.item_files.explain":
+    "Take a photo with your phone, or choose files already on this device. For a stack of photos, choose them all and make one item for each.",
+  "wizard.plain.item_files.example":
+    "A phone photo of the front of a postcard, then one of the back.",
+  "wizard.plain.person_kind.question": "Is it one person, a family or a group?",
+  "wizard.plain.person_kind.why": "Names of people, families and groups are written differently.",
+  "wizard.plain.person_kind.explain":
+    "Choose an organization for a business, church, club or school, and a family for a whole household.",
+  "wizard.plain.person_kind.example": "The Dickinson Volunteer Fire Department is an organization.",
+  "wizard.plain.person_name.question": "What is their name?",
+  "wizard.plain.person_name.why": "Everything that mentions them will be linked to this name.",
+  "wizard.plain.person_name.explain":
+    "Type the name in its parts; Oculus puts them in the order libraries use, last name first. Leave out anything you don't know.",
+  "wizard.plain.person_name.example": "First name Mary, last name Smith, born 1890.",
+  "wizard.plain.person_dates.question": "When did they live, or when did it exist?",
+  "wizard.plain.person_dates.why": "Dates tell apart people with the same name.",
+  "wizard.plain.person_dates.explain":
+    "Years of birth and death for a person, or of founding and closing for a group. Approximate years are fine; leave out a living person's birth date.",
+  "wizard.plain.person_dates.example": "1880 to 1950; about 1900 to 1962.",
+  "wizard.plain.subject.question": "Topics: what is this item about?",
+  "wizard.plain.subject.why": "Topics let people find everything about the same thing.",
+  "wizard.plain.subject.explain":
+    "Type a few ordinary words for what it shows or is about, and choose from what Oculus suggests. If nothing fits, use your own words: a staff member matches them later.",
+  "wizard.plain.subject.example": "A photo of a 1915 flood: floods, and the town's name.",
+  "wizard.plain.genre.question": "What form is it in?",
+  "wizard.plain.genre.why": "The form lets people find every postcard, every map, every diary.",
+  "wizard.plain.genre.explain":
+    "Say what kind of thing it is physically or what it was made to be, not what it shows.",
+  "wizard.plain.genre.example": "Postcards; Diaries; Maps.",
+  "wizard.plain.description.question": "Describe it in a few sentences",
+  "wizard.plain.description.why": "This is what most people read first.",
+  "wizard.plain.description.explain":
+    "Say what you see or what it says, who or what is in it, and anything you know about it. Plain sentences are best. Say when you are guessing.",
+  "wizard.plain.description.example":
+    "Three men stand on the deck of a shrimp boat. A sign on the cabin reads Mary Ann. Probably taken in the 1950s.",
+  "wizard.plain.date.question": "When was it made?",
+  "wizard.plain.date.why": "Dates let people find things from the same time.",
+  "wizard.plain.date.explain":
+    "An exact date is not needed. If you are not sure, say it in words below, such as about 1920 or the 1950s, and Oculus writes the date for you.",
+  "wizard.plain.date.example": "About 1920; the 1950s; June 5, 1920.",
+  "wizard.plain.creator.question": "Who made it?",
+  "wizard.plain.creator.why": "Linking the maker keeps everything they made together.",
+  "wizard.plain.creator.explain":
+    "The photographer, writer, artist or maker, if anyone knows. Start typing the name and choose it if it is already here.",
+  "wizard.plain.creator.example": "The studio stamp on the back says Smith Studio, Galveston.",
+  "wizard.plain.storage.question": "Where is the original kept?",
+  "wizard.plain.storage.why": "This is how the next person finds it on the shelf.",
+  "wizard.plain.storage.explain":
+    "Write the room, shelf and box, as they are labelled. This is never shown to the public.",
+  "wizard.plain.storage.example": "Back room, shelf 3, box 12.",
+  "wizard.plain.place.question": "Where is it from, or what place does it show?",
+  "wizard.plain.place.why": "Places let people find everything about their town or street.",
+  "wizard.plain.place.explain":
+    "The town, street or building it shows or comes from. Start with the most exact place you know.",
+  "wizard.plain.place.example": "Dickinson, Texas; the old railroad depot.",
+  "wizard.plain.rights.question": "Who may use it, and how?",
+  "wizard.plain.rights.why": "It decides whether it can be put online and copied.",
+  "wizard.plain.rights.explain":
+    "Pick the choice that matches what you know. If you don't know who owns the copyright, choose the one that says it is not known, or skip it for a staff member.",
+  "wizard.plain.rights.example": "A family snapshot from the 1940s whose photographer is unknown.",
+  "wizard.plain.extent.question": "How big is it, or how much is there?",
+  "wizard.plain.extent.why": "Size helps people know what to expect and staff know where it fits.",
+  "wizard.plain.extent.explain": "Measure it, or count the pages or pieces. Say the unit.",
+  "wizard.plain.extent.example": "8 x 10 inches; 1 album, 42 pages.",
+  "wizard.plain.material.question": "What is it made of?",
+  "wizard.plain.material.why": "Materials help with care and with finding similar things.",
+  "wizard.plain.material.explain": "Say what it is made of or printed on, as far as you can tell.",
+  "wizard.plain.material.example": "Black-and-white print on paper; cast iron.",
+  "wizard.plain.source.question": "How did it come to us?",
+  "wizard.plain.source.why":
+    "It is the start of the item's history, and records what the giver was promised.",
+  "wizard.plain.source.explain":
+    "Who gave or lent it and when, if you know. If it was simply found in the collection, say so.",
+  "wizard.plain.source.example": "Given by the Jones family in 1998.",
+  "wizard.plain.language.question": "What language is it in?",
+  "wizard.plain.language.why": "People search for things in their own language.",
+  "wizard.plain.language.explain":
+    "The language of any writing or speech in it. Leave it empty if there is none.",
+  "wizard.plain.language.example": "English; Spanish.",
+  "wizard.plain.history.question": "What do you know about their life or history?",
+  "wizard.plain.history.why":
+    "A few lines help people tell them apart from others with the same name.",
+  "wizard.plain.history.explain":
+    "When and where they lived or worked and what they did. A few sentences are enough.",
+  "wizard.plain.history.example": "Ran a grocery store on Main Street from 1920 to 1955.",
+  "wizard.plain.occupation.question": "What work did they do?",
+  "wizard.plain.occupation.why": "People often search by trade or role.",
+  "wizard.plain.occupation.explain": "Their job, trade or role, in everyday words.",
+  "wizard.plain.occupation.example": "Shrimper; schoolteacher.",
+  "wizard.plain.identifier.question": "A number or code for it",
+  "wizard.plain.identifier.why": "Numbers tie the record to labels and other systems.",
+  "wizard.plain.identifier.explain":
+    "Only if the item already has a number written on it or a staff member gave you one. Otherwise leave it: staff add it.",
+  "wizard.plain.identifier.example": "1998.12.4, written on the back in pencil.",
+  "wizard.plain.expert_detail.question": "A detail for experienced archivists",
+  "wizard.plain.expert_detail.why": "It follows the rules archivists use to describe collections.",
+  "wizard.plain.expert_detail.explain":
+    "Fill it in only if you know these rules or a staff member told you what to write. Otherwise leave it empty: a staff member fills it in.",
+  "wizard.plain.expert_detail.example": "Item, for one photograph described on its own.",
+  "wizard.plain.notes.question": "Anything else to note?",
+  "wizard.plain.notes.why": "Notes keep what you know that doesn't fit anywhere else.",
+  "wizard.plain.notes.explain":
+    "Notes are for staff and are not shown to the public unless staff choose to.",
+  "wizard.plain.notes.example":
+    "The corner is torn; the donor says the man on the left is her grandfather.",
+  // Catalog an item: the photo or scan step, batch mode and the date's note (S-471, D-578).
+  "wizard.add_item.files_question": "Add a photo or scan",
+  "wizard.add_item.files_why":
+    "A photo or scan lets people see the item without handling it. You can also add it from the record later.",
+  "wizard.add_item.choose_files": "Choose photos or files",
+  "wizard.add_item.take_photo": "Take a photo",
+  "wizard.add_item.choose_folder": "Choose a folder",
+  "wizard.add_item.chosen_files": "Chosen files",
+  "wizard.add_item.remove_file": "Remove {name}",
+  "wizard.add_item.batch": "Make a separate item for each photo",
+  "wizard.add_item.batch_help":
+    "For a stack of photos: each becomes its own draft item with these answers, numbered 1, 2, 3 after the name.",
+  "wizard.add_item.files_lost":
+    "{count, plural, one {You chose # file} other {You chose # files}} before ({names}). Files aren't kept with an unfinished wizard: choose them again.",
+  "wizard.add_item.files_answer": "{count, plural, one {# file} other {# files}}: {names}",
+  "wizard.add_item.files_answer_batch":
+    "{count, plural, one {# file} other {# files}}, one item each: {names}",
+  "wizard.add_item.batch_title": "{title} ({n} of {total})",
+  "wizard.add_item.batch_saved": "{count, plural, one {# item} other {# items}}",
+  "wizard.add_item.saved_draft": "a draft record",
+  "wizard.add_item.saved_drafts": "draft records",
+  "wizard.add_item.saved_for_approval_many": "records sent for approval",
+  "wizard.add_item.files_failed":
+    "{what}; {names} couldn't be added: open the record and add it from Files",
+  "wizard.add_item.batch_stopped":
+    "{done, plural, one {# item was} other {# items were}} saved before this problem; the photos still listed here are the ones left. {problem}",
+  "wizard.add_item.date_note": "kept as a note: {note}",
 });

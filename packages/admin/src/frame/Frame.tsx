@@ -20,13 +20,14 @@ import { forgetLists } from "../records/listMemory";
 import { clearCaptureQueue, forgetOtherPeople } from "../records/captureQueue";
 import { endSession, isSessionEnded } from "../session";
 import { Button, Note } from "../components/ui";
-import { AdminNav } from "../people/AdminNav";
-import { DonorNav } from "../accessions/DonorNav";
-import { LoanNav } from "../loans/LoanNav";
-import { ReadingRoomNav } from "../readingroom/ReadingRoom";
-import { ExhibitionNav } from "../exhibitions/Exhibitions";
-import { DeaccessionNav } from "../deaccessions/Deaccessions";
-import { StorageNav } from "../storage/StorageNav";
+import { useAdminLinks } from "../people/AdminNav";
+import { useDonorLinks } from "../accessions/DonorNav";
+import { useLoanLinks } from "../loans/LoanNav";
+import { useReadingRoomLinks } from "../readingroom/ReadingRoom";
+import { useExhibitionLinks } from "../exhibitions/Exhibitions";
+import { useDeaccessionLinks } from "../deaccessions/Deaccessions";
+import { useStorageLinks } from "../storage/StorageNav";
+import { SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -42,7 +43,6 @@ import { UpdateNotice } from "./UpdateNotice";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
-import { NavIcon } from "../icons/NavIcon";
 import { rememberConnectReturn } from "../assistant/Connections";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
 
@@ -147,6 +147,15 @@ export function Frame() {
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
+  // Every link the person may see, by the sidebar's seven groups (S-561):
+  // the same links, shown on the same answers from the server, as before.
+  const donorLinks = useDonorLinks();
+  const loanLinks = useLoanLinks();
+  const readingRoomLinks = useReadingRoomLinks();
+  const exhibitionLinks = useExhibitionLinks();
+  const deaccessionLinks = useDeaccessionLinks();
+  const storageLinks = useStorageLinks();
+  const adminLinks = useAdminLinks(me.data?.systemAdmin === true);
   // The Design link is for those who may change the site's look: decided
   // from what the server says the person may do here (`design`, from their
   // roles; T-084a2b2), not from whether the site's theme settings loaded, so
@@ -208,6 +217,152 @@ export function Frame() {
     );
   }
   const person = me.data;
+  const siteLinks = here !== undefined && locked === false;
+  const site = siteLinks ? `/sites/${here.siteId}` : "";
+  const may = abilities.data;
+  const viewer = siteLinks && may?.view !== false;
+  const creates = (kind: string) => siteLinks && may?.createKinds.includes(kind) === true;
+  const manager = siteLinks && may?.design === true;
+  const link = (on: boolean, entry: NavEntry): NavEntry[] => (on ? [entry] : []);
+  const navGroups: NavGroup[] = [
+    {
+      id: "collection",
+      label: t("frame.nav.group.collection"),
+      links: [
+        ...link(siteLinks, {
+          to: site,
+          label: t("frame.nav.items"),
+          icon: "catalog-card",
+          end: true,
+        }),
+        // The site's fonds and collections and their trees (S-310).
+        ...link(viewer, {
+          to: `${site}/collections`,
+          label: t("frame.nav.collections"),
+          icon: "archive-box-teal",
+        }),
+        ...link(viewer, {
+          to: `${site}/authorities`,
+          label: t("frame.nav.authorities"),
+          icon: "address-book",
+        }),
+        ...link(viewer, { to: `${site}/sets`, label: t("frame.nav.sets"), icon: "catalog-card" }),
+        ...link(viewer, { to: `${site}/reports`, label: t("frame.nav.reports"), icon: "ledger" }),
+        ...link(viewer, {
+          to: `${site}/work-stages`,
+          label: t("frame.nav.work_stages"),
+          icon: "ledger",
+        }),
+        ...link(viewer, {
+          to: `${site}/photo-tagging`,
+          label: t("frame.nav.photo_tagging"),
+          icon: "photograph",
+        }),
+        ...link(siteLinks, { to: `${site}/shared`, label: t("frame.nav.shared"), icon: "folder" }),
+        ...link(siteLinks, {
+          to: `${site}/showings`,
+          label: t("frame.nav.showings"),
+          icon: "compass",
+        }),
+      ],
+    },
+    {
+      id: "add",
+      label: t("frame.nav.group.add"),
+      links: [
+        ...link(viewer, {
+          to: `${site}/capture`,
+          label: t("frame.nav.capture"),
+          icon: "photograph",
+        }),
+        ...link(viewer && creates("object"), {
+          to: `${site}/wizards`,
+          label: t("frame.nav.wizards"),
+          icon: "compass",
+        }),
+        ...link(creates("archival_unit"), {
+          to: `${site}/import-ead`,
+          label: t("frame.nav.import_ead"),
+          icon: "archive-box",
+        }),
+        ...link(creates("object"), {
+          to: `${site}/import-spreadsheet`,
+          label: t("sheet.nav"),
+          icon: "archive-box",
+        }),
+        ...link(creates("object"), {
+          to: `${site}/import-books`,
+          label: t("books.import_nav"),
+          icon: "archive-box",
+        }),
+      ],
+    },
+    {
+      id: "review",
+      label: t("frame.nav.group.review"),
+      links: [
+        // People who may publish; and, while changes of published records are
+        // reviewed, people who catalog here: their own proposed changes wait
+        // on that page, where they can withdraw one (S-098b).
+        ...link(
+          siteLinks &&
+            (may?.review === true ||
+              (approval.data?.required === true && (may?.createKinds.length ?? 0) > 0)),
+          { to: `${site}/review`, label: t("frame.nav.review"), icon: "magnifier" },
+        ),
+        ...link(manager, { to: `${site}/design`, label: t("frame.nav.design"), icon: "brayer" }),
+        // Its managers read what visitors sent (T-088h3a), as they change its design.
+        ...link(manager, {
+          to: `${site}/submissions`,
+          label: t("frame.nav.submissions"),
+          icon: "envelope",
+        }),
+        // What visitors sent about an item (T-196b), for the same managers
+        // and the people they chose (T-196c5).
+        ...link(
+          siteLinks &&
+            (may?.design === true ||
+              (messageSite !== undefined && messageReader.data?.read === true)),
+          { to: `${site}/item-messages`, label: t("frame.nav.item_messages"), icon: "postcard" },
+        ),
+        // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
+        ...link(manager, {
+          to: `${site}/transcriptions`,
+          label: t("frame.nav.transcriptions"),
+          icon: "ledger",
+        }),
+      ],
+    },
+    {
+      id: "donors",
+      label: t("frame.nav.group.donors"),
+      links: [...donorLinks, ...deaccessionLinks],
+    },
+    {
+      id: "visitors",
+      label: t("frame.nav.group.visitors"),
+      links: [...loanLinks, ...readingRoomLinks, ...exhibitionLinks],
+    },
+    {
+      id: "storage",
+      label: t("frame.nav.group.storage"),
+      links: [
+        ...storageLinks,
+        ...link(viewer, {
+          to: `${site}/move-by-scanning`,
+          label: t("scan_move.title"),
+          icon: "barcode-label",
+        }),
+        // Inventory checks (T-148, N11), merged on main beside Move by scanning.
+        ...link(viewer, {
+          to: `${site}/inventories`,
+          label: t("frame.nav.inventories"),
+          icon: "barcode-label",
+        }),
+      ],
+    },
+    { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },
+  ];
 
   async function signOut() {
     // Signed out only when the server says so (or says there is no session
@@ -368,175 +523,11 @@ export function Frame() {
             desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
-        {here === undefined || locked !== false ? null : (
-          <ul className={styles.navList}>
-            <li>
-              <NavLink className={styles.navLink} to={`/sites/${here.siteId}`} end>
-                <NavIcon id="catalog-card" />
-                {t("frame.nav.items")}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/shared`}>
-                <NavIcon id="folder" />
-                {t("frame.nav.shared")}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/showings`}>
-                <NavIcon id="compass" />
-                {t("frame.nav.showings")}
-              </NavLink>
-            </li>
-            {abilities.data?.view === false ? null : (
-              <>
-                {/* The site's fonds and collections and their trees (S-310). */}
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/collections`}>
-                    <NavIcon id="archive-box-teal" />
-                    {t("frame.nav.collections")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
-                    <NavIcon id="address-book" />
-                    {t("frame.nav.authorities")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/reports`}>
-                    <NavIcon id="ledger" />
-                    {t("frame.nav.reports")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/sets`}>
-                    <NavIcon id="catalog-card" />
-                    {t("frame.nav.sets")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/work-stages`}>
-                    <NavIcon id="ledger" />
-                    {t("frame.nav.work_stages")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/photo-tagging`}>
-                    <NavIcon id="photograph" />
-                    {t("frame.nav.photo_tagging")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
-                    <NavIcon id="photograph" />
-                    {t("frame.nav.capture")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/move-by-scanning`}>
-                    <NavIcon id="barcode-label" />
-                    {t("scan_move.title")}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/inventories`}>
-                    <NavIcon id="barcode-label" />
-                    {t("frame.nav.inventories")}
-                  </NavLink>
-                </li>
-                {abilities.data?.createKinds.includes("object") === true ? (
-                  <li>
-                    <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
-                      <NavIcon id="compass" />
-                      {t("frame.nav.wizards")}
-                    </NavLink>
-                  </li>
-                ) : null}
-              </>
-            )}
-            {abilities.data?.createKinds.includes("archival_unit") === true ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
-                  <NavIcon id="archive-box" />
-                  {t("frame.nav.import_ead")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.createKinds.includes("object") === true ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
-                  <NavIcon id="archive-box" />
-                  {t("sheet.nav")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.createKinds.includes("object") === true ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-books`}>
-                  <NavIcon id="archive-box" />
-                  {t("books.import_nav")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.design === true ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
-                  <NavIcon id="brayer" />
-                  {t("frame.nav.design")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.design === true ? (
-              // Its managers read what visitors sent (T-088h3a), as they change its design.
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
-                  <NavIcon id="envelope" />
-                  {t("frame.nav.submissions")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.design === true ||
-            (messageSite !== undefined && messageReader.data?.read === true) ? (
-              // What visitors sent about an item (T-196b), for the same managers
-              // and the people they chose (T-196c5).
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/item-messages`}>
-                  <NavIcon id="postcard" />
-                  {t("frame.nav.item_messages")}
-                </NavLink>
-              </li>
-            ) : null}
-            {abilities.data?.design === true ? (
-              // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/transcriptions`}>
-                  <NavIcon id="ledger" />
-                  {t("frame.nav.transcriptions")}
-                </NavLink>
-              </li>
-            ) : null}
-            {/* People who may publish; and, while changes of published records are
-                reviewed, people who catalog here: their own proposed changes wait
-                on that page, where they can withdraw one (S-098b). */}
-            {abilities.data?.review === true ||
-            (approval.data?.required === true && (abilities.data?.createKinds.length ?? 0) > 0) ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
-                  <NavIcon id="magnifier" />
-                  {t("frame.nav.review")}
-                </NavLink>
-              </li>
-            ) : null}
-          </ul>
-        )}
-        <DonorNav />
-        <LoanNav />
-        <ReadingRoomNav />
-        <ExhibitionNav />
-        <DeaccessionNav />
-        <StorageNav />
-        <AdminNav systemManager={person.systemAdmin} />
+        <SidebarNav
+          groups={navGroups}
+          personId={person.userId}
+          {...(siteLinks ? { fallbackGroup: "collection" as const } : {})}
+        />
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>

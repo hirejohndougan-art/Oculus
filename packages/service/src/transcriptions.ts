@@ -13,8 +13,17 @@
  *   decides). Core checks the volunteer's name, email and text; the text is
  *   kept as a page's text is (`cleanPageText`). At most
  *   `MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY` a site in any 24 hours (counted
- *   under the site's lock). The public host adds its own per-address
- *   limits, seal, timing and honeypot, as for forms (D-150, D-173; T-140c).
+ *   under the site's lock), and at most
+ *   `MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY` of them from one volunteer email
+ *   address, or from one client address the public host names (`sender`,
+ *   counted in the database, so one-request mode keeps it; S-507). The
+ *   public host adds its seal, timing and honeypot, as for forms (D-150,
+ *   D-173; T-140c).
+ * - **Erasing an address** (`eraseTranscriptionEmail`, S-507): a site's
+ *   managers erase a volunteer's email address from every page they sent
+ *   there, at their request; the text, the review, the name and the credit
+ *   stay. Rejected sends are deleted three months after their review (the
+ *   hourly cleanup).
  *   The answer says only that it was taken.
  * - **Reviewing** is for those who may edit the site's whole catalog: the
  *   queue, approving and rejecting. A volunteer's email address is shown
@@ -33,7 +42,14 @@
  *   volunteers who agreed to be credited and their approved pages, never
  *   an email address.
  */
-import { holdsForWholeCatalog, isRecordId, isSiteId, issue, permits } from "@oculus/core";
+import {
+  holdsForWholeCatalog,
+  isRecordId,
+  isSiteId,
+  issue,
+  normalizeEmail,
+  permits,
+} from "@oculus/core";
 import type { OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   MAX_REVIEW_NOTE,
@@ -41,9 +57,18 @@ import {
   validateTranscriptionColumns,
   validateVolunteerTranscription,
 } from "@oculus/core/transcriptions";
-import { lockRecord, readRecordPlace, siteOfOrganization, sql, type Queryable } from "@oculus/db";
+import {
+  lockRecord,
+  readRecordPlace,
+  siteOfOrganization,
+  sql,
+  takeRequestCount,
+  type Queryable,
+} from "@oculus/db";
 import {
   countRecentTranscriptions,
+  countSenderTranscriptions,
+  eraseVolunteerEmail,
   fileOwner,
   insertTranscription,
   listApprovedTables,
@@ -72,6 +97,11 @@ import type { ServiceRefusal, ServiceResult } from "./service.js";
 export const PUBLIC_TRANSCRIPTION_ACTOR = "system:public-transcription";
 /** The most transcriptions a site takes in any 24 hours. */
 export const MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY = 500;
+/**
+ * The most a site takes in any 24 hours from one sender (S-507, D-562): one
+ * volunteer email address, and one client address the public host names.
+ */
+export const MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY = 100;
 /** The most transcriptions listed at once. */
 export const MAX_TRANSCRIPTIONS_LISTED = 100;
 /** The most approved tables read for one record at once. */
@@ -116,7 +146,15 @@ export interface TranscriptionOperations {
     fileId: unknown,
     page: unknown,
     transcription: unknown,
+    /** `sender`: the client address (or a key for it) the public host counts (S-507). */
+    options?: { readonly sender?: unknown },
   ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+  /** Erases a volunteer's email address from their pages on a site (`{ email }`; its managers). */
+  eraseTranscriptionEmail(
+    context: unknown,
+    siteId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<{ readonly erased: number }>>;
   /** A site's transcriptions in one state (`pending` first), newest first. */
   listTranscriptions(
     context: unknown,
@@ -356,9 +394,16 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
       });
     },
 
-    receiveTranscription(context, siteId, recordId, fileId, page, transcription) {
+    receiveTranscription(context, siteId, recordId, fileId, page, transcription, options = {}) {
       return run("receiveTranscription", context, async (tx, who) => {
         if (who.actor !== PUBLIC_TRANSCRIPTION_ACTOR) return PUBLIC_ONLY();
+        const sender = options.sender;
+        if (
+          sender !== undefined &&
+          (typeof sender !== "string" || sender.length < 1 || sender.length > 200)
+        ) {
+          return refusal(["sender"], "invalid_sender", "The sender isn't valid.");
+        }
         if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
           return UNKNOWN_SITE();
         }
@@ -415,6 +460,37 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
             "This site has taken as many pages as it can for today. Please try again tomorrow.",
           );
         }
+        // One sender can't use up the site's day (S-507): by email address,
+        // then by the client address, counted last so a refused send isn't.
+        const tooMany = (): ServiceRefusal =>
+          refusal(
+            [],
+            "too_many_from_sender",
+            "You've sent as many pages as we can take from you today. Thank you! Please try again tomorrow.",
+          );
+        if (
+          (await countSenderTranscriptions(
+            tx,
+            who.organizationId,
+            siteId,
+            checked.value.email,
+            since,
+          )) >= MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY
+        ) {
+          return tooMany();
+        }
+        if (
+          sender !== undefined &&
+          !(await takeRequestCount(
+            tx,
+            "transcriptionSender",
+            `${who.organizationId}:${siteId}:${sender}`,
+            MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY,
+            86_400,
+          ))
+        ) {
+          return tooMany();
+        }
         const taken = await insertTranscription(tx, who.organizationId, {
           siteId,
           recordId,
@@ -430,6 +506,26 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
               : { columns: opening.columns, rows: checked.value.rows },
         });
         return { ok: true, value: taken };
+      });
+    },
+
+    eraseTranscriptionEmail(context, siteId, request) {
+      return run("eraseTranscriptionEmail", context, async (tx, who) => {
+        const reviewer = await reviewerOf(tx, who, siteId);
+        if (!reviewer.ok) return reviewer;
+        // Only those who see the addresses erase them.
+        if (!reviewer.manages) return NOT_PERMITTED();
+        if (!hasOnly(request, ["email"])) {
+          return refusal([], "unexpected_field", "Only an email address is taken.");
+        }
+        const raw = own(request, "email");
+        const email = typeof raw === "string" ? normalizeEmail(raw) : undefined;
+        if (email === undefined) {
+          return refusal(["email"], "invalid_email", "Type the volunteer's email address.");
+        }
+        await lockSiteTranscriptions(tx, who.organizationId, reviewer.siteId);
+        const erased = await eraseVolunteerEmail(tx, who.organizationId, reviewer.siteId, email);
+        return { ok: true, value: { erased } };
       });
     },
 

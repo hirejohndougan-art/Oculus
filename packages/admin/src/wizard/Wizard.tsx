@@ -14,13 +14,23 @@
  * problems are announced. One decision per screen; the layout is a single
  * column, so it works on a phone (T-145).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { problemText } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import type { SiteAbilities } from "../records/model";
 import { WizardDraftKeeper, readWizardDraft } from "./drafts";
+import {
+  EXPERT_STEP,
+  firstTimeSteps,
+  keepFirstTimeChoice,
+  plainWords,
+  readFirstTimeChoice,
+  startsFirstTime,
+} from "./plain";
 import { wizardEntry } from "./registry";
 import {
   REVIEW_STEP,
@@ -38,6 +48,12 @@ import {
 
 /** The ID of each step's question, which takes the focus when the step changes. */
 const QUESTION_ID = "wizard-question";
+
+/** How a step is shown: on the first-time path (S-543) or the usual one. */
+export interface StepMode {
+  /** The first-time path: plain words, and no address or code asked for (S-543, D-579). */
+  readonly firstTime: boolean;
+}
 
 /** A record the duplicate check found. */
 export interface PossibleDuplicate {
@@ -72,7 +88,12 @@ export interface WizardProps<A> {
   /** The draft's name in the list of unfinished wizards. */
   readonly label: (answers: A) => string;
   /** The step's question's controls. */
-  readonly renderStep: (step: WizardStep, answers: A, set: (answers: A) => void) => ReactNode;
+  readonly renderStep: (
+    step: WizardStep,
+    answers: A,
+    set: (answers: A) => void,
+    mode: StepMode,
+  ) => ReactNode;
   /** The answer as one line for the review, "" when none. */
   readonly answerText: (step: WizardStep, answers: A) => string;
   /** Possible duplicates of what is about to be saved, checked on reaching the review. */
@@ -96,8 +117,26 @@ export interface WizardProps<A> {
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
-  const { steps } = props;
-  const first = steps[0]?.key ?? REVIEW_STEP;
+  const allSteps = props.steps;
+  // The person's roles on the site, as the wizard's screen already asked for
+  // them (`useSiteAbilities`), read from the cache without asking again.
+  const queries = useContext(QueryClientContext);
+  const roles = queries?.getQueryData<SiteAbilities>(["site", props.siteId, "abilities"])?.roles;
+  // S-543: the first-time path, on by default for people without an
+  // experienced role, and the person's own choice in this browser after that.
+  const [firstTimeChoice, setFirstTimeChoice] = useState(readFirstTimeChoice);
+  const firstTime = startsFirstTime(firstTimeChoice, roles);
+  const [showExpert, setShowExpert] = useState(false);
+  const steps: readonly WizardStep[] = firstTime
+    ? firstTimeSteps(allSteps, showExpert, {
+        key: EXPERT_STEP,
+        question: t("wizard.first_time.expert_question"),
+        why: t("wizard.first_time.expert_why"),
+        required: false,
+        allowNotSure: false,
+      })
+    : allSteps;
+  const first = allSteps[0]?.key ?? REVIEW_STEP;
   const [answers, setAnswers] = useState<A>(props.initial);
   const [position, setPosition] = useState<WizardPosition>({ step: first, notSure: [] });
   const [returnToReview, setReturnToReview] = useState(false);
@@ -132,9 +171,9 @@ export function Wizard<A>(props: WizardProps<A>) {
         if (back !== undefined) setAnswers(back);
         // A wizard left at its review opens at its last question, so the
         // review (and its duplicate check) is reached afresh.
-        const at = back === undefined ? first : resumeStep(steps, draft.contents.step);
+        const at = back === undefined ? first : resumeStep(allSteps, draft.contents.step);
         setPosition({
-          step: at === REVIEW_STEP ? (previousStep(steps, REVIEW_STEP) ?? first) : at,
+          step: at === REVIEW_STEP ? (previousStep(allSteps, REVIEW_STEP) ?? first) : at,
           notSure: back === undefined ? [] : draft.contents.notSure,
         });
         setKeeper(new WizardDraftKeeper(siteId, wizard, draft.id, draft.version));
@@ -228,8 +267,29 @@ export function Wizard<A>(props: WizardProps<A>) {
     } else go(nextStep(steps, position.step), next);
   };
 
-  const answered = (s: WizardStep) => props.answerText(s, answers).trim() !== "";
-  const needed = stillNeeded(steps, position, answered);
+  /** A step's answer for the review; the expert step's is whether its details are shown. */
+  const answerOf = (s: WizardStep, a: A): string =>
+    s.key === EXPERT_STEP
+      ? showExpert
+        ? t("wizard.first_time.expert_on")
+        : t("wizard.first_time.expert_off")
+      : props.answerText(s, a);
+  const answered = (s: WizardStep) => answerOf(s, answers).trim() !== "";
+  const needed = stillNeeded(allSteps, position, answered);
+  // A step the first-time path hides (an expert one, with its details off)
+  // shows as the step that offers it.
+  if (
+    position.step !== REVIEW_STEP &&
+    position.step !== "saved" &&
+    !steps.some((s) => s.key === position.step)
+  ) {
+    const fallback = steps.some((s) => s.key === EXPERT_STEP) ? EXPERT_STEP : first;
+    setPosition({
+      ...position,
+      step: steps.some((s) => s.key === fallback) ? fallback : REVIEW_STEP,
+    });
+    return null;
+  }
   const step = steps.find((s) => s.key === position.step);
   const progress = progressOf(steps, position.step);
 
@@ -311,14 +371,34 @@ export function Wizard<A>(props: WizardProps<A>) {
     </Button>
   );
 
+  const mode: StepMode = { firstTime };
+  const plain = firstTime ? plainWords(step?.plainKey) : undefined;
+  const nameOf = (s: WizardStep) =>
+    (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;
+
   return (
-    <div>
+    // S-543 (4): long words and addresses wrap, so nothing is wider than a phone.
+    <div style={{ overflowWrap: "anywhere", maxWidth: "100%" }}>
       <div className={styles.header}>
         <div>
           {icons.length === 0 ? null : <EmptyPicture icons={icons} />}
           <TextLink href={`/sites/${siteId}/wizards`}>← Unfinished wizards</TextLink>
           <h1 className={styles.pageTitle}>{props.title}</h1>
           <p className={styles.lead}>{props.lead}</p>
+          <label>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={firstTime}
+              onChange={(event) => {
+                const on = event.target.checked;
+                setFirstTimeChoice(on);
+                keepFirstTimeChoice(on);
+              }}
+            />{" "}
+            {t("wizard.first_time.toggle")}
+          </label>
+          {firstTime ? <p className={styles.meta}>{t("wizard.first_time.toggle_help")}</p> : null}
         </div>
       </div>
       {position.step === first ? savedNote : null}
@@ -326,9 +406,31 @@ export function Wizard<A>(props: WizardProps<A>) {
         <p className={styles.meta}>
           Step {String(progress.number)} of {String(progress.total)}
         </p>
+        {firstTime ? (
+          <ol
+            aria-label={t("wizard.first_time.steps")}
+            className={styles.meta}
+            style={{ margin: 0, paddingLeft: "1.4em" }}
+          >
+            {[...steps, undefined].map((s) => {
+              const key = s?.key ?? REVIEW_STEP;
+              const name = s === undefined ? t("wizard.first_time.summary") : nameOf(s);
+              const here = key === position.step;
+              return (
+                <li key={key} aria-current={here ? "step" : undefined}>
+                  {here ? <strong>{t("wizard.first_time.current", { name })}</strong> : name}
+                </li>
+              );
+            })}
+          </ol>
+        ) : null}
         {step === undefined ? (
           <Review
             {...props}
+            steps={steps}
+            answerText={answerOf}
+            firstTime={firstTime}
+            nameOf={nameOf}
             answers={answers}
             position={position}
             needed={needed}
@@ -354,19 +456,50 @@ export function Wizard<A>(props: WizardProps<A>) {
             }}
           >
             <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
-              {step.question}
+              {plain?.question ?? step.question}
               {step.required ? t("admin.wizard.wizard.required") : null}
             </h2>
+            {plain !== undefined && step.fieldKey !== undefined ? (
+              <p className={styles.meta}>
+                <small>{t("wizard.first_time.archival_name", { name: step.question })}</small>
+              </p>
+            ) : null}
             <p className={styles.meta}>
-              {step.why}
+              {plain?.why ?? step.why}
               {step.standard === undefined ? null : ` ${step.standard} asks for this.`}
             </p>
+            {plain === undefined ? null : (
+              <details>
+                <summary>{t("wizard.first_time.whats_this")}</summary>
+                <p>{plain.explain}</p>
+                {plain.example === "" ? null : (
+                  <p>{t("wizard.first_time.example", { example: plain.example })}</p>
+                )}
+              </details>
+            )}
+            {firstTime && !step.required && step.key !== EXPERT_STEP ? (
+              <p className={styles.meta}>{t("wizard.first_time.optional")}</p>
+            ) : null}
             {position.notSure.includes(step.key) ? (
               <Note tone="blue">
                 You answered &ldquo;not sure&rdquo;. Type an answer and choose Next to change that.
               </Note>
             ) : null}
-            {props.renderStep(step, answers, setAnswers)}
+            {step.key === EXPERT_STEP ? (
+              <label>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={showExpert}
+                  onChange={(event) => {
+                    setShowExpert(event.target.checked);
+                  }}
+                />{" "}
+                {t("wizard.first_time.expert_show")}
+              </label>
+            ) : (
+              props.renderStep(step, answers, setAnswers, mode)
+            )}
             <div className={styles.actions}>
               {previousStep(steps, step.key) === undefined ? null : (
                 <Button
@@ -432,6 +565,9 @@ function Review<A>(
     readonly edit: (key: string) => void;
     readonly finish: (startNext: boolean, forApproval?: boolean) => void;
     readonly back: () => void;
+    /** The first-time path (S-543): the summary in plain words. */
+    readonly firstTime: boolean;
+    readonly nameOf: (step: WizardStep) => string;
   },
 ) {
   const { duplicates, needed } = props;
@@ -442,15 +578,21 @@ function Review<A>(
   return (
     <>
       <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
-        {t("admin.wizard.wizard.check_your_answers")}
+        {props.firstTime
+          ? t("wizard.first_time.summary")
+          : t("admin.wizard.wizard.check_your_answers")}
       </h2>
-      <p className={styles.meta}>{t("admin.wizard.wizard.nothing_is_saved_as_a")}</p>
+      <p className={styles.meta}>
+        {props.firstTime
+          ? t("wizard.first_time.summary_lead")
+          : t("admin.wizard.wizard.nothing_is_saved_as_a")}
+      </p>
       <dl>
         {props.steps.map((s) => {
           const shown = reviewAnswer(s, props.position, props.answerText(s, props.answers));
           return (
             <div key={s.key} className={styles.pair}>
-              <dt>{s.question}</dt>
+              <dt>{props.nameOf(s)}</dt>
               <dd>
                 {shown.kind === "answer"
                   ? shown.text
@@ -459,7 +601,7 @@ function Review<A>(
                     : t("admin.wizard.wizard.not_answered")}{" "}
                 <Button
                   variant="link"
-                  aria-label={`Edit: ${s.question}`}
+                  aria-label={`Edit: ${props.nameOf(s)}`}
                   onPress={() => {
                     props.edit(s.key);
                   }}
@@ -473,7 +615,7 @@ function Review<A>(
       </dl>
       {needed.length === 0 ? null : (
         <Note tone="amber">
-          Still needed before saving: {needed.map((s) => s.question).join("; ")}. Answer{" "}
+          Still needed before saving: {needed.map((s) => props.nameOf(s)).join("; ")}. Answer{" "}
           {needed.length === 1 ? t("admin.wizard.wizard.it") : t("admin.wizard.wizard.them")} with
           Edit, or keep this wizard for later.
         </Note>

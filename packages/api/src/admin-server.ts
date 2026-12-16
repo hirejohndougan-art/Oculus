@@ -306,6 +306,8 @@ export const FORMAT_EVERY_MS = 300_000;
 const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
 /** How often a server that stays up checks stored files' fixity (T-144b2): as cron does. */
 export const FIXITY_EVERY_MS = 300_000;
+/** How often a server that stays up copies stored files to the second location (T-144b7): as cron does. */
+export const SECOND_COPY_EVERY_MS = 300_000;
 /** How often a server that stays up makes preservation copies (T-144b4): as cron does. */
 export const COPY_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
@@ -865,6 +867,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       : new PublicSubjects({
           db: options.countsDb,
           sites: publicSites,
+          // One-request mode (S-447, D-560): the cron run counts and keeps the
+          // counts in the database; every other process there serves them.
+          mode:
+            options.servingMode !== "one-request"
+              ? "count"
+              : options.housekeeping !== false
+                ? "store"
+                : "read",
           log,
           // The datestamps this pass stores (S-041, D-108) are what OAI-PMH's
           // lists read, and also what the public browse page, the "recent
@@ -1259,9 +1269,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
               const { checkFixity, FIXITY_PASS_ALWAYS_ON_MS } = await import("./fixity-pass.js");
+              // The second location's copies too, once it is set and marked (T-144b7).
+              const { secondStoreForChecks } = await import("./second-copy-pass.js");
+              const wantsSecond = (env.OCULUS_SECOND_COPY_DIR ?? "").trim() !== "";
+              for (let i = 0; wantsSecond && i < 80 && files.boundTo() === undefined; i++) {
+                if (stop.signal.aborted) return;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+              }
+              const second = await secondStoreForChecks(options.db, env, files.boundTo());
               await checkFixity({
                 db: options.db,
                 store: files,
+                ...(second === undefined ? {} : { second }),
                 signal: stop.signal,
                 ...(cronRun ? {} : { budgetMs: FIXITY_PASS_ALWAYS_ON_MS }),
                 report: (problem, times) => {
@@ -1296,6 +1315,62 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 ]);
                 clearTimeout(timer);
               }
+            },
+          };
+        })()
+      : undefined;
+  // The second storage location (T-144b7, D-549): a copy of every stored
+  // content in the folder the operator named (OCULUS_SECOND_COPY_DIR),
+  // copies of removed contents removed, in the background job only, at
+  // most 10 seconds a cron run (3 on a server that stays up). Loaded only
+  // when it runs (S-188); a pass with no second location set does nothing.
+  const secondCopyPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { copyToSecondLocation, SECOND_COPY_PASS_ALWAYS_ON_MS } =
+                await import("./second-copy-pass.js");
+              // The folder is bound to its install as the server starts, after
+              // this pass is set off: it waits for that (20 s at most).
+              for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
+                if (stop.signal.aborted) return;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+              }
+              await copyToSecondLocation({
+                db: options.db,
+                store: files,
+                env,
+                installId: files.boundTo(),
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: SECOND_COPY_PASS_ALWAYS_ON_MS }),
+                report: (problem) => {
+                  problems.report(problem);
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({
+                  event: "service_error",
+                  operation: "secondCopyPass",
+                  ...redactedError(error),
+                });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, SECOND_COPY_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
             },
           };
         })()
@@ -1528,6 +1603,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pathSites === undefined ? {} : { pathSites }),
       toolSetting,
       mailAvailable: realMail,
+      // The second storage location's state on the Fixity report (T-144b7).
+      secondLocationEnv: env,
       // "Check my setup" (T-189, D-407): yes or no about the server's
       // settings, never their values; the test message through the mailer.
       setup: {
@@ -1925,6 +2002,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await syncPass?.stop();
         await formatPass?.stop();
         await fixityPass?.stop();
+        await secondCopyPass?.stop();
         await copyPass?.stop();
         await bagPass?.stop();
         await archivematicaPass?.stop();

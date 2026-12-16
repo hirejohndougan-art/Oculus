@@ -25,7 +25,7 @@
  * join as their tasks build them (T-040, T-051).
  */
 import { Suspense, lazy, useState, type SubmitEvent } from "react";
-import { Link, NavLink, Outlet, useOutletContext } from "react-router";
+import { Link, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
@@ -35,6 +35,7 @@ import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
+import { SettingsTabs } from "./SettingsTabs";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
@@ -111,151 +112,9 @@ export function SettingsLayout() {
         <h1 className={records.pageTitle}>{t("admin.settings.settings.system_settings")}</h1>
         <p className={records.lead}>{t("admin.settings.settings.settings_for_the_whole_of")}</p>
       </div>
-      <nav aria-label={t("admin.settings.settings.system_settings")}>
-        <ul className={styles.tabs}>
-          <li>
-            <NavLink className={styles.tab} to="/settings/sites">
-              {t("admin.settings.settings.sites")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/templates">
-              {t("admin.settings.settings.templates")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/identifier-types">
-              {t("admin.settings.settings.id_numbers")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/relationship-types">
-              {t("admin.settings.settings.relationships")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/work-stages">
-              {t("stages.settings_tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/roles">
-              {t("admin.settings.settings.custom_roles")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/record-types">
-              {t("admin.settings.settings.record_types")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/sign-in">
-              {t("admin.settings.settings.sign_in_rules")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/publishing">
-              {t("admin.settings.settings.publishing")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/maps">
-              {t("admin.settings.settings.maps")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/api-keys">
-              {t("admin.settings.settings.api_keys")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/portal">
-              {t("settings.tab.portal")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/sync-conflicts">
-              {t("settings.tab.sync_conflicts")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/time-zone">
-              {t("admin.settings.settings.time_zone")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/finding-aids">
-              {t("admin.settings.settings.finding_aids")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/files">
-              {t("admin.settings.settings.virus_scanning")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/updates">
-              {t("admin.settings.settings.updates")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/removed-files">
-              {t("admin.settings.settings.removed_files")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/preservation">
-              {t("preservation.formats.tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/fixity">
-              {t("preservation.fixity.tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/bags">
-              {t("preservation.bags.tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/archivematica">
-              {t("preservation.archivematica.tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/omeka-import">
-              {t("omeka_import.tab")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/backups">
-              {t("admin.settings.settings.backups")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/claude">
-              {t("admin.settings.settings.claude")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/problems">
-              {t("admin.settings.settings.problems")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/health">
-              {t("admin.settings.settings.health")}
-            </NavLink>
-          </li>
-          <li>
-            <NavLink className={styles.tab} to="/settings/setup">
-              {t("setup.menu")}
-            </NavLink>
-          </li>
-        </ul>
-      </nav>
-      <Outlet context={context} />
+      <SettingsTabs>
+        <Outlet context={context} />
+      </SettingsTabs>
     </>
   );
 }

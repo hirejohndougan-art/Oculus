@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0587_nomenclature_terms.sql";
+export const CATALOG_DETAIL_MIGRATION = "0591_setup_test_mail_log.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -147,6 +147,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5702234202a04224",
     preservation_copy_waits: "c9d5c50d75ee332f",
     public_search_documents: "b28a32d011d8f7d7",
+    public_subject_counts: "b7de5f220275a09d",
     public_submissions: "7f373e0397987840",
     reading_room_checkouts: "dfd0cefa3eb7a862",
     reading_room_copies: "08aabef1dff34026",
@@ -410,6 +411,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "57a8bf6454bff27f",
     preservation_copy_waits: "bb56133b1764b8e7",
     public_search_documents: "340a52b428c5466b",
+    public_subject_counts: "30da9a38d277cd9c",
     public_submissions: "aa3b9d9a6b44b7e4",
     reading_room_checkouts: "d470cac2786e9dfd",
     reading_room_copies: "273631addf6005b4",
@@ -527,7 +529,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes: "81d24debf66725d3",
     transcription_openings: "7ba68fd5370e4018",
     transcription_pages: "eac641c70e3101af",
-    transcriptions: "e8de0dcd78a9c569",
+    transcriptions: "657725192107fded",
     users: "a54bd88c75f5457b",
     visitor_groups: "371cd5118afc8e83",
     volunteer_hours: "4cf7578a3a628fc2",
@@ -670,6 +672,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "b3e400dd60976550",
     preservation_copy_waits: "d20c55dff4131953",
     public_search_documents: "c1575816e59f0b28",
+    public_subject_counts: "2a54ddffaf4b8ad4",
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
     reading_room_copies: "844b5c16b0ecde31",
@@ -773,7 +776,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sync_links: "dddd5d16e14ed062",
     sync_partial_copies: "5d6a4b347fc6f073",
     sync_resolutions: "b49a7637cbb5f0a9",
-    system_events: "f89e0b488d4805f1",
+    system_events: "b41258808372240d",
     system_manager_grant_requests: "92b72fd11638e78d",
     system_manager_grants: "67d74ccd6204b91f",
     system_manager_removals: "68f10630a30075d6",
@@ -928,6 +931,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5965943f38d6fb65",
     preservation_copy_waits: "410d077c3103904c",
     public_search_documents: "6834cc02229a0fd8",
+    public_subject_counts: "9764555cc72b767e",
     public_submissions: "dcb8a04939729cd6",
     reading_room_checkouts: "104dd6a24e39d0b7",
     reading_room_copies: "b9f106c4232510f4",
@@ -1275,7 +1279,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
     second_factors_check_change: "835338b3dd8d6396",
     second_factors_check_new: "a40f4c20942a4d9a",
-    second_factors_reset_ends_sessions: "5c3c58999b9a2f74",
+    second_factors_reset_ends_sessions: "1fa033a93e34278b",
     second_step_alert_notices_check_new: "124ba0da43390360",
     second_step_alert_notices_no_change: "634ce082c2b581df",
     second_step_email_code_here: "b9285dc2f8125561",
@@ -1286,6 +1290,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_enrolment_tokens_check_change: "a9bac406c80168b4",
     second_step_enrolment_tokens_check_new: "4a7c6c295c3af91e",
     second_step_lost_code_after_reset: "3c3efc97fc3f4801",
+    second_step_lost_code_end_sessions: "775d23d93693f013",
     second_step_lost_code_here: "08fada2dcf1bd2ff",
     second_step_lost_code_links_check_change: "fb11a3fe31cb6fd5",
     second_step_lost_code_links_check_new: "bf059e010458b624",
@@ -1390,7 +1395,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     themes_keep_default: "2c0067647d3a48bc",
     themes_next_revision: "aa3100f6b0621314",
     totp_step_now: "30ee786a6cf44524",
-    transcriptions_check: "d221aeae37a5bc61",
+    transcriptions_check: "13096f84375feb39",
+    transcriptions_check_delete: "09b90526aa048ba5",
     transcriptions_no_delete: "ed4c3bfa4a86164e",
     users_check_invitation: "570067a35ad63eed",
     users_end_sessions: "a1746f89c26766dd",
@@ -1581,7 +1587,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
-    transcriptions: "ca816d9027b19a2f",
+    transcriptions: "52bcbcfaafba7cc1",
     users: "0b27e0c0079eb933",
     visitor_groups: "e4a33d51491d0f47",
     volunteer_hours: "cc875f0f6279beb8",

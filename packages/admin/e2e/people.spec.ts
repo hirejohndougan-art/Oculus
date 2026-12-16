@@ -10,7 +10,7 @@ import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { saveRootRecoveryCodes } from "./helpers";
+import { openSidebarGroup, saveRootRecoveryCodes } from "./helpers";
 import { decodeBase32, totpAt } from "@oculus/core";
 
 interface Seed {
@@ -118,7 +118,8 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await press(page.getByText("I have saved these codes somewhere safe"), "Space");
   await press(page.getByRole("button", { name: "Continue to Oculus" }));
 
-  // People, from the sidebar.
+  // People, from the sidebar (its Administration group opened first).
+  await openSidebarGroup(page, "administration");
   const people = page.getByRole("list", { name: "Administration" }).getByRole("link", {
     name: "People",
   });

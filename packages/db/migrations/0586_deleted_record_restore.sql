@@ -1,6 +1,6 @@
 -- Restoring a deleted record for a set time (S-556a, D-586).
 --
--- Numbered 0586 (built as 0584; renumbered when main took 0584 and 0585 for N3 and N11). Then: main's highest was 0581, and 0582 and 0583 given to N7
+-- Numbered 0586 by train-M3-17 (built as 0584; main had reached 0585). Was: main's highest is 0581, and 0582 and 0583 are given to N7
 -- and N12 by train-M3-15.
 --
 -- Until now a deletion was the record's last version for good (0008): the
