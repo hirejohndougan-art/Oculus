@@ -109,7 +109,7 @@ export function paperProblem(error: unknown): string {
 }
 
 /** Hands a file to the browser to save. */
-function saveFile(blob: Blob, name: string): void {
+export function saveFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

@@ -68,6 +68,8 @@ export interface SavedRecord {
   readonly href?: string;
   /** Overrides the wizard's `madeWhat` for this save ("a record waiting for approval"). */
   readonly madeWhat?: string;
+  /** Shown under the "Saved" line on the done screen (the deed wizard's QR code and where the deed stands). */
+  readonly after?: ReactNode;
 }
 
 export interface WizardProps<A> {
@@ -345,6 +347,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           {props.title}: done
         </h1>
         {savedNote}
+        {saved?.after ?? null}
         <p>
           <Button
             variant="primary"
