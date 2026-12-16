@@ -16,7 +16,7 @@
  * Pure: no React here.
  */
 import type { FieldDefinition, FieldTemplate } from "../records/model";
-import { isExpertField, plainKeyOf } from "./plain";
+import { isExpertField, plainKeyOf, profileOfTemplate } from "./plain";
 
 /** The key of the review step every wizard ends with. */
 export const REVIEW_STEP = "review";
@@ -42,6 +42,8 @@ export interface WizardStep {
    * everyday words, with the archival name (`question`) second and small.
    */
   readonly plainKey?: string;
+  /** The kind of site whose examples the plain words give (S-577): the template's profile. */
+  readonly plainProfile?: string;
   /**
    * A detail for experienced archivists (identifiers, authority addresses,
    * description rules): the first-time path keeps it behind one optional
@@ -98,6 +100,7 @@ export function stepsFromTemplate(
     const standard = options.requiredBy?.[field.key];
     const required = field.required || standard !== undefined;
     const plainKey = plainKeyOf(field);
+    const plainProfile = profileOfTemplate(template.key);
     steps.push(
       Object.freeze({
         key: fieldStepKey(field.key),
@@ -108,6 +111,7 @@ export function stepsFromTemplate(
         ...(standard === undefined ? {} : { standard }),
         allowNotSure: !required,
         ...(plainKey === undefined ? {} : { plainKey }),
+        ...(plainProfile === undefined ? {} : { plainProfile }),
         ...(!required && isExpertField(field) ? { expert: true } : {}),
       }),
     );

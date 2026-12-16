@@ -12,9 +12,12 @@ import {
   isExpertField,
   plainKeyOf,
   plainWords,
+  profileOfTemplate,
   repeatedText,
+  TEMPLATE_PROFILES,
   startsFirstTime,
 } from "./plain";
+import { COLLECTION_PROFILES, DEFAULT_PROFILE_KEY } from "@oculus/core/profiles";
 import { stepsFromTemplate } from "./model";
 
 const f = (key: string, label: string, extra: Partial<FieldDefinition> = {}): FieldDefinition => ({
@@ -106,5 +109,83 @@ describe("the first-time path's words (S-543)", () => {
     expect(
       repeatedText("Topics", { question: "Q", why: "same", explain: "Same", example: "" }),
     ).toEqual(["why"]);
+  });
+});
+
+describe("examples from the right kind of site (S-577)", () => {
+  it("knows exactly the templates core's profiles give one kind of site other than local history", () => {
+    const only: Record<string, string> = {};
+    for (const profile of COLLECTION_PROFILES) {
+      for (const key of profile.templates) {
+        const holders = COLLECTION_PROFILES.filter((p) => p.templates.includes(key));
+        if (holders.length === 1 && profile.key !== DEFAULT_PROFILE_KEY) only[key] = profile.key;
+      }
+    }
+    expect({ ...TEMPLATE_PROFILES }).toEqual(only);
+  });
+
+  it("finds the kind of site a template belongs to, when only one profile lists it", () => {
+    expect(profileOfTemplate("fine-art-object")).toBe("fine-art");
+    expect(profileOfTemplate("library-book")).toBe("small-library");
+    expect(profileOfTemplate("natural-history-specimen")).toBe("natural-history");
+    expect(profileOfTemplate("anthropology-object")).toBe("anthropology-archaeology");
+    // Local history keeps the examples everyone starts with; shared templates too.
+    expect(profileOfTemplate("spectrum-object")).toBeUndefined();
+    expect(profileOfTemplate("isaar-cpf-agent")).toBeUndefined();
+    expect(profileOfTemplate("a-template-of-our-own")).toBeUndefined();
+    expect(profileOfTemplate(undefined)).toBeUndefined();
+  });
+
+  it("gives the kind of site's example where the catalog has one, else the local-history one", () => {
+    expect(plainWords("material", "fine-art")?.example).toBe(
+      t("wizard.plain.material.example.fine-art"),
+    );
+    expect(plainWords("material", "fine-art")?.example).not.toBe(plainWords("material")?.example);
+    // No library example for storage: the local-history one.
+    expect(plainWords("storage", "small-library")?.example).toBe(plainWords("storage")?.example);
+    expect(plainWords("material", "no-such-kind")?.example).toBe(plainWords("material")?.example);
+  });
+
+  it("marks a template's steps with its kind of site", () => {
+    const steps = stepsFromTemplate({
+      key: "fine-art-object",
+      label: "Work of art",
+      appliesTo: ["object"],
+      fields: [f("medium", "Medium")],
+    });
+    expect(steps[0]?.plainProfile).toBe("fine-art");
+    const plain = stepsFromTemplate({
+      key: "spectrum-object",
+      label: "Object",
+      appliesTo: ["object"],
+      fields: [f("medium", "Medium")],
+    });
+    expect(plain[0]?.plainProfile).toBeUndefined();
+  });
+
+  it("has an example for every kind of site's main questions, none repeating its own words", () => {
+    for (const profile of [
+      "fine-art",
+      "anthropology-archaeology",
+      "natural-history",
+      "small-library",
+    ]) {
+      for (const key of [
+        "item_title",
+        "description",
+        "creator",
+        "material",
+        "extent",
+        "date",
+        "subject",
+        "place",
+      ]) {
+        const words = plainWords(key, profile);
+        expect(words?.example, `${key} ${profile}`).toBe(
+          t(`wizard.plain.${key}.example.${profile}`),
+        );
+        if (words !== undefined) expect(repeatedText("", words)).toEqual([]);
+      }
+    }
   });
 });

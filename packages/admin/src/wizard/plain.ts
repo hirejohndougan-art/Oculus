@@ -2,7 +2,8 @@
  * The first-time path through a wizard (S-543, D-579): for people who have
  * never catalogued before. Each step asks its question in everyday words,
  * with the archival name second and small; a "What's this?" opens two or
- * three sentences and one worked example from a typical local-history item;
+ * three sentences and one worked example from a typical item of the kind of
+ * site the template belongs to (S-577; local history unless another profile);
  * optional steps say a staff member can fill them in later; and details only
  * experienced archivists need (identifiers, authority addresses, description
  * rules) wait behind one optional step, off by default.
@@ -16,6 +17,31 @@
  */
 import type { FieldDefinition } from "../records/model";
 import { t } from "../i18n";
+
+/**
+ * The templates only one kind of site's profile holds, other than local
+ * history (T-177's profiles; core's profiles module can't be loaded in the
+ * browser, so the map is here and plain.test.ts holds it to core's).
+ */
+export const TEMPLATE_PROFILES: Readonly<Record<string, string>> = Object.freeze({
+  "fine-art-object": "fine-art",
+  "anthropology-object": "anthropology-archaeology",
+  "natural-history-specimen": "natural-history",
+  "library-book": "small-library",
+});
+
+/**
+ * The kind of site a template belongs to (S-577): the one profile, other
+ * than local history, that lists it; undefined for a template several
+ * profiles share (an agent, a place) or none lists, which keeps the
+ * local-history examples.
+ */
+export function profileOfTemplate(templateKey: string | undefined): string | undefined {
+  if (templateKey === undefined || !Object.hasOwn(TEMPLATE_PROFILES, templateKey)) {
+    return undefined;
+  }
+  return TEMPLATE_PROFILES[templateKey];
+}
 
 /** The plain-words entries the catalog has (`wizard.plain.<key>.question` and the rest). */
 export const PLAIN_KEYS = [
@@ -106,8 +132,12 @@ export interface PlainWords {
   readonly example: string;
 }
 
-/** The plain words for `key`, or undefined when the catalog has none. */
-export function plainWords(key: string | undefined): PlainWords | undefined {
+/**
+ * The plain words for `key`, or undefined when the catalog has none. The
+ * example is the kind of site's (`wizard.plain.<key>.example.<profile>`,
+ * S-577) where the catalog has one, else the local-history one.
+ */
+export function plainWords(key: string | undefined, profile?: string): PlainWords | undefined {
   if (key === undefined) return undefined;
   const word = (part: string) => {
     const id = `wizard.plain.${key}.${part}`;
@@ -117,7 +147,8 @@ export function plainWords(key: string | undefined): PlainWords | undefined {
   const question = word("question");
   const why = word("why");
   const explain = word("explain");
-  const example = word("example");
+  const example =
+    (profile === undefined ? undefined : word(`example.${profile}`)) ?? word("example");
   if (question === undefined || why === undefined || explain === undefined) return undefined;
   return { question, why, explain, example: example ?? "" };
 }
