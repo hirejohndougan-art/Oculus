@@ -34,6 +34,16 @@
  * be good. A content a purge took since it was handed out is not a failure.
  * Contents overdue (not failing, but not known right within the cycle) go
  * on the Problems list too, when a pass couldn't reach them all.
+ *
+ * **The second location** (T-144b7, D-549): with one set (`second`), its
+ * copies are due on the same cycle and checked the same way, in one queue
+ * with the files folder's, the oldest first. When either copy fails, the
+ * other is checked at once, so the Problems list can say which copy is
+ * good: "a good copy is in the second location", "the files folder's copy
+ * is good", "no good copy found", or "the other copy is still being
+ * checked". Nothing is repaired automatically: a second copy found missing
+ * is made again by the copy pass, from a files folder copy not known to be
+ * wrong and verified as it is written.
  */
 import { lstat } from "node:fs/promises";
 import type { Readable } from "node:stream";
@@ -62,9 +72,16 @@ export interface FixityProblem {
   readonly errorCode: string;
 }
 
+/** What the pass reads a copy through (the file store, or the second location's). */
+export type FixityStore = Pick<FileStore, "copyStamp" | "openContent" | "pathFor">;
+
+type Location = "primary" | "second";
+
 export interface FixityPassOptions {
   readonly db: Database;
-  readonly store: FileStore;
+  readonly store: FixityStore;
+  /** The second location (T-144b7), when one is set and usable: its copies are checked too. */
+  readonly second?: FixityStore;
   /** Stops between chunks when aborted (the job closing), saving how far it got. */
   readonly signal?: AbortSignal;
   /** How long the pass may spend (default and most `FIXITY_PASS_MS`). */
@@ -92,6 +109,7 @@ interface Content {
   readonly organizationId: string;
   readonly sha256: string;
   readonly bytes: number;
+  readonly location: Location;
   readonly progress: {
     readonly doneBytes: number;
     readonly hashState: string;
@@ -144,7 +162,11 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
         break;
       }
       const limit = Math.min(500, FIXITY_BATCH + seen.size);
-      const batch = await contentsDueForFixity(db, limit, { ...asOf, timeoutMs: left(clock) });
+      const batch = await contentsDueForFixity(db, limit, {
+        ...asOf,
+        timeoutMs: left(clock),
+        second: options.second !== undefined,
+      });
       const fresh = batch.filter((c) => !seen.has(key(c)));
       if (fresh.length === 0) {
         outOfTime = batch.length >= limit;
@@ -173,9 +195,19 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
         }
         if (outcome === "stalled") {
           // Saved as unreadable; a stalled call holds one of Node's file
-          // threads, so the pass goes no further.
+          // threads, so the pass goes no further (nor reads the other copy).
           totals.failed++;
-          const k = `unreadable|${content.organizationId}`;
+          // The other copy isn't read after a stall: only whether there is one is said.
+          let good: GoodCopy = "";
+          if (options.second !== undefined) {
+            const { secondCopyRecorded } = await import("@oculus/db/on-demand");
+            good =
+              content.location === "second" ||
+              (await secondCopyRecorded(db, content.organizationId, content.sha256))
+                ? "stalled"
+                : "none";
+          }
+          const k = failureKey("unreadable", content, good);
           failures.set(k, (failures.get(k) ?? 0) + 1);
           outOfTime = true;
           break outer;
@@ -183,8 +215,18 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
         if (outcome === "ok") totals.ok++;
         else if (outcome === "mismatch" || outcome === "missing" || outcome === "unreadable") {
           totals.failed++;
-          const k = `${outcome}|${content.organizationId}`;
+          // With a second location, the other copy is read at once, so the
+          // Problems list can say which one is good.
+          const good =
+            options.second === undefined
+              ? ""
+              : await otherCopy(options, clock, content, totals, seen);
+          const k = failureKey(outcome, content, good);
           failures.set(k, (failures.get(k) ?? 0) + 1);
+          if (good === "stalled") {
+            outOfTime = true;
+            break outer;
+          }
         }
       }
     }
@@ -207,13 +249,16 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
     );
   }
   for (const [k, times] of failures) {
-    const [outcome = "unreadable", org = ""] = k.split("|");
+    const [outcome = "unreadable", org = "", location = "primary", good = ""] = k.split("|");
+    const words = PROBLEM_WORDS[outcome as Failure];
+    const where = location === "second" ? "second location: " : "";
+    const which = good in GOOD_COPY_WORDS ? GOOD_COPY_WORDS[good as GoodCopy] : "";
     options.report?.(
       {
         source: "check",
-        place: `fixity: ${PROBLEM_WORDS[outcome as Failure]}: ${org}`,
+        place: `fixity: ${where}${words}: ${org}${which}`,
         errorName: "failed",
-        errorCode: `fixity_${outcome}`,
+        errorCode: `fixity_${location === "second" ? "second_" : ""}${outcome}`,
       },
       times,
     );
@@ -226,7 +271,11 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
       // that emptied the queue checked every content due.
       const remaining = clock.deadline - now();
       if (outOfTime && options.report !== undefined && remaining > 0) {
-        const overdue = await overdueFixityCount(db, { ...asOf, timeoutMs: remaining });
+        const overdue = await overdueFixityCount(db, {
+          ...asOf,
+          timeoutMs: remaining,
+          second: options.second !== undefined,
+        });
         if (overdue > 0) {
           options.report(
             {
@@ -252,8 +301,58 @@ const PROBLEM_WORDS: Readonly<Record<Failure, string>> = {
   unreadable: "copy unreadable",
 };
 
-function key(c: { organizationId: string; sha256: string }): string {
-  return `${c.organizationId}/${c.sha256}`;
+/** Which copy was found good when the other failed (T-144b7); "" with no second location. */
+type GoodCopy = "" | "primary" | "second" | "none" | "unknown" | "stalled";
+
+const GOOD_COPY_WORDS: Readonly<Record<GoodCopy, string>> = {
+  "": "",
+  primary: "; the files folder's copy was found unchanged",
+  second: "; the second location's copy was found unchanged",
+  none: "; no good copy found",
+  unknown: "; the other copy is still being checked",
+  stalled: "; the other copy wasn't checked this run",
+};
+
+function failureKey(outcome: Failure, content: Content, good: GoodCopy): string {
+  return `${outcome}|${content.organizationId}|${content.location}|${good}`;
+}
+
+function key(c: { organizationId: string; sha256: string; location: Location }): string {
+  return `${c.organizationId}/${c.sha256}/${c.location}`;
+}
+
+/**
+ * After one copy failed: checks the other copy now and says which is good.
+ * The second location's copy is read only when it is recorded as made (a
+ * content never copied there has none to read: "none").
+ */
+async function otherCopy(
+  options: FixityPassOptions,
+  clock: Clock,
+  failed: Content,
+  totals: { bytesRead: number },
+  seen: Set<string>,
+): Promise<GoodCopy> {
+  const location: Location = failed.location === "primary" ? "second" : "primary";
+  const other: Content = { ...failed, location, progress: null };
+  if (location === "second") {
+    const { secondCopyRecorded } = await import("@oculus/db/on-demand");
+    if (!(await secondCopyRecorded(options.db, failed.organizationId as never, failed.sha256))) {
+      return "none";
+    }
+  }
+  if (overTime(clock)) return "stalled";
+  seen.add(key(other));
+  let outcome = await checkOne(options, clock, other, totals);
+  if (outcome === "unreadable") {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    if (overTime(clock)) return "stalled";
+    outcome = await checkOne(options, clock, other, totals, true);
+  }
+  if (outcome === "ok") return location;
+  if (outcome === "mismatch" || outcome === "missing" || outcome === "unreadable") return "none";
+  if (outcome === "stalled") return "stalled";
+  return "unknown";
 }
 
 function stopped(signal: AbortSignal | undefined): boolean {
@@ -306,7 +405,10 @@ async function checkOne(
   totals: { bytesRead: number },
   last = false,
 ): Promise<Outcome> {
-  const { db, store } = options;
+  const { db } = options;
+  const { location } = content;
+  const store = location === "second" ? options.second : options.store;
+  if (store === undefined) return "gone";
   const { contentStillStored, dropFixityProgress, saveFixityCheck, saveFixityProgress } =
     await import("@oculus/db/on-demand");
   const org = content.organizationId as never;
@@ -318,10 +420,10 @@ async function checkOne(
     if (outcome === "unreadable" && !now) return outcome;
     // A purge may have taken the content since it was handed out.
     if (!(await contentStillStored(db, org, content.sha256))) {
-      await dropFixityProgress(db, org, content.sha256);
+      await dropFixityProgress(db, org, content.sha256, location);
       return "gone";
     }
-    await saveFixityCheck(db, org, content.sha256, outcome, found);
+    await saveFixityCheck(db, org, content.sha256, outcome, found, location);
     return outcome;
   };
 
@@ -362,11 +464,13 @@ async function checkOne(
       if (read === "paused") {
         const point = hash.snapshot();
         if (point.doneBytes > 0) {
-          await saveFixityProgress(db, org, content.sha256, {
-            doneBytes: point.doneBytes,
-            hashState: point.state,
-            copyStamp,
-          });
+          await saveFixityProgress(
+            db,
+            org,
+            content.sha256,
+            { doneBytes: point.doneBytes, hashState: point.state, copyStamp },
+            location,
+          );
         }
         return "paused";
       }
@@ -380,7 +484,7 @@ async function checkOne(
     const unchanged =
       after !== undefined && `${String(after.mtimeNs)}:${String(after.size)}` === copyStamp;
     if (!unchanged || hash.length !== content.bytes) {
-      await dropFixityProgress(db, org, content.sha256);
+      await dropFixityProgress(db, org, content.sha256, location);
       if (after === undefined) {
         const why = await within(clock, whyNotOpened(store, org, content));
         return await fail(why.outcome, why.found);
@@ -389,7 +493,7 @@ async function checkOne(
     }
     const found = hash.hex();
     if (found === content.sha256) {
-      await saveFixityCheck(db, org, content.sha256, "ok");
+      await saveFixityCheck(db, org, content.sha256, "ok", undefined, location);
       return "ok";
     }
     return await fail("mismatch", { sha256: found, bytes: content.bytes });
@@ -435,7 +539,7 @@ async function readInto(
 
 /** Why a copy couldn't be opened: gone, another size, or there but not readable as ours. */
 async function whyNotOpened(
-  store: FileStore,
+  store: FixityStore,
   org: never,
   content: Content,
 ): Promise<{ outcome: Failure; found?: { sha256: null; bytes: number } }> {

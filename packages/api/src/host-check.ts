@@ -816,6 +816,73 @@ async function filesFolder(input: HostCheckInput, deps: HostCheckDeps): Promise<
   }
 }
 
+/**
+ * The second storage location (T-144b7, D-549; John's answer 1): a warning
+ * until one is set, so the wizard and the Problems list push for it; a
+ * warning too when it can't be used, or is on the files folder's own disk.
+ */
+export async function secondLocationProbe(
+  input: HostCheckInput,
+  deps: HostCheckDeps,
+): Promise<HostProbe> {
+  const base = { feature: "second-location", label: "Second storage location" };
+  // Loaded only when the check runs (S-188's start-up budget).
+  const { SECOND_LOCATION_WORDS, secondLocation } = await import("./second-location.js");
+  let hasCopies = false;
+  if (input.db !== undefined) {
+    try {
+      const { anySecondCopies } = await import("@oculus/db/on-demand");
+      hasCopies = await anySecondCopies(input.db);
+    } catch {
+      // No database to ask: the folder's own state is said.
+    }
+  }
+  const place = await secondLocation(input.env, { hasCopies });
+  const fix =
+    "Set OCULUS_SECOND_COPY_DIR to an empty folder (readable only by the account Oculus runs as) on another disk, a mounted network share or a storage bucket your host mounts as a folder. Oculus copies every stored file there, checks each copy on the same 90-day cycle, and can then say which copy is good when one is damaged.";
+  if (place.state === "not_set") {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail:
+        "No second storage location is set, so each stored file has one copy, on this server: one failed disk could lose them all. Keeping a second copy in another place is NDSA Storage Level 2.",
+      fix,
+    };
+  }
+  if (place.state === "problem") {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail: `${SECOND_LOCATION_WORDS[place.problem]} No second copies are made until it is put right.`,
+      fix,
+    };
+  }
+  if (place.sameDisk) {
+    return {
+      ...base,
+      status: "warning",
+      using: "a folder on the files folder's own disk",
+      detail:
+        "Second copies are kept, but on the same disk as the files folder (OCULUS_SECOND_COPY_SAME_DISK=on): they guard against a changed file, not a failed disk.",
+      fix,
+    };
+  }
+  let free = "";
+  try {
+    free = `, ${((await deps.freeBytes(place.dir)) / 1024 ** 3).toFixed(1)} GiB free`;
+  } catch {
+    // The free space couldn't be read: said without it.
+  }
+  return {
+    ...base,
+    status: "ok",
+    using: "a folder on another disk",
+    detail: `Second copies are kept there and checked on the fixity cycle${free}; Settings › Fixity checks says how many are copied.`,
+  };
+}
+
 /** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (500 MiB). */
 function configuredFileBytes(env: Env): number {
   const text = (env.OCULUS_FILE_MAX_MIB ?? "").trim();
@@ -1187,6 +1254,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("scanning", "Virus scanning", () => scanning(input, deps)),
     safe("email", "Email", () => email(input, deps)),
     safe("files", "Files folder", () => filesFolder(input, deps)),
+    safe("second-location", "Second storage location", () => secondLocationProbe(input, deps)),
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
     safe("always-on", "Always-running app", async () => (await alwaysOnProbe(input, deps)) ?? []),
     safe("ocr", "Reading text from scans (OCR)", () => ocr(input, deps)),

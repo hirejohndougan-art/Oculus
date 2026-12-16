@@ -758,6 +758,12 @@ export interface StaffApiOptions {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
+  /**
+   * The server's environment, for the second storage location's state on
+   * the Fixity report (T-144b7, D-549): set, not set, or why it can't be
+   * used (never its path).
+   */
+  readonly secondLocationEnv?: Readonly<Record<string, string | undefined>>;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
@@ -4400,7 +4406,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/system/preservation/fixity",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.fixityReport(context);
-        return answer(result, reply, (value) => value);
+        // The second location as the server finds it now (T-144b7), never its path.
+        const env = options.secondLocationEnv;
+        let secondLocation: Record<string, unknown> = { state: "not_set" };
+        if (env !== undefined && result.ok) {
+          const { secondLocation: check } = await import("./second-location.js");
+          const { anySecondCopies } = await import("@oculus/db/on-demand");
+          // As the copy pass sees it: a lost mark with copies recorded is said.
+          const place = await check(env, { hasCopies: await anySecondCopies(options.db) });
+          secondLocation =
+            place.state === "ready"
+              ? { state: "ready", sameDisk: place.sameDisk }
+              : place.state === "problem"
+                ? { state: "problem", problem: place.problem }
+                : { state: "not_set" };
+        }
+        return answer(result, reply, (value) => ({ ...value, secondLocation }));
       }),
     },
     {

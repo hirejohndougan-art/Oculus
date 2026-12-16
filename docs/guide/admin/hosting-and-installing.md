@@ -57,6 +57,7 @@ These are the steps the project's commands support. They are not yet tested on e
 | Originals, scans, thumbnails, zoom images | The files folder (`OCULUS_FILES_DIR`) |
 | Cached finding aid PDFs | `cache/finding-aid-pdf` under the files folder; safe to delete, made again as needed |
 | Backups | `OCULUS_BACKUP_DIR` (default `~/oculus-backups`), outside the files folder and every web folder |
+| A second copy of every file | `OCULUS_SECOND_COPY_DIR`: an empty folder on another disk, share or mounted bucket (D-549); warned about until set |
 | The secret key | `OCULUS_SECRET_KEY` (or a key file on the desktop version): keep a copy away from the server |
 | Settings | Environment variables, or one file such as `~/oculus.env` on shared hosting |
 

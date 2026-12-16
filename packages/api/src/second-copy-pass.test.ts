@@ -1,0 +1,422 @@
+// The second storage location (T-144b7, D-549): the background job copies
+// every stored content there, verified, and marks the folder as this
+// install's; the fixity pass then checks those copies too, and when one copy
+// fails it checks the other at once, so the Problems list says which copy is
+// good; a second copy found missing is made again, a changed one is never
+// touched; a removed file's copy is removed; a folder that lost its mark
+// while copies are recorded there (a disk not mounted) is refused, never
+// filled again; the Fixity report and a file's history show the second
+// copies; the host check warns until one is set. Every file is invented.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type RecordId } from "@oculus/core";
+import { sql } from "@oculus/db";
+import { failingContents, fileHistory, secondCopySummary } from "@oculus/db/on-demand";
+import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
+import type { FastifyInstance } from "fastify";
+import { actorOf } from "../../service/src/people.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { checkFixity, type FixityProblem } from "./fixity-pass.js";
+import { defaultHostCheckDeps, secondLocationProbe } from "./host-check.js";
+import {
+  copyToSecondLocation,
+  openSecondStore,
+  type SecondCopyProblem,
+} from "./second-copy-pass.js";
+import { SECOND_MARKER } from "./second-location.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
+import { fullSession, INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+let w: World;
+let root: string;
+let filesDir: string;
+let secondDir: string;
+let store: FileStore;
+let second: FileStore;
+let service: RecordService;
+let app: FastifyInstance;
+let asset: RecordId;
+let token = "";
+let install: string = randomUUID();
+let env: Record<string, string>;
+
+const DAY = 24 * 60 * 60 * 1000;
+const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+const ctx = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+
+const ONE = randomBytes(4000);
+const TWO = randomBytes(2500);
+const THREE = randomBytes(3333);
+const LATER = randomBytes(1500);
+
+async function version(id: RecordId): Promise<number> {
+  const rows = await w.db.rows<{ version: number }>(
+    sql`SELECT version FROM public.records WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`,
+  );
+  return rows[0]?.version ?? 1;
+}
+
+async function attach(body: Buffer, name: string): Promise<string> {
+  const received = await store.receive(
+    w.a,
+    (async function* () {
+      await Promise.resolve();
+      yield body;
+    })(),
+  );
+  if (!received.ok) throw new Error(received.code);
+  const done = await service.attachFile(ctx(), asset, received.file, {
+    name,
+    expectedVersion: await version(asset),
+  });
+  if (!done.ok) throw new Error(JSON.stringify(done.issues));
+  const rows = await w.db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.stored_files
+    WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(body)} ORDER BY created_at DESC LIMIT 1`);
+  return rows[0]?.id ?? "";
+}
+
+async function secondCheckOf(body: Buffer) {
+  const rows = await w.db.rows<{ outcome: string }>(sql`
+    SELECT outcome FROM public.file_fixity
+    WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(body)} AND location = 'second'`);
+  return rows[0]?.outcome;
+}
+
+const copy = (extra: { problems?: SecondCopyProblem[] } = {}) =>
+  copyToSecondLocation({
+    db: w.db,
+    store,
+    env,
+    installId: install,
+    report: (p) => extra.problems?.push(p),
+  });
+
+const fixity = (asOf: Date, problems: FixityProblem[]) =>
+  checkFixity({
+    db: w.db,
+    store,
+    second,
+    asOf,
+    report: (p, times) => {
+      for (let i = 0; i < times; i++) problems.push(p);
+    },
+  });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  root = mkdtempSync(join(tmpdir(), "oculus-second-"));
+  filesDir = join(root, "files");
+  secondDir = join(root, "second");
+  mkdirSync(filesDir, { mode: 0o700 });
+  mkdirSync(secondDir, { mode: 0o700 });
+  env = {
+    OCULUS_FILES_DIR: filesDir,
+    OCULUS_SECOND_COPY_DIR: secondDir,
+    OCULUS_BACKUP_DIR: join(root, "backups"),
+    // The test's folders share one disk: meant here.
+    OCULUS_SECOND_COPY_SAME_DISK: "on",
+  };
+  store = await openFileStore({ dir: filesDir });
+  second = await openSecondStore(secondDir);
+  service = createService(w.db, { files: store });
+  expect(await service.bindFileStore()).toEqual({ ok: true });
+  // The install the files folder is bound to, as its marker says.
+  install = (await store.readMarker())?.storeId ?? install;
+  asset = (await makeAs(w, w.a, w.a1, {
+    kind: "digital_asset",
+    mediaType: "image/tiff",
+    templateKey: "t-asset",
+    fields: { rights: { uri: INC } },
+    title: "An invented scan",
+  })) as RecordId;
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service,
+      log: () => undefined,
+      secondLocationEnv: env,
+    }),
+  });
+  token = (await fullSession(w.db, w.root, w.a)).token;
+  await attach(ONE, "invented-one.tif");
+  await attach(TWO, "invented-two.tif");
+  await attach(THREE, "invented-three.tif");
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function report() {
+  const res = await app.inject({
+    method: "GET",
+    url: "/api/system/preservation/fixity",
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      [SITE_HEADER]: w.a1,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+    },
+  });
+  return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+}
+
+describe("the second storage location (T-144b7)", () => {
+  it("does nothing with no second location set, or before the files folder is bound", async () => {
+    const none = await copyToSecondLocation({
+      db: w.db,
+      store,
+      env: { OCULUS_FILES_DIR: filesDir },
+      installId: install,
+    });
+    expect(none).toEqual({ copied: 0, removed: 0, failed: 0 });
+    const unbound = await copyToSecondLocation({ db: w.db, store, env, installId: undefined });
+    expect(unbound).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect(existsSync(join(secondDir, SECOND_MARKER))).toBe(false);
+  });
+
+  it("copies every content, verified, marks the folder, and records each copy", async () => {
+    const problems: SecondCopyProblem[] = [];
+    const done = await copy({ problems });
+    expect(problems).toEqual([]);
+    expect(done).toEqual({ copied: 3, removed: 0, failed: 0 });
+    for (const body of [ONE, TWO, THREE]) {
+      const path = second.pathFor(w.a, sha(body));
+      expect(readFileSync(path).equals(body)).toBe(true);
+      expect(await secondCheckOf(body)).toBe("ok");
+    }
+    const mark = JSON.parse(readFileSync(join(secondDir, SECOND_MARKER), "utf8")) as unknown;
+    expect(mark).toEqual({ install });
+    const events = await w.db.rows<{ n: string }>(sql`
+      SELECT count(*)::text AS n FROM public.file_preservation_events
+      WHERE organization_id = ${w.a}::uuid AND event_type = 'replication'`);
+    expect(events[0]?.n).toBe("3");
+    // Nothing waits now: a second pass copies nothing.
+    expect(await copy()).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect(await secondCopySummary(w.db, w.a)).toMatchObject({ copied: 3, waiting: 0, failing: 0 });
+  });
+
+  it("checks both copies on the cycle", async () => {
+    const problems: FixityProblem[] = [];
+    const done = await fixity(new Date(Date.now() + 85 * DAY), problems);
+    expect(done).toMatchObject({ ok: 6, failed: 0 });
+    expect(problems).toEqual([]);
+  });
+
+  it("says which copy is good when one fails, and never touches either", async () => {
+    const changed = Buffer.from(ONE);
+    changed[10] = (changed[10] ?? 0) ^ 0xff;
+    writeFileSync(store.pathFor(w.a, sha(ONE)), changed);
+    const otherChanged = Buffer.from(TWO);
+    otherChanged[5] = (otherChanged[5] ?? 0) ^ 0xff;
+    writeFileSync(second.pathFor(w.a, sha(TWO)), otherChanged);
+    const problems: FixityProblem[] = [];
+    const done = await fixity(new Date(Date.now() + 170 * DAY), problems);
+    expect(done.failed).toBe(2);
+    const places = problems.map((p) => p.place).sort();
+    expect(places).toEqual([
+      `fixity: copy changed: ${w.a}; the second location's copy was found unchanged`,
+      `fixity: second location: copy changed: ${w.a}; the files folder's copy was found unchanged`,
+    ]);
+    expect(problems.map((p) => p.errorCode).sort()).toEqual([
+      "fixity_mismatch",
+      "fixity_second_mismatch",
+    ]);
+    // Neither copy was touched.
+    expect(readFileSync(store.pathFor(w.a, sha(ONE))).equals(changed)).toBe(true);
+    expect(readFileSync(second.pathFor(w.a, sha(TWO))).equals(otherChanged)).toBe(true);
+    // The Fixity report names both, with the other copy's state.
+    const failing = await failingContents(w.db, w.a);
+    expect(failing.map((f) => [f.sha256, f.location, f.outcome, f.otherOutcome]).sort()).toEqual(
+      [
+        [sha(ONE), "primary", "mismatch", "ok"],
+        [sha(TWO), "second", "mismatch", "ok"],
+      ].sort(),
+    );
+    // The copy pass doesn't copy from a files folder copy found wrong, nor
+    // over a changed second copy.
+    expect(await copy()).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect(readFileSync(second.pathFor(w.a, sha(TWO))).equals(otherChanged)).toBe(true);
+    // Nor when the same bytes are attached again (the content stored anew):
+    // the changed second copy stays a person's to look at (no repair).
+    await attach(TWO, "same-bytes-again.tif");
+    expect(await copy()).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect(readFileSync(second.pathFor(w.a, sha(TWO))).equals(otherChanged)).toBe(true);
+    expect((await failingContents(w.db, w.a)).map((f) => f.location).sort()).toEqual([
+      "primary",
+      "second",
+    ]);
+    // Put right by hand, as the screen says: each from the good copy.
+    writeFileSync(store.pathFor(w.a, sha(ONE)), ONE);
+    writeFileSync(second.pathFor(w.a, sha(TWO)), TWO);
+  });
+
+  it("makes a second copy found missing again, from the files folder", async () => {
+    unlinkSync(second.pathFor(w.a, sha(THREE)));
+    const problems: FixityProblem[] = [];
+    await fixity(new Date(Date.now() + 260 * DAY), problems);
+    expect(problems.map((p) => p.place)).toContain(
+      `fixity: second location: copy missing: ${w.a}; the files folder's copy was found unchanged`,
+    );
+    expect(await secondCheckOf(THREE)).toBe("missing");
+    expect(await copy()).toMatchObject({ copied: 1 });
+    expect(readFileSync(second.pathFor(w.a, sha(THREE))).equals(THREE)).toBe(true);
+    expect(await secondCheckOf(THREE)).toBe("ok");
+  });
+
+  it("copies a later upload, and shows the second copy in the file's history", async () => {
+    const fileId = await attach(LATER, "invented-later.tif");
+    expect(await secondCopySummary(w.db, w.a)).toMatchObject({ waiting: 1 });
+    expect(await copy()).toMatchObject({ copied: 1 });
+    const history = await fileHistory(w.db, w.a, asset, fileId);
+    expect(history?.secondFixity).toMatchObject({ outcome: "ok" });
+    expect(history?.events.some((e) => e.type === "replication")).toBe(true);
+  });
+
+  it("keeps a removed file's copy until the purge deletes the files folder's, then removes it", async () => {
+    const rows = await w.db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.stored_files
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(LATER)}`);
+    const removed = await service.removeFile(ctx(), asset, rows[0]?.id ?? "", {
+      expectedVersion: await version(asset),
+    });
+    expect(removed.ok).toBe(true);
+    const kept = await w.db.rows<{ kept: boolean }>(
+      sql`SELECT public.stored_content_kept(${w.a}::uuid, ${sha(LATER)}) AS kept`,
+    );
+    expect(kept[0]?.kept).toBe(false);
+    // The files folder keeps it a week, then a day in the trash: so does the second location.
+    expect(await copy()).toMatchObject({ removed: 0 });
+    expect(existsSync(second.pathFor(w.a, sha(LATER)))).toBe(true);
+    await w.db.execute(sql`
+      INSERT INTO public.file_purge_steps
+        (organization_id, id, kind, sha256, byte_size, removal_id, copy_mtime_ns, epoch, actor)
+      VALUES (${w.a}::uuid, ${randomUUID()}::uuid, 'deleted', ${sha(LATER)}, ${LATER.length},
+              ${randomUUID()}::uuid, 1, ${randomUUID()}::uuid, 'system:files-purge')`);
+    expect(await copy()).toMatchObject({ removed: 1 });
+    expect(existsSync(second.pathFor(w.a, sha(LATER)))).toBe(false);
+    expect(await secondCheckOf(LATER)).toBe("missing");
+    expect(await copy()).toEqual({ copied: 0, removed: 0, failed: 0 });
+  });
+
+  it("refuses a folder that lost its mark while copies are recorded there (a disk not mounted)", async () => {
+    const moved = `${secondDir}-unmounted`;
+    renameSync(secondDir, moved);
+    mkdirSync(secondDir, { mode: 0o700 });
+    try {
+      const problems: SecondCopyProblem[] = [];
+      expect(await copy({ problems })).toEqual({ copied: 0, removed: 0, failed: 0 });
+      expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_folder_lost"]);
+      expect(existsSync(join(secondDir, SECOND_MARKER))).toBe(false);
+      // The Fixity report says so too.
+      expect((await report()).json.secondLocation).toEqual({
+        state: "problem",
+        problem: "folder_lost",
+      });
+    } finally {
+      rmSync(secondDir, { recursive: true, force: true });
+      renameSync(moved, secondDir);
+    }
+  });
+
+  it("abandons a copy that stops answering, and the pass ends", async () => {
+    const body = randomBytes(2048);
+    await attach(body, "invented-stuck.tif");
+    const problems: SecondCopyProblem[] = [];
+    const started = Date.now();
+    const done = await copyToSecondLocation({
+      db: w.db,
+      store,
+      env,
+      installId: install,
+      stallMs: 40,
+      report: (p) => problems.push(p),
+      // A store whose writes never answer, nor its stop (a hung mount).
+      openSecond: async (dir) => {
+        const real = await openSecondStore(dir);
+        return {
+          ...real,
+          receive: () => new Promise<never>(() => undefined),
+          staleIncoming: () => new Promise<never>(() => undefined),
+        };
+      },
+    });
+    expect(done).toMatchObject({ copied: 0, failed: 1 });
+    expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_stalled"]);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    // Copied normally afterwards.
+    expect(await copy()).toMatchObject({ copied: 1 });
+  }, 30_000);
+
+  it("never replaces another file found where a copy belongs", async () => {
+    const body = randomBytes(999);
+    await attach(body, "invented-occupied.tif");
+    const path = second.pathFor(w.a, sha(body));
+    mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
+    writeFileSync(path, "someone else's bytes", { mode: 0o600 });
+    const problems: SecondCopyProblem[] = [];
+    expect(await copy({ problems })).toMatchObject({ copied: 0, failed: 1 });
+    expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_occupied"]);
+    expect(readFileSync(path, "utf8")).toBe("someone else's bytes");
+    // Cleared by a person: copied.
+    unlinkSync(path);
+    expect(await copy()).toMatchObject({ copied: 1 });
+  });
+
+  it("refuses a folder marked as another install's", async () => {
+    const problems: SecondCopyProblem[] = [];
+    const done = await copyToSecondLocation({
+      db: w.db,
+      store,
+      env,
+      installId: randomUUID(),
+      report: (p) => problems.push(p),
+    });
+    expect(done).toEqual({ copied: 0, removed: 0, failed: 0 });
+    expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_folder_shared"]);
+  });
+
+  it("shows the second location on the Fixity report, never its path", async () => {
+    const { status, json } = await report();
+    expect(status).toBe(200);
+    expect(json.secondLocation).toEqual({ state: "ready", sameDisk: true });
+    // ONE, TWO (found right again after it was put back), THREE, the
+    // once-stuck and the once-occupied file; LATER was removed.
+    expect(json.second).toMatchObject({ copied: 5, waiting: 0, failing: 0 });
+    expect(JSON.stringify(json)).not.toContain(root);
+  });
+
+  it("warns in the host check until a second location is set", async () => {
+    const probe = (e: Record<string, string>) =>
+      secondLocationProbe({ env: e, mode: "port", adminDir: root }, defaultHostCheckDeps);
+    const unset = await probe({ OCULUS_FILES_DIR: filesDir });
+    expect(unset).toMatchObject({ status: "warning", using: "none" });
+    expect(unset.fix).toContain("OCULUS_SECOND_COPY_DIR");
+    expect(unset.accepted).toBeUndefined();
+    const same = await probe(env);
+    expect(same).toMatchObject({ status: "warning" });
+    expect(same.detail).toContain("same disk");
+    const missing = await probe({ ...env, OCULUS_SECOND_COPY_DIR: join(root, "nowhere") });
+    expect(missing).toMatchObject({ status: "warning" });
+    expect(missing.detail).toContain("doesn't exist");
+  });
+});
