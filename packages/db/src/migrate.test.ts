@@ -138,6 +138,8 @@ const ALL_TABLES = [
   "membership_reminders",
   "membership_versions",
   "memberships",
+  "nomenclature_loads",
+  "nomenclature_terms",
   "oai_datestamps",
   "object_valuations",
   "oculus_migrations",
