@@ -5079,4 +5079,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{batch}: done, but {failed, plural, one {# issue wasn't} other {# issues weren't}} imported. The report says why.",
   "newspaper_import.job.templates_missing":
     "{batch}: the Newspaper title and Newspaper issue templates aren't there yet. A system manager adds them (or imports a batch first).",
+  // The record editor's tabs (S-620).
+  "records.tabs.label": "Parts of this record",
+  "records.tabs.details": "Details",
+  "records.tabs.files": "Files",
+  "records.tabs.access": "Access and rights",
+  "records.tabs.images": "Images",
+  "records.tabs.community": "Community",
+  "records.tabs.donation": "Donation",
+  "records.tabs.workflow": "Workflow",
+  "records.tabs.history": "History",
+  "records.tabs.unsaved": "{tab}, unsaved changes",
 });

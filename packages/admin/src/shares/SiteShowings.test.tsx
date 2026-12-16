@@ -35,7 +35,8 @@ afterEach(() => {
 
 type Route = Reply | ((sent: Sent) => Reply);
 
-const PATH = `/sites/${SITE_1}/records/${RECORD_ID}`;
+// The Access and rights tab (S-620).
+const PATH = `/sites/${SITE_1}/records/${RECORD_ID}?tab=access`;
 const API = `/api/records/${RECORD_ID}`;
 const SITE_3 = "66666666-6666-4666-8666-666666666666";
 

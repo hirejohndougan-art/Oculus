@@ -23,9 +23,16 @@
  *   `/api/organization/approval-step`, S-085b), Publish is offered only for
  *   a record that is ready for review, and a line says why it is missing.
  * - Leaving with unsaved changes asks first (in the app and on reload).
+ * - Under the title, tabs (S-620): Details (the form and the panels about the
+ *   object itself), then Files, Access and rights, Images, Community,
+ *   Donation, Workflow and History, each only when it has something for this
+ *   record. The open tab is in the address (`?tab=`); an old link to a panel
+ *   opens its tab. A tab's panels load when it is first opened and then stay
+ *   mounted, so switching never loses edits; Details shows a dot while the
+ *   form has unsaved changes.
  *
  * Record text is shown as text only. The page's address holds nothing but
- * the record's ID.
+ * the record's ID and the open tab.
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
@@ -33,11 +40,21 @@ import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
-import { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
-import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
 import { KeptPromptPlace } from "../frame/kept";
@@ -47,18 +64,12 @@ import { FieldInput } from "./FieldInput";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
-import { FilesPanel } from "./FilesPanel";
-import { HiddenAssetPanel } from "./HiddenAssetPanel";
-import { SignInPicturePanel } from "./SignInPicturePanel";
-import { ItemFiles } from "./ItemFiles";
-import { HistoryPanel } from "./HistoryPanel";
 import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
-import { StagePanel } from "../stages/StagePanel";
 import { PhotoTagger } from "../phototags/PhotoTagger";
 import { ItemMessageBeside, ItemMessageCount } from "../itemmessages/lazy";
-import { SharingPanel } from "../shares/SharingPanel";
-import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
-import { DeedOfGiftPanel } from "../accessions/DeedScans";
+import { deedOfGiftKey, readDeedOfGift } from "../accessions/queries";
+import { recordStageKey, type RecordStageView } from "../stages/model";
+import { tabRowKeys } from "../components/tabRow";
 import {
   AGENT_TYPES,
   KIND_LABELS,
@@ -121,6 +132,100 @@ const NagpraPanel = lazy(() => import("./NagpraPanel").then((m) => ({ default: m
 const CulturalProtocolPanel = lazy(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
 );
+// The panels of the tabs after Details (S-620): each loaded when its tab is first opened.
+const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
+const ItemFiles = lazy(() => import("./ItemFiles").then((m) => ({ default: m.ItemFiles })));
+const HiddenAssetPanel = lazy(() =>
+  import("./HiddenAssetPanel").then((m) => ({ default: m.HiddenAssetPanel })),
+);
+const SignInPicturePanel = lazy(() =>
+  import("./SignInPicturePanel").then((m) => ({ default: m.SignInPicturePanel })),
+);
+const HistoryPanel = lazy(() =>
+  import("./HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const StagePanel = lazy(() =>
+  import("../stages/StagePanel").then((m) => ({ default: m.StagePanel })),
+);
+const SharingPanel = lazy(() =>
+  import("../shares/SharingPanel").then((m) => ({ default: m.SharingPanel })),
+);
+const SiteShowingsPanel = lazy(() =>
+  import("../shares/SiteShowingsPanel").then((m) => ({ default: m.SiteShowingsPanel })),
+);
+const DeedOfGiftPanel = lazy(() =>
+  import("../accessions/DeedScans").then((m) => ({ default: m.DeedOfGiftPanel })),
+);
+
+/** The record editor's tabs (S-620), in order. */
+export const RECORD_TABS = [
+  "details",
+  "files",
+  "access",
+  "images",
+  "community",
+  "donation",
+  "workflow",
+  "history",
+] as const;
+export type RecordTab = (typeof RECORD_TABS)[number];
+
+function tabLabel(tab: RecordTab): string {
+  switch (tab) {
+    case "details":
+      return t("records.tabs.details");
+    case "files":
+      return t("records.tabs.files");
+    case "access":
+      return t("records.tabs.access");
+    case "images":
+      return t("records.tabs.images");
+    case "community":
+      return t("records.tabs.community");
+    case "donation":
+      return t("records.tabs.donation");
+    case "workflow":
+      return t("records.tabs.workflow");
+    case "history":
+      return t("records.tabs.history");
+  }
+}
+
+/**
+ * The tabs a record has (S-620): each only when it has something for this
+ * kind of record and this person, by the same rules its panels show by.
+ * A new record has its details only.
+ */
+export function recordTabs(
+  kind: string | undefined,
+  can: { readonly edit: boolean; readonly publish: boolean; readonly history: boolean },
+  has: { readonly deed: boolean; readonly stage: boolean },
+): RecordTab[] {
+  if (kind === undefined) return ["details"];
+  const shown: Record<RecordTab, boolean> = {
+    details: true,
+    // Files, or volunteer transcription for every kind but a digital asset.
+    files: true,
+    access: can.edit || can.publish,
+    images: kind === "digital_asset" && can.edit,
+    // Cultural labels and NAGPRA's handling instructions are for anyone who sees the record.
+    community: true,
+    donation: has.deed,
+    workflow: has.stage,
+    history: can.history,
+  };
+  return RECORD_TABS.filter((tab) => shown[tab]);
+}
+
+/** Old links to a panel (its heading's anchor, or a recording's moment) open its tab. */
+export function tabOfHash(hash: string): RecordTab | undefined {
+  if (hash.startsWith("#play=")) return "files";
+  const anchor = hash.replace(/^#/, "");
+  if (["files-title", "item-files-title", "transcription-title"].includes(anchor)) return "files";
+  if (anchor === "history-title") return "history";
+  if (anchor === "nagpra-title") return "community";
+  return (RECORD_TABS as readonly string[]).includes(anchor) ? (anchor as RecordTab) : undefined;
+}
 
 interface Status {
   readonly tone: "green" | "amber" | "blue";
@@ -896,6 +1001,63 @@ function Editor(props: EditorProps) {
     (state === "draft" || state === "withdrawn");
   const title = reply?.record.title ?? "New record";
 
+  // The tabs (S-620). Donation and Workflow show only when their panel has something,
+  // read through the panels' own queries (shared, so asked once).
+  const recordId = reply?.record.id ?? "";
+  const deed = useQuery({
+    queryKey: deedOfGiftKey(recordId),
+    queryFn: () => readDeedOfGift(recordId, siteId),
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: reply !== undefined,
+  });
+  const stage = useQuery({
+    queryKey: recordStageKey(recordId),
+    queryFn: async () =>
+      (
+        await api<{ stage: RecordStageView }>(
+          `/api/records/${encodeURIComponent(recordId)}/stage`,
+          { site: siteId },
+        )
+      ).stage,
+    retry: false,
+    enabled: reply !== undefined,
+  });
+  const tabs = recordTabs(reply?.record.kind, can, {
+    deed: deed.data !== undefined,
+    stage: stage.data?.set != null,
+  });
+  const location = useLocation();
+  const asked = search.get("tab") ?? tabOfHash(location.hash) ?? "details";
+  const openTab: RecordTab = tabs.find((tab) => tab === asked) ?? "details";
+  // A tab's panels mount when it is first opened and stay mounted, so nothing typed is lost.
+  const [opened, setOpened] = useState<ReadonlySet<RecordTab>>(() => new Set([openTab]));
+  if (!opened.has(openTab)) setOpened(new Set([...opened, openTab]));
+  const baseId = useId();
+  const tabId = (tab: RecordTab) => `${baseId}-tab-${tab}`;
+  const panelId = (tab: RecordTab) => `${baseId}-panel-${tab}`;
+  const tabHref = (tab: RecordTab) => {
+    const next = new URLSearchParams(search);
+    if (tab === "details") next.delete("tab");
+    else next.set("tab", tab);
+    const query = next.toString();
+    return `${location.pathname}${query === "" ? "" : `?${query}`}`;
+  };
+  const tabbed = tabs.length > 1;
+  /** One tab's panel: hidden while another tab is open; not there until first opened. */
+  const tabPanel = (tab: RecordTab, content: ReactNode) =>
+    !tabs.includes(tab) || !opened.has(tab) ? null : (
+      <div
+        key={tab}
+        id={panelId(tab)}
+        {...(tabbed ? { role: "tabpanel", "aria-labelledby": tabId(tab) } : {})}
+        hidden={openTab !== tab}
+        className={styles.tabPanel}
+      >
+        {tab === "details" ? content : <Suspense fallback={null}>{content}</Suspense>}
+      </div>
+    );
+
   return (
     <>
       <div className={styles.header}>
@@ -947,16 +1109,6 @@ function Editor(props: EditorProps) {
           recordId={reply.record.id}
         />
       )}
-      {/* NAGPRA (T-171b3), near the top so whoever handles it reads how: handling instructions for anyone who sees the record; the mark and consents for nagpra.view holders (the server says). */}
-      {reply !== undefined ? (
-        <Suspense fallback={null}>
-          <NagpraPanel
-            key={`${reply.record.id}-nagpra`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
-        </Suspense>
-      ) : null}
       {reply?.staffOnlyImport !== undefined && state !== "published" ? (
         <Note tone="amber">
           {reply.staffOnlyImport.above
@@ -1109,78 +1261,128 @@ function Editor(props: EditorProps) {
         <Note tone="amber">{t("admin.records.record_editor.this_record_s_template_can")}</Note>
       ) : null}
 
-      <div className={reply !== undefined && can.history ? styles.layout : undefined}>
-        <form
-          className={styles.panel}
-          onSubmit={(e) => void save(e)}
-          aria-label={t("admin.records.record_editor.record")}
+      {tabbed ? (
+        <div
+          role="tablist"
+          aria-label={t("records.tabs.label")}
+          className={styles.recordTabs}
+          onKeyDown={tabRowKeys}
         >
-          {readOnly ? (
-            <Note tone="blue">{t("admin.records.record_editor.you_can_read_this_record")}</Note>
-          ) : null}
-          {formProblems.length === 0 ? null : (
-            <ul className={styles.issues} role="alert">
-              {formProblems.map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-            </ul>
-          )}
-          <div className={styles.grid}>
-            <TextInput
-              className={styles.wide}
-              label={t("admin.records.record_editor.title_required")}
-              value={draft.title}
-              isRequired
-              isReadOnly={readOnly}
-              onChange={(v) => {
-                update({ title: v });
-              }}
-              onBlur={() => {
-                touch("title");
-              }}
-              errors={shownErrors("title")}
-              maxLength={1000}
-            />
-            {typeOptions.length === 0 && draft.recordTypeKey === "" ? null : (
-              <Choice
-                label={t("admin.records.record_editor.record_type")}
-                value={draft.recordTypeKey}
-                isDisabled={readOnly}
-                errors={shownErrors("recordTypeKey")}
-                onChange={(v) => {
-                  update({ recordTypeKey: v });
-                  touch("recordTypeKey");
-                }}
-                options={[
-                  { id: "", label: "No type" },
-                  ...typeOptions.map((t) => ({ id: t.key, label: t.label })),
-                  ...(draft.recordTypeKey !== "" &&
-                  !typeOptions.some((t) => t.key === draft.recordTypeKey)
-                    ? [{ id: draft.recordTypeKey, label: draft.recordTypeKey }]
-                    : []),
-                ]}
-              />
+          {tabs.map((tab) => {
+            const unsaved = tab === "details" && dirty;
+            return (
+              <Link
+                key={tab}
+                id={tabId(tab)}
+                role="tab"
+                aria-selected={openTab === tab}
+                aria-controls={panelId(tab)}
+                tabIndex={openTab === tab ? 0 : -1}
+                className={styles.recordTab}
+                to={tabHref(tab)}
+                replace
+                preventScrollReset
+                {...(unsaved
+                  ? { "aria-label": t("records.tabs.unsaved", { tab: tabLabel(tab) }) }
+                  : {})}
+              >
+                {tabLabel(tab)}
+                {unsaved ? <span className={styles.unsavedDot} aria-hidden="true" /> : null}
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+      {tabPanel(
+        "details",
+        <>
+          <form
+            className={styles.panel}
+            onSubmit={(e) => void save(e)}
+            aria-label={t("admin.records.record_editor.record")}
+          >
+            {readOnly ? (
+              <Note tone="blue">{t("admin.records.record_editor.you_can_read_this_record")}</Note>
+            ) : null}
+            {formProblems.length === 0 ? null : (
+              <ul className={styles.issues} role="alert">
+                {formProblems.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
             )}
-            {draft.kind === "archival_unit" ? (
-              <>
+            <div className={styles.grid}>
+              <TextInput
+                className={styles.wide}
+                label={t("admin.records.record_editor.title_required")}
+                value={draft.title}
+                isRequired
+                isReadOnly={readOnly}
+                onChange={(v) => {
+                  update({ title: v });
+                }}
+                onBlur={() => {
+                  touch("title");
+                }}
+                errors={shownErrors("title")}
+                maxLength={1000}
+              />
+              {typeOptions.length === 0 && draft.recordTypeKey === "" ? null : (
                 <Choice
-                  label={t("admin.records.record_editor.level_required")}
-                  value={draft.level}
+                  label={t("admin.records.record_editor.record_type")}
+                  value={draft.recordTypeKey}
                   isDisabled={readOnly}
-                  help={t("admin.records.record_editor.fonds_holds_everything_from_one")}
-                  errors={shownErrors("level")}
+                  errors={shownErrors("recordTypeKey")}
                   onChange={(v) => {
-                    update({ level: v });
-                    touch("level");
+                    update({ recordTypeKey: v });
+                    touch("recordTypeKey");
                   }}
-                  options={LEVELS.map((l) => ({
-                    id: l,
-                    label: l.charAt(0).toUpperCase() + l.slice(1),
-                  }))}
+                  options={[
+                    { id: "", label: "No type" },
+                    ...typeOptions.map((t) => ({ id: t.key, label: t.label })),
+                    ...(draft.recordTypeKey !== "" &&
+                    !typeOptions.some((t) => t.key === draft.recordTypeKey)
+                      ? [{ id: draft.recordTypeKey, label: draft.recordTypeKey }]
+                      : []),
+                  ]}
                 />
+              )}
+              {draft.kind === "archival_unit" ? (
+                <>
+                  <Choice
+                    label={t("admin.records.record_editor.level_required")}
+                    value={draft.level}
+                    isDisabled={readOnly}
+                    help={t("admin.records.record_editor.fonds_holds_everything_from_one")}
+                    errors={shownErrors("level")}
+                    onChange={(v) => {
+                      update({ level: v });
+                      touch("level");
+                    }}
+                    options={LEVELS.map((l) => ({
+                      id: l,
+                      label: l.charAt(0).toUpperCase() + l.slice(1),
+                    }))}
+                  />
+                  <TextInput
+                    label={t("admin.records.record_editor.filed_under_record_id")}
+                    help={t("admin.records.record_editor.the_id_of_the_unit")}
+                    value={draft.parentId}
+                    isReadOnly={readOnly}
+                    onChange={(v) => {
+                      update({ parentId: v });
+                    }}
+                    onBlur={() => {
+                      touch("parentId");
+                    }}
+                    errors={shownErrors("parentId")}
+                  />
+                </>
+              ) : null}
+              {draft.kind === "object" ? (
                 <TextInput
-                  label={t("admin.records.record_editor.filed_under_record_id")}
-                  help={t("admin.records.record_editor.the_id_of_the_unit")}
+                  label={t("admin.records.record_editor.filed_in_collection_record_id")}
+                  help={t("admin.records.record_editor.the_id_of_the_one")}
                   value={draft.parentId}
                   isReadOnly={readOnly}
                   onChange={(v) => {
@@ -1191,538 +1393,567 @@ function Editor(props: EditorProps) {
                   }}
                   errors={shownErrors("parentId")}
                 />
-              </>
-            ) : null}
-            {draft.kind === "object" ? (
-              <TextInput
-                label={t("admin.records.record_editor.filed_in_collection_record_id")}
-                help={t("admin.records.record_editor.the_id_of_the_one")}
-                value={draft.parentId}
-                isReadOnly={readOnly}
-                onChange={(v) => {
-                  update({ parentId: v });
-                }}
-                onBlur={() => {
-                  touch("parentId");
-                }}
-                errors={shownErrors("parentId")}
-              />
-            ) : null}
-            {draft.kind === "digital_asset" ? (
-              <>
-                <TextInput
-                  label={t("admin.records.record_editor.file_type_required")}
-                  help={t("admin.records.record_editor.the_media_type_such_as")}
-                  value={draft.mediaType}
-                  isReadOnly={readOnly}
+              ) : null}
+              {draft.kind === "digital_asset" ? (
+                <>
+                  <TextInput
+                    label={t("admin.records.record_editor.file_type_required")}
+                    help={t("admin.records.record_editor.the_media_type_such_as")}
+                    value={draft.mediaType}
+                    isReadOnly={readOnly}
+                    onChange={(v) => {
+                      update({ mediaType: v });
+                    }}
+                    onBlur={() => {
+                      touch("mediaType");
+                    }}
+                    errors={shownErrors("mediaType")}
+                  />
+                  <TextInput
+                    label={t("admin.records.record_editor.scan_of_record_id")}
+                    help={t("admin.records.record_editor.the_id_of_the_record")}
+                    value={draft.represents}
+                    isReadOnly={readOnly}
+                    onChange={(v) => {
+                      update({ represents: v });
+                    }}
+                    onBlur={() => {
+                      touch("represents");
+                    }}
+                    errors={shownErrors("represents")}
+                  />
+                  {/^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
+                    <TextLink href={`/sites/${props.siteId}/records/${draft.represents.trim()}`}>
+                      {t("admin.records.record_editor.open_the_item_this_is")}
+                    </TextLink>
+                  ) : null}
+                </>
+              ) : null}
+              {draft.kind === "agent" ? (
+                <Choice
+                  label={t("admin.records.record_editor.person_family_or_organization")}
+                  value={draft.agentType}
+                  isDisabled={readOnly}
+                  errors={shownErrors("agentType")}
                   onChange={(v) => {
-                    update({ mediaType: v });
+                    update({ agentType: v });
+                    touch("agentType");
                   }}
-                  onBlur={() => {
-                    touch("mediaType");
-                  }}
-                  errors={shownErrors("mediaType")}
+                  options={AGENT_TYPES.map((a) => ({
+                    id: a,
+                    label: a.charAt(0).toUpperCase() + a.slice(1),
+                  }))}
                 />
-                <TextInput
-                  label={t("admin.records.record_editor.scan_of_record_id")}
-                  help={t("admin.records.record_editor.the_id_of_the_record")}
-                  value={draft.represents}
-                  isReadOnly={readOnly}
-                  onChange={(v) => {
-                    update({ represents: v });
-                  }}
-                  onBlur={() => {
-                    touch("represents");
-                  }}
-                  errors={shownErrors("represents")}
-                />
-                {/^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
-                  <TextLink href={`/sites/${props.siteId}/records/${draft.represents.trim()}`}>
-                    {t("admin.records.record_editor.open_the_item_this_is")}
-                  </TextLink>
-                ) : null}
-              </>
-            ) : null}
-            {draft.kind === "agent" ? (
-              <Choice
-                label={t("admin.records.record_editor.person_family_or_organization")}
-                value={draft.agentType}
-                isDisabled={readOnly}
-                errors={shownErrors("agentType")}
-                onChange={(v) => {
-                  update({ agentType: v });
-                  touch("agentType");
-                }}
-                options={AGENT_TYPES.map((a) => ({
-                  id: a,
-                  label: a.charAt(0).toUpperCase() + a.slice(1),
-                }))}
-              />
-            ) : null}
-            {draft.kind === "agent" && !readOnly ? (
-              <NameComposer
-                agentType={draft.agentType}
-                onUse={(name) => {
-                  update({ title: name });
-                  touch("title");
-                }}
-              />
-            ) : null}
-            {draft.kind === "place" ? (
-              <>
-                <TextInput
-                  label={t("admin.records.record_editor.latitude")}
-                  help={t("admin.records.record_editor.decimal_degrees_such_as_29")}
-                  value={draft.lat}
-                  isReadOnly={readOnly}
-                  onChange={(v) => {
-                    update({ lat: v });
-                  }}
-                  onBlur={() => {
-                    touch("coordinates");
-                  }}
-                  errors={shownErrors("coordinates")}
-                />
-                <TextInput
-                  label={t("admin.records.record_editor.longitude")}
-                  help={t("admin.records.record_editor.decimal_degrees_such_as_95")}
-                  value={draft.lng}
-                  isReadOnly={readOnly}
-                  onChange={(v) => {
-                    update({ lng: v });
-                  }}
-                  onBlur={() => {
-                    touch("coordinates");
+              ) : null}
+              {draft.kind === "agent" && !readOnly ? (
+                <NameComposer
+                  agentType={draft.agentType}
+                  onUse={(name) => {
+                    update({ title: name });
+                    touch("title");
                   }}
                 />
-              </>
-            ) : null}
-            {screen !== undefined ? (
-              <div className={styles.screenNote}>
-                <span>
-                  {allFields
-                    ? `Showing every field. The ${screen.label} form shows ${String(screen.fields.length)} of them.`
-                    : `Showing the ${screen.label} form. Other fields keep their values.`}
-                </span>
-                <Button
-                  variant="link"
-                  onPress={() => {
-                    setAllFields((all) => !all);
+              ) : null}
+              {draft.kind === "place" ? (
+                <>
+                  <TextInput
+                    label={t("admin.records.record_editor.latitude")}
+                    help={t("admin.records.record_editor.decimal_degrees_such_as_29")}
+                    value={draft.lat}
+                    isReadOnly={readOnly}
+                    onChange={(v) => {
+                      update({ lat: v });
+                    }}
+                    onBlur={() => {
+                      touch("coordinates");
+                    }}
+                    errors={shownErrors("coordinates")}
+                  />
+                  <TextInput
+                    label={t("admin.records.record_editor.longitude")}
+                    help={t("admin.records.record_editor.decimal_degrees_such_as_95")}
+                    value={draft.lng}
+                    isReadOnly={readOnly}
+                    onChange={(v) => {
+                      update({ lng: v });
+                    }}
+                    onBlur={() => {
+                      touch("coordinates");
+                    }}
+                  />
+                </>
+              ) : null}
+              {screen !== undefined ? (
+                <div className={styles.screenNote}>
+                  <span>
+                    {allFields
+                      ? `Showing every field. The ${screen.label} form shows ${String(screen.fields.length)} of them.`
+                      : `Showing the ${screen.label} form. Other fields keep their values.`}
+                  </span>
+                  <Button
+                    variant="link"
+                    onPress={() => {
+                      setAllFields((all) => !all);
+                    }}
+                  >
+                    {allFields
+                      ? `Show the ${screen.label} form`
+                      : t("admin.records.record_editor.show_all_fields")}
+                  </Button>
+                </div>
+              ) : null}
+              {/* Copy cataloguing (T-149b, D-476): a book's form, look-ups on. */}
+              {!readOnly && template !== undefined && isBookForm(template) ? (
+                <BookLookup
+                  siteId={siteId}
+                  template={template}
+                  onFill={(book, replace) => {
+                    setDraft((d) => ({ ...d, ...filledFrom(book, template, d, replace) }));
                   }}
-                >
-                  {allFields
-                    ? `Show the ${screen.label} form`
-                    : t("admin.records.record_editor.show_all_fields")}
-                </Button>
-              </div>
-            ) : null}
-            {/* Copy cataloguing (T-149b, D-476): a book's form, look-ups on. */}
-            {!readOnly && template !== undefined && isBookForm(template) ? (
-              <BookLookup
-                siteId={siteId}
-                template={template}
-                onFill={(book, replace) => {
-                  setDraft((d) => ({ ...d, ...filledFrom(book, template, d, replace) }));
-                }}
-              />
-            ) : null}
-            {fieldsShown(
-              template?.fields ?? [],
-              screen,
-              allFields,
-              new Set([...revealed, ...withProblems]),
-            ).map((field) => {
-              // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
-              if (
-                template !== undefined &&
-                field.showWhen !== undefined &&
-                hiddenNow.has(field.key)
-              ) {
-                if (reply?.record.fields[field.key] === undefined) return null;
-                const why = ruleText(field.showWhen, template);
-                return (
-                  <Note key={field.key} tone="blue">
-                    {t("smart.hidden_kept", { field: field.label })} {t(why.key, why.params)}
-                  </Note>
-                );
-              }
-              // Fills itself (T-194b): shown as worked out, never typed; the server fills it again.
-              if (template !== undefined && field.calculate !== undefined) {
-                const worked = calculated(field, template, smartValues, hiddenNow);
+                />
+              ) : null}
+              {fieldsShown(
+                template?.fields ?? [],
+                screen,
+                allFields,
+                new Set([...revealed, ...withProblems]),
+              ).map((field) => {
+                // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
+                if (
+                  template !== undefined &&
+                  field.showWhen !== undefined &&
+                  hiddenNow.has(field.key)
+                ) {
+                  if (reply?.record.fields[field.key] === undefined) return null;
+                  const why = ruleText(field.showWhen, template);
+                  return (
+                    <Note key={field.key} tone="blue">
+                      {t("smart.hidden_kept", { field: field.label })} {t(why.key, why.params)}
+                    </Note>
+                  );
+                }
+                // Fills itself (T-194b): shown as worked out, never typed; the server fills it again.
+                if (template !== undefined && field.calculate !== undefined) {
+                  const worked = calculated(field, template, smartValues, hiddenNow);
+                  return (
+                    <FieldInput
+                      key={field.key}
+                      field={{ ...field, help: t("smart.fills_itself") }}
+                      siteId={siteId}
+                      value={worked === undefined ? "" : formValueOf(field, worked)}
+                      isReadOnly
+                      errors={shownErrors(`fields.${field.key}`)}
+                      inherited={inheritedFor(field.key)}
+                      onChange={() => undefined}
+                      onBlur={() => undefined}
+                    />
+                  );
+                }
                 return (
                   <FieldInput
                     key={field.key}
-                    field={{ ...field, help: t("smart.fills_itself") }}
+                    field={field}
                     siteId={siteId}
-                    value={worked === undefined ? "" : formValueOf(field, worked)}
-                    isReadOnly
+                    value={draft.fields[field.key] ?? ""}
+                    isReadOnly={readOnly}
                     errors={shownErrors(`fields.${field.key}`)}
                     inherited={inheritedFor(field.key)}
-                    onChange={() => undefined}
-                    onBlur={() => undefined}
+                    onChange={(value) => {
+                      setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
+                    }}
+                    onFill={(filled) => {
+                      // Only the fields this template has (S-558b's category and class).
+                      const keys = new Set((template?.fields ?? []).map((f) => f.key));
+                      const kept = Object.entries(filled).filter(([key]) => keys.has(key));
+                      if (kept.length === 0) return;
+                      setDraft((d) => ({
+                        ...d,
+                        fields: { ...d.fields, ...Object.fromEntries(kept) },
+                      }));
+                      // Shown even where the form's screen leaves them out.
+                      setRevealed((r) => new Set([...r, ...kept.map(([key]) => key)]));
+                    }}
+                    onBlur={() => {
+                      touch(`fields.${field.key}`);
+                    }}
                   />
                 );
-              }
-              return (
-                <FieldInput
-                  key={field.key}
-                  field={field}
-                  siteId={siteId}
-                  value={draft.fields[field.key] ?? ""}
-                  isReadOnly={readOnly}
-                  errors={shownErrors(`fields.${field.key}`)}
-                  inherited={inheritedFor(field.key)}
-                  onChange={(value) => {
-                    setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
-                  }}
-                  onFill={(filled) => {
-                    // Only the fields this template has (S-558b's category and class).
-                    const keys = new Set((template?.fields ?? []).map((f) => f.key));
-                    const kept = Object.entries(filled).filter(([key]) => keys.has(key));
-                    if (kept.length === 0) return;
-                    setDraft((d) => ({
-                      ...d,
-                      fields: { ...d.fields, ...Object.fromEntries(kept) },
-                    }));
-                    // Shown even where the form's screen leaves them out.
-                    setRevealed((r) => new Set([...r, ...kept.map(([key]) => key)]));
-                  }}
-                  onBlur={() => {
-                    touch(`fields.${field.key}`);
-                  }}
-                />
-              );
-            })}
-          </div>
+              })}
+            </div>
 
-          {readOnly || props.templateMissing ? null : (
-            <>
-              {state === "published" ? (
-                <Note tone="amber">
-                  {t("admin.records.record_editor.this_record_is_published_when")}
-                </Note>
-              ) : null}
-              <div className={styles.actions}>
-                <Button variant="primary" type="submit" isDisabled={busy || (!dirty && !creating)}>
-                  {creating
-                    ? t("admin.records.record_editor.save_as_a_draft")
-                    : state === "published"
-                      ? t("admin.records.record_editor.save_and_update_the_public")
-                      : t("admin.records.record_editor.save_changes")}
-                </Button>
-                {dirty ? (
-                  <Button
-                    variant="secondary"
-                    isDisabled={busy}
-                    onPress={() => {
-                      setDraft(start);
-                      setIssues([]);
-                      setTouched(new Set());
-                      setShowAll(false);
-                    }}
-                  >
-                    {t("admin.records.record_editor.discard_changes")}
-                  </Button>
+            {readOnly || props.templateMissing ? null : (
+              <>
+                {state === "published" ? (
+                  <Note tone="amber">
+                    {t("admin.records.record_editor.this_record_is_published_when")}
+                  </Note>
                 ) : null}
-                {busy ? (
-                  <span role="status">{t("admin.records.record_editor.working")}</span>
+                <div className={styles.actions}>
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    isDisabled={busy || (!dirty && !creating)}
+                  >
+                    {creating
+                      ? t("admin.records.record_editor.save_as_a_draft")
+                      : state === "published"
+                        ? t("admin.records.record_editor.save_and_update_the_public")
+                        : t("admin.records.record_editor.save_changes")}
+                  </Button>
+                  {dirty ? (
+                    <Button
+                      variant="secondary"
+                      isDisabled={busy}
+                      onPress={() => {
+                        setDraft(start);
+                        setIssues([]);
+                        setTouched(new Set());
+                        setShowAll(false);
+                      }}
+                    >
+                      {t("admin.records.record_editor.discard_changes")}
+                    </Button>
+                  ) : null}
+                  {busy ? (
+                    <span role="status">{t("admin.records.record_editor.working")}</span>
+                  ) : null}
+                </div>
+              </>
+            )}
+
+            {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
+              <div className={styles.actions}>
+                <Button
+                  variant="secondary"
+                  isDisabled={busy}
+                  onPress={() => {
+                    void duplicate();
+                  }}
+                >
+                  {t("admin.records.record_editor.duplicate_this_record")}
+                </Button>
+                <span className={styles.meta}>
+                  {t("admin.records.record_editor.a_new_draft_with_the")}
+                </span>
+              </div>
+            ) : null}
+            {reply !== undefined && can.delete ? (
+              <div className={styles.actions}>
+                <Button
+                  variant="secondary"
+                  isDisabled={busy}
+                  onPress={() => {
+                    setAskDelete(true);
+                  }}
+                >
+                  {t("admin.records.record_editor.delete_this_record")}
+                </Button>
+                {state === "published" ? (
+                  <span className={styles.meta}>
+                    {t("admin.records.record_editor.a_published_record_must_be")}
+                  </span>
                 ) : null}
               </div>
-            </>
-          )}
+            ) : null}
+            <ConfirmPanel
+              isOpen={askDelete}
+              title={t("admin.records.record_editor.delete_this_record_2")}
+              confirmLabel="Delete the record"
+              danger
+              busy={busy}
+              onCancel={() => {
+                setAskDelete(false);
+              }}
+              onConfirm={() => void remove()}
+            >
+              <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
+            </ConfirmPanel>
+          </form>
 
-          {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
-            <div className={styles.actions}>
-              <Button
-                variant="secondary"
-                isDisabled={busy}
-                onPress={() => {
-                  void duplicate();
-                }}
-              >
-                {t("admin.records.record_editor.duplicate_this_record")}
-              </Button>
-              <span className={styles.meta}>
-                {t("admin.records.record_editor.a_new_draft_with_the")}
-              </span>
-            </div>
+          {reply?.record.kind === "archival_unit" && can.edit ? (
+            <p>
+              <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
+                {t("admin.records.record_editor.add_many_records_below_this")}
+              </TextLink>
+            </p>
           ) : null}
-          {reply !== undefined && can.delete ? (
-            <div className={styles.actions}>
-              <Button
-                variant="secondary"
-                isDisabled={busy}
-                onPress={() => {
-                  setAskDelete(true);
-                }}
-              >
-                {t("admin.records.record_editor.delete_this_record")}
-              </Button>
-              {state === "published" ? (
-                <span className={styles.meta}>
-                  {t("admin.records.record_editor.a_published_record_must_be")}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          <ConfirmPanel
-            isOpen={askDelete}
-            title={t("admin.records.record_editor.delete_this_record_2")}
-            confirmLabel="Delete the record"
-            danger
-            busy={busy}
-            onCancel={() => {
-              setAskDelete(false);
-            }}
-            onConfirm={() => void remove()}
-          >
-            <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
-          </ConfirmPanel>
-        </form>
+          {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
+          {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
+          {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
 
-        {reply !== undefined && can.edit ? (
-          <SharingPanel
-            key={reply.record.id}
-            siteId={siteId}
-            recordId={reply.record.id}
-            published={state === "published"}
-          />
-        ) : null}
+          {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
+          {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
 
-        {/* "Show on these sites" (T-122, D-288): the server says which ticks the person may change. */}
-        {reply !== undefined && (can.edit || can.publish) ? (
-          <SiteShowingsPanel
-            key={`${reply.record.id}-sites`}
-            siteId={siteId}
-            recordId={reply.record.id}
-            published={state === "published"}
-          />
-        ) : null}
-
-        {/* "Hide from the public" (T-132b, D-403): the server says who may hide or show it. */}
-        {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
-          <HiddenAssetPanel
-            key={`${reply.record.id}-hidden`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
-        ) : null}
-
-        {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
-        {reply?.record.kind === "digital_asset" && can.edit ? (
-          <Suspense fallback={null}>
-            <ImageAdjustmentsPanel
-              key={`${reply.record.id}-adjust`}
-              siteId={siteId}
+          {/* What was done to it and when (T-159b1, D-331): staff who may view it read, editors add. */}
+          {reply !== undefined ? (
+            <RecordEvents
+              key={`events-${reply.record.id}`}
               recordId={reply.record.id}
+              canAdd={can.edit}
+              userId={props.userId}
             />
-          </Suspense>
-        ) : null}
+          ) : null}
 
-        {/* Picture size and watermark (T-158b2, D-436): the server says who may change them. */}
-        {reply !== undefined &&
-        ["digital_asset", "object", "archival_unit"].includes(reply.record.kind) &&
-        (can.edit || can.publish) ? (
-          <Suspense fallback={null}>
-            <ImageRightsPanel
-              key={`${reply.record.id}-image-rights`}
-              siteId={siteId}
+          {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <RecordConservationLazy
+              key={`conservation-${reply.record.id}`}
+              recordId={reply.record.id}
+              canEdit={can.edit}
+              canPublish={can.publish}
+              userId={props.userId}
+              siteId={props.siteId}
+            />
+          ) : null}
+
+          {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <TargetAssessments
+              key={`assessments-${reply.record.id}`}
               target={{ recordId: reply.record.id }}
+              canAdd={can.edit}
+              userId={props.userId}
             />
-          </Suspense>
-        ) : null}
-        {/* Volunteer transcription (T-140d2, D-504): the server says who may open or close it. */}
-        {reply !== undefined && reply.record.kind !== "digital_asset" ? (
-          <Suspense fallback={null}>
-            <TranscriptionPanel
-              key={`${reply.record.id}-transcription`}
-              siteId={siteId}
-              recordId={reply.record.id}
-            />
-          </Suspense>
-        ) : null}
+          ) : null}
 
-        {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
-        {reply !== undefined && (can.edit || can.publish) ? (
-          <Suspense fallback={null}>
-            <CulturalProtocolPanel
-              key={`${reply.record.id}-protocol`}
-              siteId={siteId}
-              recordId={reply.record.id}
-            />
-          </Suspense>
-        ) : null}
-
-        {/* Its TK and BC Labels (T-173d): the server says who may change them. */}
-        {reply !== undefined ? (
-          <Suspense fallback={null}>
-            <CulturalLabelsPanel
-              key={`${reply.record.id}-labels`}
-              siteId={siteId}
-              recordId={reply.record.id}
-            />
-          </Suspense>
-        ) : null}
-
-        {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
-        {reply?.record.kind === "digital_asset" ? (
-          <SignInPicturePanel
-            key={`${reply.record.id}-sign-in`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
-        ) : null}
-
-        {reply?.record.kind === "digital_asset" ? (
-          <FilesPanel
-            siteId={siteId}
-            recordId={reply.record.id}
-            version={reply.version}
-            canUpload={can.edit}
-            canPublish={can.publish}
-            published={state === "published"}
-          />
-        ) : null}
-
-        {/* An item's files (D-224): each kept as a scan that represents it. */}
-        {reply !== undefined &&
-        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-          <ItemFiles
-            siteId={siteId}
-            recordId={reply.record.id}
-            {...(reply.record.templateKey === undefined
-              ? {}
-              : { templateKey: reply.record.templateKey })}
-            canAdd={can.edit}
-            published={state === "published"}
-          />
-        ) : null}
-
-        {reply?.record.kind === "archival_unit" && can.edit ? (
-          <p>
-            <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
-              {t("admin.records.record_editor.add_many_records_below_this")}
-            </TextLink>
-          </p>
-        ) : null}
-        {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
-        {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
-        {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
-
-        {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
-        {reply !== undefined ? (
-          <DeedOfGiftPanel
-            key={`deed-${reply.record.id}`}
-            recordId={reply.record.id}
-            siteId={siteId}
-          />
-        ) : null}
-
-        {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
-        {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
-
-        {/* What was done to it and when (T-159b1, D-331): staff who may view it read, editors add. */}
-        {reply !== undefined ? (
-          <RecordEvents
-            key={`events-${reply.record.id}`}
-            recordId={reply.record.id}
-            canAdd={can.edit}
-            userId={props.userId}
-          />
-        ) : null}
-
-        {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
-        {reply !== undefined &&
-        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-          <RecordConservationLazy
-            key={`conservation-${reply.record.id}`}
-            recordId={reply.record.id}
-            canEdit={can.edit}
-            canPublish={can.publish}
-            userId={props.userId}
-            siteId={props.siteId}
-          />
-        ) : null}
-
-        {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
-        {reply !== undefined &&
-        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-          <TargetAssessments
-            key={`assessments-${reply.record.id}`}
-            target={{ recordId: reply.record.id }}
-            canAdd={can.edit}
-            userId={props.userId}
-          />
-        ) : null}
-
-        {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
-        {reply !== undefined &&
-        (reply.record.kind === "object" ||
-          reply.record.kind === "archival_unit" ||
-          reply.record.kind === "digital_asset") ? (
-          <>
-            {besideMessage === undefined ? null : (
-              <ItemMessageBeside
+          {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit" ||
+            reply.record.kind === "digital_asset") ? (
+            <>
+              {besideMessage === undefined ? null : (
+                <ItemMessageBeside
+                  siteId={siteId}
+                  recordId={reply.record.id}
+                  messageId={besideMessage}
+                />
+              )}
+              <PhotoTagger
+                key={`tags-${reply.record.id}`}
                 siteId={siteId}
                 recordId={reply.record.id}
-                messageId={besideMessage}
+                kind={reply.record.kind}
+                title={reply.record.title}
+                canEdit={can.edit}
+                fromMessage={
+                  besideMessage === undefined ? undefined : { siteId, messageId: besideMessage }
+                }
               />
-            )}
-            <PhotoTagger
-              key={`tags-${reply.record.id}`}
+            </>
+          ) : null}
+
+          {/* What visitors sent about it (T-196b): only when there is something to read. */}
+          {reply !== undefined ? (
+            <ItemMessageCount
+              key={`messages-${reply.record.id}`}
               siteId={siteId}
               recordId={reply.record.id}
-              kind={reply.record.kind}
-              title={reply.record.title}
-              canEdit={can.edit}
-              fromMessage={
-                besideMessage === undefined ? undefined : { siteId, messageId: besideMessage }
-              }
             />
-          </>
-        ) : null}
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "files",
+        <>
+          {reply?.record.kind === "digital_asset" ? (
+            <FilesPanel
+              siteId={siteId}
+              recordId={reply.record.id}
+              version={reply.version}
+              canUpload={can.edit}
+              canPublish={can.publish}
+              published={state === "published"}
+            />
+          ) : null}
 
-        {/* What visitors sent about it (T-196b): only when there is something to read. */}
-        {reply !== undefined ? (
-          <ItemMessageCount
-            key={`messages-${reply.record.id}`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
-        ) : null}
+          {/* An item's files (D-224): each kept as a scan that represents it. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <ItemFiles
+              siteId={siteId}
+              recordId={reply.record.id}
+              {...(reply.record.templateKey === undefined
+                ? {}
+                : { templateKey: reply.record.templateKey })}
+              canAdd={can.edit}
+              published={state === "published"}
+            />
+          ) : null}
 
-        {/* Its working stage (T-193b, D-470): only when a stage set applies to it. */}
-        {reply !== undefined ? (
-          <StagePanel
-            key={`stage-${reply.record.id}`}
-            siteId={siteId}
-            recordId={reply.record.id}
-            template={template}
-            userId={props.userId}
-          />
-        ) : null}
+          {/* Volunteer transcription (T-140d2, D-504): the server says who may open or close it. */}
+          {reply !== undefined && reply.record.kind !== "digital_asset" ? (
+            <Suspense fallback={null}>
+              <TranscriptionPanel
+                key={`${reply.record.id}-transcription`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "access",
+        <>
+          {reply !== undefined && can.edit ? (
+            <SharingPanel
+              key={reply.record.id}
+              siteId={siteId}
+              recordId={reply.record.id}
+              published={state === "published"}
+            />
+          ) : null}
 
-        {reply !== undefined && can.history ? (
-          <HistoryPanel
-            siteId={siteId}
-            recordId={reply.record.id}
-            currentVersion={reply.version}
-            template={template}
-            userId={props.userId}
-            canRestore={can.edit}
-            dirty={dirty}
-            onConflict={() => {
-              setConflict({ changed: [] });
-            }}
-            onRestored={(version) => {
-              setStatus({
-                tone: "green",
-                text: `Restored. The record is now at version ${String(version)}.`,
-              });
-            }}
-          />
-        ) : null}
-      </div>
+          {/* "Show on these sites" (T-122, D-288): the server says which ticks the person may change. */}
+          {reply !== undefined && (can.edit || can.publish) ? (
+            <SiteShowingsPanel
+              key={`${reply.record.id}-sites`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              published={state === "published"}
+            />
+          ) : null}
+
+          {/* "Hide from the public" (T-132b, D-403): the server says who may hide or show it. */}
+          {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
+            <HiddenAssetPanel
+              key={`${reply.record.id}-hidden`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          ) : null}
+
+          {/* Picture size and watermark (T-158b2, D-436): the server says who may change them. */}
+          {reply !== undefined &&
+          ["digital_asset", "object", "archival_unit"].includes(reply.record.kind) &&
+          (can.edit || can.publish) ? (
+            <Suspense fallback={null}>
+              <ImageRightsPanel
+                key={`${reply.record.id}-image-rights`}
+                siteId={siteId}
+                target={{ recordId: reply.record.id }}
+              />
+            </Suspense>
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "images",
+        <>
+          {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
+          {reply?.record.kind === "digital_asset" && can.edit ? (
+            <Suspense fallback={null}>
+              <ImageAdjustmentsPanel
+                key={`${reply.record.id}-adjust`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
+          {reply?.record.kind === "digital_asset" ? (
+            <SignInPicturePanel
+              key={`${reply.record.id}-sign-in`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "community",
+        <>
+          {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
+          {reply !== undefined && (can.edit || can.publish) ? (
+            <Suspense fallback={null}>
+              <CulturalProtocolPanel
+                key={`${reply.record.id}-protocol`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* Its TK and BC Labels (T-173d): the server says who may change them. */}
+          {reply !== undefined ? (
+            <Suspense fallback={null}>
+              <CulturalLabelsPanel
+                key={`${reply.record.id}-labels`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* NAGPRA (T-171b3): handling instructions for anyone who sees the record; the mark and consents for nagpra.view holders (the server says). */}
+          {reply !== undefined ? (
+            <Suspense fallback={null}>
+              <NagpraPanel
+                key={`${reply.record.id}-nagpra`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "donation",
+        <>
+          {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
+          {reply !== undefined ? (
+            <DeedOfGiftPanel
+              key={`deed-${reply.record.id}`}
+              recordId={reply.record.id}
+              siteId={siteId}
+            />
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "workflow",
+        <>
+          {/* Its working stage (T-193b, D-470): only when a stage set applies to it. */}
+          {reply !== undefined ? (
+            <StagePanel
+              key={`stage-${reply.record.id}`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              template={template}
+              userId={props.userId}
+            />
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "history",
+        <>
+          {reply !== undefined && can.history ? (
+            <HistoryPanel
+              siteId={siteId}
+              recordId={reply.record.id}
+              currentVersion={reply.version}
+              template={template}
+              userId={props.userId}
+              canRestore={can.edit}
+              dirty={dirty}
+              onConflict={() => {
+                setConflict({ changed: [] });
+              }}
+              onRestored={(version) => {
+                setStatus({
+                  tone: "green",
+                  text: `Restored. The record is now at version ${String(version)}.`,
+                });
+              }}
+            />
+          ) : null}
+        </>,
+      )}
     </>
   );
 }
