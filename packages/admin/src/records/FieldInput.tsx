@@ -8,7 +8,7 @@
  * problems show beside the field.
  */
 import { useRelationshipTypes } from "../settings/RelationshipTypes";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Button, TextLink } from "../components/ui";
 import { Choice, TextInput } from "./controls";
 import {
@@ -27,6 +27,22 @@ import {
 import { RIGHTS_HELP, offeredRights, rightsOptions } from "./rightsChoices";
 import { ChosenRights, RightsGuide, useRightsChoices } from "./RightsGuide";
 import { AuthorityLookup } from "./AuthorityLookup";
+
+/** The Nomenclature picker (S-558b): its own chunk, fetched when an Object name field shows. */
+const NomenclaturePicker = lazy(() =>
+  import("./NomenclaturePicker").then((m) => ({ default: m.NomenclaturePicker })),
+);
+
+/**
+ * Whether a field offers the Nomenclature picker (S-558b, D-588): a
+ * controlled term that names Nomenclature among its vocabularies, or the
+ * Spectrum template's Object name, which names none.
+ */
+export function offersNomenclature(field: FieldDefinition): boolean {
+  if (field.kind !== "controlled_term") return false;
+  if (field.vocabularies !== undefined) return field.vocabularies.includes("nomenclature");
+  return field.key === "object_name";
+}
 
 const LC_SOURCES = ["lcsh", "lcnaf", "lcgft"] as const;
 
@@ -75,6 +91,11 @@ export interface FieldInputProps {
   readonly inherited: InheritedValue | undefined;
   readonly siteId: string;
   readonly isReadOnly: boolean;
+  /**
+   * Sets other fields of the record (S-558b: the Nomenclature category,
+   * class and sub-class); the editor keeps only those its template has.
+   */
+  readonly onFill?: (fields: Readonly<Record<string, string>>) => void;
 }
 
 function labelOf(field: FieldDefinition) {
@@ -143,6 +164,7 @@ function OneValue(props: {
   readonly errors: readonly string[] | undefined;
   readonly isReadOnly: boolean;
   readonly siteId: string;
+  readonly onFill?: ((fields: Readonly<Record<string, string>>) => void) | undefined;
 }) {
   const { field } = props;
   const parts = partsOf(field);
@@ -372,6 +394,31 @@ function OneValue(props: {
           }}
         />
       )}
+      {offersNomenclature(field) ? (
+        <Suspense fallback={null}>
+          <NomenclaturePicker
+            fieldLabel={field.label}
+            words={value.label ?? ""}
+            isReadOnly={props.isReadOnly}
+            onPick={(pick) => {
+              const vocabularyFits =
+                field.vocabularies === undefined || field.vocabularies.includes("nomenclature");
+              props.onChange({
+                ...value,
+                label: pick.label,
+                uri: pick.uri,
+                ...(vocabularyFits ? { vocabulary: "nomenclature" } : {}),
+              });
+              props.onFill?.({
+                object_category: pick.category ?? "",
+                object_class: pick.className ?? "",
+                object_sub_class: pick.subClass ?? "",
+              });
+              props.onBlur();
+            }}
+          />
+        </Suspense>
+      ) : null}
       {/* The record linked to, such as a creator on the Authorities list (T-138a). */}
       {parts.includes("recordId") &&
       recordPath(props.siteId, (value.recordId ?? "").trim()) !== undefined ? (
@@ -436,6 +483,7 @@ export function FieldInput(props: FieldInputProps) {
           errors={props.errors}
           isReadOnly={props.isReadOnly}
           siteId={props.siteId}
+          onFill={props.onFill}
         />
         {inherited}
       </div>
@@ -463,6 +511,7 @@ export function FieldInput(props: FieldInputProps) {
             errors={undefined}
             isReadOnly={props.isReadOnly}
             siteId={props.siteId}
+            onFill={props.onFill}
           />
           {props.isReadOnly || list.length <= 1 ? null : (
             <div>

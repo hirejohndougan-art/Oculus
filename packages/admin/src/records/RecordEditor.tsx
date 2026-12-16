@@ -1305,6 +1305,15 @@ function Editor(props: EditorProps) {
                 onChange={(value) => {
                   setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
                 }}
+                onFill={(filled) => {
+                  // Only the fields this template has (S-558b's category and class).
+                  const keys = new Set((template?.fields ?? []).map((f) => f.key));
+                  const kept = Object.entries(filled).filter(([key]) => keys.has(key));
+                  if (kept.length === 0) return;
+                  setDraft((d) => ({ ...d, fields: { ...d.fields, ...Object.fromEntries(kept) } }));
+                  // Shown even where the form's screen leaves them out.
+                  setRevealed((r) => new Set([...r, ...kept.map(([key]) => key)]));
+                }}
                 onBlur={() => {
                   touch(`fields.${field.key}`);
                 }}

@@ -4237,4 +4237,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.days_conflict":
     "Someone else changed System settings meanwhile. Reload the page and try again.",
   "deleted.days_reauth": "For changes to System settings",
+  // The Object name field's Nomenclature picker (S-558b, D-588).
+  "nomenclature.open": "Find {field} in Nomenclature",
+  "nomenclature.group": "Nomenclature terms for {field}",
+  "nomenclature.search_label": "Words in the object name",
+  "nomenclature.search_help":
+    "In any order, such as water jar. Picking a term fills the category, class and sub-class where the form has them. A name not in the list can be typed in the field as a local term.",
+  // Core's NOMENCLATURE_ATTRIBUTION, as words (core's module isn't for the browser).
+  "nomenclature.attribution":
+    "Nomenclature for Museum Cataloging, AASLH and the Canadian Heritage Information Network (CHIN), CC BY 4.0, nomenclature.info",
+  "nomenclature.search": "Search",
+  "nomenclature.close": "Close",
+  "nomenclature.results": "Nomenclature terms found",
+  "nomenclature.pick": "Use {label}",
+  "nomenclature.no_match":
+    "No Nomenclature term has all these words. Try fewer words, or type the name in the field as a local term.",
+  "nomenclature.none_loaded":
+    "No Nomenclature terms are loaded on this install yet. Whoever runs the server loads them once from a Nomenclature file, as the database owner, with npm run nomenclature:load; until then, type the name as a local term.",
 });
