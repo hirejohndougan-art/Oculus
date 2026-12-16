@@ -176,6 +176,17 @@ export type AuditEntry =
       readonly label: string;
     }
   | {
+      /** A sign-in picture chosen, its credit changed or taken away (S-420): system managers only. */
+      readonly type: "sign_in_picture";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "chosen" | "credit_changed" | "removed";
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
       /** A page's text added, changed, published, taken off or removed (S-394). */
       readonly type: "page_text";
       readonly at: string;
@@ -202,6 +213,15 @@ export type AuditEntry =
       readonly hidden: boolean;
       readonly recordId: string;
       readonly title: string | null;
+    }
+  | {
+      /** Two-step sign-in reset by the person's own emailed link (S-422): system managers only. */
+      readonly type: "two_step_reset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "lost_code_link";
     }
   | {
       /** A picture's adjustments set or reset (S-437b5, D-430). */
@@ -364,6 +384,21 @@ export type AuditEntry =
       readonly siteId: string | null;
       readonly recordId: string | null;
       readonly title: string | null;
+    }
+  | {
+      /**
+       * A record's TK and BC Labels set (S-509): how many it carries after
+       * the change (0 when every one was taken off); its title now (null once
+       * deleted).
+       */
+      readonly type: "record_labels";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly count: number;
     }
   | {
       /** A site's rights choices changed (T-112): how many it now hides. */

@@ -17,6 +17,7 @@ import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import type { PendingState } from "../types";
+import { t } from "../i18n";
 
 /** Reads the token from the fragment once and removes it from the address bar. */
 function takeToken(): string {
@@ -150,14 +151,14 @@ export function AcceptInvitation() {
   if (state === "dead") {
     return (
       <AuthLayout
-        title="This link can't be used"
+        title={t("admin.screens.accept_invitation.this_link_can_t_be")}
         intro="Invitation links work once, until they expire, and only for the address they were sent to."
       >
         <Note tone="amber" alert>
           {DEAD_INVITATION}
         </Note>
         <div className={authStyles.row}>
-          <TextLink href="/sign-in">Go to sign in</TextLink>
+          <TextLink href="/sign-in">{t("admin.screens.accept_invitation.go_to_sign_in")}</TextLink>
         </div>
       </AuthLayout>
     );
@@ -165,13 +166,15 @@ export function AcceptInvitation() {
 
   if (state === "made") {
     return (
-      <AuthLayout title="Your account is ready" intro="Sign in to finish setting it up.">
+      <AuthLayout
+        title={t("admin.screens.accept_invitation.your_account_is_ready")}
+        intro="Sign in to finish setting it up."
+      >
         <Note tone="green" alert>
-          Your account is made. Sign in with your email address and the password you just chose.
-          You'll then set up two-step sign-in.
+          {t("admin.screens.accept_invitation.your_account_is_made_sign")}
         </Note>
         <div className={authStyles.row}>
-          <TextLink href="/sign-in">Sign in</TextLink>
+          <TextLink href="/sign-in">{t("admin.screens.accept_invitation.sign_in")}</TextLink>
         </div>
       </AuthLayout>
     );
@@ -179,15 +182,18 @@ export function AcceptInvitation() {
 
   if (state === "joined") {
     return (
-      <AuthLayout title="You've joined" intro="Your account now works in one more organization.">
+      <AuthLayout
+        title={t("admin.screens.accept_invitation.you_ve_joined")}
+        intro="Your account now works in one more organization."
+      >
         <Note tone="green" alert>
           {organizationName === ""
-            ? "You've joined the organization that invited you."
+            ? t("admin.screens.accept_invitation.you_ve_joined_the_organization")
             : `You've joined ${organizationName}.`}{" "}
           Choose it from the organization menu, or when you next sign in.
         </Note>
         <div className={authStyles.row}>
-          <TextLink href="/">Go to Oculus</TextLink>
+          <TextLink href="/">{t("admin.screens.accept_invitation.go_to_oculus")}</TextLink>
         </div>
       </AuthLayout>
     );
@@ -196,7 +202,7 @@ export function AcceptInvitation() {
   if (state === "exists") {
     return (
       <AuthLayout
-        title="You already have an account"
+        title={t("admin.screens.accept_invitation.you_already_have_an_account")}
         intro="This invitation can be added to the Oculus account you already have."
       >
         <Note tone="blue">
@@ -210,10 +216,12 @@ export function AcceptInvitation() {
           </Note>
         )}
         <Button onPress={() => void joinSignedIn()} isDisabled={busy}>
-          {busy ? "Joining…" : "Join with my account"}
+          {busy
+            ? t("admin.screens.accept_invitation.joining")
+            : t("admin.screens.accept_invitation.join_with_my_account")}
         </Button>
         <div className={authStyles.row}>
-          <TextLink href="/sign-in">Go to sign in</TextLink>
+          <TextLink href="/sign-in">{t("admin.screens.accept_invitation.go_to_sign_in")}</TextLink>
         </div>
       </AuthLayout>
     );
@@ -221,45 +229,45 @@ export function AcceptInvitation() {
 
   return (
     <AuthLayout
-      title="Join Oculus"
+      title={t("admin.screens.accept_invitation.join_oculus")}
       intro="You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in."
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field
-          label="Email"
+          label={t("admin.screens.accept_invitation.email")}
           name="email"
           type="email"
           autoComplete="username"
           inputMode="email"
-          help="The address the invitation was sent to."
+          help={t("admin.screens.accept_invitation.the_address_the_invitation_was")}
           value={email}
           onChange={setEmail}
           isRequired
           autoFocus
         />
         <Field
-          label="Your name"
+          label={t("admin.screens.accept_invitation.your_name")}
           name="name"
           autoComplete="name"
-          help="As your colleagues will see it."
+          help={t("admin.screens.accept_invitation.as_your_colleagues_will_see")}
           value={name}
           onChange={setName}
           error={nameError}
           isRequired
         />
         <Field
-          label="Password"
+          label={t("admin.screens.accept_invitation.password")}
           name="password"
           type="password"
           autoComplete="new-password"
-          help="At least 8 characters; 15 or more is better. A short sentence is easy to remember and hard to guess."
+          help={t("admin.screens.accept_invitation.at_least_8_characters_15")}
           value={password}
           onChange={setPassword}
           error={passwordError}
           isRequired
         />
         <Field
-          label="Type it again"
+          label={t("admin.screens.accept_invitation.type_it_again")}
           name="again"
           type="password"
           autoComplete="new-password"
@@ -273,7 +281,9 @@ export function AcceptInvitation() {
           </Note>
         )}
         <Button type="submit" isDisabled={busy}>
-          {busy ? "Making your account…" : "Make my account"}
+          {busy
+            ? t("admin.screens.accept_invitation.making_your_account")
+            : t("admin.screens.accept_invitation.make_my_account")}
         </Button>
         <div className={authStyles.row}>
           <Button
@@ -282,7 +292,7 @@ export function AcceptInvitation() {
               setState("exists");
             }}
           >
-            I already have an Oculus account
+            {t("admin.screens.accept_invitation.i_already_have_an_oculus")}
           </Button>
         </div>
       </form>

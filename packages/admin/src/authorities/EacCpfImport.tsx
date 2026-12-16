@@ -14,6 +14,7 @@ import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { t } from "../i18n";
 
 interface Plan {
   readonly title: string;
@@ -63,27 +64,23 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           setOpen(true);
         }}
       >
-        Import an EAC-CPF file
+        {t("admin.authorities.eac_cpf_import.import_an_eac_cpf_file")}
       </Button>
     );
   }
   return (
     <section className={styles.panel} aria-labelledby="eac-import-title">
       <h2 id="eac-import-title" className={styles.sectionTitle}>
-        Import an EAC-CPF file
+        {t("admin.authorities.eac_cpf_import.import_an_eac_cpf_file")}
       </h2>
       <p className={styles.meta}>
-        An authority record from another archive's system (EAC-CPF 2.0 or 1.x) becomes a new draft
-        here. Check it first: nothing is saved until you import it.
+        {t("admin.authorities.eac_cpf_import.an_authority_record_from_another")}
       </p>
       {agentTemplates.length === 0 ? (
-        <Note tone="amber">
-          There is no template for people, families and organizations yet. A system manager adds one
-          in Templates (Start from a standard: ISAAR(CPF)).
-        </Note>
+        <Note tone="amber">{t("admin.authorities.eac_cpf_import.there_is_no_template_for")}</Note>
       ) : (
         <Choice
-          label="Template"
+          label={t("admin.authorities.eac_cpf_import.template")}
           value={chosen}
           onChange={(v) => {
             setTemplateKey(v);
@@ -115,7 +112,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
             });
           }}
         >
-          Check the file
+          {t("admin.authorities.eac_cpf_import.check_the_file")}
         </Button>{" "}
         <Button
           variant="link"
@@ -123,7 +120,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
             setOpen(false);
           }}
         >
-          Close
+          {t("admin.authorities.eac_cpf_import.close")}
         </Button>
       </div>
       {problem === undefined ? null : (
@@ -138,7 +135,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           </p>
           {plan.duplicates.length === 0 ? null : (
             <Note tone="amber">
-              Likely the same as:{" "}
+              {t("admin.authorities.eac_cpf_import.likely_the_same_as")}{" "}
               {plan.duplicates.map((d, i) => (
                 <span key={d.recordId}>
                   {i > 0 ? ", " : null}
@@ -153,7 +150,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
             </Note>
           )}
           {plan.notices.length === 0 ? null : (
-            <ul aria-label="What the import says">
+            <ul aria-label={t("admin.authorities.eac_cpf_import.what_the_import_says")}>
               {plan.notices.map((n, i) => (
                 <li key={i}>{n.message}</li>
               ))}
@@ -172,7 +169,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
               });
             }}
           >
-            Import as a draft
+            {t("admin.authorities.eac_cpf_import.import_as_a_draft")}
           </Button>
         </div>
       )}

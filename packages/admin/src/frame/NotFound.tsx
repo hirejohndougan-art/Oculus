@@ -13,6 +13,7 @@ import records from "../records/Records.module.css";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { NO_PUBLIC_ADDRESS, publicHomeAddress } from "./ViewPublicSite";
+import { t } from "../i18n";
 
 /** The address's first segment, lower-cased, if it could be a site's name. */
 export function firstSegment(pathname: string): string | undefined {
@@ -57,8 +58,8 @@ export function NotFound() {
   const like = me.systemAdmin && segment !== undefined ? sitesLike(segment, me.sites) : [];
   return (
     <>
-      <h1 className={records.pageTitle}>There&apos;s no page here</h1>
-      <p className={records.lead}>Check the address, or choose a page from the menu.</p>
+      <h1 className={records.pageTitle}>{t("admin.frame.not_found.there_s_no_page_here")}</h1>
+      <p className={records.lead}>{t("admin.frame.not_found.check_the_address_or_choose")}</p>
       {like.length === 0 || segment === undefined ? null : (
         <Note tone="amber">
           <p>
@@ -79,7 +80,7 @@ export function NotFound() {
           </ul>
           <p>
             Give a site its public address under{" "}
-            <Link to="/settings/sites">System settings › Sites</Link>.
+            <Link to="/settings/sites">{t("admin.frame.not_found.system_settings_sites")}</Link>.
           </p>
         </Note>
       )}

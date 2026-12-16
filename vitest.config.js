@@ -39,6 +39,10 @@ export default defineConfig({
       "@oculus/core/image-rights": fileURLToPath(
         new URL("./packages/core/src/image-rights.ts", import.meta.url),
       ),
+      // The name watermark (T-158d): loaded only where a picture has one.
+      "@oculus/core/watermark": fileURLToPath(
+        new URL("./packages/core/src/watermark.ts", import.meta.url),
+      ),
       "@oculus/core/webvtt": fileURLToPath(
         new URL("./packages/core/src/webvtt.ts", import.meta.url),
       ),
@@ -48,6 +52,12 @@ export default defineConfig({
       // Format identification (T-144b1, D-543): loaded only by the background job.
       "@oculus/core/file-formats": fileURLToPath(
         new URL("./packages/core/src/file-formats.ts", import.meta.url),
+      ),
+      // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
+      "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
+      // Two-way Archivematica (T-144b6, D-548): loaded only by its pass and routes.
+      "@oculus/core/archivematica": fileURLToPath(
+        new URL("./packages/core/src/archivematica.ts", import.meta.url),
       ),
       // The preservation history as PREMIS (T-144b3, D-545): loaded only with its route.
       "@oculus/core/premis": fileURLToPath(
@@ -76,6 +86,10 @@ export default defineConfig({
       "@oculus/core/treatments": fileURLToPath(
         new URL("./packages/core/src/treatments.ts", import.meta.url),
       ),
+      // Reports shared outside Oculus (T-176a): loaded only by what shares them.
+      "@oculus/core/report-shares": fileURLToPath(
+        new URL("./packages/core/src/report-shares.ts", import.meta.url),
+      ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
       // Unfinished wizards (T-179): loaded only with the wizard routes.
       "@oculus/core/wizard-drafts": fileURLToPath(
@@ -85,8 +99,16 @@ export default defineConfig({
         new URL("./packages/core/src/edtf-text.ts", import.meta.url),
       ),
       // Visitor groups and cultural protocols (T-172, D-502): loaded only with their operations.
+      // Messages from the public about an item (T-196): loaded only with their operations.
+      "@oculus/core/item-messages": fileURLToPath(
+        new URL("./packages/core/src/item-messages.ts", import.meta.url),
+      ),
       "@oculus/core/transcriptions": fileURLToPath(
         new URL("./packages/core/src/transcriptions.ts", import.meta.url),
+      ),
+      // TK and BC Labels (T-173a): loaded only with their operations.
+      "@oculus/core/cultural-labels": fileURLToPath(
+        new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
       ),
       "@oculus/core/cultural-protocols": fileURLToPath(
         new URL("./packages/core/src/cultural-protocols.ts", import.meta.url),
@@ -132,7 +154,10 @@ export default defineConfig({
     // `*.test.tsx` are the admin's screen tests (D-073); each says
     // `// @vitest-environment jsdom` at the top.
     // The public pages' words (T-139a3), loaded as the server loads them.
-    setupFiles: ["./packages/api/src/vitest-public-words.fixtures.ts"],
+    setupFiles: [
+      "./packages/api/src/vitest-public-words.fixtures.ts",
+      "./packages/admin/src/vitest-admin-words.fixtures.ts",
+    ],
     include: [
       "packages/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.tsx",

@@ -97,6 +97,10 @@ export {
   listPublishedForOai,
   listRandomShownOnSite,
   listShownOnSite,
+  listShownBooks,
+  countShownBooks,
+  BOOK_TEMPLATE_KEY,
+  MAX_BOOK_SEARCH,
   listSitemapRecords,
   MAX_SITEMAP_RECORDS,
   countShownOnSite,
@@ -507,6 +511,24 @@ export type {
   EmailCodeSent,
   ConfirmedRemoval,
 } from "./second-factor.js";
+export type {
+  LostCodeLinkDelivery,
+  LostCodeLinkMessage,
+  LostCodeLinkRefused,
+  LostCodeLinkUsed,
+  LostCodeRequested,
+  LostCodeResetDelivery,
+  LostCodeResetMessage,
+} from "./lost-code.js";
+export type {
+  ListedSignInProvider,
+  OpenedSignInProvider,
+  ProviderSignInRefused,
+  ProviderWriteResult,
+  SignInProviderFields,
+  StoredSignInProvider,
+  TakenProviderSignIn,
+} from "./sign-in-providers.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,
@@ -991,12 +1013,15 @@ export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,
   MAX_PUBLIC_PHOTO_TAGS,
+  MAX_PUBLIC_RELATION_KEYS,
   readPublicPhotoTags,
+  readPublicRelationLabels,
   readPublicPhotosOfPerson,
   readPublicRecordContents,
   readPublicRecordsNaming,
 } from "./public-contents.js";
 export type {
+  PublicRelationLabels,
   PublicContents,
   PublicNaming,
   PublicPhotoTag,
@@ -1180,6 +1205,7 @@ export {
 export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
+  readPublicSiteEmbedOrigins,
   readSiteSearch,
   writeSiteSearch,
   type StoredSiteSearch,

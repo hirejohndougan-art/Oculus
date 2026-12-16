@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { loadAdminEnglish } from "./i18n";
 import { watchErrors } from "./assistant/reportErrors";
 import { registerServiceWorker } from "./serviceWorker";
 import "./styles/tokens.css";
@@ -14,8 +15,15 @@ registerServiceWorker();
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("the page has no #root");
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The admin's English words are a chunk of their own (D-450): wait for them,
+// then draw the first screen. If the chunk can't be fetched, the screens show
+// their keys' fallbacks as before rather than nothing at all.
+void loadAdminEnglish()
+  .catch(() => undefined)
+  .then(() => {
+    createRoot(root).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  });

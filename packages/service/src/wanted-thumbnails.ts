@@ -28,6 +28,16 @@
  *   content that always fails is neither decoded every pass for ever nor
  *   holds up the others for more than a few passes (independent review).
  *
+ * A site logo's watermark cells (T-158d2b2b2) are made the same way too:
+ * a note for the size `logo` (`LOGO_CELLS_SIZE`) is decoded with its
+ * transparency (`renderLogo`), reduced to cells (core's `logoCells`) and
+ * kept beside the thumbnails (`writeLogoCells`); one that draws nothing
+ * is remembered as `none`, and the name is drawn instead.
+ *
+ * Capped public copies (T-158c) are made the same way: a note for the
+ * size `cap<side>` (`cappedCopySize`) is the whole adjusted picture fitted
+ * to the cap, kept beside the thumbnails under the same names.
+ *
  * A note whose copy has gone, or whose thumbnail is already cached, is
  * dropped. Nothing here decides what is public: the card's route checks
  * that before it serves a cached thumbnail, and a thumbnail of a content
@@ -35,10 +45,10 @@
  */
 import { closeSync } from "node:fs";
 import type { OrganizationId } from "@oculus/core";
-import { thumbnailAdjustKeyOf, type FileStore } from "./file-store.js";
-import { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
+import { LOGO_CELLS_SIZE, thumbnailAdjustKeyOf, type FileStore } from "./file-store.js";
+import { cappedCopySide, MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS } from "./files.js";
 import { THUMBNAIL_BOXES, THUMBNAIL_TYPES } from "./thumbnail-worker.js";
-import type { ThumbnailRenderer } from "./thumbnails.js";
+import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 
 /** The size a public card shows (S-194): the staff medium thumbnail, a 480-pixel box. */
 export const CARD_THUMBNAIL_SIZE = "medium";
@@ -70,6 +80,17 @@ export interface WantedThumbnailsOptions {
   readonly now?: () => number;
 }
 
+/** A logo decoded for its cells (T-158d2b2b2); a renderer without the job never gets here. */
+async function logoPixels(
+  renderer: ThumbnailRenderer,
+  mediaType: string,
+  fd: number,
+): Promise<RenderResult> {
+  return renderer.renderLogo === undefined
+    ? { ok: false, code: "failed" }
+    : renderer.renderLogo(mediaType, { fd });
+}
+
 /** Makes the wanted thumbnails of each organization, a few at a time (S-194). */
 export async function makeWantedThumbnails(
   options: WantedThumbnailsOptions,
@@ -94,18 +115,37 @@ export async function makeWantedThumbnails(
       }
       const drop = (): Promise<void> =>
         store
-          .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust)
+          .dropWantedThumbnail(organizationId, want.sha256, want.size, want.adjust, want.mark)
           .catch(() => undefined);
+      // A site logo's watermark cells (T-158d2b2b2): no recipe, no mark.
+      const logo = want.size === LOGO_CELLS_SIZE;
       // Named with the note's recipe (S-437b3).
-      const adjustKey = await thumbnailAdjustKeyOf(want.adjust);
-      const box = Object.hasOwn(THUMBNAIL_BOXES, want.size)
-        ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
-        : undefined;
+      const adjustKey = logo ? "" : await thumbnailAdjustKeyOf(want.adjust, want.mark);
+      // A capped public copy (T-158c) is the whole adjusted picture fitted to its cap.
+      const box = logo
+        ? 0
+        : Object.hasOwn(THUMBNAIL_BOXES, want.size)
+          ? THUMBNAIL_BOXES[want.size as keyof typeof THUMBNAIL_BOXES]
+          : cappedCopySide(want.size);
       if (
+        (logo &&
+          (want.adjust !== undefined ||
+            want.mark !== undefined ||
+            store.readLogoCells === undefined ||
+            store.writeLogoCells === undefined ||
+            renderer.renderLogo === undefined)) ||
         box === undefined ||
         !THUMBNAIL_TYPES.has(want.mediaType) ||
         want.bytes > MAX_THUMBNAIL_SOURCE_BYTES
       ) {
+        await drop();
+        continue;
+      }
+      if (
+        logo &&
+        (await store.readLogoCells?.(organizationId, want.sha256).catch(() => undefined))
+      ) {
+        // Made already.
         await drop();
         continue;
       }
@@ -133,17 +173,20 @@ export async function makeWantedThumbnails(
       const { renderAdjustedThumbnail } = await import("./adjusted-thumbnails.js");
       let result: Awaited<ReturnType<typeof renderAdjustedThumbnail>>;
       try {
-        result = await renderAdjustedThumbnail({
-          renderer,
-          store,
-          organizationId,
-          sha256: want.sha256,
-          bytes: want.bytes,
-          mediaType: want.mediaType,
-          fd,
-          box,
-          adjust: want.adjust,
-        });
+        result = logo
+          ? await logoPixels(renderer, want.mediaType, fd)
+          : await renderAdjustedThumbnail({
+              renderer,
+              store,
+              organizationId,
+              sha256: want.sha256,
+              bytes: want.bytes,
+              mediaType: want.mediaType,
+              fd,
+              box,
+              adjust: want.adjust,
+              mark: want.mark,
+            });
       } catch {
         result = { ok: false, code: "failed" };
       } finally {
@@ -157,6 +200,22 @@ export async function makeWantedThumbnails(
           .writeThumbnail(organizationId, want.sha256, want.size, what, adjustKey)
           .catch(() => undefined);
       };
+      if (result.ok && logo) {
+        // The logo's cells (core's `logoCells`, loaded only here); a logo
+        // that draws nothing is remembered as such, and the name is drawn.
+        const { logoCells } = await import("@oculus/core/watermark");
+        const pixels = result.pixels;
+        const cells =
+          pixels === undefined ? [] : logoCells(pixels.width, pixels.height, pixels.data);
+        if (cells.length === 0) {
+          await keep("none");
+        } else if (!(await store.lowOnSpace(4096).catch(() => true))) {
+          await store.writeLogoCells?.(organizationId, want.sha256, cells).catch(() => undefined);
+        }
+        await drop();
+        made++;
+        continue;
+      }
       if (result.ok) {
         await keep(result.jpeg);
         await drop();

@@ -43,6 +43,12 @@ export interface SystemSettings {
    * step set up signs in with the password alone.
    */
   readonly secondStepMethods?: SecondStepRule;
+  /**
+   * Whether someone who lost their two-step code may start over by an
+   * emailed link (S-422, D-414). Left out, on (John's default); the
+   * database reads the stored value again (0567).
+   */
+  readonly lostCodeByEmail?: boolean;
 }
 
 /** The two-step rule's older words (T-104a, D-215), still read and written. */
@@ -149,6 +155,11 @@ export function allowedSecondStepMethods(
   ]);
 }
 
+/** Whether the settings allow resetting a lost code by email link (S-422): on unless `false`. */
+export function lostCodeByEmailOf(settings: SystemSettings): boolean {
+  return settings.lostCodeByEmail !== false;
+}
+
 /** The map tile provider the settings choose: the default when they don't say, `null` for none. */
 export function mapTilesOf(settings: SystemSettings): MapTiles | null {
   return settings.mapTiles === undefined ? DEFAULT_MAP_TILES : settings.mapTiles;
@@ -197,7 +208,10 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
   for (const key of keys) {
     if (
       typeof key !== "string" ||
-      (!(KEYS as string[]).includes(key) && key !== "mapTiles" && key !== "secondStepMethods")
+      (!(KEYS as string[]).includes(key) &&
+        key !== "mapTiles" &&
+        key !== "secondStepMethods" &&
+        key !== "lostCodeByEmail")
     ) {
       issues.push(issue([String(key)], "unknown_setting", "There is no such system setting."));
     }
@@ -259,6 +273,17 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       }
     }
   }
+  // S-422: resetting a lost code by email link, a plain true or false.
+  let lostCodeByEmail: boolean | undefined;
+  const lostSlot = Object.getOwnPropertyDescriptor(input, "lostCodeByEmail");
+  if (lostSlot !== undefined) {
+    const value: unknown = "value" in lostSlot ? lostSlot.value : undefined;
+    if (typeof value === "boolean") {
+      lostCodeByEmail = value;
+    } else {
+      issues.push(issue(["lostCodeByEmail"], "invalid_setting", "This is true or false."));
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -266,6 +291,7 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       ...copy,
       ...(mapTiles === undefined ? {} : { mapTiles }),
       ...(secondStepMethods === undefined ? {} : { secondStepMethods }),
+      ...(lostCodeByEmail === undefined ? {} : { lostCodeByEmail }),
     }) as unknown as SystemSettings,
   };
 }

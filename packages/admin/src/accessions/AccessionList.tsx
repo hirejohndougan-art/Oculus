@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { useAccessionPages } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { t } from "../i18n";
 
 export const DONOR_ONLY =
   "Only people with the Donor relations role can see accessions and donors.";
@@ -56,7 +57,7 @@ export function useAccessionRows() {
         isDisabled={pages.isFetchingNextPage}
         onPress={() => void pages.fetchNextPage()}
       >
-        Show more accessions
+        {t("admin.accessions.accession_list.show_more_accessions")}
       </Button>
     </div>
   ) : null;
@@ -94,24 +95,31 @@ export function AccessionList() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Accessions</h1>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.accession_list.accessions")}</h1>
           <p className={frame.lead}>
-            Log new arrivals here first: a box of donated materials is one accession, before you
-            catalog the individual items inside. It keeps the chain of custody from donor to shelf.
+            {t("admin.accessions.accession_list.log_new_arrivals_here_first")}
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href="/accessions/register">Print accession register</TextLink>
-          <TextLink href="/accessions/new">Log an accession</TextLink>
+          <TextLink href="/accessions/register">
+            {t("admin.accessions.accession_list.print_accession_register")}
+          </TextLink>
+          <TextLink href="/accessions/new">
+            {t("admin.accessions.accession_list.log_an_accession")}
+          </TextLink>
         </div>
       </div>
       {pages.data === undefined && failed !== null ? failed : null}
       {loaded.length === 0 ? null : (
-        <div className={styles.filters} role="search" aria-label="Filter accessions">
+        <div
+          className={styles.filters}
+          role="search"
+          aria-label={t("admin.accessions.accession_list.filter_accessions")}
+        >
           <div className={styles.search}>
             <TextInput
               className={styles.searchField}
-              label="Number, donor or materials"
+              label={t("admin.accessions.accession_list.number_donor_or_materials")}
               value={filter.words}
               maxLength={200}
               onChange={(words) => {
@@ -120,7 +128,7 @@ export function AccessionList() {
             />
           </div>
           <Choice
-            label="Deed of gift"
+            label={t("admin.accessions.accession_list.deed_of_gift")}
             value={filter.deed}
             options={[
               { id: "", label: "Any" },
@@ -131,7 +139,7 @@ export function AccessionList() {
             }}
           />
           <Choice
-            label="How it was acquired"
+            label={t("admin.accessions.accession_list.how_it_was_acquired")}
             value={filter.method}
             options={[
               { id: "", label: "Any" },
@@ -149,7 +157,7 @@ export function AccessionList() {
                   setFilter(NO_FILTER);
                 }}
               >
-                Clear filters
+                {t("admin.accessions.accession_list.clear_filters")}
               </Button>
             </div>
           ) : null}
@@ -158,31 +166,33 @@ export function AccessionList() {
       {filtering && pages.data !== undefined ? (
         <p role="status" className={styles.meta}>
           {`${String(rows.length)} of the ${String(loaded.length)} accessions loaded match.`}
-          {pages.hasNextPage ? " Show more to look through older ones too." : ""}
+          {pages.hasNextPage ? t("admin.accessions.accession_list.show_more_to_look_through") : ""}
         </p>
       ) : null}
       {pages.data === undefined ? (
         failed === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.accessions.accession_list.loading")}</p>
         ) : null
       ) : loaded.length === 0 ? (
         <>
           <EmptyPicture icons={["accession-tag", "archive-box", "deed"]} />
-          <p className={styles.empty}>No accessions yet.</p>
+          <p className={styles.empty}>{t("admin.accessions.accession_list.no_accessions_yet")}</p>
         </>
       ) : rows.length === 0 ? (
-        <p className={styles.empty}>No accessions loaded match these filters.</p>
+        <p className={styles.empty}>
+          {t("admin.accessions.accession_list.no_accessions_loaded_match_these")}
+        </p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>Accessions, newest first</caption>
+            <caption>{t("admin.accessions.accession_list.accessions_newest_first")}</caption>
             <thead>
               <tr>
-                <th scope="col">Accession</th>
-                <th scope="col">Donor or source</th>
-                <th scope="col">Received</th>
-                <th scope="col">Materials</th>
-                <th scope="col">Deed of gift</th>
+                <th scope="col">{t("admin.accessions.accession_list.accession")}</th>
+                <th scope="col">{t("admin.accessions.accession_list.donor_or_source")}</th>
+                <th scope="col">{t("admin.accessions.accession_list.received")}</th>
+                <th scope="col">{t("admin.accessions.accession_list.materials")}</th>
+                <th scope="col">{t("admin.accessions.accession_list.deed_of_gift")}</th>
               </tr>
             </thead>
             <tbody>

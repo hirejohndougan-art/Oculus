@@ -3,7 +3,7 @@
  * TanStack Query for server data (4xx replies are not retried), and React
  * Aria's router link so its links navigate inside the app.
  */
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import {
   MutationCache,
   QueryCache,
@@ -47,6 +47,8 @@ import {
   SiteBookImport,
   SiteQuickCapture,
   SiteMoveByScanning,
+  SiteInventories,
+  SiteInventory,
   SiteAuthority,
   SiteDataCleaning,
   SiteLinkNames,
@@ -95,6 +97,8 @@ import { PageEditor } from "./sitedesign/PageEditor";
 import { HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
 import { SiteSubmissions } from "./submissions/Submissions";
+import { ItemMessagesLazy } from "./itemmessages/lazy";
+import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -107,10 +111,13 @@ import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
 import { PortalSettings } from "./settings/PortalSettings";
+import { SyncConflictsLazy } from "./settings/SyncConflictsLazy";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
+import { BagsLazy } from "./settings/BagsLazy";
+import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
@@ -212,6 +219,9 @@ function AriaLinks(props: { readonly children?: ReactNode }) {
   );
 }
 
+/** "Lost your code?" (S-422): its own chunk, loaded when the emailed link is opened. */
+const LostCode = lazy(() => import("./screens/LostCode").then((m) => ({ default: m.LostCode })));
+
 export const ROUTES: RouteObject[] = [
   {
     element: <AriaLinks />,
@@ -221,6 +231,15 @@ export const ROUTES: RouteObject[] = [
       { path: "/sign-in/set-up", element: <SetUp /> },
       { path: "/forgot", element: <ResetRequest /> },
       { path: "/reset", element: <ResetComplete /> },
+      // "Lost your code?" (S-422, D-414): the emailed link.
+      {
+        path: "/lost-code",
+        element: (
+          <Suspense fallback={null}>
+            <LostCode />
+          </Suspense>
+        ),
+      },
       { path: "/invitation", element: <AcceptInvitation /> },
       {
         path: "/",
@@ -253,6 +272,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/import-books", element: <SiteBookImport /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
+          { path: "sites/:siteId/inventories", element: <SiteInventories /> },
+          { path: "sites/:siteId/inventories/:inventoryId", element: <SiteInventory /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
@@ -283,6 +304,9 @@ export const ROUTES: RouteObject[] = [
             element: <HeaderFooterBuilderLazy />,
           },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
+          { path: "sites/:siteId/item-messages", element: <ItemMessagesLazy /> },
+          // Volunteers' transcriptions to review (T-140d2), loaded when opened.
+          { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
@@ -399,6 +423,8 @@ export const ROUTES: RouteObject[] = [
               { path: "api-keys", element: <ApiKeys /> },
               // Which sites are in the install's portal (T-161b, D-489).
               { path: "portal", element: <PortalSettings /> },
+              // Sync conflicts shown and settled (T-162d, D-492).
+              { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
@@ -411,6 +437,10 @@ export const ROUTES: RouteObject[] = [
               { path: "preservation", element: <PreservationFormats /> },
               // Fixity checks (T-144b2).
               { path: "fixity", element: <PreservationFixity /> },
+              // BagIt bags (T-144b5, D-547).
+              { path: "bags", element: <BagsLazy /> },
+              // Two-way Archivematica (T-144b6, D-548).
+              { path: "archivematica", element: <ArchivematicaLazy /> },
               { path: "backups", element: <Backups /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },

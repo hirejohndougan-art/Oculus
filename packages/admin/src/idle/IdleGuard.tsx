@@ -35,6 +35,7 @@ import {
 import { IdleTimer, type ExpiredWhere } from "./IdleTimer";
 import { hasUnsavedChanges, setSessionEnding } from "./unsaved";
 import styles from "./Idle.module.css";
+import { t } from "../i18n";
 
 /**
  * The events that count as the person doing something (passive, on the
@@ -148,7 +149,7 @@ export function IdleWarning(props: {
       }}
     >
       <h2 id={titleId} className={styles.title}>
-        Are you still there?
+        {t("admin.idle.idle_guard.are_you_still_there")}
       </h2>
       <p id={textId} className={styles.text}>
         You&apos;ll be signed out in {seconds(left)}, because Oculus hasn&apos;t been used for a
@@ -156,12 +157,12 @@ export function IdleWarning(props: {
       </p>
       {props.unsaved ? (
         <p id={unsavedId} className={styles.unsaved}>
-          You have changes that aren&apos;t saved. They will be lost when you are signed out.
+          {t("admin.idle.idle_guard.you_have_changes_that_aren")}
         </p>
       ) : null}
       <div className={styles.actions}>
         <Button variant="primary" onPress={props.onStay}>
-          Stay signed in
+          {t("admin.idle.idle_guard.stay_signed_in")}
         </Button>
       </div>
       <span className="visually-hidden" aria-live="assertive">

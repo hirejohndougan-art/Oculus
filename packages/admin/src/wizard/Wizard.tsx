@@ -167,12 +167,14 @@ export function Wizard<A>(props: WizardProps<A>) {
           This unfinished wizard couldn&apos;t be opened. {loadProblem}
         </Note>
         <p>
-          <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>
+          <TextLink href={`/sites/${siteId}/wizards`}>
+            {t("admin.wizard.wizard.unfinished_wizards")}
+          </TextLink>
         </p>
       </>
     );
   }
-  if (keeper === undefined) return <p role="status">Loading…</p>;
+  if (keeper === undefined) return <p role="status">{t("admin.wizard.wizard.loading")}</p>;
 
   /** Checks for possible duplicates of `now`, the latest check winning. */
   function checkDuplicatesOf(now: A) {
@@ -263,7 +265,10 @@ export function Wizard<A>(props: WizardProps<A>) {
         {(saved.madeWhat ?? props.madeWhat) === ""
           ? ""
           : ` as ${saved.madeWhat ?? props.madeWhat ?? "a draft record"}`}
-        . {saved.href === undefined ? null : <TextLink href={saved.href}>Open it</TextLink>}
+        .{" "}
+        {saved.href === undefined ? null : (
+          <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>
+        )}
       </Note>
     );
 
@@ -284,9 +289,11 @@ export function Wizard<A>(props: WizardProps<A>) {
               setPosition({ step: first, notSure: [] });
             }}
           >
-            Start another
+            {t("admin.wizard.wizard.start_another")}
           </Button>{" "}
-          <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>
+          <TextLink href={`/sites/${siteId}/wizards`}>
+            {t("admin.wizard.wizard.unfinished_wizards")}
+          </TextLink>
         </p>
       </>
     );
@@ -300,7 +307,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         props.fullForm(answers, position.notSure);
       }}
     >
-      Use the full form instead
+      {t("admin.wizard.wizard.use_the_full_form_instead")}
     </Button>
   );
 
@@ -348,7 +355,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           >
             <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
               {step.question}
-              {step.required ? " (required)" : null}
+              {step.required ? t("admin.wizard.wizard.required") : null}
             </h2>
             <p className={styles.meta}>
               {step.why}
@@ -369,7 +376,7 @@ export function Wizard<A>(props: WizardProps<A>) {
                     if (before !== undefined) go(before);
                   }}
                 >
-                  Back
+                  {t("admin.wizard.wizard.back")}
                 </Button>
               )}
               {step.allowNotSure ? (
@@ -379,11 +386,13 @@ export function Wizard<A>(props: WizardProps<A>) {
                     forward(markNotSure(position, step.key, true));
                   }}
                 >
-                  Not sure
+                  {t("admin.wizard.wizard.not_sure")}
                 </Button>
               ) : null}
               <Button variant="primary" type="submit">
-                {returnToReview ? "Back to the review" : "Next"}
+                {returnToReview
+                  ? t("admin.wizard.wizard.back_to_the_review")
+                  : t("admin.wizard.wizard.next")}
               </Button>
             </div>
           </form>
@@ -391,7 +400,11 @@ export function Wizard<A>(props: WizardProps<A>) {
       </section>
       <p>
         {fullFormButton} · Your answers are saved after every step, so you can stop and pick this up
-        later from <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>.
+        later from{" "}
+        <TextLink href={`/sites/${siteId}/wizards`}>
+          {t("admin.wizard.wizard.unfinished_wizards")}
+        </TextLink>
+        .
       </p>
       {keepProblem === undefined ? null : (
         <Note tone="amber" alert>
@@ -429,11 +442,9 @@ function Review<A>(
   return (
     <>
       <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
-        Check your answers
+        {t("admin.wizard.wizard.check_your_answers")}
       </h2>
-      <p className={styles.meta}>
-        Nothing is saved as a record until you choose Save. Edit any answer first.
-      </p>
+      <p className={styles.meta}>{t("admin.wizard.wizard.nothing_is_saved_as_a")}</p>
       <dl>
         {props.steps.map((s) => {
           const shown = reviewAnswer(s, props.position, props.answerText(s, props.answers));
@@ -444,8 +455,8 @@ function Review<A>(
                 {shown.kind === "answer"
                   ? shown.text
                   : shown.kind === "not_sure"
-                    ? "Not sure"
-                    : "Not answered"}{" "}
+                    ? t("admin.wizard.wizard.not_sure")
+                    : t("admin.wizard.wizard.not_answered")}{" "}
                 <Button
                   variant="link"
                   aria-label={`Edit: ${s.question}`}
@@ -453,7 +464,7 @@ function Review<A>(
                     props.edit(s.key);
                   }}
                 >
-                  Edit
+                  {t("admin.wizard.wizard.edit")}
                 </Button>
               </dd>
             </div>
@@ -463,16 +474,19 @@ function Review<A>(
       {needed.length === 0 ? null : (
         <Note tone="amber">
           Still needed before saving: {needed.map((s) => s.question).join("; ")}. Answer{" "}
-          {needed.length === 1 ? "it" : "them"} with Edit, or keep this wizard for later.
+          {needed.length === 1 ? t("admin.wizard.wizard.it") : t("admin.wizard.wizard.them")} with
+          Edit, or keep this wizard for later.
         </Note>
       )}
-      {checking ? <p role="status">Checking for possible duplicates…</p> : null}
+      {checking ? (
+        <p role="status">{t("admin.wizard.wizard.checking_for_possible_duplicates")}</p>
+      ) : null}
       {mustConfirm ? (
         <div role="alert">
           <Note tone="amber">
             {duplicates.length === 1
-              ? "A record with a similar name is already here:"
-              : "Records with similar names are already here:"}
+              ? t("admin.wizard.wizard.a_record_with_a_similar")
+              : t("admin.wizard.wizard.records_with_similar_names_are")}
           </Note>
           <ul>
             {duplicates.map((d) => (
@@ -495,7 +509,7 @@ function Review<A>(
       ) : null}
       <div className={styles.actions}>
         <Button variant="secondary" onPress={props.back}>
-          Back
+          {t("admin.wizard.wizard.back")}
         </Button>
         <Button
           variant="primary"
@@ -504,7 +518,7 @@ function Review<A>(
             props.finish(false);
           }}
         >
-          {props.saveLabel ?? "Save as a draft record"}
+          {props.saveLabel ?? t("admin.wizard.wizard.save_as_a_draft_record")}
         </Button>
         {props.saveForApproval === undefined ? null : (
           <Button

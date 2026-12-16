@@ -26,6 +26,10 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // System settings › API keys (T-162b2, D-350).
   "api-keys",
   "audit",
+  // System settings › Archivematica (T-144b6, D-548; added by train-M3-14).
+  "archivematica",
+  // System settings › Bags (T-144b5, D-547; added by train-M3-12).
+  "bags",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",
@@ -46,6 +50,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "index",
   "invitation",
   "loans",
+  // "Lost your code?"'s emailed link (S-422, D-414).
+  "lost-code",
   // public_html's copies of the sites' fixed files (S-186a, D-254).
   "oculus-cache",
   "manifest",
@@ -99,6 +105,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // System settings › Working stages (T-193b) and Import from Omeka S
   // (T-099c), train-M3-6.
   "work-stages",
+  // System settings › Sync conflicts (T-162d, D-492).
+  "sync-conflicts",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */

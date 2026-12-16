@@ -542,7 +542,7 @@ function BlockList(props: {
                     onChange(swap(blocks, b, -1));
                   }}
                 >
-                  Move up
+                  {t("admin.sitedesign.pages_tab.move_up")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -551,7 +551,7 @@ function BlockList(props: {
                     onChange(swap(blocks, b, 1));
                   }}
                 >
-                  Move down
+                  {t("admin.sitedesign.pages_tab.move_down")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -559,7 +559,7 @@ function BlockList(props: {
                     onChange(blocks.filter((x) => x.key !== block.key));
                   }}
                 >
-                  Remove
+                  {t("admin.sitedesign.pages_tab.remove")}
                 </Button>
               </div>
               {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
@@ -569,7 +569,7 @@ function BlockList(props: {
       </ol>
       <div className={settings.row}>
         <Choice
-          label="A new block"
+          label={t("admin.sitedesign.pages_tab.a_new_block")}
           value={adding}
           options={props.choices}
           onChange={(value) => {
@@ -591,7 +591,7 @@ function BlockList(props: {
             ]);
           }}
         >
-          Add the block
+          {t("admin.sitedesign.pages_tab.add_the_block")}
         </Button>
       </div>
     </>
@@ -615,7 +615,7 @@ export function PagesTab(props: {
   const live = useSitePages(props.siteId);
   if (props.draft === null && live.data === undefined) {
     return live.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.pages_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(live.error)}
@@ -757,13 +757,12 @@ function PagesForm(props: {
   return (
     <form className={records.panel} aria-labelledby="pages-title" onSubmit={submit}>
       <h2 id="pages-title" className={records.sectionTitle}>
-        Pages
+        {t("admin.sitedesign.pages_tab.pages")}
       </h2>
-      <p className={records.meta}>
-        The site&apos;s own pages, such as About us or Visit. Each has an address on the site, such
-        as /about. An image shows on the public page only while its record is public on this site.
-      </p>
-      {pages.length === 0 ? <p className={records.meta}>This site has no pages yet.</p> : null}
+      <p className={records.meta}>{t("admin.sitedesign.pages_tab.the_site_s_own_pages")}</p>
+      {pages.length === 0 ? (
+        <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_pages")}</p>
+      ) : null}
       {/* The switch-over (T-131u, D-247): every simple page as a builder page that draws the same. */}
       {pages.some((p) => p.layout === undefined) ? (
         <Note tone="blue">
@@ -809,7 +808,7 @@ function PagesForm(props: {
                     setEditing(p.id);
                   }}
                 >
-                  Edit
+                  {t("admin.sitedesign.pages_tab.edit")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -819,11 +818,13 @@ function PagesForm(props: {
                     if (editing === p.id) setEditing(undefined);
                   }}
                 >
-                  Remove
+                  {t("admin.sitedesign.pages_tab.remove")}
                 </Button>
               </div>
               {problems.length > 0 && editing !== p.id ? (
-                <Note tone="amber">This page needs fixing: choose Edit.</Note>
+                <Note tone="amber">
+                  {t("admin.sitedesign.pages_tab.this_page_needs_fixing_choose")}
+                </Note>
               ) : null}
             </li>
           );
@@ -851,26 +852,19 @@ function PagesForm(props: {
           setEditing(id);
         }}
       >
-        Add a page
+        {t("admin.sitedesign.pages_tab.add_a_page")}
       </Button>
       <section className={styles.legal} aria-labelledby="legal-pages-title">
         <h3 id="legal-pages-title" className={records.sectionTitle}>
-          Legal pages
+          {t("admin.sitedesign.pages_tab.legal_pages")}
         </h3>
         <p className={records.meta}>
-          The privacy notice, terms of use and accessibility statement each have a fixed address.
-          While one is published, every public page links to it from the footer. Write their wording
-          yourself, or start from Oculus&apos;s starter wording.
+          {t("admin.sitedesign.pages_tab.the_privacy_notice_terms_of")}
         </p>
-        <Note tone="amber">
-          The starter wording is a starting point, not legal advice. Fill in every word in [square
-          brackets] (the page can&apos;t be published while one is left), take out what doesn&apos;t
-          apply, and have your organization&apos;s own attorney check each page before you publish
-          it.
-        </Note>
+        <Note tone="amber">{t("admin.sitedesign.pages_tab.the_starter_wording_is_a")}</Note>
         <fieldset className={styles.legalFeatures}>
           <legend className={records.meta}>
-            The starter wording describes these only when the site uses them. This site uses:
+            {t("admin.sitedesign.pages_tab.the_starter_wording_describes_these")}
           </legend>
           {LEGAL_FEATURES.map((f) => (
             <label key={f.id} className={styles.legalCheck}>
@@ -887,7 +881,7 @@ function PagesForm(props: {
           ))}
           <p className={records.meta}>
             {picked.length === 0
-              ? "Nothing was ticked from the site's settings and pages: tick what the site uses."
+              ? t("admin.sitedesign.pages_tab.nothing_was_ticked_from_the")
               : `Ticked from the site's settings and pages: ${picked.map((f) => f.label).join("; ")}. Check the rest yourself, such as the online deed of gift form.`}
           </p>
         </fieldset>
@@ -934,11 +928,11 @@ function PagesForm(props: {
       {page === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>
-            {page.title.trim() === "" ? "A new page" : page.title}
+            {page.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : page.title}
           </legend>
           <BracketsLeft address={page.address} title={page.title} blocks={blocksOfRow(page)} />
           <TextInput
-            label="Title"
+            label={t("admin.sitedesign.pages_tab.title")}
             value={page.title}
             maxLength={MAX_PAGE_TITLE}
             isRequired
@@ -948,8 +942,8 @@ function PagesForm(props: {
             }}
           />
           <TextInput
-            label="Address"
-            help="/ alone makes this the site's home page. Otherwise it starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours."
+            label={t("admin.sitedesign.pages_tab.address")}
+            help={t("admin.sitedesign.pages_tab.alone_makes_this_the_site")}
             value={page.address}
             maxLength={MAX_PAGE_ADDRESS}
             isRequired
@@ -1001,14 +995,11 @@ function PagesForm(props: {
       )}
 
       <h3 id="globals-title" className={records.sectionTitle}>
-        Global blocks
+        {t("admin.sitedesign.pages_tab.global_blocks")}
       </h3>
-      <p className={records.meta}>
-        A global block is edited once and shown on every page you place it on, such as your opening
-        hours. Change it here and every page that shows it changes too.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.pages_tab.a_global_block_is_edited")}</p>
       {globals.length === 0 ? (
-        <p className={records.meta}>This site has no global blocks yet.</p>
+        <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_global")}</p>
       ) : null}
       <ul className={styles.menuList} aria-labelledby="globals-title">
         {globals.map((x, i) => {
@@ -1025,7 +1016,9 @@ function PagesForm(props: {
               <span>
                 <strong>{name}</strong>{" "}
                 <span className={records.meta}>
-                  {where.length === 0 ? "Not on any page" : `On ${where.join(", ")}`}
+                  {where.length === 0
+                    ? t("admin.sitedesign.pages_tab.not_on_any_page")
+                    : `On ${where.join(", ")}`}
                 </span>
               </span>
               <div className={settings.row}>
@@ -1052,12 +1045,17 @@ function PagesForm(props: {
               </div>
               {where.length > 0 ? (
                 <p className={records.meta}>
-                  To remove it, take it off {where.length === 1 ? "that page" : "those pages"}{" "}
+                  To remove it, take it off{" "}
+                  {where.length === 1
+                    ? t("admin.sitedesign.pages_tab.that_page")
+                    : t("admin.sitedesign.pages_tab.those_pages")}{" "}
                   first.
                 </p>
               ) : null}
               {problems.length > 0 && editing !== x.id ? (
-                <Note tone="amber">This global block needs fixing: choose Edit.</Note>
+                <Note tone="amber">
+                  {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
+                </Note>
               ) : null}
             </li>
           );
@@ -1073,16 +1071,18 @@ function PagesForm(props: {
           setEditing(id);
         }}
       >
-        Add a global block
+        {t("admin.sitedesign.pages_tab.add_a_global_block")}
       </Button>
       {global === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>
-            {global.name.trim() === "" ? "A new global block" : global.name}
+            {global.name.trim() === ""
+              ? t("admin.sitedesign.pages_tab.a_new_global_block")
+              : global.name}
           </legend>
           <TextInput
-            label="Name"
-            help="For you and other staff: it isn't shown on the public site."
+            label={t("admin.sitedesign.pages_tab.name")}
+            help={t("admin.sitedesign.pages_tab.for_you_and_other_staff")}
             value={global.name}
             maxLength={MAX_GLOBAL_BLOCK_NAME}
             isRequired
@@ -1110,12 +1110,12 @@ function PagesForm(props: {
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Pages saved in the draft. Publish to show them.</Note>
+          <Note tone="green">{t("admin.sitedesign.pages_tab.pages_saved_in_the_draft")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save pages
+          {t("admin.sitedesign.pages_tab.save_pages")}
         </Button>
       </div>
     </form>
@@ -1185,7 +1185,11 @@ function RecordChoice(props: {
         onChange={props.onChange}
       />
       <div className={settings.row}>
-        <TextInput label="Find a record by words" value={words} onChange={setWords} />
+        <TextInput
+          label={t("admin.sitedesign.pages_tab.find_a_record_by_words")}
+          value={words}
+          onChange={setWords}
+        />
         <Button
           variant="secondary"
           isDisabled={words.trim() === "" || find.isPending}
@@ -1193,16 +1197,16 @@ function RecordChoice(props: {
             find.mutate(words.trim());
           }}
         >
-          Find
+          {t("admin.sitedesign.pages_tab.find")}
         </Button>
       </div>
       {find.error === null ? null : <Note tone="amber">{problemText(find.error)}</Note>}
       {find.data === undefined ? null : find.data.length === 0 ? (
         <p className={records.meta} role="status">
-          No records match.
+          {t("admin.sitedesign.pages_tab.no_records_match")}
         </p>
       ) : (
-        <ul className={styles.menuList} aria-label="Records found">
+        <ul className={styles.menuList} aria-label={t("admin.sitedesign.pages_tab.records_found")}>
           {find.data.map((r) => (
             <li key={r.recordId} className={settings.row}>
               <span>{r.title}</span>
@@ -1213,7 +1217,9 @@ function RecordChoice(props: {
                   props.onChange(r.recordId);
                 }}
               >
-                {r.recordId === props.value ? "Chosen" : `Use ${r.title}`}
+                {r.recordId === props.value
+                  ? t("admin.sitedesign.pages_tab.chosen")
+                  : `Use ${r.title}`}
               </Button>
             </li>
           ))}
@@ -1242,15 +1248,10 @@ function PopupFields(props: {
   ];
   return (
     <fieldset className={styles.menu}>
-      <legend className={records.sectionTitle}>Popup</legend>
-      <p className={records.meta}>
-        Show one of your global blocks in a box at the foot of this page, which visitors can close.
-        Keep it short. Once a visitor closes it, a small cookie on your public site keeps it from
-        coming back for a year (the box tells visitors so). To show it to everyone again, put the
-        text in a new global block.
-      </p>
+      <legend className={records.sectionTitle}>{t("admin.sitedesign.pages_tab.popup")}</legend>
+      <p className={records.meta}>{t("admin.sitedesign.pages_tab.show_one_of_your_global")}</p>
       <Choice
-        label="Popup"
+        label={t("admin.sitedesign.pages_tab.popup")}
         value={row.popupGlobalId}
         options={options}
         onChange={(popupGlobalId) => {
@@ -1262,8 +1263,8 @@ function PopupFields(props: {
       )}
       {row.popupGlobalId === "" ? null : (
         <TextInput
-          label="Popup title"
-          help="Shown at the top of the box, such as Closed for the holidays."
+          label={t("admin.sitedesign.pages_tab.popup_title")}
+          help={t("admin.sitedesign.pages_tab.shown_at_the_top_of")}
           value={row.popupTitle}
           maxLength={MAX_POPUP_TITLE}
           isRequired
@@ -1292,7 +1293,7 @@ export function BlockFields(props: {
       return (
         <>
           <Choice
-            label="Size"
+            label={t("admin.sitedesign.pages_tab.size")}
             value={block.level}
             options={[
               { id: "2", label: "Section heading" },
@@ -1303,7 +1304,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="Heading"
+            label={t("admin.sitedesign.pages_tab.heading")}
             value={block.text}
             maxLength={200}
             isRequired
@@ -1316,8 +1317,8 @@ export function BlockFields(props: {
     case "text":
       return (
         <TextInput
-          label="Text"
-          help="Plain text. Leave a blank line between paragraphs."
+          label={t("admin.sitedesign.pages_tab.text")}
+          help={t("admin.sitedesign.pages_tab.plain_text_leave_a_blank")}
           multiline
           value={block.text}
           isRequired
@@ -1331,11 +1332,15 @@ export function BlockFields(props: {
       return (
         <>
           <TextInput
-            label={block.type === "media" ? "The site image's ID" : "The digital asset's record ID"}
+            label={
+              block.type === "media"
+                ? t("admin.sitedesign.pages_tab.the_site_image_s_id")
+                : t("admin.sitedesign.pages_tab.the_digital_asset_s_record")
+            }
             help={
               block.type === "media"
-                ? "One of this site's own images, by its ID."
-                : "Its first image shows while the asset is public on this site."
+                ? t("admin.sitedesign.pages_tab.one_of_this_site_s")
+                : t("admin.sitedesign.pages_tab.its_first_image_shows_while")
             }
             value={block.recordId}
             isRequired
@@ -1344,7 +1349,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="What the image shows, in words"
+            label={t("admin.sitedesign.pages_tab.what_the_image_shows_in")}
             value={block.description}
             maxLength={250}
             isRequired
@@ -1353,7 +1358,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="Caption (optional)"
+            label={t("admin.sitedesign.pages_tab.caption_optional")}
             value={block.caption}
             maxLength={500}
             onChange={(caption) => {
@@ -1366,7 +1371,7 @@ export function BlockFields(props: {
       return (
         <>
           <Choice
-            label="Which form"
+            label={t("admin.sitedesign.pages_tab.which_form")}
             value={block.kind}
             options={FORM_KINDS.map((id) => ({ id, label: FORM_NAMES[id] }))}
             onChange={(value) => {
@@ -1378,8 +1383,8 @@ export function BlockFields(props: {
             {FORM_HELP[block.kind]} What visitors send arrives in Public submissions.
           </p>
           <TextInput
-            label="Introduction (optional)"
-            help="Plain text shown above the form."
+            label={t("admin.sitedesign.pages_tab.introduction_optional")}
+            help={t("admin.sitedesign.pages_tab.plain_text_shown_above_the")}
             multiline
             value={block.text}
             maxLength={MAX_FORM_INTRO}
@@ -1417,7 +1422,7 @@ export function BlockFields(props: {
                   onChange({ ...block, links: block.links.filter((r) => r.key !== row.key) });
                 }}
               >
-                Remove link
+                {t("admin.sitedesign.pages_tab.remove_link")}
               </Button>
             </div>
           ))}
@@ -1431,15 +1436,15 @@ export function BlockFields(props: {
               });
             }}
           >
-            Add a link
+            {t("admin.sitedesign.pages_tab.add_a_link")}
           </Button>
         </div>
       );
     case "search":
       return (
         <TextInput
-          label="Search box label (optional)"
-          help="Left empty: Search the collection."
+          label={t("admin.sitedesign.pages_tab.search_box_label_optional")}
+          help={t("admin.sitedesign.pages_tab.left_empty_search_the_collection")}
           value={block.text}
           maxLength={MAX_SEARCH_LABEL}
           onChange={(text) => {
@@ -1451,7 +1456,7 @@ export function BlockFields(props: {
       return (
         <>
           <TextInput
-            label="Heading (optional)"
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
             value={block.text}
             maxLength={200}
             onChange={(text) => {
@@ -1459,8 +1464,7 @@ export function BlockFields(props: {
             }}
           />
           <p className={records.meta}>
-            The site&apos;s published collections and fonds as cards, each with a picture, its
-            description and a View link.
+            {t("admin.sitedesign.pages_tab.the_site_s_published_collections")}
           </p>
         </>
       );
@@ -1504,7 +1508,7 @@ export function BlockFields(props: {
       return (
         <>
           <TextInput
-            label="Heading (optional)"
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
             value={block.text}
             maxLength={200}
             onChange={(text) => {
@@ -1513,7 +1517,7 @@ export function BlockFields(props: {
           />
           {block.type === "recent" ? (
             <TextInput
-              label="How many records"
+              label={t("admin.sitedesign.pages_tab.how_many_records")}
               help={`1 to ${String(MAX_RECENT_ITEMS)}: the site's most recently added or changed public records.`}
               value={block.count}
               isRequired
@@ -1522,7 +1526,9 @@ export function BlockFields(props: {
               }}
             />
           ) : (
-            <p className={records.meta}>The site&apos;s browse facets, as links to searches.</p>
+            <p className={records.meta}>
+              {t("admin.sitedesign.pages_tab.the_site_s_browse_facets")}
+            </p>
           )}
         </>
       );
@@ -1531,11 +1537,15 @@ export function BlockFields(props: {
       return (
         <>
           <RecordChoice
-            label={block.type === "items" ? "The collection's record ID" : "The fonds' record ID"}
+            label={
+              block.type === "items"
+                ? t("admin.sitedesign.pages_tab.the_collection_s_record_id")
+                : t("admin.sitedesign.pages_tab.the_fonds_record_id")
+            }
             help={
               block.type === "items"
-                ? "Its published parts show as a grid while it is public on this site."
-                : "Its published finding-aid tree shows while it is public on this site."
+                ? t("admin.sitedesign.pages_tab.its_published_parts_show_as")
+                : t("admin.sitedesign.pages_tab.its_published_finding_aid_tree")
             }
             siteId={props.siteId}
             value={block.recordId}
@@ -1545,7 +1555,7 @@ export function BlockFields(props: {
           />
           {block.type === "items" ? (
             <TextInput
-              label="How many items"
+              label={t("admin.sitedesign.pages_tab.how_many_items")}
               help={`1 to ${String(MAX_GRID_ITEMS)}.`}
               value={block.count}
               isRequired
@@ -1560,8 +1570,8 @@ export function BlockFields(props: {
       return (
         <>
           <RecordChoice
-            label="The featured record's ID"
-            help="Shown with its image and title while it is public on this site."
+            label={t("admin.sitedesign.pages_tab.the_featured_record_s_id")}
+            help={t("admin.sitedesign.pages_tab.shown_with_its_image_and")}
             siteId={props.siteId}
             value={block.recordId}
             onChange={(recordId) => {
@@ -1569,7 +1579,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="What the image shows, in words"
+            label={t("admin.sitedesign.pages_tab.what_the_image_shows_in")}
             value={block.description}
             maxLength={250}
             isRequired
@@ -1578,7 +1588,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="Caption (optional)"
+            label={t("admin.sitedesign.pages_tab.caption_optional")}
             value={block.caption}
             maxLength={500}
             onChange={(caption) => {
@@ -1592,11 +1602,11 @@ export function BlockFields(props: {
       return (
         <>
           <TextInput
-            label="Heading (optional)"
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
             help={
               block.type === "decades"
-                ? "Left empty: Browse by decade."
-                : "Left empty: Latest arrivals."
+                ? t("admin.sitedesign.pages_tab.left_empty_browse_by_decade")
+                : t("admin.sitedesign.pages_tab.left_empty_latest_arrivals")
             }
             value={block.text}
             maxLength={200}
@@ -1606,7 +1616,7 @@ export function BlockFields(props: {
           />
           {block.type === "departures" ? (
             <TextInput
-              label="How many records"
+              label={t("admin.sitedesign.pages_tab.how_many_records")}
               help={`1 to ${String(MAX_RECENT_ITEMS)}: the newest public records, as a departure board.`}
               value={block.count}
               isRequired
@@ -1616,7 +1626,7 @@ export function BlockFields(props: {
             />
           ) : (
             <p className={records.meta}>
-              Every decade the site&apos;s public records cover, as links to searches.
+              {t("admin.sitedesign.pages_tab.every_decade_the_site_s")}
             </p>
           )}
         </>
@@ -1629,7 +1639,7 @@ export function BlockFields(props: {
       return (
         <>
           <TextInput
-            label="Heading (optional)"
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
             value={block.text}
             maxLength={200}
             onChange={(text) => {
@@ -1638,8 +1648,8 @@ export function BlockFields(props: {
           />
           <p className={records.meta}>
             {isMap
-              ? "Each place shows as a pin where it has a position, and in a list, while it is public on this site. Its position becomes public only here. The map's tiles come from the provider in System settings, which sees each visitor's address: say so in the site's privacy notice."
-              : "Each record shows by its first image while it is public on this site."}
+              ? t("admin.sitedesign.pages_tab.each_place_shows_as_a")
+              : t("admin.sitedesign.pages_tab.each_record_shows_by_its")}
           </p>
           {block.frames.map((recordId, i) => (
             <div
@@ -1652,8 +1662,8 @@ export function BlockFields(props: {
                 label={`${item} ${String(i + 1)}: record ID`}
                 help={
                   isMap
-                    ? "A place record, with its latitude and longitude for a pin."
-                    : "A digital asset with an image, or any public record with one."
+                    ? t("admin.sitedesign.pages_tab.a_place_record_with_its")
+                    : t("admin.sitedesign.pages_tab.a_digital_asset_with_an")
                 }
                 siteId={props.siteId}
                 value={recordId}
@@ -1679,7 +1689,9 @@ export function BlockFields(props: {
               onChange({ ...block, frames: [...block.frames, ""] });
             }}
           >
-            {isMap ? "Add a place" : "Add a frame"}
+            {isMap
+              ? t("admin.sitedesign.pages_tab.add_a_place")
+              : t("admin.sitedesign.pages_tab.add_a_frame")}
           </Button>
         </>
       );
@@ -1688,8 +1700,8 @@ export function BlockFields(props: {
       return (
         <>
           <RecordChoice
-            label="The postcard's record ID"
-            help="Shown with its image, its title and your message while it is public on this site."
+            label={t("admin.sitedesign.pages_tab.the_postcard_s_record_id")}
+            help={t("admin.sitedesign.pages_tab.shown_with_its_image_its")}
             siteId={props.siteId}
             value={block.recordId}
             onChange={(recordId) => {
@@ -1697,7 +1709,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="What the image shows, in words"
+            label={t("admin.sitedesign.pages_tab.what_the_image_shows_in")}
             value={block.description}
             maxLength={250}
             isRequired
@@ -1706,7 +1718,7 @@ export function BlockFields(props: {
             }}
           />
           <TextInput
-            label="Message (optional)"
+            label={t("admin.sitedesign.pages_tab.message_optional")}
             multiline
             value={block.caption}
             maxLength={MAX_POSTCARD_MESSAGE}
@@ -1726,14 +1738,16 @@ export function BlockFields(props: {
       return (
         <>
           <Choice
-            label="Global block"
+            label={t("admin.sitedesign.pages_tab.global_block")}
             value={block.globalId}
             options={options.map((x) => ({ id: x.id, label: x.name }))}
             onChange={(globalId) => {
               onChange({ ...block, globalId });
             }}
           />
-          <p className={records.meta}>Shared with other pages: edit it under Global blocks.</p>
+          <p className={records.meta}>
+            {t("admin.sitedesign.pages_tab.shared_with_other_pages_edit")}
+          </p>
         </>
       );
     }

@@ -120,8 +120,9 @@ import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
+import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
-import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
+import { backupPlace, startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
@@ -305,6 +306,18 @@ export const FORMAT_EVERY_MS = 300_000;
 const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
 /** How often a server that stays up checks stored files' fixity (T-144b2): as cron does. */
 export const FIXITY_EVERY_MS = 300_000;
+/** How often a server that stays up makes preservation copies (T-144b4): as cron does. */
+export const COPY_EVERY_MS = 300_000;
+/** How long that server's pass may spend: it shares its event loop with visitors. */
+const COPY_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up builds bags (T-144b5): as cron does. */
+export const BAG_EVERY_MS = 300_000;
+/** How long that server's pass may spend. */
+const BAG_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up sends and follows Archivematica transfers (T-144b6). */
+export const ARCHIVEMATICA_EVERY_MS = 300_000;
+/** How long that server's pass may spend. */
+const ARCHIVEMATICA_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1287,6 +1300,42 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Preservation copies (T-144b4, D-546): a baseline TIFF of each record
+  // file whose image format is at risk, made in the background job only,
+  // for at most 10 seconds a cron run (5 on a server that stays up, which
+  // shares its event loop with visitors). Loaded only when it runs (S-188).
+  const copyPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              await service.makePreservationCopies({
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "copyPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, COPY_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -1339,6 +1388,16 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               service.receivePublicSubmission(context, siteId, pageId, answers, sealNonce),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
+          // "Do you know more about this item? · Report a problem" (T-196a), its
+          // form sealed with its own key, so a site form's seal never opens it.
+          itemMessages: {
+            seal: new SubmissionSeal(sealKeyFor(keys, "item message")),
+            target: (context, siteId, recordId) =>
+              service.itemMessageTarget(context, siteId, recordId),
+            submit: (context, siteId, recordId, message, sealNonce) =>
+              service.receiveItemMessage(context, siteId, recordId, message, sealNonce),
+            ...(options.formClock === undefined ? {} : { clock: options.formClock }),
+          },
         });
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
   // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.
@@ -1346,6 +1405,104 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // What Claude's tools say about addresses (S-198): each public site's, as
   // "View public site" shows it, and where path names go.
   const originsBySite = publicOriginsBySite(publicSites);
+  // BagIt export (T-144b5, D-547): the folder bags are written to (the
+  // backup folder's bags/, checked as backups check theirs), and the public
+  // origin of a site on this server, which a public bag's records link to.
+  const bagFolder = (): string | undefined => {
+    const place = backupPlace(env);
+    return "problem" in place ? undefined : join(place.dir, "bags");
+  };
+  const bagSiteOrigin = (organizationId: string, siteId: string): string | undefined =>
+    originsBySite.get(publicOriginKey(organizationId, siteId));
+  // The bag builder (T-144b5, D-547): in the background job only, at most
+  // 15 seconds a cron run (5 on a server that stays up). Loaded only when
+  // it runs (S-188).
+  const bagPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              await service.buildBags({
+                dir: bagFolder,
+                siteOrigin: bagSiteOrigin,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "bagPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, BAG_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // Two-way Archivematica (T-144b6, D-548): the transfer folder and the
+  // hosts the operator allows; the pass runs in the background job only,
+  // at most 10 seconds a cron run (5 on a server that stays up), and loads
+  // its code only when a transfer is waiting (S-188).
+  const archivematicaPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const transport = await import("./archivematica-transport.js");
+              await service.runArchivematica({
+                // Checked each time it is used: it touches the disk only when there is work.
+                dir: () => {
+                  const found = transport.archivematicaFolder(env);
+                  return found !== undefined && "dir" in found ? found.dir : undefined;
+                },
+                bagDir: bagFolder,
+                client: transport.httpsArchivematicaClient({
+                  hosts: transport.archivematicaHosts(env),
+                  allowPrivate: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
+                }),
+                keyring: keys,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: ARCHIVEMATICA_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({
+                  event: "service_error",
+                  operation: "archivematicaPass",
+                  ...redactedError(error),
+                });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, ARCHIVEMATICA_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   const toolSetting: ToolSetting = {
     ...(pathSites === undefined ? {} : { pathSites }),
     // How many records a batch takes in one call (S-424, D-410).
@@ -1385,6 +1542,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
+      // BagIt export (T-144b5, D-547): bags go to the backup folder's bags/;
+      // a public bag names a site with a public address on this server.
+      bags: { dir: bagFolder, siteOrigin: bagSiteOrigin },
+      // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
+      // same keyring; the operator's hosts and transfer folder.
+      archivematica: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
@@ -1456,6 +1619,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
+              // Saving the owner's sign-in, an option (S-598, D-557): sealed
+              // with the server's key; checked against the writer's address.
+              keyring: keys,
+              ...(env.OCULUS_DATABASE_URL === undefined || env.OCULUS_DATABASE_URL === ""
+                ? {}
+                : { writerUrl: env.OCULUS_DATABASE_URL }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },
@@ -1528,7 +1697,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Renewal reminders to members (T-142g2): only with mail set up.
       ...(mailer === undefined
         ? {}
-        : { memberships: { remind: mailer.deliverMembershipReminder } }),
+        : {
+            memberships: { remind: mailer.deliverMembershipReminder },
+            // Policy renewal reminders to staff (T-170c2b).
+            insurance: { remind: mailer.deliverPolicyReminder },
+          }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {
@@ -1551,6 +1724,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(mailer === undefined ? {} : { deliverTwoStepChanged: mailer.deliverTwoStepChanged }),
       // Emailed two-step codes (T-104b, D-215): only with a real sender.
       ...(mailer === undefined ? {} : { deliverTwoStepCode: mailer.deliverTwoStepCode }),
+      // "Lost your code?" (S-422, D-414): the link, then the notices.
+      ...(mailer === undefined
+        ? {}
+        : {
+            deliverLostCodeLink: mailer.deliverLostCodeLink,
+            deliverLostCodeReset: mailer.deliverLostCodeReset,
+          }),
       mailAvailable: realMail,
       log,
       warnSharedAddress: production,
@@ -1558,6 +1738,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...(options.desktop === true ? { desktop: true } : {}),
+      // Single sign-on (T-156a, D-417): the callback is on the admin's own origin.
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { providerSignIn: { adminOrigin } }),
       // The sign-in screens' pictures from the collection (T-124k, D-409).
       signInPictures: {
         files,
@@ -1699,6 +1883,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let cleanup: ReturnType<typeof startCleanup> | undefined;
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
+  let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -1740,6 +1925,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await syncPass?.stop();
         await formatPass?.stop();
         await fixityPass?.stop();
+        await copyPass?.stop();
+        await bagPass?.stop();
+        await archivematicaPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and
@@ -1754,6 +1942,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           cleanup?.stop(),
           notices?.stop(),
           jobNotice?.then((job) => job.stop()),
+          itemMessageAlerts?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
       },
@@ -1892,6 +2081,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
+      // Messages from the public (T-196c3): each site's managers, when its
+      // setting is on; urgent ones at once, the rest at most hourly. Loaded
+      // when needed: one-request start-up stays within its module budget.
+      const deliverItemMessages = mailer.deliverItemMessages;
+      itemMessageAlerts = import("./item-message-alerts.js").then(({ startItemMessageAlerts }) =>
+        startItemMessageAlerts({
+          db: options.db,
+          deliver: deliverItemMessages,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
       // The update job stopped (T-127b): system managers, once a day, with the fix.
       if (gitStatusFile !== undefined) {
         const deliverStopped = mailer.deliverUpdateJobStopped;

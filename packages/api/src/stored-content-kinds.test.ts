@@ -30,6 +30,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RecordId } from "@oculus/core";
 import { purgeCandidates, sql } from "@oculus/db";
+import { FIXITY_HOLDERS_BESIDE_VIEW } from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
 import { actorOf } from "../../service/src/people.fixtures.js";
 import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
@@ -42,6 +43,19 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  archivematica_links: {
+    why: "which file the organization's own Archivematica preserved from a content (T-144b6, D-548; sorted by train-M3-14), a link to a copy outside Oculus, not a copy in the store",
+    columns: "aip_uuid dip_uuid file_uuid linked_at organization_id record_id sha256 transfer_id",
+  },
+  archivematica_transfer_files: {
+    why: "an entry written into a zipped bag in the Archivematica transfer folder outside the store, deleted when the transfer finishes (T-144b6, D-548; sorted by train-M3-14), not a copy",
+    columns:
+      "byte_size crc32 local_offset name organization_id payload_path position record_id sha256 transfer_id",
+  },
+  bag_export_entries: {
+    why: "a file written into a BagIt bag, kept in the bag's own folder outside the store until the bag's manifests are written (T-144b5, D-547), not a copy",
+    columns: "bag_id byte_size organization_id path sha256 sha512",
+  },
   file_fixity: {
     why: "a content's last fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at last_ok_at location organization_id outcome sha256",
@@ -81,6 +95,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "a content's scan state, not a copy; an infected one is kept by its own line in stored_content_kept",
     columns:
       "attempts failure generation leased_until next_attempt_at organization_id quarantined_at released_at rescan_requested_at scanned_at sha256 signature state updated_at",
+  },
+  preservation_copy_waits: {
+    why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
+    columns: "attempts copier noted_at organization_id reason retry_at source_sha256",
   },
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",
@@ -211,6 +229,14 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
       VALUES (${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length},
               'image/png', 10, 10, 'An invented banner', ${actorOf(w.root)})`);
   },
+  // A preservation copy (T-144b4, D-546): one per original content.
+  preservation_copies: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.preservation_copies
+      (organization_id, source_sha256, sha256, byte_size, media_type, width, height, made_with,
+       made_by)
+      VALUES (${w.a}::uuid, ${sha(randomBytes(32))}, ${sha(body)}, ${body.length}, 'image/tiff',
+              10, 10, 'oculus-tiff 1', 'system:preservation-copies')`);
+  },
 };
 
 /**
@@ -267,6 +293,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
       (organization_id, id, kind, media_id, site_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${w.a1}::uuid,
               ${sha(body)}, ${body.length}, 'system:test')`);
+  },
+  preservation_copy_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.preservation_copy_events
+      (organization_id, id, kind, source_sha256, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', ${sha(randomBytes(32))}, ${sha(body)},
+              ${body.length}, 'system:test')`);
   },
 };
 
@@ -442,9 +474,14 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
     expect(await viewReads("stored_contents")).toEqual(held);
     expect(await viewReads("stored_content_events")).toEqual(logs);
     // The fixity checks' contents (T-144b2): every holder too, besides their
-    // own checks and the logs that date a logo's or picture's last attach.
+    // own checks and the logs that date a logo's or picture's last attach;
+    // preservation copies are added beside the view by file-fixity.ts
+    // (T-144b4, D-546: their migration sorts before the view's until the
+    // merge train renumbers it), so they count as read too.
     const fixityExtras = ["file_fixity", "site_logo_events", "site_media_events"];
-    expect(await viewReads("fixity_contents")).toEqual([...held, ...fixityExtras].sort());
+    expect([...(await viewReads("fixity_contents")), ...FIXITY_HOLDERS_BESIDE_VIEW].sort()).toEqual(
+      [...held, ...fixityExtras].sort(),
+    );
     expect(bodyReads(await functionBody("stored_content_kept"))).toEqual(
       [...held, "file_scans"].sort(),
     );

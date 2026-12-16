@@ -21,6 +21,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { instantOf, localInputOf } from "./HeadersFootersTab";
 import { reasonsAt } from "./links";
+import { t } from "../i18n";
 
 type State = "draft" | "published";
 
@@ -98,7 +99,7 @@ function DeleteButton(props: { readonly name: string; readonly onConfirm: () => 
           setAsking(false);
         }}
       >
-        Keep it
+        {t("admin.sitedesign.news_events_tabs.keep_it")}
       </Button>
     </>
   ) : (
@@ -108,7 +109,7 @@ function DeleteButton(props: { readonly name: string; readonly onConfirm: () => 
         setAsking(true);
       }}
     >
-      Delete
+      {t("admin.sitedesign.news_events_tabs.delete")}
     </Button>
   );
 }
@@ -186,7 +187,7 @@ export function NewsTab(props: { readonly siteId: string }) {
   const at = (field: string) => reasonsAt(save.error, [field]);
   if (list.data === undefined) {
     return list.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.news_events_tabs.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(list.error)}
@@ -196,13 +197,14 @@ export function NewsTab(props: { readonly siteId: string }) {
   return (
     <section className={records.panel} aria-labelledby="news-title">
       <h2 id="news-title" className={records.sectionTitle}>
-        News
+        {t("admin.sitedesign.news_events_tabs.news")}
       </h2>
       <p className={records.meta}>
-        Posts shown at this site&apos;s /news, newest first. A post is saved on its own; only
-        published ones are on the public site.
+        {t("admin.sitedesign.news_events_tabs.posts_shown_at_this_site")}
       </p>
-      {list.data.posts.length === 0 ? <p className={records.meta}>No news yet.</p> : null}
+      {list.data.posts.length === 0 ? (
+        <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_news_yet")}</p>
+      ) : null}
       <ul className={styles.menuList}>
         {list.data.posts.map((p) => (
           <li
@@ -215,7 +217,9 @@ export function NewsTab(props: { readonly siteId: string }) {
               <strong>{p.post.title}</strong>{" "}
               <span className={records.meta}>
                 {p.post.date} · /news/{p.post.slug} ·{" "}
-                {p.state === "published" ? "Published" : "Draft"}
+                {p.state === "published"
+                  ? t("admin.sitedesign.news_events_tabs.published")
+                  : t("admin.sitedesign.news_events_tabs.draft")}
               </span>
             </span>
             <div className={settings.row}>
@@ -233,7 +237,7 @@ export function NewsTab(props: { readonly siteId: string }) {
                   });
                 }}
               >
-                Edit
+                {t("admin.sitedesign.news_events_tabs.edit")}
               </Button>
               <DeleteButton
                 name={p.post.title}
@@ -255,16 +259,25 @@ export function NewsTab(props: { readonly siteId: string }) {
             setEditing({ id: null, version: 0 });
           }}
         >
-          Write a post
+          {t("admin.sitedesign.news_events_tabs.write_a_post")}
         </Button>
       ) : (
-        <form aria-label={editing.id === null ? "A new post" : "Edit the post"} onSubmit={submit}>
+        <form
+          aria-label={
+            editing.id === null
+              ? t("admin.sitedesign.news_events_tabs.a_new_post")
+              : t("admin.sitedesign.news_events_tabs.edit_the_post")
+          }
+          onSubmit={submit}
+        >
           <fieldset className={styles.menu}>
             <legend className={records.sectionTitle}>
-              {editing.id === null ? "A new post" : "Edit the post"}
+              {editing.id === null
+                ? t("admin.sitedesign.news_events_tabs.a_new_post")
+                : t("admin.sitedesign.news_events_tabs.edit_the_post")}
             </legend>
             <TextInput
-              label="Title"
+              label={t("admin.sitedesign.news_events_tabs.title")}
               value={form.title}
               maxLength={200}
               isRequired
@@ -274,8 +287,8 @@ export function NewsTab(props: { readonly siteId: string }) {
               }}
             />
             <TextInput
-              label="Address"
-              help="After /news/: lower-case letters, digits and hyphens, such as opening-hours."
+              label={t("admin.sitedesign.news_events_tabs.address")}
+              help={t("admin.sitedesign.news_events_tabs.after_news_lower_case_letters")}
               value={form.slug}
               maxLength={80}
               isRequired
@@ -285,8 +298,8 @@ export function NewsTab(props: { readonly siteId: string }) {
               }}
             />
             <TextInput
-              label="Date"
-              help="Written 2026-12-01."
+              label={t("admin.sitedesign.news_events_tabs.date")}
+              help={t("admin.sitedesign.news_events_tabs.written_2026_12_01")}
               value={form.date}
               isRequired
               errors={at("date")}
@@ -295,8 +308,8 @@ export function NewsTab(props: { readonly siteId: string }) {
               }}
             />
             <TextInput
-              label="Text"
-              help="Plain text. Leave a blank line between paragraphs."
+              label={t("admin.sitedesign.news_events_tabs.text")}
+              help={t("admin.sitedesign.news_events_tabs.plain_text_leave_a_blank")}
               multiline
               value={form.text}
               isRequired
@@ -306,7 +319,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               }}
             />
             <Choice
-              label="Shown"
+              label={t("admin.sitedesign.news_events_tabs.shown")}
               value={form.state}
               options={STATES}
               onChange={(value) => {
@@ -316,7 +329,7 @@ export function NewsTab(props: { readonly siteId: string }) {
             <Problems error={save.error} />
             <div className={records.actions}>
               <Button type="submit" variant="primary" isDisabled={save.isPending}>
-                Save the post
+                {t("admin.sitedesign.news_events_tabs.save_the_post")}
               </Button>
               <Button
                 variant="secondary"
@@ -324,7 +337,7 @@ export function NewsTab(props: { readonly siteId: string }) {
                   setEditing(undefined);
                 }}
               >
-                Cancel
+                {t("admin.sitedesign.news_events_tabs.cancel")}
               </Button>
             </div>
           </fieldset>
@@ -332,7 +345,7 @@ export function NewsTab(props: { readonly siteId: string }) {
       )}
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Post saved.</Note>
+          <Note tone="green">{t("admin.sitedesign.news_events_tabs.post_saved")}</Note>
         </div>
       ) : null}
     </section>
@@ -432,7 +445,7 @@ export function EventsTab(props: { readonly siteId: string }) {
   const at = (field: string) => reasonsAt(save.error, [field]);
   if (list.data === undefined) {
     return list.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.news_events_tabs.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(list.error)}
@@ -442,14 +455,16 @@ export function EventsTab(props: { readonly siteId: string }) {
   return (
     <section className={records.panel} aria-labelledby="events-title">
       <h2 id="events-title" className={records.sectionTitle}>
-        Events
+        {t("admin.sitedesign.news_events_tabs.events")}
       </h2>
       <p className={records.meta}>
         Events shown at this site&apos;s /events while they haven&apos;t ended, soonest first. Times
         are in {Intl.DateTimeFormat().resolvedOptions().timeZone} here; the public site shows them
         in your organization&apos;s time zone.
       </p>
-      {list.data.events.length === 0 ? <p className={records.meta}>No events yet.</p> : null}
+      {list.data.events.length === 0 ? (
+        <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_events_yet")}</p>
+      ) : null}
       <ul className={styles.menuList}>
         {list.data.events.map((e) => (
           <li
@@ -461,7 +476,10 @@ export function EventsTab(props: { readonly siteId: string }) {
             <span>
               <strong>{e.event.title}</strong>{" "}
               <span className={records.meta}>
-                {shownTime(e.event.startsAt)} · {e.state === "published" ? "Published" : "Draft"}
+                {shownTime(e.event.startsAt)} ·{" "}
+                {e.state === "published"
+                  ? t("admin.sitedesign.news_events_tabs.published")
+                  : t("admin.sitedesign.news_events_tabs.draft")}
                 {e.importedFrom === null
                   ? ""
                   : ` · imported from ${e.importedFrom.site ?? "another site"}`}
@@ -483,7 +501,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                   });
                 }}
               >
-                Edit
+                {t("admin.sitedesign.news_events_tabs.edit")}
               </Button>
               <DeleteButton
                 name={e.event.title}
@@ -505,16 +523,25 @@ export function EventsTab(props: { readonly siteId: string }) {
             setEditing({ id: null, version: 0 });
           }}
         >
-          Add an event
+          {t("admin.sitedesign.news_events_tabs.add_an_event")}
         </Button>
       ) : (
-        <form aria-label={editing.id === null ? "A new event" : "Edit the event"} onSubmit={submit}>
+        <form
+          aria-label={
+            editing.id === null
+              ? t("admin.sitedesign.news_events_tabs.a_new_event")
+              : t("admin.sitedesign.news_events_tabs.edit_the_event")
+          }
+          onSubmit={submit}
+        >
           <fieldset className={styles.menu}>
             <legend className={records.sectionTitle}>
-              {editing.id === null ? "A new event" : "Edit the event"}
+              {editing.id === null
+                ? t("admin.sitedesign.news_events_tabs.a_new_event")
+                : t("admin.sitedesign.news_events_tabs.edit_the_event")}
             </legend>
             <TextInput
-              label="Title"
+              label={t("admin.sitedesign.news_events_tabs.title")}
               value={form.title}
               maxLength={200}
               isRequired
@@ -525,7 +552,7 @@ export function EventsTab(props: { readonly siteId: string }) {
             />
             <div className={settings.row}>
               <Field
-                label="Starts"
+                label={t("admin.sitedesign.news_events_tabs.starts")}
                 name="event-starts"
                 type="datetime-local"
                 value={form.start}
@@ -535,7 +562,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                 }}
               />
               <Field
-                label="Ends"
+                label={t("admin.sitedesign.news_events_tabs.ends")}
                 name="event-ends"
                 type="datetime-local"
                 value={form.end}
@@ -546,7 +573,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               />
             </div>
             <TextInput
-              label="Place (optional)"
+              label={t("admin.sitedesign.news_events_tabs.place_optional")}
               value={form.place}
               maxLength={200}
               errors={at("place")}
@@ -555,8 +582,8 @@ export function EventsTab(props: { readonly siteId: string }) {
               }}
             />
             <TextInput
-              label="Description (optional)"
-              help="Plain text. Leave a blank line between paragraphs."
+              label={t("admin.sitedesign.news_events_tabs.description_optional")}
+              help={t("admin.sitedesign.news_events_tabs.plain_text_leave_a_blank")}
               multiline
               value={form.text}
               errors={at("paragraphs")}
@@ -565,7 +592,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               }}
             />
             <Choice
-              label="Shown"
+              label={t("admin.sitedesign.news_events_tabs.shown")}
               value={form.state}
               options={STATES}
               onChange={(value) => {
@@ -575,7 +602,7 @@ export function EventsTab(props: { readonly siteId: string }) {
             <Problems error={save.error} />
             <div className={records.actions}>
               <Button type="submit" variant="primary" isDisabled={save.isPending}>
-                Save the event
+                {t("admin.sitedesign.news_events_tabs.save_the_event")}
               </Button>
               <Button
                 variant="secondary"
@@ -583,7 +610,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                   setEditing(undefined);
                 }}
               >
-                Cancel
+                {t("admin.sitedesign.news_events_tabs.cancel")}
               </Button>
             </div>
           </fieldset>
@@ -594,10 +621,11 @@ export function EventsTab(props: { readonly siteId: string }) {
           <Note tone="green">{saved}</Note>
         </div>
       )}
-      <h3 className={records.sectionTitle}>Other sites&apos; events</h3>
+      <h3 className={records.sectionTitle}>
+        {t("admin.sitedesign.news_events_tabs.other_sites_events")}
+      </h3>
       <p className={records.meta}>
-        The published, coming events of every other site on this server. Importing one makes a copy
-        this site owns and can change; nothing stays linked.
+        {t("admin.sitedesign.news_events_tabs.the_published_coming_events_of")}
       </p>
       {!browsing ? (
         <Button
@@ -606,18 +634,23 @@ export function EventsTab(props: { readonly siteId: string }) {
             setBrowsing(true);
           }}
         >
-          Show other sites&apos; events
+          {t("admin.sitedesign.news_events_tabs.show_other_sites_events")}
         </Button>
       ) : importable.data === undefined ? (
         importable.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.sitedesign.news_events_tabs.loading")}</p>
         ) : (
           <Note tone="amber">{problemText(importable.error)}</Note>
         )
       ) : importable.data.events.length === 0 ? (
-        <p className={records.meta}>No other site has coming events.</p>
+        <p className={records.meta}>
+          {t("admin.sitedesign.news_events_tabs.no_other_site_has_coming")}
+        </p>
       ) : (
-        <ul className={styles.menuList} aria-label="Other sites' events">
+        <ul
+          className={styles.menuList}
+          aria-label={t("admin.sitedesign.news_events_tabs.other_sites_events")}
+        >
           {importable.data.events.map((e) => (
             <li key={`${e.sourceSiteId}/${e.eventId}`} className={styles.pageRow}>
               <span>

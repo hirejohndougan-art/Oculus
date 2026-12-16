@@ -13,6 +13,7 @@ import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
 import styles from "./Settings.module.css";
+import { t as tr } from "../i18n";
 
 const KEY = ["relationship-types"] as const;
 const KINDS = [
@@ -74,7 +75,9 @@ function Kinds(props: {
   return (
     <fieldset className={records.fieldset}>
       <legend className={records.legend}>{props.legend}</legend>
-      <p className={records.meta}>None ticked: any kind of record.</p>
+      <p className={records.meta}>
+        {tr("admin.settings.relationship_types.none_ticked_any_kind_of")}
+      </p>
       {KINDS.map(([id, label]) => (
         <CheckboxField
           key={id}
@@ -133,36 +136,38 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
   return (
     <fieldset className={records.fieldset}>
       <legend className={records.legend}>
-        {t === undefined ? "A new relationship type" : `Change ${t.label}`}
+        {t === undefined
+          ? tr("admin.settings.relationship_types.a_new_relationship_type")
+          : `Change ${t.label}`}
       </legend>
       {t === undefined ? (
         <TextInput
-          label="Key"
+          label={tr("admin.settings.relationship_types.key")}
           value={key}
           onChange={setKey}
           maxLength={64}
-          help="Lowercase letters, digits and _; it never changes. For example photographed."
+          help={tr("admin.settings.relationship_types.lowercase_letters_digits_and_it")}
         />
       ) : null}
       <TextInput
-        label="Read from the record that holds the link"
+        label={tr("admin.settings.relationship_types.read_from_the_record_that")}
         value={label}
         onChange={setLabel}
         maxLength={100}
-        help="For example photographed."
+        help={tr("admin.settings.relationship_types.for_example_photographed")}
       />
       <TextInput
-        label="Read from the record linked to"
+        label={tr("admin.settings.relationship_types.read_from_the_record_linked")}
         value={inverse}
         onChange={setInverse}
         maxLength={100}
-        help="For example photographed by."
+        help={tr("admin.settings.relationship_types.for_example_photographed_by")}
       />
       <Kinds legend="Records that may hold such a link" value={from} onChange={setFrom} />
       <Kinds legend="Records such a link may point to" value={to} onChange={setTo} />
       {t === undefined ? null : (
         <p className={records.meta}>
-          Kinds can be added, never taken away: links already made with this type must stay valid.
+          {tr("admin.settings.relationship_types.kinds_can_be_added_never")}
         </p>
       )}
       {problem === null ? null : (
@@ -172,10 +177,10 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
       )}
       <div className={records.actions}>
         <Button variant="primary" onPress={() => void save()} isDisabled={busy}>
-          Save
+          {tr("admin.settings.relationship_types.save")}
         </Button>
         <Button variant="secondary" onPress={props.onDone} isDisabled={busy}>
-          Cancel
+          {tr("admin.settings.relationship_types.cancel")}
         </Button>
       </div>
     </fieldset>
@@ -189,7 +194,9 @@ export function RelationshipTypes() {
   const list = types.data ?? [];
   return (
     <>
-      <h2 className={records.sectionTitle}>Relationship types</h2>
+      <h2 className={records.sectionTitle}>
+        {tr("admin.settings.relationship_types.relationship_types")}
+      </h2>
       <p className={records.lead}>
         Kinds of link between records, read both ways: a photographer <em>photographed</em> a print,
         and the print was <em>photographed by</em> the photographer. A record link can name one by
@@ -202,21 +209,27 @@ export function RelationshipTypes() {
       )}
       {list.length === 0 ? (
         types.data === undefined ? null : (
-          <p className={records.empty}>No relationship types yet.</p>
+          <p className={records.empty}>
+            {tr("admin.settings.relationship_types.no_relationship_types_yet")}
+          </p>
         )
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
-            <caption className="visually-hidden">Relationship types</caption>
+            <caption className="visually-hidden">
+              {tr("admin.settings.relationship_types.relationship_types")}
+            </caption>
             <thead>
               <tr>
-                <th scope="col">Key</th>
-                <th scope="col">One way</th>
-                <th scope="col">The other way</th>
-                <th scope="col">From</th>
-                <th scope="col">To</th>
+                <th scope="col">{tr("admin.settings.relationship_types.key")}</th>
+                <th scope="col">{tr("admin.settings.relationship_types.one_way")}</th>
+                <th scope="col">{tr("admin.settings.relationship_types.the_other_way")}</th>
+                <th scope="col">{tr("admin.settings.relationship_types.from")}</th>
+                <th scope="col">{tr("admin.settings.relationship_types.to")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">Change</span>
+                  <span className="visually-hidden">
+                    {tr("admin.settings.relationship_types.change")}
+                  </span>
                 </th>
               </tr>
             </thead>
@@ -252,7 +265,7 @@ export function RelationshipTypes() {
               setEditing("");
             }}
           >
-            Add a relationship type
+            {tr("admin.settings.relationship_types.add_a_relationship_type")}
           </Button>
         </div>
       ) : (

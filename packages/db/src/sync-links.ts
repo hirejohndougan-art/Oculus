@@ -404,6 +404,155 @@ export async function listSyncConflicts(
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
 
+/**
+ * A link's address and sealed key, to read one record from the other
+ * install when a person compares a conflict's two versions (T-162d). STAFF
+ * ONLY: the caller has checked the person is a system manager.
+ */
+export async function readSyncLinkSecret(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+): Promise<{ readonly baseUrl: string; readonly remoteKeyBox: Buffer } | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(id)) return undefined;
+  const [row] = await db.rows<{ base_url: string; remote_key_box: Buffer }>(sql`
+    SELECT base_url, remote_key_box FROM public.sync_links
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`);
+  return row === undefined
+    ? undefined
+    : Object.freeze({ baseUrl: row.base_url, remoteKeyBox: Buffer.from(row.remote_key_box) });
+}
+
+/** A person's choice settling one conflict (T-162d, D-492, 0571). */
+export interface SyncResolution {
+  readonly id: RecordId;
+  /** Which version is kept: this install's (`here`) or the other's (`there`). */
+  readonly keep: "here" | "there";
+  /** Each side's state when the person chose (a content hash, or `deleted`). */
+  readonly localHash: string;
+  readonly remoteHash: string;
+  readonly chosenBy: string;
+  readonly chosenAt: string;
+}
+
+/** One record whose copy keeps failing, as a person sees it (T-162d). */
+export interface StoredSyncFailure {
+  readonly recordId: RecordId;
+  readonly failures: number;
+  readonly code: string;
+  readonly failedAt: string;
+}
+
+/** The link's choices waiting for a run. */
+export async function readSyncResolutions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+): Promise<readonly SyncResolution[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(linkId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    id: string;
+    keep: string;
+    localHash: string;
+    remoteHash: string;
+    chosenBy: string;
+    chosenAt: string;
+  }>(sql`
+    SELECT record_id::text AS id, keep, local_hash AS "localHash", remote_hash AS "remoteHash",
+           chosen_by::text AS "chosenBy", ${STAMP(sql`chosen_at`)} AS "chosenAt"
+    FROM public.sync_resolutions
+    WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+    ORDER BY record_id`);
+  return Object.freeze(
+    rows
+      .filter(
+        (r): r is typeof r & { id: RecordId; keep: "here" | "there" } =>
+          isRecordId(r.id) && (r.keep === "here" || r.keep === "there"),
+      )
+      .map((r) => Object.freeze({ ...r })),
+  );
+}
+
+/**
+ * Keeps a person's choice for one conflict (replacing an earlier one) and
+ * forgets the record's failed copies, so it is tried again, and makes the
+ * link due (T-162d). The caller has checked the conflict is stored with
+ * exactly these states.
+ */
+export async function chooseSyncResolution(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+  choice: {
+    readonly id: string;
+    readonly keep: "here" | "there";
+    readonly localHash: string;
+    readonly remoteHash: string;
+    readonly chosenBy: string;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.sync_resolutions
+      (organization_id, link_id, record_id, keep, local_hash, remote_hash, chosen_by)
+    VALUES (${organizationId}::uuid, ${linkId}::uuid, ${choice.id}::uuid, ${choice.keep},
+            ${choice.localHash}, ${choice.remoteHash}, ${choice.chosenBy}::uuid)
+    ON CONFLICT (organization_id, link_id, record_id) DO UPDATE SET
+      keep = EXCLUDED.keep, local_hash = EXCLUDED.local_hash,
+      remote_hash = EXCLUDED.remote_hash, chosen_by = EXCLUDED.chosen_by,
+      chosen_at = clock_timestamp()`);
+  await clearSyncFailures(db, organizationId, linkId, [choice.id]);
+  // Due now (a link that is off stays off; its choice waits).
+  await db.execute(sql`
+    UPDATE public.sync_links SET next_run_at = least(next_run_at, clock_timestamp())
+    WHERE organization_id = ${organizationId}::uuid AND id = ${linkId}::uuid`);
+}
+
+/** Forgets these records' choices (no longer what either side holds). */
+export async function dropSyncResolutions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+  recordIds: readonly string[],
+): Promise<void> {
+  if (recordIds.length === 0) return;
+  await db.execute(sql`
+    DELETE FROM public.sync_resolutions
+    WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+      AND record_id = ANY(${recordIds}::uuid[])`);
+}
+
+/** The link's copies that keep failing, worst first (at most 1,000). */
+export async function listSyncFailures(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+): Promise<readonly StoredSyncFailure[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(linkId)) return Object.freeze([]);
+  const rows = await db.rows<StoredSyncFailure & { recordId: string }>(sql`
+    SELECT record_id::text AS "recordId", failures, code,
+           ${STAMP(sql`failed_at`)} AS "failedAt"
+    FROM public.sync_failures
+    WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+    ORDER BY failures DESC, failed_at DESC, record_id
+    LIMIT ${MAX_SYNC_CONFLICTS_KEPT}::integer`);
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/** Forgets one record's failed copies, so the next run tries it again (T-162d). */
+export async function retrySyncFailure(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+  recordId: string,
+): Promise<boolean> {
+  return (
+    (await db.execute(sql`
+      DELETE FROM public.sync_failures
+      WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+        AND record_id = ${recordId}::uuid`)) === 1
+  );
+}
+
 /** A copy left part-way while its files arrive (T-162c4a, D-490, 0552). */
 export interface SyncPartialCopy {
   readonly id: RecordId;

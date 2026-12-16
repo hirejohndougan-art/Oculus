@@ -204,19 +204,40 @@ while ($slot === null) {
     }
 }
 
-$proc = proc_open(
-    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', oculusCgiScript($app, $env)],
-    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
-    $pipes,
-    $app,
-    $env
-);
-if (!is_resource($proc)) fail(503, 'Oculus could not be started.');
-fwrite($pipes[0], $request);
-fclose($pipes[0]);
-$out = stream_get_contents($pipes[1]);
-fclose($pipes[1]);
-$exit = proc_close($proc);
+$script = oculusCgiScript($app, $env, $home);
+$exit = 0;
+$out = oculusRunNode($node, $script, $app, $env, $home, $request, $exit);
+
+// S-560: the one-file bundle must never be the reason a request fails. If it
+// is what ran and it died without writing an answer (the host stopped it for
+// memory, or it aborted: a sign-in code step did this on 2026-12-15), keep
+// a mark that turns the bundle off until the next build, say so in the log,
+// and answer this request again with the unbundled files. The unbundled run
+// is told, so Oculus records a problem in its list. A body copied to a file
+// is read once, so a request whose file is gone is not repeated.
+if ($out === '' && $script !== oculusPlainScript($app) && ($bodyFile === null || (is_string($bodyFile) && is_file($bodyFile)))) {
+    @file_put_contents(
+        $home . '/oculus-cgi.log',
+        gmdate('c') . ' index.php: the bundle gave no answer (exit status ' . (int) $exit
+            . ', ' . $method . '); using the unbundled files until the next build.' . "\n",
+        FILE_APPEND
+    );
+    @file_put_contents(oculusBundleOffMark($home), gmdate('c') . ' exit ' . (int) $exit . "\n");
+    // Only a request that changes nothing is answered again (train-M3-16's
+    // review): a POST, PUT, PATCH or DELETE may have been written before the
+    // bundle died, and running it twice could write it twice. The bundle is
+    // off from now on, so the person's own retry goes to cgi.js.
+    if ($method !== 'GET' && $method !== 'HEAD') {
+        fail(503, 'Oculus could not finish that. Please try again.');
+    }
+    $again = json_decode($request, true);
+    if (is_array($again)) {
+        $again['bundleFailed'] = (int) $exit;
+        $request = json_encode($again);
+    }
+    $exit = 0;
+    $out = oculusRunNode($node, oculusPlainScript($app), $app, $env, $home, $request, $exit);
+}
 
 $answer = json_decode($out, true);
 if (!is_array($answer) || !isset($answer['status'])) {
@@ -235,14 +256,47 @@ if (!is_array($answer) || !isset($answer['status'])) {
 oculusSend($answer, $env);
 
 /**
+ * Starts Node on $script with the request on its standard input and returns
+ * what it wrote (S-560: a function so a request can be answered twice).
+ * $exit is Node's exit status.
+ */
+function oculusRunNode($node, $script, $app, $env, $home, $request, &$exit) {
+    $proc = proc_open(
+        [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', $script],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
+        $pipes,
+        $app,
+        $env
+    );
+    if (!is_resource($proc)) fail(503, 'Oculus could not be started.');
+    fwrite($pipes[0], $request);
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $exit = proc_close($proc);
+    return (string) $out;
+}
+
+/** The unbundled entry (packages/api/dist/cgi.js). */
+function oculusPlainScript($app) {
+    return $app . '/packages/api/dist/cgi.js';
+}
+
+/** The mark kept when the bundle died without an answer (S-560). */
+function oculusBundleOffMark($home) {
+    return $home . '/.oculus-bundle-failed';
+}
+
+/**
  * The file that answers one request (S-268, D-495): the bundle (the whole
  * server in one file, built with `npm run build`) when it is there and no
  * older than cgi.js, since a Node start spends most of its time finding and
  * compiling about 320 module files; cgi.js with its modules otherwise (no
- * bundle, a bundle left behind by an older build, or OCULUS_CGI_BUNDLE=off
- * in oculus.env to turn it off).
+ * bundle, a bundle left behind by an older build, OCULUS_CGI_BUNDLE=off in
+ * oculus.env to turn it off, or a mark that this bundle died without an
+ * answer, S-560: a bundle built after the mark is tried again).
  */
-function oculusCgiScript($app, $env) {
+function oculusCgiScript($app, $env, $home) {
     $dir = $app . '/packages/api/dist/';
     $plain = $dir . 'cgi.js';
     $bundle = $dir . 'cgi.bundle.js';
@@ -251,6 +305,12 @@ function oculusCgiScript($app, $env) {
     $plainTime = @filemtime($plain);
     $bundleTime = @filemtime($bundle);
     if ($plainTime === false || $bundleTime === false || $bundleTime < $plainTime) return $plain;
+    $mark = oculusBundleOffMark($home);
+    if (is_file($mark) && !is_link($mark)) {
+        $markTime = @filemtime($mark);
+        if ($markTime !== false && $markTime >= $bundleTime) return $plain;
+        @unlink($mark);
+    }
     return $bundle;
 }
 

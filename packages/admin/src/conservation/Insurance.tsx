@@ -2,7 +2,8 @@
  * Insurance and value at risk (`/donors/insurance`, T-170d2; D-468, D-469):
  * the value at risk by storage place or by open exhibition, the insurance
  * policies and indemnities the person may read (all, or those due for
- * renewal), and making or changing one, naming objects, units and loans.
+ * renewal, with a reminder to the staff who may read them, T-170c2b), and
+ * making or changing one, naming objects, units and loans.
  * A loan's page lists the policies naming it (`LoanPolicies`).
  *
  * The server decides everything: a policy is read only by people holding
@@ -12,7 +13,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
@@ -42,6 +43,8 @@ export interface Policy {
 export interface PolicyView {
   readonly policy: Policy;
   readonly version: number;
+  /** When staff were last reminded of its renewal (only in the due list). */
+  readonly remindedAt?: string;
 }
 
 interface RiskReply {
@@ -415,6 +418,78 @@ function PolicyHistory(props: { readonly policyId: string }) {
   );
 }
 
+/** The most policies one reminder names (the server's limit). */
+const MAX_REMIND = 100;
+
+/** Reminds the staff who may read the due policies (T-170c2b). */
+function RemindStaff(props: { readonly policies: readonly PolicyView[] }) {
+  const queryClient = useQueryClient();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
+  const ids = props.policies.slice(0, MAX_REMIND).map((v) => v.policy.id);
+  return (
+    <section aria-labelledby="remind-title">
+      <h3 id="remind-title" className={styles.sectionTitle}>
+        {t("insurance.remind.title")}
+      </h3>
+      <p className={styles.meta}>{t("insurance.remind.lead")}</p>
+      <TextInput
+        label={t("insurance.remind.note")}
+        multiline
+        value={note}
+        onChange={setNote}
+        maxLength={MAX_NOTE}
+        help={t("insurance.remind.note_help")}
+      />
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          isDisabled={busy || ids.length === 0}
+          onPress={() => {
+            setBusy(true);
+            setOutcome(undefined);
+            api<{ sent: number; reminded: number; skipped: readonly unknown[] }>(
+              "/api/policy-reminders",
+              { method: "POST", body: { policyIds: ids, ...(note.trim() === "" ? {} : { note }) } },
+            )
+              .then((r) => {
+                setOutcome({
+                  ok: r.sent > 0,
+                  text: t("insurance.remind.sent", {
+                    sent: r.sent,
+                    reminded: r.reminded,
+                    skipped: r.skipped.length,
+                  }),
+                });
+                void queryClient.invalidateQueries({ queryKey: POLICIES_KEY });
+              })
+              .catch((error: unknown) => {
+                setOutcome({
+                  ok: false,
+                  text:
+                    error instanceof ApiError && error.status === 409
+                      ? t("insurance.remind.no_mail")
+                      : errorText(error),
+                });
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          {t("insurance.remind.send", { count: ids.length })}
+        </Button>
+      </div>
+      {outcome === undefined ? null : (
+        <div role="status">
+          <Note tone={outcome.ok ? "green" : "amber"}>{outcome.text}</Note>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Policies() {
   const [due, setDue] = useState(false);
   const [editing, setEditing] = useState<PolicyView | "new" | undefined>();
@@ -456,6 +531,11 @@ function Policies() {
           {list.data.map((v) => (
             <li key={v.policy.id}>
               <PolicyLines policy={v.policy} />
+              {v.remindedAt === undefined ? null : (
+                <p className={styles.meta}>
+                  {t("insurance.remind.reminded", { when: v.remindedAt.slice(0, 10) })}
+                </p>
+              )}
               <Button
                 variant="link"
                 onPress={() => {
@@ -479,6 +559,9 @@ function Policies() {
           ))}
         </ul>
       )}
+      {due && list.data !== undefined && list.data.length > 0 ? (
+        <RemindStaff policies={list.data} />
+      ) : null}
       {editing === undefined ? (
         <Button
           variant="secondary"

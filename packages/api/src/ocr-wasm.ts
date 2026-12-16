@@ -24,6 +24,7 @@ import {
   ocrMemoryMb,
   OCR_PAGE_TIMEOUT_MS,
   pagesFromTsv,
+  withWords,
   type OcrResult,
   type TesseractFound,
 } from "./ocr.js";
@@ -180,5 +181,5 @@ export async function readPageImageWasm(
     },
   );
   if (!answer.ok) return answer;
-  return { ok: true, pages: pagesFromTsv(answer.tsv) };
+  return { ok: true, pages: withWords(pagesFromTsv(answer.tsv), answer.tsv) };
 }

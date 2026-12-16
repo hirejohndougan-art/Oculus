@@ -105,6 +105,7 @@ import {
   withEadSettings,
   type BookPlaceKey,
   type DublinCoreValues,
+  type PublicLinkRelation,
   type RecordId,
   agentToEacCpf,
   writeEacCpf,
@@ -121,6 +122,7 @@ import {
   readPublicHiddenAsset,
   readPublicPageTexts,
   readPublicPhotoTags,
+  readPublicRelationLabels,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -132,20 +134,28 @@ import {
   type SharedHome,
   readEadSettings,
   readPublicAgent,
+  readPublicSiteLook,
   sql,
+  type PublicSiteMedia,
 } from "@oculus/db";
+import type { PublicWordHit } from "@oculus/db/on-demand";
 import {
+  cappedCopySize,
   findingAidPdf,
   iiifImage,
   iiifInformation,
+  MAX_THUMBNAIL_SOURCE_BYTES,
   PLAY_TYPES,
   shownScanState,
+  thumbnailAdjustKeyOf,
+  THUMBNAIL_RETRY_MS,
   THUMBNAIL_TYPES,
   viewDimensions,
   VIEW_HEADER_BYTES,
   VIEW_LIMITS,
   type FileStore,
   type IiifResult,
+  type ThumbnailMark,
   type ThumbnailRenderer,
 } from "@oculus/service";
 import {
@@ -169,7 +179,16 @@ import {
   type ByteSlice,
 } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
-import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
+import type { AdjustedDrawing } from "@oculus/core/image-adjustments";
+import {
+  buildManifest,
+  contentSearchPage,
+  MANIFEST_IMAGE_TYPES,
+  MAX_CONTENT_SEARCH_HITS,
+  MAX_CONTENT_SEARCH_QUERY,
+  MAX_MANIFEST_CANVASES,
+  type ManifestImage,
+} from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -233,10 +252,29 @@ export interface PublicItemView {
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: "about" | "details";
   /**
+   * The book view asked for (`?book=<page>`, T-157d): the page to open at
+   * (from 1), or `found` for the first page with a place found for `?q=`.
+   */
+  readonly book?: number | "found";
+  /**
    * The text of its shown files' pages staff published (T-117e, D-402), in
    * file and page order: "Text of this page", marked when a machine read it.
    */
   readonly pageTexts?: readonly PublicPageText[];
+  /**
+   * The words a visitor looked for on its pictures (`?q=`, T-157c): where
+   * each is on its shown picture, as fractions of it (left, top, width,
+   * height), in file and reading order. Present when it was asked and the
+   * page has text; `hits` empty when no place is marked.
+   */
+  readonly wordHits?: {
+    readonly query: string;
+    readonly hits: readonly {
+      readonly fileId: string;
+      readonly box: readonly [number, number, number, number];
+      readonly word: string;
+    }[];
+  };
   /**
    * A published asset standing for it (itself, or a scan of it) is hidden
    * from the public (T-132c, D-404): with no picture to show, the page draws
@@ -248,10 +286,23 @@ export interface PublicItemView {
    * shelf, from the public output (minus the fields the site hides).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /**
+   * Its public record links' relationship labels (T-155b3b, D-524): the
+   * Dublin Core term, the value's place in that term's list, and the label
+   * read from this record ("photographed"). Only links its public output
+   * writes, labels through the public reader's 0573.
+   */
+  readonly relations?: readonly {
+    readonly term: string;
+    readonly index: number;
+    readonly label: string;
+  }[];
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
 export const MAX_ITEM_PAGE_TEXT = 50_000;
+/** The most places an item page marks for the words looked for (T-157c). */
+export const MAX_ITEM_WORD_HITS = 200;
 /** The most pages of text an item page shows (T-117e). */
 export const MAX_ITEM_TEXT_PAGES = 50;
 
@@ -272,6 +323,16 @@ export interface PublicImageService {
    * original file itself and asks for no zoom tiles (S-185).
    */
   readonly direct?: boolean;
+  /**
+   * Shown directly with a recipe (S-437b4): how the page draws the original
+   * turned, mirrored, cropped and toned (the size above is the original's).
+   */
+  readonly drawn?: AdjustedDrawing;
+  /**
+   * Shown directly with a watermark (T-158d2b): the mark the page draws
+   * over the picture (core's `watermarkPaths`, in the drawing's view box).
+   */
+  readonly marked?: { readonly white: string; readonly shadow: string; readonly opacity: number };
 }
 
 /**
@@ -748,6 +809,25 @@ export function publicFileName(file: { readonly id: string; readonly mediaType: 
 }
 
 /**
+ * The text a site's watermark draws (T-158d): the site's name (read at
+ * start-up), else its host. Decision (N3, 2026-12-14): the public site's
+ * name rather than the organization's, which the public reader doesn't
+ * read; on a shared item, the showing site's name.
+ */
+export function watermarkTextOf(site: {
+  readonly siteName?: string;
+  readonly origin: string;
+}): string {
+  const name = site.siteName?.trim() ?? "";
+  if (name !== "") return name;
+  try {
+    return new URL(site.origin).host;
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Whether the public sites may send a file in this scan state: as staff
  * may read it (D-113), never pending, failed or infected.
  */
@@ -765,6 +845,9 @@ export function publicFileServed(file: PublicFile, scanLimitBytes: number | unde
   );
 }
 
+/** How long a site's logo is kept once read, for a logo watermark (T-158d2b2b2): a minute. */
+const SITE_LOGO_KEPT_MS = 60_000;
+
 /** Image sizes remembered per content (contents never change), at most this many. */
 const DIMENSIONS_KEPT = 10_000;
 
@@ -780,6 +863,14 @@ export const MAX_MANIFEST_SIZINGS = 2;
 class MissingCopy extends Error {}
 
 /** `?page=N` (1 to 10,000) for an archival unit's contents; 1 when absent or not a page. */
+/** The book view asked for (`?book=`, T-157d): a page from 1, `found`, or none. */
+function bookOf(request: OculusRequest): number | "found" | undefined {
+  const raw = request.query.book;
+  if (raw === "found") return "found";
+  if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return undefined;
+  return Math.min(Number(raw), 10_000);
+}
+
 function contentsPageOf(request: OculusRequest): number {
   const raw = request.query.page;
   if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return 1;
@@ -1156,6 +1247,108 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return (await reading) ?? undefined;
   };
 
+  // Each site's logo as last read (T-158d2b2b2), for a logo watermark: one
+  // entry a site this server serves, kept a minute, timed by the process's
+  // own steady clock.
+  const siteLogos = new Map<
+    string,
+    { readonly at: number; readonly logo: PublicSiteMedia | null }
+  >();
+  const siteLogoOf = async (site: PublicSite): Promise<PublicSiteMedia | null | undefined> => {
+    const kept = siteLogos.get(site.siteId);
+    if (kept !== undefined && performance.now() - kept.at < SITE_LOGO_KEPT_MS) return kept.logo;
+    const look = await readPublicSiteLook(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      readLimit(options.timeLimitMs, undefined),
+    );
+    if (look === undefined) return undefined;
+    siteLogos.set(site.siteId, { at: performance.now(), logo: look.logo });
+    return look.logo;
+  };
+
+  /**
+   * The watermark a public picture of `owner`'s is drawn with on `site`
+   * (T-158d, T-158d2b2b2): the site's name, or its logo when the mark is
+   * the logo's and its cells are made (`logo-watermark.ts`, loaded only then).
+   */
+  const markOf = async (
+    site: PublicSite,
+    file: PublicFile,
+    owner: PublicSite["organizationId"],
+  ): Promise<ThumbnailMark | undefined> => {
+    if (file.watermark === undefined) return undefined;
+    const text = watermarkTextOf(site);
+    if (file.watermark.kind !== "logo" || files === undefined) {
+      return { text, mark: file.watermark };
+    }
+    const { pictureMarkOf } = await import("./logo-watermark.js");
+    return pictureMarkOf({
+      store: files.store,
+      text,
+      mark: file.watermark,
+      organizationId: site.organizationId,
+      owner,
+      logo: () => siteLogoOf(site),
+      scanLimitBytes: files.scanLimitBytes,
+    });
+  };
+
+  /**
+   * A picture's capped public copy (T-158c): the whole adjusted picture at
+   * the file's largest public side, a JPEG the background job makes from
+   * the decoder and keeps beside the thumbnails (by content, recipe and
+   * cap). `"made"` when it is there (its bytes with `read`), else
+   * `undefined`, and a note left for the job (best effort; never a decode
+   * here), unless an earlier attempt said it can't be made (for good, or
+   * for a while).
+   */
+  const cappedCopy = async (
+    organizationId: PublicSite["organizationId"],
+    file: PublicFile,
+    read: boolean,
+    /** The watermark (T-158d2, `markOf`): the site's name or its logo. */
+    mark: ThumbnailMark | undefined,
+  ): Promise<Uint8Array | "made" | undefined> => {
+    if (
+      files === undefined ||
+      file.largestSide === undefined ||
+      !THUMBNAIL_TYPES.has(file.mediaType) ||
+      file.size > MAX_THUMBNAIL_SOURCE_BYTES
+    ) {
+      return undefined;
+    }
+    const size = cappedCopySize(file.largestSide);
+    // A watermark is drawn on the copy too (T-158d2).
+    const key = await thumbnailAdjustKeyOf(file.adjust, mark);
+    const store = files.store;
+    if (!read && store.hasThumbnail !== undefined) {
+      const there = await store
+        .hasThumbnail(organizationId, file.sha256, size, key)
+        .catch(() => false);
+      if (there) return "made";
+    }
+    const cached = await store
+      .readThumbnail(organizationId, file.sha256, size, key)
+      .catch(() => undefined);
+    if (cached instanceof Uint8Array) return read ? cached : "made";
+    const waiting =
+      cached === "none" ||
+      (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
+    if (!waiting) {
+      await store
+        .wantThumbnail(organizationId, file.sha256, size, {
+          mediaType: file.mediaType,
+          bytes: file.size,
+          adjust: file.adjust,
+          mark,
+        })
+        .catch(() => undefined);
+    }
+    return undefined;
+  };
+
   /**
    * A file's image service as the item page shows it (T-058d, D-163): what
    * its info.json says, or undefined when it has none (not an image, past
@@ -1172,13 +1365,27 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const where = await files.iiif.where?.().catch(() => undefined);
     // Made in process (a shared host): the page shows the original file
     // itself, so its size is the original's, never the adjusted one's (a
-    // turned picture would be drawn stretched); drawing it adjusted there
-    // is S-437b4's. Elsewhere it is shown adjusted (S-437b2, D-430).
-    const adjust = where === "in-process" ? undefined : file.adjust;
+    // turned picture would be drawn stretched), and the page draws it
+    // adjusted (`drawn`, S-437b4). Elsewhere the image service shows it
+    // adjusted (S-437b2, D-430).
+    const adjust =
+      where === "in-process" && file.largestSide === undefined ? undefined : file.adjust;
     // Under a largest public side (T-158b, D-432) the original is never
-    // shown publicly: where pictures are shown directly (the original
-    // itself), there is none until the capped copy (T-158c).
-    if (where === "in-process" && file.largestSide !== undefined) return undefined;
+    // shown publicly: where pictures are shown directly, the picture is the
+    // capped copy (T-158c), already adjusted, served at the file's own
+    // address, and none until it is made.
+    const capped = where === "in-process" && file.largestSide !== undefined;
+    if (
+      capped &&
+      (await cappedCopy(
+        site.organizationId,
+        file,
+        false,
+        await markOf(site, file, site.organizationId),
+      )) === undefined
+    ) {
+      return undefined;
+    }
     const info = await iiifInformation(
       files.store,
       {
@@ -1194,6 +1401,29 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
+    // Loaded only for a picture with a recipe shown directly (never at start-up).
+    // Shown directly with a recipe or a watermark (S-437b4, T-158d2b): the
+    // page draws it (loaded only then, never at start-up).
+    const draws =
+      where === "in-process" &&
+      !capped &&
+      (file.adjust !== undefined || file.watermark !== undefined);
+    const math = draws ? await import("@oculus/core/image-adjustments") : undefined;
+    const drawn = math?.adjustedDrawing(file.adjust ?? math.NO_IMAGE_ADJUSTMENT, {
+      width: info.value.width,
+      height: info.value.height,
+    });
+    let marked: PublicImageService["marked"];
+    const pictureMark =
+      drawn !== undefined ? await markOf(site, file, site.organizationId) : undefined;
+    if (drawn !== undefined && pictureMark !== undefined) {
+      const { markLayout, watermarkPaths } = await import("@oculus/core/watermark");
+      const layout = markLayout(pictureMark.text, pictureMark.mark, drawn, pictureMark.logo?.cells);
+      if (layout !== undefined) {
+        const [vx = 0, vy = 0] = drawn.viewBox.split(" ").map(Number);
+        marked = { ...watermarkPaths(layout, vx, vy), opacity: layout.opacity };
+      }
+    }
     return {
       service,
       width: info.value.width,
@@ -1202,6 +1432,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       scaleFactors: [...tile.scaleFactors],
       sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
       ...(where === "in-process" ? { direct: true } : {}),
+      ...(drawn === undefined ? {} : { drawn }),
+      ...(marked === undefined ? {} : { marked }),
     };
   };
 
@@ -1242,6 +1474,94 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       throw new Refusal(429, "rate_limited");
     }
     return site;
+  };
+
+  /**
+   * The canvases of a record's manifest (T-058b) from its served files: the
+   * pictures a browser decodes, each at its size (read from its header, only
+   * a few at once), painted with the image service's whole picture where it
+   * has a recipe or a cap. Shared by the manifest and its search (T-157b).
+   * Throws `NOT_FOUND` when no picture can be shown.
+   */
+  const manifestPictures = async (
+    site: PublicSite,
+    id: string,
+    listed: readonly PublicFile[],
+  ): Promise<{ images: ManifestImage[]; adjusted: ReadonlySet<string> }> => {
+    const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
+    if (pictures.length === 0) throw NOT_FOUND();
+    // Reading headers from storage is the costly part and an anonymous
+    // visitor can ask for it: only a few manifests do it at once.
+    const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
+    if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
+    const images: ManifestImage[] = [];
+    // Pictures with a recipe (S-437): their canvases are the adjusted picture.
+    const adjusted = new Set<string>();
+    if (reads) sizings += 1;
+    try {
+      for (const file of pictures) {
+        if (images.length >= MAX_MANIFEST_CANVASES) break;
+        const size = await sizeOf(site, file);
+        if (size === undefined) continue;
+        // A picture with a recipe or under a largest public side (S-437b4,
+        // T-158b): painted with the image service's whole picture, at its
+        // size (adjusted, capped), never the original. Where pictures are
+        // shown directly there is no such service: a recipe leaves the
+        // original as it is; a cap paints the capped copy once it is made
+        // (T-158c), and leaves the picture out until then.
+        if (file.adjust !== undefined) adjusted.add(file.id);
+        if (file.adjust !== undefined || file.largestSide !== undefined) {
+          const service = await imageServiceOf(site, id, file);
+          if (service !== undefined && service.direct !== true) {
+            images.push({
+              id: file.id,
+              url: `${site.origin}${service.service}/full/max/0/default.jpg`,
+              mediaType: "image/jpeg",
+              width: service.width,
+              height: service.height,
+              service: `${site.origin}${service.service}`,
+            });
+            continue;
+          }
+          if (file.largestSide !== undefined) {
+            // Shown directly: the capped copy, at the file's address, once made (T-158c).
+            if (service?.direct === true) {
+              images.push({
+                id: file.id,
+                url: `${site.origin}/records/${id}/files/${file.id}`,
+                mediaType: "image/jpeg",
+                width: service.width,
+                height: service.height,
+              });
+            }
+            continue;
+          }
+        }
+        images.push({
+          id: file.id,
+          url: `${site.origin}/records/${id}/files/${file.id}`,
+          mediaType: file.mediaType,
+          ...size,
+        });
+      }
+    } catch (error) {
+      // The stored copy is missing or isn't right, or storage failed: a
+      // fault, not the visitor's, and never a manifest with pages missing.
+      log({
+        event: "service_error",
+        operation: "publicManifest",
+        name:
+          error instanceof MissingCopy
+            ? "missing_copy"
+            : error instanceof Error
+              ? error.constructor.name.slice(0, 40)
+              : "unknown",
+      });
+      throw new Refusal(503, "unavailable");
+    } finally {
+      if (reads) sizings -= 1;
+    }
+    return { images, adjusted };
   };
 
   /** The files the public may have of a record public on the site (its output already read). */
@@ -1572,6 +1892,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               const release = renderings.hold([client]);
               try {
                 const { file, owner } = await iiifFile(request, site, id, fileId);
+                const mark = await markOf(site, file, owner);
                 const answer = await iiifImage(
                   files.store,
                   iiif,
@@ -1583,6 +1904,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                     // A largest public side (T-158b, D-432): the image service caps it.
                     ...(file.largestSide === undefined ? {} : { largestSide: file.largestSide }),
+                    // A watermark (T-158d): the site's name or logo, on every rendering.
+                    ...(mark === undefined
+                      ? {}
+                      : {
+                          watermark: {
+                            text: mark.text,
+                            mark: mark.mark,
+                            ...(mark.logo === undefined ? {} : { logo: mark.logo.cells }),
+                          },
+                        }),
                   },
                   {
                     region: request.params.region ?? "",
@@ -1997,6 +2328,40 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    * `play` (T-141e1, D-523), a recording of `PLAY_TYPES` inline with byte
    * ranges for the item page's player. The same checks and counts either way.
    */
+  /**
+   * The relationship labels of a public output's links (T-155b3b, D-524),
+   * read through the public reader's 0573 for the keys the output names
+   * only: each as the term, the value's place and the label read from the
+   * record holding the link. A key the organization lacks, or a read that
+   * fails, leaves the value without a label (the page still shows it).
+   */
+  const relationLabelsOf = async (
+    site: PublicSite,
+    named: readonly PublicLinkRelation[] | undefined,
+    limit: { readonly timeLimitMs?: number },
+  ): Promise<{ term: string; index: number; label: string }[]> => {
+    if (named === undefined || named.length === 0) return [];
+    try {
+      const labels = await readPublicRelationLabels(
+        options.db,
+        site.organizationId,
+        named.map((r) => r.relation),
+        limit,
+      );
+      return named.flatMap((r) => {
+        const found = labels.get(r.relation);
+        return found === undefined ? [] : [{ term: r.term, index: r.index, label: found.label }];
+      });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicRelationLabels",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return [];
+    }
+  };
+
   const servePublicFile = async (
     request: OculusRequest,
     use: "download" | "play",
@@ -2044,10 +2409,28 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         throw NOT_FOUND();
       }
       // Under a largest public side (T-158b, D-432) the original stays
-      // staff-only: no public download until the capped copy (T-158c).
+      // staff-only: the download is the capped copy (T-158c), and there
+      // is none until the background job has made it.
       if (file.largestSide !== undefined && file.mediaType.startsWith("image/")) {
-        lookedUp();
-        throw NOT_FOUND();
+        if (play) {
+          lookedUp();
+          throw NOT_FOUND();
+        }
+        let copy: Awaited<ReturnType<typeof cappedCopy>>;
+        try {
+          copy = await cappedCopy(owner, file, true, await markOf(site, file, owner));
+        } finally {
+          lookedUp();
+        }
+        if (!(copy instanceof Uint8Array)) throw NOT_FOUND();
+        return fileReply({
+          body: copy,
+          size: copy.byteLength,
+          mediaType: "image/jpeg",
+          fileName: publicFileName({ id: file.id, mediaType: "image/jpeg" }),
+          disposition: "attachment",
+          ended: release,
+        });
       }
       const checking = files.store.openContent(owner, file.sha256, file.size);
       // Settled when the check itself is, not when the wait is given up.
@@ -2268,11 +2651,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         const asJson = request.query.format === "json";
         const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
         const tab = request.query.tab === "details" ? ("details" as const) : undefined;
+        const book = bookOf(request);
         if (result.ok) {
           const out = result.value;
           if (pages !== undefined) {
             // The first images' services (T-058d), for the picture and its zoom.
             const shownFiles = [];
+            // Pictures with a recipe (S-437): words aren't marked on them yet (S-453).
+            const adjustedIds = new Set<string>();
             let images = 0;
             for (const f of listed ?? []) {
               let image: PublicImageService | undefined;
@@ -2290,6 +2676,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 }
                 if (image !== undefined) images++;
               }
+              if (f.adjust !== undefined) adjustedIds.add(f.id);
               shownFiles.push({
                 id: f.id,
                 url: `${site.origin}/records/${id}/files/${f.id}`,
@@ -2364,6 +2751,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                       image = await imageServiceOf(site, scanId, f).catch(() => undefined);
                       if (image !== undefined) images++;
                     }
+                    if (f.adjust !== undefined) adjustedIds.add(f.id);
                     shownFiles.push({
                       id: f.id,
                       url: `${site.origin}/records/${scanId}/files/${f.id}`,
@@ -2445,6 +2833,60 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
+            // `?q=` (T-157c): where those words are on the shown pictures,
+            // from the boxes OCR kept (T-157a), by the same read as the IIIF
+            // search; only asked when the page has text to look in.
+            const askedWords =
+              typeof request.query.q === "string"
+                ? request.query.q.slice(0, MAX_CONTENT_SEARCH_QUERY).trim()
+                : "";
+            let wordHits: PublicItemView["wordHits"];
+            if (askedWords !== "" && pageTexts.length > 0) {
+              try {
+                const { readPublicWordHits } = await import("@oculus/db/on-demand");
+                const pictured = new Set(
+                  shownFiles.filter((f) => f.image !== undefined).map((f) => f.id),
+                );
+                const hits: NonNullable<PublicItemView["wordHits"]>["hits"][number][] = [];
+                for (const owner of owners) {
+                  for (const hit of await readPublicWordHits(
+                    options.db,
+                    site.organizationId,
+                    site.siteId,
+                    owner,
+                    askedWords,
+                    { maxHits: MAX_ITEM_WORD_HITS, timeLimitMs: limit.timeLimitMs },
+                  )) {
+                    if (hits.length >= MAX_ITEM_WORD_HITS) break;
+                    if (
+                      hit.page !== 1 ||
+                      !pictured.has(hit.fileId) ||
+                      adjustedIds.has(hit.fileId)
+                    ) {
+                      continue;
+                    }
+                    hits.push({
+                      fileId: hit.fileId,
+                      box: [
+                        hit.x / hit.width,
+                        hit.y / hit.height,
+                        hit.w / hit.width,
+                        hit.h / hit.height,
+                      ],
+                      word: hit.word,
+                    });
+                  }
+                }
+                wordHits = { query: askedWords, hits };
+              } catch (error) {
+                // The page still shows the record, its files and its text.
+                log({
+                  event: "service_error",
+                  operation: "readPublicWordHits",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+              }
+            }
             // No picture to show: "Available to view in person" when a
             // published asset standing for it is hidden (T-132c, D-404),
             // that asset's own public output read first (a held scan is
@@ -2483,6 +2925,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 });
               }
             }
+            // Its links' relationship labels (T-155b3b), only for the
+            // relations its public output names; none when they can't be read.
+            const relations = await relationLabelsOf(site, out.relations, limit);
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
@@ -2490,10 +2935,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               dublinCore: out.dublinCore,
               files: shownFiles,
               ...(tab === undefined ? {} : { tab }),
+              ...(book === undefined ? {} : { book }),
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
+              ...(wordHits === undefined ? {} : { wordHits }),
               ...(inPerson ? { inPerson } : {}),
               ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
+              ...(relations.length === 0 ? {} : { relations }),
             });
             if (shown !== undefined) return shown;
           }
@@ -2641,6 +3089,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
         let tags: readonly PublicPhotoTag[] = [];
+        let searchable = false;
         let operation = "readPublicRecord";
         const limits = outputLimits(site, id);
         try {
@@ -2670,6 +3119,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
+            // A search inside the item (T-157b) is offered where it has text
+            // marked public. A failed read leaves it out.
+            try {
+              searchable =
+                (
+                  await readPublicPageTexts(options.db, site.organizationId, site.siteId, id, {
+                    maxChars: 1,
+                    timeLimitMs: limits.limit.timeLimitMs,
+                  })
+                ).length > 0;
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "readPublicPageTexts",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
           }
         } catch (error) {
           limits.timedOut(operation, error);
@@ -2678,43 +3144,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           slots.give();
         }
         if (output === undefined) throw NOT_FOUND();
-        const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
-        if (pictures.length === 0) throw NOT_FOUND();
-        // Reading headers from storage is the costly part and an anonymous
-        // visitor can ask for it: only a few manifests do it at once.
-        const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
-        if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
-        const images = [];
-        if (reads) sizings += 1;
-        try {
-          for (const file of pictures) {
-            if (images.length >= MAX_MANIFEST_CANVASES) break;
-            const size = await sizeOf(site, file);
-            if (size === undefined) continue;
-            images.push({
-              id: file.id,
-              url: `${site.origin}/records/${id}/files/${file.id}`,
-              mediaType: file.mediaType,
-              ...size,
-            });
-          }
-        } catch (error) {
-          // The stored copy is missing or isn't right, or storage failed: a
-          // fault, not the visitor's, and never a manifest with pages missing.
-          log({
-            event: "service_error",
-            operation: "publicManifest",
-            name:
-              error instanceof MissingCopy
-                ? "missing_copy"
-                : error instanceof Error
-                  ? error.constructor.name.slice(0, 40)
-                  : "unknown",
-          });
-          throw new Refusal(503, "unavailable");
-        } finally {
-          if (reads) sizings -= 1;
-        }
+        const { images } = await manifestPictures(site, id, listed);
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
@@ -2726,6 +3156,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           recordUrl: output.id,
           dublinCore: output.dublinCore,
           images,
+          ...(searchable ? { searchUrl: `${site.origin}/iiif/${id}/search` } : {}),
           tagPixels,
           tags: tags
             .filter((t) => t.page === undefined)
@@ -2746,6 +3177,74 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 : { personUrl: `${site.origin}/records/${t.personId}` }),
               ...(t.note === undefined ? {} : { note: t.note }),
             })),
+        });
+      }),
+    },
+    {
+      // IIIF Content Search 2.0 inside one published item (T-157b): the
+      // words of `q` on its pages marked public, each where it is on its
+      // canvas, from the boxes OCR kept (T-157a). The manifest names it
+      // where the item has text marked public.
+      method: "GET",
+      path: "/iiif/:id/search",
+      anyOrigin: true,
+      handler: pageOr404(async (request, reply) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        const asked = request.query.q;
+        const q = typeof asked === "string" ? asked.slice(0, MAX_CONTENT_SEARCH_QUERY) : "";
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let found = false;
+        let listed: readonly PublicFile[] = [];
+        let hits: readonly PublicWordHit[] = [];
+        let operation = "readPublicRecord";
+        const limits = outputLimits(site, id);
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...limits.limit,
+          });
+          if (result.ok) {
+            limits.answered();
+            found = true;
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+            if (q.trim() !== "") {
+              operation = "readPublicWordHits";
+              const { readPublicWordHits } = await import("@oculus/db/on-demand");
+              hits = await readPublicWordHits(options.db, site.organizationId, site.siteId, id, q, {
+                maxHits: MAX_CONTENT_SEARCH_HITS,
+                timeLimitMs: limits.limit.timeLimitMs,
+              });
+            }
+          }
+        } catch (error) {
+          limits.timedOut(operation, error);
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (!found) throw NOT_FOUND();
+        // Only a picture painted whole on its own canvas has its words there:
+        // a single image's page (a TIFF's or a PDF's pages are no canvases),
+        // not turned or cropped by a recipe (whose mapping waits, S-453).
+        const shown = hits.filter((hit) => hit.page === 1);
+        let canvases = new Map<string, ManifestImage>();
+        let adjusted: ReadonlySet<string> = new Set();
+        if (shown.length > 0) {
+          const pictures = await manifestPictures(site, id, listed);
+          canvases = new Map(pictures.images.map((image) => [image.id, image]));
+          adjusted = pictures.adjusted;
+        }
+        reply.type("application/ld+json; charset=utf-8");
+        return contentSearchPage({
+          searchUrl: `${site.origin}/iiif/${id}/search`,
+          canvasBase: `${site.origin}/iiif/${id}/canvas/`,
+          query: q,
+          hits: shown.filter((hit) => !adjusted.has(hit.fileId)),
+          canvases,
         });
       }),
     },

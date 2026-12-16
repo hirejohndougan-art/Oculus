@@ -106,6 +106,7 @@ import {
   type ThemeDraftView,
   type ThemeAdjustments,
 } from "./types";
+import { t } from "../i18n";
 
 export const TABS = [
   { path: "menus", label: "Menus" },
@@ -159,20 +160,14 @@ export function SiteDesign() {
   const heading = (
     <div>
       <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
-      <p className={records.lead}>
-        How this site&apos;s public pages look: its menus, own pages, header and footer, theme,
-        colours, fonts and logo. Your changes are kept as a draft: the public site shows them once
-        you publish them.
-      </p>
+      <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
     </div>
   );
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>
         {heading}
-        <Note tone="blue">
-          Only this site&apos;s managers and system managers can change its design.
-        </Note>
+        <Note tone="blue">{t("admin.sitedesign.site_design.only_this_site_s_managers")}</Note>
       </>
     );
   }
@@ -184,7 +179,7 @@ export function SiteDesign() {
       )}
       {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
-      <nav aria-label="Design">
+      <nav aria-label={t("admin.sitedesign.site_design.design")}>
         <ul className={settings.tabs}>
           {TABS.map((t) => (
             <li key={t.path}>
@@ -196,10 +191,10 @@ export function SiteDesign() {
         </ul>
       </nav>
       {known === undefined ? (
-        <Note tone="amber">There is no such tab.</Note>
+        <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
       ) : theme.data === undefined || drafts.data === undefined ? (
         theme.error === null && drafts.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(theme.error ?? drafts.error)}
@@ -226,7 +221,11 @@ export function SiteDesign() {
       ) : known.path === "menus" ? (
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
       ) : known.path === "search" ? (
-        <SearchTab siteId={siteId} />
+        <SearchTab
+          siteId={siteId}
+          siteName={site?.siteName ?? ""}
+          publicOrigin={site?.publicOrigin}
+        />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "exhibits" ? (
@@ -407,7 +406,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
           </p>
           {confirmDiscard ? (
             <div className={settings.row}>
-              <span>Throw these changes away?</span>
+              <span>{t("admin.sitedesign.site_design.throw_these_changes_away")}</span>
               <Button
                 variant="primary"
                 isDisabled={discard.isPending}
@@ -415,7 +414,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                   discard.mutate();
                 }}
               >
-                Throw them away
+                {t("admin.sitedesign.site_design.throw_them_away")}
               </Button>
               <Button
                 variant="secondary"
@@ -423,15 +422,13 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                   setConfirmDiscard(false);
                 }}
               >
-                Keep them
+                {t("admin.sitedesign.site_design.keep_them")}
               </Button>
             </div>
           ) : warnings !== undefined ? (
             <div role="alert">
               <Note tone="amber">
-                {
-                  "The accessibility check found things that may make the site harder to use. Check them before you publish:"
-                }
+                {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
                 <ul className={records.issues}>
                   {warnings.messages.map((line, i) => (
                     <li key={i}>{line}</li>
@@ -446,7 +443,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                     publish.reset();
                   }}
                 >
-                  Go back and fix them
+                  {t("admin.sitedesign.site_design.go_back_and_fix_them")}
                 </Button>
                 <Button
                   variant="primary"
@@ -455,7 +452,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                     publish.mutate(warnings.confirm);
                   }}
                 >
-                  Publish anyway
+                  {t("admin.sitedesign.site_design.publish_anyway")}
                 </Button>
               </div>
             </div>
@@ -469,7 +466,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                   publish.mutate(undefined);
                 }}
               >
-                Publish changes
+                {t("admin.sitedesign.site_design.publish_changes")}
               </Button>
               <Button
                 variant="secondary"
@@ -478,7 +475,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                   setConfirmDiscard(true);
                 }}
               >
-                Discard changes
+                {t("admin.sitedesign.site_design.discard_changes")}
               </Button>
             </div>
           )}
@@ -508,14 +505,9 @@ function SaveProblems(props: {
   if (!isConflict(props.error)) return <Problems error={props.error} />;
   return (
     <div role="alert">
-      <Note tone="amber">
-        Someone else changed this while you had it open, so your change wasn&apos;t saved. Load
-        their version, then make your change again.
-      </Note>
+      <Note tone="amber">{t("admin.sitedesign.site_design.someone_else_changed_this_while")}</Note>
       {state === "failed" ? (
-        <Note tone="amber">
-          Their version couldn&apos;t be loaded. Check your connection and try again.
-        </Note>
+        <Note tone="amber">{t("admin.sitedesign.site_design.their_version_couldn_t_be")}</Note>
       ) : null}
       <Button
         variant="secondary"
@@ -528,7 +520,7 @@ function SaveProblems(props: {
           });
         }}
       >
-        Load their version
+        {t("admin.sitedesign.site_design.load_their_version")}
       </Button>
     </div>
   );
@@ -557,12 +549,7 @@ function Status(props: { readonly children: ReactNode }) {
 }
 
 function Unreadable() {
-  return (
-    <Note tone="amber">
-      This site&apos;s own colours and fonts were saved in a form this version of Oculus can&apos;t
-      read, so the theme&apos;s are used. Your next save here replaces them.
-    </Note>
-  );
+  return <Note tone="amber">{t("admin.sitedesign.site_design.this_site_s_own_colours")}</Note>;
 }
 
 function useThemes() {
@@ -624,7 +611,7 @@ function ThemesTab(props: {
   const busy = save.isPending || goLive.isPending;
   if (themes.data === undefined) {
     return themes.error === null ? (
-      <p role="status">Loading…</p>
+      <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
     ) : (
       <Note tone="amber" alert>
         {problemText(themes.error)}
@@ -632,22 +619,15 @@ function ThemesTab(props: {
     );
   }
   if (themes.data.length === 0) {
-    return (
-      <Note tone="blue">
-        No themes are installed yet. A system manager installs them in System settings.
-      </Note>
-    );
+    return <Note tone="blue">{t("admin.sitedesign.site_design.no_themes_are_installed_yet")}</Note>;
   }
   return (
     <>
       <section className={records.panel} aria-labelledby="themes-title">
         <h2 id="themes-title" className={records.sectionTitle}>
-          Themes
+          {t("admin.sitedesign.site_design.themes")}
         </h2>
-        <p className={records.meta}>
-          A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own
-          colours and fonts stay as they are when you change theme.
-        </p>
+        <p className={records.meta}>{t("admin.sitedesign.site_design.a_theme_sets_the_colours")}</p>
         {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
           <Note tone="amber" alert>
             The theme this site uses (&ldquo;{props.unreadableTheme}&rdquo;) is missing or
@@ -672,7 +652,9 @@ function ThemesTab(props: {
                   {theme.description === undefined ? "" : `. ${theme.description}`}
                 </p>
                 {current ? (
-                  <p className={styles.current}>This site&apos;s theme</p>
+                  <p className={styles.current}>
+                    {t("admin.sitedesign.site_design.this_site_s_theme")}
+                  </p>
                 ) : (
                   <Button
                     variant="primary"
@@ -695,7 +677,7 @@ function ThemesTab(props: {
                       );
                     }}
                   >
-                    Apply
+                    {t("admin.sitedesign.site_design.apply")}
                   </Button>
                 )}
               </li>
@@ -744,7 +726,7 @@ function ThemesTab(props: {
                   goLive.reset();
                 }}
               >
-                Not now
+                {t("admin.sitedesign.site_design.not_now")}
               </Button>
               <Button
                 variant="primary"
@@ -753,7 +735,7 @@ function ThemesTab(props: {
                   goLive.mutate(warnings.confirm);
                 }}
               >
-                Apply anyway
+                {t("admin.sitedesign.site_design.apply_anyway")}
               </Button>
             </div>
           </div>
@@ -802,7 +784,7 @@ function Warnings(props: { readonly view: SiteThemeView }) {
     <>
       {failing.length === 0 ? null : (
         <Note tone="amber">
-          These colours are too low in contrast: text is hard to read for many people. Change them:
+          {t("admin.sitedesign.site_design.these_colours_are_too_low")}
           <ul className={records.issues}>
             {failing.map((w) => (
               <li key={`${w.foreground}/${w.background}`}>{findingLine(w)}</li>
@@ -812,7 +794,7 @@ function Warnings(props: { readonly view: SiteThemeView }) {
       )}
       {close.length === 0 ? null : (
         <Note tone="amber">
-          These colours pass, but only just. Text may be hard to read for some people:
+          {t("admin.sitedesign.site_design.these_colours_pass_but_only")}
           <ul className={records.issues}>
             {close.map((w) => (
               <li key={`${w.foreground}/${w.background}`}>{findingLine(w)}</li>
@@ -837,11 +819,7 @@ function ThemeSettingsTab(props: {
   const [loaded, setLoaded] = useState(0);
   const queries = useQueryClient();
   if (props.current === null) {
-    return (
-      <Note tone="blue">
-        Choose a theme on the Themes tab first. Then you can change its colours and fonts here.
-      </Note>
-    );
+    return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the")}</Note>;
   }
   const current = props.current;
   return (
@@ -880,7 +858,7 @@ function ThemeSettingsTab(props: {
       ) : null}
       {savedVersion === current.version ? (
         <Status key={`saved-${String(savedVersion)}`}>
-          <Note tone="green">Colours and fonts saved.</Note>
+          <Note tone="green">{t("admin.sitedesign.site_design.colours_and_fonts_saved")}</Note>
         </Status>
       ) : null}
       <Warnings view={current} />
@@ -1001,22 +979,15 @@ function ColoursAndFonts(props: {
   return (
     <form ref={form} className={records.panel} aria-labelledby="colours-title" onSubmit={submit}>
       <h2 id="colours-title" className={records.sectionTitle}>
-        Colours and fonts
+        {t("admin.sitedesign.site_design.colours_and_fonts")}
       </h2>
-      <p className={records.meta}>
-        Leave a colour empty to use the theme&apos;s. Colours are written as # and six digits or
-        letters a to f, for example #1d4f73. Saving checks that text stays readable on its
-        background.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.site_design.leave_a_colour_empty_to")}</p>
       {themes.error === null ? null : (
-        <Note tone="amber">
-          The theme&apos;s own colours and fonts couldn&apos;t be loaded, so they aren&apos;t shown
-          beside the fields. You can still change and save the site&apos;s.
-        </Note>
+        <Note tone="amber">{t("admin.sitedesign.site_design.the_theme_s_own_colours")}</Note>
       )}
       {/* Nothing is typed into a save on its way: the form starts again from its answer. */}
       <fieldset className={records.fieldset} disabled={save.isPending}>
-        <legend className={records.legend}>Colours</legend>
+        <legend className={records.legend}>{t("admin.sitedesign.site_design.colours")}</legend>
         <div className={styles.colorGrid}>
           {COLOR_ROLES.map((role) => (
             <div key={role} className={styles.colorRow}>
@@ -1055,7 +1026,7 @@ function ColoursAndFonts(props: {
         </div>
       </fieldset>
       <fieldset className={records.fieldset} disabled={save.isPending}>
-        <legend className={records.legend}>Fonts</legend>
+        <legend className={records.legend}>{t("admin.sitedesign.site_design.fonts")}</legend>
         <div className={records.grid}>
           {FONT_USES.map((use) => (
             <Choice
@@ -1081,10 +1052,7 @@ function ColoursAndFonts(props: {
       </fieldset>
       {contrast !== undefined ? (
         <div role="alert">
-          <Note tone="amber">
-            Some colours are too low in contrast to read, so nothing was saved. They are marked
-            above.
-          </Note>
+          <Note tone="amber">{t("admin.sitedesign.site_design.some_colours_are_too_low")}</Note>
         </div>
       ) : (
         <SaveProblems
@@ -1098,7 +1066,7 @@ function ColoursAndFonts(props: {
       )}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save colours and fonts
+          {t("admin.sitedesign.site_design.save_colours_and_fonts")}
         </Button>
       </div>
     </form>
@@ -1122,12 +1090,7 @@ function PageTemplatesTab(props: {
   const [saved, setSaved] = useState(false);
   const save = useSaveTheme(props.siteId, props.draft);
   if (current === null) {
-    return (
-      <Note tone="blue">
-        Choose a theme on the Themes tab first. Then you can choose how each kind of page is laid
-        out here.
-      </Note>
-    );
+    return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>;
   }
   const theirs = current;
   function submit(event: SubmitEvent) {
@@ -1159,12 +1122,9 @@ function PageTemplatesTab(props: {
   return (
     <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
       <h2 id="layouts-title" className={records.sectionTitle}>
-        Page templates
+        {t("admin.sitedesign.site_design.page_templates")}
       </h2>
-      <p className={records.meta}>
-        How each kind of public page is laid out. &quot;The theme&apos;s&quot; follows whatever the
-        theme chooses, now and after it is updated.
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.site_design.how_each_kind_of_public")}</p>
       {PAGE_TEMPLATE_KEYS.map((page) => {
         const choices = PAGE_TEMPLATE_CHOICES[page];
         const themes = theirs.effective.layouts?.[page];
@@ -1189,17 +1149,17 @@ function PageTemplatesTab(props: {
         );
       })}
       <p className={records.meta}>
-        The page-not-found, restricted and password pages have one layout each.
+        {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
       </p>
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">Layouts saved in the draft. Publish to show them.</Note>
+          <Note tone="green">{t("admin.sitedesign.site_design.layouts_saved_in_the_draft")}</Note>
         </div>
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          Save layouts
+          {t("admin.sitedesign.site_design.save_layouts")}
         </Button>
       </div>
     </form>
@@ -1355,21 +1315,17 @@ function Logo(props: { readonly siteId: string }) {
   return (
     <section className={records.panel} aria-labelledby="logo-title">
       <h2 id="logo-title" className={records.sectionTitle}>
-        Logo
+        {t("admin.sitedesign.site_design.logo")}
       </h2>
-      <p className={records.meta}>
-        A PNG, JPEG or WebP image shown in the header of the public pages, at most 2 MB and 4,000
-        pixels a side. Describe it in words for people who can&apos;t see it (for example, the
-        organization&apos;s name as the logo spells it).
-      </p>
+      <p className={records.meta}>{t("admin.sitedesign.site_design.a_png_jpeg_or_webp")}</p>
       {current === undefined ? (
         logo.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
         ) : (
           <Note tone="amber">{problemText(logo.error)}</Note>
         )
       ) : current === null ? (
-        <p className={records.meta}>This site has no logo; its name shows instead.</p>
+        <p className={records.meta}>{t("admin.sitedesign.site_design.this_site_has_no_logo")}</p>
       ) : (
         <div className={styles.logoNow}>
           {SHOWN_SCANS.includes(current.scan) ? (
@@ -1383,13 +1339,10 @@ function Logo(props: { readonly siteId: string }) {
           ) : current.scan !== "infected" ? (
             // Waiting for its scan, or one that couldn't be done yet and is tried again.
             <p className={records.meta}>
-              The logo is waiting to be checked for viruses. Reload the page in a minute to see it.
+              {t("admin.sitedesign.site_design.the_logo_is_waiting_to")}
             </p>
           ) : (
-            <p className={records.meta}>
-              The logo didn&apos;t pass the virus check, so it isn&apos;t shown on the site. Save
-              another image.
-            </p>
+            <p className={records.meta}>{t("admin.sitedesign.site_design.the_logo_didn_t_pass")}</p>
           )}
           {confirming ? (
             <Confirm
@@ -1411,7 +1364,7 @@ function Logo(props: { readonly siteId: string }) {
               ref={actions}
               tabIndex={-1}
               role="group"
-              aria-label="The site's logo"
+              aria-label={t("admin.sitedesign.site_design.the_site_s_logo")}
               className={settings.row}
             >
               <p className={records.meta}>Description: {current.description}</p>
@@ -1423,7 +1376,7 @@ function Logo(props: { readonly siteId: string }) {
                   setNewDescription(current.description);
                 }}
               >
-                Change description
+                {t("admin.sitedesign.site_design.change_description")}
               </Button>
               <Button
                 variant="secondary"
@@ -1433,7 +1386,7 @@ function Logo(props: { readonly siteId: string }) {
                   setConfirming(true);
                 }}
               >
-                Take the logo off
+                {t("admin.sitedesign.site_design.take_the_logo_off")}
               </Button>
             </div>
           ) : (
@@ -1447,7 +1400,7 @@ function Logo(props: { readonly siteId: string }) {
             >
               <TextInput
                 className={settings.grow}
-                label="The logo's description"
+                label={t("admin.sitedesign.site_design.the_logo_s_description")}
                 value={newDescription}
                 onChange={setNewDescription}
                 maxLength={250}
@@ -1455,7 +1408,7 @@ function Logo(props: { readonly siteId: string }) {
                 autoFocus
               />
               <Button type="submit" variant="primary" isDisabled={busy}>
-                Save description
+                {t("admin.sitedesign.site_design.save_description")}
               </Button>
               <Button
                 variant="secondary"
@@ -1464,15 +1417,21 @@ function Logo(props: { readonly siteId: string }) {
                   setCancelled((n) => n + 1);
                 }}
               >
-                Cancel
+                {t("admin.sitedesign.site_design.cancel")}
               </Button>
             </form>
           )}
         </div>
       )}
-      <form className={styles.logoForm} onSubmit={submit} aria-label="A new logo">
+      <form
+        className={styles.logoForm}
+        onSubmit={submit}
+        aria-label={t("admin.sitedesign.site_design.a_new_logo")}
+      >
         <label className={styles.fileLabel}>
-          {current === null || current === undefined ? "Logo image" : "A new logo image"}
+          {current === null || current === undefined
+            ? t("admin.sitedesign.site_design.logo_image")
+            : t("admin.sitedesign.site_design.a_new_logo_image")}
           <input
             key={picker}
             type="file"
@@ -1483,7 +1442,7 @@ function Logo(props: { readonly siteId: string }) {
           />
         </label>
         <TextInput
-          label="What the logo shows, in words"
+          label={t("admin.sitedesign.site_design.what_the_logo_shows_in")}
           value={description}
           onChange={setDescription}
           maxLength={250}
@@ -1495,7 +1454,7 @@ function Logo(props: { readonly siteId: string }) {
             variant="primary"
             isDisabled={busy || file === undefined || description.trim() === ""}
           >
-            Save logo
+            {t("admin.sitedesign.site_design.save_logo")}
           </Button>
         </div>
       </form>

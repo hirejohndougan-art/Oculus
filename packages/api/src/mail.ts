@@ -50,6 +50,8 @@ import type {
   EnrolmentDelivery,
   EmailCodeDelivery,
   InvitationDelivery,
+  LostCodeLinkDelivery,
+  LostCodeResetDelivery,
   PasswordChangedDelivery,
   TwoStepChangedDelivery,
   PasswordResetDelivery,
@@ -63,12 +65,16 @@ import {
   checkHeaderValue,
   MailContentError,
   renderInvitation,
+  renderLostCodeLink,
+  renderLostCodeReset,
   renderDeedCopy,
   renderDeedFormLink,
   type DeedCopyMailInput,
   type DeedFormLinkMailInput,
   type MembershipReminderMailInput,
   renderMembershipReminder,
+  type PolicyReminderMailInput,
+  renderPolicyReminder,
   renderPasswordChanged,
   renderTwoStepChanged,
   renderPasswordReset,
@@ -77,7 +83,9 @@ import {
   renderTwoStepCode,
   renderUpdateRolledBack,
   renderSystemManagerNotice,
+  renderItemMessages,
   renderSetupTest,
+  type ItemMessagesMailInput,
   type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
   renderUpdateJobStopped,
@@ -373,6 +381,10 @@ export interface Mailer {
   readonly deliverTwoStepChanged: TwoStepChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
   readonly deliverAlert: SecondStepAlertDelivery;
+  /** For `requestLostCodeLink` (S-422, D-414): the link that starts two-step sign-in over. */
+  readonly deliverLostCodeLink: LostCodeLinkDelivery;
+  /** For `useLostCodeLink` (S-422): the notices after a reset by link, never a token. */
+  readonly deliverLostCodeReset: LostCodeResetDelivery;
   /** The donor's copy of a deed signed online (T-067f4a, D-157): queued, never awaited. */
   readonly deliverDeedCopy: (message: DeedCopyMailInput) => Promise<void>;
   /** To each system manager after an automatic update was rolled back at start (S-168). */
@@ -383,9 +395,13 @@ export interface Mailer {
   readonly deliverUpdateJobStopped: (message: UpdateJobStoppedMailInput) => Promise<void>;
   /** "Check my setup"'s test message, to the system manager who asked (T-189). */
   readonly deliverSetupTest: (message: SetupTestMailInput) => Promise<void>;
+  /** To a site's managers when messages from the public arrive (T-196c3): no message text. */
+  readonly deliverItemMessages: (message: ItemMessagesMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   /** A membership renewal reminder (T-142g2): a notice, no token. */
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
+  /** An insurance policy renewal reminder to staff (T-170c2b): a notice, no token. */
+  readonly deliverPolicyReminder: (message: PolicyReminderMailInput) => Promise<void>;
   readonly deliverDeedFormLink: (
     message: DeedFormLinkMailInput,
     signal?: AbortSignal,
@@ -458,9 +474,15 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("two_step_changed", undefined, () => renderTwoStepChanged(message, origin)),
     deliverAlert: (message) =>
       hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
+    deliverLostCodeLink: (message) =>
+      hand("two_step_lost_code", undefined, () => renderLostCodeLink(message, origin)),
+    deliverLostCodeReset: (message) =>
+      hand("two_step_reset_by_link", undefined, () => renderLostCodeReset(message, origin)),
     deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
     deliverMembershipReminder: (message) =>
       hand("membership_reminder", undefined, () => renderMembershipReminder(message)),
+    deliverPolicyReminder: (message) =>
+      hand("policy_reminder", undefined, () => renderPolicyReminder(message, origin)),
     deliverUpdateRolledBack: (message) =>
       hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
     deliverSystemManagerNotice: (message) =>
@@ -469,6 +491,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("update_job_stopped", undefined, () => renderUpdateJobStopped(message, origin)),
     deliverSetupTest: (message) =>
       hand("setup_test", undefined, () => renderSetupTest(message, origin)),
+    deliverItemMessages: (message) =>
+      hand("item_messages", undefined, () => renderItemMessages(message, origin)),
     realSender: isRealSender(options.transport.sender),
     outbox,
     close: () => outbox.close(),

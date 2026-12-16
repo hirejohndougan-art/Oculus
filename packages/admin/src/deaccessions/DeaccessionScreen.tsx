@@ -31,6 +31,7 @@ import {
   type Deaccession,
   type DeaccessionView,
 } from "./queries";
+import { t } from "../i18n";
 
 type Fields =
   | "number"
@@ -262,65 +263,63 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>
-            {view === undefined ? "Propose a deaccession" : `Deaccession ${stored?.number ?? ""}`}
+            {view === undefined
+              ? t("admin.deaccessions.deaccession_screen.propose_a_deaccession")
+              : `Deaccession ${stored?.number ?? ""}`}
           </h1>
           <p className={styles.lead}>
             {view === undefined
-              ? "Records that should leave the collection, and why. Someone else decides."
+              ? t("admin.deaccessions.deaccession_screen.records_that_should_leave_the")
               : `${STATUS_LABELS[state] ?? state} · version ${String(view.version)}`}
           </p>
         </div>
         <div className={styles.actions}>
-          <TextLink href="/deaccessions">Back to deaccessions</TextLink>
+          <TextLink href="/deaccessions">
+            {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
+          </TextLink>
         </div>
       </div>
       {(view?.checks ?? []).some((c) => c.onAgreedLoan || c.inOpenExhibition) ? (
-        <Note tone="amber">
-          A record is on an agreed loan or in a planned or installed exhibition: it can&apos;t be
-          approved until that ends.
-        </Note>
+        <Note tone="amber">{t("admin.deaccessions.deaccession_screen.a_record_is_on_an")}</Note>
       ) : null}
       {restricted ? (
-        <Note tone="amber">
-          A record&apos;s deed of gift has restrictions. Someone who may read the deeds (Donor
-          relations) reviews them and approves.
-        </Note>
+        <Note tone="amber">{t("admin.deaccessions.deaccession_screen.a_record_s_deed_of")}</Note>
       ) : null}
       {state === "approved" && (view?.checks ?? []).some((c) => c.published) ? (
         <Note tone="amber">
-          Withdraw its published records from the public sites before completing.
+          {t("admin.deaccessions.deaccession_screen.withdraw_its_published_records_from")}
         </Note>
       ) : null}
       <div className={styles.grid}>
         <TextInput
-          label="Deaccession number"
+          label={t("admin.deaccessions.deaccession_screen.deaccession_number")}
           value={text.number}
           onChange={set("number")}
           isRequired
           isReadOnly={!open}
         />
         <Choice
-          label="Reason"
+          label={t("admin.deaccessions.deaccession_screen.reason")}
           value={text.reason}
           onChange={set("reason")}
           isDisabled={!proposing}
           options={Object.entries(REASON_LABELS).map(([id, label]) => ({ id, label }))}
         />
         <TextInput
-          label="The case for it"
+          label={t("admin.deaccessions.deaccession_screen.the_case_for_it")}
           value={text.reasonNote}
           onChange={set("reasonNote")}
           multiline
           isReadOnly={!proposing}
         />
         <TextInput
-          label="Proposed on (YYYY-MM-DD)"
+          label={t("admin.deaccessions.deaccession_screen.proposed_on_yyyy_mm_dd")}
           value={text.proposedOn}
           onChange={set("proposedOn")}
           isReadOnly={view !== undefined}
         />
         <Choice
-          label="The donor"
+          label={t("admin.deaccessions.deaccession_screen.the_donor")}
           value={text.donorNotice}
           onChange={set("donorNotice")}
           isDisabled={!open}
@@ -328,14 +327,14 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         />
         {text.donorNotice === "notified" ? (
           <TextInput
-            label="Told on (YYYY-MM-DD)"
+            label={t("admin.deaccessions.deaccession_screen.told_on_yyyy_mm_dd")}
             value={text.notifiedOn}
             onChange={set("notifiedOn")}
             isReadOnly={!open}
           />
         ) : null}
         <TextInput
-          label="Notes"
+          label={t("admin.deaccessions.deaccession_screen.notes")}
           value={text.notes}
           onChange={set("notes")}
           multiline
@@ -343,8 +342,10 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         />
       </div>
       <section aria-labelledby="deaccession-records">
-        <h2 id="deaccession-records">Records</h2>
-        {recordIds.length === 0 ? <p>None yet.</p> : null}
+        <h2 id="deaccession-records">{t("admin.deaccessions.deaccession_screen.records")}</h2>
+        {recordIds.length === 0 ? (
+          <p>{t("admin.deaccessions.deaccession_screen.none_yet")}</p>
+        ) : null}
         <ul>
           {recordIds.map((id) => (
             <li key={id}>
@@ -364,7 +365,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         </ul>
         {proposing ? (
           <CatalogPicker
-            label="Find a record in the catalog"
+            label={t("admin.deaccessions.deaccession_screen.find_a_record_in_the")}
             want="record"
             verb="Add"
             onChoose={(hit) => {
@@ -377,21 +378,21 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
       </section>
       {view !== undefined && ((view.parts ?? []).length > 0 || (view.partsNotShown ?? 0) > 0) ? (
         <section aria-labelledby="deaccession-parts">
-          <h2 id="deaccession-parts">Parts and scans</h2>
-          <p>
-            Records filed under these records, or scans of them, that this deaccession doesn&apos;t
-            name. They stay in the collection. While one is published or waiting for review, it
-            can&apos;t be approved or completed: name it here (before approval), withdraw it or move
-            it elsewhere first.
-          </p>
+          <h2 id="deaccession-parts">
+            {t("admin.deaccessions.deaccession_screen.parts_and_scans")}
+          </h2>
+          <p>{t("admin.deaccessions.deaccession_screen.records_filed_under_these_records")}</p>
           {view.partsOpen === true ? (
-            <Note tone="amber">A part or scan is published or waiting for review.</Note>
+            <Note tone="amber">{t("admin.deaccessions.deaccession_screen.a_part_or_scan_is")}</Note>
           ) : null}
           <ul>
             {(view.parts ?? []).map((p) => (
               <li key={p.recordId}>
-                {p.title || p.recordId} ({p.via === "scan" ? "a scan" : "a part"} of{" "}
-                {nameOf(p.underId)}, {PART_STATE_LABELS[p.workflowState] ?? p.workflowState})
+                {p.title || p.recordId} (
+                {p.via === "scan"
+                  ? t("admin.deaccessions.deaccession_screen.a_scan")
+                  : t("admin.deaccessions.deaccession_screen.a_part")}{" "}
+                of {nameOf(p.underId)}, {PART_STATE_LABELS[p.workflowState] ?? p.workflowState})
               </li>
             ))}
           </ul>
@@ -404,14 +405,13 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
       ) : null}
       {view !== undefined && proposing ? (
         <section aria-labelledby="deaccession-decision">
-          <h2 id="deaccession-decision">The decision</h2>
-          <p>
-            Someone other than the one who proposed it approves it. The one who proposed it may
-            record the board&apos;s decision, with the meeting&apos;s date and minute.
-          </p>
+          <h2 id="deaccession-decision">
+            {t("admin.deaccessions.deaccession_screen.the_decision")}
+          </h2>
+          <p>{t("admin.deaccessions.deaccession_screen.someone_other_than_the_one")}</p>
           <div className={styles.grid}>
             <Choice
-              label="Approved by"
+              label={t("admin.deaccessions.deaccession_screen.approved_by")}
               value={text.approvalKind}
               onChange={set("approvalKind")}
               options={[
@@ -422,25 +422,25 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
             {text.approvalKind === "board" ? (
               <>
                 <TextInput
-                  label="The board decided on (YYYY-MM-DD)"
+                  label={t("admin.deaccessions.deaccession_screen.the_board_decided_on_yyyy")}
                   value={text.decidedOn}
                   onChange={set("decidedOn")}
                 />
                 <TextInput
-                  label="Minute or resolution"
+                  label={t("admin.deaccessions.deaccession_screen.minute_or_resolution")}
                   value={text.minute}
                   onChange={set("minute")}
                 />
               </>
             ) : null}
             <TextInput
-              label="Note on the decision"
+              label={t("admin.deaccessions.deaccession_screen.note_on_the_decision")}
               value={text.approvalNote}
               onChange={set("approvalNote")}
             />
             {restricted ? (
               <Choice
-                label="I have read the deed's restrictions"
+                label={t("admin.deaccessions.deaccession_screen.i_have_read_the_deed")}
                 value={text.restrictionsReviewed}
                 onChange={set("restrictionsReviewed")}
                 options={[
@@ -450,7 +450,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
               />
             ) : null}
             <TextInput
-              label="Why it is rejected (when rejecting)"
+              label={t("admin.deaccessions.deaccession_screen.why_it_is_rejected_when")}
               value={text.rejectionNote}
               onChange={set("rejectionNote")}
             />
@@ -459,10 +459,12 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
       ) : null}
       {state === "approved" || state === "completed" ? (
         <section aria-labelledby="deaccession-disposal">
-          <h2 id="deaccession-disposal">How it leaves</h2>
+          <h2 id="deaccession-disposal">
+            {t("admin.deaccessions.deaccession_screen.how_it_leaves")}
+          </h2>
           <div className={styles.grid}>
             <Choice
-              label="Method"
+              label={t("admin.deaccessions.deaccession_screen.method")}
               value={text.method}
               onChange={set("method")}
               isDisabled={state !== "approved"}
@@ -472,38 +474,38 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
               ]}
             />
             <TextInput
-              label="Recipient"
+              label={t("admin.deaccessions.deaccession_screen.recipient")}
               value={text.recipient}
               onChange={set("recipient")}
               isReadOnly={state !== "approved"}
             />
             <TextInput
-              label="Proceeds (sale or exchange)"
-              help="Restricted to acquisitions or the care of the collection."
+              label={t("admin.deaccessions.deaccession_screen.proceeds_sale_or_exchange")}
+              help={t("admin.deaccessions.deaccession_screen.restricted_to_acquisitions_or_the")}
               value={text.proceeds}
               onChange={set("proceeds")}
               isReadOnly={state !== "approved"}
             />
             <TextInput
-              label="Currency (USD)"
+              label={t("admin.deaccessions.deaccession_screen.currency_usd")}
               value={text.currency}
               onChange={set("currency")}
               isReadOnly={state !== "approved"}
             />
             <TextInput
-              label="Fund"
+              label={t("admin.deaccessions.deaccession_screen.fund")}
               value={text.proceedsFund}
               onChange={set("proceedsFund")}
               isReadOnly={state !== "approved"}
             />
             <TextInput
-              label="Left on (YYYY-MM-DD)"
+              label={t("admin.deaccessions.deaccession_screen.left_on_yyyy_mm_dd")}
               value={text.disposedOn}
               onChange={set("disposedOn")}
               isReadOnly={state !== "approved"}
             />
             <TextInput
-              label="Note on the disposal"
+              label={t("admin.deaccessions.deaccession_screen.note_on_the_disposal")}
               value={text.disposalNote}
               onChange={set("disposalNote")}
               isReadOnly={state !== "approved"}
@@ -552,15 +554,20 @@ export function DeaccessionScreen(props: { readonly isNew?: boolean }) {
   if (!valid || read.isError) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Deaccession not found</h1>
+        <h1 className={styles.pageTitle}>
+          {t("admin.deaccessions.deaccession_screen.deaccession_not_found")}
+        </h1>
         <Note tone="amber">
-          There is no such deaccession, or it names a record you can&apos;t open.
+          {t("admin.deaccessions.deaccession_screen.there_is_no_such_deaccession")}
           {read.isError ? ` ${problemText(read.error)}` : ""}
         </Note>
-        <TextLink href="/deaccessions">Back to deaccessions</TextLink>
+        <TextLink href="/deaccessions">
+          {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
+        </TextLink>
       </>
     );
   }
-  if (read.isPending) return <p role="status">Loading…</p>;
+  if (read.isPending)
+    return <p role="status">{t("admin.deaccessions.deaccession_screen.loading")}</p>;
   return <Form key={read.data.deaccession.id} view={read.data} />;
 }

@@ -9,9 +9,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newOrganizationId, type OrganizationId } from "@oculus/core";
-import { openFileStore, type FileStore } from "./file-store.js";
-import { THUMBNAIL_RETRY_MS } from "./files.js";
-import { makeJpeg } from "./images.fixtures.js";
+import {
+  LOGO_CELLS_SIZE,
+  openFileStore,
+  thumbnailAdjustKeyOf,
+  type FileStore,
+  type ThumbnailMark,
+} from "./file-store.js";
+import { cappedCopySide, cappedCopySize, THUMBNAIL_RETRY_MS } from "./files.js";
+import { decodeJpeg, makeJpeg, makeLogoPng } from "./images.fixtures.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 import { CARD_THUMBNAIL_SIZE, makeWantedThumbnails } from "./wanted-thumbnails.js";
 import { createInProcessRenderer } from "./thumbnails-in-process.js";
@@ -177,6 +183,211 @@ describe("the background pass (S-194, D-270)", () => {
     const cached = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
     expect(cached).toBeInstanceOf(Uint8Array);
     expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("makes a capped public copy fitted to its cap, kept apart from the thumbnails (T-158c)", async () => {
+    const c = await stored(makeJpeg(1300, 700));
+    const size = cappedCopySize(650);
+    expect(cappedCopySide(size)).toBe(650);
+    for (const other of ["cap1", "cap99999", "capx", "medium"]) {
+      expect(cappedCopySide(other)).toBeUndefined();
+    }
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(false);
+    await store.wantThumbnail(org, c.sha256, size, { mediaType: "image/jpeg", bytes: c.size });
+    expect(await store.wantedThumbnails(org, 100)).toContainEqual(
+      expect.objectContaining({ sha256: c.sha256, size }),
+    );
+    const renderer = createInProcessRenderer();
+    try {
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+    } finally {
+      await renderer.close();
+    }
+    const copy = await store.readThumbnail(org, c.sha256, size);
+    if (!(copy instanceof Uint8Array)) throw new Error("no copy");
+    const picture = decodeJpeg(copy);
+    expect([picture.width, picture.height]).toEqual([650, 350]);
+    expect(await store.hasThumbnail?.(org, c.sha256, size)).toBe(true);
+    // Not the card's thumbnail: nothing cached at that size for this content.
+    expect(await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE)).toBeUndefined();
+    // A size that is neither a word nor a cap is refused before any path is touched.
+    await expect(store.readThumbnail(org, c.sha256, "cap12")).rejects.toThrow(TypeError);
+    await expect(store.readThumbnail(org, c.sha256, "cap650x")).rejects.toThrow(TypeError);
+  });
+
+  it("makes a watermarked card, named apart from the plain one, from a note that carries the mark (T-158d2)", async () => {
+    const c = await stored(makeJpeg(900, 600));
+    const mark = {
+      text: "Invented Harbour Society",
+      mark: { kind: "name", position: "center", opacity: 100 },
+    } as const;
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size,
+      mark,
+    });
+    await want(c);
+    const notes = (await store.wantedThumbnails(org, 100)).filter((w) => w.sha256 === c.sha256);
+    expect(notes).toHaveLength(2);
+    expect(notes.find((w) => w.mark !== undefined)?.mark).toEqual(mark);
+    const renderer = createInProcessRenderer();
+    try {
+      await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    } finally {
+      await renderer.close();
+    }
+    const markedKey = await thumbnailAdjustKeyOf(undefined, mark);
+    expect(markedKey).toMatch(/^k[0-9a-f]{24}$/);
+    const plain = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
+    const marked = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, markedKey);
+    if (!(plain instanceof Uint8Array) || !(marked instanceof Uint8Array)) {
+      throw new Error("not made");
+    }
+    expect(Buffer.from(marked).equals(Buffer.from(plain))).toBe(false);
+    const a = decodeJpeg(plain);
+    const b = decodeJpeg(marked);
+    expect([b.width, b.height]).toEqual([a.width, a.height]);
+    // Another text or strength is another name.
+    expect(await thumbnailAdjustKeyOf(undefined, { ...mark, text: "Other Society" })).not.toBe(
+      markedKey,
+    );
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("makes a logo's watermark cells, and a logo-marked card named apart from the name's (T-158d2b2b2)", async () => {
+    const logo = await stored(makeLogoPng(400, 100));
+    await store.wantThumbnail(org, logo.sha256, LOGO_CELLS_SIZE, {
+      mediaType: "image/png",
+      bytes: logo.size,
+    });
+    const renderer = createInProcessRenderer();
+    try {
+      await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      const cells = await store.readLogoCells?.(org, logo.sha256);
+      if (cells === undefined) throw new Error("no cells");
+      // The opaque middle half, as square cells (4 to 1), and its shadow.
+      expect(cells.length).toBeGreaterThan(2);
+      expect(cells[0]?.length).toBeGreaterThan(cells.length);
+      expect(cells.join("")).toMatch(/w/);
+      expect(cells.join("")).toMatch(/s/);
+      expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === logo.sha256)).toBe(
+        false,
+      );
+
+      const c = await stored(makeJpeg(640, 480));
+      const named: ThumbnailMark = {
+        text: "Invented Bayou Society",
+        mark: { kind: "logo", position: "center", opacity: 100 },
+      };
+      const withLogo: ThumbnailMark = { ...named, logo: { sha256: logo.sha256, cells } };
+      const nameKey = await thumbnailAdjustKeyOf(undefined, named);
+      const logoKey = await thumbnailAdjustKeyOf(undefined, withLogo);
+      expect(logoKey).not.toBe(nameKey);
+      for (const mark of [named, withLogo]) {
+        await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+          mediaType: "image/jpeg",
+          bytes: c.size,
+          mark,
+        });
+      }
+      const notes = (await store.wantedThumbnails(org, 100)).filter((w) => w.sha256 === c.sha256);
+      expect(notes).toHaveLength(2);
+      // The note names the logo; its cells are read again from beside the thumbnails.
+      expect(notes.find((w) => w.mark?.logo !== undefined)?.mark).toEqual(withLogo);
+      await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      const byName = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, nameKey);
+      const byLogo = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, logoKey);
+      if (!(byName instanceof Uint8Array) || !(byLogo instanceof Uint8Array)) {
+        throw new Error("not made");
+      }
+      expect(Buffer.from(byLogo).equals(Buffer.from(byName))).toBe(false);
+    } finally {
+      await renderer.close();
+    }
+  });
+
+  it("draws the name for a logo mark with no cells: a site with no logo, or one not made yet (T-158d2b2b2)", async () => {
+    const text = "Invented Prairie Society";
+    const position = "bottom_right" as const;
+    expect(
+      await thumbnailAdjustKeyOf(undefined, {
+        text,
+        mark: { kind: "logo", position, opacity: 50 },
+      }),
+    ).toBe(
+      await thumbnailAdjustKeyOf(undefined, {
+        text,
+        mark: { kind: "name", position, opacity: 50 },
+      }),
+    );
+  });
+
+  it("remembers a logo that draws nothing, and drops a note whose logo's cells are gone (T-158d2b2b2)", async () => {
+    const blank = await stored(makeLogoPng(120, 60, true));
+    await store.wantThumbnail(org, blank.sha256, LOGO_CELLS_SIZE, {
+      mediaType: "image/png",
+      bytes: blank.size,
+    });
+    const logo = await stored(makeLogoPng(200, 200));
+    await store.wantThumbnail(org, logo.sha256, LOGO_CELLS_SIZE, {
+      mediaType: "image/png",
+      bytes: logo.size,
+    });
+    const renderer = createInProcessRenderer();
+    try {
+      await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    } finally {
+      await renderer.close();
+    }
+    expect(await store.readLogoCells?.(org, blank.sha256)).toBeUndefined();
+    expect(await store.readThumbnail(org, blank.sha256, LOGO_CELLS_SIZE)).toBe("none");
+    const cells = await store.readLogoCells?.(org, logo.sha256);
+    if (cells === undefined) throw new Error("no cells");
+    const c = await stored(makeJpeg(33, 31));
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size,
+      mark: {
+        text: "Invented Society",
+        mark: { kind: "logo", position: "top_left", opacity: 30 },
+        logo: { sha256: logo.sha256, cells },
+      },
+    });
+    rmSync(join(dir, org, "thumbnails", LOGO_CELLS_SIZE, logo.sha256.slice(0, 2)), {
+      recursive: true,
+    });
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+    // Cells that aren't one of ours aren't read back.
+    await expect(store.writeLogoCells?.(org, logo.sha256, ["wx"])).rejects.toThrow();
+  });
+
+  it("drops a note whose watermark line isn't one of ours (T-158d2)", async () => {
+    const c = await stored(makeJpeg(31, 29));
+    const mark = {
+      text: "Invented Society",
+      mark: { kind: "name", position: "top_left", opacity: 40 },
+    } as const;
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size,
+      mark,
+    });
+    const key = await thumbnailAdjustKeyOf(undefined, mark);
+    const path = join(
+      dir,
+      org,
+      "thumbnails",
+      "wanted",
+      c.sha256.slice(0, 2),
+      `${c.sha256}.${CARD_THUMBNAIL_SIZE}.${key}.want`,
+    );
+    writeFileSync(
+      path,
+      `image/jpeg\n${String(c.size)}\n0\n\n${JSON.stringify({ ...mark, text: "Someone else" })}\n`,
+    );
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+    expect(() => statSync(path)).toThrow();
   });
 
   it("caches the staff route's markers: none for a refusal, not here, and a timeout", async () => {

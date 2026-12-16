@@ -421,6 +421,23 @@ export interface FileContent {
 /** The largest file a thumbnail is made from (100 MiB): the decoder process reads it whole. */
 export const MAX_THUMBNAIL_SOURCE_BYTES = THUMBNAIL_SOURCE_MAX_BYTES;
 
+/**
+ * The cache "size" a capped public copy is kept under, beside the
+ * thumbnails (T-158c): `cap` and the largest side, so one content has a copy
+ * per cap (and per recipe, by the thumbnail key).
+ */
+export function cappedCopySize(largestSide: number): string {
+  return `cap${String(largestSide)}`;
+}
+
+/** The largest side a capped copy's cache size names (T-158c); `undefined` for any other. */
+export function cappedCopySide(size: string): number | undefined {
+  const match = /^cap([0-9]{3,5})$/.exec(size);
+  if (match === null) return undefined;
+  const side = Number(match[1]);
+  return side >= 200 && side <= 30_000 ? side : undefined;
+}
+
 /** How much of a file's start is read to find an image's size before showing it (1 MiB). */
 export const VIEW_HEADER_BYTES = 1024 * 1024;
 

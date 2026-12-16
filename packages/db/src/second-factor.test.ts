@@ -44,6 +44,7 @@ import {
   SecondStepDatabaseError,
   completeSecondStep,
   confirmEnrolment,
+  enrolmentProof,
   reauthenticate,
   regenerateRecoveryCodes,
   resealSecondFactorSecrets,
@@ -1415,7 +1416,7 @@ describe("after a reset, only the emailed token lets anyone set up again (second
       // Presenting a made-up token is refused by its hash.
       await expect(
         writer.execute(sql`UPDATE public.second_step_enrolment_tokens
-          SET presented = ${wrongToken.toString("base64url")}
+          SET presented_proof = ${enrolmentProof(wrongToken.toString("base64url"))}
           WHERE user_id = ${victim.userId}::uuid`),
       ).rejects.toMatchObject({ constraint: "second_step_enrolment_tokens_use" });
 
@@ -2038,7 +2039,8 @@ describe("a system admin's reset", () => {
     // Once a factor is confirmed the token is spent.
     const presented = await db
       .execute(
-        sql`UPDATE public.second_step_enrolment_tokens SET presented = ${message.token}
+        sql`UPDATE public.second_step_enrolment_tokens
+          SET presented_proof = ${enrolmentProof(message.token)}
           WHERE user_id = ${person.userId}::uuid`,
       )
       .catch((e: unknown) => e);

@@ -31,6 +31,7 @@ import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queri
 import styles from "../records/Records.module.css";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import { stepsFromTemplate, type WizardStep } from "./model";
+import { t } from "../i18n";
 
 export const ADD_PERSON = "add-person";
 
@@ -155,7 +156,11 @@ function NameStep(props: {
   return (
     <>
       <TextInput
-        label={type === "person" ? "Surname, or the one name they went by" : "Name"}
+        label={
+          type === "person"
+            ? t("admin.wizard.add_person.surname_or_the_one_name")
+            : t("admin.wizard.add_person.name")
+        }
         value={answers.parts.name}
         onChange={part("name")}
         maxLength={300}
@@ -164,14 +169,14 @@ function NameStep(props: {
       {type === "person" ? (
         <>
           <TextInput
-            label="Forenames"
+            label={t("admin.wizard.add_person.forenames")}
             value={answers.parts.forenames}
             onChange={part("forenames")}
             maxLength={300}
           />
           <TextInput
-            label="Title or epithet, if any"
-            help="Jr., Captain, Dr."
+            label={t("admin.wizard.add_person.title_or_epithet_if_any")}
+            help={t("admin.wizard.add_person.jr_captain_dr")}
             value={answers.parts.title}
             onChange={part("title")}
             maxLength={300}
@@ -180,8 +185,8 @@ function NameStep(props: {
       ) : null}
       {type === "organization" ? (
         <TextInput
-          label="Subordinate units, if any"
-          help="One per line, from the highest down."
+          label={t("admin.wizard.add_person.subordinate_units_if_any")}
+          help={t("admin.wizard.add_person.one_per_line_from_the")}
           value={answers.parts.subordinate}
           onChange={part("subordinate")}
           multiline
@@ -189,22 +194,22 @@ function NameStep(props: {
       ) : null}
       {type === "person" ? null : (
         <TextInput
-          label="Place, if it tells them apart"
+          label={t("admin.wizard.add_person.place_if_it_tells_them")}
           value={answers.parts.place}
           onChange={part("place")}
           maxLength={300}
         />
       )}
       <TextInput
-        label="Dates in the name, if any"
-        help="Leave out a living person's birth date: the name is public once published."
+        label={t("admin.wizard.add_person.dates_in_the_name_if")}
+        help={t("admin.wizard.add_person.leave_out_a_living_person")}
         value={answers.parts.dates}
         onChange={part("dates")}
         maxLength={300}
       />
       <p aria-live="polite">
         {name === "" ? (
-          "Type the name to see how it will read."
+          t("admin.wizard.add_person.type_the_name_to_see")
         ) : (
           <>
             Reads: <strong>{name}</strong>
@@ -225,13 +230,13 @@ export function AddPerson(props: { readonly siteId: string }) {
   const types = useRecordTypes(siteId);
 
   if (abilities.isPending || templates.isPending || types.isPending) {
-    return <p role="status">Loading…</p>;
+    return <p role="status">{t("admin.wizard.add_person.loading")}</p>;
   }
   if (abilities.data?.createKinds.includes("agent") !== true) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Add a person</h1>
-        <Note tone="blue">Your role on this site doesn&apos;t include making records.</Note>
+        <h1 className={styles.pageTitle}>{t("admin.wizard.add_person.add_a_person")}</h1>
+        <Note tone="blue">{t("admin.wizard.add_person.your_role_on_this_site")}</Note>
       </>
     );
   }
@@ -239,7 +244,7 @@ export function AddPerson(props: { readonly siteId: string }) {
   if (template === undefined) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Add a person</h1>
+        <h1 className={styles.pageTitle}>{t("admin.wizard.add_person.add_a_person")}</h1>
         <Note tone="amber">
           There is no template for people, families and organizations yet. A system manager can add
           one from the standard &ldquo;Person, family or organization&rdquo; preset under Settings,
@@ -257,8 +262,8 @@ export function AddPerson(props: { readonly siteId: string }) {
       key={draftParam ?? "new"}
       siteId={siteId}
       wizard={ADD_PERSON}
-      title="Add a person"
-      lead="A person, family or organization that records can name: as a creator, a donor, a sitter in a photograph. One question at a time; you can stop and pick it up later."
+      title={t("admin.wizard.add_person.add_a_person")}
+      lead={t("admin.wizard.add_person.a_person_family_or_organization")}
       steps={steps}
       initial={emptyAnswers(template)}
       draftId={draftParam ?? undefined}
@@ -277,7 +282,7 @@ export function AddPerson(props: { readonly siteId: string }) {
         if (step.key === KIND_STEP.key) {
           return (
             <Choice
-              label="Who is it?"
+              label={t("admin.wizard.add_person.who_is_it")}
               value={answers.agentType}
               onChange={(v) => {
                 set({ ...answers, agentType: v === "" ? "person" : v });

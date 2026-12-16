@@ -68,10 +68,21 @@ import {
   type ObjectValuation,
   type Treatment,
 } from "@oculus/core/treatments";
-import { readRecordPlace, readStorage, sql, type Queryable } from "@oculus/db";
 import {
+  listMembers,
+  loadAccess,
+  readRecordPlace,
+  readStorage,
+  sql,
+  type Queryable,
+} from "@oculus/db";
+import {
+  MAX_REMINDER_POLICIES,
+  insertPolicyReminderBatch,
   insertPolicyVersion,
   insertTreatmentVersion,
+  lastPolicyReminders,
+  readPolicyReminderBatches,
   insertValuation,
   readCurrentValuations,
   readLoanRecordIds,
@@ -119,6 +130,45 @@ export interface PolicyView {
   readonly version: number;
   readonly savedBy: string;
   readonly savedAt: string;
+  /** When staff were last reminded of its renewal (T-170c2b); only in `policiesDue`. */
+  readonly remindedAt?: string;
+}
+
+/** One policy in a renewal reminder: never its cover, objects or loans (T-170c2b). */
+export interface PolicyReminderLine {
+  readonly policyId: string;
+  readonly insurer: string;
+  readonly policyNumber: string;
+  readonly endsOn: string;
+}
+
+/** Why a policy in a batch of reminders is left out (T-170c2b). */
+export type PolicyReminderSkip = "not_found" | "not_due" | "recently_reminded" | "no_recipient";
+
+/** Who a batch of policy reminders goes to (T-170c2b, D-469). */
+export interface PolicyReminderPlan {
+  readonly organizationName: string;
+  /**
+   * One per member of staff: their account's address and the policies of
+   * the batch they may read (Finances for every named record's site).
+   */
+  readonly recipients: readonly {
+    readonly email: string;
+    readonly policies: readonly PolicyReminderLine[];
+  }[];
+  readonly skipped: readonly { readonly policyId: string; readonly why: PolicyReminderSkip }[];
+}
+
+/** One batch of policy reminders sent, as a person with Finances sees it. */
+export interface PolicyReminderBatchView {
+  readonly sentBy: string;
+  readonly sentAt: string;
+  /** How many policies it named. */
+  readonly policies: number;
+  /** Those of them this person may read now. */
+  readonly policyIds: readonly string[];
+  /** How many people were emailed. */
+  readonly recipients: number;
 }
 
 /** One group of value at risk: a storage place or an exhibition (T-170c2a). */
@@ -169,6 +219,30 @@ export interface TreatmentOperations {
   ): Promise<ServiceResult<{ readonly versions: readonly PolicyView[]; readonly hidden: number }>>;
   /** Policies the person may read that end within `withinDays` (0 to 366) of today: due for renewal. */
   policiesDue(context: unknown, withinDays: unknown): Promise<ServiceResult<readonly PolicyView[]>>;
+  /**
+   * Who renewal reminders for `policyIds` (1 to 100, each once) go to
+   * (T-170c2b): for each policy the sender holds `finances.edit` for, ending
+   * from today to 366 days on, not reminded in the last 7 days, the active
+   * members of staff who may read it; one entry per person, listing their
+   * policies. Nothing is sent or recorded here.
+   */
+  policyReminderPlan(
+    context: unknown,
+    policyIds: unknown,
+  ): Promise<ServiceResult<PolicyReminderPlan>>;
+  /**
+   * Records that reminders for `policyIds` went to `recipients` people
+   * (T-170c2b): `finances.edit` for each. Neither note nor addresses kept.
+   */
+  recordPolicyReminders(
+    context: unknown,
+    policyIds: unknown,
+    recipients: unknown,
+  ): Promise<ServiceResult<true>>;
+  /** The latest batches of policy reminders (T-170c2b): for people holding `finances.view` anywhere. */
+  policyReminderBatches(
+    context: unknown,
+  ): Promise<ServiceResult<readonly PolicyReminderBatchView[]>>;
   /**
    * Makes a policy (`policyId` null, `expectedVersion` 0) or saves its next
    * version: `finances.edit` for every record it names, before and after.
@@ -242,6 +316,30 @@ const CONFLICT = (): ServiceRefusal =>
     ["expectedVersion"],
     "version_conflict",
     "Someone saved this treatment since you read it. Read it again.",
+  );
+
+/** A policy is reminded again only this many days after its last reminder (as S-303). */
+export const REMIND_POLICY_AGAIN_DAYS = 7;
+
+/** `policyIds` as 1 to `MAX_REMINDER_POLICIES` different policy IDs, or undefined. */
+function reminderIds(policyIds: unknown): string[] | undefined {
+  if (
+    !Array.isArray(policyIds) ||
+    policyIds.length < 1 ||
+    policyIds.length > MAX_REMINDER_POLICIES ||
+    new Set(policyIds).size !== policyIds.length ||
+    !policyIds.every((p) => isRecordId(p))
+  ) {
+    return undefined;
+  }
+  return policyIds;
+}
+
+const BAD_REMINDER_LIST = (): ServiceRefusal =>
+  refusal(
+    ["policyIds"],
+    "invalid_list",
+    `Give 1 to ${String(MAX_REMINDER_POLICIES)} different policy IDs.`,
   );
 
 type Need = "records.view" | "records.edit" | "records.publish" | "finances.view" | "finances.edit";
@@ -359,23 +457,49 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
   }
 
   /**
-   * Whether `access` holds `permission` for the whole catalog of every
-   * named record's home site (each an object or unit of the organization).
+   * The home sites of every record the policy names, directly or through a
+   * named loan (T-170c2a), or undefined when a named record isn't an object
+   * or unit of the organization or a named loan isn't the organization's.
    */
-  async function coversAll(
+  async function policySites(
     tx: Queryable,
     org: OrganizationId,
+    policy: { readonly recordIds: readonly string[]; readonly loanIds?: readonly string[] },
+  ): Promise<ReadonlySet<string | null> | undefined> {
+    const out = new Set<string | null>();
+    if (policy.recordIds.length > 0) {
+      const sites = await readRecordSites(tx, org, policy.recordIds);
+      if (sites.size !== new Set(policy.recordIds).size) return undefined;
+      for (const { kind, siteId } of sites.values()) {
+        if (kind !== "object" && kind !== "archival_unit") return undefined;
+        out.add(siteId);
+      }
+    }
+    const loanIds = policy.loanIds ?? [];
+    if (loanIds.length > 0) {
+      const loans = await readLoanRecordIds(tx, org, loanIds);
+      if (loans.size !== new Set(loanIds).size) return undefined;
+      const named = [...new Set([...loans.values()].flat())];
+      if (named.length > 0) {
+        const sites = await readRecordSites(tx, org, named);
+        if (sites.size !== named.length) return undefined;
+        for (const { siteId } of sites.values()) out.add(siteId);
+      }
+    }
+    return out;
+  }
+
+  /** Whether `access` holds `permission` for the whole catalog of every one of `sites`. */
+  function holdsOnSites(
     access: Access,
-    recordIds: readonly string[],
+    sites: ReadonlySet<string | null>,
     permission: "finances.view" | "finances.edit",
-  ): Promise<boolean> {
-    const sites = await readRecordSites(tx, org, recordIds);
-    if (sites.size !== new Set(recordIds).size) return false;
-    for (const { kind, siteId } of sites.values()) {
-      if (kind !== "object" && kind !== "archival_unit") return false;
-      if (access.systemManager) continue;
-      if (siteId === null) return false;
-      if (!holdsForWholeCatalog(access, permission, siteId as SiteId)) return false;
+  ): boolean {
+    if (access.systemManager) return true;
+    for (const siteId of sites) {
+      if (siteId === null || !holdsForWholeCatalog(access, permission, siteId as SiteId)) {
+        return false;
+      }
     }
     return true;
   }
@@ -393,26 +517,8 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     policy: { readonly recordIds: readonly string[]; readonly loanIds?: readonly string[] },
     permission: "finances.view" | "finances.edit",
   ): Promise<boolean> {
-    if (
-      policy.recordIds.length > 0 &&
-      !(await coversAll(tx, org, access, policy.recordIds, permission))
-    ) {
-      return false;
-    }
-    const loanIds = policy.loanIds ?? [];
-    if (loanIds.length === 0) return true;
-    const loans = await readLoanRecordIds(tx, org, loanIds);
-    if (loans.size !== new Set(loanIds).size) return false;
-    const named = [...new Set([...loans.values()].flat())];
-    if (named.length === 0 || access.systemManager) return true;
-    const sites = await readRecordSites(tx, org, named);
-    if (sites.size !== named.length) return false;
-    for (const { siteId } of sites.values()) {
-      if (siteId === null || !holdsForWholeCatalog(access, permission, siteId as SiteId)) {
-        return false;
-      }
-    }
-    return true;
+    const sites = await policySites(tx, org, policy);
+    return sites !== undefined && holdsOnSites(access, sites, permission);
   }
 
   function policyView(stored: StoredTreatment): PolicyView | undefined {
@@ -599,7 +705,172 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         const due = (await readablePolicies(tx, org, access.value, undefined)).filter(
           (v) => v.policy.endsOn >= day && v.policy.endsOn <= last,
         );
-        return { ok: true, value: Object.freeze(due) };
+        const reminded = await lastPolicyReminders(
+          tx,
+          org,
+          due.map((v) => v.policy.id),
+        );
+        return {
+          ok: true,
+          value: Object.freeze(
+            due.map((v) => {
+              const at = reminded.get(v.policy.id);
+              return at === undefined ? v : Object.freeze({ ...v, remindedAt: at });
+            }),
+          ),
+        };
+      });
+    },
+
+    policyReminderPlan(context, policyIds) {
+      return run("policyReminderPlan", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        const ids = reminderIds(policyIds);
+        if (ids === undefined) return BAD_REMINDER_LIST();
+        const day = await today(tx, org);
+        const until = new Date(`${day}T00:00:00Z`);
+        until.setUTCDate(until.getUTCDate() + 366);
+        const last = until.toISOString().slice(0, 10);
+        const reminded = await lastPolicyReminders(tx, org, ids);
+        const weekAgo = new Date(Date.now() - REMIND_POLICY_AGAIN_DAYS * 86_400_000).toISOString();
+        const skipped: { policyId: string; why: PolicyReminderSkip }[] = [];
+        const due: { line: PolicyReminderLine; sites: ReadonlySet<string | null> }[] = [];
+        for (const policyId of ids) {
+          const stored = await readPolicy(tx, org, policyId);
+          const view = stored === undefined ? undefined : policyView(stored);
+          const sites = view === undefined ? undefined : await policySites(tx, org, view.policy);
+          if (
+            view === undefined ||
+            sites === undefined ||
+            !holdsOnSites(access.value, sites, "finances.edit")
+          ) {
+            skipped.push({ policyId, why: "not_found" });
+            continue;
+          }
+          const { insurer, policyNumber, endsOn } = view.policy;
+          if (endsOn < day || endsOn > last) {
+            skipped.push({ policyId, why: "not_due" });
+            continue;
+          }
+          const at = reminded.get(policyId);
+          if (at !== undefined && at > weekAgo) {
+            skipped.push({ policyId, why: "recently_reminded" });
+            continue;
+          }
+          due.push({ line: Object.freeze({ policyId, insurer, policyNumber, endsOn }), sites });
+        }
+        // The staff who may read each policy: active members, each person's
+        // access read once (a system manager holds Finances everywhere).
+        const byEmail = new Map<string, PolicyReminderLine[]>();
+        const reached = new Set<string>();
+        if (due.length > 0) {
+          const { members } = await listMembers(tx, org);
+          for (const member of members) {
+            if (member.disabled || member.email === "") continue;
+            const held = await loadAccess(tx, org, member.userId, { lock: false });
+            if (held === undefined || (!held.systemManager && held.grants.length === 0)) continue;
+            const lines = due
+              .filter((d) => holdsOnSites(held, d.sites, "finances.view"))
+              .map((d) => d.line);
+            if (lines.length === 0) continue;
+            const key = member.email.toLowerCase();
+            const list = byEmail.get(key) ?? [];
+            for (const line of lines) {
+              if (!list.includes(line)) list.push(line);
+              reached.add(line.policyId);
+            }
+            byEmail.set(key, list);
+          }
+        }
+        for (const d of due) {
+          if (!reached.has(d.line.policyId)) {
+            skipped.push({ policyId: d.line.policyId, why: "no_recipient" });
+          }
+        }
+        const [row] = await tx.rows<{ name: string }>(sql`
+          SELECT name FROM public.organizations WHERE id = ${org}::uuid`);
+        return {
+          ok: true,
+          value: Object.freeze({
+            organizationName: row?.name ?? "Your historical society",
+            recipients: Object.freeze(
+              [...byEmail].map(([email, policies]) =>
+                Object.freeze({ email, policies: Object.freeze(policies) }),
+              ),
+            ),
+            skipped: Object.freeze(skipped),
+          }),
+        };
+      });
+    },
+
+    recordPolicyReminders(context, policyIds, recipients) {
+      return run("recordPolicyReminders", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        const ids = reminderIds(policyIds);
+        if (ids === undefined) return BAD_REMINDER_LIST();
+        if (
+          typeof recipients !== "number" ||
+          !Number.isInteger(recipients) ||
+          recipients < 1 ||
+          recipients > 2_000
+        ) {
+          return refusal(["recipients"], "invalid_count", "Give how many people, 1 to 2,000.");
+        }
+        for (const policyId of ids) {
+          const stored = await readPolicy(tx, org, policyId);
+          const view = stored === undefined ? undefined : policyView(stored);
+          if (
+            view === undefined ||
+            !(await coversPolicy(tx, org, access.value, view.policy, "finances.edit"))
+          ) {
+            return UNKNOWN_POLICY();
+          }
+        }
+        await insertPolicyReminderBatch(tx, org, newPolicyId(), access.userId, ids, recipients);
+        return { ok: true, value: true as const };
+      });
+    },
+
+    policyReminderBatches(context) {
+      return run("policyReminderBatches", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!holdsDonorPermission(access.value, "finances.view")) return NOT_PERMITTED();
+        const batches = await readPolicyReminderBatches(tx, org);
+        // Each policy named is shown only to someone who may read it now.
+        const readable = new Map<string, boolean>();
+        const out: PolicyReminderBatchView[] = [];
+        for (const batch of batches) {
+          const shown: string[] = [];
+          for (const policyId of batch.policyIds) {
+            let may = readable.get(policyId);
+            if (may === undefined) {
+              const stored = await readPolicy(tx, org, policyId);
+              const view = stored === undefined ? undefined : policyView(stored);
+              may =
+                view !== undefined &&
+                (await coversPolicy(tx, org, access.value, view.policy, "finances.view"));
+              readable.set(policyId, may);
+            }
+            if (may) shown.push(policyId);
+          }
+          out.push(
+            Object.freeze({
+              sentBy: batch.sentBy,
+              sentAt: batch.sentAt,
+              policies: batch.policyIds.length,
+              policyIds: Object.freeze(shown),
+              recipients: batch.recipients,
+            }),
+          );
+        }
+        return { ok: true, value: Object.freeze(out) };
       });
     },
 

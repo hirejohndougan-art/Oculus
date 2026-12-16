@@ -41,14 +41,18 @@ export type MailKind =
   | "two_step_code"
   | "two_step_alert"
   | "two_step_changed"
+  | "two_step_lost_code"
+  | "two_step_reset_by_link"
   | "invitation"
   | "deed_form_link"
   | "deed_copy"
   | "membership_reminder"
+  | "policy_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
-  | "setup_test";
+  | "setup_test"
+  | "item_messages";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -606,6 +610,100 @@ export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: str
   );
 }
 
+/** What `renderLostCodeLink` needs: `@oculus/db`'s `LostCodeLinkMessage` (S-422). */
+export interface LostCodeLinkMailInput {
+  readonly email: string;
+  readonly token: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * "Lost your code?" (S-422, D-414): the single-use link that starts two-step
+ * sign-in over, to the account's own address. The token is in the fragment,
+ * as a password reset's (D-081); the subject holds nothing about it.
+ */
+export function renderLostCodeLink(input: LostCodeLinkMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const token = checkToken(input.token);
+  const at = checkExpiry(input.expiresAt);
+  return build(
+    "two_step_lost_code",
+    to,
+    "Start your Oculus two-step sign-in over",
+    [
+      {
+        text: "Someone signed in to the Oculus account that uses this email address with its password and said they lost their two-step sign-in code. If it was you, open this link to set up two-step sign-in again (you type your password again if that browser isn't waiting for your code):",
+      },
+      { link: `${origin}/lost-code#${token}` },
+      {
+        text: `The link works once and stops working at ${expiryText(at)}. Opening it stops your old authenticator app or emailed codes and your recovery codes from working, and signs you out everywhere else.`,
+      },
+      {
+        text: "If it wasn't you, don't open the link: someone knows your password. Choose a new password and tell your administrator.",
+      },
+    ],
+    [token],
+    at,
+  );
+}
+
+/** What `renderLostCodeReset` needs: `@oculus/db`'s `LostCodeResetMessage` (S-422). */
+export type LostCodeResetMailInput =
+  | { readonly to: "person"; readonly email: string; readonly at: string }
+  | {
+      readonly to: "system_admin";
+      readonly email: string;
+      readonly at: string;
+      readonly person: string;
+    };
+
+/**
+ * After two-step sign-in was reset by an emailed link (S-422, D-414): to the
+ * person, and to each other system manager (naming the account by address
+ * only). No token; the only link is the sign-in page.
+ */
+export function renderLostCodeReset(input: LostCodeResetMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.at);
+  if (input.to === "person") {
+    return build(
+      "two_step_reset_by_link",
+      to,
+      "Your Oculus two-step sign-in was reset",
+      [
+        {
+          text: `At ${expiryText(at)}, the two-step sign-in of the Oculus account that uses this email address was reset by the link emailed to it, after its password was typed. The old authenticator app or emailed codes and the old recovery codes no longer work, and every other session of the account was signed out.`,
+        },
+        { text: "If that was you, finish setting up two-step sign-in. Sign in here:" },
+        { link: `${origin}/sign-in` },
+        {
+          text: "If it wasn't you, someone knows your password and can read your email: choose a new password, secure your email account, and tell your administrator at once.",
+        },
+      ],
+      [],
+      at + NOTICE_LIFE_MS,
+    );
+  }
+  if ((input.to as unknown) !== "system_admin") throw new MailContentError("bad_value");
+  const person = checkAddress(input.person);
+  return build(
+    "two_step_reset_by_link",
+    to,
+    "Oculus: a two-step sign-in was reset by email link",
+    [
+      {
+        text: `At ${expiryText(at)}, ${person} reset their own two-step sign-in with the "Lost your code?" link emailed to them, after typing their password. Their old codes and recovery codes no longer work and their other sessions were signed out; they are setting up again.`,
+      },
+      {
+        text: "If that wasn't expected, confirm with them another way. If it wasn't them, end their sessions and reset their password and two-step sign-in. Resetting by email can be turned off in System settings, Sign-in rules.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
+  );
+}
+
 /** What `renderUpdateRolledBack` needs (S-168, D-209's amendment). */
 export interface UpdateRolledBackMailInput {
   /** A system manager's address. */
@@ -911,6 +1009,80 @@ export function renderMembershipReminder(input: MembershipReminderMailInput): Re
   );
 }
 
+/** The most policies one staff reminder lists (T-170c2b). */
+export const MAX_POLICY_REMINDER_LINES = 100;
+
+/** What `renderPolicyReminder` needs (T-170c2b, D-469). */
+export interface PolicyReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** The policies in the batch this person may read: never the cover, objects or loans. */
+  readonly policies: readonly {
+    readonly insurer: string;
+    readonly policyNumber: string;
+    /** `YYYY-MM-DD`. */
+    readonly endsOn: string;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/**
+ * Insurance policies due for renewal (T-170c2b), to one member of staff who
+ * may read every policy listed: each policy's insurer, number and end day,
+ * then the sender's own words as plain paragraphs, then a link to sign in.
+ * No cover, objects or loans. Control characters refused.
+ */
+export function renderPolicyReminder(input: PolicyReminderMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.policies;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_POLICY_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const lines = input.policies.map((p) => {
+    const insurer = checkName(p.insurer);
+    const number = checkName(p.policyNumber);
+    if (typeof p.endsOn !== "string" || !DAY.test(p.endsOn)) {
+      throw new MailContentError("bad_value");
+    }
+    return { text: `${insurer}, policy ${number}: ends on ${p.endsOn}.` };
+  });
+  const one = lines.length === 1;
+  const parts: Part[] = [
+    {
+      text: one
+        ? `An insurance policy of ${organization} is due for renewal:`
+        : `These insurance policies of ${organization} are due for renewal:`,
+    },
+    ...lines,
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({
+    text: "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+  });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(
+    "policy_reminder",
+    to,
+    one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
 /** What `renderSystemManagerNotice` needs (S-290, D-388). */
 export interface SystemManagerNoticeMailInput {
   /** An active system manager's address. */
@@ -995,5 +1167,112 @@ export function renderSetupTest(input: SetupTestMailInput, origin: string): Rend
     ],
     [],
     at + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderItemMessages` needs (T-196c3): never a message's text or a sender's details. */
+export interface ItemMessagesMailInput {
+  /** A site manager's address. */
+  readonly email: string;
+  readonly siteName: string;
+  readonly siteId: string;
+  /** How many of each kind arrived. */
+  readonly kinds: Readonly<Partial<Record<ItemMessageMailKind, number>>>;
+  /** How many of them are urgent (harmful content, privacy or takedown). */
+  readonly urgent: number;
+  /** The items' titles, newest first ("" for an untitled one); at most 10 are named. */
+  readonly items: readonly string[];
+  /** How many items in all. */
+  readonly itemCount: number;
+}
+
+export type ItemMessageMailKind = "know_more" | "wrong" | "broken" | "harmful" | "privacy";
+
+const ITEM_MESSAGE_KIND_WORDS: readonly (readonly [ItemMessageMailKind, string])[] = [
+  ["privacy", "Privacy or takedown request"],
+  ["harmful", "Harmful or offensive content"],
+  ["wrong", "Something is wrong"],
+  ["broken", "Broken image or link"],
+  ["know_more", "Knows more about it"],
+];
+
+const SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MAX_TITLE_IN_MAIL = 120;
+const MAX_ITEMS_IN_MAIL = 10;
+
+/** An item's title as the email names it: one line, no controls, shortened. */
+function titleInMail(value: unknown): string {
+  if (typeof value !== "string") throw new MailContentError("bad_value");
+  const flat = value
+    .replace(new RegExp(TEXT_REFUSED.source, "gu"), " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (flat === "") return "Untitled item";
+  return flat.length > MAX_TITLE_IN_MAIL ? `${flat.slice(0, MAX_TITLE_IN_MAIL - 1)}…` : flat;
+}
+
+function countOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new MailContentError("bad_value");
+  }
+  return value;
+}
+
+/**
+ * The email to a site's managers when messages from the public arrive
+ * (T-196c3): how many of each kind, which items, and a link to the Item
+ * messages screen. Never a message's text or a sender's details (D-474's
+ * T-196c3 bullet): those are only on that screen.
+ */
+export function renderItemMessages(input: ItemMessagesMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const site = checkName(input.siteName);
+  if (typeof input.siteId !== "string" || !SITE_ID.test(input.siteId)) {
+    throw new MailContentError("bad_value");
+  }
+  const urgent = countOf(input.urgent);
+  const itemCount = countOf(input.itemCount);
+  const counted = ITEM_MESSAGE_KIND_WORDS.map(
+    ([kind, words]) => [words, countOf(input.kinds[kind] ?? 0)] as const,
+  ).filter(([, n]) => n > 0);
+  const total = counted.reduce((sum, [, n]) => sum + n, 0);
+  if (total === 0 || urgent > total || !Array.isArray(input.items)) {
+    throw new MailContentError("bad_value");
+  }
+  const named = input.items.slice(0, MAX_ITEMS_IN_MAIL).map(titleInMail);
+  const more = Math.max(0, itemCount - named.length);
+  const parts: Part[] = [
+    {
+      text:
+        total === 1
+          ? `A visitor sent a message about an item on ${site}.`
+          : `Visitors sent ${String(total)} messages about items on ${site}.`,
+    },
+    { text: counted.map(([words, n]) => `${words}: ${String(n)}`).join(". ") + "." },
+  ];
+  if (urgent > 0) {
+    parts.push({
+      text: `${urgent === 1 ? "One of them is urgent" : `${String(urgent)} of them are urgent`} (harmful content, or a privacy or takedown request). From the message you can take the item off the public sites while you look into it.`,
+    });
+  }
+  parts.push({
+    text: `About: ${named.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}.`,
+  });
+  parts.push({
+    text: "What they wrote and who they are are only on the site's Item messages screen:",
+  });
+  parts.push({ link: `${origin}/sites/${input.siteId}/item-messages` });
+  parts.push({
+    text: "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
+  });
+  return build(
+    "item_messages",
+    to,
+    urgent > 0
+      ? `Urgent: a report from the public on ${site}`
+      : `New messages from the public on ${site}`,
+    parts,
+    [],
+    Date.now() + NOTICE_LIFE_MS,
   );
 }

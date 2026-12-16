@@ -18,6 +18,7 @@ import { useReauthenticated } from "../people/Reauth";
 import type { SiteChoice } from "../types";
 import { Problems, RowButton } from "./Settings";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 interface Protection {
   readonly protected: boolean;
@@ -124,11 +125,11 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
       <span className={styles.muted}>
         {state.data === undefined
           ? state.isError
-            ? "Couldn't check"
-            : "Checking…"
+            ? t("admin.settings.site_password.couldn_t_check")
+            : t("admin.settings.site_password.checking")
           : has
-            ? "Has a password"
-            : "No password"}
+            ? t("admin.settings.site_password.has_a_password")
+            : t("admin.settings.site_password.no_password")}
       </span>
       {editing ? (
         <form onSubmit={submit} className={styles.passwordForm}>
@@ -144,7 +145,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
             isRequired
           />
           <Field
-            label="The same password again"
+            label={t("admin.settings.site_password.the_same_password_again")}
             name={`site-password-again-${site.siteId}`}
             type="password"
             autoComplete="new-password"
@@ -159,7 +160,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
               variant="primary"
               isDisabled={save.isPending || first.length === 0 || second.length === 0}
             >
-              Save password
+              {t("admin.settings.site_password.save_password")}
             </Button>
             <Button
               variant="secondary"
@@ -173,7 +174,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
                 reauth.cancel();
               }}
             >
-              Cancel
+              {t("admin.settings.site_password.cancel")}
             </Button>
           </div>
         </form>
@@ -184,7 +185,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
           </p>
           <div className={styles.row}>
             <Button variant="primary" isDisabled={remove.isPending} onPress={removeNow}>
-              Remove password
+              {t("admin.settings.site_password.remove_password")}
             </Button>
             <Button
               variant="secondary"
@@ -194,7 +195,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
                 reauth.cancel();
               }}
             >
-              Keep it
+              {t("admin.settings.site_password.keep_it")}
             </Button>
           </div>
         </div>
@@ -208,7 +209,9 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
               setDone(undefined);
             }}
           >
-            {has ? "Change password" : "Set password"}
+            {has
+              ? t("admin.settings.site_password.change_password")
+              : t("admin.settings.site_password.set_password")}
           </RowButton>
           {has ? (
             <RowButton
@@ -218,7 +221,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
                 setDone(undefined);
               }}
             >
-              Remove
+              {t("admin.settings.site_password.remove")}
             </RowButton>
           ) : null}
         </div>

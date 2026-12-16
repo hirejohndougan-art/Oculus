@@ -103,10 +103,13 @@ export function offersRemove(canUpload: boolean, hold: FileHoldEntry | undefined
 
 /** The pill of a file's waiting change. */
 export function HoldPill(props: { readonly hold: FileHoldEntry | undefined }) {
-  if (props.hold === undefined) return <span className={styles.meta}>None</span>;
+  if (props.hold === undefined)
+    return <span className={styles.meta}>{t("admin.records.files_panel.none")}</span>;
   return (
     <span className={`${styles.pill} ${styles.amber}`}>
-      {props.hold.change === "attach" ? "Waiting for approval" : "Removal waiting for approval"}
+      {props.hold.change === "attach"
+        ? t("admin.records.files_panel.waiting_for_approval")
+        : t("admin.records.files_panel.removal_waiting_for_approval")}
     </span>
   );
 }
@@ -293,7 +296,9 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
       <span className={styles.thumbPlaceholder}>
         {props.label}
         {none === "not_here" ? (
-          <span className={styles.thumbNote}>Too large to preview on this host</span>
+          <span className={styles.thumbNote}>
+            {t("admin.records.files_panel.too_large_to_preview_on")}
+          </span>
         ) : null}
       </span>
     );
@@ -601,18 +606,14 @@ export function FilesPanel(props: Props) {
   if (notYet) {
     scanNotes.push(
       <Note key="not-yet" tone="blue">
-        Files marked Not yet scanned were added before virus scanning was turned on. They can still
-        be opened while they wait for their first scan. If the same file is uploaded again, every
-        copy of it waits for that scan before it can be opened.
+        {t("admin.records.files_panel.files_marked_not_yet_scanned")}
       </Note>,
     );
   }
   if (tooLarge) {
     scanNotes.push(
       <Note key="too-large" tone="amber">
-        Files marked Too large to scan are larger than the virus scanner accepts, so they have not
-        been scanned for viruses. They were added before scanning was turned on or before its limit
-        was lowered, and can still be opened: open them only if you trust where they came from.
+        {t("admin.records.files_panel.files_marked_too_large_to")}
       </Note>,
     );
   }
@@ -620,7 +621,7 @@ export function FilesPanel(props: Props) {
     scanNotes.push(
       <Note key="infected" tone="amber">
         {infected === 1
-          ? "A virus was found in one file. It is quarantined: no one can download or open it."
+          ? t("admin.records.files_panel.a_virus_was_found_in")
           : `Viruses were found in ${String(infected)} files. They are quarantined: no one can download or open them.`}
       </Note>,
     );
@@ -630,17 +631,11 @@ export function FilesPanel(props: Props) {
   return (
     <section className={styles.panel} aria-labelledby="files-title">
       <h2 id="files-title" className={styles.sectionTitle}>
-        Files
+        {t("admin.records.files_panel.files")}
       </h2>
-      <p className={styles.meta}>
-        Photos, scans and other files kept with this record. Oculus reads each file to find what it
-        really is, whatever its name says.
-      </p>
+      <p className={styles.meta}>{t("admin.records.files_panel.photos_scans_and_other_files")}</p>
       {props.canUpload && props.published === true ? (
-        <Note tone="blue">
-          This record is published. A file you add here goes on its public site: at once, or after
-          it is approved if your organization reviews changes to published records.
-        </Note>
+        <Note tone="blue">{t("admin.records.files_panel.this_record_is_published_a")}</Note>
       ) : null}
       {props.canUpload ? (
         <div className={styles.actions}>
@@ -652,7 +647,7 @@ export function FilesPanel(props: Props) {
             }}
           >
             <Button variant="secondary" isDisabled={busy}>
-              Add files
+              {t("admin.records.files_panel.add_files")}
             </Button>
           </FileTrigger>
           {busy ? (
@@ -663,7 +658,7 @@ export function FilesPanel(props: Props) {
                 cancel.current?.abort();
               }}
             >
-              Cancel uploads
+              {t("admin.records.files_panel.cancel_uploads")}
             </Button>
           ) : null}
           {/* The real limit (T-111g): on shared hosting, PHP's when it is smaller. */}
@@ -673,7 +668,7 @@ export function FilesPanel(props: Props) {
         </div>
       ) : null}
       {uploads.length === 0 ? null : (
-        <ul className={styles.uploads} aria-label="Uploads">
+        <ul className={styles.uploads} aria-label={t("admin.records.files_panel.uploads")}>
           {uploads.map((u) => (
             <li key={u.key} className={styles.upload}>
               <span className={styles.uploadName}>{u.name}</span>
@@ -685,7 +680,7 @@ export function FilesPanel(props: Props) {
               />
               <span className={styles.meta}>
                 {u.status === "waiting"
-                  ? "Waiting"
+                  ? t("admin.records.files_panel.waiting")
                   : u.status === "sending"
                     ? `${sizeText(u.sent)} of ${sizeText(u.size)}`
                     : u.message}
@@ -722,9 +717,7 @@ export function FilesPanel(props: Props) {
           if (removing !== undefined) void remove(removing);
         }}
       >
-        <p>
-          It is taken off this record. Its copy on the server is deleted once no record uses it.
-        </p>
+        <p>{t("admin.records.files_panel.it_is_taken_off_this")}</p>
       </ConfirmPanel>
       <ConfirmPanel
         isOpen={dropping !== undefined}
@@ -743,16 +736,15 @@ export function FilesPanel(props: Props) {
           if (dropping !== undefined) void decide(dropping.file, dropping.hold, dropping.move);
         }}
       >
-        <p>
-          It is taken off this record and never shown on the public site. To have it here again, it
-          must be uploaded again.
-        </p>
+        <p>{t("admin.records.files_panel.it_is_taken_off_this_2")}</p>
       </ConfirmPanel>
       <p role="status" className={styles.meta}>
-        {busy ? "Uploading…" : done > 0 ? `${String(done)} added.` : ""}
+        {busy ? t("admin.records.files_panel.uploading") : done > 0 ? `${String(done)} added.` : ""}
       </p>
       {playingFile === undefined ? null : (
-        <Suspense fallback={<p role="status">Loading the player…</p>}>
+        <Suspense
+          fallback={<p role="status">{t("admin.records.files_panel.loading_the_player")}</p>}
+        >
           <RecordingPlayer
             key={playingFile.id}
             recordId={recordId}
@@ -823,7 +815,7 @@ export function FilesPanel(props: Props) {
         }}
       />
       {list.isPending ? (
-        <p role="status">Loading the files…</p>
+        <p role="status">{t("admin.records.files_panel.loading_the_files")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
           The files couldn't be loaded. {problemText(list.error)}
@@ -831,31 +823,27 @@ export function FilesPanel(props: Props) {
       ) : files.length === 0 ? (
         <>
           <EmptyPicture icons={["photograph", "film-strip", "folder"]} />
-          <p className={styles.empty}>No files yet.</p>
+          <p className={styles.empty}>{t("admin.records.files_panel.no_files_yet")}</p>
         </>
       ) : (
         <>
           {scanNotes}
           {held ? (
-            <Note tone="blue">
-              A file marked Waiting for approval is not on the public site yet, and one marked
-              Removal waiting for approval is still there, until someone who may publish this record
-              decides.
-            </Note>
+            <Note tone="blue">{t("admin.records.files_panel.a_file_marked_waiting_for")}</Note>
           ) : null}
           <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <caption>Files on this record</caption>
+              <caption>{t("admin.records.files_panel.files_on_this_record")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Preview</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Size</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Added</th>
-                  <th scope="col">Virus scan</th>
-                  {held ? <th scope="col">Approval</th> : null}
-                  <th scope="col">Actions</th>
+                  <th scope="col">{t("admin.records.files_panel.preview")}</th>
+                  <th scope="col">{t("admin.records.files_panel.name")}</th>
+                  <th scope="col">{t("admin.records.files_panel.size")}</th>
+                  <th scope="col">{t("admin.records.files_panel.type")}</th>
+                  <th scope="col">{t("admin.records.files_panel.added")}</th>
+                  <th scope="col">{t("admin.records.files_panel.virus_scan")}</th>
+                  {held ? <th scope="col">{t("admin.records.files_panel.approval")}</th> : null}
+                  <th scope="col">{t("admin.records.files_panel.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -873,7 +861,9 @@ export function FilesPanel(props: Props) {
                         >
                           <Thumbnail
                             url={`${fileUrl(recordId, f.id, "thumbnail")}?size=small`}
-                            label={FORMAT_LABELS[f.mediaType] ?? "View"}
+                            label={
+                              FORMAT_LABELS[f.mediaType] ?? t("admin.records.files_panel.view")
+                            }
                           />
                         </AriaButton>
                       ) : PLAYABLE.has(f.mediaType) && servable(f) ? (
@@ -885,10 +875,10 @@ export function FilesPanel(props: Props) {
                             setPlaying({ fileId: f.id });
                           }}
                         >
-                          Play
+                          {t("admin.records.files_panel.play")}
                         </Button>
                       ) : (
-                        <span className={styles.meta}>None</span>
+                        <span className={styles.meta}>{t("admin.records.files_panel.none")}</span>
                       )}
                     </td>
                     <td>{f.name}</td>

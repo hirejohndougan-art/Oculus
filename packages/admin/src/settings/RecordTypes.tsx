@@ -30,6 +30,7 @@ import type { SettingsContext } from "./Settings";
 import { Problems } from "./Settings";
 import { issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /** A record type as `GET /api/record-types` lists it. */
 export interface ListedRecordType {
@@ -127,30 +128,29 @@ export function RecordTypeList() {
             Record types of {me.organizationName}
           </h2>
           <p className={records.meta}>
-            The names catalogers choose from when they make a record, such as Oral history or
-            Lantern slide. Each is one of the six kinds of record and starts new records from one
-            template. Each organization has its own; to change another organization&apos;s, work in
-            one of its sites first.
+            {t("admin.settings.record_types.the_names_catalogers_choose_from")}
           </p>
         </div>
         <TextLink href="/settings/new-record-type">+ New record type</TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.settings.record_types.loading")}</p>
         ) : (
           <Problems error={list.error} />
         )
       ) : list.data.length === 0 ? (
-        <p className={records.meta}>This organization has no record types yet.</p>
+        <p className={records.meta}>
+          {t("admin.settings.record_types.this_organization_has_no_record")}
+        </p>
       ) : (
         <div className={records.tableWrap}>
           <table className={records.table}>
             <thead>
               <tr>
-                <th scope="col">Type</th>
-                <th scope="col">Kind of record</th>
-                <th scope="col">Starts from template</th>
+                <th scope="col">{t("admin.settings.record_types.type")}</th>
+                <th scope="col">{t("admin.settings.record_types.kind_of_record")}</th>
+                <th scope="col">{t("admin.settings.record_types.starts_from_template")}</th>
               </tr>
             </thead>
             <tbody>
@@ -201,12 +201,18 @@ export function RecordTypeScreen(props: { readonly isNew?: boolean }) {
     return (
       <Note tone="amber">
         There is no record type with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/record-types">Back to the record types</TextLink>
+        <TextLink href="/settings/record-types">
+          {t("admin.settings.record_types.back_to_the_record_types")}
+        </TextLink>
       </Note>
     );
   }
   if (stored === undefined) {
-    return list.error === null ? <p role="status">Loading…</p> : <Problems error={list.error} />;
+    return list.error === null ? (
+      <p role="status">{t("admin.settings.record_types.loading")}</p>
+    ) : (
+      <Problems error={list.error} />
+    );
   }
   return (
     <TypeForm
@@ -362,18 +368,24 @@ function TypeForm(props: {
 
   const kindChanged = stored !== undefined && draft.kind !== stored.kind;
   return (
-    <form className={records.layout} onSubmit={submit} aria-label="Record type">
+    <form
+      className={records.layout}
+      onSubmit={submit}
+      aria-label={t("admin.settings.record_types.record_type")}
+    >
       <div className={records.panel}>
         <div>
           <h2 className={records.sectionTitle}>
-            {stored === undefined ? "New record type" : draft.label || key}
+            {stored === undefined
+              ? t("admin.settings.record_types.new_record_type")
+              : draft.label || key}
           </h2>
           {stored === undefined ? null : <p className={records.meta}>Key {key}</p>}
         </div>
         <div className={records.grid}>
           {stored === undefined ? (
             <TextInput
-              label="Key"
+              label={t("admin.settings.record_types.key")}
               value={newKey}
               isReadOnly={save.isPending}
               onChange={(v) => {
@@ -383,12 +395,12 @@ function TypeForm(props: {
               }}
               isRequired
               maxLength={64}
-              help="Records name their type by this, such as oral-history. It can't change later."
+              help={t("admin.settings.record_types.records_name_their_type_by")}
               errors={keyProblem !== undefined ? [keyProblem] : (refused?.byField.key ?? undefined)}
             />
           ) : null}
           <TextInput
-            label="Name"
+            label={t("admin.settings.record_types.name")}
             isReadOnly={save.isPending}
             value={draft.label}
             onChange={(v) => {
@@ -396,11 +408,11 @@ function TypeForm(props: {
             }}
             isRequired
             maxLength={200}
-            help="What catalogers see, such as Oral history."
+            help={t("admin.settings.record_types.what_catalogers_see_such_as")}
             errors={refused?.byField.label}
           />
           <TextInput
-            label="Description"
+            label={t("admin.settings.record_types.description")}
             isReadOnly={save.isPending}
             value={draft.description}
             onChange={(v) => {
@@ -408,11 +420,11 @@ function TypeForm(props: {
             }}
             multiline
             maxLength={2000}
-            help="Optional. Help for catalogers choosing a type."
+            help={t("admin.settings.record_types.optional_help_for_catalogers_choosing")}
             errors={refused?.byField.description}
           />
           <IconPicker
-            label="Icon"
+            label={t("admin.settings.record_types.icon")}
             value={draft.icon}
             isDisabled={save.isPending}
             noneMeans="No icon chosen: the type's name decides, as before."
@@ -424,7 +436,7 @@ function TypeForm(props: {
             <Note tone="amber">{refused.byField.icon.join(" ")}</Note>
           )}
           <Choice
-            label="Kind of record"
+            label={t("admin.settings.record_types.kind_of_record")}
             value={draft.kind}
             options={RECORD_KINDS.map((k) => ({ id: k, label: KIND_LABELS[k] ?? k }))}
             onChange={(v) => {
@@ -432,11 +444,11 @@ function TypeForm(props: {
             }}
             isRequired
             isDisabled={save.isPending}
-            help="Every record of this type is of this kind. It decides the record's fields and where it can be filed."
+            help={t("admin.settings.record_types.every_record_of_this_type")}
             errors={refused?.byField.kind}
           />
           <Choice
-            label="Starts from template"
+            label={t("admin.settings.record_types.starts_from_template")}
             value={draft.defaultTemplateKey}
             options={fitting.map((t) => ({ id: t.key, label: templateLabel(t) }))}
             onChange={(v) => {
@@ -446,12 +458,12 @@ function TypeForm(props: {
             isDisabled={save.isPending || templates.data === undefined}
             placeholder={
               templates.data === undefined
-                ? "Loading…"
+                ? t("admin.settings.record_types.loading")
                 : fitting.length === 0
-                  ? "No template for this kind"
-                  : "Choose a template"
+                  ? t("admin.settings.record_types.no_template_for_this_kind")
+                  : t("admin.settings.record_types.choose_a_template")
             }
-            help="The template a new record of this type follows. Only templates for this kind of record are listed."
+            help={t("admin.settings.record_types.the_template_a_new_record")}
             errors={refused?.byField.defaultTemplateKey}
           />
         </div>
@@ -459,36 +471,34 @@ function TypeForm(props: {
         {templates.data !== undefined && fitting.length === 0 ? (
           <Note tone="amber">
             No template applies to {(KIND_LABELS[draft.kind] ?? draft.kind).toLowerCase()} records
-            yet. <TextLink href="/settings/templates">Make one under Templates</TextLink> first.
+            yet.{" "}
+            <TextLink href="/settings/templates">
+              {t("admin.settings.record_types.make_one_under_templates")}
+            </TextLink>{" "}
+            first.
           </Note>
         ) : null}
         {kindChanged ? (
-          <Note tone="blue">
-            Records already of this type keep their own kind. If any are of another kind than the
-            new one, you&apos;ll be asked to confirm, and those records won&apos;t pass their checks
-            until they are moved to another type.
-          </Note>
+          <Note tone="blue">{t("admin.settings.record_types.records_already_of_this_type")}</Note>
         ) : null}
       </div>
 
       <div className={records.panel}>
-        <h2 className={records.sectionTitle}>Save</h2>
+        <h2 className={records.sectionTitle}>{t("admin.settings.record_types.save")}</h2>
         <p className={records.meta}>
-          The server checks the type before saving. The name, description and template change
-          nothing in records that already have this type.
+          {t("admin.settings.record_types.the_server_checks_the_type")}
         </p>
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed this record type while you were editing. Your changes
-              weren&apos;t saved.{" "}
+              {t("admin.settings.record_types.someone_else_changed_this_record")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   void queries.invalidateQueries({ queryKey: typesKey(organizationId) });
                 }}
               >
-                Load the latest version
+                {t("admin.settings.record_types.load_the_latest_version")}
               </Button>
             </Note>
           </div>
@@ -496,7 +506,7 @@ function TypeForm(props: {
           <div role="alert">
             <Note tone="amber">
               {refused.other.length === 0 ? (
-                "The record type wasn't saved. See the fields marked above."
+                t("admin.settings.record_types.the_record_type_wasn_t")
               ) : (
                 <>
                   {"The record type wasn't saved. These need fixing:"}
@@ -514,12 +524,12 @@ function TypeForm(props: {
         )}
         {saved ? (
           <div aria-live="polite">
-            <Note tone="green">Saved.</Note>
+            <Note tone="green">{t("admin.settings.record_types.saved")}</Note>
           </div>
         ) : null}
         <ConfirmPanel
           isOpen={blocker.state === "blocked"}
-          title="Leave without saving?"
+          title={t("admin.settings.record_types.leave_without_saving")}
           confirmLabel="Leave and discard my changes"
           cancelLabel="Stay on this record type"
           danger
@@ -530,12 +540,12 @@ function TypeForm(props: {
             blocker.proceed?.();
           }}
         >
-          <p>You have changes to this record type that are not saved.</p>
+          <p>{t("admin.settings.record_types.you_have_changes_to_this")}</p>
         </ConfirmPanel>
         <ConfirmPanel
           key={asks}
           isOpen={asked !== undefined}
-          title="Confirm this change"
+          title={t("admin.settings.record_types.confirm_this_change")}
           confirmLabel="Save with this change"
           busy={save.isPending}
           danger
@@ -559,9 +569,13 @@ function TypeForm(props: {
             variant="primary"
             isDisabled={save.isPending || !keyOk || draft.defaultTemplateKey === ""}
           >
-            {stored === undefined ? "Create record type" : "Save record type"}
+            {stored === undefined
+              ? t("admin.settings.record_types.create_record_type")
+              : t("admin.settings.record_types.save_record_type")}
           </Button>
-          <TextLink href="/settings/record-types">Back to the record types</TextLink>
+          <TextLink href="/settings/record-types">
+            {t("admin.settings.record_types.back_to_the_record_types")}
+          </TextLink>
         </div>
       </div>
     </form>

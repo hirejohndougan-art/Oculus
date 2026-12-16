@@ -36,6 +36,7 @@ import {
   useLoanHistory,
   useRecordTitles,
 } from "./queries";
+import { t } from "../i18n";
 
 const NOT_THERE = "A record you can't open";
 
@@ -152,19 +153,19 @@ export function LoanScreen() {
   }
 
   if (detail === undefined) {
-    if (loan.error === null) return <p role="status">Loading…</p>;
+    if (loan.error === null) return <p role="status">{t("admin.loans.loan_screen.loading")}</p>;
     const missing = loan.error instanceof ApiError && loan.error.status === 404;
     return (
       <>
-        <h1 className={frame.pageTitle}>Loan</h1>
+        <h1 className={frame.pageTitle}>{t("admin.loans.loan_screen.loan")}</h1>
         <Note tone="amber" alert>
           {missing
-            ? "There is no such loan, or it is one you can't see."
+            ? t("admin.loans.loan_screen.there_is_no_such_loan")
             : loan.error instanceof ApiError && loan.error.status === 403
               ? LOANS_NOT_PERMITTED
               : problemText(loan.error)}
         </Note>
-        <TextLink href="/loans">Back to the loan book</TextLink>
+        <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </>
     );
   }
@@ -179,7 +180,7 @@ export function LoanScreen() {
             {directionText(whole.direction)} <PhasePill phase={detail.state.phase} />
           </p>
         </div>
-        <TextLink href="/loans">Back to the loan book</TextLink>
+        <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </div>
       {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE}</Note> : null}
       {detail.state.problems.length > 0 ? (
@@ -211,16 +212,16 @@ export function LoanScreen() {
           {problem}
         </Note>
       )}
-      <h2 className={styles.sectionTitle}>Items</h2>
+      <h2 className={styles.sectionTitle}>{t("admin.loans.loan_screen.items")}</h2>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption>Items on this loan and how each stands</caption>
+          <caption>{t("admin.loans.loan_screen.items_on_this_loan_and")}</caption>
           <thead>
             <tr>
-              <th scope="col">Record</th>
-              <th scope="col">Where it stands</th>
-              <th scope="col">Moves</th>
-              {manages ? <th scope="col">Action</th> : null}
+              <th scope="col">{t("admin.loans.loan_screen.record")}</th>
+              <th scope="col">{t("admin.loans.loan_screen.where_it_stands")}</th>
+              <th scope="col">{t("admin.loans.loan_screen.moves")}</th>
+              {manages ? <th scope="col">{t("admin.loans.loan_screen.action")}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -235,17 +236,19 @@ export function LoanScreen() {
                     {itemText(item, whole.direction)}
                     {item.movedSince ? (
                       <div className={styles.meta}>
-                        It moved again after its end move was linked, in a move no loan explains.
+                        {t("admin.loans.loan_screen.it_moved_again_after_its")}
                       </div>
                     ) : null}
                     {!item.dueMatchesLoan ? (
                       <div className={styles.meta}>
-                        Its due date in the move log differs from the loan's end date.
+                        {t("admin.loans.loan_screen.its_due_date_in_the")}
                       </div>
                     ) : null}
                   </td>
                   <td>
-                    {item.started === null ? "None yet" : dayText(item.started.movedOn)}
+                    {item.started === null
+                      ? t("admin.loans.loan_screen.none_yet")
+                      : dayText(item.started.movedOn)}
                     {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
                   </td>
                   {manages ? (
@@ -265,7 +268,7 @@ export function LoanScreen() {
                               setAsked(null);
                             }}
                           >
-                            Cancel
+                            {t("admin.loans.loan_screen.cancel")}
                           </Button>
                         </div>
                       ) : (
@@ -286,7 +289,7 @@ export function LoanScreen() {
           </tbody>
         </table>
       </div>
-      <h2 className={styles.sectionTitle}>History</h2>
+      <h2 className={styles.sectionTitle}>{t("admin.loans.loan_screen.history")}</h2>
       {!showHistory ? (
         <Button
           variant="secondary"
@@ -294,18 +297,18 @@ export function LoanScreen() {
             setShowHistory(true);
           }}
         >
-          Show history
+          {t("admin.loans.loan_screen.show_history")}
         </Button>
       ) : history.data === undefined ? (
         history.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("admin.loans.loan_screen.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(history.error)}
           </Note>
         )
       ) : (
-        <ol aria-label="Saved versions, oldest first">
+        <ol aria-label={t("admin.loans.loan_screen.saved_versions_oldest_first")}>
           {history.data.versions.map((v) => (
             <li key={v.version}>
               {`Version ${String(v.version)}: ${v.loan.status}, saved ${dayText(v.savedAt.slice(0, 10))}`}

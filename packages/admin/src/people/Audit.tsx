@@ -120,6 +120,14 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/** A record's TK and BC Labels set (S-509): how many it carries now, or none. */
+export function recordLabelsText(entry: Extract<AuditEntry, { type: "record_labels" }>): string {
+  const record = recordName(entry.title);
+  return entry.count === 0
+    ? t("audit.record_labels.cleared", { record })
+    : t("audit.record_labels.set", { record, count: entry.count });
+}
+
 /** A page's text changes (S-394): which page of which record, and what happened. */
 export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>): string {
   const values = { page: String(entry.page), record: recordName(entry.title) };
@@ -289,6 +297,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       site: (entry.siteId === null ? undefined : sites.get(entry.siteId)) ?? t("audit.a_site"),
     });
   }
+  if (entry.type === "record_labels") return recordLabelsText(entry);
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;
@@ -329,12 +338,16 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
     return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
   }
+  if (entry.type === "sign_in_picture") {
+    return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
+  }
   if (entry.type === "page_text") return pageTextText(entry);
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),
     });
   }
+  if (entry.type === "two_step_reset") return t("audit.two_step_reset.lost_code_link");
   if (entry.type === "image_adjustment") return imageAdjustmentText(entry);
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";
@@ -451,11 +464,8 @@ export function Audit() {
 
   const heading = (
     <div>
-      <h1 className={frame.pageTitle}>Audit trail</h1>
-      <p className={frame.lead}>
-        Every change to records, their files, places and shares, people and settings you may see,
-        newest first. Deleted records keep their history here.
-      </p>
+      <h1 className={frame.pageTitle}>{t("admin.people.audit.audit_trail")}</h1>
+      <p className={frame.lead}>{t("admin.people.audit.every_change_to_records_their")}</p>
     </div>
   );
   if (trail.error !== null && trail.data === undefined) {
@@ -464,7 +474,7 @@ export function Audit() {
         {heading}
         <Note tone="amber">
           {refused(trail.error)
-            ? "You don't have a role that shows the audit trail."
+            ? t("admin.people.audit.you_don_t_have_a")
             : problemText(trail.error)}
         </Note>
       </>
@@ -476,12 +486,12 @@ export function Audit() {
       {heading}
       <form
         className={`${styles.panel} ${styles.form}`}
-        aria-label="Filter the audit trail"
+        aria-label={t("admin.people.audit.filter_the_audit_trail")}
         onSubmit={submit}
       >
         {people.data === undefined ? null : (
           <div className={styles.label}>
-            <label htmlFor="audit-person">Person</label>
+            <label htmlFor="audit-person">{t("admin.people.audit.person")}</label>
             <select
               id="audit-person"
               className={styles.select}
@@ -490,7 +500,7 @@ export function Audit() {
                 setDraft({ ...draft, person: event.target.value });
               }}
             >
-              <option value="">Anyone</option>
+              <option value="">{t("admin.people.audit.anyone")}</option>
               {people.data.people.map((p) => (
                 <option key={p.userId} value={p.userId}>
                   {p.displayName}
@@ -500,7 +510,7 @@ export function Audit() {
           </div>
         )}
         <Field
-          label="Record ID"
+          label={t("admin.people.audit.record_id")}
           name="record"
           value={draft.record}
           onChange={(record) => {
@@ -508,7 +518,7 @@ export function Audit() {
           }}
         />
         <div className={styles.label}>
-          <label htmlFor="audit-from">From</label>
+          <label htmlFor="audit-from">{t("admin.people.audit.from")}</label>
           <input
             id="audit-from"
             className={styles.select}
@@ -520,7 +530,7 @@ export function Audit() {
           />
         </div>
         <div className={styles.label}>
-          <label htmlFor="audit-to">To</label>
+          <label htmlFor="audit-to">{t("admin.people.audit.to")}</label>
           <input
             id="audit-to"
             className={styles.select}
@@ -533,24 +543,24 @@ export function Audit() {
         </div>
         <div>
           <Button type="submit" variant="primary">
-            Show
+            {t("admin.people.audit.show")}
           </Button>
         </div>
       </form>
       {trail.error === null ? null : <Note tone="amber">{problemText(trail.error)}</Note>}
       {trail.data === undefined ? (
-        <p role="status">Loading…</p>
+        <p role="status">{t("admin.people.audit.loading")}</p>
       ) : entries.length === 0 ? (
-        <p>No changes match.</p>
+        <p>{t("admin.people.audit.no_changes_match")}</p>
       ) : (
         <table className={styles.table}>
-          <caption className={styles.muted}>Changes, newest first</caption>
+          <caption className={styles.muted}>{t("admin.people.audit.changes_newest_first")}</caption>
           <thead>
             <tr>
-              <th scope="col">When</th>
-              <th scope="col">Who</th>
-              <th scope="col">What</th>
-              <th scope="col">Details</th>
+              <th scope="col">{t("admin.people.audit.when")}</th>
+              <th scope="col">{t("admin.people.audit.who")}</th>
+              <th scope="col">{t("admin.people.audit.what")}</th>
+              <th scope="col">{t("admin.people.audit.details")}</th>
             </tr>
           </thead>
           <tbody>
@@ -560,24 +570,24 @@ export function Audit() {
                 <td>
                   {e.actorName ??
                     (e.actor === "command_line"
-                      ? "The server's command line"
+                      ? t("admin.people.audit.the_server_s_command_line")
                       : e.actor === "timer"
-                        ? "Oculus's daily clean-up"
+                        ? t("admin.people.audit.oculus_s_daily_clean_up")
                         : e.actor === "lease"
-                          ? "Oculus (another database used the files folder)"
+                          ? t("admin.people.audit.oculus_another_database_used_the")
                           : e.actor === "other_organization"
-                            ? "Someone at the other organization"
+                            ? t("admin.people.audit.someone_at_the_other_organization")
                             : e.actor === "other_site"
-                              ? "Someone at the other site"
+                              ? t("admin.people.audit.someone_at_the_other_site")
                               : e.actor === "automatic"
-                                ? "Oculus (automatically)"
+                                ? t("admin.people.audit.oculus_automatically")
                                 : e.type === "system"
-                                  ? "A former system manager"
+                                  ? t("admin.people.audit.a_former_system_manager")
                                   : e.actor === "system:virus-scan"
-                                    ? "Oculus's virus scanner"
+                                    ? t("admin.people.audit.oculus_s_virus_scanner")
                                     : e.actor.startsWith("system:")
-                                      ? "Oculus"
-                                      : "Someone outside this organization")}
+                                      ? t("admin.people.audit.oculus")
+                                      : t("admin.people.audit.someone_outside_this_organization"))}
                 </td>
                 <td>{what(e, sites)}</td>
                 <td className={styles.muted}>
@@ -608,7 +618,7 @@ export function Audit() {
             isDisabled={trail.isFetchingNextPage}
             onPress={() => void trail.fetchNextPage()}
           >
-            Show older changes
+            {t("admin.people.audit.show_older_changes")}
           </Button>
         </div>
       ) : null}

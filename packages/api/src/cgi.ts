@@ -43,7 +43,7 @@ import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
 import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
-import { openDatabase, type Database, type DatabaseOptions } from "@oculus/db";
+import { openDatabase, recordProblem, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
@@ -125,6 +125,13 @@ export interface CgiRequest {
    * it on to a browser.
    */
   readonly pathSiteMarks?: unknown;
+  /**
+   * S-560: set by index.php when the one-file bundle died without an answer
+   * and this run of the unbundled files is answering the same request again;
+   * the number is the bundle's exit status. Recorded as a problem, so a
+   * system manager sees that the bundle is off.
+   */
+  readonly bundleFailed?: unknown;
 }
 
 export interface CgiAnswer {
@@ -217,6 +224,26 @@ export function frontServerOptions(input: {
   };
 }
 
+/**
+ * S-560: the one-file bundle died without an answer and index.php answered
+ * again with the unbundled files: one problem in the list (the same one each
+ * time, counted), with the exit status as its code. Best effort: never
+ * keeps the request from being answered.
+ */
+export async function recordBundleFailure(db: Database, exit: unknown): Promise<void> {
+  if (typeof exit !== "number" || !Number.isInteger(exit) || exit < -1 || exit > 255) return;
+  try {
+    await recordProblem(db, {
+      source: "server",
+      place: "cgi.bundle.js gave no answer",
+      errorName: "BundleNoAnswer",
+      errorCode: `exit_${String(exit)}`,
+    });
+  } catch {
+    // The list is a help, not a need.
+  }
+}
+
 /** Answers one request with a freshly built server, then closes it. */
 export async function answerCgiRequest(
   request: CgiRequest,
@@ -264,6 +291,7 @@ export async function answerCgiRequest(
       body: "",
     };
   }
+  await recordBundleFailure(db, request.bundleFailed);
   const serverEnv = frontServerEnv(env, paths);
   // A spooled body (S-199, D-282): checked and opened before anything else
   // is started, so a bad path costs no database connection.

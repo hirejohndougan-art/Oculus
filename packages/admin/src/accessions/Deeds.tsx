@@ -24,6 +24,7 @@ import { HeldBack } from "./HeldBack";
 import { MarkDeed } from "./MarkDeed";
 import { DEED_LABELS, dayText, deedHolds, type AccessionLink } from "./model";
 import { deedHistoryKey, readDeedHistory, useAccession } from "./queries";
+import { t } from "../i18n";
 
 export function Deeds() {
   const { pages, rows, failed, more } = useAccessionRows();
@@ -39,43 +40,40 @@ export function Deeds() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Deeds of gift</h1>
-          <p className={frame.lead}>
-            The legal record that a donor gave the materials. Attach the signed copy to the
-            accession when it comes back.
-          </p>
+          <h1 className={frame.pageTitle}>{t("admin.accessions.deeds.deeds_of_gift")}</h1>
+          <p className={frame.lead}>{t("admin.accessions.deeds.the_legal_record_that_a")}</p>
         </div>
-        <TextLink href="/accessions/new">Log an accession</TextLink>
+        <TextLink href="/accessions/new">{t("admin.accessions.deeds.log_an_accession")}</TextLink>
       </div>
       {held === undefined ? null : (
         <HeldBack key={held.key} recordIds={held.ids} links={held.links} />
       )}
       {pages.data === undefined ? (
-        (failed ?? <p role="status">Loading…</p>)
+        (failed ?? <p role="status">{t("admin.accessions.deeds.loading")}</p>)
       ) : (
         <>
           {waiting.length === 0 ? null : (
             <Note tone="amber">
               {waiting.length === 1
-                ? "1 accession is missing a signed deed."
+                ? t("admin.accessions.deeds.1_accession_is_missing_a")
                 : `${String(waiting.length)} accessions are missing a signed deed.`}{" "}
               Until one is on file, their items can be cataloged but are held back from the public
               site.
             </Note>
           )}
           {sorted.length === 0 ? (
-            <p className={styles.empty}>No accessions yet.</p>
+            <p className={styles.empty}>{t("admin.accessions.deeds.no_accessions_yet")}</p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <caption>Deeds, those still waiting first</caption>
+                <caption>{t("admin.accessions.deeds.deeds_those_still_waiting_first")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Accession</th>
-                    <th scope="col">Donor</th>
-                    <th scope="col">Deed status</th>
-                    <th scope="col">Signed on</th>
-                    <th scope="col">Mark</th>
+                    <th scope="col">{t("admin.accessions.deeds.accession")}</th>
+                    <th scope="col">{t("admin.accessions.deeds.donor")}</th>
+                    <th scope="col">{t("admin.accessions.deeds.deed_status")}</th>
+                    <th scope="col">{t("admin.accessions.deeds.signed_on")}</th>
+                    <th scope="col">{t("admin.accessions.deeds.mark")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -140,10 +138,14 @@ export function DeedScreen() {
     return (
       <>
         <TextLink href="/deeds">← Deeds of gift</TextLink>
-        <h1 className={frame.pageTitle}>{missing ? "No such accession" : "Deed of gift"}</h1>
+        <h1 className={frame.pageTitle}>
+          {missing
+            ? t("admin.accessions.deeds.no_such_accession")
+            : t("admin.accessions.deeds.deed_of_gift")}
+        </h1>
         <Note tone="amber">
           {missing
-            ? "There is no such accession you can see here."
+            ? t("admin.accessions.deeds.there_is_no_such_accession")
             : refused
               ? DONOR_ONLY
               : problemText(reply.error)}
@@ -151,7 +153,7 @@ export function DeedScreen() {
       </>
     );
   }
-  if (reply.data === undefined) return <p role="status">Loading…</p>;
+  if (reply.data === undefined) return <p role="status">{t("admin.accessions.deeds.loading")}</p>;
   const { accession } = reply.data;
 
   const events = history.data?.events ?? [];
@@ -168,13 +170,12 @@ export function DeedScreen() {
               : ` · Signed on ${dayText(accession.deedSignedOn)}`}
           </p>
         </div>
-        <TextLink href={`/accessions/${accession.id}`}>Change the deed status</TextLink>
+        <TextLink href={`/accessions/${accession.id}`}>
+          {t("admin.accessions.deeds.change_the_deed_status")}
+        </TextLink>
       </div>
       {deedHolds(accession.deedStatus) ? (
-        <Note tone="amber">
-          Until the deed is signed, the records cataloged from this accession are held back from the
-          public site.
-        </Note>
+        <Note tone="amber">{t("admin.accessions.deeds.until_the_deed_is_signed")}</Note>
       ) : null}
 
       {/* Start the deed and mark it (T-073c3b): only while it is still waiting. */}
@@ -186,10 +187,10 @@ export function DeedScreen() {
 
       <section className={styles.panel} aria-labelledby="deed-history-title">
         <h2 id="deed-history-title" className={styles.sectionTitle}>
-          History of the deed
+          {t("admin.accessions.deeds.history_of_the_deed")}
         </h2>
         {history.isPending ? (
-          <p role="status">Loading the history…</p>
+          <p role="status">{t("admin.accessions.deeds.loading_the_history")}</p>
         ) : history.isError ? (
           <Note tone="amber">
             The history couldn&apos;t be loaded. {problemText(history.error)}
@@ -197,7 +198,7 @@ export function DeedScreen() {
         ) : events.length === 0 ? (
           <>
             <EmptyPicture icons={["deed-of-gift", "ledger", "fountain-pen"]} />
-            <p className={styles.empty}>No changes recorded.</p>
+            <p className={styles.empty}>{t("admin.accessions.deeds.no_changes_recorded")}</p>
           </>
         ) : (
           <ol>

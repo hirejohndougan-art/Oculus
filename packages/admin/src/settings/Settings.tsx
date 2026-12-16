@@ -24,7 +24,7 @@
  * else and say plainly what the server answered. Email, backups and updates
  * join as their tasks build them (T-040, T-051).
  */
-import { useState, type SubmitEvent } from "react";
+import { Suspense, lazy, useState, type SubmitEvent } from "react";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -43,6 +43,11 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+
+/** Single sign-on providers (T-156b): its own chunk, loaded with the Sign-in rules. */
+const SignInProviders = lazy(() =>
+  import("./SignInProviders").then((m) => ({ default: m.SignInProviders })),
+);
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
 export function refusalText(error: unknown): readonly string[] {
@@ -94,11 +99,8 @@ export function SettingsLayout() {
   if (!me.systemAdmin) {
     return (
       <>
-        <h1 className={records.pageTitle}>System settings</h1>
-        <Note tone="blue">
-          Only system managers can see or change System settings. Ask one if something here needs
-          changing.
-        </Note>
+        <h1 className={records.pageTitle}>{t("admin.settings.settings.system_settings")}</h1>
+        <Note tone="blue">{t("admin.settings.settings.only_system_managers_can_see")}</Note>
       </>
     );
   }
@@ -106,34 +108,29 @@ export function SettingsLayout() {
   return (
     <>
       <div>
-        <h1 className={records.pageTitle}>System settings</h1>
-        <p className={records.lead}>
-          Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site, changing the sign-in rules, the time zone or the
-          finding aid settings and turning the review step on or off ask for your password again if
-          you signed in a while ago.
-        </p>
+        <h1 className={records.pageTitle}>{t("admin.settings.settings.system_settings")}</h1>
+        <p className={records.lead}>{t("admin.settings.settings.settings_for_the_whole_of")}</p>
       </div>
-      <nav aria-label="System settings">
+      <nav aria-label={t("admin.settings.settings.system_settings")}>
         <ul className={styles.tabs}>
           <li>
             <NavLink className={styles.tab} to="/settings/sites">
-              Sites
+              {t("admin.settings.settings.sites")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/templates">
-              Templates
+              {t("admin.settings.settings.templates")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/identifier-types">
-              ID numbers
+              {t("admin.settings.settings.id_numbers")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/relationship-types">
-              Relationships
+              {t("admin.settings.settings.relationships")}
             </NavLink>
           </li>
           <li>
@@ -143,32 +140,32 @@ export function SettingsLayout() {
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/roles">
-              Custom roles
+              {t("admin.settings.settings.custom_roles")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/record-types">
-              Record types
+              {t("admin.settings.settings.record_types")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/sign-in">
-              Sign-in rules
+              {t("admin.settings.settings.sign_in_rules")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/publishing">
-              Publishing
+              {t("admin.settings.settings.publishing")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/maps">
-              Maps
+              {t("admin.settings.settings.maps")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/api-keys">
-              API keys
+              {t("admin.settings.settings.api_keys")}
             </NavLink>
           </li>
           <li>
@@ -177,28 +174,33 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/sync-conflicts">
+              {t("settings.tab.sync_conflicts")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
-              Time zone
+              {t("admin.settings.settings.time_zone")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/finding-aids">
-              Finding aids
+              {t("admin.settings.settings.finding_aids")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/files">
-              Virus scanning
+              {t("admin.settings.settings.virus_scanning")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/updates">
-              Updates
+              {t("admin.settings.settings.updates")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/removed-files">
-              Removed files
+              {t("admin.settings.settings.removed_files")}
             </NavLink>
           </li>
           <li>
@@ -212,28 +214,38 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/bags">
+              {t("preservation.bags.tab")}
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/archivematica">
+              {t("preservation.archivematica.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/omeka-import">
               {t("omeka_import.tab")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/backups">
-              Backups
+              {t("admin.settings.settings.backups")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/claude">
-              Claude
+              {t("admin.settings.settings.claude")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/problems">
-              Problems
+              {t("admin.settings.settings.problems")}
             </NavLink>
           </li>
           <li>
             <NavLink className={styles.tab} to="/settings/health">
-              Health
+              {t("admin.settings.settings.health")}
             </NavLink>
           </li>
           <li>
@@ -328,7 +340,7 @@ function SiteRow(props: {
               isRequired
             />
             <Button type="submit" variant="primary" isDisabled={rename.isPending}>
-              Save name
+              {t("admin.settings.settings.save_name")}
             </Button>
             <Button
               variant="secondary"
@@ -338,7 +350,7 @@ function SiteRow(props: {
                 rename.reset();
               }}
             >
-              Cancel
+              {t("admin.settings.settings.cancel")}
             </Button>
           </form>
         ) : (
@@ -387,7 +399,7 @@ function SiteRow(props: {
               setDone(false);
             }}
           >
-            Rename
+            {t("admin.settings.settings.rename")}
           </RowButton>
         )}
       </td>
@@ -441,26 +453,25 @@ export function SitesSettings() {
     <>
       <section className={records.panel} aria-labelledby="sites-list">
         <h2 id="sites-list" className={records.sectionTitle}>
-          Sites
+          {t("admin.settings.settings.sites")}
         </h2>
-        <p className={records.meta}>
-          Each site keeps its own items, people and public pages. Every site belongs to one
-          organization.
-        </p>
+        <p className={records.meta}>{t("admin.settings.settings.each_site_keeps_its_own")}</p>
         {me.sites.length === 0 ? (
-          <p className={records.meta}>There are no sites yet.</p>
+          <p className={records.meta}>{t("admin.settings.settings.there_are_no_sites_yet")}</p>
         ) : (
           <div className={records.tableWrap}>
             <table className={records.table}>
               <thead>
                 <tr>
-                  <th scope="col">Site</th>
-                  <th scope="col">Organization</th>
-                  {pathBase === null ? null : <th scope="col">Public address</th>}
-                  <th scope="col">Public site</th>
-                  <th scope="col">Password</th>
+                  <th scope="col">{t("admin.settings.settings.site")}</th>
+                  <th scope="col">{t("admin.settings.settings.organization")}</th>
+                  {pathBase === null ? null : (
+                    <th scope="col">{t("admin.settings.settings.public_address")}</th>
+                  )}
+                  <th scope="col">{t("admin.settings.settings.public_site")}</th>
+                  <th scope="col">{t("admin.settings.settings.password")}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t("admin.settings.settings.actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -481,20 +492,20 @@ export function SitesSettings() {
       </section>
       <form className={records.panel} onSubmit={submit} aria-labelledby="sites-add">
         <h2 id="sites-add" className={records.sectionTitle}>
-          Add a site
+          {t("admin.settings.settings.add_a_site")}
         </h2>
         <div className={records.grid}>
           <TextInput
-            label="Site name"
+            label={t("admin.settings.settings.site_name")}
             value={name}
             onChange={setName}
             maxLength={200}
             isRequired
-            help="For example: Digital archive. You can change it later."
+            help={t("admin.settings.settings.for_example_digital_archive_you")}
           />
           {pathBase === null ? null : (
             <TextInput
-              label="Public address name"
+              label={t("admin.settings.settings.public_address_name")}
               value={publicPath}
               onChange={setPublicPath}
               maxLength={40}
@@ -503,7 +514,9 @@ export function SitesSettings() {
           )}
           {organizations.length > 1 ? (
             <fieldset className={records.fieldset}>
-              <legend className={records.legend}>Organization</legend>
+              <legend className={records.legend}>
+                {t("admin.settings.settings.organization")}
+              </legend>
               {organizations.map((o) => (
                 <label key={o.id} className={styles.check}>
                   <input
@@ -531,7 +544,7 @@ export function SitesSettings() {
               {pathBase === null
                 ? ""
                 : made.publicPath === null
-                  ? "It has no public address yet: give it one in the list above. "
+                  ? t("admin.settings.settings.it_has_no_public_address")
                   : `Its public pages are at ${pathBase}${made.publicPath}/. `}
               It starts with draft pages (About, Our Collections, Research, Contact and more), menus
               and a footer: fill in the wording in brackets in Site Design, then publish. Give
@@ -541,7 +554,7 @@ export function SitesSettings() {
         )}
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={create.isPending}>
-            Add site
+            {t("admin.settings.settings.add_site")}
           </Button>
         </div>
       </form>
@@ -558,6 +571,8 @@ export interface StoredSettings {
     mapTiles?: unknown;
     /** The two-step rule (T-104a): not edited here, sent back as read. */
     secondStepMethods?: unknown;
+    /** Resetting a lost code by email link (S-422): on unless `false`. */
+    lostCodeByEmail?: unknown;
   };
   readonly version: number;
 }
@@ -571,7 +586,8 @@ function kept(stored: StoredSettings): Record<string, unknown> {
       ([key]) =>
         key !== "sessionIdleMinutes" &&
         key !== "sessionAbsoluteMinutes" &&
-        key !== "secondStepMethods",
+        key !== "secondStepMethods" &&
+        key !== "lostCodeByEmail",
     ),
   );
 }
@@ -588,7 +604,11 @@ export function SignInSettings() {
     refetchOnReconnect: false,
   });
   if (read.data === undefined) {
-    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+    return read.error === null ? (
+      <p role="status">{t("admin.settings.settings.loading")}</p>
+    ) : (
+      <Problems error={read.error} />
+    );
   }
   return (
     <SignInForm
@@ -616,6 +636,8 @@ function SignInForm(props: {
     methodsOf(stored.settings.secondStepMethods),
   );
   const [methodsProblem, setMethodsProblem] = useState(false);
+  // S-422 (D-414): "Lost your code?" by email link, on unless turned off.
+  const [lostCode, setLostCodeValue] = useState(stored.settings.lostCodeByEmail !== false);
   const toggle = (method: SignInMethod, on: boolean) => {
     setEdited(true);
     setMethodsProblem(false);
@@ -642,6 +664,7 @@ function SignInForm(props: {
                 ...kept(stored),
                 ...settingsBody(idle, absolute),
                 ...methodsBody(stored, methods),
+                ...lostCodeBody(stored, lostCode),
               },
             },
             ifNoneMatch: true,
@@ -653,6 +676,7 @@ function SignInForm(props: {
                 ...kept(stored),
                 ...settingsBody(idle, absolute),
                 ...methodsBody(stored, methods),
+                ...lostCodeBody(stored, lostCode),
               },
             },
             ifMatch: stored.version,
@@ -680,31 +704,31 @@ function SignInForm(props: {
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="sign-in-rules">
         <h2 id="sign-in-rules" className={records.sectionTitle}>
-          Sign-in rules
+          {t("admin.settings.settings.sign_in_rules")}
         </h2>
         <p className={records.meta}>
-          These apply to sessions started after a change; people already signed in keep theirs,
-          except that a rule which no longer lets someone in with the password alone signs them out
-          at once (you too, if that is how you signed in).
+          {t("admin.settings.settings.these_apply_to_sessions_started")}
         </p>
         <div className={records.grid}>
           <TextInput
-            label="Sign out after this many minutes unused"
+            label={t("admin.settings.settings.sign_out_after_this_many")}
             value={idle}
             onChange={setIdle}
             isRequired
-            help="5 to 720 minutes (30 by default). A warning shows a minute before. No longer than the limit beside it."
+            help={t("admin.settings.settings.5_to_720_minutes_30")}
           />
           <TextInput
-            label="Sign out after this many minutes in all"
+            label={t("admin.settings.settings.sign_out_after_this_many_2")}
             value={absolute}
             onChange={setAbsolute}
             isRequired
-            help="60 to 1,440 minutes (24 hours)."
+            help={t("admin.settings.settings.60_to_1_440_minutes")}
           />
         </div>
         <fieldset className={records.fieldset} aria-describedby="sign-in-ways-help">
-          <legend className={records.legend}>Ways people may sign in (at least one)</legend>
+          <legend className={records.legend}>
+            {t("admin.settings.settings.ways_people_may_sign_in")}
+          </legend>
           {SIGN_IN_METHODS.map((method) => (
             <CheckboxField
               key={method}
@@ -721,36 +745,44 @@ function SignInForm(props: {
           ))}
         </fieldset>
         <p id="sign-in-ways-help" className={records.meta}>
-          An emailed code is easier; an authenticator app is safer: anyone who can read a person's
-          email, or who has the database's password, can pass an emailed code. People already set up
-          keep their method and use it while it is ticked; with Password only ticked and their
-          method unticked, they sign in with the password alone (their set-up is kept for when it is
-          ticked again). Emailed codes need Oculus's email to be set up.
+          {t("admin.settings.settings.an_emailed_code_is_easier")}
         </p>
+        <CheckboxField
+          isSelected={lostCode}
+          onChange={(on) => {
+            setEdited(true);
+            setLostCodeValue(on);
+          }}
+          aria-describedby="lost-code-help"
+        >
+          <CheckboxButton className={styles.check}>
+            <span className={styles.box} aria-hidden="true" />
+            {t("settings.sign_in.lost_code")}
+          </CheckboxButton>
+        </CheckboxField>
+        <p id="lost-code-help" className={records.meta}>
+          {t("settings.sign_in.lost_code_help")}
+        </p>
+        {lostCode ? <Note tone="amber">{t("settings.sign_in.lost_code_warning")}</Note> : null}
         {methods.includes("password") ? (
-          <Note tone="amber">
-            With password only allowed, anyone who learns a staff member&apos;s password gets in:
-            nothing else is asked of people who haven&apos;t set up a code, or whose method
-            (authenticator app or emailed code) is unticked here, system managers included. Only
-            people whose method is still ticked still need their code.
-          </Note>
+          <Note tone="amber">{t("admin.settings.settings.with_password_only_allowed_anyone")}</Note>
         ) : null}
         {methodsProblem ? (
           <div role="alert">
-            <Note tone="amber">Choose at least one way to sign in.</Note>
+            <Note tone="amber">{t("admin.settings.settings.choose_at_least_one_way")}</Note>
           </div>
         ) : null}
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
-              Someone else changed these rules while you were editing.{" "}
+              {t("admin.settings.settings.someone_else_changed_these_rules")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   void queries.invalidateQueries({ queryKey: SETTINGS_KEY });
                 }}
               >
-                Load their version
+                {t("admin.settings.settings.load_their_version")}
               </Button>
             </Note>
           </div>
@@ -759,16 +791,20 @@ function SignInForm(props: {
         )}
         {saved ? (
           <div aria-live="polite">
-            <Note tone="green">Saved.</Note>
+            <Note tone="green">{t("admin.settings.settings.saved")}</Note>
           </div>
         ) : null}
         <div className={records.actions}>
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
-            Save sign-in rules
+            {t("admin.settings.settings.save_sign_in_rules")}
           </Button>
         </div>
       </form>
       {reauth.form}
+      {/* Single sign-on providers (T-156b, D-417). */}
+      <Suspense fallback={null}>
+        <SignInProviders />
+      </Suspense>
     </>
   );
 }
@@ -812,6 +848,16 @@ function methodsBody(
   const same = methodsOf(before).join() === methods.join();
   if (same) return before === undefined ? {} : { secondStepMethods: before };
   return { secondStepMethods: methods };
+}
+
+/**
+ * "Lost your code?" as sent (S-422): left out while unchanged and never
+ * stored (on by default), the stored value while unchanged, else the choice.
+ */
+function lostCodeBody(stored: StoredSettings, on: boolean): Record<string, unknown> {
+  const before = stored.settings.lostCodeByEmail;
+  if ((before !== false) === on) return before === undefined ? {} : { lostCodeByEmail: before };
+  return { lostCodeByEmail: on };
 }
 
 /** Whole numbers as numbers; anything else as typed, so the server says what's wrong with it. */

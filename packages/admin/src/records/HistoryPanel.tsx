@@ -26,6 +26,7 @@ import {
 } from "./model";
 import { recordKey, useVersions, versionsKey } from "./queries";
 import styles from "./Records.module.css";
+import { t } from "../i18n";
 
 interface Props {
   readonly siteId: string;
@@ -139,12 +140,9 @@ export function HistoryPanel(props: Props) {
   return (
     <section className={styles.panel} aria-labelledby="history-title">
       <h2 id="history-title" className={styles.sectionTitle}>
-        History
+        {t("admin.records.history_panel.history")}
       </h2>
-      <p className={styles.meta}>
-        Every save and status change is kept. Restoring an old version saves it as a new one, so
-        nothing is lost.
-      </p>
+      <p className={styles.meta}>{t("admin.records.history_panel.every_save_and_status_change")}</p>
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
@@ -155,7 +153,7 @@ export function HistoryPanel(props: Props) {
         isOpen={restore !== undefined}
         title={
           restore?.step === "public"
-            ? "Public values would change"
+            ? t("admin.records.history_panel.public_values_would_change")
             : `Restore version ${String(restore?.version ?? "")}?`
         }
         confirmLabel={
@@ -172,10 +170,7 @@ export function HistoryPanel(props: Props) {
       >
         {restore?.step === "public" ? (
           <>
-            <p>
-              Restoring would change these fields, which are public now. Their old values may have
-              been staff-only when they were saved. Confirm that they may be shown on public sites:
-            </p>
+            <p>{t("admin.records.history_panel.restoring_would_change_these_fields")}</p>
             <ul>
               {restore.keys.map((k) => (
                 <li key={k}>{label(`fields.${k}`)}</li>
@@ -190,19 +185,22 @@ export function HistoryPanel(props: Props) {
         )}
       </ConfirmPanel>
       {versions.isPending ? (
-        <p role="status">Loading the history…</p>
+        <p role="status">{t("admin.records.history_panel.loading_the_history")}</p>
       ) : versions.isError ? (
         <Note tone="amber" alert>
           The history couldn't be loaded. {problemText(versions.error)}
         </Note>
       ) : (
-        <ol className={styles.versions} aria-label="Versions, newest first">
+        <ol
+          className={styles.versions}
+          aria-label={t("admin.records.history_panel.versions_newest_first")}
+        >
           {list.map((v) => (
             <li key={v.version} className={styles.version}>
               <span className={styles.versionTitle}>
                 Version {String(v.version)}
-                {v.version === props.currentVersion ? " (current)" : ""}:{" "}
-                {ACTION_LABELS[v.action] ?? v.action}
+                {v.version === props.currentVersion ? t("admin.records.history_panel.current") : ""}
+                : {ACTION_LABELS[v.action] ?? v.action}
               </span>
               <span>
                 {whenText(v.recordedAt)} · {who(v.actor)}
@@ -232,7 +230,9 @@ export function HistoryPanel(props: Props) {
         </ol>
       )}
       {props.canRestore && props.dirty ? (
-        <p className={styles.meta}>Save or discard your changes before restoring a version.</p>
+        <p className={styles.meta}>
+          {t("admin.records.history_panel.save_or_discard_your_changes")}
+        </p>
       ) : null}
 
       {shown === undefined ? null : (
@@ -241,7 +241,7 @@ export function HistoryPanel(props: Props) {
             Version {String(shown.version)}
           </h3>
           <dl className={styles.details}>
-            <dt>Title</dt>
+            <dt>{t("admin.records.history_panel.title")}</dt>
             <dd>{shown.record.title}</dd>
             {Object.entries(shown.record.fields).map(([key, value]) => (
               <div key={key} className={styles.pair}>
@@ -265,17 +265,19 @@ export function HistoryPanel(props: Props) {
 
       {list.length < 2 ? null : (
         <div className={styles.panel}>
-          <h3 className={styles.sectionTitle}>Compare two versions</h3>
+          <h3 className={styles.sectionTitle}>
+            {t("admin.records.history_panel.compare_two_versions")}
+          </h3>
           <Choice
-            label="From version"
-            placeholder="Choose a version"
+            label={t("admin.records.history_panel.from_version")}
+            placeholder={t("admin.records.history_panel.choose_a_version")}
             value={from}
             onChange={setFrom}
             options={options}
           />
           <Choice
-            label="To version"
-            placeholder="Choose a version"
+            label={t("admin.records.history_panel.to_version")}
+            placeholder={t("admin.records.history_panel.choose_a_version")}
             value={to}
             onChange={setTo}
             options={options}
@@ -286,7 +288,7 @@ export function HistoryPanel(props: Props) {
               isDisabled={from === "" || to === "" || from === to}
               onPress={() => void compare()}
             >
-              Compare
+              {t("admin.records.history_panel.compare")}
             </Button>
           </div>
           {differences === undefined ? null : differences.list.length === 0 ? (
@@ -301,17 +303,25 @@ export function HistoryPanel(props: Props) {
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Field</th>
-                    <th scope="col">Before</th>
-                    <th scope="col">After</th>
+                    <th scope="col">{t("admin.records.history_panel.field")}</th>
+                    <th scope="col">{t("admin.records.history_panel.before")}</th>
+                    <th scope="col">{t("admin.records.history_panel.after")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {differences.list.map((d) => (
                     <tr key={d.name}>
                       <td>{label(d.name)}</td>
-                      <td>{d.change === "added" ? "(none)" : valueText(d.before)}</td>
-                      <td>{d.change === "removed" ? "(none)" : valueText(d.after)}</td>
+                      <td>
+                        {d.change === "added"
+                          ? t("admin.records.history_panel.none")
+                          : valueText(d.before)}
+                      </td>
+                      <td>
+                        {d.change === "removed"
+                          ? t("admin.records.history_panel.none")
+                          : valueText(d.after)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

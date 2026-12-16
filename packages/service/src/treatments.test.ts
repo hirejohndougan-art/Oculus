@@ -667,4 +667,123 @@ describe("conservation treatments (T-170a)", () => {
     ]);
     expect(codes(await service.valueAtRisk(root, "shelf"))).toEqual(["invalid_request"]);
   });
+
+  it("plans renewal reminders to the staff who may read each policy, and records who sent which (T-170c2b)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const root = at(w.org, folks.root);
+    const onTwo = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s2 },
+        { templateKey: "t-any", fields: {}, kind: "object", title: "Invented other-site jug" },
+      ),
+    ).record.id;
+    const inDays = (days: number) => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+    const policy = (extra: Record<string, unknown> = {}) => ({
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: "RN-0001",
+      beginsOn: "2026-01-01",
+      endsOn: inDays(30),
+      cover: { amount: "1000", currency: "USD" },
+      recordIds: [w.vase],
+      ...extra,
+    });
+    const soon = ok(await service.savePolicy(mgr, null, policy(), { expectedVersion: 0 })).policy;
+    const later = ok(
+      await service.savePolicy(
+        mgr,
+        null,
+        policy({ policyNumber: "RN-0002", endsOn: inDays(400) }),
+        {
+          expectedVersion: 0,
+        },
+      ),
+    ).policy;
+    const both = ok(
+      await service.savePolicy(
+        root,
+        null,
+        policy({ policyNumber: "RN-0003", recordIds: [w.vase, onTwo] }),
+        { expectedVersion: 0 },
+      ),
+    ).policy;
+    const missing = newRecordId();
+
+    // Site one's manager: their policy goes to them (the only one with
+    // Finances on site one); the far one isn't due, the two-site one is
+    // out of their reach and answers as a missing one.
+    const plan = ok(await service.policyReminderPlan(mgr, [soon.id, later.id, both.id, missing]));
+    expect(plan.organizationName).toMatch(/^Invented Museum/);
+    expect(plan.recipients).toHaveLength(1);
+    expect(plan.recipients[0]?.email).toMatch(/^manager-/);
+    expect(plan.recipients[0]?.policies).toEqual([
+      {
+        policyId: soon.id,
+        insurer: "Invented Mutual",
+        policyNumber: "RN-0001",
+        endsOn: inDays(30),
+      },
+    ]);
+    expect(plan.skipped).toEqual([
+      { policyId: later.id, why: "not_due" },
+      { policyId: both.id, why: "not_found" },
+      { policyId: missing, why: "not_found" },
+    ]);
+    // A system manager may send the two-site one, but no member of staff
+    // holds Finances on both sites: nobody to tell.
+    const wide = ok(await service.policyReminderPlan(root, [soon.id, both.id]));
+    expect(wide.recipients.map((r) => r.policies.map((p) => p.policyNumber))).toEqual([
+      ["RN-0001"],
+    ]);
+    expect(wide.skipped).toEqual([{ policyId: both.id, why: "no_recipient" }]);
+    // No Finances: nothing to send.
+    expect(ok(await service.policyReminderPlan(at(w.org, w.cataloger), [soon.id])).skipped).toEqual(
+      [{ policyId: soon.id, why: "not_found" }],
+    );
+    expect(codes(await service.policyReminderPlan(mgr, []))).toEqual(["invalid_list"]);
+    expect(codes(await service.policyReminderPlan(mgr, [soon.id, soon.id]))).toEqual([
+      "invalid_list",
+    ]);
+
+    // Recorded: then not again for 7 days, and the due list says when.
+    expect(codes(await service.recordPolicyReminders(mgr, [both.id], 1))).toEqual([
+      "unknown_policy",
+    ]);
+    expect(codes(await service.recordPolicyReminders(mgr, [soon.id], 0))).toEqual([
+      "invalid_count",
+    ]);
+    ok(await service.recordPolicyReminders(mgr, [soon.id], 1));
+    expect(ok(await service.policyReminderPlan(mgr, [soon.id])).skipped).toEqual([
+      { policyId: soon.id, why: "recently_reminded" },
+    ]);
+    const due = ok(await service.policiesDue(mgr, 60));
+    expect(due.find((v) => v.policy.id === soon.id)?.remindedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // The batches: who, when, to how many; each policy only to those who may read it.
+    const batches = ok(await service.policyReminderBatches(mgr));
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toMatchObject({ policies: 1, policyIds: [soon.id], recipients: 1 });
+    expect(ok(await service.policyReminderBatches(at(w.org, w.other)))[0]).toMatchObject({
+      policies: 1,
+      policyIds: [],
+    });
+    expect(codes(await service.policyReminderBatches(at(w.org, w.cataloger)))).toEqual([
+      "not_permitted",
+    ]);
+    // Kept as sent, for every writer.
+    await expect(
+      s.writer.execute(
+        sql`UPDATE public.policy_reminders SET recipients = 2 WHERE organization_id = ${w.org}::uuid`,
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      s.writer.execute(
+        sql`DELETE FROM public.policy_reminders WHERE organization_id = ${w.org}::uuid`,
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
 });

@@ -228,9 +228,6 @@ const COVERED = [
   // table is 0478's, after the seed's schema, so the seed holds no rows of it,
   // and every row the narrower check let in passes the wider one.
   "0548_policy_loans.sql",
-  // 0551 (S-298, N9) adds oai_datestamps.record_type_key, empty for every
-  // stored row (the next pass fills it): a test of its own below.
-  "0551_oai_set_of_each_record_type.sql",
   // 0557 (T-140b, N12) adds transcription_openings.columns and
   // transcriptions.table_data, NULL (free text) for every stored row, with
   // checks that pass NULL: 0554's tables came after the seed, which has none.
@@ -239,6 +236,21 @@ const COVERED = [
   // the subject `pack` (no organization): its checks are widened, never
   // narrowed, so every stored event keeps.
   "0563_packs.sql",
+  // 0567 (S-422, N1; built as 0438, renumbered by train-M3-9) lets second_step_enrolment_tokens.created_by_pass be
+  // NULL and adds created_by_link, NULL, with a check that exactly one is
+  // set: every stored token was made by a pass, so every row passes it.
+  "0567_lost_code_by_email.sql",
+  // 0568 (S-410, N1; built as 0439, renumbered by train-M3-9) re-hashes second_step_enrolment_tokens.token_hash
+  // (SHA-256 of the stored hash) and swaps the always-NULL `presented` column
+  // for an always-NULL `presented_proof`: every stored row passes.
+  "0568_enrolment_token_proof.sql",
+  // 0570 (T-196a, N8; built as 0482, renumbered by train-M3-9) rewrites spent_form_seals' form check with
+  // `item_message`, wider: every seal the narrower check let in passes. The
+  // table is 0434's, after the seed's schema, so the seed holds none.
+  "0570_item_messages.sql",
+  // 0580 (S-298, renumbered from 0551, N9) adds oai_datestamps.record_type_key, empty for every
+  // stored row (the next pass fills it): a test of its own below.
+  "0580_oai_set_of_each_record_type.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -907,7 +919,7 @@ describe("upgrading a database that holds data", () => {
           ...r.row,
           collection_id: null,
           former_collection_id: null,
-          // 0551 (S-298) adds the type, empty until the next pass.
+          // 0580 (S-298, renumbered from 0551) adds the type, empty until the next pass.
           record_type_key: null,
         },
       })),
@@ -918,7 +930,7 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
-  it("keeps stored OAI datestamps through 0551, with no record type until the next pass", async () => {
+  it("keeps stored OAI datestamps through 0580, with no record type until the next pass", async () => {
     const { db, url } = await migratedTo("0435");
     const org = randomUUID();
     const site = randomUUID();
@@ -940,7 +952,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
     const before = await rows();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0551_oai_set_of_each_record_type.sql");
+    expect(result.applied).toContain("0580_oai_set_of_each_record_type.sql");
     expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, record_type_key: null } })));
     await expect(
       db.execute(sql`UPDATE public.oai_datestamps SET record_type_key = 'Not A Key'

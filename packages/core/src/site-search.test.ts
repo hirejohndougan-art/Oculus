@@ -4,7 +4,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SITE_SEARCH,
+  MAX_EMBED_ORIGINS,
   MAX_SITE_DESCRIPTION,
+  embedOriginOf,
   faviconProblem,
   validateSiteSearchSettings,
 } from "./site-search.js";
@@ -137,5 +139,66 @@ describe("showing exhibition history (S-274)", () => {
     const off = validateSiteSearchSettings({ ...base, exhibitionHistory: false });
     expect(off.ok ? off.value : off.issues).toEqual(base);
     expect(validateSiteSearchSettings({ ...base, exhibitionHistory: "yes" }).ok).toBe(false);
+  });
+});
+
+describe("the websites that may embed the site (T-167, D-493)", () => {
+  const base = { indexing: "allow", description: "" };
+
+  it("reads an origin from a website's address, and nothing else", () => {
+    expect(embedOriginOf("https://Example.org/")).toBe("https://example.org");
+    expect(embedOriginOf("  https://www.example.org  ")).toBe("https://www.example.org");
+    expect(embedOriginOf("https://example.org:8443")).toBe("https://example.org:8443");
+    expect(embedOriginOf("https://example.org:443")).toBe("https://example.org");
+    for (const bad of [
+      "http://example.org",
+      "https://example.org/page",
+      "https://user@example.org",
+      "https://localhost",
+      "https://[::1]",
+      "https://example.org:0",
+      "https://example.org:70000",
+      "https://-bad.example.org",
+      "https://example.org?x=1",
+      "javascript:alert(1)",
+      "*",
+      "https://*.example.org",
+      "'self'",
+      "https://example.org https://other.example",
+      "",
+      42,
+    ]) {
+      expect(embedOriginOf(bad), String(bad)).toBeUndefined();
+    }
+  });
+
+  it("keeps each origin once, sorted, and leaves an empty list out", () => {
+    const r = validateSiteSearchSettings({
+      ...base,
+      embedOrigins: ["https://b.example.org/", "https://a.example.org", "https://B.example.org"],
+    });
+    expect(r.ok ? r.value : r.issues).toEqual({
+      ...base,
+      embedOrigins: ["https://a.example.org", "https://b.example.org"],
+    });
+    expect(r.ok && Object.isFrozen(r.value.embedOrigins)).toBe(true);
+    const none = validateSiteSearchSettings({ ...base, embedOrigins: [] });
+    expect(none.ok ? none.value : none.issues).toEqual(base);
+  });
+
+  it("refuses a bad origin by its place, a list too long, or anything not a list", () => {
+    expect(
+      codes({ ...base, embedOrigins: ["https://ok.example.org", "http://no.example"] }),
+    ).toEqual(["invalid_embed_origin"]);
+    const bad = validateSiteSearchSettings({ ...base, embedOrigins: ["ftp://x"] });
+    expect(bad.ok ? [] : bad.issues.map((i) => i.path)).toEqual([["embedOrigins", 0]]);
+    const many = Array.from(
+      { length: MAX_EMBED_ORIGINS + 1 },
+      (_, i) => `https://s${String(i)}.example.org`,
+    );
+    expect(codes({ ...base, embedOrigins: many })).toEqual(["invalid_embed_origins"]);
+    expect(codes({ ...base, embedOrigins: "https://example.org" })).toEqual([
+      "invalid_embed_origins",
+    ]);
   });
 });

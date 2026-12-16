@@ -117,6 +117,11 @@ export interface ManifestImage {
   readonly mediaType: string;
   readonly width: number;
   readonly height: number;
+  /**
+   * The image's IIIF image service (S-437b4), when `url` is its whole
+   * picture (`full/max`): named on the body, so a viewer can zoom with it.
+   */
+  readonly service?: string;
 }
 
 type Language = Readonly<Record<string, readonly string[]>>;
@@ -142,6 +147,8 @@ export function buildManifest(input: {
    * annotations are made.
    */
   readonly tagPixels?: typeof tagRegionPixels | undefined;
+  /** The item's IIIF Content Search service (T-157b), where it has text to search. */
+  readonly searchUrl?: string;
 }): Record<string, unknown> {
   const { manifestUrl, recordUrl, dublinCore } = input;
   const titles = dublinCore.title ?? [];
@@ -182,6 +189,9 @@ export function buildManifest(input: {
                 format: image.mediaType,
                 width: image.width,
                 height: image.height,
+                ...(image.service === undefined
+                  ? {}
+                  : { service: [{ id: image.service, type: "ImageService3", profile: "level1" }] }),
               },
               target: canvas,
             },
@@ -201,6 +211,9 @@ export function buildManifest(input: {
     ...(metadata.length > 0 ? { metadata } : {}),
     ...(summary.length > 0 ? { summary: none(summary) } : {}),
     ...(rights === undefined ? {} : { rights }),
+    ...(input.searchUrl === undefined
+      ? {}
+      : { service: [{ id: input.searchUrl, type: "SearchService2" }] }),
     // The record's public reply is data, not a page for people: `seeAlso`.
     // (`homepage` waits for the item page, T-080b.)
     seeAlso: [{ id: recordUrl, type: "Dataset", label, format: "application/json" }],
@@ -246,4 +259,67 @@ function tagAnnotations(
     };
   });
   return { annotations: [{ id: `${canvas}/tags`, type: "AnnotationPage", items }] };
+}
+
+export const SEARCH_CONTEXT = "http://iiif.io/api/search/2/context.json";
+
+/** The most hits one content search answers with. */
+export const MAX_CONTENT_SEARCH_HITS = 500;
+/** The most characters of a content search's `q` read. */
+export const MAX_CONTENT_SEARCH_QUERY = 500;
+
+/** A word found on a page, in its page image's pixels (T-157b). */
+export interface ContentSearchHit {
+  readonly fileId: string;
+  /** The page image's size the box is in. */
+  readonly width: number;
+  readonly height: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly word: string;
+}
+
+/**
+ * A IIIF Content Search 2.0 answer (T-157b): one annotation page of
+ * `supplementing` annotations, each a word found (its text as the body),
+ * targeting its canvas with the box in the canvas's pixels (`#xywh=`):
+ * the page image's box scaled to the canvas's size (a capped copy, T-158,
+ * is the same picture smaller). Hits on files with no canvas are left
+ * out. Every hit is listed; nothing is paged.
+ */
+export function contentSearchPage(input: {
+  readonly searchUrl: string;
+  /** `<origin>/iiif/<id>/canvas/`: a canvas is this and its file's ID, as in the manifest. */
+  readonly canvasBase: string;
+  readonly query: string;
+  readonly hits: readonly ContentSearchHit[];
+  readonly canvases: ReadonlyMap<string, Pick<ManifestImage, "width" | "height">>;
+}): Record<string, unknown> {
+  const items: unknown[] = [];
+  for (const hit of input.hits) {
+    const canvas = input.canvases.get(hit.fileId);
+    if (canvas === undefined || items.length >= MAX_CONTENT_SEARCH_HITS) continue;
+    const sx = canvas.width / hit.width;
+    const sy = canvas.height / hit.height;
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(hit.x * sx)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor(hit.y * sy)));
+    const w = Math.max(1, Math.min(canvas.width - x, Math.ceil(hit.w * sx)));
+    const h = Math.max(1, Math.min(canvas.height - y, Math.ceil(hit.h * sy)));
+    const target = `${input.canvasBase}${hit.fileId}`;
+    items.push({
+      id: `${input.searchUrl}/hit/${String(items.length + 1)}`,
+      type: "Annotation",
+      motivation: "supplementing",
+      body: { type: "TextualBody", value: hit.word, format: "text/plain" },
+      target: `${target}#xywh=${String(x)},${String(y)},${String(w)},${String(h)}`,
+    });
+  }
+  return {
+    "@context": SEARCH_CONTEXT,
+    id: `${input.searchUrl}?q=${encodeURIComponent(input.query)}`,
+    type: "AnnotationPage",
+    items,
+  };
 }

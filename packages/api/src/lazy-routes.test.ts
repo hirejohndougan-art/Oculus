@@ -10,6 +10,7 @@ import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
 import { recordSetApiRoutes } from "./record-sets-api.js";
+import { inventoryApiRoutes } from "./inventories-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
 import { syncLinkApiRoutes } from "./sync-links-api.js";
@@ -17,6 +18,7 @@ import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
+import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
@@ -34,6 +36,7 @@ import {
   INTAKE_ROUTES,
   GIVING_ROUTES,
   RECORD_SET_ROUTES,
+  INVENTORY_ROUTES,
   SAVED_REPORT_ROUTES,
   PORTAL_ROUTES,
   SYNC_LINK_ROUTES,
@@ -42,6 +45,7 @@ import {
   WIZARD_DRAFT_ROUTES,
   WORK_STAGE_ROUTES,
   PHOTO_TAG_ROUTES,
+  ITEM_MESSAGE_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
@@ -68,9 +72,11 @@ describe("lazy routes", () => {
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
+      [INVENTORY_ROUTES, inventoryApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
+      [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],

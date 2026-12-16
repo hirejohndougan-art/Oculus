@@ -5,7 +5,8 @@
  * stores it (migration 0234) and the public host reads it (T-088c2:
  * `robots.txt`, the robots and description tags, Open Graph).
  *
- * The document is `{ indexing: "allow" | "ask_not", description }`.
+ * The document is `{ indexing: "allow" | "ask_not", description }`, with
+ * optional keys below (the websites that may embed the site, T-167, D-493).
  *
  * - **Asking, not hiding.** `ask_not` asks well-behaved search engines not
  *   to index the site (`robots.txt` and a `noindex` tag); it doesn't hide
@@ -48,6 +49,35 @@ export interface SiteSearchSettings {
    * (a square PNG, JPEG or WebP). Absent: the Oculus icon.
    */
   readonly favicon?: string;
+  /**
+   * The other websites allowed to show this site's embed pages in a frame
+   * (T-167, D-493): https origins, lower case, no path, at most
+   * `MAX_EMBED_ORIGINS`, each once. Absent or empty: embedding is off and
+   * the embed pages answer 404.
+   */
+  readonly embedOrigins?: readonly string[];
+}
+
+/** The most websites one site may let embed it (T-167). */
+export const MAX_EMBED_ORIGINS = 20;
+
+const EMBED_ORIGIN =
+  /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$/;
+
+/**
+ * The origin a website's address gives (T-167, D-493), as an embed origin:
+ * `https://host[:port]`, lower case, no path, a dotted host name (no IP
+ * literals' brackets, no user name); `undefined` for anything else. A
+ * trailing `/` is dropped, so "https://example.org/" is accepted.
+ */
+export function embedOriginOf(text: unknown): string | undefined {
+  if (typeof text !== "string") return undefined;
+  const given = text.trim().toLowerCase().replace(/\/$/, "");
+  if (!EMBED_ORIGIN.test(given)) return undefined;
+  const port = /:([0-9]{1,5})$/.exec(given)?.[1];
+  if (port !== undefined && (Number(port) < 1 || Number(port) > 65_535)) return undefined;
+  // The default port is never written, so one website is one origin.
+  return given.endsWith(":443") ? given.slice(0, -4) : given;
 }
 
 /** The smallest and largest side, and the heaviest file, of a site's own icon (S-161). */
@@ -124,7 +154,8 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       key !== "description" &&
       key !== "categoryIcons" &&
       key !== "favicon" &&
-      key !== "exhibitionHistory"
+      key !== "exhibitionHistory" &&
+      key !== "embedOrigins"
     ) {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
@@ -202,6 +233,34 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       issue(["exhibitionHistory"], "not_a_choice", "Showing exhibition history is true or false."),
     );
   }
+  const origins: string[] = [];
+  const givenOrigins = input.embedOrigins;
+  if (givenOrigins !== undefined) {
+    if (!Array.isArray(givenOrigins) || givenOrigins.length > MAX_EMBED_ORIGINS) {
+      issues.push(
+        issue(
+          ["embedOrigins"],
+          "invalid_embed_origins",
+          `The websites that may embed the site are a list of at most ${String(MAX_EMBED_ORIGINS)} addresses.`,
+        ),
+      );
+    } else {
+      for (const [i, text] of (givenOrigins as unknown[]).entries()) {
+        const origin = embedOriginOf(text);
+        if (origin === undefined) {
+          issues.push(
+            issue(
+              ["embedOrigins", i],
+              "invalid_embed_origin",
+              "A website that may embed the site is an https address with no path, such as https://example.org.",
+            ),
+          );
+        } else if (!origins.includes(origin)) {
+          origins.push(origin);
+        }
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -211,6 +270,7 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       ...(typeof favicon === "string" ? { favicon } : {}),
       ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
       ...(history === true ? { exhibitionHistory: true as const } : {}),
+      ...(origins.length === 0 ? {} : { embedOrigins: Object.freeze(origins.sort()) }),
     }),
   };
 }

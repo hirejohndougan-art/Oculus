@@ -18,6 +18,7 @@ import { Link } from "react-router";
 import { ApiError, api } from "../api";
 import { Note } from "../components/ui";
 import styles from "./Frame.module.css";
+import { t } from "../i18n";
 
 /**
  * The site's public home address (`<origin>/`, or `<origin>/<name>/` for a
@@ -62,10 +63,14 @@ export function NoPublicAddressNote(props: {
       <strong>{NO_PUBLIC_ADDRESS}.</strong> Visitors can&apos;t see its pages until it has one.{" "}
       {props.systemManager ? (
         <>
-          Give it one under <Link to="/settings/sites">System settings › Sites</Link>.
+          Give it one under{" "}
+          <Link to="/settings/sites">
+            {t("admin.frame.view_public_site.system_settings_sites")}
+          </Link>
+          .
         </>
       ) : (
-        "Ask a system manager to give it one under System settings › Sites."
+        t("admin.frame.view_public_site.ask_a_system_manager_to")
       )}
     </Note>
   );
@@ -97,7 +102,7 @@ export function ViewPublicSite(props: {
           aria-describedby={`no-public-${props.place}-${props.siteId}`}
           {...(label === undefined ? {} : { "aria-label": label })}
         >
-          View public site
+          {t("admin.frame.view_public_site.view_public_site")}
         </button>
         <span id={`no-public-${props.place}-${props.siteId}`} className={styles.publicReason}>
           <span>{NO_PUBLIC_ADDRESS}</span>

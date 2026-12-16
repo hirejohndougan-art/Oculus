@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
   Menu,
@@ -131,6 +131,19 @@ export function Frame() {
   const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const approval = useApprovalStep();
+  // The people a site's managers chose to read its item messages (T-196c5):
+  // asked only of those who don't manage the site (the managers always do).
+  const messageSite =
+    locked === false && abilities.data?.design === false ? here?.siteId : undefined;
+  const messageReader = useQuery({
+    queryKey: ["site", messageSite, "item-message-access"],
+    queryFn: () =>
+      api<{ read: boolean }>(
+        `/api/sites/${encodeURIComponent(messageSite ?? "")}/item-message-access`,
+      ),
+    enabled: messageSite !== undefined,
+    retry: false,
+  });
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
@@ -324,7 +337,7 @@ export function Frame() {
       <nav
         id="oculus-nav"
         className={styles.sidebar}
-        aria-label="Oculus"
+        aria-label={t("admin.frame.frame.oculus")}
         data-open={navOpen ? "true" : "false"}
         onClick={(e) => {
           // Any link chosen, even the page already shown, closes the drawer.
@@ -426,6 +439,12 @@ export function Frame() {
                     {t("scan_move.title")}
                   </NavLink>
                 </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/inventories`}>
+                    <NavIcon id="barcode-label" />
+                    {t("frame.nav.inventories")}
+                  </NavLink>
+                </li>
                 {abilities.data?.createKinds.includes("object") === true ? (
                   <li>
                     <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
@@ -474,6 +493,26 @@ export function Frame() {
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
                   <NavIcon id="envelope" />
                   {t("frame.nav.submissions")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.design === true ||
+            (messageSite !== undefined && messageReader.data?.read === true) ? (
+              // What visitors sent about an item (T-196b), for the same managers
+              // and the people they chose (T-196c5).
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/item-messages`}>
+                  <NavIcon id="postcard" />
+                  {t("frame.nav.item_messages")}
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.design === true ? (
+              // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/transcriptions`}>
+                  <NavIcon id="ledger" />
+                  {t("frame.nav.transcriptions")}
                 </NavLink>
               </li>
             ) : null}

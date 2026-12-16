@@ -171,6 +171,8 @@ export {
   wantFileText,
   wantedFileTexts,
 } from "./file-texts.js";
+export { MAX_WORD_SEARCH_TERMS, readPublicWordHits, saveFileTextWords } from "./file-text-words.js";
+export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
   FileTextProblem,
   FileTextReading,
@@ -304,10 +306,14 @@ export {
   MAX_POLICIES,
   MAX_RECORD_TREATMENTS,
   MAX_RECORD_VALUATIONS,
+  MAX_REMINDER_POLICIES,
   MAX_TREATMENT_VERSIONS,
   MAX_VALUED_RECORDS,
+  insertPolicyReminderBatch,
   insertPolicyVersion,
   insertTreatmentVersion,
+  lastPolicyReminders,
+  readPolicyReminderBatches,
   insertValuation,
   readPolicies,
   readPolicy,
@@ -321,7 +327,6 @@ export {
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
-export type { StoredTreatment, StoredValuation } from "./treatments.js";
 // The page builder's saved templates (T-131l) and its pages' revisions
 // (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
 export {
@@ -349,14 +354,21 @@ export {
 // Installed widget and section packs (T-123b, D-283, D-518).
 export { listPacks, readPack, writePack } from "./packs.js";
 export type { StoredPack } from "./packs.js";
+export type { PolicyReminderBatch, StoredTreatment, StoredValuation } from "./treatments.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
   MAX_SYNC_CONFLICTS_KEPT,
   MAX_SYNC_LINKS,
   SYNC_LEASE_SECONDS,
   SYNC_LINK_DIRECTIONS,
+  chooseSyncResolution,
   claimDueSyncLink,
   clearSyncFailures,
+  dropSyncResolutions,
+  listSyncFailures,
+  readSyncLinkSecret,
+  readSyncResolutions,
+  retrySyncFailure,
   deleteSyncLink,
   finishSyncRun,
   insertSyncLink,
@@ -379,9 +391,11 @@ export {
 export type {
   ClaimedSyncLink,
   StoredSyncConflict,
+  StoredSyncFailure,
   SyncLinkDirection,
   SyncLinkRow,
   SyncPartialCopy,
+  SyncResolution,
   SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
@@ -428,6 +442,7 @@ export {
   contentStillStored,
   contentsDueForFixity,
   dropFixityProgress,
+  FIXITY_HOLDERS_BESIDE_VIEW,
   dropOrphanFixityProgress,
   failingContents,
   fixitySummary,
@@ -445,6 +460,36 @@ export type {
   FixityQueryOptions,
   FixitySummary,
 } from "./file-fixity.js";
+// The preservation history (T-144b3, D-545): one record file's PREMIS events.
+export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
+export type {
+  FileHistory,
+  HistoryEvent,
+  HistoryEventType,
+  HistoryOutcome,
+} from "./file-history.js";
+// Preservation copies (T-144b4, D-546): baseline TIFFs of at-risk images.
+export {
+  MAX_COPY_BATCH,
+  clearPreservationCopyWait,
+  contentsToCopy,
+  deletePreservationCopy,
+  dropGoneCopyWaits,
+  insertMigrationEvent,
+  insertPreservationCopy,
+  insertPreservationCopyEvent,
+  notePreservationCopyWait,
+  orphanedPreservationCopies,
+  preservationCopySummary,
+  readPreservationCopy,
+  recordFilesHold,
+} from "./preservation-copies.js";
+export type {
+  ContentToCopy,
+  PreservationCopy,
+  PreservationCopySummary,
+  PreservationCopyWaitReason,
+} from "./preservation-copies.js";
 // Visitor groups and cultural protocols (T-172a, D-502; migration 0553).
 export {
   CULTURAL_PROTOCOL_NAME_TAKEN,
@@ -470,6 +515,17 @@ export {
   type StoredRecordProtocol,
   type StoredVisitorGroup,
 } from "./cultural-protocols.js";
+// TK and BC Labels and Notices on records (T-173a; migration 0572).
+export {
+  CULTURAL_LABEL_TABLE_PRIVILEGES,
+  MAX_LABEL_HISTORY,
+  readRecordLabelHistory,
+  readRecordLabels,
+  writeRecordLabels,
+  type StoredCulturalLabel,
+  type StoredLabelChange,
+  type StoredRecordLabels,
+} from "./cultural-labels.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,
@@ -493,11 +549,166 @@ export {
   type StoredTranscriptionOpening,
   type TranscriptionTable,
 } from "./transcriptions.js";
-// The preservation history (T-144b3, D-545): one record file's PREMIS events.
-export { MAX_HISTORY_EVENTS, fileHistory } from "./file-history.js";
+// "Lost your code?" (S-422, D-414): only the two-step screens and the reset
+// link's routes need it. Its types stay in the index.
+export {
+  LOST_CODE_LINK_SECONDS,
+  LOST_CODE_SET_UP_SECONDS,
+  lostCodeLinkOffered,
+  requestLostCodeLink,
+  useLostCodeLink,
+} from "./lost-code.js";
+// Single sign-on (T-156a, D-417): only the provider routes and the Sign-in
+// providers settings need it. Its types stay in the index.
+export {
+  MAX_SIGN_IN_PROVIDERS,
+  PROVIDER_SIGN_IN_FAILED,
+  PROVIDER_SIGN_IN_SECONDS,
+  beginProviderSession,
+  deleteSignInProvider,
+  enabledSignInProviders,
+  listSignInProviders,
+  openSignInProvider,
+  pkceChallenge,
+  providerSecretHint,
+  readSignInProvider,
+  startProviderSignIn,
+  takeProviderSignIn,
+  writeSignInProvider,
+} from "./sign-in-providers.js";
+export {
+  ITEM_MESSAGE_TABLE_PRIVILEGES,
+  addItemMessageReader,
+  claimItemMessageAlert,
+  countItemMessagesOfRecord,
+  countRecentItemMessages,
+  deleteItemMessage,
+  dueItemMessageAlerts,
+  insertItemMessage,
+  itemMessageCoversAsset,
+  itemMessageReaderCandidates,
+  itemMessageReaderSites,
+  itemMessageRecordTitle,
+  listItemMessageReaders,
+  listItemMessages,
+  lockSiteItemMessages,
+  readItemMessage,
+  readItemMessageAlertSetting,
+  removeItemMessageReader,
+  saveItemMessageAlertSetting,
+  updateItemMessage,
+} from "./item-messages.js";
 export type {
-  FileHistory,
-  HistoryEvent,
-  HistoryEventType,
-  HistoryOutcome,
-} from "./file-history.js";
+  DueItemMessageAlert,
+  ItemMessageAlertSetting,
+  ItemMessageCursor,
+  ItemMessagePerson,
+  StoredItemMessage,
+} from "./item-messages.js";
+// BagIt export (T-144b5, D-547): the bags, their work lists and entries.
+export {
+  BAG_KEEP_DAYS,
+  BAG_LEASE_SECONDS,
+  MAX_BAG_DEPTH,
+  MAX_BAG_RECORDS,
+  BAG_ENTRY_PAGE,
+  askForBag,
+  bagDownloadLogged,
+  bagEntryPage,
+  bagListed,
+  bagManifestBytes,
+  bagRecordsDone,
+  bagWorkWaiting,
+  bagsToRemove,
+  claimBag,
+  commitBagRecord,
+  failBag,
+  finishBag,
+  fullBagsOn,
+  insertBagEvent,
+  keptBagNames,
+  listBagRecords,
+  listBags,
+  markBagRemoved,
+  readBag,
+  readBagSettings,
+  releaseBag,
+  renewBagLease,
+  rereadBag,
+  waitingBagRecords,
+  writeBagSettings,
+} from "./bag-exports.js";
+export type {
+  Bag,
+  BagContents,
+  BagEntryRow,
+  BagRequest,
+  BagScope,
+  BagSettings,
+  BagState,
+} from "./bag-exports.js";
+
+// Inventory checks (T-148a).
+export {
+  INVENTORY_OUTCOMES,
+  MAX_INVENTORY_ENTRIES,
+  closeInventory,
+  countInventoryEntries,
+  insertInventory,
+  listInventories,
+  markEntriesApplied,
+  markPendingMissing,
+  readInventory,
+  readInventoryEntries,
+  readMissingRecords,
+  saveInventoryEntry,
+  touchInventory,
+  type InventoryOutcome,
+  type InventoryScope,
+  type MissingRecord,
+  type StoredInventory,
+  type StoredInventoryEntry,
+} from "./inventories.js";
+// Two-way Archivematica (T-144b6, D-548): settings, transfers, links.
+export {
+  TRANSFER_FILE_PAGE,
+  TRANSFER_LEASE_SECONDS,
+  archivematicaLinksOf,
+  askForTransfer,
+  claimTransfer,
+  clearSendTried,
+  commitTransferStep,
+  failTransfer,
+  finishLinked,
+  finishTransferFile,
+  insertArchivematicaEvent,
+  listTransfers,
+  markIngesting,
+  markLinking,
+  markSendTried,
+  markTransferFileRemoved,
+  markSent,
+  markWaitingForPerson,
+  readArchivematicaConnection,
+  readArchivematicaSettings,
+  readTransfer,
+  releaseTransfer,
+  renewTransferLease,
+  sentPayloadFiles,
+  setTransferDip,
+  stopDipWatch,
+  transferFilePage,
+  transferFilesToRemove,
+  transferWorkWaiting,
+  writeArchivematicaSettings,
+} from "./archivematica.js";
+export type {
+  ArchivematicaConnection,
+  ArchivematicaEventKind,
+  ArchivematicaLink,
+  ArchivematicaSettings,
+  ArchivematicaSettingsInput,
+  Transfer,
+  TransferFileRow,
+  TransferState,
+} from "./archivematica.js";

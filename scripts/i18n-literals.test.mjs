@@ -36,6 +36,30 @@ describe("untranslated words (T-139a)", () => {
     expect(publicLiterals("const p = html`<p>${t('k')}</p>`; const q = `Not html`;")).toBe(0);
   });
 
+  it("counts across ${} gaps, plain attribute words and words built in helpers (S-397)", () => {
+    // A tag split by a ${} is still one tag: its attributes aren't text.
+    expect(publicLiterals('const p = html`<a href="${u}" class="x ${c}">${y}</a>`;')).toBe(0);
+    // alt, title, aria-label and placeholder given as plain words count.
+    expect(
+      publicLiterals(
+        'const p = html`<img alt="A depot" /><input placeholder="Search here" title="${t}" aria-label="Close" />`;',
+      ),
+    ).toBe(3);
+    // Words passed in from a helper, and a fallback words string.
+    expect(
+      publicLiterals(
+        'const a = { label: "Search", id: "Not words", heading: h ?? "Recent additions" };',
+      ),
+    ).toBe(2);
+    expect(publicLiterals('const a = { label: pt("k"), x: y ?? "single" };')).toBe(0);
+  });
+
+  it("fails when a count fell without the baseline, and for entries of files that are gone", () => {
+    expect(overAllowance({ "a.tsx": 1 }, { "a.tsx": 3 })).toHaveLength(1);
+    expect(overAllowance({}, { "gone.tsx": 2 })).toHaveLength(1);
+    expect(overAllowance({ "a.tsx": 2 }, { "a.tsx": 2 })).toEqual([]);
+  });
+
   it("never lets a file hold more than its allowance, or a new file hold any", () => {
     const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
     expect(overAllowance(countAll(), baseline)).toEqual([]);
