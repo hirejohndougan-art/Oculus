@@ -175,3 +175,11 @@
   margin-right: 0.5rem;
   white-space: nowrap;
 }
+/* Site setup's lists (T-190a): one entry per line, its notes under it. */
+.setupList {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}

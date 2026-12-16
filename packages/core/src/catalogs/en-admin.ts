@@ -4072,31 +4072,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.category.public": "Public sites",
   "settings.category.files": "Files and preservation",
   "settings.category.system": "System",
-  "printed_fonts.tab": "Fonts for printed forms",
-  "printed_fonts.title": "Fonts for printed forms",
-  "printed_fonts.lead":
-    "Printed forms in Chinese, Japanese or Korean need fonts that are too large to come with Oculus. Download a language's font here when you need it: Oculus fetches it from the fonts' own project and keeps it only if it is exactly the expected file. Until then, a form in that language prints its letters as \"?\" and says so.",
-  "printed_fonts.caption": "Fonts by language",
-  "printed_fonts.column.language": "Language",
-  "printed_fonts.column.state": "Installed",
-  "printed_fonts.column.action": "Download",
-  "printed_fonts.language.sc": "Chinese (Simplified)",
-  "printed_fonts.language.tc": "Chinese (Traditional)",
-  "printed_fonts.language.jp": "Japanese",
-  "printed_fonts.language.kr": "Korean",
-  "printed_fonts.installed": "Installed",
-  "printed_fonts.not_installed": "Not installed",
-  "printed_fonts.download": "Download {language} ({size} MB)",
-  "printed_fonts.downloading": "Downloading…",
-  "printed_fonts.done": "The {language} font is installed. Printed forms use it from now on.",
-  "printed_fonts.mismatch":
-    "The file downloaded wasn't exactly the expected font, so it wasn't kept. Try again later.",
-  "printed_fonts.unreachable":
-    "The fonts' project couldn't be reached from this server. Try again later, or ask your host whether the server may make outside connections.",
-  "printed_fonts.no_folder":
-    "This server has no files folder (OCULUS_FILES_DIR), so there is nowhere to keep the fonts.",
-  "printed_fonts.reauth": "Downloading a font needs your password again.",
-  "printed_fonts.source": "Fonts: Noto Sans CJK, SIL Open Font License 1.1, from {source}",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",
@@ -4670,4 +4645,75 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "No Nomenclature term has all these words. Try fewer words, or type the name in the field as a local term.",
   "nomenclature.none_loaded":
     "No Nomenclature terms are loaded on this install yet. Whoever runs the server loads them once from a Nomenclature file, as the database owner, with npm run nomenclature:load; until then, type the name as a local term.",
+  "site_setup.title": "Set up a site step by step",
+  "site_setup.link": "Set up a site step by step",
+  "site_setup.link_help":
+    "A guided way to make a site: its kind, name and address, what you'll catalog and who can see it.",
+  "site_setup.reauth": "For setting up a site",
+  "site_setup.kind_title": "What kind of site is it?",
+  "site_setup.kind_legend": "Kind of site",
+  "site_setup.kind.archive": "Archive",
+  "site_setup.kind.archive_help":
+    "Papers, photographs and records described in collections and series. Suggests the local history profile: finding-aid templates, objects, people and places.",
+  "site_setup.kind.library": "Library",
+  "site_setup.kind.library_help":
+    "Books and other published things lent or read on site. Suggests the small library profile: books, serials and their copies.",
+  "site_setup.kind.museum": "Museum",
+  "site_setup.kind.museum_help":
+    "Objects with their makers, history and storage. Suggests the local history profile; fine art, anthropology or natural history can be added beside it.",
+  "site_setup.kind.exhibit": "Exhibit only",
+  "site_setup.kind.exhibit_help":
+    "Public pages and exhibitions showing records kept on your other sites. Suggests no new templates.",
+  "site_setup.kind_later":
+    "The kind only suggests what the next steps tick. Nothing is kept from it, and every choice can be changed later.",
+  "site_setup.name_title": "Its name and public address",
+  "site_setup.address_own_host":
+    "On this server each site's public address is its own host, set in the server's settings (OCULUS_PUBLIC_SITES). Check my setup says if the new site still needs one.",
+  "site_setup.address_help":
+    "The site's public pages will be at {address}. Lower-case letters, digits and single hyphens. Leave it empty to have one made from the site's name.",
+  "site_setup.belongs_to":
+    "It will belong to {organization}. For a site of another organization, use Add a site under System settings › Sites.",
+  "site_setup.create": "Make the site",
+  "site_setup.created": "Made the site “{name}”, with draft pages, menus and a footer.",
+  "site_setup.created_at": "Its public pages are at {address}.",
+  "site_setup.name_later": "Rename it or change its address later under System settings › Sites.",
+  "site_setup.catalog_title": "What will you catalog?",
+  "site_setup.catalog_lead":
+    "Ready-made templates and record types for the kind of collection. The usual choice for this kind of site is ticked. Adding a profile only adds what your organization doesn't have yet, for all its sites, and never changes your own.",
+  "site_setup.profile_has": "{profile} (already added)",
+  "site_setup.add_profiles": "Add the ticked profiles",
+  "site_setup.profiles_added":
+    "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}.",
+  "site_setup.catalog_later":
+    "Add more later under System settings › Collection profiles, and change the templates under Templates and Record types. You can also go on without adding any.",
+  "site_setup.access_title": "Who can see the public site?",
+  "site_setup.access_legend": "Who can see it",
+  "site_setup.access.restricted": "Staff only for now",
+  "site_setup.access.restricted_help":
+    "Closed to the public while you fill it in: every page says the site is restricted and nothing else. The usual choice for a new site.",
+  "site_setup.access.password": "Password",
+  "site_setup.access.password_help":
+    "Visitors enter the site's password first. Give it only to the people who should see the site.",
+  "site_setup.access.open": "Open",
+  "site_setup.access.open_help": "Anyone can see the pages you publish.",
+  "site_setup.access_no_password":
+    "This site has no password yet, so it stays closed to visitors until a system manager sets one under System settings › Sites.",
+  "site_setup.access_save": "Keep this choice",
+  "site_setup.access_saved": "Who can see it: {choice}.",
+  "site_setup.access_later": "Change it later in the site's Site settings.",
+  "site_setup.finish_title": "Check and open",
+  "site_setup.finish_lead": "“{name}” is ready to fill in.",
+  "site_setup.finish_no_profiles": "No collection profile was added.",
+  "site_setup.finish_access_unchanged": "Who can see it was left as it was.",
+  "site_setup.finish_drafts":
+    "Its starting pages are drafts: fill in the wording in brackets in Site Design, then publish.",
+  "site_setup.later_title": "Next, and where to change things later",
+  "site_setup.later_design": "Site Design: its look, pages, menus and footer",
+  "site_setup.later_settings": "Site settings: who can see it, rights choices and more",
+  "site_setup.later_ids": "ID numbers: how its records are numbered",
+  "site_setup.later_publishing": "Publishing: the approval step and the accessibility check",
+  "site_setup.later_people": "People: invite people and give them roles on this site",
+  "site_setup.no_address_yet": "It has no public address yet, so there is no public site to open.",
+  "site_setup.view_public_site": "View public site",
+  "site_setup.first_item": "Catalog your first item",
 });

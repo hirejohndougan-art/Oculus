@@ -349,6 +349,13 @@ export function SitesSettings() {
           </div>
         )}
       </section>
+      {/* The guided way (T-190a, D-613); "Add a site" below stays the quick one. */}
+      <section className={records.panel} aria-labelledby="sites-guided">
+        <h2 id="sites-guided" className={records.sectionTitle}>
+          <Link to="/settings/site-setup">{t("site_setup.link")}</Link>
+        </h2>
+        <p className={records.meta}>{t("site_setup.link_help")}</p>
+      </section>
       <form className={records.panel} onSubmit={submit} aria-labelledby="sites-add">
         <h2 id="sites-add" className={records.sectionTitle}>
           {t("admin.settings.settings.add_a_site")}

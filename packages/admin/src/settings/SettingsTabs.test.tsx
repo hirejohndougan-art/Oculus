@@ -135,12 +135,10 @@ describe("System settings' tabs", () => {
     expect(document.activeElement?.textContent).toBe("Problems");
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
     // Round from the first to the last.
-    expect(document.activeElement?.textContent).toBe("Fonts for printed forms");
+    expect(document.activeElement?.textContent).toBe("Time zone");
     await userEvent.keyboard("{Home}");
     expect(document.activeElement?.textContent).toBe("Check my setup");
     await userEvent.keyboard("{End}");
-    expect(document.activeElement?.textContent).toBe("Fonts for printed forms");
-    await userEvent.keyboard("{ArrowLeft}");
     expect(document.activeElement?.textContent).toBe("Time zone");
     await userEvent.keyboard(" ");
     await waitFor(() => {

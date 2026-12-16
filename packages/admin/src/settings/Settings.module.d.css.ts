@@ -15,6 +15,7 @@ declare const styles: {
   readonly row: string;
   readonly rowLink: string;
   readonly settingsPage: string;
+  readonly setupList: string;
   readonly subTab: string;
   readonly subTabs: string;
   readonly tab: string;

@@ -15,10 +15,6 @@
     "./omeka-import": {
       "types": "./dist/omeka-import-entry.d.ts",
       "import": "./dist/omeka-import-entry.js"
-    },
-    "./cjk-fonts": {
-      "types": "./dist/cjk-fonts.d.ts",
-      "import": "./dist/cjk-fonts.js"
     }
   },
   "scripts": {

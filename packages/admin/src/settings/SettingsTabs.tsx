@@ -32,7 +32,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: "records",
     label: () => t("settings.category.records"),
     pages: [
-      { path: "sites", label: () => t("admin.settings.settings.sites") },
+      { path: "sites", label: () => t("admin.settings.settings.sites"), also: ["site-setup"] },
       {
         path: "templates",
         label: () => t("admin.settings.settings.templates"),
@@ -98,12 +98,11 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "setup", label: () => t("setup.menu") },
       { path: "health", label: () => t("admin.settings.settings.health") },
       { path: "problems", label: () => t("admin.settings.settings.problems") },
-      // Beside Problems; moved from Sites and records when Collection profiles joined it (train-M3-18, as autopilot/N16 arranged it for T-190).
+      // Beside Problems; moved from Sites and records when Collection profiles joined it (T-190, D-613).
       { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
       { path: "updates", label: () => t("admin.settings.settings.updates") },
       { path: "backups", label: () => t("admin.settings.settings.backups") },
       { path: "time-zone", label: () => t("admin.settings.settings.time_zone") },
-      { path: "printed-fonts", label: () => t("printed_fonts.tab") },
     ],
   },
 ];

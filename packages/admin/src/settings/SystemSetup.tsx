@@ -6,7 +6,7 @@
  * reader, email with a test message to yourself, and the host check:
  * files, scanning, backups and the rest), every site's public address, the
  * sign-in rules, a second system manager and updates; then "Set up your
- * first site".
+ * first site", which opens site setup (T-190a).
  *
  * Server settings stay in the server's environment: the screen says what
  * to change, it never asks for a setting's value or writes one. The checks
@@ -486,7 +486,7 @@ export function SystemSetup() {
             </Note>
           )}
           <p>
-            <Link to="/settings/sites">{t("setup.first_site")}</Link>
+            <Link to="/settings/site-setup">{t("setup.first_site")}</Link>
           </p>
         </>
       );

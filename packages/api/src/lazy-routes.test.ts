@@ -24,12 +24,10 @@ import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
-import { printedFontsApiRoutes } from "./printed-fonts-api.js";
 import {
   ASSESSMENT_ROUTES,
   PROTOCOL_ROUTES,
   SETUP_ROUTES,
-  PRINTED_FONTS_ROUTES,
   API_KEY_ROUTES,
   BOOK_IMPORT_ROUTES,
   AUTHORITY_MERGE_ROUTES,
@@ -87,7 +85,6 @@ describe("lazy routes", () => {
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
       [SYNC_LINK_ROUTES, syncLinkApiRoutes(shared)],
       [PORTAL_ROUTES, portalApiRoutes(shared)],
-      [PRINTED_FONTS_ROUTES, printedFontsApiRoutes(shared)],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {
