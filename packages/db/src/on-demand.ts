@@ -171,6 +171,8 @@ export {
   wantFileText,
   wantedFileTexts,
 } from "./file-texts.js";
+export { MAX_WORD_SEARCH_TERMS, readPublicWordHits, saveFileTextWords } from "./file-text-words.js";
+export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
   FileTextProblem,
   FileTextReading,
@@ -645,6 +647,28 @@ export type {
   BagSettings,
   BagState,
 } from "./bag-exports.js";
+
+// Inventory checks (T-148a).
+export {
+  INVENTORY_OUTCOMES,
+  MAX_INVENTORY_ENTRIES,
+  closeInventory,
+  countInventoryEntries,
+  insertInventory,
+  listInventories,
+  markEntriesApplied,
+  markPendingMissing,
+  readInventory,
+  readInventoryEntries,
+  readMissingRecords,
+  saveInventoryEntry,
+  touchInventory,
+  type InventoryOutcome,
+  type InventoryScope,
+  type MissingRecord,
+  type StoredInventory,
+  type StoredInventoryEntry,
+} from "./inventories.js";
 // Two-way Archivematica (T-144b6, D-548): settings, transfers, links.
 export {
   TRANSFER_FILE_PAGE,

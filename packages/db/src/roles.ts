@@ -260,6 +260,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // deleted. Their history is the migration's trigger's.
   membership_levels: ["INSERT", "UPDATE"],
   memberships: ["INSERT", "UPDATE"],
+  // Inventory checks (T-148a, 0498): made and changed while open, never deleted.
+  inventories: ["INSERT", "UPDATE"],
+  inventory_entries: ["INSERT", "UPDATE"],
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
@@ -321,6 +324,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
   file_texts: ["INSERT", "UPDATE"],
+  // Where a page's words are on its image (T-157a): saved by the OCR pass
+  // with each reading; they go with their page (the cascade).
+  file_text_words: ["INSERT", "UPDATE"],
   // Files whose text wants reading (T-117b, D-401): noted with each new
   // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
   // marked by the OCR pass.
@@ -1100,6 +1106,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_files(uuid, uuid, uuid)",
   // T-117e (D-402): the page text marked public of a record's public files.
   "public.public_page_texts(uuid, uuid, uuid, integer)",
+  // T-157b: the words a visitor searched for on a record's public pages, with their boxes.
+  "public.public_page_word_hits(uuid, uuid, uuid, text[], integer)",
   // T-132c (D-404): the hidden digital asset that stands for a public record.
   "public.public_hidden_asset_for(uuid, uuid, uuid)",
   // A page of cards at once (S-416, 0445).

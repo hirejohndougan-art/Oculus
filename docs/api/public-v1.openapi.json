@@ -537,6 +537,71 @@
         ]
       }
     },
+    "/iiif/{id}/search": {
+      "get": {
+        "operationId": "iiifContentSearch",
+        "summary": "IIIF Content Search 2.0: where words are found on a published asset's pages (T-157b).",
+        "description": "The words OCR found on the pages whose text is marked public, as an annotation page of the places they are on each canvas; the manifest names this service where the item has such text. Any web page may fetch it (`Access-Control-Allow-Origin: *`).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "The words to find (cut to the service's maximum length). Empty: no places.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An annotation page of the places found.",
+            "content": {
+              "application/ld+json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "401": {
+            "description": "An API key was sent that isn't valid for this site's organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/records/{id}/ead": {
       "get": {
         "operationId": "findingAidEad",

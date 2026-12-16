@@ -353,6 +353,11 @@ export function Frame() {
           label: t("scan_move.title"),
           icon: "barcode-label",
         }),
+        ...link(viewer, {
+          to: `${site}/inventories`,
+          label: t("frame.nav.inventories"),
+          icon: "barcode-label",
+        }),
       ],
     },
     { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },

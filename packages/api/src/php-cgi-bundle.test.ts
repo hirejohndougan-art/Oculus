@@ -111,4 +111,120 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
       "/packages/api/dist/cgi.js",
     );
   });
+
+  describe("when the bundle dies without an answer (S-560)", () => {
+    /**
+     * Runs index.php `times` times against a stand-in for Node that dies
+     * (aborts, status 134, nothing written) when asked to run the bundle and
+     * answers when asked to run cgi.js, keeping each start's script and
+     * request. `bundleLeft` is how the bundle sits at each start.
+     */
+    function twice(times: number, method = "GET") {
+      const app = mkdtempSync(join(home, "dies-"));
+      const dist = join(app, "packages", "api", "dist");
+      mkdirSync(dist, { recursive: true });
+      writeFileSync(join(dist, "cgi.js"), "// plain\n");
+      utimesSync(
+        join(dist, "cgi.js"),
+        new Date("2026-12-14T08:00:00Z"),
+        new Date("2026-12-14T08:00:00Z"),
+      );
+      writeFileSync(join(dist, "cgi.bundle.js"), "// bundle\n");
+      utimesSync(
+        join(dist, "cgi.bundle.js"),
+        new Date("2026-12-14T08:05:00Z"),
+        new Date("2026-12-14T08:05:00Z"),
+      );
+      const web = join(app, "www", "site", "public_html");
+      mkdirSync(web, { recursive: true });
+      writeFileSync(join(web, "index.php"), readFileSync(INDEX));
+      const starts = join(app, "starts.txt");
+      const fakeNode = join(app, "fake-node.sh");
+      writeFileSync(
+        fakeNode,
+        [
+          "#!/bin/sh",
+          'script=""; for a in "$@"; do script="$a"; done',
+          "req=$(cat)",
+          `printf '%s %s\\n' "$script" "$req" >> '${starts}'`,
+          'case "$script" in *cgi.bundle.js) kill -ABRT $$ ;; esac',
+          `printf '{"status":200,"headers":{},"body":""}'`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(fakeNode, 0o700);
+      writeFileSync(
+        join(app, "oculus.env"),
+        `OCULUS_NODE_BIN='${fakeNode}'\nOCULUS_APP_DIR='${app}'\n`,
+      );
+      const results = [];
+      for (let i = 0; i < times; i += 1) {
+        results.push(
+          spawnSync("php", [join(web, "index.php")], {
+            env: {
+              PATH: process.env.PATH ?? "/usr/bin:/bin",
+              HOME: app,
+              REQUEST_METHOD: i === 0 ? method : "GET",
+              REQUEST_URI: "/",
+            },
+            encoding: "utf8",
+          }),
+        );
+      }
+      const lines = readFileSync(starts, "utf8").trim().split("\n");
+      return { app, results, lines, log: readFileSync(join(app, "oculus-cgi.log"), "utf8") };
+    }
+
+    it("answers the same request again with cgi.js, tells it, and notes it in the log", () => {
+      const run = twice(1);
+      expect(run.results[0]?.status).toBe(0);
+      expect(run.lines).toHaveLength(2);
+      expect(run.lines[0]).toContain("/packages/api/dist/cgi.bundle.js ");
+      expect(run.lines[1]).toContain("/packages/api/dist/cgi.js ");
+      expect(run.lines[0]).not.toContain("bundleFailed");
+      expect(run.lines[1]).toMatch(/"bundleFailed":\d+/);
+      expect(run.log).toContain("the bundle gave no answer");
+      expect(run.log).not.toContain("Oculus gave no answer");
+    });
+
+    it("never runs a request that may write twice: a POST is refused, the bundle still turned off", () => {
+      const run = twice(2, "POST");
+      expect(run.results[0]?.stdout).toContain("Oculus could not finish that");
+      // The POST ran once, in the bundle; the next request went to cgi.js.
+      expect(run.lines.map((l) => l.split(" ")[0]?.slice(run.app.length))).toEqual([
+        "/packages/api/dist/cgi.bundle.js",
+        "/packages/api/dist/cgi.js",
+      ]);
+      expect(run.lines[0]).toContain('"method":"POST"');
+      expect(run.lines[1]).toContain('"method":"GET"');
+      expect(run.log).toContain("the bundle gave no answer");
+    });
+
+    it("starts cgi.js straight away afterwards, until a newer bundle is built", () => {
+      const run = twice(3);
+      // First request: bundle then cgi.js; the next two: cgi.js only.
+      expect(run.lines.map((l) => l.split(" ")[0]?.slice(run.app.length))).toEqual([
+        "/packages/api/dist/cgi.bundle.js",
+        "/packages/api/dist/cgi.js",
+        "/packages/api/dist/cgi.js",
+        "/packages/api/dist/cgi.js",
+      ]);
+      // A bundle built after the mark is tried again.
+      const bundle = join(run.app, "packages", "api", "dist", "cgi.bundle.js");
+      const later = new Date(Date.now() + 60_000);
+      utimesSync(bundle, later, later);
+      const again = spawnSync("php", [join(run.app, "www", "site", "public_html", "index.php")], {
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          HOME: run.app,
+          REQUEST_METHOD: "GET",
+          REQUEST_URI: "/",
+        },
+        encoding: "utf8",
+      });
+      expect(again.status).toBe(0);
+      const lines = readFileSync(join(run.app, "starts.txt"), "utf8").trim().split("\n");
+      expect(lines[4]).toContain("/packages/api/dist/cgi.bundle.js ");
+    });
+  });
 });
