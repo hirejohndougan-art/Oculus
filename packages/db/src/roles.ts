@@ -465,6 +465,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The public Subjects counts kept for one-request mode (S-447, D-560): one
   // row per site, replaced in place by the background pass.
   public_subject_counts: ["INSERT", "UPDATE"],
+  // The day each sitemap address last changed (S-440d, D-564): made and
+  // moved by the background pass; an item no longer shown loses its row.
+  sitemap_days: ["INSERT", "UPDATE", "DELETE"],
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.

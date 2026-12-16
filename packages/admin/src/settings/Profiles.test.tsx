@@ -63,7 +63,7 @@ describe("Settings › Collection profiles", () => {
     renderAt("/settings/profiles");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
     expect(
-      within(tabs).getByRole("link", { name: "Collection profiles" }).getAttribute("href"),
+      within(tabs).getByRole("tab", { name: "Collection profiles" }).getAttribute("href"),
     ).toBe("/settings/profiles");
     expect(await screen.findByText(/Fine art/)).toBeTruthy();
     expect(screen.getByText(/the usual choice for a historical society/)).toBeTruthy();

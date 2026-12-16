@@ -263,7 +263,7 @@ const COVERED = [
   "0591_setup_test_mail_log.sql",
   // custom_roles' permission check with the NAGPRA permissions (T-171b1, N12);
   // the rows are untouched: a test of its own below.
-  "0601_nagpra_marks.sql",
+  "0595_nagpra_marks.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -909,7 +909,7 @@ describe("upgrading a database that holds data", () => {
       VALUES (${org}::uuid, ${key}, 'NAGPRA officer', ${permissions}::text[], ${user}::uuid)`;
     await expect(db.execute(officer("officer", "{nagpra.view}"))).rejects.toThrow();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0601_nagpra_marks.sql");
+    expect(result.applied).toContain("0595_nagpra_marks.sql");
     expect(await rows()).toEqual(before);
     await db.execute(officer("officer", "{records.view,nagpra.view,nagpra.edit}"));
     // Editing comes with seeing.

@@ -453,10 +453,19 @@ export const ES: MessageCatalog = Object.freeze({
   "public.message.phone": "Su teléfono",
   "public.message.message": "Su mensaje",
   "public.message.how_known": "¿Cómo lo sabe?",
+  "public.message.file": "Una foto o un documento",
+  "public.message.file_hint":
+    "Una foto (JPEG, PNG, WebP o GIF), un PDF o un archivo de texto sin formato, de 10 MB como máximo. Solo el personal del sitio lo ve.",
   "public.message.required": "(obligatorio)",
   "public.message.optional": "(opcional)",
   "public.message.send": "Enviar",
   "public.message.problem.kind": "Elija de qué trata su mensaje.",
+  "public.message.problem.file_type":
+    "Este tipo de archivo no se puede enviar. Envíe una foto (JPEG, PNG, WebP o GIF), un PDF o un archivo de texto sin formato.",
+  "public.message.problem.file_size":
+    "Este archivo es demasiado grande. Un archivo puede tener como máximo 10 MB.",
+  "public.message.problem.file":
+    "No se pudo recibir este archivo. Cámbiele el nombre o pruebe con otro, o envíelo de otra manera.",
   "public.message.problem.name": "Escriba su nombre en una sola línea.",
   "public.message.problem.email": "Escriba un correo electrónico como nombre@ejemplo.org.",
   "public.message.problem.phone": "Un teléfono solo lleva cifras, espacios y + ( ) - .",

@@ -50,7 +50,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       },
       { path: "relationship-types", label: () => t("admin.settings.settings.relationships") },
       { path: "work-stages", label: () => t("stages.settings_tab") },
-      { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
       // Ready-made profiles by kind of collection (T-177, D-481).
       { path: "profiles", label: () => t("admin.settings.profiles.tab") },
     ],
@@ -99,6 +98,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "setup", label: () => t("setup.menu") },
       { path: "health", label: () => t("admin.settings.settings.health") },
       { path: "problems", label: () => t("admin.settings.settings.problems") },
+      // Beside Problems; moved from Sites and records when Collection profiles joined it (train-M3-18, as autopilot/N16 arranged it for T-190).
+      { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
       { path: "updates", label: () => t("admin.settings.settings.updates") },
       { path: "backups", label: () => t("admin.settings.settings.backups") },
       { path: "time-zone", label: () => t("admin.settings.settings.time_zone") },

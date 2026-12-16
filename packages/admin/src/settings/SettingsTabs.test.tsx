@@ -102,7 +102,15 @@ describe("System settings' tabs", () => {
       within(pages)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Check my setup", "Health", "Problems", "Updates", "Backups", "Time zone"]);
+    ).toEqual([
+      "Check my setup",
+      "Health",
+      "Problems",
+      "Sync conflicts",
+      "Updates",
+      "Backups",
+      "Time zone",
+    ]);
     // The sub-tabs sit in the category's panel; the page in the page tab's.
     const categoryPanel = pages.closest('[role="tabpanel"]');
     expect(categoryPanel?.getAttribute("aria-labelledby")).toBe(system.id);
