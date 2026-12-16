@@ -145,3 +145,70 @@ export async function listNewspaperIssues(
   }
   return Object.freeze({ issues: Object.freeze(issues), more: rows.length > MAX_YEAR_ISSUES });
 }
+
+// ---------------------------------------------------------------------------
+// Staff reads for the batch import (T-118b2, D-614). These read records'
+// own stored fields, not the public index: the service checks the person
+// first and reads each record it uses with `readRecord`.
+
+/** The most titles one LCCN finds (a title is one record; more is a mix-up to report). */
+export const MAX_TITLES_BY_LCCN = 5;
+/** The most issues one title's import compares against (a daily for 130 years with editions). */
+export const MAX_TITLE_ISSUES = 60_000;
+
+/** An issue already under a title, as the import compares it. */
+export interface StoredIssue {
+  readonly id: string;
+  /** Its stored `issue_date`, as written. */
+  readonly date: string;
+  /** Its stored edition, empty when it has none. */
+  readonly edition: string;
+}
+
+/**
+ * The `newspaper-title` records of site `siteId` whose stored `lccn` is
+ * `lccn`, oldest first, at most `MAX_TITLES_BY_LCCN`. Throws `TypeError`
+ * on malformed arguments.
+ */
+export async function findNewspaperTitlesByLccn(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  lccn: string,
+): Promise<readonly string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (typeof lccn !== "string" || !/^[a-z]{0,3}[0-9]{8,10}$/.test(lccn)) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
+      AND r.kind = 'archival_unit' AND r.template_key = ${NEWSPAPER_TITLE_TEMPLATE}::text
+      AND r.fields ->> 'lccn' = ${lccn}::text
+    ORDER BY r.created_at, r.id
+    LIMIT ${MAX_TITLES_BY_LCCN}`);
+  return Object.freeze(rows.map((r) => r.id).filter((id) => isRecordId(id)));
+}
+
+/**
+ * The `newspaper-issue` records filed directly under title `titleId`, with
+ * their stored date and edition, at most `MAX_TITLE_ISSUES` (and whether
+ * there were more). Throws `TypeError` on malformed arguments.
+ */
+export async function listStoredIssues(
+  db: Queryable,
+  organizationId: string,
+  titleId: string,
+): Promise<{ readonly issues: readonly StoredIssue[]; readonly more: boolean }> {
+  if (!isOrganizationId(organizationId) || !isRecordId(titleId)) bad();
+  const rows = await db.rows<{ id: string; d: string | null; e: string | null }>(sql`
+    SELECT r.id::text AS id, r.fields ->> ${ISSUE_DATE_SORT_FIELD}::text AS d,
+           r.fields ->> 'edition' AS e
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.parent_id = ${titleId}::uuid
+      AND r.kind = 'archival_unit' AND r.template_key = ${NEWSPAPER_ISSUE_TEMPLATE}::text
+    ORDER BY r.id
+    LIMIT ${MAX_TITLE_ISSUES + 1}`);
+  const issues = rows
+    .slice(0, MAX_TITLE_ISSUES)
+    .map((r) => Object.freeze({ id: r.id, date: r.d ?? "", edition: r.e ?? "" }));
+  return Object.freeze({ issues: Object.freeze(issues), more: rows.length > MAX_TITLE_ISSUES });
+}

@@ -378,6 +378,41 @@ export async function dropWantedFileText(
       AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
 }
 
+/**
+ * Drops a file's note noted by Oculus itself (`system:…`, as when the file
+ * was added), so its text isn't read by machine over text brought with it
+ * (the newspaper import's ALTO, T-118b2). A person's request is kept.
+ */
+export async function dropSystemFileTextNote(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+): Promise<void> {
+  if (!isRecordId(fileId)) return;
+  await db.execute(sql`
+    DELETE FROM public.file_text_wanted w
+    WHERE w.organization_id = ${organizationId}::uuid AND w.file_id = ${fileId}::uuid
+      AND w.requested_by LIKE 'system:%'`);
+}
+
+/**
+ * Whether the note is still there as the pass claimed it (not dropped, as
+ * the newspaper import does when a file came with its text, nor replaced),
+ * held (`FOR UPDATE`) until the transaction ends, so the pass saves its
+ * reading only for a note that still wants it (T-118b2's review).
+ */
+export async function holdWantedFileText(
+  db: Queryable,
+  want: Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">,
+): Promise<boolean> {
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.file_text_wanted w
+    WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
+      AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}
+    FOR UPDATE`);
+  return rows.length > 0;
+}
+
 /** Marks why a note wasn't read (one more attempt), unless a later request replaced it. */
 export async function markWantedFileText(
   db: Queryable,

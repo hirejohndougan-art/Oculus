@@ -4588,4 +4588,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.profiles.unreadable": "The profiles could not be read: {problem}",
   "admin.settings.profiles.done":
     "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}. {kept, plural, =0 {Nothing you already had was changed.} one {# you already had was left as it is.} other {# you already had were left as they are.}}",
+  "newspaper_import.tab": "Newspaper batches",
+  "newspaper_import.title": "Import newspaper batches",
+  "newspaper_import.lead":
+    "Brings in newspaper issues from NDNP or CCS batches copied to the server: each paper as a title, each issue filed under it with its pages in order, and each page's ALTO text kept as its text, read by machine. Everything comes in as a draft. Importing a batch again only adds what is missing.",
+  "newspaper_import.loading": "Loading…",
+  "newspaper_import.not_permitted":
+    "Only system managers and this site's managers can import newspaper batches.",
+  "newspaper_import.not_configured":
+    "The import isn't set up on this server. Whoever runs it sets OCULUS_NEWSPAPER_DIR to a folder with room for the batches, copies each batch into a folder of its own under the organization's folder there, then restarts Oculus.",
+  "newspaper_import.none": "No batches have been copied to the server yet.",
+  "newspaper_import.languages": "The text's languages",
+  "newspaper_import.languages_help": "Three-letter codes joined with +, such as eng or eng+spa.",
+  "newspaper_import.run": "Import {batch} into this site",
+  "newspaper_import.report": "Download the report for {batch}",
+  "newspaper_import.reauth": "To import a newspaper batch",
+  "newspaper_import.site_required": "Choose the site the newspapers come into first.",
+  "newspaper_import.job.progress": "Importing {batch}: {done, number} of {total, number} issues",
+  "newspaper_import.job.stop": "Stop",
+  "newspaper_import.job.stopping": "Stopping…",
+  "newspaper_import.job.done": "{batch}: done.",
+  "newspaper_import.job.stopped": "{batch}: stopped. Import it again to carry on.",
+  "newspaper_import.job.failed": "{batch}: it stopped early ({code}).",
+  "newspaper_import.job.some_failed":
+    "{batch}: done, but {failed, plural, one {# issue wasn't} other {# issues weren't}} imported. The report says why.",
+  "newspaper_import.job.templates_missing":
+    "{batch}: the Newspaper title and Newspaper issue templates aren't there yet. A system manager adds them (or imports a batch first).",
 });

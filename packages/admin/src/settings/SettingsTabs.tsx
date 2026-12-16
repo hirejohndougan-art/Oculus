@@ -77,6 +77,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "maps", label: () => t("admin.settings.settings.maps") },
       { path: "finding-aids", label: () => t("admin.settings.settings.finding_aids") },
       { path: "omeka-import", label: () => t("omeka_import.tab") },
+      { path: "newspaper-import", label: () => t("newspaper_import.tab") },
     ],
   },
   {
