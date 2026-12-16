@@ -4,6 +4,7 @@
 // the database's time and never changed, a record that has moved can't be
 // deleted, and the public reader can read none of it. Every person, place
 // and record here is invented.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -1158,6 +1159,30 @@ describe("label sheets (T-133d)", () => {
       ),
     ).toEqual(["invalid_request"]);
     expect(new TextDecoder().decode(sheet.pdf.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("prints the records of a saved set as labels, only for someone who may read the set (T-166)", async () => {
+    await ready();
+    const w = await world();
+    const set = ok(
+      await service.saveRecordSet(ctx(w, w.cataloger), randomUUID(), {
+        name: "For labels",
+        shared: false,
+        contents: { recordIds: [w.vase.id] },
+        expectedVersion: 0,
+      }),
+    );
+    const sheet = ok(
+      await service.storageLabels(ctx(w, w.cataloger), { stock: "avery-5160", setId: set.id }),
+    );
+    expect(sheet).toMatchObject({ pages: 1, labels: 1 });
+    // A private set is nobody else's, and a bad ID names no set.
+    expect(
+      codes(await service.storageLabels(ctx(w, w.reader), { stock: "avery-5160", setId: set.id })),
+    ).toEqual(["unknown_set"]);
+    expect(
+      codes(await service.storageLabels(ctx(w, w.cataloger), { stock: "avery-5160", setId: 7 })),
+    ).toEqual(["unknown_set"]);
   });
 
   it("refuses records and places the person can't see, outside places and bad requests", async () => {

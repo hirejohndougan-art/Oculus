@@ -211,6 +211,7 @@ const LABEL_KEYS = [
   "start",
   "locationIds",
   "recordIds",
+  "setId",
   "qr",
   "book",
   "layout",
@@ -1262,6 +1263,37 @@ export function storageOperations(run: Runner): StorageOperations {
         const recordIds = listOf("recordIds");
         if (locationIds === undefined || recordIds === undefined) {
           return refusal(["labels"], "invalid_request", "locationIds and recordIds are lists.");
+        }
+        // A saved set as the label source (T-166, T-147): the records of the set the
+        // person may see, after any chosen records. Loaded only when asked for.
+        const setId = own(input, "setId");
+        if (setId !== undefined) {
+          if (typeof setId !== "string" || !isRecordId(setId)) {
+            return refusal(["setId"], "unknown_set", "There is no such set.");
+          }
+          const [{ readRecordSet, viewableSetRecords }, { actorUser }, { sitesFor }] =
+            await Promise.all([
+              import("@oculus/db/on-demand"),
+              import("./access.js"),
+              import("./authorities.js"),
+            ]);
+          const user = actorUser(who.actor);
+          const sites = await sitesFor(tx, { ...who, siteId: null });
+          if (user === undefined || !sites.ok) return NOT_PERMITTED();
+          const set = await readRecordSet(tx, who.organizationId, setId);
+          const mine = set?.ownerId === user;
+          const sharedTo = set?.sharedSiteId ?? null;
+          const shared =
+            sharedTo !== null &&
+            (sites.value === "all" || sites.value.includes(sharedTo as SiteId));
+          if (set === undefined || !(mine || shared)) {
+            return refusal(["setId"], "unknown_set", "There is no such set.");
+          }
+          const members = (set.definition as { recordIds?: unknown }).recordIds;
+          const wanted = Array.isArray(members) ? members : [];
+          const seen = await viewableSetRecords(tx, who.organizationId, wanted, sites.value);
+          const have = new Set(recordIds);
+          for (const member of seen) if (!have.has(member.id)) recordIds.push(member.id);
         }
         const total = locationIds.length + recordIds.length;
         if (total === 0) return refusal(["labels"], "no_labels", "Choose something to label.");
