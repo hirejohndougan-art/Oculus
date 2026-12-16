@@ -264,9 +264,9 @@ const COVERED = [
   // custom_roles' permission check with the NAGPRA permissions (T-171b1, N12);
   // the rows are untouched: a test of its own below.
   "0595_nagpra_marks.sql",
-  // 0603 (T-140c, N12) rewrites spent_form_seals' form check with
+  // 0618 (T-140c, N12) rewrites spent_form_seals' form check with
   // `transcription`, wider: every seal the narrower check let in passes.
-  "0603_transcription_seals.sql",
+  "0618_transcription_seals.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
