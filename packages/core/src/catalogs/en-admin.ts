@@ -3936,6 +3936,52 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Your message has reached {site}. They may contact you at the address you gave.",
   "public.message.already": "This message was already sent. There's no need to send it again.",
   "public.message.back": "Back to {title}",
+  // Volunteer transcription on the public item page (T-140c).
+  "public.transcribe.link": "Help transcribe this item",
+  "public.transcribe.title": "Transcribe: {title}",
+  "public.transcribe.intro":
+    "Type what each page says, so everyone can read and search it. Our staff check every page before it is shown.",
+  "public.transcribe.progress": "{done} of {total} pages done, {waiting} waiting to be checked",
+  "public.transcribe.no_pages": "This item has no pages to transcribe yet.",
+  "public.transcribe.page": "Page {page}",
+  "public.transcribe.file_page": "File {file}, page {page}",
+  "public.transcribe.state.open": "needs text",
+  "public.transcribe.state.needs_review": "waiting to be checked",
+  "public.transcribe.state.done": "done",
+  "public.transcribe.all_pages": "All pages",
+  "public.transcribe.download": "Download the page's file, and find page {page} in it",
+  "public.transcribe.problem.yours_full":
+    "You've sent as many pages as we can take from you today. Thank you! Please try again tomorrow.",
+  "public.transcribe.who_reads":
+    "Your name and email address are kept by our staff only. If you agree, your name is listed with our volunteers; your email address is never published.",
+  "public.transcribe.text": "What the page says",
+  "public.transcribe.text_hint":
+    "Type it as written, line by line, spelling and all. Leave out what you can't read, or write [?].",
+  "public.transcribe.rows": "The page's rows",
+  "public.transcribe.rows_hint":
+    "One line of the page in each row, in the columns shown. Leave rows you don't need empty.",
+  "public.transcribe.cell": "Row {row}, {column}",
+  "public.transcribe.name": "Your name",
+  "public.transcribe.email": "Your email address",
+  "public.transcribe.credit": "List my name with the volunteers",
+  "public.transcribe.send": "Send this page",
+  "public.transcribe.sent_title": "Thank you",
+  "public.transcribe.sent":
+    "Your page has reached {site}. Our staff will check it before it is shown.",
+  "public.transcribe.already": "This page was already sent. There's no need to send it again.",
+  "public.transcribe.next": "Transcribe the next page",
+  "public.transcribe.problem.name": "Give your name, on one line.",
+  "public.transcribe.problem.email": "Give an email address such as name@example.org.",
+  "public.transcribe.problem.text":
+    "Type what the page says (at most 100,000 characters), or fill in at least one row.",
+  "public.transcribe.problem.taken":
+    "Someone has just sent this page. Please choose another from all the pages.",
+  "public.transcribe.volunteers_link": "Our volunteers",
+  "public.transcribe.volunteers_title": "Our volunteers",
+  "public.transcribe.volunteers_intro":
+    "The people who typed up pages of {site}'s collections. Thank you!",
+  "public.transcribe.volunteers_none": "No volunteer is listed yet.",
+  "public.transcribe.volunteer_pages": "{count, plural, one {# page} other {# pages}}",
   // Item messages, in the admin (T-196b).
   "frame.nav.item_messages": "Item messages",
   "itemmessages.title": "Item messages",
@@ -4789,6 +4835,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.no_address_yet": "It has no public address yet, so there is no public site to open.",
   "site_setup.view_public_site": "View public site",
   "site_setup.first_item": "Catalog your first item",
+  "nagpra.files.kept": "Kept from view (NAGPRA)",
+  "nagpra.files.kept_note":
+    "This record is marked as possibly NAGPRA-related. Its files are listed, but only someone with NAGPRA access can open, preview or download them.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

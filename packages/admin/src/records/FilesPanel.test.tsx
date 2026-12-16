@@ -671,3 +671,20 @@ describe("the approval step (S-082)", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a marked record's files (T-171b3b)", () => {
+  it("lists them, but offers no preview, text or download, and says why", async () => {
+    const kept = { ...PHOTO, nagpraKept: true };
+    fakeServer({ [LIST]: [200, { files: [kept, SKY], maxFileBytes: 1000 }] });
+    show(false);
+    const table = await screen.findByRole("table", { name: "Files on this record" });
+    expect(within(table).getByText("photo.jpg")).toBeTruthy();
+    expect(within(table).queryByRole("link", { name: "Download photo.jpg" })).toBeNull();
+    expect(within(table).queryByRole("button", { name: "Preview photo.jpg" })).toBeNull();
+    expect(within(table).queryByRole("button", { name: /text of photo\.jpg/i })).toBeNull();
+    expect(within(table).getByText("Kept from view (NAGPRA)")).toBeTruthy();
+    expect(screen.getByText(/only someone with NAGPRA access can open/)).toBeTruthy();
+    // A file not kept is offered as before.
+    expect(within(table).getByRole("link", { name: "Download sky.webp" })).toBeTruthy();
+  });
+});

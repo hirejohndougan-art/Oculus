@@ -136,12 +136,26 @@ export interface SearchOptions {
   readonly state?: WorkflowState;
   /** Only records of this record type (its key, T-046). */
   readonly recordType?: string;
+  /**
+   * The sites whose NAGPRA-marked records (and scans of them) are found by
+   * the text on their files' pages (T-171b3b, D-605): those where the person
+   * holds `nagpra.view`; `"all"` (default) for every site. Elsewhere such a
+   * record is still found by its own fields and identifiers.
+   */
+  readonly markedTextSites?: "all" | readonly string[];
 }
 
 /** The most sites one search may name. */
 const MAX_SEARCH_SITES = 1000;
 
-const OPTIONS: ReadonlySet<string> = new Set(["limit", "after", "sites", "state", "recordType"]);
+const OPTIONS: ReadonlySet<string> = new Set([
+  "limit",
+  "after",
+  "sites",
+  "state",
+  "recordType",
+  "markedTextSites",
+]);
 /** The rank is ts_rank times this, as a whole number. */
 const RANK_SCALE = 1_000_000;
 /** group (0 identifier, 1 text only) . rank key . record ID */
@@ -176,17 +190,18 @@ interface ReadOptions {
   sites: readonly SiteId[] | null;
   state: WorkflowState | null;
   recordType: string | null;
+  markedTextSites: readonly SiteId[] | null;
 }
 
-function readSites(value: unknown): Validated<readonly SiteId[] | null> {
+function readSites(value: unknown, key = "sites"): Validated<readonly SiteId[] | null> {
   if (value === undefined || value === "all") return { ok: true, value: null };
   if (!Array.isArray(value) || value.length > MAX_SEARCH_SITES) {
-    return refused(["sites"], "invalid_sites", 'sites is "all" or a list of site IDs.');
+    return refused([key], "invalid_sites", `${key} is "all" or a list of site IDs.`);
   }
   const sites: SiteId[] = [];
   for (const site of value as unknown[]) {
     if (!isSiteId(site)) {
-      return refused(["sites"], "invalid_sites", 'sites is "all" or a list of site IDs.');
+      return refused([key], "invalid_sites", `${key} is "all" or a list of site IDs.`);
     }
     sites.push(site);
   }
@@ -203,6 +218,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
         sites: null,
         state: null,
         recordType: null,
+        markedTextSites: null,
       },
     };
   }
@@ -220,7 +236,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
       return refused(
         [String(key)],
         "unknown_option",
-        "Only limit, after, sites, state and recordType can be given: staff search has no other scope.",
+        "Only limit, after, sites, state, recordType and markedTextSites can be given: staff search has no other scope.",
       );
     }
   }
@@ -229,12 +245,14 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   let sitesValue: unknown;
   let stateValue: unknown;
   let typeValue: unknown;
+  let markedValue: unknown;
   try {
     limitValue = ownValue(options, "limit");
     afterValue = ownValue(options, "after");
     sitesValue = ownValue(options, "sites");
     stateValue = ownValue(options, "state");
     typeValue = ownValue(options, "recordType");
+    markedValue = ownValue(options, "markedTextSites");
   } catch {
     return refused(["options"], "invalid_options", "The options are an object.");
   }
@@ -253,6 +271,8 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   }
   const sites = readSites(sitesValue);
   if (!sites.ok) return sites;
+  const markedTextSites = readSites(markedValue, "markedTextSites");
+  if (!markedTextSites.ok) return markedTextSites;
   if (stateValue !== undefined && !isWorkflowState(stateValue)) {
     return refused(["state"], "invalid_state", "state is a workflow state.");
   }
@@ -263,6 +283,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
     sites: sites.value,
     state: stateValue ?? null,
     recordType: typeValue ?? null,
+    markedTextSites: markedTextSites.value,
   };
   if (afterValue === undefined) return { ok: true, value: { limit, after: null, ...filters } };
   const match = typeof afterValue === "string" ? CURSOR.exec(afterValue) : null;
@@ -336,7 +357,7 @@ export async function searchRecords(
   if (text === "") return refused(["query"], "empty_query", "Type something to search for.");
   const key = identifierKey(text);
   const numberKey = key === "" ? null : key;
-  const { limit, after, sites, state, recordType } = read.value;
+  const { limit, after, sites, state, recordType, markedTextSites } = read.value;
   const org = organizationId;
   // Every record (null), or only those whose home site is listed; and the
   // state and record type filters (T-046), all in the query (narrowing only).
@@ -368,6 +389,11 @@ export async function searchRecords(
         JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
         WHERE p.organization_id = ${org}::uuid
           AND ${onSites}
+          -- A NAGPRA-marked record's pages only where the person holds
+          -- nagpra.view (T-171b3b, D-605): guessed words tell nothing.
+          AND (${markedTextSites === null}::boolean
+               OR r.site_id = ANY(${markedTextSites ?? []}::uuid[])
+               OR NOT public.record_nagpra_hides(r))
           AND querytree(${tsq}) <> 'T'
           AND p.search_document @@ ${tsq}
       ) t

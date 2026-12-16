@@ -496,6 +496,27 @@ export const NEWSPAPER_ISSUE_DUBLIN_CORE: DublinCoreMappingPreset = mapping("new
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/**
+ * A dictionary entry (T-175, D-556): the word's language, its other
+ * spellings as `alternative`, what it means and how it is said as
+ * `description`, its speakers as `contributor`, its recordings as
+ * `hasFormat` and the records it appears in and related words as `relation`.
+ */
+export const DICTIONARY_ENTRY_DUBLIN_CORE: DublinCoreMappingPreset = mapping("dictionary-entry", [
+  ["language", "language"],
+  ["variants", "alternative"],
+  ["pronunciation", "description"],
+  ["part_of_speech", "type"],
+  ["translations", "description"],
+  ["definition", "description"],
+  ["examples", "description"],
+  ["speakers", "contributor"],
+  ["recordings", "hasFormat"],
+  ["appears_in", "relation"],
+  ["related_words", "relation"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const DIGITAL_ASSET_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   "dublin-core-digital-asset",
   [
@@ -528,6 +549,7 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     LIBRARY_BOOK_DUBLIN_CORE,
     NEWSPAPER_TITLE_DUBLIN_CORE,
     NEWSPAPER_ISSUE_DUBLIN_CORE,
+    DICTIONARY_ENTRY_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),
 );

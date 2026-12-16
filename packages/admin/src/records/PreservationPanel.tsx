@@ -212,13 +212,18 @@ export function PreservationPanel(props: {
                   size: sizeText(h.preservationCopy.size),
                   when: new Date(h.preservationCopy.madeAt),
                 })}{" "}
-                <a
-                  className={styles.downloadLink}
-                  href={`${base(recordId, file.id)}/preservation-copy`}
-                  download
-                >
-                  {t("preservation.history.copy_download")}
-                </a>
+                {file.nagpraKept === true ? (
+                  // Kept under the NAGPRA mark (T-171b3b, D-605): the server refuses it.
+                  <span>{t("nagpra.files.kept")}</span>
+                ) : (
+                  <a
+                    className={styles.downloadLink}
+                    href={`${base(recordId, file.id)}/preservation-copy`}
+                    download
+                  >
+                    {t("preservation.history.copy_download")}
+                  </a>
+                )}
               </li>
             )}
             {(h.archivematica ?? []).map((a) => (

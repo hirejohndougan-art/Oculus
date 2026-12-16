@@ -582,3 +582,98 @@ export async function listApprovedTables(
   }
   return Object.freeze(out);
 }
+
+/** One file a volunteer may type up on the public site (T-140c, D-606). */
+export interface TranscribableFile {
+  /** The digital asset the file belongs to: the record, or a scan of it. */
+  readonly fileRecordId: RecordId;
+  readonly fileId: string;
+  readonly mediaType: string;
+  readonly scanState: string | null;
+  /** The highest page with text already (a PDF's OCR), or 0. */
+  readonly textPages: number;
+  /** The highest page a volunteer has sent, or 0. */
+  readonly sentPages: number;
+}
+
+/** At most this many files of one record are offered for transcription. */
+export const MAX_TRANSCRIBABLE_FILES = 200;
+
+/**
+ * The record's files public on the site (its own, when it is a digital
+ * asset, then its scans', each as `public_record_files` gives them, so a
+ * hidden or held file never shows), with how many pages each is known to
+ * have. Only the files: whether they take text is the service's to say.
+ */
+export async function listTranscribableFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+): Promise<readonly TranscribableFile[]> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(recordId)) return [];
+  const rows = await db.rows<{
+    record_id: string;
+    file_id: string;
+    media_type: string;
+    scan_state: string | null;
+    text_pages: number | null;
+    sent_pages: number | null;
+  }>(sql`
+    SELECT r.id::text AS record_id, f.file ->> 'id' AS file_id,
+           f.file ->> 'mediaType' AS media_type, f.file ->> 'scanState' AS scan_state,
+           (SELECT max(t.page) FROM public.file_texts t
+            WHERE t.organization_id = r.organization_id
+              AND t.file_id = (f.file ->> 'id')::uuid) AS text_pages,
+           (SELECT max(p.page) FROM public.transcription_pages p
+            WHERE p.organization_id = r.organization_id
+              AND p.file_id = (f.file ->> 'id')::uuid) AS sent_pages
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_array_elements(
+      public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, r.id))
+      WITH ORDINALITY AS f(file, n)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (r.id = ${recordId}::uuid
+           OR (r.represents_id = ${recordId}::uuid AND r.kind = 'digital_asset'))
+    ORDER BY (r.id = ${recordId}::uuid) DESC, r.created_at, r.id, f.n
+    LIMIT ${MAX_TRANSCRIBABLE_FILES}`);
+  return rows.map((row) =>
+    Object.freeze({
+      fileRecordId: row.record_id as RecordId,
+      fileId: row.file_id,
+      mediaType: row.media_type,
+      scanState: row.scan_state,
+      textPages: row.text_pages ?? 0,
+      sentPages: row.sent_pages ?? 0,
+    }),
+  );
+}
+
+/** Where each of a record's pages stands: needs review or done (none: open). */
+export async function readTranscriptionPageStates(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<ReadonlyMap<string, "needs_review" | "done">> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return new Map();
+  const rows = await db.rows<{ file_id: string; page: number; state: "needs_review" | "done" }>(sql`
+    SELECT file_id::text AS file_id, page, state FROM public.transcription_pages
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return new Map(rows.map((r) => [`${r.file_id}:${String(r.page)}`, r.state]));
+}
+
+/** A record's title, for the public pages that name it once it is checked public there. */
+export async function readRecordTitle(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<string | undefined> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return undefined;
+  const [row] = await db.rows<{ title: string }>(sql`
+    SELECT title FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
+  return row?.title;
+}

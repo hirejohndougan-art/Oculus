@@ -72,6 +72,11 @@ export interface StoredFileEntry {
   readonly scanStalled?: boolean;
   /** Its change waiting for approval (S-082), if one does. */
   readonly hold?: FileHoldEntry;
+  /**
+   * Kept from the person under the NAGPRA mark (T-171b3b, D-605): listed,
+   * but the server refuses every read of it.
+   */
+  readonly nagpraKept?: true;
 }
 
 /** A file's waiting change, as the server lists it (S-082, D-181). */
@@ -171,6 +176,8 @@ export function scanPollMs(files: readonly StoredFileEntry[]): number | undefine
 
 /** Whether the server sends this file (D-113): clean, or not scanned at all. */
 export function servable(file: StoredFileEntry): boolean {
+  // A marked record's file, for someone without NAGPRA access (D-605).
+  if (file.nagpraKept === true) return false;
   return (
     file.scan === undefined ||
     file.scan === "clean" ||
@@ -828,6 +835,9 @@ export function FilesPanel(props: Props) {
       ) : (
         <>
           {scanNotes}
+          {files.some((f) => f.nagpraKept === true) ? (
+            <Note tone="blue">{t("nagpra.files.kept_note")}</Note>
+          ) : null}
           {held ? (
             <Note tone="blue">{t("admin.records.files_panel.a_file_marked_waiting_for")}</Note>
           ) : null}
@@ -905,7 +915,11 @@ export function FilesPanel(props: Props) {
                           </a>
                         ) : (
                           <span className={styles.meta}>
-                            {f.scanStalled === true ? STALLED : (WITHHELD[f.scan ?? ""] ?? "")}
+                            {f.nagpraKept === true
+                              ? t("nagpra.files.kept")
+                              : f.scanStalled === true
+                                ? STALLED
+                                : (WITHHELD[f.scan ?? ""] ?? "")}
                           </span>
                         )}
                         {f.hold === undefined
@@ -936,7 +950,7 @@ export function FilesPanel(props: Props) {
                                   </Button>
                                 ),
                               )}
-                        {hasPages(f.mediaType) ? (
+                        {hasPages(f.mediaType) && f.nagpraKept !== true ? (
                           <Button
                             variant="link"
                             id={textButtonId(f.id)}

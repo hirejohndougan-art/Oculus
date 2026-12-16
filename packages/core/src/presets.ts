@@ -2331,6 +2331,181 @@ export const NEWSPAPER_ISSUE_PRESET: TemplatePreset = deepFreeze({
 });
 
 // ---------------------------------------------------------------------------
+// Language materials (T-175, D-556): a word or phrase of a language as a
+// record, as Mukurtu's dictionary has one. An entry is an archival unit
+// (level item) of its own record type, so it is described, reviewed,
+// published, put under a cultural protocol (T-172) and given TK Labels
+// (T-173) as any record is, and filed under a word list (an archival unit
+// above it). Its recordings are digital assets that represent it; its
+// speakers are agents, credited by link.
+
+/** TEI Lex-0, the TEI's baseline for dictionaries (DARIAH, 2018 onward), by element. */
+function lex0(element: string): StandardMapping {
+  return { standard: "tei-lex-0", element };
+}
+
+function word(
+  key: string,
+  label: string,
+  kind: FieldDefinition["kind"],
+  help: string,
+  standards: readonly StandardMapping[],
+  more: Partial<FieldDefinition> = {},
+): FieldDefinition {
+  return {
+    key,
+    label,
+    help,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards,
+    ...more,
+  };
+}
+
+/** The parts of speech a dictionary entry offers (a local list; any language's grammar fits "other"). */
+export const PARTS_OF_SPEECH: readonly { readonly value: string; readonly label: string }[] =
+  Object.freeze(
+    [
+      { value: "noun", label: "Noun" },
+      { value: "verb", label: "Verb" },
+      { value: "adjective", label: "Adjective" },
+      { value: "adverb", label: "Adverb" },
+      { value: "pronoun", label: "Pronoun" },
+      { value: "preposition", label: "Preposition or postposition" },
+      { value: "conjunction", label: "Conjunction" },
+      { value: "interjection", label: "Interjection" },
+      { value: "particle", label: "Particle" },
+      { value: "numeral", label: "Numeral" },
+      { value: "phrase", label: "Phrase or expression" },
+      { value: "other", label: "Other" },
+    ].map((o) => Object.freeze(o)),
+  );
+
+const DICTIONARY_FIELDS: readonly FieldDefinition[] = [
+  word(
+    "language",
+    "Language",
+    "controlled_term",
+    "The language the word or phrase is in. The title is the word as it is usually written.",
+    [dcterms("language")],
+    { required: true },
+  ),
+  word(
+    "variants",
+    "Other spellings",
+    "text",
+    "Other ways the word is written or spelled, one each: older spellings, other scripts, dialect forms.",
+    [dcterms("alternative")],
+    { repeatable: true },
+  ),
+  word(
+    "pronunciation",
+    "Pronunciation",
+    "text",
+    "How it is said, in the International Phonetic Alphabet or a spelling a reader can follow.",
+    [dcterms("description")],
+  ),
+  word("part_of_speech", "Part of speech", "list", "What kind of word it is.", [dcterms("type")], {
+    options: PARTS_OF_SPEECH,
+  }),
+  word(
+    "translations",
+    "Translations",
+    "text",
+    "The word in another language, one each, such as English: grandmother.",
+    [dcterms("description")],
+    { repeatable: true },
+  ),
+  word(
+    "definition",
+    "Definition",
+    "long_text",
+    "What it means, in the community's own words where they give them.",
+    [dcterms("description")],
+  ),
+  word(
+    "examples",
+    "Example sentences",
+    "long_text",
+    "A sentence that uses it, with its translation, one each.",
+    [dcterms("description")],
+    { repeatable: true },
+  ),
+  word(
+    "speakers",
+    "Speakers",
+    "record_link",
+    "The people heard in its recordings or who gave the word, credited on the public page.",
+    [dcterms("contributor")],
+    { repeatable: true, recordKinds: ["agent"] },
+  ),
+  word(
+    "recordings",
+    "Recordings",
+    "record_link",
+    "Recordings of it being said. A recording can also be added as a file that represents this word.",
+    [dcterms("hasFormat")],
+    { repeatable: true, recordKinds: ["digital_asset"] },
+  ),
+  word(
+    "appears_in",
+    "Appears in",
+    "record_link",
+    "The letters, recordings, objects and other records the word appears in.",
+    [dcterms("relation")],
+    { repeatable: true, recordKinds: ["object", "archival_unit", "digital_asset"] },
+  ),
+  word(
+    "related_words",
+    "Related words",
+    "record_link",
+    "Other entries: the same root, a word it comes from, one with the opposite meaning.",
+    [dcterms("relation")],
+    { repeatable: true, recordKinds: ["archival_unit"] },
+  ),
+  word(
+    "sources",
+    "Sources",
+    "long_text",
+    "Staff only until the organization chooses to publish it: where the entry comes from, such as a speaker's visit, a word list or a published dictionary.",
+    [lex0("bibl")],
+    { visibility: "staff" },
+  ),
+  word(
+    "staff_notes",
+    "Staff notes",
+    "long_text",
+    "Staff only: questions to ask the community, spellings to check.",
+    [lex0("note")],
+    { visibility: "staff" },
+  ),
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: true,
+    standards: [dcterms("rights")],
+  },
+];
+
+export const DICTIONARY_ENTRY_PRESET: TemplatePreset = deepFreeze({
+  key: "dictionary-entry",
+  label: "Dictionary entry",
+  description:
+    "A word or phrase of a language, as an item filed under a word list: its spellings, pronunciation, part of speech, translations, definition, example sentences, speakers and recordings, and the records it appears in.",
+  appliesTo: ["archival_unit"],
+  fields: DICTIONARY_FIELDS,
+});
+
+// ---------------------------------------------------------------------------
 // Ready-made profiles' object templates (T-177, D-481): fine art, anthropology
 // and archaeology, and natural history. Each is the Spectrum object form (the
 // museum standard Oculus already carries) with the fields that kind of
@@ -2984,6 +3159,7 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   LIBRARY_BOOK_PRESET,
   NEWSPAPER_TITLE_PRESET,
   NEWSPAPER_ISSUE_PRESET,
+  DICTIONARY_ENTRY_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);
 

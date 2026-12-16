@@ -4,6 +4,9 @@
 // nagpra.view reads the mark (not even a site manager holds them); a marked
 // record and its scan leave the public at once, whatever the switch says
 // later; every change is logged. Every name here is invented.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -32,6 +35,7 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import { openFileStore } from "./file-store.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -672,5 +676,96 @@ describe("NAGPRA handling instructions (T-171b3)", () => {
       }),
     );
     expect(ok(await service.nagpraHandling(who(w, w.cataloger), w.draft)).handling).toBeNull();
+  });
+});
+
+describe("a marked record's files, kept from staff without nagpra.view (T-171b3b)", () => {
+  it("lists them as kept and refuses every read of them, for the record and its scans", async () => {
+    await ready();
+    const w = await world();
+    // A throwaway files folder (never a real OCULUS_FILES_DIR): every read
+    // here is refused or allowed before any content is opened.
+    const dir = mkdtempSync(join(tmpdir(), "oculus-t171b3b-"));
+    try {
+      const files = createService(s.writer, { files: await openFileStore({ dir }) });
+      const fileId = newRecordId();
+      await s.owner.execute(sql`
+        INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+          media_type, original_name, created_by, created_at)
+        VALUES (${w.org}::uuid, ${fileId}::uuid, ${w.scan}::uuid, ${"ab".repeat(32)}, 5,
+          'image/jpeg', 'basket.jpg', ${actorOf(w.root)}, date_trunc('milliseconds', now()))`);
+      const reads = async (user: UserId) => {
+        const at = who(w, user);
+        return [
+          codes(await files.fileContent(at, w.scan, fileId, "download")),
+          codes(await files.fileThumbnail(at, w.scan, fileId, "small")),
+          codes(await files.preservationCopyContent(at, w.scan, fileId)),
+          codes(await files.fileTexts(at, w.scan, fileId)),
+        ];
+      };
+      const listed = async (user: UserId) =>
+        ok(await files.listFiles(who(w, user), w.scan)).map((f) => f.nagpraKept);
+      // A page's text, found by staff search by a word no field has.
+      ok(
+        await files.saveFileText(
+          who(w, w.root),
+          w.scan,
+          fileId,
+          1,
+          { text: "Invented quillwork zigzag.", languages: "eng" },
+          { expectedVersion: 0 },
+        ),
+      );
+      const found = async (user: UserId) =>
+        ok(await files.searchRecords(who(w, user), "quillwork")).hits.map((h) => h.recordId);
+      expect(await found(w.cataloger)).toContain(w.scan);
+      // Unmarked: read by anyone who sees the scan.
+      expect(await listed(w.cataloger)).toEqual([undefined]);
+      for (const codesOf of await reads(w.cataloger)) {
+        expect(codesOf).not.toContain("nagpra_restricted");
+      }
+      ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+      ok(
+        await service.setNagpraMark(who(w, w.officer), w.basket, {
+          mark: { category: "human_remains" },
+        }),
+      );
+      // Marked (the basket the scan shows): kept from a cataloger, a
+      // read-only member and even the site manager.
+      for (const user of [w.cataloger, w.watcher, w.manager]) {
+        expect(await listed(user)).toEqual([true]);
+        for (const codesOf of await reads(user)) expect(codesOf).toEqual(["nagpra_restricted"]);
+      }
+      // Its page text no longer finds it for them, but still for a holder.
+      expect(await found(w.cataloger)).not.toContain(w.scan);
+      expect(await found(w.reader)).toContain(w.scan);
+      expect(await found(w.root)).toContain(w.scan);
+      // Someone of another site still hears of no such record.
+      expect(
+        codes(await files.fileContent(who(w, w.stranger), w.scan, fileId, "download")),
+      ).not.toContain("nagpra_restricted");
+      // nagpra.view holders and system managers read them as before.
+      for (const user of [w.reader, w.officer, w.root]) {
+        expect(await listed(user)).toEqual([undefined]);
+        for (const codesOf of await reads(user)) {
+          expect(codesOf).not.toContain("nagpra_restricted");
+        }
+      }
+      // The mark taken off: read by everyone again.
+      ok(await service.setNagpraMark(who(w, w.officer), w.basket, { mark: null }));
+      expect(await listed(w.cataloger)).toEqual([undefined]);
+      expect(
+        codes(await files.fileContent(who(w, w.cataloger), w.scan, fileId, "download")),
+      ).not.toContain("nagpra_restricted");
+      // A record marked itself (a scan marked directly) is kept too.
+      ok(
+        await service.setNagpraMark(who(w, w.officer), w.scan, {
+          mark: { category: "undetermined" },
+        }),
+      );
+      expect(await listed(w.watcher)).toEqual([true]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

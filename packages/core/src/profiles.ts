@@ -276,6 +276,44 @@ const FROZEN: readonly CollectionProfile[] = [
       ),
     ],
   },
+  {
+    // T-175, D-556: a community's or a family's language, as Mukurtu's
+    // dictionary keeps it.
+    key: "language-materials",
+    label: "Language materials",
+    description:
+      "A dictionary of a language: words and phrases with their spellings, translations, definitions, example sentences and recordings of speakers, gathered in word lists and linked to the letters, recordings and objects they appear in.",
+    templates: [
+      "dictionary-entry",
+      "dacs-archival-unit",
+      "isaar-cpf-agent",
+      "dublin-core-digital-asset",
+    ],
+    recordTypes: [
+      type(
+        "dictionary-word",
+        "Word or phrase",
+        "archival_unit",
+        "dictionary-entry",
+        "A word or phrase of a language, filed as an item under a word list.",
+      ),
+      type(
+        "word-list",
+        "Word list",
+        "archival_unit",
+        "dacs-archival-unit",
+        "A word list or dictionary: the words filed under it, such as a family's German words or a vocabulary gathered on one visit.",
+      ),
+      type(
+        "speaker",
+        "Speaker",
+        "agent",
+        "isaar-cpf-agent",
+        "A speaker of the language: someone heard in the recordings or who gave words.",
+      ),
+      SHARED.digital,
+    ],
+  },
 ].map((p) =>
   Object.freeze({
     ...p,

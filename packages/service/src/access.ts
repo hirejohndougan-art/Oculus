@@ -39,6 +39,7 @@ import {
   readRecordPlace,
   readSite,
   sitesSharedInto,
+  sql,
   unitsHolding,
   type Queryable,
   type RecordPlace,
@@ -54,6 +55,87 @@ export const NOT_PERMITTED_MESSAGE = "You don't have permission to do this.";
 
 export function notPermitted(): Refusal {
   return { ok: false, issues: [issue([], "not_permitted", NOT_PERMITTED_MESSAGE)] };
+}
+
+/**
+ * A record's files kept from the person under the NAGPRA mark (T-171b3b,
+ * D-605): the refusal every staff file read gives. It says the files are
+ * kept, never the mark's category, note or consents.
+ */
+export function nagpraKept(): Refusal {
+  return {
+    ok: false,
+    issues: [
+      issue(
+        ["fileId"],
+        "nagpra_restricted",
+        "This record's files are kept from view under NAGPRA: only someone with NAGPRA access sees them.",
+      ),
+    ],
+  };
+}
+
+/**
+ * Whether a record's own files are kept from the person (T-171b3b, D-605,
+ * D-503's open question 3): the record, or for a scan the record it shows,
+ * carries the NAGPRA mark (0595's `record_nagpra_hides`) and `views` says
+ * they don't hold `nagpra.view` where it is. The mark is read first, so an
+ * unmarked record costs one query and no permission check.
+ */
+export async function nagpraKeepsFiles(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  views: () => Promise<boolean>,
+): Promise<boolean> {
+  const [row] = await tx.rows<{ hides: boolean }>(sql`
+    SELECT public.record_nagpra_hides(r) AS hides
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid`);
+  if (row?.hides !== true) return false;
+  return !(await views());
+}
+
+/**
+ * `views` for `nagpraKeepsFiles` from a `RecordAccess` and the record's
+ * place: `nagpra.view` where the record is and, for a scan of another
+ * record, where that record is too (the mark may be on either, and a scan
+ * may sit on another site than what it shows: independent review).
+ */
+export function nagpraViewer(
+  checker: RecordAccess,
+  recordId: RecordId,
+  place: RecordPlace,
+): () => Promise<boolean> {
+  return async () => {
+    const here =
+      (await checker.onRecord(
+        {
+          kind: place.kind,
+          id: recordId,
+          parentId: place.parentId,
+          represents: place.represents,
+          siteId: place.siteId,
+        },
+        ["nagpra.view"],
+      )) === undefined;
+    if (!here || place.kind !== "digital_asset" || place.represents == null) return here;
+    const shown = place.represents;
+    const there = await checker.placeOf(shown);
+    if (there === undefined) return false;
+    return (
+      (await checker.onRecord(
+        {
+          kind: there.kind,
+          id: shown,
+          parentId: there.parentId,
+          represents: there.represents,
+          siteId: there.siteId,
+        },
+        ["nagpra.view"],
+      )) === undefined
+    );
+  };
 }
 
 /** Exactly the refusal a record that doesn't exist gets (service.ts uses the same). */
@@ -143,6 +225,11 @@ export class RecordAccess {
     readonly access: Access,
     private readonly mode: "write" | "read" = "write",
   ) {}
+
+  /** Where another record of the organization is now (T-171b3b), or undefined when gone. */
+  async placeOf(id: RecordId): Promise<RecordPlace | undefined> {
+    return readRecordPlace(this.tx, this.organizationId, id);
+  }
 
   /** Whether the person's checks depend on where records sit (any scoped grant). */
   get scoped(): boolean {

@@ -719,3 +719,95 @@ describe("one sender's limits, and the purge (S-507, D-562)", () => {
     expect(left.map((r) => r.id)).toEqual([recent.id, waiting.id]);
   });
 });
+
+describe("a NAGPRA-marked record's sends (T-171b3b)", () => {
+  it("leave the queue of a reviewer without nagpra.view and can't be decided by them", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const sent = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    expect(ok(await service.listTranscriptions(as_(w, w.cataloger), w.site))).toHaveLength(1);
+    // Marked (the scan the page is on): the text is the page's content.
+    await s.owner.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.org}::uuid, ${w.scan}::uuid, 'sacred_object', ${w.root}::uuid)`);
+    for (const user of [w.cataloger, w.manager]) {
+      expect(ok(await service.listTranscriptions(as_(w, user), w.site))).toEqual([]);
+      expect(
+        codes(await service.approveTranscription(as_(w, user), sent.id, { public: false })),
+      ).toEqual(["nagpra_restricted"]);
+    }
+    // A system manager holds nagpra.view.
+    const queue = ok(await service.listTranscriptions(as_(w, w.root), w.site));
+    expect(queue.map((t) => t.id)).toEqual([sent.id]);
+    // The item marked itself: its approved tables too.
+    await s.owner.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.org}::uuid, ${w.letter}::uuid, 'sacred_object', ${w.root}::uuid)`);
+    expect(codes(await service.transcriptionTables(as_(w, w.cataloger), w.letter))).toEqual([
+      "nagpra_restricted",
+    ]);
+    expect(ok(await service.transcriptionTables(as_(w, w.root), w.letter))).toEqual([]);
+  });
+});
+
+describe("the public item page's transcription (T-140c)", () => {
+  it("lists an open record's pages with where each stands, and spends the form's seal once", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // Closed: nothing offered.
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+    expect(codes(await service.transcriptionTarget(host(w), w.site, w.letter))).not.toEqual([]);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(true);
+    // Another site, and a staff member, are refused.
+    expect(ok(await service.transcriptionOpenHere(host(w), w.otherSite, w.letter))).toBe(false);
+    expect(codes(await service.transcriptionTarget(me, w.site, w.letter))).not.toEqual([]);
+    const first = ok(await service.transcriptionTarget(host(w), w.site, w.letter));
+    expect(first).toMatchObject({ recordId: w.letter, columns: null, done: 0, percent: 0 });
+    // A PDF with no text yet: its first page, open.
+    expect(first.pages).toEqual([
+      {
+        fileRecordId: w.scan,
+        fileId: w.file,
+        mediaType: "application/pdf",
+        page: 1,
+        state: "open",
+      },
+    ]);
+    const nonce = "ab".repeat(16);
+    ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page(), {
+        sealNonce: nonce,
+      }),
+    );
+    // The same seal again adds nothing.
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page(), {
+          sealNonce: nonce,
+        }),
+      ),
+    ).toEqual(["seal_spent"]);
+    expect(
+      codes(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page(), {
+          sealNonce: "not a seal",
+        }),
+      ),
+    ).toEqual(["invalid_seal"]);
+    // Page 1 waits for review; the PDF's next page is offered.
+    const after = ok(await service.transcriptionTarget(host(w), w.site, w.letter));
+    expect(after.pages.map((p) => [p.page, p.state])).toEqual([
+      [1, "needs_review"],
+      [2, "open"],
+    ]);
+    expect(after).toMatchObject({ needsReview: 1, done: 0 });
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: false }));
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+  });
+});

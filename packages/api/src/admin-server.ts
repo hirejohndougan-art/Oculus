@@ -1495,6 +1495,27 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               ),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
+          // Volunteer transcription on the public item page (T-140c, D-606),
+          // its form sealed with its own key.
+          transcriptions: {
+            seal: new SubmissionSeal(sealKeyFor(keys, "transcription")),
+            target: (context, siteId, recordId) =>
+              service.transcriptionTarget(context, siteId, recordId),
+            openHere: (context, siteId, recordId) =>
+              service.transcriptionOpenHere(context, siteId, recordId),
+            submit: (context, siteId, recordId, fileId, page, transcription, opts) =>
+              service.receiveTranscription(
+                context,
+                siteId,
+                recordId,
+                fileId,
+                page,
+                transcription,
+                opts,
+              ),
+            credits: (context, siteId) => service.transcriptionCredits(context, siteId),
+            ...(options.formClock === undefined ? {} : { clock: options.formClock }),
+          },
         });
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
   // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.

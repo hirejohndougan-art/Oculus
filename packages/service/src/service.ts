@@ -6570,6 +6570,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ...(limit === undefined ? {} : { limit: limit as number }),
             ...(after === undefined ? {} : { after: after as string }),
             sites,
+            // Marked records' page text only where nagpra.view is held (T-171b3b, D-605).
+            markedTextSites: await wholeSites(tx, org, access.value, "nagpra.view"),
           });
           if (!found.ok) return found;
           const hits = await withStaffOnlyMarks(tx, who, access.value, found.value.hits);
@@ -6648,6 +6650,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               ...(after === undefined ? {} : { after }),
               sites,
               ...filters,
+              // Marked records' page text only where nagpra.view is held (T-171b3b, D-605).
+              markedTextSites: await wholeSites(tx, org, access.value, "nagpra.view"),
             });
             if (!found.ok) return found;
             return {
@@ -7125,6 +7129,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionCredits",
         "transcriptionProgress",
         "transcriptionTables",
+        "transcriptionTarget",
+        "transcriptionOpenHere",
       ],
     ),
     // Messages from the public about an item (T-196a).

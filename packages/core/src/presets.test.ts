@@ -9,6 +9,8 @@ import {
   ISAAR_CPF_AGENT_PRESET,
   NEWSPAPER_ISSUE_DATE_FIELD,
   NEWSPAPER_ISSUE_PRESET,
+  DICTIONARY_ENTRY_PRESET,
+  PARTS_OF_SPEECH,
   NEWSPAPER_TITLE_PRESET,
   PLACE_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
@@ -75,7 +77,7 @@ const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 describe("standard presets", () => {
   // T-118 (D-444) added the newspaper title and issue presets after the library book;
   // T-177 (D-481) the ISDIAH, fine art, anthropology, natural history and MODS ones.
-  it("lists the fifteen presets, DACS first", () => {
+  it("lists the sixteen presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
@@ -91,6 +93,7 @@ describe("standard presets", () => {
       "library-book",
       "newspaper-title",
       "newspaper-issue",
+      "dictionary-entry",
       "dublin-core-digital-asset",
     ]);
   });
@@ -858,5 +861,71 @@ describe("newspaper presets (T-118, D-444)", () => {
     expect(checkRecordAgainstTemplate(good, template)).toEqual([]);
     const undated = record("archival_unit", { volume: "Vol. 12", ...rights }, "newspaper-issue");
     expect(checkRecordAgainstTemplate(undated, template).map((i) => i.code)).toContain("required");
+  });
+});
+
+describe("the dictionary entry (T-175, D-556)", () => {
+  it("is an archival unit's form, with a language and a word's own fields", () => {
+    expect(DICTIONARY_ENTRY_PRESET.appliesTo).toEqual(["archival_unit"]);
+    expect(DICTIONARY_ENTRY_PRESET.fields.map((f) => f.key)).toEqual([
+      "language",
+      "variants",
+      "pronunciation",
+      "part_of_speech",
+      "translations",
+      "definition",
+      "examples",
+      "speakers",
+      "recordings",
+      "appears_in",
+      "related_words",
+      "sources",
+      "staff_notes",
+      RIGHTS_FIELD_KEY,
+    ]);
+    const field = (key: string) => DICTIONARY_ENTRY_PRESET.fields.find((f) => f.key === key);
+    expect(field("language")).toMatchObject({ kind: "controlled_term", required: true });
+    expect(field("speakers")).toMatchObject({ kind: "record_link", recordKinds: ["agent"] });
+    expect(field("recordings")).toMatchObject({ recordKinds: ["digital_asset"] });
+    expect(field("part_of_speech")?.options).toBe(PARTS_OF_SPEECH);
+    // Where a word comes from can name living speakers: staff only to begin with.
+    expect(
+      DICTIONARY_ENTRY_PRESET.fields.filter((f) => f.visibility === "staff").map((f) => f.key),
+    ).toEqual(["sources", "staff_notes"]);
+  });
+
+  it("checks a word against its template, and asks for its language", () => {
+    const template = own(DICTIONARY_ENTRY_PRESET);
+    const rights = { [RIGHTS_FIELD_KEY]: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } };
+    const good = record(
+      "archival_unit",
+      {
+        language: { label: "German" },
+        variants: ["Grossmutter"],
+        part_of_speech: "noun",
+        translations: ["English: grandmother"],
+        definition: "The mother of one's father or mother.",
+        examples: [
+          "Meine Großmutter kam 1882 nach Galveston. (My grandmother came to Galveston in 1882.)",
+        ],
+        ...rights,
+      },
+      "dictionary-entry",
+    );
+    expect(checkRecordAgainstTemplate(good, template)).toEqual([]);
+    const noLanguage = record(
+      "archival_unit",
+      { part_of_speech: "noun", ...rights },
+      "dictionary-entry",
+    );
+    expect(checkRecordAgainstTemplate(noLanguage, template).map((i) => i.code)).toContain(
+      "required",
+    );
+    const badPart = record(
+      "archival_unit",
+      { language: { label: "Czech" }, part_of_speech: "gerund", ...rights },
+      "dictionary-entry",
+    );
+    expect(checkRecordAgainstTemplate(badPart, template)).not.toEqual([]);
   });
 });

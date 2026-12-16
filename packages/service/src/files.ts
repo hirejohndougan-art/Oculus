@@ -142,7 +142,16 @@ import {
   type StoredFile,
   type WaitingFileHold,
 } from "@oculus/db";
-import { editPermissions, notPermitted, readAccess, RecordAccess, type Refusal } from "./access.js";
+import {
+  editPermissions,
+  nagpraKeepsFiles,
+  nagpraKept,
+  nagpraViewer,
+  notPermitted,
+  readAccess,
+  RecordAccess,
+  type Refusal,
+} from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ReturnableFile } from "@oculus/db/on-demand";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
@@ -343,6 +352,11 @@ export type ListedFile = StoredFile & {
   readonly hold?: ListedFileHold;
   /** See `scanStalled`: nothing here will scan it, so asking again later is no use. */
   readonly scanStalled: boolean;
+  /**
+   * Its content kept from the person under the NAGPRA mark (T-171b3b,
+   * D-605): listed, but every read of it refused (`nagpra_restricted`).
+   */
+  readonly nagpraKept?: true;
 };
 
 /** Virus scanning as System settings shows it, for the session's organization. */
@@ -1142,6 +1156,17 @@ export function fileOperations(
       const file = await storedFileById(tx, who.organizationId, recordId, fileId);
       if (file === undefined) {
         return refusal(["fileId"], "unknown_file", "The record has no such file.");
+      }
+      // A marked record's files, only for `nagpra.view` (T-171b3b, D-605).
+      if (
+        await nagpraKeepsFiles(
+          tx,
+          who.organizationId,
+          recordId,
+          nagpraViewer(allowed.checker, recordId, allowed.place),
+        )
+      ) {
+        return nagpraKept();
       }
       // Only after the person may see the file: its scan (S-040, D-113).
       const stored = await scanState(tx, who.organizationId, file.sha256);
@@ -2609,6 +2634,16 @@ export function fileOperations(
         const allowed = await mayChange(tx, who, recordId, "share", []);
         if (!allowed.ok) return allowed;
         const files = await listStoredFiles(tx, who.organizationId, recordId);
+        // Listed, but each marked as kept (T-171b3b, D-605): the screens show
+        // no thumbnail, viewer, player, text or download for it.
+        const kept =
+          files.length > 0 &&
+          (await nagpraKeepsFiles(
+            tx,
+            who.organizationId,
+            recordId,
+            nagpraViewer(allowed.checker, recordId, allowed.place),
+          ));
         const waiting = new Map(
           (await waitingFileHoldsOf(tx, who.organizationId, recordId)).map((h) => [h.fileId, h]),
         );
@@ -2633,6 +2668,7 @@ export function fileOperations(
               scanQueued: scanning && stored?.nextAttemptAt !== null,
               ...listedHold(waiting.get(f.id), who.actor, mayDecide, mayEdit),
               scanStalled: scanStalled(scanning, stored),
+              ...(kept ? { nagpraKept: true as const } : {}),
             });
           }),
         );

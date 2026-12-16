@@ -26,7 +26,7 @@ import {
   type RecordId,
 } from "@oculus/core";
 import { validateTrack } from "@oculus/core/webvtt";
-import { readRecordPlace, sql, storedFileById, type Queryable } from "@oculus/db";
+import { readRecordPlace, sql, storedFileById, type Queryable, type RecordPlace } from "@oculus/db";
 import {
   deleteFileTrack,
   insertFileTrack,
@@ -37,7 +37,7 @@ import {
   type StoredTrackSummary,
 } from "@oculus/db/on-demand";
 import { randomUUID } from "node:crypto";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, nagpraKeepsFiles, nagpraKept, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -130,6 +130,21 @@ export function recordingTrackOperations(run: Runner): RecordingTrackOperations 
     if (!may("records.view")) return UNKNOWN_FILE();
     const file = await storedFileById(tx, org, recordId, fileId);
     if (file === undefined) return UNKNOWN_FILE();
+    // A marked record's files, read or changed only with `nagpra.view` for
+    // the whole catalog where it is (T-171b3b, D-605), as `records.view`
+    // here, and for a scan where the record it shows is too.
+    if (
+      await nagpraKeepsFiles(tx, org, recordId, async () => {
+        if (access.value.systemManager) return true;
+        const holds = (siteId: RecordPlace["siteId"] | undefined): boolean =>
+          siteId != null && holdsForWholeCatalog(access.value, "nagpra.view", siteId);
+        if (!holds(place?.siteId)) return false;
+        if (place?.represents == null) return true;
+        return holds((await readRecordPlace(tx, org, place.represents))?.siteId);
+      })
+    ) {
+      return nagpraKept();
+    }
     if (want === "records.edit" && !may("records.edit")) return NOT_PERMITTED();
     if (!takesTracks(file.mediaType)) {
       return refusal(["fileId"], "not_a_recording", "Only audio and video files take captions.");

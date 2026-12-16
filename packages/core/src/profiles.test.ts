@@ -20,13 +20,14 @@ import {
 const NONE: ProfileHoldings = { templateKeys: new Set(), recordTypes: new Map() };
 
 describe("collection profiles", () => {
-  it("names the five kinds of collection, local history first and the default", () => {
+  it("names the six kinds of collection, local history first and the default", () => {
     expect(COLLECTION_PROFILES.map((p) => p.key)).toEqual([
       "local-history",
       "fine-art",
       "anthropology-archaeology",
       "natural-history",
       "small-library",
+      "language-materials",
     ]);
     expect(DEFAULT_PROFILE_KEY).toBe("local-history");
     expect(collectionProfile("natural-history")?.label).toBe("Natural history");

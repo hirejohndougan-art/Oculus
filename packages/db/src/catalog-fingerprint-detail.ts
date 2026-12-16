@@ -792,7 +792,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "442be5443fcd19f0",
     sitemap_days: "582f561331b9c57b",
     sites: "0bdc18d6eda6ca07",
-    spent_form_seals: "eeb2e526eec75566",
+    spent_form_seals: "f77bcc1943e7b368",
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
