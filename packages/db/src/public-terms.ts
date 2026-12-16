@@ -234,6 +234,12 @@ export interface PublicTermCountsForStaff {
    */
   readonly fingerprints: ReadonlyMap<string, string>;
   /**
+   * Staff only (S-440d, D-564): each counted record's ID and a SHA-256 of
+   * its public output (what its public page draws of its fields), for the
+   * sitemap's last-changed days. Never shown.
+   */
+  readonly pagePrints: ReadonlyMap<string, string>;
+  /**
    * What each counted record puts in the public search index (T-080d2,
    * D-153; facets T-080d3, D-155): from its public Dublin Core only (never a
    * staff-only field), through `publicSearchDocument`.
@@ -312,6 +318,7 @@ async function countIn(
     let counted = 0;
     let leftOutRecords = 0;
     const fingerprints = new Map<string, string>();
+    const pagePrints = new Map<string, string>();
     const searchDocuments = new Map<string, PublicSearchDocument>();
     const shownDublinCore = new Map<string, Readonly<Record<string, readonly string[]>>>();
     const sortKeys = new Map<string, Readonly<Record<string, number>>>();
@@ -331,6 +338,24 @@ async function countIn(
       counted += 1;
       const { view, template, mapping, output } = one.value;
       fingerprints.set(id, createHash("sha256").update(output.oaiDcXml, "utf8").digest("hex"));
+      // What its public page draws (the output, with the fields the site
+      // hides already left out: never the whole public view, which holds
+      // them, review of S-440d): its Dublin Core, JSON-LD, oai_dc (linked
+      // records' titles, vocabulary labels) and a book's place.
+      pagePrints.set(
+        id,
+        createHash("sha256")
+          .update(
+            JSON.stringify([
+              output.dublinCore,
+              output.jsonLdText,
+              output.oaiDcXml,
+              output.bookPlace ?? null,
+            ]),
+            "utf8",
+          )
+          .digest("hex"),
+      );
       // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
       shownDublinCore.set(id, output.dublinCore);
       const mapped = validateDublinCoreMapping(mapping, template);
@@ -475,6 +500,7 @@ async function countIn(
         leftOut: Object.freeze(Object.fromEntries([...leftOut].sort(([a], [b]) => compare(a, b)))),
         recordsLeftOut: leftOutRecords,
         fingerprints,
+        pagePrints,
         searchDocuments,
       }),
     };

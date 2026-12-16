@@ -596,7 +596,7 @@ describe("a real site through /archives/ (D-230)", () => {
     expect(own.statusCode).toBe(200);
     const text = rootRobotsTxt(p, [{ site, text: own.body }]);
     expect(text).toContain("Disallow: /\nAllow: /archives/\n");
-    expect(text).toContain(`Sitemap: ${ADMIN}/archives/sitemap.txt`);
+    expect(text).toContain(`Sitemap: ${ADMIN}/archives/sitemap.xml`);
     expect(text).not.toContain(".invalid");
   });
 });

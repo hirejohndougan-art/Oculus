@@ -132,6 +132,11 @@ describe("the public pass (S-178)", () => {
     // Closed at once, as a run with a very short stay would be.
     await cron.close();
     expect(await stamped()).toEqual([shown]);
+    // S-440d: and the day the record's public page last changed, for the XML sitemap.
+    const days = await w.db.rows<{ id: string }>(sql`
+      SELECT item_id::text AS id FROM public.sitemap_days
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND item_kind = 'record'`);
+    expect(days.map((d) => d.id)).toEqual([shown]);
   }, 60_000);
 
   it("then the browse page lists the record", async () => {

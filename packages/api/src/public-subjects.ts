@@ -46,6 +46,7 @@ import {
   readStoredPublicSubjects,
   storePublicSubjects,
   writeOaiStamps,
+  writeSitemapDays,
   writePublicSearchDocuments,
   type Database,
   type PublicTermCount,
@@ -437,6 +438,18 @@ export class PublicSubjects {
           this.log({
             event: "service_error",
             operation: "oaiStamps",
+            name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+          });
+        }
+        // S-440d (D-564): the day each sitemap address last changed, after
+        // the datestamps (a record seen for the first time takes its
+        // datestamp's day). A failed write leaves the last days.
+        try {
+          await writeSitemapDays(this.options.db, organizationId, siteId, result.value.pagePrints);
+        } catch (error) {
+          this.log({
+            event: "service_error",
+            operation: "sitemapDays",
             name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
           });
         }

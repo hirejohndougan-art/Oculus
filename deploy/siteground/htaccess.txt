@@ -38,13 +38,13 @@ RewriteCond %{QUERY_STRING} ^size=card$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/$2/$3.jpg -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/images/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/$2/$3.jpg [L]
 
-# A path site's sitemap (S-440b): kept by index.php with the cards, in
+# A path site's sitemaps (S-440b; the XML one, S-440d): kept by index.php with the cards, in
 # oculus-cache/<site name>/card/, once Oculus has answered it for a site open
 # to everyone; any change made through Oculus takes it away with the cards,
 # and the cron run within the hour. No copy: the request goes on to Oculus.
 RewriteCond %{QUERY_STRING} ^$
-RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/sitemap.txt -f
-RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/sitemap\.txt$ oculus-cache/$1/card/sitemap.txt [L]
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/sitemap.$2 -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/sitemap\.(txt|xml)$ oculus-cache/$1/card/sitemap.$2 [L]
 
 # The admin's built files (scripts, styles, fonts, icons) are copied here
 # by update.sh (OCULUS_WEB_DIR, README.md) and served as they are. Each

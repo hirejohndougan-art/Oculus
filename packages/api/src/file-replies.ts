@@ -653,6 +653,49 @@ export function oaiPmhReply(xml: string): FileReply {
   return reply;
 }
 
+/** The start every XML sitemap has: the XML declaration, then sitemaps.org's root element. */
+export const SITEMAP_PROLOGUE =
+  '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+
+/** The biggest XML sitemap (sitemaps.org: 50 MB uncompressed). */
+export const MAX_SITEMAP_REPLY = 50 * 1000 * 1000;
+
+/**
+ * A site's XML sitemap (S-440d, D-564): XML, which D-058 and S-025 refuse
+ * as active content everywhere else, so it goes out only through this
+ * checked maker, as OAI-PMH's replies do. Only the sitemap writer
+ * (public-pages.ts) calls it, and the document must start with
+ * `SITEMAP_PROLOGUE` (its root is sitemaps.org's namespace, never XHTML,
+ * SVG or XSLT), hold no other processing instruction and no `<!` at all,
+ * and end with the root's end tag. It goes out as `application/xml;
+ * charset=utf-8` with the file replies' headers (nosniff, the sandboxing
+ * CSP that loads nothing, same-origin CORP). With `cardCopy`, it carries
+ * S-440b's mark that the web server may keep it with the cards (the front
+ * takes the mark off).
+ */
+export function sitemapXmlReply(
+  xml: string,
+  options: { readonly cardCopy?: boolean } = {},
+): FileReply {
+  if (typeof xml !== "string" || !xml.startsWith(SITEMAP_PROLOGUE)) {
+    throw new Error("a sitemap must start with its prologue");
+  }
+  const rest = xml.slice(SITEMAP_PROLOGUE.length);
+  if (rest.includes("<?") || rest.includes("<!") || !/<\/urlset>\n?$/.test(rest)) {
+    throw new Error("a sitemap holds no processing instruction or declaration");
+  }
+  const bytes = Buffer.from(xml, "utf8");
+  if (bytes.byteLength > MAX_SITEMAP_REPLY) throw new Error("the sitemap is too large");
+  const headers = Object.freeze({
+    "content-type": "application/xml; charset=utf-8",
+    "content-length": String(bytes.byteLength),
+    ...(options.cardCopy === true ? { "x-oculus-card-copy": "1" } : {}),
+  });
+  const reply: FileReply = Object.freeze({ status: 200, headers, body: bytes });
+  made.add(reply);
+  return reply;
+}
+
 /**
  * Why a streamed file reply stopped: `client` (the client went away) isn't a
  * fault, nor is `session` (its session ended while it ran, S-094b), nor

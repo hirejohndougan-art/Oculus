@@ -11,7 +11,9 @@ import {
   notFoundPage,
   robotsTxt,
   sitemapText,
+  sitemapXml,
 } from "./public-pages.js";
+import { isFileReply, sitemapXmlReply } from "./file-replies.js";
 
 const look = (search?: { indexing: "allow" | "ask_not"; description: string }) => ({
   ...DEFAULT_LOOK,
@@ -122,9 +124,66 @@ describe("the sitemap (T-088c4a)", () => {
     expect(sitemapText(ORIGIN, [], many).trimEnd().split("\n")).toHaveLength(MAX_SITEMAP_URLS);
   });
 
+  it("as XML, carries each address's stored day, day only, and nothing malformed (S-440d)", () => {
+    const xml = sitemapXml(
+      ORIGIN,
+      [
+        { address: "/visit", day: "2026-12-14" },
+        { address: "/about" },
+        { address: "/about", day: "2026-01-01" },
+        { address: "not-an-address", day: "2026-12-14" },
+        { address: "/old", day: "2026-02-30" },
+      ],
+      [
+        { id: RECORD, day: "2026-12-15" },
+        { id: "not-a-record", day: "2026-12-15" },
+        { id: "0b0e0c4a-1111-4222-8333-444455556667", day: null },
+        { id: "0b0e0c4a-1111-4222-8333-444455556668", day: "2026-12-15T10:00:00Z" },
+      ],
+    );
+    expect(xml).toBe(
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        `<url><loc>${ORIGIN}/</loc></url>`,
+        `<url><loc>${ORIGIN}/about</loc></url>`,
+        `<url><loc>${ORIGIN}/old</loc></url>`,
+        `<url><loc>${ORIGIN}/visit</loc><lastmod>2026-12-14</lastmod></url>`,
+        `<url><loc>${ORIGIN}/records/${RECORD}</loc><lastmod>2026-12-15</lastmod></url>`,
+        `<url><loc>${ORIGIN}/records/0b0e0c4a-1111-4222-8333-444455556667</loc></url>`,
+        `<url><loc>${ORIGIN}/records/0b0e0c4a-1111-4222-8333-444455556668</loc></url>`,
+        "</urlset>",
+        "",
+      ].join("\n"),
+    );
+    // Escaped, and through the checked maker only: XML, sandboxed, nosniff.
+    expect(sitemapXml("https://a.example/x&y", [], [])).toContain(
+      "<loc>https://a.example/x&amp;y/</loc>",
+    );
+    const reply = sitemapXmlReply(xml, { cardCopy: true });
+    expect(isFileReply(reply)).toBe(true);
+    expect(reply.headers["content-type"]).toBe("application/xml; charset=utf-8");
+    expect(reply.headers["x-oculus-card-copy"]).toBe("1");
+    expect(sitemapXmlReply(xml).headers["x-oculus-card-copy"]).toBeUndefined();
+    expect(() => sitemapXmlReply("<html></html>")).toThrow();
+    expect(() =>
+      sitemapXmlReply(xml.replace("<url>", '<?xml-stylesheet href="x"?><url>')),
+    ).toThrow();
+    expect(() => sitemapXmlReply(xml.replace("<url>", "<!DOCTYPE x><url>"))).toThrow();
+    expect(() => sitemapXmlReply(xml.replace("</urlset>\n", ""))).toThrow();
+  });
+
+  it("as XML, holds at most 50,000 addresses (S-440d)", () => {
+    const many = Array.from({ length: MAX_SITEMAP_URLS + 10 }, (_, n) => ({
+      id: `0b0e0c4a-1111-4222-8333-${n.toString(16).padStart(12, "0")}`,
+      day: "2026-12-15",
+    }));
+    expect(sitemapXml(ORIGIN, [], many).match(/<url>/g)).toHaveLength(MAX_SITEMAP_URLS);
+  });
+
   it("is named in robots.txt only while the site may be indexed", () => {
     expect(robotsTxt({ indexing: "allow", description: "" }, ORIGIN)).toBe(
-      `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.txt\n`,
+      `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
     );
     expect(robotsTxt({ indexing: "ask_not", description: "" }, ORIGIN)).not.toContain("Sitemap");
   });

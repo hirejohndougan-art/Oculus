@@ -753,6 +753,195 @@ export async function listSitemapRecords(
   });
 }
 
+/** A sitemap day as the database writes it: `YYYY-MM-DD`. */
+function isDay(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
+ * Stores the day each of a site's sitemap addresses last changed (S-440d,
+ * D-564), from what the background pass saw: `shown` maps each record shown
+ * on the site to a SHA-256 of its public view (`pagePrints`); its public
+ * files and the site's live pages are read here. A new item, or one whose
+ * fingerprint changed, gets a day in the organization's time zone: a record
+ * seen for the first time the day of its OAI datestamp (when it was first
+ * shown, or its public record last changed), a changed one today; a page the
+ * day its live version was published. A day never moves back. A record no
+ * longer shown and a page no longer live lose their rows. One statement, on
+ * the staff role, under `timeLimitMs` (60 s by default). Returns how many
+ * rows moved.
+ */
+export async function writeSitemapDays(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  shown: ReadonlyMap<string, string>,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const timeLimitMs = options.timeLimitMs ?? 60_000;
+  if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 600_000) bad();
+  const ids: string[] = [];
+  const prints: string[] = [];
+  for (const [id, print] of shown) {
+    if (!isRecordId(id) || !/^[0-9a-f]{64}$/.test(print)) bad();
+    ids.push(id);
+    prints.push(print);
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    await tx.execute(sql`SELECT pg_catalog.set_config('lock_timeout', '5000', true)`);
+    // One pass at a time for a site, as the datestamps.
+    await tx.execute(
+      sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`sitemap:${siteId}`}, 0))`,
+    );
+    const [row] = await tx.rows<{ moved: string }>(sql`
+      WITH zone AS (
+        SELECT o.time_zone AS name FROM public.organizations o WHERE o.id = ${organizationId}::uuid
+      ),
+      today AS (
+        SELECT (clock_timestamp() AT TIME ZONE (SELECT name FROM zone))::date AS day
+      ),
+      shown AS (
+        SELECT x.id, x.print
+        FROM unnest(${ids}::uuid[], ${prints}::text[]) AS x(id, print)
+      ),
+      items AS (
+        -- A record: its public view's fingerprint with its public files'
+        -- (only what decides what its page shows: never a scan's queue).
+        SELECT 'record'::text AS kind, s.id,
+               encode(sha256(convert_to(s.print || '|' || coalesce((
+                 -- Only a digital asset has files of its own (the function's
+                 -- rule): no call for any other record.
+                 SELECT jsonb_agg(jsonb_build_object(
+                          'id', f.e -> 'id', 'sha256', f.e -> 'sha256',
+                          'mediaType', f.e -> 'mediaType', 'scanState', f.e -> 'scanState',
+                          'released', f.e -> 'released', 'adjust', f.e -> 'adjust',
+                          'rights', f.e -> 'rights') ORDER BY f.n)::text
+                 FROM jsonb_array_elements(public.public_record_files(
+                        ${organizationId}::uuid, ${siteId}::uuid, s.id)) WITH ORDINALITY AS f(e, n)
+                 WHERE EXISTS (SELECT 1 FROM public.records a
+                               WHERE a.organization_id = ${organizationId}::uuid AND a.id = s.id
+                                 AND a.kind = 'digital_asset')
+               ), '[]'), 'UTF8')), 'hex') AS print,
+               least(coalesce(
+                 (SELECT (d.stamp AT TIME ZONE (SELECT name FROM zone))::date
+                  FROM public.oai_datestamps d
+                  WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+                    AND d.record_id = s.id AND NOT d.deleted),
+                 (SELECT day FROM today)), (SELECT day FROM today)) AS day
+        FROM shown s
+        UNION ALL
+        (-- A live page: its stored content with the site's global blocks and
+        -- exhibits it may draw (review of S-440d: a changed global block moves
+        -- every page's day, a public change either way); the day its live
+        -- version was published.
+        SELECT DISTINCT ON (p.value ->> 'id') 'page'::text, (p.value ->> 'id')::uuid,
+               encode(sha256(convert_to(p.value::text || '|'
+                 || coalesce(sp.pages -> 'globals', 'null'::jsonb)::text || '|'
+                 || coalesce(sp.pages -> 'exhibits', 'null'::jsonb)::text, 'UTF8')), 'hex'),
+               least((sp.changed_at AT TIME ZONE (SELECT name FROM zone))::date,
+                     (SELECT day FROM today))
+        FROM public.site_pages sp
+        CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(sp.pages -> 'pages') = 'array' THEN sp.pages -> 'pages'
+               ELSE '[]'::jsonb END) WITH ORDINALITY AS p(value, ordinality)
+        WHERE sp.organization_id = ${organizationId}::uuid AND sp.site_id = ${siteId}::uuid
+          AND jsonb_typeof(p.value -> 'id') = 'string'
+          AND p.value ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+          AND jsonb_typeof(p.value -> 'address') = 'string'
+        ORDER BY p.value ->> 'id', p.ordinality)
+      ),
+      gone AS (
+        DELETE FROM public.sitemap_days g
+        WHERE g.organization_id = ${organizationId}::uuid AND g.site_id = ${siteId}::uuid
+          AND NOT EXISTS (SELECT 1 FROM items i WHERE i.kind = g.item_kind AND i.id = g.item_id)
+        RETURNING 1
+      ),
+      put AS (
+        INSERT INTO public.sitemap_days AS m
+          (organization_id, site_id, item_kind, item_id, fingerprint, day)
+        SELECT ${organizationId}::uuid, ${siteId}::uuid, i.kind, i.id, i.print, i.day FROM items i
+        ON CONFLICT (organization_id, site_id, item_kind, item_id) DO UPDATE
+          SET fingerprint = EXCLUDED.fingerprint,
+              -- A changed record: today; a changed page: its live version's
+              -- day. Never earlier than the day it had.
+              day = greatest(m.day, CASE WHEN m.item_kind = 'record'
+                                         THEN (clock_timestamp() AT TIME ZONE (
+                                                 SELECT o.time_zone FROM public.organizations o
+                                                 WHERE o.id = ${organizationId}::uuid))::date
+                                         ELSE EXCLUDED.day END)
+          WHERE m.fingerprint <> EXCLUDED.fingerprint
+        RETURNING 1
+      )
+      SELECT ((SELECT count(*) FROM gone) + (SELECT count(*) FROM put))::text AS moved`);
+    return Number(row?.moved ?? "0");
+  });
+}
+
+/** One record a site's sitemap lists, with the day its public page last changed. */
+export interface SitemapRecord {
+  readonly id: string;
+  /** `YYYY-MM-DD` in the organization's time zone; `null` before the pass has stored one. */
+  readonly day: string | null;
+}
+
+/**
+ * What a site's XML sitemap lists (S-440d, D-564): `listSitemapRecords`'s
+ * records, each with its stored day, and each live page's stored day by its
+ * ID. One read-only transaction under `timeLimitMs`.
+ */
+export async function listSitemapDays(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+): Promise<{
+  readonly records: readonly SitemapRecord[];
+  readonly pageDays: Readonly<Record<string, string>>;
+}> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limit = options.limit ?? MAX_SITEMAP_RECORDS;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITEMAP_RECORDS) bad();
+  const timeLimitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string; day: string | null }>(sql`
+      SELECT d.record_id::text AS id, to_char(m.day, 'YYYY-MM-DD') AS day
+      FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      LEFT JOIN public.sitemap_days m
+        ON m.organization_id = d.organization_id AND m.site_id = d.site_id
+       AND m.item_kind = 'record' AND m.item_id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+        AND public.record_public_on_site(r, d.site_id)
+      ORDER BY d.record_id
+      LIMIT ${limit}`);
+    const pages = await tx.rows<{ id: string; day: string }>(sql`
+      SELECT m.item_id::text AS id, to_char(m.day, 'YYYY-MM-DD') AS day
+      FROM public.sitemap_days m
+      WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+        AND m.item_kind = 'page'`);
+    const pageDays: Record<string, string> = {};
+    for (const page of pages) if (isDay(page.day)) pageDays[page.id] = page.day;
+    return Object.freeze({
+      records: Object.freeze(
+        rows
+          .filter((row) => isRecordId(row.id))
+          .map((row) => Object.freeze({ id: row.id, day: isDay(row.day) ? row.day : null })),
+      ),
+      pageDays: Object.freeze(pageDays),
+    });
+  });
+}
+
 /** The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g). */
 function kindsFilter(kinds: readonly string[] | undefined) {
   if (kinds === undefined) return sql``;
