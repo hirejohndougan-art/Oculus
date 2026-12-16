@@ -175,6 +175,13 @@ export {
   indexTemplates,
   isTemplateRegistry,
   valueFitsField,
+  SHOW_WHEN_TESTS,
+  CALCULATIONS,
+  MAX_SHOW_WHEN_VALUES,
+  hasSmartRules,
+  hiddenFields,
+  calculatedValue,
+  fillCalculatedFields,
 } from "./templates.js";
 export type {
   FieldKind,
@@ -191,6 +198,10 @@ export type {
   TemplateCheckOptions,
   TemplateRegistry,
   LegacyTemplateProblem,
+  ShowWhen,
+  ShowWhenTest,
+  Calculation,
+  CalculationKind,
 } from "./templates.js";
 export {
   NEW_FIELD_KINDS,

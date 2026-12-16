@@ -41,6 +41,7 @@ import {
 import {
   MAX_REPEATS,
   checkRecordAgainstTemplate,
+  fillCalculatedFields,
   type FieldDefinition,
   type FieldTemplate,
 } from "./templates.js";
@@ -564,7 +565,11 @@ export function planSpreadsheetImport(
         title,
         createdAt: stamp,
         updatedAt: stamp,
-        fields,
+        // Smart forms (T-194, D-611): calculated fields fill themselves.
+        fields: fillCalculatedFields(
+          template,
+          fields as Parameters<typeof fillCalculatedFields>[1],
+        ),
       });
       if (!built.ok) {
         for (const p of built.issues) problems.push(p.message);

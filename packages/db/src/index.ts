@@ -90,7 +90,12 @@ export type {
   VersionComparison,
 } from "./record-versions.js";
 export { restoreVersion, restoreReason, MAX_DESCENDANTS_WALKED } from "./record-restore.js";
-export { recordCheckIssues, fixedMessages, linkedIds } from "./record-checks.js";
+export {
+  recordCheckIssues,
+  fixedMessages,
+  linkedIds,
+  withCalculatedFields,
+} from "./record-checks.js";
 export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
