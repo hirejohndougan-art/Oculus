@@ -52,6 +52,7 @@ import {
   type PreservationCopy,
   type PreservationCopyWaitReason,
 } from "@oculus/db/on-demand";
+import { nagpraKeepsFiles, nagpraKept, nagpraViewer } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ContentOpener, FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
@@ -196,6 +197,7 @@ export function preservationCopyOperations(
           readonly name: string;
           readonly organizationId: OrganizationId;
           readonly scanned: ServiceRefusal | undefined;
+          readonly kept: boolean;
         }>
       > => {
         if (!isRecordId(recordId)) {
@@ -210,6 +212,14 @@ export function preservationCopyOperations(
         if (!allowed.ok) return allowed;
         const file = await storedFileById(tx, who.organizationId, recordId, fileId);
         if (file === undefined) return NO_FILE();
+        // A marked record's copies are read only with `nagpra.view`
+        // (T-171b3b, D-605); what the copy is stays listed.
+        const kept = await nagpraKeepsFiles(
+          tx,
+          who.organizationId,
+          recordId,
+          nagpraViewer(allowed.checker, recordId, allowed.place),
+        );
         const copy = await readPreservationCopy(tx, who.organizationId, file.sha256);
         let scanned: ServiceRefusal | undefined;
         if (copy !== undefined) {
@@ -239,7 +249,7 @@ export function preservationCopyOperations(
         }
         return {
           ok: true,
-          value: { copy, name: file.name, organizationId: who.organizationId, scanned },
+          value: { copy, name: file.name, organizationId: who.organizationId, scanned, kept },
         };
       },
     );
@@ -469,7 +479,8 @@ export function preservationCopyOperations(
       if (store === undefined) return NO_STORE();
       const result = await found("preservationCopyContent", context, recordId, fileId);
       if (!result.ok) return result;
-      const { copy, name, organizationId, scanned } = result.value;
+      const { copy, name, organizationId, scanned, kept } = result.value;
+      if (kept) return nagpraKept();
       if (copy === undefined) return NO_COPY();
       if (scanned !== undefined) return scanned;
       const open = await store.openContent(organizationId, copy.sha256, copy.size);

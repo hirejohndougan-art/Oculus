@@ -719,3 +719,37 @@ describe("one sender's limits, and the purge (S-507, D-562)", () => {
     expect(left.map((r) => r.id)).toEqual([recent.id, waiting.id]);
   });
 });
+
+describe("a NAGPRA-marked record's sends (T-171b3b)", () => {
+  it("leave the queue of a reviewer without nagpra.view and can't be decided by them", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    const sent = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page()),
+    );
+    expect(ok(await service.listTranscriptions(as_(w, w.cataloger), w.site))).toHaveLength(1);
+    // Marked (the scan the page is on): the text is the page's content.
+    await s.owner.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.org}::uuid, ${w.scan}::uuid, 'sacred_object', ${w.root}::uuid)`);
+    for (const user of [w.cataloger, w.manager]) {
+      expect(ok(await service.listTranscriptions(as_(w, user), w.site))).toEqual([]);
+      expect(
+        codes(await service.approveTranscription(as_(w, user), sent.id, { public: false })),
+      ).toEqual(["nagpra_restricted"]);
+    }
+    // A system manager holds nagpra.view.
+    const queue = ok(await service.listTranscriptions(as_(w, w.root), w.site));
+    expect(queue.map((t) => t.id)).toEqual([sent.id]);
+    // The item marked itself: its approved tables too.
+    await s.owner.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.org}::uuid, ${w.letter}::uuid, 'sacred_object', ${w.root}::uuid)`);
+    expect(codes(await service.transcriptionTables(as_(w, w.cataloger), w.letter))).toEqual([
+      "nagpra_restricted",
+    ]);
+    expect(ok(await service.transcriptionTables(as_(w, w.root), w.letter))).toEqual([]);
+  });
+});

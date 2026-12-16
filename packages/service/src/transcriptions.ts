@@ -88,7 +88,14 @@ import {
   type TranscriptionTable,
 } from "@oculus/db/on-demand";
 import { readFileText, saveFileText } from "@oculus/db/on-demand";
-import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
+import {
+  RecordAccess,
+  nagpraKeepsFiles,
+  nagpraKept,
+  nagpraViewer,
+  noSuchRecord,
+  readAccess,
+} from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import { cleanPageText, MAX_PAGE_TEXT, MAX_TEXT_PAGE, onePage, takesText } from "./file-texts.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -236,7 +243,15 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
     recordId: unknown,
     mode: "read" | "write",
   ): Promise<
-    | { ok: true; recordId: RecordId; siteId: SiteId | null; userId: UserId; publishes: boolean }
+    | {
+        ok: true;
+        recordId: RecordId;
+        siteId: SiteId | null;
+        userId: UserId;
+        publishes: boolean;
+        /** Whether the person holds `nagpra.view` where it is (T-171b3b, D-605). */
+        nagpraViews: () => Promise<boolean>;
+      }
     | ServiceRefusal
   > {
     if (!isRecordId(recordId)) {
@@ -268,7 +283,14 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
     const seen = await checker.onRecord(position, []);
     if (seen) return seen;
     const publishes = (await checker.onRecord(position, ["records.publish"])) === undefined;
-    return { ok: true, recordId, siteId: place.siteId, userId: access.userId, publishes };
+    return {
+      ok: true,
+      recordId,
+      siteId: place.siteId,
+      userId: access.userId,
+      publishes,
+      nagpraViews: nagpraViewer(checker, recordId, place),
+    };
   }
 
   async function openingView(
@@ -295,7 +317,15 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
     who: { organizationId: OrganizationId; actor: string },
     siteId: unknown,
   ): Promise<
-    | { ok: true; siteId: SiteId; userId: UserId; manages: boolean; publishes: boolean }
+    | {
+        ok: true;
+        siteId: SiteId;
+        userId: UserId;
+        manages: boolean;
+        publishes: boolean;
+        /** `nagpra.view` for the whole catalog (T-171b3b, D-605): sees marked records' pages. */
+        nagpraViews: boolean;
+      }
     | ServiceRefusal
   > {
     const access = await readAccess(tx, who.organizationId, who.actor);
@@ -311,7 +341,27 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
       userId: access.userId,
       manages: permits(access.value, "site.settings", { on: "site", siteId }),
       publishes: holdsForWholeCatalog(access.value, "records.publish", siteId),
+      nagpraViews:
+        access.value.systemManager || holdsForWholeCatalog(access.value, "nagpra.view", siteId),
     };
+  }
+
+  /**
+   * The records among `ids` whose pages are kept from a reviewer without
+   * `nagpra.view` (T-171b3b, D-605): marked, or a scan of a marked record.
+   */
+  async function nagpraMarkedAmong(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    ids: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT r.id::text AS id FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND r.id = ANY(${[...new Set(ids)]}::uuid[])
+        AND public.record_nagpra_hides(r)`);
+    return new Set(rows.map((r) => r.id));
   }
 
   function shown(t: StoredTranscription, manages: boolean): TranscriptionView {
@@ -336,6 +386,18 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
     if (t === undefined) return UNKNOWN_TRANSCRIPTION();
     const reviewer = await reviewerOf(tx, who, t.siteId);
     if (!reviewer.ok) return UNKNOWN_TRANSCRIPTION();
+    // A marked record's page, only for `nagpra.view` (T-171b3b, D-605).
+    if (
+      !reviewer.nagpraViews &&
+      (
+        await nagpraMarkedAmong(tx, who.organizationId, [
+          t.recordId,
+          ...(t.fileRecordId === null ? [] : [t.fileRecordId]),
+        ])
+      ).size > 0
+    ) {
+      return nagpraKept();
+    }
     if (t.state !== "pending") {
       return refusal(["transcriptionId"], "already_reviewed", "This one has been reviewed.");
     }
@@ -544,7 +606,29 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           state,
           MAX_TRANSCRIPTIONS_LISTED,
         );
-        return { ok: true, value: Object.freeze(rows.map((t) => shown(t, reviewer.manages))) };
+        // A marked record's pages are left out for a reviewer without
+        // `nagpra.view` (T-171b3b, D-605): text is the page's content.
+        const kept = reviewer.nagpraViews
+          ? new Set<string>()
+          : await nagpraMarkedAmong(
+              tx,
+              who.organizationId,
+              rows.flatMap((t) => [
+                t.recordId,
+                ...(t.fileRecordId === null ? [] : [t.fileRecordId]),
+              ]),
+            );
+        return {
+          ok: true,
+          value: Object.freeze(
+            rows
+              .filter(
+                (t) =>
+                  !kept.has(t.recordId) && (t.fileRecordId === null || !kept.has(t.fileRecordId)),
+              )
+              .map((t) => shown(t, reviewer.manages)),
+          ),
+        };
       });
     },
 
@@ -719,6 +803,10 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
       return run("transcriptionTables", context, async (tx, who) => {
         const found = await recordFor(tx, who, recordId, "read");
         if (!found.ok) return found;
+        // A marked record's pages as rows, only for `nagpra.view` (T-171b3b, D-605).
+        if (await nagpraKeepsFiles(tx, who.organizationId, found.recordId, found.nagpraViews)) {
+          return nagpraKept();
+        }
         return {
           ok: true,
           value: await listApprovedTables(

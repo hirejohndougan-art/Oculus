@@ -1200,6 +1200,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
   // A file with no preservation copy (T-144b4).
   if (codes.has("no_preservation_copy")) return new Refusal(404, "no_preservation_copy");
+  // A marked record's files, kept from someone without `nagpra.view` (T-171b3b, D-605).
+  if (codes.has("nagpra_restricted")) return new Refusal(403, "nagpra_restricted");
   if (codes.has("not_viewable")) return new Refusal(422, "not_viewable");
   // Not a recording a browser plays (T-141a): downloaded instead.
   if (codes.has("not_playable")) return new Refusal(422, "not_playable");
@@ -1354,6 +1356,8 @@ export function refused(
     throw new Refusal(404, "not_found");
   }
   if (codes.has("not_permitted")) throw new Refusal(403, "not_permitted");
+  // A marked record's files (T-171b3b, D-605): text and captions routes too.
+  if (codes.has("nagpra_restricted")) throw new Refusal(403, "nagpra_restricted");
   // An EAD import's original that a system manager removed (S-097c).
   if (codes.has("original_removed")) throw new Refusal(410, "original_removed");
   if (issues.some((i) => CONTEXT_CODES.has(i.code) && i.path[0] === "context")) {

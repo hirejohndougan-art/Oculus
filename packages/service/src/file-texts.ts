@@ -31,7 +31,7 @@ import {
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
-import { readRecordPlace, sql, storedFileById, type Queryable } from "@oculus/db";
+import { readRecordPlace, sql, storedFileById, type Queryable, type RecordPlace } from "@oculus/db";
 import {
   readFileText,
   readFileTextReading,
@@ -44,7 +44,7 @@ import {
   type StoredPageText,
   type StoredPageTextSummary,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, nagpraKeepsFiles, nagpraKept, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -286,6 +286,21 @@ export function fileTextOperations(run: Runner): FileTextOperations {
     if (!may("records.view")) return UNKNOWN_FILE();
     const file = await storedFileById(tx, org, recordId, fileId);
     if (file === undefined) return UNKNOWN_FILE();
+    // A marked record's files, read or changed only with `nagpra.view` for
+    // the whole catalog where it is (T-171b3b, D-605), as `records.view`
+    // here, and for a scan where the record it shows is too.
+    if (
+      await nagpraKeepsFiles(tx, org, recordId, async () => {
+        if (access.value.systemManager) return true;
+        const holds = (siteId: RecordPlace["siteId"] | undefined): boolean =>
+          siteId != null && holdsForWholeCatalog(access.value, "nagpra.view", siteId);
+        if (!holds(place?.siteId)) return false;
+        if (place?.represents == null) return true;
+        return holds((await readRecordPlace(tx, org, place.represents))?.siteId);
+      })
+    ) {
+      return nagpraKept();
+    }
     if (want === "records.edit" && !may("records.edit")) return NOT_PERMITTED();
     if (!takesText(file.mediaType)) {
       // A file that can't have text has none to read: as missing (404) on a

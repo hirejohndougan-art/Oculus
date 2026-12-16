@@ -4789,6 +4789,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.no_address_yet": "It has no public address yet, so there is no public site to open.",
   "site_setup.view_public_site": "View public site",
   "site_setup.first_item": "Catalog your first item",
+  "nagpra.files.kept": "Kept from view (NAGPRA)",
+  "nagpra.files.kept_note":
+    "This record is marked as possibly NAGPRA-related. Its files are listed, but only someone with NAGPRA access can open, preview or download them.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

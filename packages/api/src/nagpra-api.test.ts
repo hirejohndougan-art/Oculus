@@ -6,7 +6,7 @@ import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
-import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
+import { CSRF_HEADER, SITE_HEADER, fileRefusal, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
@@ -138,5 +138,16 @@ describe("NAGPRA consents over HTTP (T-171b2)", () => {
     expect(
       (await call("POST", `${path}/${id}/withdraw`, "root", { reason: "Again." })).status,
     ).toBe(422);
+  });
+});
+
+describe("a marked record's files (T-171b3b)", () => {
+  it("are refused with 403 nagpra_restricted, which the admin tells apart", () => {
+    const refusal = fileRefusal({
+      ok: false,
+      issues: [{ path: ["fileId"], code: "nagpra_restricted", message: "Kept." }],
+    });
+    expect(refusal?.statusCode).toBe(403);
+    expect(refusal?.code).toBe("nagpra_restricted");
   });
 });
