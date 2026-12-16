@@ -3283,6 +3283,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitesettings.rights_choices_section.saved_editors_see_the_new":
     "Saved. Editors see the new list at once.",
   "admin.sitesettings.rights_choices_section.save_rights_choices": "Save rights choices",
+  "admin.sitesettings.languages.title": "Languages",
+  "admin.sitesettings.languages.help":
+    "The languages the public site offers its visitors. Visitors see the one they choose with the site's language links, else their browser's, else the default. Records are shown as they were catalogued, never machine-translated.",
+  "admin.sitesettings.languages.offered": "Offered languages",
+  "admin.sitesettings.languages.awaiting_review":
+    "Its words still wait for a fluent speaker's review, so visitors aren't offered it yet.",
+  "admin.sitesettings.languages.default": "Default language",
+  "admin.sitesettings.languages.tick_one": "Tick at least one language.",
+  "admin.sitesettings.languages.save": "Save languages",
+  "audit.site_languages": "Changed the languages of {site}: {offered}, {language} by default",
   "admin.sitesettings.site_settings.settings_for_this_site_alone":
     "Settings for this site alone. Changing them asks for your password again if you signed in a while ago.",
   "admin.sitesettings.site_settings.only_this_site_s_managers":

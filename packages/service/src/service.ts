@@ -236,6 +236,7 @@ import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
+import type { SiteLanguageOperations } from "./site-languages.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
@@ -994,6 +995,7 @@ export interface RecordService
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
+    SiteLanguageOperations,
     PreservationOperations,
     PreservationCopyOperations,
     BagOperations,
@@ -7026,6 +7028,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "listArchivematicaTransfers",
         "runArchivematica",
       ],
+    ),
+    // A public site's languages (T-139a4b, D-611): its settings screen only.
+    ...onDemand<SiteLanguageOperations>(
+      async () => (await import("./site-languages.js")).siteLanguageOperations(run),
+      ["readSiteLanguages", "saveSiteLanguages"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

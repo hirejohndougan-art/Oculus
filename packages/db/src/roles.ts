@@ -196,6 +196,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sign_in_provider_states: ["INSERT", "UPDATE", "DELETE"],
   sign_in_provider_accounts: ["INSERT"],
   sign_in_provider_events: ["INSERT"],
+  // T-139a4b (0446, D-611): a site's languages, made at the first change,
+  // then changed, never deleted; its change log, insert only. Written here,
+  // not in site-languages.ts, so start-up loads nothing more (D-418).
+  site_languages: ["INSERT", "UPDATE"],
+  site_language_events: ["INSERT"],
   // Stored files (M-002, D-086): attached by INSERT; rows never change, and
   // `removeFile` deletes the row of a file taken off its record (its events
   // stay, append-only).
@@ -1126,6 +1131,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_embed_origins(uuid, uuid)",
   // T-108 (D-218): whether a site's footer shows "Powered by Oculus".
   "public.public_site_footer_credit(uuid, uuid)",
+  // T-139a4b (D-611): a site's languages and its default, for its public host.
+  "public.public_site_languages(uuid, uuid)",
   // T-088e2 (D-171): one image of a site's own media.
   "public.public_site_media(uuid, uuid, uuid)",
   // T-088j2 (D-176): a site's published news posts and events.

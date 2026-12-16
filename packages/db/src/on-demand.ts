@@ -712,3 +712,6 @@ export type {
   TransferFileRow,
   TransferState,
 } from "./archivematica.js";
+// A public site's languages (T-139a4b, D-611): only its settings screen reads or changes them.
+export { readSiteLanguages, writeSiteLanguages } from "./site-languages.js";
+export type { StoredSiteLanguages } from "./site-languages.js";

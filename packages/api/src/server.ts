@@ -120,7 +120,13 @@ import {
   uploadStreams,
 } from "./body.js";
 import { ADMIN_SECURITY_HEADERS, adminFileFor, type AdminFiles } from "./admin-files.js";
-import { cookieHeaderProblem, replyCookieProblem } from "./cookies.js";
+import {
+  OCULUS_COOKIES,
+  cookieHeaderProblem,
+  readOculusCookie,
+  replyCookieProblem,
+} from "./cookies.js";
+import { enterVisitorRequest } from "./public-words.js";
 import {
   Refusal,
   errorReply,
@@ -951,6 +957,47 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       else usualLimit(request, reply);
     }
     done(refusal);
+  });
+
+  // A public host's request runs in its visitor's language scope (T-139a4b,
+  // D-611): the address's `?lang=`, the switcher's cookie and the browser's
+  // languages, read by the pages' look wherever it is made. Entered here and
+  // again after the body is read (Fastify's body parsing leaves the scope).
+  const visitorScopes = new WeakMap<FastifyRequest, ReturnType<typeof enterVisitorRequest>>();
+  app.addHook("onRequest", (request, _reply, done) => {
+    if (onAdminOrigin(request)) {
+      done();
+      return;
+    }
+    const url = request.raw.url ?? "/";
+    const query = url.indexOf("?");
+    const langs =
+      query === -1 || url.length > 4096
+        ? []
+        : new URLSearchParams(url.slice(query + 1)).getAll("lang");
+    const cookie = request.headers.cookie;
+    const accept = request.headers["accept-language"];
+    const chosen = readOculusCookie(
+      typeof cookie === "string" ? cookie : undefined,
+      OCULUS_COOKIES.language,
+    );
+    visitorScopes.set(
+      request,
+      enterVisitorRequest(
+        {
+          url,
+          ...(langs.length === 1 && langs[0] !== undefined ? { lang: langs[0] } : {}),
+          ...(chosen === undefined ? {} : { cookie: chosen }),
+          ...(typeof accept === "string" ? { acceptLanguage: accept } : {}),
+        },
+        done,
+      ),
+    );
+  });
+  app.addHook("preValidation", (request, _reply, done) => {
+    const scope = visitorScopes.get(request);
+    if (scope === undefined) done();
+    else scope.runInAsyncScope(done);
   });
 
   // Every public page has the banner of falling icons above its header

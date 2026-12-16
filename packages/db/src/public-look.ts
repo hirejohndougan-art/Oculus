@@ -47,6 +47,22 @@ export interface PublicSiteLook {
   readonly search?: unknown;
   /** Whether the footer shows "Powered by Oculus" (T-108, 0267): true unless the site turned it off. */
   readonly footerCredit?: boolean;
+  /**
+   * The site's languages as stored (T-139a4b, 0446): offered and default,
+   * unchecked (the caller keeps only those with a reviewed catalog);
+   * `null` for a site that never changed them (English alone).
+   */
+  readonly languages?: { readonly offered: readonly string[]; readonly default: string } | null;
+}
+
+function languagesOf(
+  value: unknown,
+): { readonly offered: readonly string[]; readonly default: string } | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const { offered, default: chosen } = value as { offered?: unknown; default?: unknown };
+  if (!Array.isArray(offered) || typeof chosen !== "string") return null;
+  const tags = offered.filter((l): l is string => typeof l === "string");
+  return Object.freeze({ offered: Object.freeze(tags), default: chosen });
 }
 
 /** One of a site's own pages, for its public host (T-084d3, 0159). */
@@ -189,6 +205,9 @@ export async function readPublicSiteLook(
     // "Powered by Oculus" (T-108, D-218): only a stored false turns it off.
     const credit = await tx.rows<{ credit: boolean | null }>(sql`
       SELECT public.public_site_footer_credit(${organizationId}::uuid, ${siteId}::uuid) AS credit`);
+    // Its languages (T-139a4b, D-611): NULL until a site manager changes them.
+    const languages = await tx.rows<{ languages: unknown }>(sql`
+      SELECT public.public_site_languages(${organizationId}::uuid, ${siteId}::uuid) AS languages`);
     return Object.freeze({
       siteName: look.siteName,
       theme: look.theme ?? null,
@@ -200,6 +219,7 @@ export async function readPublicSiteLook(
       publicRecords: idsOf(look.publicRecords),
       search: search[0]?.search ?? null,
       footerCredit: credit[0]?.credit !== false,
+      languages: languagesOf(languages[0]?.languages),
     });
   });
 }

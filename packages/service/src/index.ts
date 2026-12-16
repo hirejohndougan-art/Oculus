@@ -399,6 +399,7 @@ export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./sit
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
 export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
 export type { FooterCreditOperations, FooterCreditView } from "./site-footer-credit.js";
+export type { SiteLanguageOperations, SiteLanguagesView } from "./site-languages.js";
 export type { AdvancedDesignOperations, AdvancedDesignView } from "./site-advanced-design.js";
 export type { PageRevisionOperations, PageRevisionView } from "./site-page-revisions.js";
 export type { BuilderTemplateOperations, BuilderTemplateView } from "./site-builder-templates.js";

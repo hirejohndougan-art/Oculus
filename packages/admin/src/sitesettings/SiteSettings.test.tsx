@@ -153,6 +153,60 @@ describe("site settings", () => {
     expect([puts[1]?.body, puts[1]?.headers["if-match"]]).toEqual([{ shown: true }, '"v1"']);
   });
 
+  it("chooses the site's languages and default from the version read (T-139a4b)", async () => {
+    const LANGUAGES = `/api/sites/${SITE_1}/languages`;
+    let state = {
+      offered: ["en"],
+      default: "en",
+      version: 0,
+      choices: ["en", "es"],
+      awaitingReview: ["es"],
+    };
+    const sent = server({
+      [`GET ${PATH}`]: [200, { access: "open", version: 2, passwordSet: false, effective: "open" }],
+      [`GET ${LANGUAGES}`]: () => [200, state],
+      [`PUT ${LANGUAGES}`]: (s) => {
+        const body = s.body as { offered: string[]; default: string };
+        state = { ...state, ...body, version: state.version + 1 };
+        return [200, state];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/settings`);
+    const english = await screen.findByRole<HTMLInputElement>("checkbox", { name: /^English/ });
+    const spanish = screen.getByRole<HTMLInputElement>("checkbox", { name: /^Spanish/ });
+    expect([english.checked, spanish.checked]).toEqual([true, false]);
+    // A draft's words: said plainly, still ready to tick.
+    expect(spanish.getAttribute("aria-describedby")).toBe("site-language-es-help");
+    expect(screen.getByText(/still wait for a fluent speaker's review/)).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Save languages" });
+    expect(
+      save.getAttribute("aria-disabled") ?? String((save as HTMLButtonElement).disabled),
+    ).toMatch(/true/);
+    await user.click(spanish);
+    await user.selectOptions(screen.getByRole("combobox", { name: /Default language/ }), "es");
+    await user.click(save);
+    expect(await screen.findByText(/Saved. Visitors see the change at once./)).toBeTruthy();
+    let puts = sent.filter((s) => s.method === "PUT" && s.path.endsWith("/languages"));
+    expect(puts.map((p) => [p.body, p.headers["if-none-match"]])).toEqual([
+      [{ offered: ["en", "es"], default: "es" }, "*"],
+    ]);
+    // Unticking the default moves it to the first one left; none ticked can't be saved.
+    await user.click(screen.getByRole("checkbox", { name: /^Spanish/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^English/ }));
+    expect(screen.getByText("Tick at least one language.")).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: /^English/ }));
+    await user.click(screen.getByRole("button", { name: "Save languages" }));
+    await vi.waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT")).toHaveLength(2);
+    });
+    puts = sent.filter((s) => s.method === "PUT");
+    expect([puts[1]?.body, puts[1]?.headers["if-match"]]).toEqual([
+      { offered: ["en"], default: "en" },
+      '"v1"',
+    ]);
+  });
+
   it("lets a system manager turn Advanced design on only after the warning (T-131f)", async () => {
     const ADVANCED = `/api/sites/${SITE_1}/advanced-design`;
     let state = { enabled: false, version: 0, mayChange: true };
