@@ -209,7 +209,7 @@ export function AddItem(props: { readonly siteId: string }) {
   const steps = itemSteps(template, kinds.length > 0);
 
   const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
-  // Smart forms (T-194c, D-611): a field its rule hides isn't asked, and one
+  // Smart forms (T-194c, D-612): a field its rule hides isn't asked, and one
   // that fills itself never is.
   const stepsFor = (a: ItemAnswers): readonly WizardStep[] => {
     const hidden = hiddenKeys(

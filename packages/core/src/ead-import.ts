@@ -885,7 +885,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
             title,
             createdAt: stamp,
             updatedAt: stamp,
-            // Smart forms (T-194, D-611): calculated fields fill themselves.
+            // Smart forms (T-194, D-612): calculated fields fill themselves.
             fields: fillCalculatedFields(template.value, built),
           });
           if (record.ok) {

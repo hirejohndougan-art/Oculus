@@ -1,4 +1,4 @@
-// Smart forms (T-194, D-611): fields shown only when another field passes a
+// Smart forms (T-194, D-612): fields shown only when another field passes a
 // test, and fields that fill themselves. The rules are checked when the
 // template is saved, worked out by the same functions everywhere, and
 // enforced by the record check: a hidden field never takes a new value and

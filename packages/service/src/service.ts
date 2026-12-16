@@ -3440,7 +3440,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       updatedAt: later(before.updatedAt, stamp.value),
     });
     if (!valid.ok) return valid;
-    // Calculated fields fill themselves (T-194, D-611).
+    // Calculated fields fill themselves (T-194, D-612).
     const record = await withCalculatedFields(tx, valid.value);
     // Moving it (another parent, another represented record) needs the
     // permission where it leaves and where it goes.
@@ -3959,7 +3959,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       updatedAt: stamp.value,
     });
     if (!valid.ok) return valid;
-    // Calculated fields fill themselves (T-194, D-611).
+    // Calculated fields fill themselves (T-194, D-612).
     const record = await withCalculatedFields(tx, valid.value);
     // Who may make it, where it goes (T-041), before any record is locked.
     const allowed: ServiceResult<RecordAccess> =
@@ -6026,7 +6026,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             updatedAt: stamp.value,
           });
           if (!valid.ok) return found(valid.issues);
-          // Calculated fields fill themselves (T-194, D-611).
+          // Calculated fields fill themselves (T-194, D-612).
           const record = await withCalculatedFields(tx, valid.value);
           const denied = await allowed.value.intoPlace(
             positionOf(record),
@@ -6088,7 +6088,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           updatedAt: before.updatedAt,
         });
         if (!valid.ok) return found(valid.issues);
-        // Calculated fields fill themselves (T-194, D-611).
+        // Calculated fields fill themselves (T-194, D-612).
         const record = await withCalculatedFields(tx, valid.value);
         // A new parent, represented record or home site: the same visibility
         // and permission step the save takes (moveIssues), before any check

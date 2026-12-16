@@ -232,25 +232,25 @@ export interface FieldDefinition {
    */
   readonly subfields?: readonly GroupSubfield[];
   /**
-   * Smart forms (T-194, D-611): the field is shown, required and published
+   * Smart forms (T-194, D-612): the field is shown, required and published
    * only while another field of the template passes a test. While it is
    * hidden it keeps any value it already had, staff only and flagged, never
    * deleted, and can't take a new one.
    */
   readonly showWhen?: ShowWhen;
   /**
-   * Smart forms (T-194, D-611): the field fills itself from other fields of
+   * Smart forms (T-194, D-612): the field fills itself from other fields of
    * the template. Its value is worked out, never typed; the server fills it
    * on every save and refuses any other value.
    */
   readonly calculate?: Calculation;
 }
 
-/** The tests a `showWhen` rule may make on another field (T-194, D-611). */
+/** The tests a `showWhen` rule may make on another field (T-194, D-612). */
 export const SHOW_WHEN_TESTS = ["filled", "empty", "equals", "not_equals", "one_of"] as const;
 export type ShowWhenTest = (typeof SHOW_WHEN_TESTS)[number];
 
-/** "Show this field only when …" (T-194, D-611). */
+/** "Show this field only when …" (T-194, D-612). */
 export interface ShowWhen {
   /** Another field of the same template. */
   readonly field: string;
@@ -262,7 +262,7 @@ export interface ShowWhen {
 }
 
 /**
- * The calculations a field may make (T-194, D-611):
+ * The calculations a field may make (T-194, D-612):
  * - `sum`: the total of 2 to 20 `number` fields (an extent from boxes), in a `number` field.
  * - `years_between`: whole years from one day-precise date to another (an age), in a `number` field.
  * - `days_between`: days from one day-precise date to another (a duration), in a `number` field.
@@ -271,7 +271,7 @@ export interface ShowWhen {
 export const CALCULATIONS = ["sum", "years_between", "days_between", "join"] as const;
 export type CalculationKind = (typeof CALCULATIONS)[number];
 
-/** "This field fills itself from …" (T-194, D-611). */
+/** "This field fills itself from …" (T-194, D-612). */
 export interface Calculation {
   readonly kind: CalculationKind;
   /** Other fields of the same template, in order (from, to for the date calculations). */
@@ -1628,7 +1628,7 @@ export interface TemplateCheckOptions {
    */
   readonly allowMissingInherited?: boolean;
   /**
-   * Smart forms (T-194, D-611): check the template's show-when and
+   * Smart forms (T-194, D-612): check the template's show-when and
    * calculation rules. On unless `false`; turned off only by checks of a
    * partial set of values (a public view, inherited values), which can't
    * see every field a rule reads.
@@ -1701,7 +1701,7 @@ export function checkRecordAgainstTemplate(
     );
     const byKey = new Map<string, FieldDefinition>();
     for (const field of fields) byKey.set(field.key, field);
-    // Smart forms (T-194, D-611): a hidden field is never required.
+    // Smart forms (T-194, D-612): a hidden field is never required.
     const smart = ownValue(options, "smartRules") !== false && hasSmartRules(template);
     const hidden: ReadonlySet<string> = smart
       ? hiddenFields(template, record.fields)
@@ -2232,7 +2232,7 @@ function ownOnly(
 }
 
 // ---------------------------------------------------------------------------
-// Smart forms (T-194, D-611): fields shown only when another field passes a
+// Smart forms (T-194, D-612): fields shown only when another field passes a
 // test, and fields that fill themselves. Rules are data in the template,
 // checked here, and evaluated by the same functions in the editor, imports
 // and the server's check. Kept in this module (not one of its own) so the
@@ -2585,7 +2585,7 @@ function passes(rule: ShowWhen, value: JsonValue | undefined): boolean {
 }
 
 /**
- * The keys of the fields a record's values hide (T-194, D-611): a field is
+ * The keys of the fields a record's values hide (T-194, D-612): a field is
  * hidden when its show-when test fails on the other field's value, and a
  * hidden field counts as empty for any rule that reads it. Rules that
  * don't make sense (a template that never passed `validateTemplate`) hide
@@ -2645,7 +2645,7 @@ function joinPart(value: JsonValue | undefined, field: FieldDefinition | undefin
 }
 
 /**
- * What a calculated field holds for these values (T-194, D-611), or
+ * What a calculated field holds for these values (T-194, D-612), or
  * undefined when there is nothing to work out (no source has a value, a
  * date isn't day-precise, the result would be out of range). Hidden
  * sources count as empty. Never throws.
@@ -2711,7 +2711,7 @@ export function calculatedValue(
 }
 
 /**
- * The values with every shown calculated field filled in (T-194, D-611):
+ * The values with every shown calculated field filled in (T-194, D-612):
  * its worked-out value, or left out when there is nothing to work out.
  * Hidden fields keep whatever they hold, calculated or not; nothing else
  * changes. What the editor, imports and the service run before a save, so
@@ -2767,7 +2767,7 @@ function ruleWords(rule: ShowWhen, source: FieldDefinition | undefined): string 
 }
 
 /**
- * The smart rules' part of the record check (T-194, D-611): a hidden field
+ * The smart rules' part of the record check (T-194, D-612): a hidden field
  * may only keep the value it had (`previous`; none for a new record), and a
  * shown calculated field must hold what its calculation works out.
  */

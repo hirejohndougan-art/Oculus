@@ -1,4 +1,4 @@
-// Smart forms through the service (T-194, D-611), over a fresh database:
+// Smart forms through the service (T-194, D-612), over a fresh database:
 // calculated fields fill themselves on every save, whatever was sent; a
 // field hidden by its show-when rule refuses a new value but keeps the one
 // it had. Every person, site and record here is invented.

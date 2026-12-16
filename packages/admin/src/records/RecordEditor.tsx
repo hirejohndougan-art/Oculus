@@ -523,7 +523,7 @@ function Editor(props: EditorProps) {
     !(proposedAs !== undefined && sameDraft(draft, proposedAs, template));
   const readOnly = !can.edit;
   const fieldKeys = useMemo(() => new Set((template?.fields ?? []).map((f) => f.key)), [template]);
-  // Smart forms (T-194b, D-611): the values as they would be saved, for the rules.
+  // Smart forms (T-194b, D-612): the values as they would be saved, for the rules.
   const smartValues = useMemo(
     () =>
       (recordDraft(draft, template, reply?.record).fields ?? {}) as Readonly<

@@ -959,13 +959,13 @@ function FieldCard(props: {
   );
 }
 
-/** The kinds each test reads, and each calculation's target and sources (D-611). */
+/** The kinds each test reads, and each calculation's target and sources (D-612). */
 const COMPARABLE: ReadonlySet<string> = new Set(["text", "list", "number", "yes_no"]);
 const ONE_OF: ReadonlySet<string> = new Set(["text", "list"]);
 const JOIN_PARTS: ReadonlySet<string> = new Set(["text", "list", "date", "number"]);
 
 /**
- * Smart forms in a field's card (T-194b, D-611): "Show this field" (always,
+ * Smart forms in a field's card (T-194b, D-612): "Show this field" (always,
  * or only while another field passes a test) and "Fills itself" (a total,
  * years or days between two dates, or parts joined). The server checks the
  * rules when the template is saved; the choices here only offer what fits.

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Smart forms in the admin (T-194b, D-611): the record editor asks only for
+// Smart forms in the admin (T-194b, D-612): the record editor asks only for
 // fields their rules show, keeps a hidden field's stored value (staff only,
 // with why) and sends that value back, and shows a calculated field read
 // only as worked out; the admin's rules agree with core's; the template

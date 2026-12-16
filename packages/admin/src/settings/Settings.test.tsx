@@ -684,7 +684,7 @@ describe("templates", () => {
     });
   });
 
-  it("sets a field to show only when another has a value (T-194b, D-611)", async () => {
+  it("sets a field to show only when another has a value (T-194b, D-612)", async () => {
     const sent = server({
       "PUT /api/templates/lantern": (s) => [
         200,

@@ -565,7 +565,7 @@ export function planSpreadsheetImport(
         title,
         createdAt: stamp,
         updatedAt: stamp,
-        // Smart forms (T-194, D-611): calculated fields fill themselves.
+        // Smart forms (T-194, D-612): calculated fields fill themselves.
         fields: fillCalculatedFields(
           template,
           fields as Parameters<typeof fillCalculatedFields>[1],

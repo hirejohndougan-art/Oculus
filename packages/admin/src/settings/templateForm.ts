@@ -104,9 +104,9 @@ export interface FieldDraft {
   /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
   readonly min: string;
   readonly max: string;
-  /** Smart forms (T-194b, D-611): "show only when" as typed; `field` "" for always shown. */
+  /** Smart forms (T-194b, D-612): "show only when" as typed; `field` "" for always shown. */
   readonly showWhen: ShowWhenDraft;
-  /** Smart forms (T-194b, D-611): "fills itself" as chosen; `kind` "" for typed by hand. */
+  /** Smart forms (T-194b, D-612): "fills itself" as chosen; `kind` "" for typed by hand. */
   readonly calculate: CalculationDraft;
 }
 
@@ -431,7 +431,7 @@ export function fieldFromDraft(
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }
   if (d.kind === "group") out.subfields = d.subfields.map(subfieldFromDraft);
-  // Smart forms (T-194b, D-611): the server checks the rules with the template.
+  // Smart forms (T-194b, D-612): the server checks the rules with the template.
   const showWhen = showWhenFromDraft(d.showWhen, kinds.get(d.showWhen.field));
   if (showWhen !== undefined) out.showWhen = showWhen;
   const calculate = calculationFromDraft(d.calculate);

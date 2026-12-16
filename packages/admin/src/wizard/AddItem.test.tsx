@@ -97,7 +97,7 @@ describe("Catalog an item (T-180)", () => {
     });
   });
 
-  it("doesn't ask for a field its rule hides, nor one that fills itself (T-194c, D-611)", async () => {
+  it("doesn't ask for a field its rule hides, nor one that fills itself (T-194c, D-612)", async () => {
     const smart: FieldTemplate = {
       ...ITEM,
       fields: [

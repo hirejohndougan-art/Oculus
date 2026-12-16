@@ -95,7 +95,7 @@ export interface WizardProps<A> {
   readonly saveForApproval?: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
   /**
    * The steps for the answers so far, when they depend on them (smart forms,
-   * T-194c, D-611: a field its rule hides isn't asked). Left out: `steps`.
+   * T-194c, D-612: a field its rule hides isn't asked). Left out: `steps`.
    */
   readonly stepsFor?: (answers: A) => readonly WizardStep[];
 }

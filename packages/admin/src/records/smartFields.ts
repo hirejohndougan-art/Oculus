@@ -1,5 +1,5 @@
 /**
- * Smart forms in the record editor (T-194b, D-611): which fields a record's
+ * Smart forms in the record editor (T-194b, D-612): which fields a record's
  * values hide, and what a calculated field holds. The same rules as core's
  * `hiddenFields` and `calculatedValue` (templates.ts), written again here so
  * the admin's bundle doesn't take core's template module; smartFields.test.ts

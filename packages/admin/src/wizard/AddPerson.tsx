@@ -257,7 +257,7 @@ export function AddPerson(props: { readonly siteId: string }) {
   }
   const steps = personSteps(template);
   const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
-  // Smart forms (T-194c, D-611): a field its rule hides isn't asked, and one
+  // Smart forms (T-194c, D-612): a field its rule hides isn't asked, and one
   // that fills itself never is.
   const stepsFor = (a: PersonAnswers): readonly WizardStep[] => {
     const values = recordDraft(personDraft(a, [], template, steps), template).fields as Readonly<

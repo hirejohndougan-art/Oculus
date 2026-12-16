@@ -53,7 +53,7 @@ import { sql } from "./sql.js";
 
 /**
  * The record with its calculated fields filled in from its template as it
- * is now (T-194, D-611), before a save's checks, so a calculated value is
+ * is now (T-194, D-612), before a save's checks, so a calculated value is
  * never typed and never stale. A record whose template has no calculation,
  * or can't be read (the checks then refuse it), comes back as it was.
  */

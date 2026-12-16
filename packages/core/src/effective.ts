@@ -820,7 +820,7 @@ function compose(
     });
   }
 
-  // Smart forms (T-194, D-611): a value kept in a field its show-when rule
+  // Smart forms (T-194, D-612): a value kept in a field its show-when rule
   // hides is staff only, never published, while the rule hides it.
   if (hasSmartRules(own.template)) {
     const values: Record<string, FieldValue> = Object.create(null) as Record<string, FieldValue>;
