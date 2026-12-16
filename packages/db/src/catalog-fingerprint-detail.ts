@@ -641,7 +641,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_wanted: "39d9abfbaa02f2de",
     file_text_words: "84330083f6ba010e",
     file_texts: "5dc562d2c545b708",
-    final_deletions: "80b2b5d335f4e957",
+    final_deletions: "957b1034f936a042",
     former_identifiers: "18d354224e674cd7",
     gift_designations: "c9d5b5ca925da40c",
     gift_versions: "9ab204a643fd3ab1",

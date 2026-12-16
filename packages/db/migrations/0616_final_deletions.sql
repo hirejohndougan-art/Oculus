@@ -24,9 +24,11 @@ CREATE TABLE public.final_deletions (
   record_id uuid NOT NULL,
   deletion_version integer NOT NULL,
   marked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  PRIMARY KEY (organization_id, record_id, deletion_version),
-  FOREIGN KEY (organization_id, record_id, deletion_version)
-    REFERENCES public.record_versions (organization_id, record_id, version)
+  PRIMARY KEY (organization_id, record_id, deletion_version)
+  -- No foreign key to record_versions: final_deletions_check already admits
+  -- only the record's latest version, a deletion, and a reference would make
+  -- TRUNCATE of record_versions fail on the key before its append-only
+  -- trigger can refuse it (record-versions.test; train-M3-20).
 );
 
 -- Marked only when due: the deletion is the record's latest version and

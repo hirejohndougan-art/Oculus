@@ -47,7 +47,8 @@ BEGIN
   RETURN OLD;
 END
 $$;
-REVOKE ALL ON FUNCTION public.stored_files_keep_removed() FROM PUBLIC;
+-- No REVOKE: a trigger function can't be called on its own, and Oculus's
+-- backups expect no function revocations (backup.ts, --no-privileges; train-M3-20).
 
 CREATE TRIGGER stored_files_keep_removed AFTER DELETE ON public.stored_files
   FOR EACH ROW EXECUTE FUNCTION public.stored_files_keep_removed();
