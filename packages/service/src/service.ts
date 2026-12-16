@@ -7083,6 +7083,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "nagpraMark",
         "setNagpraMark",
         "nagpraHistory",
+        "nagpraHandling",
         "nagpraConsents",
         "recordNagpraConsent",
         "withdrawNagpraConsent",

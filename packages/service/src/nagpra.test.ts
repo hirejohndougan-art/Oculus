@@ -633,3 +633,44 @@ describe("NAGPRA consents and the refusals (T-171b2)", () => {
     ).toEqual(["nagpra_consent_needed"]);
   });
 });
+
+describe("NAGPRA handling instructions (T-171b3)", () => {
+  it("are shown to anyone who may see the record, and nothing else of the mark", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+    expect(ok(await service.nagpraHandling(who(w, w.cataloger), w.basket))).toEqual({
+      recordId: w.basket,
+      handling: null,
+      canView: false,
+    });
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.basket, {
+        mark: {
+          category: "human_remains",
+          note: "Invented note.",
+          handling: "Gloves; keep covered.",
+        },
+      }),
+    );
+    expect(ok(await service.nagpraHandling(who(w, w.watcher), w.basket))).toEqual({
+      recordId: w.basket,
+      handling: "Gloves; keep covered.",
+      canView: false,
+    });
+    expect(ok(await service.nagpraHandling(who(w, w.reader), w.basket)).canView).toBe(true);
+    // A scan is handled as the record it shows.
+    expect(ok(await service.nagpraHandling(who(w, w.watcher), w.scan)).handling).toBe(
+      "Gloves; keep covered.",
+    );
+    // Someone of another site is told there is no such record.
+    expect(codes(await service.nagpraHandling(who(w, w.stranger), w.basket))).not.toEqual([]);
+    // A mark with no handling instructions says nothing.
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.draft, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    expect(ok(await service.nagpraHandling(who(w, w.cataloger), w.draft)).handling).toBeNull();
+  });
+});

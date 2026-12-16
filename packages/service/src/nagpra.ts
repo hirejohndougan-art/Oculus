@@ -104,6 +104,22 @@ export interface NagpraOperations {
     context: unknown,
     recordId: unknown,
   ): Promise<ServiceResult<readonly StoredNagpraChange[]>>;
+  /**
+   * A record's handling instructions (T-171b3, D-503: shown to anyone who
+   * may see the record, so whoever handles it knows how): the text, or null
+   * when it has no mark or the mark gives none. Nothing else of the mark.
+   */
+  nagpraHandling(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<
+    ServiceResult<{
+      readonly recordId: RecordId;
+      readonly handling: string | null;
+      /** Whether the person holds `nagpra.view` there (and may read the mark itself). */
+      readonly canView: boolean;
+    }>
+  >;
   /** A record's consents (T-171b2, `nagpra.view`). */
   nagpraConsents(context: unknown, recordId: unknown): Promise<ServiceResult<NagpraConsentsView>>;
   /**
@@ -154,7 +170,11 @@ export function nagpraOperations(run: Runner): NagpraOperations {
     who: { organizationId: OrganizationId; actor: string },
     recordId: unknown,
     mode: "read" | "write",
-  ): Promise<{ ok: true; recordId: RecordId; userId: UserId; edits: boolean } | ServiceRefusal> {
+    seeingOnly = false,
+  ): Promise<
+    | { ok: true; recordId: RecordId; userId: UserId; edits: boolean; views: boolean }
+    | ServiceRefusal
+  > {
     if (!isRecordId(recordId)) {
       return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
     }
@@ -184,9 +204,11 @@ export function nagpraOperations(run: Runner): NagpraOperations {
     // Someone who can't see the record is told there is no such record.
     const seen = await checker.onRecord(position, []);
     if (seen) return seen;
-    if ((await checker.onRecord(position, ["nagpra.view"])) !== undefined) return NOT_PERMITTED();
+    const views = (await checker.onRecord(position, ["nagpra.view"])) === undefined;
+    if (seeingOnly) return { ok: true, recordId, userId: access.userId, edits: false, views };
+    if (!views) return NOT_PERMITTED();
     const edits = (await checker.onRecord(position, ["nagpra.edit"])) === undefined;
-    return { ok: true, recordId, userId: access.userId, edits };
+    return { ok: true, recordId, userId: access.userId, edits, views };
   }
 
   async function view(
@@ -326,6 +348,26 @@ export function nagpraOperations(run: Runner): NagpraOperations {
         return {
           ok: true,
           value: await readNagpraHistory(tx, who.organizationId, found.recordId),
+        };
+      });
+    },
+
+    nagpraHandling(context, recordId) {
+      return run("nagpraHandling", context, async (tx, who) => {
+        const found = await recordFor(tx, who, recordId, "read", true);
+        if (!found.ok) return found;
+        let mark = await readNagpraMark(tx, who.organizationId, found.recordId);
+        if (mark === undefined) {
+          // A scan is handled as the record it shows (0595's record_nagpra_hides).
+          const place = await readRecordPlace(tx, who.organizationId, found.recordId);
+          if (place?.kind === "digital_asset" && place.represents != null) {
+            mark = await readNagpraMark(tx, who.organizationId, place.represents);
+          }
+        }
+        const handling = mark === undefined || mark.handling === "" ? null : mark.handling;
+        return {
+          ok: true,
+          value: Object.freeze({ recordId: found.recordId, handling, canView: found.views }),
         };
       });
     },

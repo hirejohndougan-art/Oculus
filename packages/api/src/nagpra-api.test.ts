@@ -91,6 +91,12 @@ describe("the NAGPRA mark over HTTP (T-171b1)", () => {
     expect(set.json).toMatchObject({ mark: { category: "human_remains" }, canChange: true });
     expect((await call("GET", path, "cataloger")).status).toBe(403);
     expect((await call("PUT", path, "cataloger", { mark: null })).status).toBe(403);
+    // The handling instructions, for anyone who may see the record (T-171b3).
+    expect((await call("GET", `${path}/handling`, "cataloger")).json).toEqual({
+      recordId: basket,
+      handling: "Keep covered.",
+      canView: false,
+    });
     const history = await call("GET", `${path}/history`, "root");
     expect((history.json.changes as unknown[]).length).toBe(1);
     expect((await call("PUT", path, "root", { mark: null, extra: 1 })).status).toBe(422);

@@ -116,6 +116,7 @@ const CulturalLabelsPanel = lazy(() =>
 const TranscriptionPanel = lazy(() =>
   import("./TranscriptionPanel").then((m) => ({ default: m.TranscriptionPanel })),
 );
+const NagpraPanel = lazy(() => import("./NagpraPanel").then((m) => ({ default: m.NagpraPanel })));
 const CulturalProtocolPanel = lazy(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
 );
@@ -938,6 +939,16 @@ function Editor(props: EditorProps) {
           recordSiteId={reply.record.siteId}
         />
       )}
+      {/* NAGPRA (T-171b3), near the top so whoever handles it reads how: handling instructions for anyone who sees the record; the mark and consents for nagpra.view holders (the server says). */}
+      {reply !== undefined ? (
+        <Suspense fallback={null}>
+          <NagpraPanel
+            key={`${reply.record.id}-nagpra`}
+            siteId={siteId}
+            recordId={reply.record.id}
+          />
+        </Suspense>
+      ) : null}
       {reply?.staffOnlyImport !== undefined && state !== "published" ? (
         <Note tone="amber">
           {reply.staffOnlyImport.above

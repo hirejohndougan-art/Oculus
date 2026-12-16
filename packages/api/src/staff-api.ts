@@ -448,6 +448,7 @@ export const NAGPRA_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/nagpra" },
   { method: "PUT", path: "/api/records/:id/nagpra" },
   { method: "GET", path: "/api/records/:id/nagpra/history" },
+  { method: "GET", path: "/api/records/:id/nagpra/handling" },
   { method: "GET", path: "/api/records/:id/nagpra/consents" },
   { method: "POST", path: "/api/records/:id/nagpra/consents" },
   { method: "POST", path: "/api/records/:id/nagpra/consents/:consentId/withdraw" },

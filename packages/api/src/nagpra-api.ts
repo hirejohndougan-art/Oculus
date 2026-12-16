@@ -12,6 +12,8 @@
  * - `PUT` there `{ mark: { category, note?, handling? } }` or
  *   `{ mark: null }` (`nagpra.edit`, the tools on).
  * - `GET /api/records/:id/nagpra/history`: `{ changes }`, newest first.
+ * - `GET /api/records/:id/nagpra/handling` (T-171b3): `{ recordId,
+ *   handling }` for anyone who may see the record (D-503).
  * - `GET /api/records/:id/nagpra/consents` (T-171b2, D-603): `{ recordId,
  *   marked, today, consents, canChange }` (`nagpra.view`).
  * - `POST` there `{ consent: { parties, givenOn, uses, conditions?,
@@ -77,6 +79,15 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         const extra = onlyKeys(body, ["mark"], reply);
         if (extra) return extra;
         const result = await service.setNagpraMark(context, id(request), { mark: body.mark });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/nagpra/handling",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.nagpraHandling(context, id(request));
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),
