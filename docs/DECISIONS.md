@@ -5643,6 +5643,11 @@ Builds T-144b1 on D-542 (the split and shared rules), D-086 (content stored once
 - *For John:* either raise `adminJsGzipBytes` (about 600 KB covers these four and some room), or have the date helper ask the server (a small route using edtfFromText; saves about 8 KB but adds a start-up module, and start-up is at 330 of 330), or both. Until then the held tasks stay held.
 - *Rejected:* dropping the date helper or the condition-check steps to fit (they are the tasks' content).
 
+## D-455: Round 3 wizards run on the existing routes; reconcile reads records one at a time (T-181, T-182, T-188, T-191; 2026-12-15, N6)
+
+- *Decided:* each wizard saves only through a route that already exists (`POST /api/accessions`, `/api/intakes`, `/api/exits`, `/api/deed-templates` then `PUT`, `PUT /api/records/:id`, `submit-for-review`), so the server's checks, rights and change log apply and no migration was needed. A wizard's words go in the admin catalog (`en-admin.ts`) and each wizard is a lazily loaded chunk, so start-up stays at 338 of 340 modules and the admin's first load at 540 of 570 KB. "Log a donation" saves a gift as an accession and a loan for study or an undecided offer as an intake (the decide-by date is kept in the intake's return-by day and a note, as the intake has no field of its own). "Make a deed of gift form" always makes a new draft copy and never approves anything. "File records that need sorting" reads the site's list a page at a time and fetches each record to test it, passing over those without the problem, because the list does not carry field values; a server route that counts such records would be faster on a large site.
+- *For John:* nothing needed. Moving objects and deaccession (T-191) and the small leftovers are filed as S-475, and the reconcile leftovers as S-476.
+
 ## D-469: Policies may name loans; value at risk by place and by exhibition, counted only where the person holds Finances (T-170c2a; 2026-12-14, N7)
 
 - **Status:** accepted (T-170c2a built by N7, not reviewed; risky: money). Builds on D-468 (policies), D-467 (the current valuation), D-338 (Finances), D-196 (loans).
