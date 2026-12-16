@@ -526,6 +526,18 @@ export {
   type StoredLabelChange,
   type StoredRecordLabels,
 } from "./cultural-labels.js";
+// The NAGPRA switch and mark (T-171b1, D-602; migration 0601).
+export {
+  MAX_NAGPRA_HISTORY,
+  NAGPRA_TABLE_PRIVILEGES,
+  readNagpraEnabled,
+  readNagpraHistory,
+  readNagpraMark,
+  writeNagpraEnabled,
+  writeNagpraMark,
+  type StoredNagpraChange,
+  type StoredNagpraMark,
+} from "./nagpra.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,

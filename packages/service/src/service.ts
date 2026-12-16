@@ -218,6 +218,7 @@ import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
+import type { NagpraOperations } from "./nagpra.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
 import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
@@ -969,6 +970,7 @@ export interface RecordService
     SignInProviderOperations,
     CulturalProtocolOperations,
     CulturalLabelOperations,
+    NagpraOperations,
     TranscriptionOperations,
     ItemMessageOperations,
     SubmissionDraftOperations,
@@ -6759,6 +6761,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ),
         ),
       ["recordLabels", "setRecordLabels", "recordLabelHistory"],
+    ),
+    // The NAGPRA switch and mark (T-171b1, D-602).
+    ...onDemand<NagpraOperations>(
+      async () => (await import("./nagpra.js")).nagpraOperations(run),
+      ["nagpraSettings", "setNagpraSettings", "nagpraMark", "setNagpraMark", "nagpraHistory"],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).
     ...onDemand<SignInPictureOperations>(

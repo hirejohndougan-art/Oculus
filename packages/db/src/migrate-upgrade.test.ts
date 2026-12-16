@@ -251,6 +251,9 @@ const COVERED = [
   // 0580 (S-298, renumbered from 0551, N9) adds oai_datestamps.record_type_key, empty for every
   // stored row (the next pass fills it): a test of its own below.
   "0580_oai_set_of_each_record_type.sql",
+  // custom_roles' permission check with the NAGPRA permissions (T-171b1, N12);
+  // the rows are untouched: a test of its own below.
+  "0601_nagpra_marks.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -869,6 +872,43 @@ describe("upgrading a database that holds data", () => {
         JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
         WHERE n.nspname = 'public' AND NOT c.convalidated`),
     ).toEqual([]);
+  });
+
+  it("keeps custom roles through 0601, which then may hold the NAGPRA permissions", async () => {
+    const { db, url } = await migratedTo("0600");
+    const org = randomUUID();
+    const user = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+        VALUES (${org}::uuid, 'desk', 'Front desk',
+                ARRAY['researchers.view', 'researchers.edit'], ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(c) AS row FROM public.custom_roles c WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const officer = (key: string, permissions: string) => sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${org}::uuid, ${key}, 'NAGPRA officer', ${permissions}::text[], ${user}::uuid)`;
+    await expect(db.execute(officer("officer", "{nagpra.view}"))).rejects.toThrow();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0601_nagpra_marks.sql");
+    expect(await rows()).toEqual(before);
+    await db.execute(officer("officer", "{records.view,nagpra.view,nagpra.edit}"));
+    // Editing comes with seeing.
+    await expect(db.execute(officer("o_two", "{nagpra.edit}"))).rejects.toThrow();
+    // No built-in role holds them.
+    const [held] = await db.rows<{ p: string[] }>(
+      sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
+    );
+    expect(held?.p).not.toContain("nagpra.view");
   });
 
   it("gives the site manager the Finances permissions at 0474, custom roles untouched", async () => {

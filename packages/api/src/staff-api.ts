@@ -430,6 +430,15 @@ export const LABEL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/cultural-labels/history" },
 ] as const);
 
+/** The NAGPRA switch and mark (T-171b1, D-602), their module loaded on first use. */
+export const NAGPRA_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/nagpra/settings" },
+  { method: "PUT", path: "/api/nagpra/settings" },
+  { method: "GET", path: "/api/records/:id/nagpra" },
+  { method: "PUT", path: "/api/records/:id/nagpra" },
+  { method: "GET", path: "/api/records/:id/nagpra/history" },
+] as const);
+
 /** A Local Contexts Hub project's Labels (T-173c, D-601), their module loaded on first use. */
 export const LOCAL_CONTEXTS_ROUTES = Object.freeze([
   { method: "GET", path: "/api/local-contexts/status" },
@@ -3741,6 +3750,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // TK and BC Labels on records (T-173d).
     ...lazyRoutes(LABEL_ROUTES, async () =>
       (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
+    ),
+    // The NAGPRA switch and mark (T-171b1, D-602).
+    ...lazyRoutes(NAGPRA_ROUTES, async () =>
+      (await import("./nagpra-api.js")).nagpraApiRoutes({ service, log, signedIn }),
     ),
     // A Local Contexts Hub project's Labels, for staff to look over (T-173c, D-601).
     ...lazyRoutes(LOCAL_CONTEXTS_ROUTES, async () =>
