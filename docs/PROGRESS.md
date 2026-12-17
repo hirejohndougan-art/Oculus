@@ -4,6 +4,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-17 05:31 CT · merge train M3, train-M3-25 (one-time run: S-624 only)
+
+John (2026-12-17 03:51 CT): "Allow the merge to finish and nothing else." Merged only N13's S-624 from autopilot/N13; no other branch, no scheduled task changed, no builder woken.
+- N13: S-624 (a Text (OCR) tab on the record editor after Files: each page file's state, its text beside its picture in TextPanel, "Read the text of every file here"; volunteer transcription moved there; D-625, D-626; no migration).
+- Train fixes: none needed. The branch sat on main's tip, so the merge had no conflicts and no migration to renumber.
+- Gate: on train-M3-25: case, Prettier, ESLint in parts (each package, then the rest; the whole-tree run was killed for memory on this 8 GB machine), typecheck, 11,668 tests, build, budgets (admin first load 547 of 570 KB; one-request start-up 338 of 340), e2e (14), audit, licenses, baseline: all passed. Baseline raised 11,656 to 11,668. Main did not move meanwhile.
+- Left: nothing from this run.
+
 ## 2026-12-16 18:47 CT · merge train M3, train-M3-23 (round 3, twenty-first batch)
 
 Merged N12, N13, N18 (all Opus, straight to the gate) and R1, in that order. 6 builder lines marked merged (S-542 in part).
