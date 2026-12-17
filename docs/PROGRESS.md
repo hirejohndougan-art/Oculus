@@ -4,6 +4,17 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-16 18:47 CT · merge train M3, train-M3-23 (round 3, twenty-first batch)
+
+Merged N12, N13, N18 (all Opus, straight to the gate) and R1, in that order. 6 builder lines marked merged (S-542 in part).
+- N12: T-171c1 (NAGPRA summaries and inventories: storage, federal-business-day deadlines, extensions, the service and routes, D-607; migration 0619).
+- N13: S-620 (tabs on the record editor, D-620; John's one-run request).
+- N18: S-541 (second copies of large files in parts across runs, D-619; migration 0619 renumbered 0620), S-542 part a (put a damaged copy back from the other copy; its D-620 renumbered D-623, as N13 holds D-620), S-483 (starter stage sets with the profiles, D-621), T-192d (spreadsheet import reads the newer kinds' words, D-622).
+- R1 reviewed 5 items (T-156, T-167a, T-167b, S-507, T-196c2) and fixed 3 problems: a provider account stayed tied after its issuer or client changed (T-156); a multipart message form was read before it was counted (T-196c2); the writer could delete any transcription from a trigger of its own on a temporary table, past 0590's guard (S-507; migration 0618 renumbered 0621, as main holds 0618_transcription_seals). T-167a and T-167b: no findings. Its D-619 renumbered D-624 (N18 holds D-619).
+- Train fixes: conflicts in DECISIONS.md (all entries kept, the two renumbered above with every reference), transcriptions.test.ts (N12's and R1's tests both kept) and the catalog fingerprints (regenerated with `npm run db:fingerprints` after 0619 to 0621). The gate's e2e failed two tests from S-620: records.spec and uploads.spec looked for the History and Files panels on the first screen; they now open those tabs first (the checks themselves unchanged).
+- Gate: on train-M3-23: case, Prettier, ESLint in parts (each package, then the rest; the whole-tree run was killed for memory on this 7 GB machine), typecheck, 11,656 tests, build, budgets (admin first load 546 of 570 KB; one-request start-up 338 of 340), e2e (14, after the fix above, rerun with audit, licenses and baseline), audit, licenses, baseline: all passed. Baseline raised 11,612 to 11,656. Main gained only docs meanwhile (S-621, S-622 filed by John).
+- Left: N6's T-186 waits on T-116 (still open); N15's S-585 waits on John; N12 (T-171c2 and the rest) and N18 (S-542b, T-151, T-178) still have lines and are on. No builder woken: N15 (and N6, if off) have no waiting line whose dep finished and no HELD line.
+
 ## 2026-12-16 14:22 CT · merge train M3, train-M3-22 (round 3, twentieth batch)
 
 Merged N12 and N18 (both Opus, straight to the gate); R1 had nothing new. 11 builder lines marked merged.
