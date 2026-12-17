@@ -19,6 +19,20 @@ import type {
 
 export const recordKey = (recordId: string) => ["record", recordId] as const;
 export const versionsKey = (recordId: string) => ["record", recordId, "versions"] as const;
+/** A digital asset's files (FilesPanel's list, shared with the record editor's tabs, S-624). */
+export const filesKey = (recordId: string) => ["record", recordId, "files"] as const;
+
+/** A record's volunteer transcription (TranscriptionPanel's, shared with the editor's tabs, S-624). */
+export const transcriptionKey = (recordId: string) =>
+  ["record", recordId, "transcription"] as const;
+
+/** The files whose pages have text (T-117d): page images (not SVG) and PDFs. */
+export function hasPages(mediaType: string): boolean {
+  return (
+    (mediaType.startsWith("image/") && mediaType !== "image/svg+xml") ||
+    mediaType === "application/pdf"
+  );
+}
 
 export function useSiteAbilities(siteId: string | undefined) {
   return useQuery({

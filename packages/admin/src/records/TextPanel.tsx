@@ -88,6 +88,8 @@ interface Props {
   /** The file may be shown (its virus scan allows it). */
   readonly showImage: boolean;
   readonly onClose: () => void;
+  /** After its text is saved or asked to be read (the Text tab's states, S-624). */
+  readonly onChanged?: () => void;
 }
 
 export default function TextPanel(props: Props) {
@@ -147,6 +149,7 @@ export default function TextPanel(props: Props) {
       });
       queries.setQueryData(["page-text", recordId, file.id, page], reply.page);
       await queries.invalidateQueries({ queryKey: listKey });
+      props.onChanged?.();
       setDraft(undefined);
       setNotice({
         tone: "green",
@@ -178,6 +181,7 @@ export default function TextPanel(props: Props) {
         body: { read: {} },
       });
       await queries.invalidateQueries({ queryKey: listKey });
+      props.onChanged?.();
       setNotice({ tone: "blue", text: t("text_panel.read_asked") });
     } catch (error) {
       setNotice({ tone: "amber", text: problemText(error) });

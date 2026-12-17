@@ -61,6 +61,7 @@ declare const styles: {
   readonly table: string;
   readonly tableWrap: string;
   readonly tag: string;
+  readonly textFiles: string;
   readonly textarea: string;
   readonly thumb: string;
   readonly thumbButton: string;

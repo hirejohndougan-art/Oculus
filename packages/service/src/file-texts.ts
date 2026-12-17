@@ -36,21 +36,33 @@ import {
   readFileText,
   readFileTextReading,
   readFileTexts,
+  readRecordFileTextStates,
   readSiteOcrLanguages,
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
   type FileTextReading,
+  type RecordFileTextState,
   type StoredPageText,
   type StoredPageTextSummary,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, nagpraKeepsFiles, nagpraKept, readAccess } from "./access.js";
+import {
+  NOT_PERMITTED_MESSAGE,
+  nagpraKeepsFiles,
+  nagpraKept,
+  noSuchRecord,
+  readAccess,
+} from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 export type PageTextSummary = StoredPageTextSummary;
 export type PageTextReading = FileTextReading;
 export type PageText = StoredPageText;
+export type FileTextState = RecordFileTextState;
+
+/** The most files one "Read the text of every file here" asks to be read (S-624, D-625). */
+export const READ_ALL_LIMIT = 50;
 
 /** The most characters one page's text holds. */
 export const MAX_PAGE_TEXT = 100_000;
@@ -121,6 +133,26 @@ export interface FileTextOperations {
     fileId: unknown,
     input: unknown,
   ): Promise<ServiceResult<PageTextReading>>;
+  /**
+   * The Text tab's list (S-624): each of the record's files that takes
+   * text, with its pages that have text, how many a person checked, and
+   * its note. For people who may view the record.
+   */
+  recordTextStates(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<readonly FileTextState[]>>;
+  /**
+   * "Read the text of every file here" (S-624, D-625): notes each of the
+   * record's files that takes text, has no text and no note, to be read by
+   * machine in its home site's languages, at most `READ_ALL_LIMIT` at a
+   * time (`left`: how many more wait for another press). Needs
+   * `records.edit` on the record.
+   */
+  readRecordTexts(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<{ readonly queued: number; readonly left: number }>>;
   /** A site's OCR languages ("eng" when it has set none), for people who may see the site. */
   siteOcrLanguages(context: unknown, siteId: unknown): Promise<ServiceResult<string>>;
   /** Sets a site's OCR languages (`site.settings` there). */
@@ -316,6 +348,57 @@ export function fileTextOperations(run: Runner): FileTextOperations {
       mediaType: file.mediaType,
       mayPublish: may("records.publish"),
     };
+  }
+
+  /** The record as the person may `want` it (S-624): as `checked`, without a file. */
+  async function checkedRecord(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    recordId: unknown,
+    want: "records.view" | "records.edit",
+  ): Promise<ServiceRefusal | { readonly recordId: RecordId; readonly userId: string }> {
+    const org = who.organizationId;
+    const access = await readAccess(tx, org, who.actor);
+    if (!access.ok) return access;
+    if (!isRecordId(recordId)) return noSuchRecord();
+    if (want === "records.edit") {
+      await tx.execute(sql`
+        SELECT 1 FROM public.records
+        WHERE organization_id = ${org}::uuid AND id = ${recordId}::uuid FOR SHARE`);
+    }
+    const place = await readRecordPlace(tx, org, recordId);
+    const may = (permission: "records.view" | "records.edit"): boolean =>
+      place !== undefined &&
+      (access.value.systemManager ||
+        (place.siteId !== null && holdsForWholeCatalog(access.value, permission, place.siteId)));
+    if (!may("records.view")) return noSuchRecord();
+    if (
+      await nagpraKeepsFiles(tx, org, recordId, async () => {
+        if (access.value.systemManager) return true;
+        const holds = (siteId: RecordPlace["siteId"] | undefined): boolean =>
+          siteId != null && holdsForWholeCatalog(access.value, "nagpra.view", siteId);
+        if (!holds(place?.siteId)) return false;
+        if (place?.represents == null) return true;
+        return holds((await readRecordPlace(tx, org, place.represents))?.siteId);
+      })
+    ) {
+      return nagpraKept();
+    }
+    if (want === "records.edit" && !may("records.edit")) return NOT_PERMITTED();
+    return { recordId, userId: access.userId };
+  }
+
+  /** The record's files that take text, with their states. */
+  async function textStates(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    recordId: RecordId,
+  ): Promise<FileTextState[]> {
+    return (await readRecordFileTextStates(tx, organizationId, recordId))
+      .filter((f) => takesText(f.mediaType))
+      .map(({ fileId, pages, checked, reading }) =>
+        Object.freeze({ fileId, pages, checked, reading }),
+      );
   }
 
   return {
@@ -566,6 +649,33 @@ export function fileTextOperations(run: Runner): FileTextOperations {
           `user:${found.userId}`,
         );
         return noted === undefined ? UNKNOWN_FILE() : { ok: true, value: noted };
+      });
+    },
+
+    recordTextStates(context, recordId) {
+      return run("recordTextStates", context, async (tx, who) => {
+        const found = await checkedRecord(tx, who, recordId, "records.view");
+        if ("ok" in found) return found;
+        return { ok: true, value: await textStates(tx, who.organizationId, found.recordId) };
+      });
+    },
+
+    readRecordTexts(context, recordId) {
+      return run("readRecordTexts", context, async (tx, who) => {
+        const found = await checkedRecord(tx, who, recordId, "records.edit");
+        if ("ok" in found) return found;
+        // Unread: no page has text and no note waits (a problem is a note: read again one by one).
+        const unread = (await textStates(tx, who.organizationId, found.recordId)).filter(
+          (f) => f.pages === 0 && f.reading === null,
+        );
+        const now = unread.slice(0, READ_ALL_LIMIT);
+        for (const file of now) {
+          await wantFileText(tx, who.organizationId, file.fileId, null, `user:${found.userId}`);
+        }
+        return {
+          ok: true,
+          value: Object.freeze({ queued: now.length, left: unread.length - now.length }),
+        };
       });
     },
 

@@ -722,3 +722,18 @@
 .tabPanel[hidden] {
   display: none;
 }
+
+/* The Text tab's files (S-624): a name and its state, wrapping on a phone. */
+.textFiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.textFiles li {
+  overflow-wrap: anywhere;
+}
+.textFiles a[aria-current="true"] {
+  font-weight: 700;
+}
