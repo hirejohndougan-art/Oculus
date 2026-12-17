@@ -811,6 +811,11 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
  * - `PUT …/text/:page` `{ text: { text, languages, public? } }` with
  *   `If-None-Match: *` for a page with no text yet or `If-Match` with the
  *   version read: saved as a person's text, `{ page }` and its new ETag.
+ * - `GET /api/records/:id/text`: the Text tab's list (S-624), `{ files }`:
+ *   each file that takes text, `{ fileId, pages, checked, reading }`.
+ * - `POST /api/records/:id/text/read` `{}`: "Read the text of every file
+ *   here" (S-624, D-625; 202, `{ queued, left }`): the unread files, at
+ *   most 50 a press, noted for the background job.
  */
 export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -823,6 +828,26 @@ export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
   };
   const base = "/api/records/:id/files/:fileId/text";
   return [
+    {
+      method: "GET",
+      path: "/api/records/:id/text",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordTextStates(context, request.params.id ?? "");
+        return result.ok ? { files: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/text/read",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const result = await service.readRecordTexts(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(202);
+        return result.value;
+      }),
+    },
     {
       method: "GET",
       path: base,

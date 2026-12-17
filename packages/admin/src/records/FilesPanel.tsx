@@ -42,6 +42,7 @@ import { ConfirmPanel } from "./controls";
 import { FileViewer, fileUrl } from "./FileViewer";
 import { momentFromHash } from "./moments";
 import { whenText } from "./model";
+import { filesKey, hasPages } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 
@@ -262,13 +263,8 @@ const previewId = (fileId: string) => `preview-${fileId}`;
 const textButtonId = (fileId: string) => `text-of-${fileId}`;
 const historyButtonId = (fileId: string) => `history-of-${fileId}`;
 
-/** The files whose pages have text (T-117d): page images (not SVG) and PDFs. */
-export function hasPages(mediaType: string): boolean {
-  return (
-    (mediaType.startsWith("image/") && mediaType !== "image/svg+xml") ||
-    mediaType === "application/pdf"
-  );
-}
+// In queries.ts so the record editor can choose its tabs without this chunk (S-624).
+export { filesKey, hasPages };
 
 /** The placeholder's label: the image's format (server-side thumbnails are off until T-072). */
 const FORMAT_LABELS: Readonly<Record<string, string>> = {
@@ -355,8 +351,6 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
   );
 }
 
-export const filesKey = (recordId: string) => ["record", recordId, "files"] as const;
-
 /** "512 bytes", "14.2 KB", "3.1 MB", "1.2 GB" (1 KB = 1,024 bytes). */
 export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} ${bytes === 1 ? "byte" : "bytes"}`;
@@ -408,6 +402,11 @@ interface Props {
   readonly published?: boolean;
   /** May the person publish the record (its files' text too, T-117d). */
   readonly canPublish?: boolean;
+  /**
+   * Opens a file's text in the record editor's Text tab (S-624). Left out,
+   * "Text of <file>" opens the text here, below the list.
+   */
+  readonly onOpenText?: (fileId: string) => void;
 }
 
 export function FilesPanel(props: Props) {
@@ -955,7 +954,8 @@ export function FilesPanel(props: Props) {
                             variant="link"
                             id={textButtonId(f.id)}
                             onPress={() => {
-                              setTexting(f.id);
+                              if (props.onOpenText === undefined) setTexting(f.id);
+                              else props.onOpenText(f.id);
                             }}
                           >
                             {t("text_panel.open", { name: f.name })}

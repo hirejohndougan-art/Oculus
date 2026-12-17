@@ -273,6 +273,72 @@ export async function readFileTextReading(
   return row === undefined ? undefined : reading(row);
 }
 
+/** One file of a record as the Text tab lists it (S-624): what of its pages has text, and its note. */
+export interface RecordFileTextState {
+  readonly fileId: string;
+  /** Pages that have text. */
+  readonly pages: number;
+  /** Of those, pages a person wrote or checked. */
+  readonly checked: number;
+  readonly reading: FileTextReading | null;
+}
+
+/** The most files `readRecordFileTextStates` lists (a record's file list's limit). */
+export const RECORD_TEXT_FILES = 1000;
+
+/**
+ * Every file of one record with its pages' text counted and its note
+ * (S-624), in one read (staff only): the files that take text are the
+ * caller's to choose. At most `RECORD_TEXT_FILES` files, oldest first.
+ */
+export async function readRecordFileTextStates(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly (RecordFileTextState & { readonly mediaType: string })[]> {
+  if (!isRecordId(recordId)) return [];
+  const rows = await db.rows<
+    {
+      file_id: string;
+      media_type: string;
+      pages: number;
+      checked: number;
+    } & { [K in keyof ReadingRow]: ReadingRow[K] | null }
+  >(sql`
+    SELECT f.id::text AS file_id, f.media_type,
+      (SELECT count(*)::integer FROM public.file_texts t
+        WHERE t.organization_id = f.organization_id AND t.file_id = f.id) AS pages,
+      (SELECT count(*)::integer FROM public.file_texts t
+        WHERE t.organization_id = f.organization_id AND t.file_id = f.id
+          AND t.source = 'person') AS checked,
+      ${READING}
+    FROM public.stored_files f
+    LEFT JOIN public.file_text_wanted w
+      ON w.organization_id = f.organization_id AND w.file_id = f.id
+    WHERE f.organization_id = ${organizationId}::uuid AND f.record_id = ${recordId}::uuid
+    ORDER BY f.created_at, f.id
+    LIMIT ${RECORD_TEXT_FILES}::integer`);
+  return Object.freeze(
+    rows.map((row) =>
+      Object.freeze({
+        fileId: row.file_id,
+        mediaType: row.media_type,
+        pages: row.pages,
+        checked: row.checked,
+        reading:
+          row.requested_at === null
+            ? null
+            : reading({
+                requested_at: row.requested_at,
+                languages: row.languages,
+                attempts: row.attempts ?? 0,
+                problem: row.problem,
+              }),
+      }),
+    ),
+  );
+}
+
 /** How long a pass's claim on a note lasts (S-415): longer than any file's reading. */
 export const FILE_TEXT_CLAIM_MS = 30 * 60_000;
 

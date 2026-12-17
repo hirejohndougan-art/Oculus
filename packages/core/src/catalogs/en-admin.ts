@@ -5104,4 +5104,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "records.tabs.workflow": "Workflow",
   "records.tabs.history": "History",
   "records.tabs.unsaved": "{tab}, unsaved changes",
+  "records.tabs.text": "Text",
+  "records.text.title": "Text of the pages",
+  "records.text.files": "Files with pages",
+  "records.text.no_files": "This record has no page images or PDFs.",
+  "records.text.read_all": "Read the text of every file here",
+  "records.text.read_all.asked":
+    "{count, plural, one {# file waits} other {# files wait}} to be read by machine.",
+  "records.text.read_all.more":
+    "{count, plural, one {# file waits} other {# files wait}} to be read by machine. {left} more not read yet: press again once these are read.",
+  "records.text.read_all.none": "Every file here has text or is already waiting to be read.",
+  "records.text.state.not_read": "Not read",
+  "records.text.state.waiting": "Waiting",
+  "records.text.state.machine": "Read by machine",
+  "records.text.state.checked": "Checked",
+  "records.text.state.problem": "Problem",
 });

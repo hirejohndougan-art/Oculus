@@ -24,7 +24,8 @@
  *   a record that is ready for review, and a line says why it is missing.
  * - Leaving with unsaved changes asks first (in the app and on reload).
  * - Under the title, tabs (S-620): Details (the form and the panels about the
- *   object itself), then Files, Access and rights, Images, Community,
+ *   object itself), then Files, Text (S-624: page text and volunteer
+ *   transcription; the open file in `?file=`), Access and rights, Images, Community,
  *   Donation, Workflow and History, each only when it has something for this
  *   record. The open tab is in the address (`?tab=`); an old link to a panel
  *   opens its tab. A tab's panels load when it is first opened and then stay
@@ -32,7 +33,7 @@
  *   form has unsaved changes.
  *
  * Record text is shown as text only. The page's address holds nothing but
- * the record's ID and the open tab.
+ * the record's ID, the open tab and the file whose text is open.
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
@@ -102,7 +103,10 @@ import {
   mappingFits,
   proposalsKey,
   proposeChange,
+  filesKey,
+  hasPages,
   recordKey,
+  transcriptionKey,
   useApprovalStep,
   useDublinCoreMapping,
   useRecord,
@@ -125,9 +129,6 @@ const ImageRightsPanel = lazy(() =>
 const CulturalLabelsPanel = lazy(() =>
   import("./CulturalLabelsPanel").then((m) => ({ default: m.CulturalLabelsPanel })),
 );
-const TranscriptionPanel = lazy(() =>
-  import("./TranscriptionPanel").then((m) => ({ default: m.TranscriptionPanel })),
-);
 const NagpraPanel = lazy(() => import("./NagpraPanel").then((m) => ({ default: m.NagpraPanel })));
 const CulturalProtocolPanel = lazy(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
@@ -135,6 +136,7 @@ const CulturalProtocolPanel = lazy(() =>
 // The panels of the tabs after Details (S-620): each loaded when its tab is first opened.
 const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
 const ItemFiles = lazy(() => import("./ItemFiles").then((m) => ({ default: m.ItemFiles })));
+const TextTab = lazy(() => import("./TextTab"));
 const HiddenAssetPanel = lazy(() =>
   import("./HiddenAssetPanel").then((m) => ({ default: m.HiddenAssetPanel })),
 );
@@ -161,6 +163,7 @@ const DeedOfGiftPanel = lazy(() =>
 export const RECORD_TABS = [
   "details",
   "files",
+  "text",
   "access",
   "images",
   "community",
@@ -176,6 +179,8 @@ function tabLabel(tab: RecordTab): string {
       return t("records.tabs.details");
     case "files":
       return t("records.tabs.files");
+    case "text":
+      return t("records.tabs.text");
     case "access":
       return t("records.tabs.access");
     case "images":
@@ -199,13 +204,23 @@ function tabLabel(tab: RecordTab): string {
 export function recordTabs(
   kind: string | undefined,
   can: { readonly edit: boolean; readonly publish: boolean; readonly history: boolean },
-  has: { readonly deed: boolean; readonly stage: boolean },
+  has: {
+    readonly deed: boolean;
+    readonly stage: boolean;
+    /** A digital asset has a page image or PDF (S-624). */
+    readonly pages?: boolean;
+    /** Volunteer transcription has something for this person (open, or theirs to open). */
+    readonly transcription?: boolean;
+  },
 ): RecordTab[] {
   if (kind === undefined) return ["details"];
   const shown: Record<RecordTab, boolean> = {
     details: true,
-    // Files, or volunteer transcription for every kind but a digital asset.
-    files: true,
+    // A digital asset's files, or an item's scans.
+    files: ["digital_asset", "object", "archival_unit"].includes(kind),
+    // Page text (S-624): a digital asset's page images and PDFs; volunteer
+    // transcription for every other kind.
+    text: kind === "digital_asset" ? has.pages === true : has.transcription === true,
     access: can.edit || can.publish,
     images: kind === "digital_asset" && can.edit,
     // Cultural labels and NAGPRA's handling instructions are for anyone who sees the record.
@@ -221,7 +236,8 @@ export function recordTabs(
 export function tabOfHash(hash: string): RecordTab | undefined {
   if (hash.startsWith("#play=")) return "files";
   const anchor = hash.replace(/^#/, "");
-  if (["files-title", "item-files-title", "transcription-title"].includes(anchor)) return "files";
+  if (["files-title", "item-files-title"].includes(anchor)) return "files";
+  if (anchor === "transcription-title") return "text";
   if (anchor === "history-title") return "history";
   if (anchor === "nagpra-title") return "community";
   return (RECORD_TABS as readonly string[]).includes(anchor) ? (anchor as RecordTab) : undefined;
@@ -1023,9 +1039,35 @@ function Editor(props: EditorProps) {
     retry: false,
     enabled: reply !== undefined,
   });
-  const tabs = recordTabs(reply?.record.kind, can, {
+  // The Text tab (S-624): a digital asset's files (the Files tab's list, shared),
+  // or another record's volunteer transcription (its panel's query, shared).
+  const kind = reply?.record.kind;
+  const files = useQuery({
+    queryKey: filesKey(recordId),
+    queryFn: () =>
+      api<{ files: readonly { readonly mediaType: string; readonly nagpraKept?: true }[] }>(
+        `/api/records/${encodeURIComponent(recordId)}/files`,
+        { site: siteId },
+      ),
+    refetchOnWindowFocus: false,
+    enabled: kind === "digital_asset",
+  });
+  const transcription = useQuery({
+    queryKey: transcriptionKey(recordId),
+    queryFn: () =>
+      api<{ readonly open: boolean; readonly canChange: boolean }>(
+        `/api/records/${encodeURIComponent(recordId)}/transcription`,
+        { site: siteId },
+      ),
+    retry: false,
+    enabled: kind !== undefined && kind !== "digital_asset",
+  });
+  const tabs = recordTabs(kind, can, {
     deed: deed.data !== undefined,
     stage: stage.data?.set != null,
+    pages: (files.data?.files ?? []).some((f) => hasPages(f.mediaType) && f.nagpraKept !== true),
+    transcription:
+      transcription.data !== undefined && (transcription.data.canChange || transcription.data.open),
   });
   const location = useLocation();
   const asked = search.get("tab") ?? tabOfHash(location.hash) ?? "details";
@@ -1040,8 +1082,18 @@ function Editor(props: EditorProps) {
     const next = new URLSearchParams(search);
     if (tab === "details") next.delete("tab");
     else next.set("tab", tab);
+    // The open file belongs to the Text tab (S-624).
+    if (tab !== "text") next.delete("file");
     const query = next.toString();
     return `${location.pathname}${query === "" ? "" : `?${query}`}`;
+  };
+  /** The Text tab with a file's text open, or none (S-624). */
+  const textHref = (fileId: string | undefined) => {
+    const next = new URLSearchParams(search);
+    next.set("tab", "text");
+    if (fileId === undefined) next.delete("file");
+    else next.set("file", fileId);
+    return `${location.pathname}?${next.toString()}`;
   };
   const tabbed = tabs.length > 1;
   /** One tab's panel: hidden while another tab is open; not there until first opened. */
@@ -1766,6 +1818,13 @@ function Editor(props: EditorProps) {
               canUpload={can.edit}
               canPublish={can.publish}
               published={state === "published"}
+              {...(tabs.includes("text")
+                ? {
+                    onOpenText: (fileId: string) => {
+                      void navigate(textHref(fileId), { preventScrollReset: true });
+                    },
+                  }
+                : {})}
             />
           ) : null}
 
@@ -1782,16 +1841,26 @@ function Editor(props: EditorProps) {
               published={state === "published"}
             />
           ) : null}
-
-          {/* Volunteer transcription (T-140d2, D-504): the server says who may open or close it. */}
-          {reply !== undefined && reply.record.kind !== "digital_asset" ? (
-            <Suspense fallback={null}>
-              <TranscriptionPanel
-                key={`${reply.record.id}-transcription`}
-                siteId={siteId}
-                recordId={reply.record.id}
-              />
-            </Suspense>
+        </>,
+      )}
+      {tabPanel(
+        "text",
+        <>
+          {/* Page text (T-117d) and volunteer transcription (T-140d2, D-504): S-624. */}
+          {reply !== undefined ? (
+            <TextTab
+              key={`${reply.record.id}-text`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              kind={reply.record.kind}
+              canEdit={can.edit}
+              canPublish={can.publish}
+              fileId={search.get("file") ?? undefined}
+              fileHref={textHref}
+              onCloseFile={() => {
+                void navigate(textHref(undefined), { replace: true, preventScrollReset: true });
+              }}
+            />
           ) : null}
         </>,
       )}

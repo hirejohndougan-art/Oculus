@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { transcriptionKey } from "./queries";
 import styles from "./Records.module.css";
 
 interface OpeningView {
@@ -24,8 +25,7 @@ interface OpeningView {
   readonly canChange: boolean;
 }
 
-export const transcriptionKey = (recordId: string) =>
-  ["record", recordId, "transcription"] as const;
+export { transcriptionKey };
 
 /** The columns typed one per line; none for free text. */
 export function columnsFrom(text: string): string[] | null {

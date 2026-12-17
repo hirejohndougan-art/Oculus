@@ -7539,6 +7539,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "saveImportedPageText",
         "fileTextReading",
         "readFileTextAgain",
+        "recordTextStates",
+        "readRecordTexts",
         "siteOcrLanguages",
         "setSiteOcrLanguages",
       ],
