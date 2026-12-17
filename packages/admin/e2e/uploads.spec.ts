@@ -88,6 +88,10 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: assetTitle })).toBeVisible();
 
+  // Files are on their own tab of the record editor (S-620).
+  const filesTab = page.getByRole("tab", { name: "Files", exact: true });
+  await filesTab.focus();
+  await page.keyboard.press("Enter");
   const files = page.getByRole("region", { name: "Files" });
   await expect(files.getByText("No files yet.")).toBeVisible();
   await accessible(page, "Asset with no files");

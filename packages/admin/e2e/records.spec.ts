@@ -19,7 +19,11 @@ import {
 } from "./helpers";
 
 /** Presses Enter on a control after moving focus to it. */
-async function press(page: Page, name: string | RegExp, role: "button" | "link" = "button") {
+async function press(
+  page: Page,
+  name: string | RegExp,
+  role: "button" | "link" | "tab" = "button",
+) {
   const control = page.getByRole(role, { name, exact: typeof name === "string" });
   // A control stays disabled while a request is under way (slow machines).
   if (role === "button") await expect(control).toBeEnabled();
@@ -114,7 +118,8 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(page.getByText(/This record is published\. When you save/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
 
-  // The history, newest first.
+  // The history, newest first, on its own tab (S-620).
+  await press(page, "History", "tab");
   const versions = page.getByRole("list", { name: "Versions, newest first" });
   await expect(versions.getByRole("listitem").first()).toContainText("Published");
   await accessible(page, "Published record with history");
@@ -128,6 +133,8 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await press(page, "Restore and confirm these values");
   await expect(page.getByText(/Restored\. The record is now at version \d+\./)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: recordTitle })).toBeVisible();
+  // The fields are on the Details tab (S-620).
+  await press(page, "Details", "tab");
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
     "A tin lantern from an invented depot.",
   );
