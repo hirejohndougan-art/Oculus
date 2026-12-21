@@ -6,7 +6,7 @@ John's brief (2026-12-15): the page builder "should work just like it does on wo
 
 ## 1. What is copied, and how
 
-- `src/editor/` (47 files) and `src/canvas.js` go to `packages/admin/src/builder/blueprint/`, file names and code kept as close to line for line as possible, so a later Blueprint fix can be carried over by a diff. The files stay `.jsx` and `.js` (`allowJs`, not type-checked); everything new around them is TypeScript.
+- `src/editor/` (49 files) and `src/canvas.js` go to `packages/admin/src/builder/blueprint/`, file names and code kept as close to line for line as possible, so a later Blueprint fix can be carried over by a diff. The files stay `.jsx` and `.js` (`allowJs`, not type-checked); everything new around them is TypeScript.
 - **One small file stands in for WordPress**, `wp.ts`, and the copied files import it in place of the `wp` global:
   - `wp.element` is React 19's own exports. Blueprint uses only ordinary hooks, `createRoot` and one old `render` call, which becomes `createRoot`.
   - `wp.i18n` (`__`, `sprintf`) reads the admin's word catalogue, so the editor can be translated like the rest of the admin.
@@ -27,7 +27,7 @@ John's brief (2026-12-15): the page builder "should work just like it does on wo
 
 ## 3. The adapter
 
-Blueprint calls 38 addresses. They fall into four groups:
+Blueprint calls about 36 addresses. They fall into four groups:
 
 | Group | Blueprint | Oculus |
 |---|---|---|
