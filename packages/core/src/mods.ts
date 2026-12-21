@@ -260,3 +260,6 @@ export function modsFromDublinCore(
     };
   }
 }
+
+// Staff MODS (S-491b): the staff download's Dublin Core, and MODS import.
+export * from "./mods-read.js";

@@ -8,6 +8,7 @@ import { authorityMergeApiRoutes } from "./authority-merge-api.js";
 import { exitApiRoutes } from "./exits-api.js";
 import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
+import { modsApiRoutes } from "./mods-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
 import { recordSetApiRoutes } from "./record-sets-api.js";
 import { inventoryApiRoutes } from "./inventories-api.js";
@@ -32,6 +33,7 @@ import {
   BOOK_IMPORT_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
+  MODS_ROUTES,
   EXIT_ROUTES,
   INTAKE_ROUTES,
   GIVING_ROUTES,
@@ -70,6 +72,7 @@ describe("lazy routes", () => {
       [API_KEY_ROUTES, apiKeyApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
+      [MODS_ROUTES, modsApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [INVENTORY_ROUTES, inventoryApiRoutes(shared)],

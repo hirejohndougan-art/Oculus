@@ -337,6 +337,13 @@ export const EAC_CPF_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/eac-cpf", upload: { maxBytes: 5 * 1024 * 1024 } },
 ] as const);
 
+/** Staff MODS (S-491b): the download, and imports of at most 5 MiB, their module loaded on first use. */
+export const MODS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/mods" },
+  { method: "POST", path: "/api/mods/plan", upload: { maxBytes: 5 * 1024 * 1024 } },
+  { method: "POST", path: "/api/mods", upload: { maxBytes: 5 * 1024 * 1024 } },
+] as const);
+
 /** Spreadsheet import's routes (T-116), uploads of at most 8 MiB, their module loaded on first use. */
 export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/spreadsheet-imports/template" },
@@ -3825,6 +3832,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // EAC-CPF import into a draft agent (T-136b, D-302).
     ...lazyRoutes(EAC_CPF_IMPORT_ROUTES, async () =>
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
+    ),
+    // Staff MODS download and import (S-491b).
+    ...lazyRoutes(MODS_ROUTES, async () =>
+      (await import("./mods-api.js")).modsApiRoutes({ service, log, signedIn }),
     ),
     // Spreadsheet import, checked first (T-116, D-378).
     // MARC import of books (T-149c, D-477).
