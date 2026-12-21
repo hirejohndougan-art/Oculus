@@ -294,6 +294,7 @@ const ALL_TABLES = [
   "transcription_openings",
   "transcription_pages",
   "transcriptions",
+  "usage_counts",
   "users",
   "visitor_groups",
   "volunteer_hours",

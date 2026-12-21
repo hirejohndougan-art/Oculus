@@ -1,0 +1,172 @@
+/**
+ * Usage statistics (T-151, D-631): counters per site, day, kind and subject
+ * (0622), added in batches by the public server and read by the Statistics
+ * screen. No visitor is identified; see the migration.
+ */
+import type { OrganizationId } from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+export type UsageKind = "view" | "download" | "search" | "search_empty" | "referrer";
+export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
+  "view",
+  "download",
+  "search",
+  "search_empty",
+  "referrer",
+]);
+
+export interface UsageCount {
+  readonly organizationId: string;
+  readonly siteId: string;
+  /** `YYYY-MM-DD`, in UTC. */
+  readonly day: string;
+  readonly kind: UsageKind;
+  readonly subject: string;
+  readonly count: number;
+}
+
+/** The most rows one statement adds. */
+export const MAX_USAGE_BATCH = 5000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Adds counts in one statement per `MAX_USAGE_BATCH` rows (each counter's
+ * row added to, or made). Rows that aren't well formed are dropped.
+ */
+export async function addUsageCounts(db: Queryable, rows: readonly UsageCount[]): Promise<number> {
+  const good = rows.filter(
+    (r) =>
+      UUID.test(r.organizationId) &&
+      UUID.test(r.siteId) &&
+      DAY.test(r.day) &&
+      (USAGE_KINDS as readonly string[]).includes(r.kind) &&
+      r.subject.length <= 200 &&
+      !/[\p{Cc}]/u.test(r.subject) &&
+      Number.isSafeInteger(r.count) &&
+      r.count > 0,
+  );
+  let added = 0;
+  for (let at = 0; at < good.length; at += MAX_USAGE_BATCH) {
+    const part = good.slice(at, at + MAX_USAGE_BATCH);
+    added += await db.execute(sql`
+      INSERT INTO public.usage_counts AS u (organization_id, site_id, day, kind, subject, count)
+      SELECT o, s, d, k, j, c FROM unnest(
+        ${part.map((r) => r.organizationId)}::uuid[],
+        ${part.map((r) => r.siteId)}::uuid[],
+        ${part.map((r) => r.day)}::date[],
+        ${part.map((r) => r.kind)}::text[],
+        ${part.map((r) => r.subject)}::text[],
+        ${part.map((r) => r.count)}::bigint[]
+      ) AS x(o, s, d, k, j, c)
+      -- Counters of a site removed meanwhile are dropped, never an error.
+      WHERE EXISTS (SELECT 1 FROM public.sites t WHERE t.organization_id = x.o AND t.id = x.s)
+      ON CONFLICT (organization_id, site_id, day, kind, subject)
+      DO UPDATE SET count = u.count + EXCLUDED.count`);
+  }
+  return added;
+}
+
+export type UsageUnit = "day" | "month" | "year";
+
+export interface UsageReport {
+  /** Each period with something counted, oldest first: `YYYY-MM-DD` (its first day). */
+  readonly periods: readonly {
+    readonly period: string;
+    readonly views: number;
+    readonly downloads: number;
+    readonly searches: number;
+    readonly emptySearches: number;
+  }[];
+  readonly totals: {
+    readonly views: number;
+    readonly downloads: number;
+    readonly searches: number;
+    readonly emptySearches: number;
+  };
+  /** The most viewed items, with their titles now (an item deleted since: null). */
+  readonly topItems: readonly Top[];
+  readonly topDownloads: readonly Top[];
+  readonly topSearches: readonly { readonly words: string; readonly count: number }[];
+  readonly emptySearches: readonly { readonly words: string; readonly count: number }[];
+  readonly referrers: readonly { readonly host: string; readonly count: number }[];
+}
+
+interface Top {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly count: number;
+}
+
+/** How many of each list the report gives. */
+export const USAGE_TOP = 25;
+
+/** One site's counts between two days (both included), by `unit`. */
+export async function usageReport(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+  from: string,
+  to: string,
+  unit: UsageUnit,
+): Promise<UsageReport> {
+  const trunc = unit === "day" ? "day" : unit === "month" ? "month" : "year";
+  const where = sql`organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+    AND day BETWEEN ${from}::date AND ${to}::date`;
+  const periods = await db.rows<{ period: string; kind: UsageKind; n: string }>(sql`
+    SELECT to_char(date_trunc(${trunc}, day), 'YYYY-MM-DD') AS period, kind, sum(count)::text AS n
+    FROM public.usage_counts
+    WHERE ${where} AND kind IN ('view', 'download', 'search', 'search_empty')
+    GROUP BY 1, 2 ORDER BY 1`);
+  const byPeriod = new Map<
+    string,
+    { views: number; downloads: number; searches: number; emptySearches: number }
+  >();
+  const field = {
+    view: "views",
+    download: "downloads",
+    search: "searches",
+    search_empty: "emptySearches",
+  } as const;
+  const totals = { views: 0, downloads: 0, searches: 0, emptySearches: 0 };
+  for (const row of periods) {
+    if (row.kind === "referrer") continue;
+    const entry = byPeriod.get(row.period) ?? {
+      views: 0,
+      downloads: 0,
+      searches: 0,
+      emptySearches: 0,
+    };
+    entry[field[row.kind]] += Number(row.n);
+    totals[field[row.kind]] += Number(row.n);
+    byPeriod.set(row.period, entry);
+  }
+  const top = (kind: UsageKind) =>
+    db.rows<{ subject: string; n: string; title: string | null }>(sql`
+      SELECT u.subject, u.n::text AS n, r.title
+      FROM (SELECT subject, sum(count) AS n FROM public.usage_counts
+            WHERE ${where} AND kind = ${kind}
+            GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
+      LEFT JOIN public.records r
+        ON r.organization_id = ${organizationId}::uuid AND r.id::text = u.subject
+      ORDER BY u.n DESC, u.subject`);
+  const [items, downloads, searches, empty, referrers] = await Promise.all([
+    top("view"),
+    top("download"),
+    top("search"),
+    top("search_empty"),
+    top("referrer"),
+  ]);
+  const asTop = (rows: typeof items): Top[] =>
+    rows.map((r) => ({ recordId: r.subject, title: r.title, count: Number(r.n) }));
+  return {
+    periods: [...byPeriod.entries()].map(([period, v]) => ({ period, ...v })),
+    totals,
+    topItems: asTop(items),
+    topDownloads: asTop(downloads),
+    topSearches: searches.map((r) => ({ words: r.subject, count: Number(r.n) })),
+    emptySearches: empty.map((r) => ({ words: r.subject, count: Number(r.n) })),
+    referrers: referrers.map((r) => ({ host: r.subject, count: Number(r.n) })),
+  };
+}

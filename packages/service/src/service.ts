@@ -242,6 +242,7 @@ import type { NewspaperRecordOperations } from "./newspaper-records.js";
 import type { SiteLanguageOperations } from "./site-languages.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { FixityRepairOperations } from "./fixity-repair.js";
+import type { UsageStatisticsOperations } from "./usage-statistics.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
@@ -1077,6 +1078,7 @@ export interface RecordService
     SiteLanguageOperations,
     PreservationOperations,
     FixityRepairOperations,
+    UsageStatisticsOperations,
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
@@ -7515,6 +7517,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () =>
         (await import("./fixity-repair.js")).fixityRepairOperations(db, run, options.files),
       ["repairFixityCopy"],
+    ),
+    // Usage statistics (T-151, D-631): a site's counts, for its managers.
+    ...onDemand<UsageStatisticsOperations>(
+      async () => (await import("./usage-statistics.js")).usageStatisticsOperations(run),
+      ["usageStatistics"],
     ),
     // Preservation copies (T-144b4, D-546): the background pass, and a file's copy.
     ...onDemand<PreservationCopyOperations>(

@@ -378,6 +378,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A large second copy made in parts (S-541, D-619): how far it got, claimed
   // by the run writing it, dropped when the copy is made or starts again.
   second_copy_progress: ["INSERT", "UPDATE", "DELETE"],
+  // Usage statistics (T-151, D-631): counters added to in batches by the
+  // public server (one row per site, day, kind and subject).
+  usage_counts: ["INSERT", "UPDATE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
   // Preservation copies (T-144b4, D-546): a copy made, and deleted when no

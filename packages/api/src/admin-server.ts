@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { UsageCounter } from "./usage-counter.js";
 import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
 import { pathSiteSettings } from "./path-sites.js";
@@ -665,6 +666,24 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // was already refused by the writer check, so anything but `on` is off.
           allowHostCreate: hostWriterCreateFrom(env) === true,
         });
+  // Usage statistics (T-151, D-631): the public sites' page views, downloads
+  // and searches counted (never who), added in one statement now and then:
+  // every 30 seconds on a server that stays up, as a one-request answer's
+  // server closes otherwise. Off with OCULUS_USAGE_STATISTICS=off.
+  const usage =
+    publicSites.length === 0 || env.OCULUS_USAGE_STATISTICS?.trim() === "off"
+      ? undefined
+      : new UsageCounter({
+          write: async (rows) => {
+            const { addUsageCounts } = await import("@oculus/db/on-demand");
+            await addUsageCounts(options.db, rows);
+          },
+          flushMs: options.servingMode === "one-request" ? 0 : 30_000,
+          onError: (error) => {
+            log({ event: "service_error", operation: "usageCounts", ...redactedError(error) });
+          },
+        });
+  usage?.start();
   // The install's portal (T-161, D-489): `OCULUS_PORTAL_SITE` names one of
   // the public sites above; anything else stops the start, naming the variable.
   const portalSetting = env[PORTAL_SITE_ENV]?.trim() ?? "";
@@ -1433,6 +1452,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(sharedCounts === undefined ? {} : { sharedCounts }),
           // S-412: no per-request scans of a site's words on the no-results page.
           oneRequest: options.servingMode === "one-request",
+          ...(usage === undefined ? {} : { usage }),
           db: publicDb,
           // Only to list which records a site shows, for /browse (T-080d1)
           // and /search (T-080d2); each is read again through publicDb.
@@ -1880,6 +1900,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? []
       : publicApiRoutes({
           db: publicDb,
+          ...(usage === undefined ? {} : { usage }),
           // The EAD export's unit list only (T-059b's review), as OAI-PMH's lists.
           staffDb: options.oaiDb ?? options.db,
           sites: publicSites,
@@ -2056,6 +2077,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await copyPass?.stop();
         await bagPass?.stop();
         await archivematicaPass?.stop();
+        // Counts of this answer (or since the last write) written before the pools close.
+        await usage?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

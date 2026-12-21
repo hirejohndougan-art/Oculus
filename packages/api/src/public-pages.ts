@@ -72,6 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
+import type { UsageCounter } from "./usage-counter.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -5427,6 +5428,8 @@ function sendDeedCopy(
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
+  /** Usage statistics (T-151, D-631): searches counted, never who searched. */
+  readonly usage?: UsageCounter;
   /**
    * The writer's pool, for a site's public access and visitors' unlocks
    * (T-080f3, D-152): a visitor's try writes counters and an unlock, which
@@ -9081,6 +9084,17 @@ export function publicPages(options: PublicPageOptions): {
               total = state.page === 1 ? 0 : undefined;
               if (state.page === 1) {
                 noResults = await noResultsHelpOf(site, look, state, listDb, cached, siteFacetsOf);
+                // A search that found nothing, counted (T-151): what people look for.
+                options.usage?.count(
+                  request,
+                  {
+                    organizationId: site.organizationId,
+                    siteId: site.siteId,
+                    kind: "search_empty",
+                    subject: state.q,
+                  },
+                  site.origin,
+                );
               }
               return searchResultsPage(draw, state, view, {
                 state,
@@ -9117,6 +9131,19 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           sortFields ??= await readSortFields();
+          // A search's first page counted (T-151), never who searched.
+          if (state.page === 1) {
+            options.usage?.count(
+              request,
+              {
+                organizationId: site.organizationId,
+                siteId: site.siteId,
+                kind: "search",
+                subject: state.q,
+              },
+              site.origin,
+            );
+          }
           return searchResultsPage(draw, state, view, {
             state,
             view,

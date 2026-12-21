@@ -325,6 +325,12 @@ export function Frame() {
               (messageSite !== undefined && messageReader.data?.read === true)),
           { to: `${site}/item-messages`, label: t("frame.nav.item_messages"), icon: "postcard" },
         ),
+        // How the public site is used (T-151), for its managers.
+        ...link(manager, {
+          to: `${site}/statistics`,
+          label: t("frame.nav.statistics"),
+          icon: "magnifier",
+        }),
         // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
         ...link(manager, {
           to: `${site}/transcriptions`,
