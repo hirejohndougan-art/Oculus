@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-21 03:00 CT · Sched run 2026-12-21 03 CT (lean build run)
+
+- Merged: S-621, S-622, S-623 (from autopilot/N18, rebased: update job handoff, Updates tab waiting install, update.sh modes); S-570 (page builder and header/footer builders in the 360 px check, builder fixes at phone width); S-485 (record deletion logs its messages' files for the purge); S-601 (scans in an item's sitemap fingerprint); S-448 (hreflang alternates and Content-Language; sitemap xhtml:link left).
+- The other "BUILT, NOT MERGED" lines (S-268, T-116, T-166, T-191, T-197, S-542): their branches are already wholly on main; what's left on those lines is unbuilt work.
+- Gate on main: case, Prettier, ESLint (in parts: the whole-tree run is killed for memory on this 8 GB machine), typecheck, 11,684 tests, build, budgets, e2e 14/14, audit, licenses. Baseline 11,668 to 11,684.
+
 ## 2026-12-17 05:31 CT · merge train M3, train-M3-25 (one-time run: S-624 only)
 
 John (2026-12-17 03:51 CT): "Allow the merge to finish and nothing else." Merged only N13's S-624 from autopilot/N13; no other branch, no scheduled task changed, no builder woken.
