@@ -1,3 +1,5 @@
+> **2026-12-21: build runs follow [BUILD-LEAN.md](BUILD-LEAN.md), which overrides this file where they differ.**
+
 # Autopilot
 
 > **While [SPRINT.md](SPRINT.md) says the sprint is IN FORCE, its rules override this file where they differ** (John, 2026-11-25: build and push first, then review, bug and security checks, then merge).

@@ -1,3 +1,5 @@
+> **2026-12-21: build runs follow [BUILD-LEAN.md](BUILD-LEAN.md), which overrides this file where they differ.**
+
 # Build sprint, then review (John, 2026-11-25)
 
 John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Central, several chats divide up the remaining tasks and build them at the same time. **Stage 1 is building and pushing only.** Review, merging, bug checks and security checks are **Stage 2**, which starts only once everything is built.
