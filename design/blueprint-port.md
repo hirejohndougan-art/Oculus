@@ -1,6 +1,6 @@
 # Blueprint's editor in Oculus: the design (T-199a)
 
-**Status: proposed, waiting on John.** Nothing below is built until he approves it. Decision D-634. Source: Blueprint `45598c0` (MIT, its D-005; keep its licence notice in every copied file). Clickable mockup: https://claude.ai/artifact/9FJ8hcNZnyjcAYPcSqNa2f (private to John).
+**Status: approved by John (2026-12-21).** Decision D-634. Source: Blueprint `45598c0` (MIT, its D-005; keep its licence notice in every copied file). Clickable mockup: https://claude.ai/artifact/9FJ8hcNZnyjcAYPcSqNa2f (private to John).
 
 John's brief (2026-12-15): the page builder "should work just like it does on wordpress with the drag and drop" and "should match blueprints overall". It replaces T-131's builder.
 
@@ -73,7 +73,7 @@ A page changes over when the switch-over runs (T-199g), not when someone opens i
 
 T-199b, T-199d and the drawing engine, T-199c, T-199e's widgets, T-199f, T-199h, T-199g. One part at a time, each branch on the one before, all held (docs/HELD.md) and merged back to back.
 
-## Questions for John, one at a time
+## John's answers (2026-12-21)
 
-1. **Motion.** Blueprint's Advanced tab has entrance animations, scroll effects, mouse tilt and looping motion. Most need a script on the public page, and Oculus's public pages run none, on purpose. *Proposed:* leave them out, and keep the simple hover changes that need no script.
-2. **The toolbar.** Blueprint's ribbon across the top, as in the mockup. *Proposed:* yes.
+1. **Motion: only gentle fade-ins.** An element can fade in, made with CSS alone (no script on the public page), and off for visitors who ask their device for less motion. Blueprint's scroll effects, mouse effects, tilt and looping motion are left out. Simple hover changes stay.
+2. **The look: build it like the mockup.** Blueprint's toolbar tabs across the top, widgets and settings on the left, the page in the middle, Structure on the right, in Oculus's colours.
