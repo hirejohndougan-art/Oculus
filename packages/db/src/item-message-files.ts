@@ -129,6 +129,28 @@ export async function readItemMessageFiles(
   return new Map(rows.map((r) => [r.message_id, fileOf(r)]));
 }
 
+/**
+ * The files kept with a record's messages (S-485): deleting the record
+ * takes its messages and their files with it (ON DELETE CASCADE), so the
+ * service logs each one's removal first, for the purge.
+ */
+export async function readItemMessageFilesOfRecord(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+): Promise<readonly ItemMessageFile[]> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return [];
+  const rows = await db.rows<Row>(sql`
+    SELECT f.message_id::text AS message_id, f.sha256, f.byte_size, f.media_type,
+      f.original_name, to_char(f.created_at AT TIME ZONE 'UTC', ${US}) AS created_at
+    FROM public.item_message_files f
+    JOIN public.item_messages m ON m.organization_id = f.organization_id AND m.id = f.message_id
+    WHERE f.organization_id = ${organizationId}::uuid AND m.record_id = ${recordId}::uuid
+    ORDER BY f.message_id`);
+  return rows.map(fileOf);
+}
+
 /** Logs what happened to a file's copy, for the purge (0593's log). */
 export async function insertItemMessageFileEvent(
   tx: Queryable,

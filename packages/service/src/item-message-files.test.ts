@@ -370,4 +370,29 @@ describe("a photo or document with a message (T-196c2)", () => {
       WHERE organization_id = ${w.org}::uuid AND kind = 'removed'`);
     expect(removed?.mtime).not.toBeNull();
   });
+  it("logs the removal of a message's file when its record is deleted (S-485)", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.receiveItemMessageWithFile(host(w), w.site, w.letter, message(), nonce(), {
+        received: await received(w.org, PDF),
+        name: "letter.pdf",
+      }),
+    );
+    const at = { ...as_(w, w.root), siteId: w.site };
+    ok(await service.withdraw(at, w.letter, { expectedVersion: 2 }));
+    const [row] = await s.owner.rows<{ version: number }>(sql`
+      SELECT version FROM public.records WHERE organization_id = ${w.org}::uuid
+        AND id = ${w.letter}::uuid`);
+    ok(
+      await service.deleteRecord(as_(w, w.root), w.letter, {
+        expectedVersion: row?.version ?? 0,
+      }),
+    );
+    expect(await events(w.org)).toEqual(["placing", "attached", "removed"]);
+    const [removed] = await s.owner.rows<{ mtime: string | null }>(sql`
+      SELECT copy_mtime_ns::text AS mtime FROM public.item_message_file_events
+      WHERE organization_id = ${w.org}::uuid AND kind = 'removed'`);
+    expect(removed?.mtime).not.toBeNull();
+  });
 });

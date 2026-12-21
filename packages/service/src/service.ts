@@ -5716,11 +5716,34 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // the check at its place as it stays until COMMIT.
         const allowed = await mayChange(tx, who, recordId, "update", ["records.delete"]);
         if (!allowed.ok) return allowed;
+        // Visitors' files on its messages go with it (S-485, D-610): each
+        // removal logged, with its copy's time, so the purge frees the copy.
+        // The row lock above keeps new messages off the record meanwhile.
+        const messages = await import("@oculus/db/on-demand");
+        let files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+        if (files.length > 0) {
+          await lockOrganizationFiles(tx, who.organizationId);
+          files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+        }
         const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
           expectedVersion: expected.value,
           actor: who.actor,
           ...(reason.value === undefined ? {} : { reason: reason.value }),
         });
+        if (deleted.ok) {
+          for (const file of files) {
+            const stamp = await options.files?.copyStamp(who.organizationId, file.sha256);
+            const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+            await messages.insertItemMessageFileEvent(
+              tx,
+              who.organizationId,
+              "removed",
+              file,
+              who.actor,
+              mtime,
+            );
+          }
+        }
         if (deleted.ok || allowed.checker.access.systemManager) return deleted;
         return withoutHiddenUses(deleted);
       });

@@ -718,6 +718,7 @@ export {
   insertItemMessageFileEvent,
   isItemMessageFileName,
   readItemMessageFiles,
+  readItemMessageFilesOfRecord,
 } from "./item-message-files.js";
 export type { ItemMessageFile } from "./item-message-files.js";
 // BagIt export (T-144b5, D-547): the bags, their work lists and entries.
