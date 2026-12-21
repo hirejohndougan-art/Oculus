@@ -54,6 +54,9 @@ SLOT_A="${OCULUS_SLOT_A:-$HOME/oculus-src}"
 SLOT_B="${OCULUS_SLOT_B:-$HOME/oculus-b}"
 BRANCH="${OCULUS_UPDATE_BRANCH:-main}"
 LOG="${OCULUS_UPDATE_LOG:-$HOME/oculus-update.log}"
+# The log is this account's alone (S-623), whatever the window's umask.
+[ -e "$LOG" ] || (umask 077 && : >> "$LOG") 2>/dev/null
+[ -f "$LOG" ] && [ ! -L "$LOG" ] && chmod go-rwx "$LOG" 2>/dev/null
 STATE="${OCULUS_UPDATE_STATE:-$HOME}"
 HELD="$STATE/.oculus-update-held"
 LOCK="$STATE/.oculus-update.lock"
@@ -644,7 +647,12 @@ if [ -n "$WEB" ]; then
     say "update: OCULUS_WEB_DIR ($WEB) has no index.php, so it isn't Oculus's web folder; the site stays on ${CUR:0:8}."
     exit 1
   fi
-  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' -cf - . | tar -C "$WEB" -xf - 2>>"$LOG"; then
+  # Readable by the web server whatever this window's umask (S-623): files
+  # 0644 and folders 0755 in the archive (X: folders, and anything already
+  # executable), unpacked under umask 022; folders already there keep their
+  # own modes (the web folder's own included).
+  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' --mode='u=rwX,go=rX,u-s,g-s,o-t' \
+    -cf - . | (umask 022 && tar -C "$WEB" --no-overwrite-dir --no-same-owner -xf -) 2>>"$LOG"; then
     say "update: copying the admin's files into $WEB failed; the site stays on ${CUR:0:8}."
     exit 1
   fi
@@ -657,7 +665,8 @@ if [ -n "$WEB" ]; then
     to="$WEB/${pair##*:}"
     if [ -f "$from" ] && ! cmp -s "$from" "$to"; then
       if [ ! -f "$to" ] || grep -qi 'oculus' "$to"; then
-        cp "$from" "$to.oculus-new" && mv -f "$to.oculus-new" "$to" \
+        (umask 022 && cp "$from" "$to.oculus-new") && chmod 0644 "$to.oculus-new" \
+          && mv -f "$to.oculus-new" "$to" \
           && say "update: ${pair##*:} in $WEB replaced with ${NEW:0:8}'s." \
           || say "update: couldn't replace ${pair##*:} in $WEB (kept the old one)."
       else
@@ -687,6 +696,22 @@ if [ -z "$FROM_ADMIN" ] && [ -z "$PROGRESS_CODE" ] && [ -f "$DB_PROGRESS_FILE" ]
 fi
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
+
+# The web server must be able to read the web folder's index.php and
+# .htaccess (S-623), checked once the new version runs: a copy by hand, or
+# an earlier run, under `umask 077` made SiteGround answer 403 for every
+# page. Fixed here, and said.
+if [ -n "$WEB" ]; then
+  for f in "$WEB/index.php" "$WEB/.htaccess"; do
+    if [ -f "$f" ] && [ -z "$(find "$f" -maxdepth 0 -perm -o=r 2>/dev/null)" ]; then
+      if chmod 0644 "$f" 2>>"$LOG"; then
+        say "update: ${f##*/} in $WEB wasn't readable by the web server; set it to 0644."
+      else
+        say "update: ${f##*/} in $WEB isn't readable by the web server and couldn't be fixed; set it to 0644 by hand."
+      fi
+    fi
+  done
+fi
 
 # The always-running app (S-186d, D-254), when one is set up: it must run
 # the new version too. Until it does, index.php sees the versions differ and
