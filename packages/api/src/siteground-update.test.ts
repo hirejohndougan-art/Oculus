@@ -4,11 +4,13 @@
 // invented.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -43,8 +45,10 @@ function commit(origin: string, text: string): void {
   git(origin, "commit", "-q", "-m", text);
 }
 
-function runUpdate(env: Record<string, string> = {}) {
-  return spawnSync("bash", [UPDATE], {
+function runUpdate(env: Record<string, string> = {}, umask?: string) {
+  // With `umask`, run from a window where it was set first (S-623).
+  const args = umask === undefined ? [UPDATE] : ["-c", `umask ${umask}; exec bash "$0"`, UPDATE];
+  return spawnSync("bash", args, {
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       HOME: home,
@@ -176,5 +180,44 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     commit(join(home, "origin"), "seven");
     expect(runUpdate().stdout).toContain("now running");
     expect(readFileSync(progress, "utf8")).toBe(working);
+  });
+
+  it("leaves the web folder readable by the web server under umask 077 (S-623)", () => {
+    const origin = join(home, "origin");
+    const web = join(home, "web");
+    const mode = (f: string) => statSync(f).mode & 0o7777;
+    // New index.php and .htaccess to put in place, and admin files in a new folder.
+    writeFileSync(join(origin, "deploy", "siteground", "index.php"), "<?php // Oculus 2\n");
+    writeFileSync(join(origin, "deploy", "siteground", "htaccess.txt"), "# Oculus 2\n");
+    commit(origin, "umask-one");
+    const run = runUpdate(
+      {
+        OCULUS_UPDATE_BUILD:
+          "mkdir -p packages/api/dist packages/admin/dist/assets && : > packages/api/dist/cgi.js && echo '<html></html>' > packages/admin/dist/index.html && echo a > packages/admin/dist/react-aria.css && echo b > packages/admin/dist/assets/app-1.js",
+      },
+      "077",
+    );
+    expect(run.stdout).toContain("now running");
+    expect(readFileSync(join(web, "index.php"), "utf8")).toBe("<?php // Oculus 2\n");
+    expect(mode(join(web, "index.php"))).toBe(0o644);
+    expect(mode(join(web, ".htaccess"))).toBe(0o644);
+    expect(mode(join(web, "react-aria.css"))).toBe(0o644);
+    expect(mode(join(web, "assets"))).toBe(0o755);
+    expect(mode(join(web, "assets", "app-1.js"))).toBe(0o644);
+    // The web folder itself keeps its own mode.
+    chmodSync(web, 0o711);
+    // An index.php left unreadable (copied by hand under umask 077), unchanged
+    // by the update: fixed after switching over, and said.
+    chmodSync(join(web, "index.php"), 0o600);
+    commit(origin, "umask-two");
+    const again = runUpdate({}, "077");
+    expect(again.stdout).toContain("now running");
+    expect(mode(join(web, "index.php"))).toBe(0o644);
+    expect(again.stdout).toContain("index.php in");
+    expect(again.stdout).toContain("set it to 0644");
+    expect(mode(web)).toBe(0o711);
+    chmodSync(web, 0o755);
+    // Its private files stay private.
+    expect(mode(join(home, "oculus-update.log")) & 0o077).toBe(0);
   });
 });

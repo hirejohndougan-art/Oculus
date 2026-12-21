@@ -31,7 +31,9 @@ Don't load it with `. ~/oculus.env` in a shell: bash splits values at spaces
 and expands `$` and `!`.
 
 Keep the owner's settings for setup and migrations in a second file, e.g.
-`~/oculus-owner.env` (also `chmod 600`, outside `public_html`), with the same
+`~/oculus-owner.env` (also `chmod 600`, outside `public_html`; write it with
+`(umask 077; cat > ~/oculus-owner.env)` so the window's umask stays as it
+was, S-623), with the same
 rule: `OCULUS_DATABASE_URL` as the owner, plus `OCULUS_WRITER_ROLE`,
 `OCULUS_HOST_MANAGED_SCHEMA='on'` and, on SiteGround,
 `OCULUS_ALLOW_HOST_WRITER_CREATE='on'` (step 3). Better still, don't keep the
@@ -356,8 +358,20 @@ reaches the site within half an hour, without a review (D-003).
   version and the log says so once. Then, over SSH, put the owner's settings
   back in `~/oculus-owner.env` (`OCULUS_DATABASE_URL` as the owner,
   `OCULUS_WRITER_ROLE`, `OCULUS_HOST_MANAGED_SCHEMA='on'`,
-  `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`; `chmod 600`) and run
-  `bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env`.
+  `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`) and run the update:
+
+  ```bash
+  (umask 077; cat > ~/oculus-owner.env)   # paste the settings, then Ctrl-D
+  chmod 600 ~/oculus-owner.env
+  bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env
+  ```
+
+  The parentheses keep `umask 077` to that one command (S-623): run on its
+  own, it stays set for the window, and files written later (by hand or by
+  anything you start there) become unreadable to the web server, which then
+  answers 403 for every page. update.sh sets the web folder's files to 0644
+  and folders to 0755 itself whatever the window's umask, and checks
+  `index.php` and `.htaccess` after switching over.
   It builds the update, backs up the database into `~/oculus-backups`, runs
   its migrations and the writer's grants as the owner, switches over, and you
   delete the file again. The owner's password never stays on the server for
