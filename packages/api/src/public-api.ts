@@ -97,6 +97,7 @@
  * `publicFile`), named under its home site's host when that is one of
  * this server's.
  */
+import type { UsageCounter } from "./usage-counter.js";
 import {
   isRecordId,
   MAX_EAD_EXPORT_BYTES,
@@ -390,6 +391,8 @@ export interface PublicApiOptions {
    * Left out, keys are ignored and every request is counted by address.
    */
   readonly apiKeys?: ApiKeyBook;
+  /** Usage statistics (T-151, D-631): page views and downloads counted, never who. */
+  readonly usage?: UsageCounter;
   /** Reads allowed at once, at most the public pool's size (default 4, as `admin-cli.ts` opens it). */
   readonly maxConcurrent?: number;
   /** Slots shared with the OAI-PMH routes (T-050c), in place of `maxConcurrent`. */
@@ -1194,6 +1197,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const homeOrigin = (home: Pick<SharedHome, "organizationId" | "siteId">): string | undefined =>
     options.sites.find((s) => s.siteId === home.siteId && s.organizationId === home.organizationId)
       ?.origin;
+  /** Counts a page view or download for the site's statistics (T-151): how many, never who. */
+  const counted = (
+    request: OculusRequest,
+    site: PublicSite,
+    kind: "view" | "download",
+    subject: string,
+  ): void => {
+    options.usage?.count(
+      request,
+      { organizationId: site.organizationId, siteId: site.siteId, kind, subject },
+      site.origin,
+    );
+  };
   const files = options.files;
   const perClient = files?.downloads?.perClient ?? MAX_PUBLIC_DOWNLOADS;
   const allClients = files?.downloads?.total ?? MAX_PUBLIC_DOWNLOADS_TOTAL;
@@ -2535,6 +2551,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           lookedUp();
         }
         if (!(copy instanceof Uint8Array)) throw NOT_FOUND();
+        counted(request, site, "download", id);
         return fileReply({
           body: copy,
           size: copy.byteLength,
@@ -2579,6 +2596,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // No longer than a file of its size can take at the minimum rate (S-081).
       const deadlineMs = streams.deadlineMs(file.size);
       const opener = open;
+      // A download (not a recording played on its page) counted (T-151).
+      if (!play) counted(request, site, "download", id);
       return fileReply({
         // Kept to the minimum rate; the count is `release`'s.
         body: streams.wrap([], () => opener()),
@@ -3056,7 +3075,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(relations.length === 0 ? {} : { relations }),
               ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
             });
-            if (shown !== undefined) return shown;
+            if (shown !== undefined) {
+              // A page shown to a visitor: counted (T-151), never who.
+              counted(request, site, "view", id);
+              return shown;
+            }
           }
           return {
             id: out.id,
@@ -3166,7 +3189,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               // A shared item's Labels are its home site's, carried with its output.
               ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
             });
-            if (shown !== undefined) return shown;
+            if (shown !== undefined) {
+              // A page shown to a visitor: counted (T-151), never who.
+              counted(request, site, "view", id);
+              return shown;
+            }
           }
           return {
             id: out.id,

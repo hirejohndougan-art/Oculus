@@ -830,3 +830,14 @@ export type {
 // A public site's languages (T-139a4b, D-611): only its settings screen reads or changes them.
 export { readSiteLanguages, writeSiteLanguages } from "./site-languages.js";
 export type { StoredSiteLanguages } from "./site-languages.js";
+export {
+  MAX_USAGE_BATCH,
+  USAGE_KINDS,
+  USAGE_TOP,
+  addUsageCounts,
+  usageReport,
+  type UsageCount,
+  type UsageKind,
+  type UsageReport,
+  type UsageUnit,
+} from "./usage-counts.js";

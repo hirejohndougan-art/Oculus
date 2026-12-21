@@ -4581,6 +4581,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => ({ ...value, secondLocation }));
       }),
     },
+    // Usage statistics (T-151, D-631): a site's counts for its managers, or their CSV.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/statistics",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (format !== undefined && format !== "csv") throw new Refusal(400, "bad_query");
+        const result = await service.usageStatistics(context, {
+          siteId: request.params.siteId ?? "",
+          from: queryText(request, "from"),
+          to: queryText(request, "to"),
+          unit: queryText(request, "unit") ?? "month",
+        });
+        if (format === "csv" && result.ok) {
+          const bytes = new TextEncoder().encode(usageCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: `statistics-${result.value.from}-to-${result.value.to}.csv`,
+            disposition: "attachment",
+          });
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Putting a damaged copy back from the other copy (S-542, D-623): a
     // system manager, with a recent sign-in; the other copy is read again
     // and found right before anything is written.
@@ -5474,4 +5500,50 @@ function relationshipTypeApiRoutes(shared: {
       }),
     },
   ];
+}
+
+/** One CSV cell: quoted, inner quotes doubled, a leading = + - @ tab or CR made text. */
+function usageCell(value: string | number | null): string {
+  let text = String(value ?? "").replace(/\r\n|\r|\n/g, " ");
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+/** A site's statistics as CSV (T-151): the periods, then each list under its own heading. */
+export function usageCsv(report: {
+  readonly periods: readonly {
+    period: string;
+    views: number;
+    downloads: number;
+    searches: number;
+    emptySearches: number;
+  }[];
+  readonly topItems: readonly { recordId: string; title: string | null; count: number }[];
+  readonly topDownloads: readonly { recordId: string; title: string | null; count: number }[];
+  readonly topSearches: readonly { words: string; count: number }[];
+  readonly emptySearches: readonly { words: string; count: number }[];
+  readonly referrers: readonly { host: string; count: number }[];
+}): string {
+  const lines: string[] = [];
+  const row = (...cells: (string | number | null)[]) => {
+    lines.push(cells.map(usageCell).join(","));
+  };
+  row("Period", "Item page views", "Downloads", "Searches", "Searches that found nothing");
+  for (const p of report.periods) row(p.period, p.views, p.downloads, p.searches, p.emptySearches);
+  lines.push("");
+  row("Most viewed items", "Record ID", "Views");
+  for (const t of report.topItems) row(t.title, t.recordId, t.count);
+  lines.push("");
+  row("Most downloaded items", "Record ID", "Downloads");
+  for (const t of report.topDownloads) row(t.title, t.recordId, t.count);
+  lines.push("");
+  row("Searches", "Times");
+  for (const t of report.topSearches) row(t.words, t.count);
+  lines.push("");
+  row("Searches that found nothing", "Times");
+  for (const t of report.emptySearches) row(t.words, t.count);
+  lines.push("");
+  row("Referring sites", "Visits");
+  for (const t of report.referrers) row(t.host, t.count);
+  return `${lines.join("\r\n")}\r\n`;
 }

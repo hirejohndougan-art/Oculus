@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0621_transcriptions_delete_guard.sql";
+export const CATALOG_DETAIL_MIGRATION = "0622_usage_counts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -284,6 +284,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "722a182549f52fc0",
     transcription_pages: "621ad7f4bed1b7bb",
     transcriptions: "36316fd423752108",
+    usage_counts: "6db810ea3bbe3a22",
     users: "0d1aa981a6cf42aa",
     visitor_groups: "dca0df5a052d5c8c",
     volunteer_hours: "2b7687622e92b241",
@@ -562,6 +563,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "7ba68fd5370e4018",
     transcription_pages: "eac641c70e3101af",
     transcriptions: "657725192107fded",
+    usage_counts: "bfed777fbe568353",
     users: "a54bd88c75f5457b",
     visitor_groups: "371cd5118afc8e83",
     volunteer_hours: "4cf7578a3a628fc2",
@@ -837,6 +839,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "a75dc78d3e1431ed",
     transcription_pages: "bfc8f3b913c7f5d2",
     transcriptions: "f0ae94d6b2699b6c",
+    usage_counts: "452f73a6b1849080",
     users: "62298b6b7f8a8da9",
     visitor_groups: "e962d63146d1a3bc",
     volunteer_hours: "16c3e63310657fb2",
@@ -1112,6 +1115,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "e0ed52c0ef542acc",
     transcription_pages: "b7bd202203596dd8",
     transcriptions: "782dcf6bf2b625bd",
+    usage_counts: "dabeab85a83354de",
     users: "bcfeea1659b435ee",
     visitor_groups: "b6222e371ed23e6c",
     volunteer_hours: "9ada68a414cdd102",

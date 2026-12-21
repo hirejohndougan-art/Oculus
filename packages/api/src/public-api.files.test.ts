@@ -1143,3 +1143,72 @@ describe("a published asset's files on its public host", () => {
     }
   });
 });
+
+// Usage statistics (T-151, D-631): a download counted (never who), written in
+// one batch, and read back on the site's Statistics screen and as CSV.
+describe("usage statistics of a public site's downloads (T-151)", () => {
+  it("counts a visitor's download, not a bot's, and shows it to the site's managers only", async () => {
+    const { UsageCounter } = await import("./usage-counter.js");
+    const { addUsageCounts } = await import("@oculus/db/on-demand");
+    const usage = new UsageCounter({ write: (rows) => addUsageCounts(w.db, rows), flushMs: 0 });
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store }, usage }),
+    });
+    try {
+      const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+      const browser = "Mozilla/5.0 (X11; Linux x86_64) InventedBrowser/1.0";
+      for (const agent of [browser, browser, "Googlebot/2.1 (+http://www.google.com/bot.html)"]) {
+        const r = await server.inject({
+          method: "GET",
+          url: path,
+          headers: { host: "127.0.0.1", "user-agent": agent },
+        });
+        expect(r.statusCode).toBe(200);
+      }
+      expect(usage.waiting).toBe(1);
+      await usage.flush();
+      const rows = await w.db.rows<{ kind: string; subject: string; count: string }>(sql`
+        SELECT kind, subject, count::text AS count FROM public.usage_counts
+        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
+      expect(rows).toEqual([{ kind: "download", subject: ids.published, count: "2" }]);
+    } finally {
+      await server.close();
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const ask = async (as: string, query: string) =>
+      staff.inject({
+        method: "GET",
+        url: `/api/sites/${w.a1}/statistics?${query}`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${as}`,
+          [CSRF_HEADER]: csrfTokenFor(as) ?? "",
+        },
+      });
+    const r = await ask(token, `from=${today}&to=${today}&unit=day`);
+    expect(r.statusCode, r.body).toBe(200);
+    const report = r.json<{
+      totals: { downloads: number };
+      topDownloads: { recordId: string; title: string | null; count: number }[];
+    }>();
+    expect(report.totals.downloads).toBe(2);
+    expect(report.topDownloads).toEqual([
+      { recordId: ids.published, title: "An invented public letter", count: 2 },
+    ]);
+    const csv = await ask(token, `from=${today}&to=${today}&unit=day&format=csv`);
+    expect(csv.statusCode).toBe(200);
+    expect(csv.headers["content-disposition"]).toContain(".csv");
+    expect(csv.body).toContain(`"An invented public letter","${ids.published ?? ""}","2"`);
+    // A cataloger isn't the site's manager: as a missing site.
+    const cataloger = (await fullSession(w.db, w.cataloger, w.a)).token;
+    const refused = await ask(cataloger, `from=${today}&to=${today}&unit=day`);
+    expect(refused.statusCode).toBe(404);
+    // Days that aren't days, and a span too long by day, are refused plainly.
+    expect((await ask(token, "from=2026-02-30&to=2026-03-01&unit=day")).statusCode).toBe(422);
+    expect((await ask(token, "from=2024-01-01&to=2026-01-01&unit=day")).statusCode).toBe(422);
+  });
+});
