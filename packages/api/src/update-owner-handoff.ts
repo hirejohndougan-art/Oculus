@@ -37,16 +37,21 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type Socket } from "node:net";
-import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseEnvFile } from "./with-env.js";
+import { handoffPaths, OWNER_ROLE, passwordAcceptable } from "./update-owner-paths.js";
 
-/** The request, beside the status file. */
-export const DB_REQUEST_FILE = "oculus-update-db-request";
-/** What the run that installs it is doing, beside the status file. */
-export const DB_PROGRESS_FILE = "oculus-update-db-progress.json";
-/** The private folder holding the socket, beside the status file. */
-export const HANDOFF_DIR = ".oculus-update-handoff";
+export {
+  DB_PROGRESS_FILE,
+  DB_REQUEST_FILE,
+  HANDOFF_DIR,
+  handoffPaths,
+  MAX_PASSWORD_LENGTH,
+  OWNER_ROLE,
+  passwordAcceptable,
+  type HandoffPaths,
+} from "./update-owner-paths.js";
+
 /** A request lapses this long after it was made. */
 export const REQUEST_LIFETIME_MS = 30 * 60 * 1000;
 /** The longest a run waits for the password. */
@@ -63,28 +68,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const TICKET = /^[A-Za-z0-9_-]{43}$/;
-/** PostgreSQL role names the tab accepts for the owner. */
-export const OWNER_ROLE = /^[A-Za-z_][A-Za-z0-9_.-]{0,62}$/;
-export const MAX_PASSWORD_LENGTH = 1024;
-
-export interface HandoffPaths {
-  readonly request: string;
-  readonly progress: string;
-  readonly dir: string;
-  readonly socket: string;
-}
-
-/** Where everything is, beside `OCULUS_GIT_UPDATES_STATUS`. */
-export function handoffPaths(statusFile: string): HandoffPaths {
-  const base = dirname(statusFile);
-  const dir = join(base, HANDOFF_DIR);
-  return {
-    request: join(base, DB_REQUEST_FILE),
-    progress: join(base, DB_PROGRESS_FILE),
-    dir,
-    socket: join(dir, "socket"),
-  };
-}
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -425,16 +408,6 @@ export interface HandoffMessage {
   readonly by: string;
   readonly owner: string;
   readonly password: string;
-}
-
-/** Whether a password the tab accepts (no NUL; at most `MAX_PASSWORD_LENGTH`). */
-export function passwordAcceptable(password: unknown): password is string {
-  return (
-    typeof password === "string" &&
-    password.length > 0 &&
-    password.length <= MAX_PASSWORD_LENGTH &&
-    !password.includes("\0")
-  );
 }
 
 /** Reads one line (at most `MAX_MESSAGE` bytes) from a socket; `null` if it is longer or ends first. */
@@ -934,13 +907,32 @@ if (
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
-  process.exitCode = await runHandoffCli(
+  // No top-level await (S-621): the module finishes loading at once, so
+  // nothing the run imports on demand can ever wait on this module. Failure
+  // until the run says otherwise: a run that never settles exits 1, not 0.
+  process.exitCode = 1;
+  void runHandoffCli(
     process.argv.slice(2),
     (text) => {
       process.stdout.write(text);
     },
     (line) => {
       console.error(line);
+    },
+  ).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error: unknown) => {
+      // The name and system code of what failed only: never a message that
+      // could hold a setting.
+      const name = error instanceof Error ? error.name : "unknown";
+      const code = (error as { code?: unknown } | null)?.code;
+      const shown = typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? `, ${code}` : "";
+      console.error(
+        `update: the owner's handoff stopped with an error (${name}${shown}); nothing installed.`,
+      );
+      process.exitCode = 1;
     },
   );
 }

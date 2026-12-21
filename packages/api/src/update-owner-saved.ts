@@ -47,7 +47,7 @@ import {
   MAX_PASSWORD_LENGTH,
   OWNER_ROLE,
   passwordAcceptable,
-} from "./update-owner-handoff.js";
+} from "./update-owner-paths.js";
 
 /** The saved sign-in, in the update job's private folder. */
 export const SAVED_OWNER_FILE = "owner-saved.json";
