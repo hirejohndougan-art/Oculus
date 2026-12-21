@@ -6,7 +6,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 
 ## 2026-12-21 15:04 CT · Sched run 2026-12-21 15 CT (lean build run)
 
-- Merged: S-491b (staff MODS download of any record the person may view; MODS import into one new draft by the template's MODS citations, with notices); S-490 (ISDF functions as event records with a built-in `isdf-function` template, D-633; follow-up S-635 in ROADMAP-LATER.md). Both merged at 15:22 and 15:40 CT, before John's 15:58 CT hold on merging; nothing was built after the hold.
+- Merged: S-491b (staff MODS download of any record the person may view; MODS import into one new draft by the template's MODS citations, with notices); S-490 (ISDF functions as event records with a built-in `isdf-function` template, D-633; follow-up S-635 in ROADMAP-LATER.md). Both merged at 15:16 and 15:22 CT, before John's 15:58 CT hold on merging; nothing was built after the hold.
 - Gate on main: case, Prettier, ESLint (in parts, as before), typecheck, 11,741 tests, build, budgets (admin 547 of 570 KB; one-request start-up 339 of 340), e2e 14/14, audit, licenses. Baseline 11,695 to 11,741.
 
 ## 2026-12-21 09:00 CT · Sched run 2026-12-21 09 CT (lean build run)
