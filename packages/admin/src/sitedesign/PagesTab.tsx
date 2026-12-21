@@ -144,6 +144,7 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "recent", label: "Recent additions" },
   { id: "collections", label: "Collections" },
   { id: "random", label: t("pages.block.random") },
+  { id: "institution", label: t("pages.block.institution") },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
@@ -189,6 +190,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   departures: "Departure board",
   postcard: "Postcard",
   map: "Map",
+  institution: t("pages.block.institution"),
   global: "Global block",
   form: "Form",
 };
@@ -283,6 +285,8 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, recordId: block.recordId, count: String(block.count) };
     case "tree":
       return { ...row, recordId: block.recordId };
+    case "institution":
+      return { ...row, recordId: block.recordId, text: textOf(block.heading) };
     case "featured":
       return {
         ...row,
@@ -369,6 +373,12 @@ export function blockOf(row: BlockRow): PageBlock {
       return { type: "items", recordId: row.recordId.trim(), count: countOf(row.count) };
     case "tree":
       return { type: "tree", recordId: row.recordId.trim() };
+    case "institution":
+      return {
+        type: "institution",
+        recordId: row.recordId.trim(),
+        ...optional("heading", row.text),
+      };
     case "featured":
       return {
         type: "featured",
@@ -1564,6 +1574,29 @@ export function BlockFields(props: {
               }}
             />
           ) : null}
+        </>
+      );
+    case "institution":
+      return (
+        <>
+          <RecordChoice
+            label={t("pages.institution.record")}
+            help={t("pages.institution.record_help")}
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <TextInput
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
+            help={t("pages.institution.heading_help")}
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
         </>
       );
     case "featured":

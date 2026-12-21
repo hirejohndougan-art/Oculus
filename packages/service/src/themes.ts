@@ -816,7 +816,8 @@ export function themeOperations(run: Runner): ThemeOperations {
               block.type === "featured" ||
               block.type === "items" ||
               block.type === "tree" ||
-              block.type === "postcard") &&
+              block.type === "postcard" ||
+              block.type === "institution") &&
             missing.has(block.recordId)
           ) {
             issues.push(

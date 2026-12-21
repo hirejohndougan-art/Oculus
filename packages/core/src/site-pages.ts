@@ -231,6 +231,8 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "random",
   // Formatted text without HTML (T-131o, D-247): rich-text.ts.
   "richtext",
+  // A holding institution's contact, hours, access and holdings (S-492).
+  "institution",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -288,6 +290,8 @@ export type PageBlock =
       readonly places: readonly { readonly recordId: string }[];
       readonly heading?: string;
     }
+  // A published "Holding institution" (ISDIAH) record's visiting details (S-492).
+  | { readonly type: "institution"; readonly recordId: string; readonly heading?: string }
   // The page builder's own widgets (T-131n, D-513): builder pages only.
   | BuilderBlock;
 
@@ -306,6 +310,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "map",
   "collections",
   "random",
+  "institution",
 ]);
 
 /** A page block that places one of the site's global blocks (T-088f1). */
@@ -896,6 +901,22 @@ export function checkBlock(
       onlyKeys(value, ["type", "recordId"], path, issues);
       const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
       return recordId === undefined ? undefined : Object.freeze({ type: "tree", recordId });
+    }
+    case "institution": {
+      onlyKeys(value, ["type", "recordId", "heading"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (recordId === undefined || (value.heading !== undefined && heading === undefined)) {
+        return undefined;
+      }
+      return Object.freeze({
+        type: "institution",
+        recordId,
+        ...(heading === undefined ? {} : { heading }),
+      });
     }
     case "filmstrip": {
       onlyKeys(value, ["type", "frames", "heading"], path, issues);
@@ -1570,7 +1591,8 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
       block.type === "featured" ||
       block.type === "items" ||
       block.type === "tree" ||
-      block.type === "postcard"
+      block.type === "postcard" ||
+      block.type === "institution"
     ) {
       ids.add(block.recordId);
     }

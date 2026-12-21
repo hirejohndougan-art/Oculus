@@ -314,6 +314,23 @@ export const BOOK_PLACE_KEYS = [
 export type BookPlaceKey = (typeof BOOK_PLACE_KEYS)[number];
 /** The longest value one of them gives, in characters; a longer one is cut. */
 export const MAX_BOOK_PLACE_CHARS = 200;
+/**
+ * The fields a holding institution's visiting details are read from (S-492):
+ * the ISDIAH preset's address, contact line, opening times, access
+ * conditions, accessibility and holdings summary (presets.ts), in the order
+ * the page block shows them. Only when the template has them as public text.
+ */
+export const INSTITUTION_KEYS = [
+  "institution_address",
+  "contact_line",
+  "opening_times",
+  "access_conditions",
+  "accessibility",
+  "holdings",
+] as const;
+export type InstitutionKey = (typeof INSTITUTION_KEYS)[number];
+/** The longest value one of them gives, in characters; a longer one is cut. */
+export const MAX_INSTITUTION_CHARS = 2000;
 const MAX_HIDDEN_OPTION_KEYS = 2000;
 
 /** Dublin Core as term → values, in order (see the module header). */
@@ -345,6 +362,13 @@ export interface PublicOutput {
    * there are none (any record whose template lacks these fields).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /**
+   * A holding institution's visiting details (S-492): the public values of
+   * `INSTITUTION_KEYS` the record holds, trimmed, each at most
+   * `MAX_INSTITUTION_CHARS`, minus the fields the site hides. Absent when
+   * there are none (any record whose template lacks these fields).
+   */
+  readonly institution?: Readonly<Partial<Record<InstitutionKey, string>>>;
   /**
    * The public record links among `dublinCore`'s values that name a
    * relationship type (T-155b3b, D-524): the term, the value's place in that
@@ -793,6 +817,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   const jsonLd = jsonLdDocument(recordUrl, types, terms);
   const jsonLdText = writeJson(jsonLd);
   const bookPlace = bookPlaceOf(entries, byKey, hiddenFields, budget);
+  const institution = institutionOf(entries, byKey, hiddenFields, budget);
   return Object.freeze({
     id: recordUrl,
     dublinCore,
@@ -801,6 +826,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     oaiDcXml: oaiDc(dublinCore),
     staffWarnings,
     ...(bookPlace === undefined ? {} : { bookPlace }),
+    ...(institution === undefined ? {} : { institution }),
     ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
   });
 }
@@ -1460,6 +1486,33 @@ function bookPlaceOf(
     const value = entries.get(key);
     if (typeof value !== "string") continue;
     const text = value.trim().slice(0, MAX_BOOK_PLACE_CHARS).trim();
+    if (text === "") continue;
+    out[key] = safeText(text, ["fields", key], budget);
+    any = true;
+  }
+  return any ? Object.freeze(out) : undefined;
+}
+
+/**
+ * A holding institution's visiting details (S-492): each of
+ * `INSTITUTION_KEYS` the template has as a public text or long text field,
+ * the view holds as text and the site doesn't hide.
+ */
+function institutionOf(
+  entries: ReadonlyMap<string, JsonValue>,
+  byKey: ReadonlyMap<string, FieldDefinition>,
+  hidden: ReadonlySet<string>,
+  budget: Budget,
+): Readonly<Partial<Record<InstitutionKey, string>>> | undefined {
+  const out: Partial<Record<InstitutionKey, string>> = {};
+  let any = false;
+  for (const key of INSTITUTION_KEYS) {
+    const def = byKey.get(key);
+    if (def?.visibility !== "public" || hidden.has(key)) continue;
+    if (def.kind !== "text" && def.kind !== "long_text") continue;
+    const value = entries.get(key);
+    if (typeof value !== "string") continue;
+    const text = value.trim().slice(0, MAX_INSTITUTION_CHARS).trim();
     if (text === "") continue;
     out[key] = safeText(text, ["fields", key], budget);
     any = true;

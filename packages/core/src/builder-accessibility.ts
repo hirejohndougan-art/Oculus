@@ -56,6 +56,7 @@ const LINK_WIDGETS: ReadonlySet<WidgetType> = new Set([
   "map",
   "collections",
   "random",
+  "institution",
   // Links in formatted text, a video's transcript link and a menu (T-131t review).
   "richtext",
   "video",

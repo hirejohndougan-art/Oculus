@@ -351,6 +351,9 @@ async function countIn(
               output.jsonLdText,
               output.oaiDcXml,
               output.bookPlace ?? null,
+              // A holding institution's details (S-492), only when it has
+              // them, so other records' prints stay as they were.
+              ...(output.institution === undefined ? [] : [output.institution]),
             ]),
             "utf8",
           )

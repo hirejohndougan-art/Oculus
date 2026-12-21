@@ -60,6 +60,7 @@ const EVERY_BLOCK: Record<(typeof PAGE_BLOCK_TYPES)[number], SitePageBlock> = {
     type: "richtext",
     content: [{ type: "paragraph", runs: [{ text: "Bold words", bold: true }] }],
   },
+  institution: { type: "institution", recordId: record, heading: "Visit us" },
 } as unknown as Record<(typeof PAGE_BLOCK_TYPES)[number], SitePageBlock>;
 
 describe("switching every page to the builder", () => {

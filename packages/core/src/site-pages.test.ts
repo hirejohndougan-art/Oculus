@@ -561,3 +561,31 @@ describe('a "Random items" block (S-189b)', () => {
     }
   });
 });
+
+describe("the holding institution block (S-492)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  const blockOf = (block: Record<string, unknown>) => {
+    const result = validateSitePages(one(block));
+    return result.ok ? result.value.pages[0]?.blocks[0] : undefined;
+  };
+
+  it("takes a record and an optional heading", () => {
+    const record = newRecordId();
+    expect(blockOf({ type: "institution", recordId: record })).toEqual({
+      type: "institution",
+      recordId: record,
+    });
+    expect(blockOf({ type: "institution", recordId: record, heading: "Visit us" })).toEqual({
+      type: "institution",
+      recordId: record,
+      heading: "Visit us",
+    });
+  });
+
+  it("refuses a missing record and an extra key", () => {
+    expect(codes(one({ type: "institution", recordId: "nope" }))).toEqual(["invalid_record"]);
+    expect(codes(one({ type: "institution", recordId: newRecordId(), count: 3 }))).toEqual([
+      "unknown_key",
+    ]);
+  });
+});

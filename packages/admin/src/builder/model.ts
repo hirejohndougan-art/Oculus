@@ -96,6 +96,7 @@ export const ADDABLE_WIDGETS = Object.freeze([
   "recent",
   "collections",
   "random",
+  "institution",
   "decades",
   "filmstrip",
   "departures",
@@ -158,6 +159,7 @@ export function newWidgetSettings(widget: WidgetType): Readonly<Record<string, u
     case "items":
       return { recordId: "", count: 12 };
     case "tree":
+    case "institution":
       return { recordId: "" };
     case "featured":
       return { recordId: "", description: "" };

@@ -3786,6 +3786,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, =0 {Make the requests} one {Make # request} other {Make # requests}}",
   "research_request.note": "From the public site's research request of {day}",
   "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
+  // A holding institution block (S-492).
+  "pages.block.institution": "Holding institution",
+  "pages.institution.record": "The holding institution record's ID",
+  "pages.institution.record_help":
+    "A published record made with the Holding institution (ISDIAH) fields: its address, contact, opening times, access, accessibility and holdings show here.",
+  "pages.institution.heading_help": "The record's title when empty.",
   // A "Random items" block (S-189b).
   "pages.block.random": "Random items",
   "pages.random.heading": 'Heading (optional; "From the collection" when empty)',

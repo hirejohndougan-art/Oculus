@@ -291,7 +291,9 @@ export type CollectionBlockType =
   // The site's collections as cards (S-370).
   | "collections"
   // A few public records at random (S-189b).
-  | "random";
+  | "random"
+  // A holding institution's visiting details (S-492).
+  | "institution";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
@@ -332,7 +334,9 @@ export type CollectionBlock =
       readonly type: "map";
       readonly heading?: string;
       readonly places: readonly { readonly recordId: string }[];
-    };
+    }
+  // A published "Holding institution" record's visiting details (S-492).
+  | { readonly type: "institution"; readonly recordId: string; readonly heading?: string };
 
 /** Core's limits for the collection and theme blocks (site-pages.ts). */
 export const MAX_SEARCH_LABEL = 60;

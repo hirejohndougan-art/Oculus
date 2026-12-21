@@ -503,6 +503,8 @@ export {
   MAX_BASE_URL_LENGTH,
   BOOK_PLACE_KEYS,
   MAX_BOOK_PLACE_CHARS,
+  INSTITUTION_KEYS,
+  MAX_INSTITUTION_CHARS,
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
@@ -510,6 +512,7 @@ export {
 } from "./public-output.js";
 export type {
   BookPlaceKey,
+  InstitutionKey,
   PublishOptions,
   PublicOutput,
   PublicLinkRelation,

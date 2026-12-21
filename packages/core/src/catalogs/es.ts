@@ -309,6 +309,12 @@ export const ES: MessageCatalog = Object.freeze({
   "public.block.date": "Fecha",
   "public.block.record": "Registro",
   "public.block.type": "Tipo",
+  "public.institution.institution_address": "Dirección",
+  "public.institution.contact_line": "Contacto",
+  "public.institution.opening_times": "Horario",
+  "public.institution.access_conditions": "Visitas y acceso",
+  "public.institution.accessibility": "Accesibilidad",
+  "public.institution.holdings": "Nuestros fondos",
   "public.popup.cookie":
     "Al cerrar este cuadro se guarda una pequeña cookie en su navegador para que no vuelva a aparecer. La cookie solo guarda qué cuadros cerró y no se usa para nada más.",
   "public.exhibit.contents": "En esta exposición",

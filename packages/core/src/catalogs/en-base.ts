@@ -942,6 +942,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.block.date": "Date",
   "public.block.record": "Record",
   "public.block.type": "Type",
+  "public.institution.institution_address": "Address",
+  "public.institution.contact_line": "Contact",
+  "public.institution.opening_times": "Opening times",
+  "public.institution.access_conditions": "Visiting and access",
+  "public.institution.accessibility": "Accessibility",
+  "public.institution.holdings": "What we hold",
   "public.popup.cookie":
     "Closing this box saves one small cookie in your browser, so it doesn't come back. The cookie holds only which boxes you closed, and is used for nothing else.",
   "public.exhibit.contents": "In this exhibit",

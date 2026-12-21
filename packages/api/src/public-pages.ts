@@ -76,6 +76,8 @@ import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
+  INSTITUTION_KEYS,
+  type InstitutionKey,
   normalizeEmail,
   VISITOR_UNLOCK_SECONDS,
   cleanFileName,
@@ -1127,7 +1129,9 @@ export function siteCss(look: Look): string {
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
     // The theme blocks (T-086a).
-    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections{margin:${unit(1.25)} 0}`,
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections,.page-institution{margin:${unit(1.25)} 0}`,
+    // A holding institution's details (S-492): label above value, in a column.
+    `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
     `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
@@ -1691,6 +1695,51 @@ export interface PageCollections {
   readonly collectionCards?: readonly CollectionCard[];
   /** Each "Random items" block's records (S-189b), by the block's place on the page. */
   readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
+  /** Each holding institution block's record (S-492), by record ID: read only when the page has one. */
+  readonly institutions?: ReadonlyMap<string, PageInstitution>;
+}
+
+/** A holding institution's title and visiting details from its public output (S-492). */
+export interface PageInstitution {
+  readonly id: string;
+  readonly title: string;
+  readonly details: Readonly<Partial<Record<InstitutionKey, string>>>;
+}
+
+/** The most holding institution blocks read for one page (S-492). */
+export const MAX_PAGE_INSTITUTIONS = 4;
+
+/**
+ * A holding institution block (S-492): the record's address, contact line,
+ * opening times, access, accessibility and holdings summary, each under its
+ * label, in `INSTITUTION_KEYS`' order; long text keeps its line breaks.
+ * Nothing when the record isn't public here or has none of them.
+ */
+function institutionBlockHtml(
+  heading: string | undefined,
+  entry: PageInstitution | undefined,
+  language: string | undefined,
+): SafeHtml | "" {
+  if (entry === undefined) return "";
+  const rows = INSTITUTION_KEYS.flatMap((key) => {
+    const value = entry.details[key];
+    return value === undefined ? [] : [{ key, value }];
+  });
+  if (rows.length === 0) return "";
+  return html`<section class="page-institution">
+    <h2><a href="/records/${entry.id}">${heading ?? entry.title}</a></h2>
+    <dl class="institution-details">
+      ${rows.map(
+        (r) =>
+          html`<div>
+            <dt>${pt(language, `public.institution.${r.key}`)}</dt>
+            <dd>
+              ${r.value.split(/\r?\n/).map((line, i) => (i === 0 ? line : html`<br />${line}`))}
+            </dd>
+          </div>`,
+      )}
+    </dl>
+  </section>`;
 }
 
 /**
@@ -2406,6 +2455,13 @@ export function sitePage(
       }
       case "map":
         return mapBlockHtml(block, records, collections.map, index, look.language);
+      case "institution":
+        // Shown only while the record is public on the site (D-080).
+        return institutionBlockHtml(
+          block.heading,
+          records.has(block.recordId) ? collections.institutions?.get(block.recordId) : undefined,
+          look.language,
+        );
       case "tree": {
         const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
         if (unit === undefined || unit.contents.parts.length === 0) return "";
@@ -6439,7 +6495,16 @@ export function publicPages(options: PublicPageOptions): {
         ),
       ),
     ].slice(0, MAX_PAGE_FRAMES);
+    // Holding institutions public here, the first few only (S-492).
+    const institutionIds = [
+      ...new Set(
+        blocks.flatMap((b) =>
+          b.type === "institution" && records.has(b.recordId) ? [b.recordId] : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_INSTITUTIONS);
     if (
+      institutionIds.length === 0 &&
       wanted.length === 0 &&
       recentCount === 0 &&
       !wantsFacets &&
@@ -6459,6 +6524,7 @@ export function publicPages(options: PublicPageOptions): {
     let collectionCards: CollectionCard[] | undefined;
     const units = new Map<number, PageUnit>();
     const frames = new Map<string, PageFrame>();
+    const institutions = new Map<string, PageInstitution>();
     let map: PageMap | undefined;
     // Each grid or tree takes its own read slot, as the unit's own page does.
     for (const { b, index } of unitBlocks) {
@@ -6539,6 +6605,21 @@ export function publicPages(options: PublicPageOptions): {
         const entry = await entryOf(site, id);
         if (entry !== undefined) featured.set(id, entry);
       }
+      for (const id of institutionIds) {
+        if (!isRecordId(id)) continue;
+        const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+          baseUrl: `${site.origin}/records/`,
+          ...timeLimit,
+        });
+        if (!result.ok || result.value.institution === undefined) continue;
+        const title = (result.value.dublinCore as Readonly<Record<string, readonly string[]>>)
+          .title?.[0];
+        institutions.set(id, {
+          id,
+          title: title ?? "Untitled",
+          details: result.value.institution,
+        });
+      }
       const listDb = options.listDb;
       if (recentCount > 0 && listDb !== undefined) {
         // A few extra, for those no longer public since the last pass.
@@ -6610,6 +6691,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
+      ...(institutions.size === 0 ? {} : { institutions }),
       random,
     };
   };
