@@ -205,6 +205,7 @@
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
+import type { SecondStore } from "./second-copy-pass.js";
 import type { PathSiteSettings } from "./path-sites.js";
 import type { SyncTransport } from "./sync-transport.js";
 import type { ToolSetting } from "./assistant-tools.js";
@@ -4560,8 +4561,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (env !== undefined && result.ok) {
           const { secondLocation: check } = await import("./second-location.js");
           const { anySecondCopies } = await import("@oculus/db/on-demand");
+          const hasCopies = await anySecondCopies(options.db);
+          const { bucketLocation, bucketSettings } = await import("./second-bucket.js");
+          // A bucket (S-542b) as the copy pass sees it; else the folder.
+          const place =
+            bucketSettings(env).state === "not_set"
+              ? await check(env, { hasCopies })
+              : await bucketLocation(env, { hasCopies }).then((b) =>
+                  b.state === "ready" ? { state: "ready" as const, sameDisk: false } : b,
+                );
           // As the copy pass sees it: a lost mark with copies recorded is said.
-          const place = await check(env, { hasCopies: await anySecondCopies(options.db) });
           secondLocation =
             place.state === "ready"
               ? { state: "ready", sameDisk: place.sameDisk }
@@ -4585,7 +4594,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         recentSignIn(session);
         const env = options.secondLocationEnv;
         const installId = options.files?.boundTo();
-        let second: FileStore | undefined;
+        let second: SecondStore | undefined;
         if (env !== undefined && installId !== undefined) {
           const { secondStoreForChecks } = await import("./second-copy-pass.js");
           second = await secondStoreForChecks(options.db, env, installId);

@@ -837,9 +837,31 @@ export async function secondLocationProbe(
       // No database to ask: the folder's own state is said.
     }
   }
-  const place = await secondLocation(input.env, { hasCopies });
   const fix =
-    "Set OCULUS_SECOND_COPY_DIR to an empty folder (readable only by the account Oculus runs as) on another disk, a mounted network share or a storage bucket your host mounts as a folder. Oculus copies every stored file there, checks each copy on the same 90-day cycle, and can then say which copy is good when one is damaged.";
+    "Set OCULUS_SECOND_COPY_DIR to an empty folder (readable only by the account Oculus runs as) on another disk, a mounted network share or a storage bucket your host mounts as a folder; or, where nothing can be mounted (shared hosting), OCULUS_SECOND_COPY_BUCKET to an S3-compatible bucket's address with OCULUS_SECOND_COPY_BUCKET_KEY_ID and OCULUS_SECOND_COPY_BUCKET_SECRET. Oculus copies every stored file there, checks each copy on the same 90-day cycle, and can then say which copy is good when one is damaged.";
+  // A bucket (S-542b2): reached over HTTPS, its keys and its mark checked.
+  const { bucketSettings } = await import("./second-bucket.js");
+  if (bucketSettings(input.env).state !== "not_set") {
+    const { BUCKET_WORDS, bucketLocation } = await import("./second-bucket.js");
+    const bucket = await bucketLocation(input.env, { hasCopies });
+    if (bucket.state === "problem") {
+      return {
+        ...base,
+        status: "warning",
+        using: "none",
+        detail: `${BUCKET_WORDS[bucket.problem]} No second copies are made until it is put right.`,
+        fix,
+      };
+    }
+    return {
+      ...base,
+      status: "ok",
+      using: "an S3-compatible bucket",
+      detail:
+        "Second copies are kept in the bucket and checked on the fixity cycle (by the bucket's own SHA-256 where it keeps one, so they aren't downloaded); Settings › Fixity checks says how many are copied.",
+    };
+  }
+  const place = await secondLocation(input.env, { hasCopies });
   if (place.state === "not_set") {
     return {
       ...base,

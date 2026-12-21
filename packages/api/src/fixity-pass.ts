@@ -73,7 +73,23 @@ export interface FixityProblem {
 }
 
 /** What the pass reads a copy through (the file store, or the second location's). */
-export type FixityStore = Pick<FileStore, "copyStamp" | "openContent" | "pathFor">;
+export type FixityStore = Pick<FileStore, "copyStamp" | "openContent"> & {
+  /** A folder's: where the copy is (for saying why it couldn't be opened). */
+  readonly pathFor?: FileStore["pathFor"];
+  /** A bucket's (S-542b2): why the copy couldn't be opened, asked of the bucket. */
+  readonly whyNot?: (
+    organizationId: never,
+    sha256: string,
+  ) => Promise<{ readonly outcome: Failure; readonly found?: { sha256: null; bytes: number } }>;
+  /**
+   * A bucket's (S-542b2, D-544's note): the SHA-256 the service keeps for
+   * the whole copy, when it offers one, so it is checked without reading it.
+   */
+  readonly keptSha256?: (
+    organizationId: never,
+    sha256: string,
+  ) => Promise<{ readonly sha256: string; readonly bytes: number } | undefined>;
+};
 
 type Location = "primary" | "second";
 
@@ -428,6 +444,21 @@ async function checkOne(
   };
 
   try {
+    // A bucket that keeps the whole copy's SHA-256 is asked for it, never
+    // read (S-542b2): the service checked those bytes when they arrived.
+    if (store.keptSha256 !== undefined) {
+      const kept = await within(
+        clock,
+        store.keptSha256(org, content.sha256).catch(() => undefined),
+      );
+      if (kept !== undefined) {
+        if (kept.sha256 === content.sha256 && kept.bytes === content.bytes) {
+          await saveFixityCheck(db, org, content.sha256, "ok", undefined, location);
+          return "ok";
+        }
+        return await fail("mismatch", { sha256: kept.sha256, bytes: kept.bytes });
+      }
+    }
     const stamp = await within(
       clock,
       store.copyStamp(org, content.sha256).catch(() => undefined),
@@ -543,6 +574,8 @@ async function whyNotOpened(
   org: never,
   content: Content,
 ): Promise<{ outcome: Failure; found?: { sha256: null; bytes: number } }> {
+  if (store.whyNot !== undefined) return store.whyNot(org, content.sha256);
+  if (store.pathFor === undefined) return { outcome: "unreadable" };
   try {
     const info = await lstat(store.pathFor(org, content.sha256));
     if (info.isFile() && info.size !== content.bytes) {

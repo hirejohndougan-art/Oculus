@@ -54,8 +54,16 @@ import { randomUUID } from "node:crypto";
 import { lstat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Database, Queryable } from "@oculus/db";
-import { MAX_CAP_BYTES, openFileStore, type FileStore, type ReceivedFile } from "@oculus/service";
+import {
+  MAX_CAP_BYTES,
+  openFileStore,
+  type FileStore,
+  type ReceivedFile,
+  type RepairStore,
+} from "@oculus/service";
+import type { FixityStore } from "./fixity-pass.js";
 import { ResumableSha256 } from "./fixity-sha256.js";
+import { bucketSettings, type BucketClientOptions } from "./second-bucket.js";
 import { SECOND_LOCATION_WORDS, secondLocation, secondLocationDir } from "./second-location.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -116,7 +124,12 @@ export interface SecondCopyPassOptions {
   readonly resumableFromBytes?: number;
   /** Tests only: the most bytes one run writes of a copy in parts (rounded down to 64). */
   readonly partBytes?: number;
+  /** Tests only: the bucket client's clock and stall time (S-542b2). */
+  readonly bucketClient?: BucketClientOptions;
 }
+
+/** The second location's store for checks and repairs: a folder's or a bucket's. */
+export type SecondStore = FixityStore & RepairStore;
 
 export interface SecondCopyPassResult {
   /** Copies made (or found already there, the same bytes) and saved. */
@@ -143,7 +156,12 @@ export async function secondStoreForChecks(
   env: Env,
   installId: string | undefined,
   appDir?: string,
-): Promise<FileStore | undefined> {
+): Promise<SecondStore | undefined> {
+  // A bucket as the second location (S-542b2): its own store.
+  if (bucketSettings(env).state !== "not_set") {
+    const { bucketStoreForChecks } = await import("./second-copy-bucket.js");
+    return bucketStoreForChecks(db, env, installId);
+  }
   if (secondLocationDir(env) === undefined || installId === undefined) return undefined;
   try {
     const { anySecondCopies } = await import("@oculus/db/on-demand");
@@ -193,6 +211,30 @@ export async function copyToSecondLocation(
   options: SecondCopyPassOptions,
 ): Promise<SecondCopyPassResult> {
   const totals = { copied: 0, removed: 0, failed: 0 };
+  // A bucket as the second location (S-542b2): its own pass, same rules.
+  if (bucketSettings(options.env).state !== "not_set") {
+    const budgetMs = Math.max(
+      0,
+      Math.min(SECOND_COPY_PASS_MS, options.budgetMs ?? SECOND_COPY_PASS_MS),
+    );
+    const { copyToSecondBucket } = await import("./second-copy-bucket.js");
+    return copyToSecondBucket({
+      db: options.db,
+      store: options.store,
+      env: options.env,
+      installId: options.installId,
+      signal: options.signal,
+      budgetMs,
+      maxCopyMs:
+        options.maxCopyMs ??
+        (options.budgetMs === undefined ? budgetMs + CRON_COPY_OVERRUN_MS : ALWAYS_ON_COPY_MS),
+      report: options.report,
+      now: options.now,
+      client: options.bucketClient,
+      multipartFromBytes: options.resumableFromBytes,
+      partBytes: options.partBytes,
+    });
+  }
   if (secondLocationDir(options.env) === undefined) return totals;
   if (options.installId === undefined) return totals;
   const { db } = options;
