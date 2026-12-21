@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-21 09:00 CT · Sched run 2026-12-21 09 CT (lean build run)
+
+- Merged: S-492 (a "Holding institution" page block drawing a published ISDIAH record's address, contact, hours, access, accessibility and holdings; public output gains `institution`); S-491 in part (a MODS link on every item page, OAI-PMH `mods` format; the staff download and MODS import split off as S-491b).
+- Ticked summary lines whose sub-items were all done: S-089, S-086, T-084a2.
+- Gate on main: case, Prettier, ESLint (in parts: the whole-tree run is killed for memory on this machine), typecheck, 11,695 tests, build, budgets (admin 547 of 570 KB; one-request start-up 338 of 340), e2e 14/14, audit, licenses. Baseline 11,684 to 11,695.
+
 ## 2026-12-21 03:00 CT · Sched run 2026-12-21 03 CT (lean build run)
 
 - Merged: S-621, S-622, S-623 (from autopilot/N18, rebased: update job handoff, Updates tab waiting install, update.sh modes); S-570 (page builder and header/footer builders in the 360 px check, builder fixes at phone width); S-485 (record deletion logs its messages' files for the purge); S-601 (scans in an item's sitemap fingerprint); S-448 (hreflang alternates and Content-Language; sitemap xhtml:link left).
