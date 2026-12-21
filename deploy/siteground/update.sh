@@ -418,6 +418,11 @@ if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -f "$DB_REQUEST_FILE" ]
     elif [ "$RECEIVED" -eq 0 ] && [ -n "$OWNER_ENV" ]; then
       log "update: the password arrived with a request for another commit; nothing installed. Ask again in the admin."
       OWNER_ENV=""
+    elif [ "$RECEIVED" -ne 1 ]; then
+      # 1 is a refusal it has explained above; anything else (a crash, a
+      # signal, Node's 13 for an unsettled await, S-621) is said plainly.
+      log "update: the owner's handoff stopped unexpectedly (exit $RECEIVED); nothing installed. The next run tries the request again while it lasts; or install over SSH with --migrate."
+      OWNER_ENV=""
     else
       OWNER_ENV=""
     fi
