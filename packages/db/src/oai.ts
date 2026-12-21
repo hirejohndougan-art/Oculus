@@ -808,10 +808,10 @@ export async function writeSitemapDays(
         SELECT x.id, x.print
         FROM unnest(${ids}::uuid[], ${prints}::text[]) AS x(id, print)
       ),
-      items AS (
+      own AS (
         -- A record: its public view's fingerprint with its public files'
         -- (only what decides what its page shows: never a scan's queue).
-        SELECT 'record'::text AS kind, s.id,
+        SELECT s.id,
                encode(sha256(convert_to(s.print || '|' || coalesce((
                  -- Only a digital asset has files of its own (the function's
                  -- rule): no call for any other record.
@@ -833,6 +833,28 @@ export async function writeSitemapDays(
                     AND d.record_id = s.id AND NOT d.deleted),
                  (SELECT day FROM today)), (SELECT day FROM today)) AS day
         FROM shown s
+      ),
+      scans AS (
+        -- The scans a record's page shows (S-601): its digital assets shown
+        -- on this site, each with its own fingerprint, so a scan added,
+        -- changed or withdrawn moves its record's day. One grouping for the
+        -- whole pass, not a query per record.
+        SELECT a.represents_id AS id,
+               string_agg(o.id::text || ':' || o.print, ',' ORDER BY o.id) AS prints
+        FROM own o
+        JOIN public.records a ON a.organization_id = ${organizationId}::uuid AND a.id = o.id
+        WHERE a.kind = 'digital_asset' AND a.represents_id IS NOT NULL
+        GROUP BY a.represents_id
+      ),
+      items AS (
+        -- A record without scans keeps the fingerprint it had before S-601.
+        SELECT 'record'::text AS kind, o.id,
+               CASE WHEN sc.prints IS NULL THEN o.print
+                    ELSE encode(sha256(convert_to(o.print || '|scans|' || sc.prints, 'UTF8')), 'hex')
+               END AS print,
+               o.day
+        FROM own o
+        LEFT JOIN scans sc ON sc.id = o.id
         UNION ALL
         (-- A live page: its stored content with the site's global blocks and
         -- exhibits it may draw (review of S-440d: a changed global block moves

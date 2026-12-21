@@ -1528,6 +1528,82 @@ describe("the XML sitemap's last-changed days (S-440d)", () => {
     expect((await get("/sitemap.xml")).body).not.toContain(`/records/${one}<`);
   });
 
+  it("moves an item's day when a scan its page shows is added, changed or withdrawn (S-601)", async () => {
+    const item = (await makeObject(w, w.a, w.a1, "An invented scanned lantern")).id;
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-sitemap-scan",
+        organizationId: w.a,
+        label: "t-sitemap-scan",
+        appliesTo: ["digital_asset"],
+        fields: [
+          {
+            key: "rights",
+            label: "rights",
+            kind: "rights",
+            required: false,
+            repeatable: false,
+            visibility: "public" as const,
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title: "An invented scanned lantern, scan",
+      templateKey: "t-sitemap-scan",
+      fields: { rights: { uri: INC } },
+      represents: item,
+    });
+    const old = async () =>
+      w.db.execute(sql`
+        UPDATE public.sitemap_days SET day = '2026-01-02'
+        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND item_id = ${item}::uuid`);
+    const itemPrint = "4".repeat(64);
+    await writeSitemapDays(w.db, w.a, w.a1, new Map([[item, itemPrint]]));
+    await old();
+    // The scan shown on the site: the item's own output is unchanged, its page isn't.
+    await writeSitemapDays(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [item, itemPrint],
+        [scan, "5".repeat(64)],
+      ]),
+    );
+    expect(await dayOf(item)).toBe(await today());
+    await old();
+    // The same scan again: no move.
+    await writeSitemapDays(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [item, itemPrint],
+        [scan, "5".repeat(64)],
+      ]),
+    );
+    expect(await dayOf(item)).toBe("2026-01-02");
+    // The scan changed: the item moves.
+    await writeSitemapDays(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [item, itemPrint],
+        [scan, "6".repeat(64)],
+      ]),
+    );
+    expect(await dayOf(item)).toBe(await today());
+    await old();
+    // The scan withdrawn (no longer shown): the item moves.
+    await writeSitemapDays(w.db, w.a, w.a1, new Map([[item, itemPrint]]));
+    expect(await dayOf(item)).toBe(await today());
+  });
+
   it("gives a live page the day its live version was published, kept while it is unchanged", async () => {
     const page = "0b0e0c4a-2222-4333-8444-555566667777";
     const stored = await w.db.rows<{ n: number }>(sql`
