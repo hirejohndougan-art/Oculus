@@ -292,7 +292,11 @@ function GitUpdatesPanel(props: {
           migrations={git.migrations}
           checkedAt={git.checkedAt}
           installing={
-            working || (codeUpdate && props.requestedAt !== null) || (dbWaiting && begin !== null)
+            working ||
+            (codeUpdate && props.requestedAt !== null) ||
+            (dbWaiting && begin !== null) ||
+            // A request of this person's waits for the job (S-622).
+            (dbWaiting && props.dbUpdate?.request?.mine === true)
           }
           onInstall={(choice) => void install(choice)}
         />

@@ -218,6 +218,8 @@ const STATES = [
   "expired",
   "refused",
   "cancelled",
+  /** S-622: the install asked to use the saved owner's sign-in and the job couldn't (D-628). */
+  "saved_refused",
 ] as const;
 export type DbProgressState = (typeof STATES)[number];
 const STEPS = ["building", "backing_up", "migrating", "granting", "placing", "switching"] as const;
@@ -778,7 +780,8 @@ async function useSavedSignIn(
     log(line);
     const current = await readDbUpdateRequest(statusFile, now());
     if (current?.ticketHash === request.ticketHash) await cancelDbUpdateRequest(statusFile);
-    await writeProgress(statusFile, "refused", request.commit, now());
+    // Its own state (S-622), so the tab can say the saved sign-in couldn't be used.
+    await writeProgress(statusFile, "saved_refused", request.commit, now());
     return { ok: false, reason: "saved_refused" };
   };
   const saved =

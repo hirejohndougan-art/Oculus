@@ -495,17 +495,21 @@ describe("installing a held database update from the tab (T-126)", () => {
     const STARTED = "2026-12-07T05:02:00Z";
     let refused = false;
     let offers = 0;
+    // The request shows once it is made (S-622: while it waits, Install is hidden).
+    let asked = false;
     server({
       "GET /api/system/update": () => [
         200,
         status({
-          request: {
-            at: "2026-12-07T05:01:00Z",
-            expiresAt: "2026-12-07T05:31:00Z",
-            commit: B,
-            hostBackupConfirmed: false,
-            mine: true,
-          },
+          request: asked
+            ? {
+                at: "2026-12-07T05:01:00Z",
+                expiresAt: "2026-12-07T05:31:00Z",
+                commit: B,
+                hostBackupConfirmed: false,
+                mine: true,
+              }
+            : null,
           progress: null,
           courier: {
             state: refused ? "refused" : "holding",
@@ -516,10 +520,13 @@ describe("installing a held database update from the tab (T-126)", () => {
           },
         }),
       ],
-      "POST /api/system/update/git-database": [
-        200,
-        { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
-      ],
+      "POST /api/system/update/git-database": () => {
+        asked = true;
+        return [
+          200,
+          { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+        ];
+      },
       "POST /api/system/update/git-database/password": () => {
         offers += 1;
         if (offers === 1) {
@@ -660,4 +667,182 @@ describe("the owner's sign-in saved on the server, an option (S-598)", () => {
     renderAt("/settings/updates");
     expect(await screen.findByText(/can't open it \(its secret key changed\)/)).toBeTruthy();
   });
+});
+
+describe("the Updates tab while an install waits for the job (S-622)", () => {
+  const SAVED = { owner: "saved_owner", savedAt: "2026-12-15T23:00:00Z", mine: true, opens: true };
+  const inMinutes = (m: number) =>
+    new Date(Date.now() + m * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const mine = (expiresAt: string) => ({
+    at: "2026-12-07T05:01:00Z",
+    expiresAt,
+    commit: B,
+    hostBackupConfirmed: false,
+    mine: true,
+  });
+
+  it("keeps a waiting note after a reload: when asked and when it lapses, Withdraw, no Install", async () => {
+    const user = userEvent.setup();
+    const sent = server({
+      "GET /api/system/update": [
+        200,
+        status({ request: mine(inMinutes(20)), progress: null, saved: SAVED, canSave: true }),
+      ],
+      "DELETE /api/system/update/git-database": [200, { withdrawn: true }],
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
+    expect(screen.getByText(/The request lapses at/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Installing…" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Install update" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "DELETE" && s.path.endsWith("git-database"))).toBe(true);
+    });
+  });
+
+  it("polls while it waits and shows the job's steps once it starts", async () => {
+    let reads = 0;
+    server({
+      "GET /api/system/update": () => {
+        reads += 1;
+        return [
+          200,
+          reads < 2
+            ? status({ request: mine(inMinutes(20)), progress: null, saved: SAVED, canSave: true })
+            : status({
+                request: null,
+                progress: {
+                  at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+                  state: "backing_up",
+                  commit: B,
+                  step: null,
+                  backup: null,
+                  kind: "database",
+                  steps: [{ step: "backing_up", at: "2026-12-07T05:02:00Z" }],
+                },
+                saved: SAVED,
+                canSave: true,
+              }),
+        ];
+      },
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
+    await waitFor(
+      () => {
+        expect(screen.queryByText(/the update job takes it within about 5 minutes/)).toBeNull();
+        expect(screen.getAllByText(/Backing up the database/).length).toBeGreaterThan(0);
+      },
+      { timeout: 9000 },
+    );
+  }, 15_000);
+
+  it("says plainly when the job couldn't use the saved sign-in, and offers Install again", async () => {
+    server({
+      "GET /api/system/update": [
+        200,
+        status({
+          request: null,
+          progress: {
+            at: "2026-12-07T05:04:00Z",
+            state: "saved_refused",
+            commit: B,
+            step: null,
+            backup: null,
+          },
+          saved: null,
+          canSave: true,
+        }),
+      ],
+    });
+    renderAt("/settings/updates");
+    expect(
+      await screen.findByText(/couldn't use the saved owner's sign-in.*nothing changed/),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
+  it("asks with the saved sign-in, then offers Install again when the job refuses it", async () => {
+    const user = userEvent.setup();
+    let stage: "before" | "asked" | "refused" = "before";
+    server({
+      "GET /api/system/update": () => [
+        200,
+        status({
+          request: stage === "asked" ? mine(inMinutes(20)) : null,
+          progress:
+            stage === "refused"
+              ? {
+                  at: new Date(Date.now() + 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+                  state: "saved_refused",
+                  commit: B,
+                  step: null,
+                  backup: null,
+                }
+              : null,
+          saved: stage === "refused" ? null : SAVED,
+          canSave: true,
+        }),
+      ],
+      "POST /api/system/update/git-database": () => {
+        stage = "asked";
+        return [
+          200,
+          {
+            ticket: TICKET,
+            at: "2026-12-07T05:01:00Z",
+            expiresAt: inMinutes(30),
+            useSaved: true,
+          },
+        ];
+      },
+    });
+    renderAt("/settings/updates");
+    await startInstall(user);
+    await user.click(await screen.findByRole("button", { name: "Update" }));
+    expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Installing…" })).toBeTruthy();
+    stage = "refused";
+    expect(
+      await screen.findByText(/couldn't use the saved owner's sign-in/, {}, { timeout: 9000 }),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    });
+  }, 15_000);
+
+  it("says so when the request lapses before the job takes it", async () => {
+    let reads = 0;
+    const expires = new Date(Date.now() + 1500).toISOString().replace(/\.\d{3}Z$/, "Z");
+    server({
+      "GET /api/system/update": () => {
+        reads += 1;
+        return [
+          200,
+          status({ request: reads < 2 ? mine(expires) : null, progress: null, saved: SAVED }),
+        ];
+      },
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /lapsed at .* before the update job took it/,
+        {},
+        { timeout: 12_000 },
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  }, 20_000);
 });
