@@ -29,6 +29,8 @@ import {
   type TemplatePreset,
   type TemplateCheckOptions,
   newOrganizationId,
+  mappingFromPreset,
+  presetDublinCoreMapping,
 } from "./index.js";
 
 const ORG = newOrganizationId();
@@ -77,13 +79,15 @@ const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 describe("standard presets", () => {
   // T-118 (D-444) added the newspaper title and issue presets after the library book;
   // T-177 (D-481) the ISDIAH, fine art, anthropology, natural history and MODS ones.
-  it("lists the sixteen presets, DACS first", () => {
+  // S-490 (D-633) the ISDF function preset after ISDIAH.
+  it("lists the seventeen presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
       "rad-archival-unit",
       "isaar-cpf-agent",
       "isdiah-institution",
+      "isdf-function",
       "place-authority",
       "spectrum-object",
       "fine-art-object",
@@ -927,5 +931,33 @@ describe("the dictionary entry (T-175, D-556)", () => {
       "dictionary-entry",
     );
     expect(checkRecordAgainstTemplate(badPart, template)).not.toEqual([]);
+  });
+});
+
+describe("the ISDF function preset (S-490, D-633)", () => {
+  const preset = standardPreset("isdf-function");
+  it("is for event records, cites ISDF by element number, and keeps the control area staff only", () => {
+    expect(preset?.appliesTo).toEqual(["event"]);
+    const byKey = new Map(preset?.fields.map((f) => [f.key, f]));
+    expect(byKey.get("function_type")?.standards?.[0]).toEqual({
+      standard: "isdf",
+      element: "5.1.1 Type",
+    });
+    expect(byKey.get("carried_out_by")?.recordKinds).toEqual(["agent"]);
+    expect(byKey.get("broader_functions")?.recordKinds).toEqual(["event"]);
+    for (const f of preset?.fields ?? []) {
+      const element = f.standards?.find((s) => s.standard === "isdf")?.element ?? "";
+      if (element.startsWith("5.4.")) expect(f.visibility, f.key).toBe("staff");
+    }
+  });
+
+  it("makes an organization's template, with its Dublin Core mapping", () => {
+    const org = newOrganizationId();
+    const template = templateFromPreset(preset, org);
+    expect(template.ok).toBe(true);
+    if (!template.ok) return;
+    expect(mappingFromPreset(presetDublinCoreMapping("isdf-function"), template.value).ok).toBe(
+      true,
+    );
   });
 });

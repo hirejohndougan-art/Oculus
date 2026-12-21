@@ -432,6 +432,19 @@ export const ISDIAH_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isdiah-insti
 ]);
 
 /** MODS items (T-160a, D-483): each public field names the term it goes out as. */
+/** Functions (S-490, D-633): ISDF's public elements that have a DCMI term. */
+export const ISDF_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isdf-function", [
+  ["other_names", "alternative"],
+  ["dates", "temporal"],
+  ["description", "description"],
+  ["history", "description"],
+  ["broader_functions", "isPartOf"],
+  ["related_functions", "relation"],
+  ["carried_out_by", "relation"],
+  ["related_records", "relation"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const MODS_ITEM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("mods-item", [
   ["type_of_resource", "type"],
   ["names", "creator"],
@@ -546,6 +559,7 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     NATURAL_HISTORY_DUBLIN_CORE,
     MODS_ITEM_DUBLIN_CORE,
     ISDIAH_DUBLIN_CORE,
+    ISDF_DUBLIN_CORE,
     LIBRARY_BOOK_DUBLIN_CORE,
     NEWSPAPER_TITLE_DUBLIN_CORE,
     NEWSPAPER_ISSUE_DUBLIN_CORE,

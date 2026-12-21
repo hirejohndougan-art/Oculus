@@ -124,6 +124,7 @@ describe("planning profiles", () => {
       "dublin-core-digital-asset",
       "isaar-cpf-agent",
       "isdiah-institution",
+      "isdf-function",
       "place-authority",
       "fine-art-object",
     ]);

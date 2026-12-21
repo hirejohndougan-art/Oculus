@@ -183,6 +183,7 @@ const FROZEN: readonly CollectionProfile[] = (
         "dublin-core-digital-asset",
         "isaar-cpf-agent",
         "isdiah-institution",
+        "isdf-function",
         "place-authority",
       ],
       recordTypes: [
@@ -204,6 +205,13 @@ const FROZEN: readonly CollectionProfile[] = (
           "agent",
           "isdiah-institution",
           "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
+        ),
+        type(
+          "function",
+          "Function",
+          "event",
+          "isdf-function",
+          "What the organization or another body did, such as school administration (ISDF), linked to who did it and the records of it.",
         ),
         SHARED.place,
       ],

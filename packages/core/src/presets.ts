@@ -3143,6 +3143,211 @@ export const ISDIAH_INSTITUTION_PRESET: TemplatePreset = deepFreeze({
   fields: ISDIAH_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// ISDF (S-490, D-633): the International Council on Archives' "ISDF:
+// International Standard for Describing Functions" (first edition, 2007),
+// elements by number (5.1.1 to 5.4.9, and 6 for links to authorities and
+// records). A function (what an organization did, such as "school
+// administration") is an event record with this template: no seventh kind.
+// What it is and how it relates is public; the control area is staff only.
+
+function isdf(element: string): StandardMapping {
+  return { standard: "isdf", element };
+}
+
+function isdfList(
+  key: string,
+  label: string,
+  visibility: "public" | "staff",
+  options: readonly string[],
+  standards: readonly StandardMapping[],
+): FieldDefinition {
+  return {
+    key,
+    label,
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility,
+    inherited: false,
+    options: options.map((o) => ({ value: o, label: o.charAt(0).toUpperCase() + o.slice(1) })),
+    standards,
+  };
+}
+
+function isdfLink(
+  key: string,
+  label: string,
+  help: string,
+  recordKinds: readonly RecordKind[],
+  standards: readonly StandardMapping[],
+): FieldDefinition {
+  return {
+    key,
+    label,
+    help,
+    kind: "record_link",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    recordKinds,
+    standards,
+  };
+}
+
+const ISDF_FIELDS: readonly FieldDefinition[] = [
+  isdfList(
+    "function_type",
+    "Type",
+    "public",
+    ["function", "subfunction", "business process", "activity", "task", "transaction"],
+    [isdf("5.1.1 Type")],
+  ),
+  extraField(
+    "parallel_names",
+    "Parallel forms of name",
+    "text",
+    "public",
+    "The name in other languages or scripts.",
+    [isdf("5.1.3 Parallel form(s) of name")],
+    true,
+  ),
+  extraField(
+    "other_names",
+    "Other forms of name",
+    "text",
+    "public",
+    "Earlier or popular names.",
+    [isdf("5.1.4 Other form(s) of name"), dcterms("alternative")],
+    true,
+  ),
+  extraField(
+    "classification",
+    "Classification",
+    "text",
+    "public",
+    "Its place in the organization's own classification scheme.",
+    [isdf("5.1.5 Classification")],
+  ),
+  extraField("dates", "Dates", "date", "public", "When it was carried out, as EDTF.", [
+    isdf("5.2.1 Dates"),
+    dcterms("temporal"),
+  ]),
+  extraField("description", "Description", "long_text", "public", "What it was and its purpose.", [
+    isdf("5.2.2 Description"),
+    dcterms("description"),
+  ]),
+  extraField("history", "History", "long_text", "public", undefined, [isdf("5.2.3 History")]),
+  extraField(
+    "legislation",
+    "Legislation",
+    "long_text",
+    "public",
+    "The laws, rules or charters that gave the organization this function.",
+    [isdf("5.2.4 Legislation")],
+  ),
+  isdfLink(
+    "broader_functions",
+    "Part of",
+    "The broader function this one is part of.",
+    ["event"],
+    [isdf("5.3.3 Category of relationship"), dcterms("isPartOf")],
+  ),
+  isdfLink(
+    "related_functions",
+    "Related functions",
+    "Functions that came before or after this one, or that it works with.",
+    ["event"],
+    [isdf("5.3.1 Authorised form(s) of name/Identifier of the related function")],
+  ),
+  isdfLink(
+    "carried_out_by",
+    "Carried out by",
+    "The organizations and people who carried out this function.",
+    ["agent"],
+    [isdf("6.1 Identifier and authorised form(s) of name/title of related resource")],
+  ),
+  isdfLink(
+    "related_records",
+    "Records of it",
+    "The collections and items that show this function being carried out.",
+    ["archival_unit", "object", "digital_asset"],
+    [isdf("6.1 Identifier and authorised form(s) of name/title of related resource")],
+  ),
+  extraField(
+    "relationship_details",
+    "About these relationships",
+    "long_text",
+    "public",
+    "The nature and dates of the relationships above.",
+    [
+      isdf("5.3.4 Description of relationship"),
+      isdf("5.3.5 Dates of relationship"),
+      isdf("6.2 Nature of relationship"),
+      isdf("6.3 Dates of relationship"),
+    ],
+  ),
+  extraField("description_identifier", "Description identifier", "text", "staff", "Staff only.", [
+    isdf("5.4.1 Function description identifier"),
+  ]),
+  extraField("institution_identifier", "Institution identifier", "text", "staff", "Staff only.", [
+    isdf("5.4.2 Institution identifiers"),
+  ]),
+  extraField("description_rules", "Rules or conventions", "text", "staff", "Staff only.", [
+    isdf("5.4.3 Rules and/or conventions used"),
+  ]),
+  isdfList(
+    "description_status",
+    "Status",
+    "staff",
+    ["draft", "revised", "final"],
+    [isdf("5.4.4 Status")],
+  ),
+  isdfList(
+    "level_of_detail",
+    "Level of detail",
+    "staff",
+    ["minimal", "partial", "full"],
+    [isdf("5.4.5 Level of detail")],
+  ),
+  extraField("description_dates", "Dates of the description", "long_text", "staff", "Staff only.", [
+    isdf("5.4.6 Dates of creation, revision or deletion"),
+  ]),
+  extraField(
+    "description_languages",
+    "Languages of the description",
+    "text",
+    "staff",
+    "Staff only.",
+    [isdf("5.4.7 Language(s) and script(s)")],
+  ),
+  extraField("sources", "Sources", "long_text", "staff", "Staff only.", [isdf("5.4.8 Sources")]),
+  extraField("maintenance_notes", "Maintenance notes", "long_text", "staff", "Staff only.", [
+    isdf("5.4.9 Maintenance notes"),
+  ]),
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [dcterms("rights")],
+  },
+];
+
+export const ISDF_FUNCTION_PRESET: TemplatePreset = deepFreeze({
+  key: "isdf-function",
+  label: "Function (ISDF)",
+  description:
+    "What an organization did, such as school administration or road building, described by its ISDF element numbers, and linked to the people and organizations who carried it out and the records that show it. For event records.",
+  appliesTo: ["event"],
+  fields: ISDF_FIELDS,
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
@@ -3150,6 +3355,7 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   RAD_ARCHIVAL_UNIT_PRESET,
   ISAAR_CPF_AGENT_PRESET,
   ISDIAH_INSTITUTION_PRESET,
+  ISDF_FUNCTION_PRESET,
   PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
   FINE_ART_OBJECT_PRESET,

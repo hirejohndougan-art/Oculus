@@ -6252,3 +6252,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Findings** (docs/reports/2026-12-21-spectrum.md): Cataloguing is met; object entry, acquisition, location, inventory and exit mostly, short of signatures, authorisers and reminders; loans lack the agreement and request assessment (partly planned in S-472, S-474); documentation planning has nothing to hold a plan; emergency planning has nothing; damage and loss, rights, reproduction, collections review and audit are thin.
 - **Filed:** S-627 to S-634 under T-178, BUILD LATER (John's 2026-12-16 triage rule), for John to choose from.
 - **For John:** S-624 is used twice in the roadmap (the merged Text tab, and the inventory phone-scanning line).
+
+## D-633 — ISDF functions are event records with an `isdf-function` template, not a seventh kind (S-490; 2026-12-21, Sched run 2026-12-21 15 CT)
+
+- A function (ISDF, ICA 2007) is an `event` record using the built-in `isdf-function` preset: no new record kind, schema or migration, and events already publish without rights (D-012 rule) and take record links.
+- Fields cite ISDF by element number (5.1.1 to 5.4.9, and 6.1 to 6.3); links: `broader_functions` and `related_functions` to events, `carried_out_by` to agents, `related_records` to archival units, objects and digital assets. The control area (5.4) is staff only. A Dublin Core mapping comes with it; the local-history profile gains a "Function" record type.
+- **Rejected:** a seventh kind (every kind list, constraint and screen would change); an agent type (a function is not a body that acts). **Left:** writing an agent's linked functions as EAC-CPF `function` elements in the export (S-635).
