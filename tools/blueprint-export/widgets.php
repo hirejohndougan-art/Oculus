@@ -1,0 +1,15 @@
+<?php
+/**
+ * Prints, as JSON, the settings Blueprint gives its editor for the widgets of
+ * Phase 9 (design/blueprint-port.md, part 6): what the TypeScript drawing
+ * engine is written and tested against (T-199e).
+ *
+ *   php tools/blueprint-export/widgets.php ../blueprint > widgets.json
+ */
+require __DIR__ . '/shims.php';
+$manager = new BPB\Elements_Manager();
+$out = array();
+foreach (array('section', 'inner-section', 'column', 'container', 'page-settings', 'heading', 'text-editor', 'button-group', 'icon-list', 'search-form', 'image', 'spacer', 'divider') as $name) {
+	$out[$name] = $manager->get($name)->get_editor_config();
+}
+echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";
