@@ -252,4 +252,39 @@ describe("a public site's languages (T-139a4b)", () => {
       404,
     );
   });
+  it("tells search engines about the page in each language, and says which it is in (S-448)", async () => {
+    const page = await get(`/records/${recordId}?lang=es`);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(page.headers["content-language"]).toBe("es");
+    const alternates = [
+      ...page.body.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g),
+    ].map((m) => [m[1], m[2]]);
+    const own = `${PUBLIC}/records/${recordId}`;
+    expect(alternates).toEqual([
+      ["en", `${own}?lang=en`],
+      ["es", `${own}?lang=es`],
+      ["x-default", own],
+    ]);
+    // A site with one language: neither.
+    const other = await get("/", { host: "127.0.0.1:4002" });
+    expect(other.headers["content-language"]).toBeUndefined();
+    expect(other.body).not.toContain('rel="alternate" hreflang');
+  });
+
+  it("keeps the visitor's language on a form sent by POST, after its body is read (S-448)", async () => {
+    const sent = await drafts.inject({
+      method: "POST",
+      url: `/site/messages/${recordId}`,
+      headers: {
+        host: "127.0.0.1",
+        origin: PUBLIC,
+        accept: BROWSER,
+        cookie: `${COOKIE}=es`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      payload: new URLSearchParams({ name: "Invented Visitor" }).toString(),
+    });
+    expect(sent.headers["content-type"], sent.body).toMatch(/^text\/html/);
+    expect(langOf(sent.body)).toEqual(["es", "ltr"]);
+  });
 });

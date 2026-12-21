@@ -129,7 +129,7 @@ import {
   readOculusCookie,
   replyCookieProblem,
 } from "./cookies.js";
-import { enterVisitorRequest } from "./public-words.js";
+import { enterVisitorRequest, type VisitorLanguageRequest } from "./public-words.js";
 import {
   Refusal,
   errorReply,
@@ -974,6 +974,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   // languages, read by the pages' look wherever it is made. Entered here and
   // again after the body is read (Fastify's body parsing leaves the scope).
   const visitorScopes = new WeakMap<FastifyRequest, ReturnType<typeof enterVisitorRequest>>();
+  const visitorAsked = new WeakMap<FastifyRequest, VisitorLanguageRequest>();
   app.addHook("onRequest", (request, _reply, done) => {
     if (onAdminOrigin(request)) {
       done();
@@ -991,18 +992,23 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       typeof cookie === "string" ? cookie : undefined,
       OCULUS_COOKIES.language,
     );
-    visitorScopes.set(
-      request,
-      enterVisitorRequest(
-        {
-          url,
-          ...(langs.length === 1 && langs[0] !== undefined ? { lang: langs[0] } : {}),
-          ...(chosen === undefined ? {} : { cookie: chosen }),
-          ...(typeof accept === "string" ? { acceptLanguage: accept } : {}),
-        },
-        done,
-      ),
-    );
+    const asked: VisitorLanguageRequest = {
+      url,
+      ...(langs.length === 1 && langs[0] !== undefined ? { lang: langs[0] } : {}),
+      ...(chosen === undefined ? {} : { cookie: chosen }),
+      ...(typeof accept === "string" ? { acceptLanguage: accept } : {}),
+    };
+    visitorAsked.set(request, asked);
+    visitorScopes.set(request, enterVisitorRequest(asked, done));
+  });
+  // A page of a site with more than one language says which it is in
+  // (S-448): set when the reply's look was made in the visitor's language.
+  app.addHook("onSend", (request, reply, payload, done) => {
+    const shown = visitorAsked.get(request)?.shown;
+    if (shown !== undefined && !reply.hasHeader("content-language")) {
+      void reply.header("content-language", shown);
+    }
+    done(null, payload);
   });
   app.addHook("preValidation", (request, _reply, done) => {
     const scope = visitorScopes.get(request);

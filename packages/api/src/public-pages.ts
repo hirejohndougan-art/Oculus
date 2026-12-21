@@ -523,6 +523,32 @@ function languageOfLook(
   };
 }
 
+/**
+ * The page's versions in the site's other languages, for search engines
+ * (S-448): one `alternate` link a language, its own address with `?lang=`,
+ * and `x-default` the address as it is (the visitor's own choice). Only on a
+ * page with its own address, of a site that offers more than one language.
+ */
+function alternateLinks(look: Look, url: string | undefined): SafeHtml | "" {
+  const languages = look.languages;
+  if (url === undefined || languages === undefined || languages.offered.length < 2) return "";
+  let base: URL;
+  try {
+    base = new URL(url);
+  } catch {
+    return "";
+  }
+  base.searchParams.delete("lang");
+  const of = (language: string) => {
+    const each = new URL(base.href);
+    each.searchParams.set("lang", language);
+    return each.href;
+  };
+  return html`${languages.offered.map(
+      (l) => html`<link rel="alternate" hreflang="${l}" href="${of(l)}" />`,
+    )}<link rel="alternate" hreflang="x-default" href="${base.href}" />`;
+}
+
 /** The switcher (T-139a4b): each language named in its own words, the one shown marked. */
 function languageSwitchHtml(look: Look): SafeHtml | "" {
   const languages = look.languages;
@@ -1464,6 +1490,7 @@ export function layout(
   const head = html`${search.indexing === "ask_not" ? html`<meta name="robots" content="noindex" />` : ""}
     ${description === "" ? "" : html`<meta name="description" content="${description}" />`}
     ${url === undefined ? "" : html`<link rel="canonical" href="${url}" />`}
+    ${alternateLinks(look, url)}
     <meta property="og:site_name" content="${look.siteName}" />
     <meta property="og:title" content="${page.title}" />
     <meta property="og:type" content="website" />

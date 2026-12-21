@@ -175,6 +175,11 @@ export interface VisitorLanguageRequest {
   /** The language cookie's value, read through cookies.ts. */
   readonly cookie?: string;
   readonly acceptLanguage?: string;
+  /**
+   * The language the page was shown in, when its site offers more than one
+   * (S-448): set as the look is made, sent back as `Content-Language`.
+   */
+  shown?: string;
 }
 
 /**
@@ -232,5 +237,6 @@ export function visitorLanguageOf(
     siteDefault: site.default,
     available: site.offered,
   });
+  if (request !== undefined && site.offered.length > 1) request.shown = language;
   return { language, offered: site.offered };
 }
