@@ -11,6 +11,8 @@ export default tseslint.config(
       "mockup/**",
       "tools/mockup-generator/**",
       ".gate/**",
+      // Copied from Blueprint, which lints them itself (T-199b, D-634).
+      "packages/admin/src/builder/blueprint/**/*.{js,jsx}",
     ],
   },
   js.configs.recommended,

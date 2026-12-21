@@ -1,0 +1,1368 @@
+{
+  "post": {
+    "id": 1,
+    "title": "Home",
+    "status": "publish",
+    "type": "page",
+    "typeLabel": "Page",
+    "typeLabelPlural": "pages",
+    "canPublish": true,
+    "link": "#",
+    "previewUrl": "#",
+    "canvasUrl": "about:blank",
+    "listUrl": "/sites/s1/design/pages",
+    "templateType": ""
+  },
+  "elements": [
+    {
+      "id": "sec0001",
+      "elType": "section",
+      "settings": {},
+      "elements": [
+        {
+          "id": "col0001",
+          "elType": "column",
+          "settings": {
+            "_column_size": 100
+          },
+          "elements": [
+            {
+              "id": "hea0001",
+              "elType": "widget",
+              "widgetType": "heading",
+              "settings": {
+                "title": "Our mission"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pageSettings": {},
+  "widgets": {
+    "section": {
+      "name": "section",
+      "title": "Section",
+      "icon": "section",
+      "type": "section",
+      "categories": ["layout"],
+      "keywords": [],
+      "show": false,
+      "sections": [
+        {
+          "id": "section_layout",
+          "label": "Layout",
+          "tab": "content",
+          "condition": []
+        },
+        {
+          "id": "section_background",
+          "label": "Background",
+          "tab": "style",
+          "condition": []
+        }
+      ],
+      "controls": [
+        {
+          "type": "select",
+          "label": "Content width",
+          "default": "boxed",
+          "options": {
+            "boxed": "Boxed",
+            "full": "Full width"
+          },
+          "name": "content_width",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Width",
+          "units": ["px", "%", "vw"],
+          "range": {
+            "px": {
+              "min": 300,
+              "max": 1800
+            }
+          },
+          "condition": {
+            "content_width": "boxed"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-container": "max-width: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "width",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "Columns gap",
+          "default": "default",
+          "options": {
+            "default": "Default (10px)",
+            "no": "No gap",
+            "narrow": "Narrow (5px)",
+            "extended": "Extended (15px)",
+            "wide": "Wide (20px)",
+            "wider": "Wider (30px)",
+            "custom": "Custom"
+          },
+          "name": "gap",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Custom gap",
+          "units": ["px", "em", "rem"],
+          "range": {
+            "px": {
+              "min": 0,
+              "max": 200
+            }
+          },
+          "condition": {
+            "gap": "custom"
+          },
+          "selectors": {
+            "{{WRAPPER}}": "--bpb-col-gap: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "gap_custom",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "Height",
+          "options": {
+            "": "Default",
+            "full": "Fit to screen",
+            "min": "Minimum height"
+          },
+          "name": "height",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Minimum height",
+          "units": ["px", "vh", "em"],
+          "range": {
+            "px": {
+              "min": 0,
+              "max": 1440
+            }
+          },
+          "default": {
+            "size": 400,
+            "unit": "px"
+          },
+          "condition": {
+            "height": "min"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-container": "min-height: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "min_height",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "Column position",
+          "default": "middle",
+          "options": {
+            "stretch": "Stretch",
+            "top": "Top",
+            "middle": "Middle",
+            "bottom": "Bottom"
+          },
+          "condition": {
+            "height": ["full", "min"]
+          },
+          "selectors_dictionary": {
+            "stretch": "stretch",
+            "top": "flex-start",
+            "middle": "center",
+            "bottom": "flex-end"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-container": "align-items: {{VALUE}};"
+          },
+          "name": "column_position",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "Vertical align (inside columns)",
+          "options": {
+            "": "Default",
+            "top": "Top",
+            "middle": "Middle",
+            "bottom": "Bottom",
+            "space-between": "Space between",
+            "space-around": "Space around",
+            "space-evenly": "Space evenly"
+          },
+          "selectors_dictionary": {
+            "top": "flex-start",
+            "middle": "center",
+            "bottom": "flex-end",
+            "space-between": "space-between",
+            "space-around": "space-around",
+            "space-evenly": "space-evenly"
+          },
+          "selectors": {
+            "{{WRAPPER}}": "--bpb-col-valign: {{VALUE}};"
+          },
+          "name": "content_position",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "Overflow",
+          "options": {
+            "": "Default",
+            "hidden": "Hidden"
+          },
+          "selectors": {
+            "{{WRAPPER}}": "overflow: {{VALUE}};"
+          },
+          "name": "overflow",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "switch",
+          "label": "Stretch section",
+          "description": "Make the section as wide as the browser window, even inside a narrow theme layout.",
+          "name": "stretch",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "HTML tag",
+          "default": "section",
+          "options": {
+            "section": "section",
+            "div": "div",
+            "header": "header",
+            "footer": "footer",
+            "main": "main",
+            "article": "article",
+            "aside": "aside",
+            "nav": "nav"
+          },
+          "name": "html_tag",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "background",
+          "label": "Background",
+          "selector": "{{WRAPPER}}",
+          "name": "background",
+          "tab": "style",
+          "section": "section_background",
+          "dynamic": true
+        },
+        {
+          "type": "background",
+          "label": "Background on hover",
+          "selector": "{{WRAPPER}}:hover",
+          "name": "background_hover",
+          "tab": "style",
+          "section": "section_background",
+          "dynamic": true,
+          "state": "hover"
+        },
+        {
+          "type": "text",
+          "label": "Background video (MP4 or YouTube link)",
+          "placeholder": "https://",
+          "name": "background_video",
+          "tab": "style",
+          "section": "section_background",
+          "dynamic": true
+        }
+      ],
+      "defaults": {
+        "content_width": "boxed",
+        "gap": "default",
+        "min_height": {
+          "size": 400,
+          "unit": "px"
+        },
+        "column_position": "middle",
+        "html_tag": "section"
+      },
+      "initial": null,
+      "nested": null
+    },
+    "column": {
+      "name": "column",
+      "title": "Column",
+      "icon": "columns",
+      "type": "column",
+      "categories": ["general"],
+      "keywords": [],
+      "show": false,
+      "sections": [
+        {
+          "id": "section_layout",
+          "label": "Layout",
+          "tab": "content",
+          "condition": []
+        },
+        {
+          "id": "section_background",
+          "label": "Background",
+          "tab": "style",
+          "condition": []
+        },
+        {
+          "id": "section_overlay",
+          "label": "Background overlay",
+          "tab": "style",
+          "condition": []
+        }
+      ],
+      "controls": [
+        {
+          "type": "hidden",
+          "default": 100,
+          "name": "_column_size",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "number",
+          "label": "Column width (%)",
+          "min": 2,
+          "max": 100,
+          "step": 0.1,
+          "description": "Leave empty to use the section structure. On phones columns stack at 100% unless you set a mobile width.",
+          "responsive": true,
+          "name": "_inline_size",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "choose",
+          "label": "Vertical align",
+          "options": {
+            "top": {
+              "title": "Top",
+              "icon": "arrow-up"
+            },
+            "middle": {
+              "title": "Middle",
+              "icon": "minus"
+            },
+            "bottom": {
+              "title": "Bottom",
+              "icon": "arrow-down"
+            },
+            "space-between": {
+              "title": "Space between",
+              "icon": "spacer"
+            }
+          },
+          "selectors_dictionary": {
+            "top": "flex-start",
+            "middle": "center",
+            "bottom": "flex-end",
+            "space-between": "space-between"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-column__wrap": "justify-content: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "v_align",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "choose",
+          "label": "Horizontal align (inline widgets)",
+          "options": {
+            "left": {
+              "title": "Left",
+              "icon": "align-left"
+            },
+            "center": {
+              "title": "Center",
+              "icon": "align-center"
+            },
+            "right": {
+              "title": "Right",
+              "icon": "align-right"
+            }
+          },
+          "selectors_dictionary": {
+            "left": "flex-start",
+            "center": "center",
+            "right": "flex-end"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-column__wrap": "align-items: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "h_align",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Space between widgets",
+          "units": ["px", "em", "rem"],
+          "range": {
+            "px": {
+              "min": 0,
+              "max": 120
+            }
+          },
+          "selectors": {
+            "{{WRAPPER}}": "--bpb-widgets-space: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "widgets_space",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "select",
+          "label": "HTML tag",
+          "default": "div",
+          "options": {
+            "div": "div",
+            "section": "section",
+            "header": "header",
+            "footer": "footer",
+            "article": "article",
+            "aside": "aside",
+            "nav": "nav"
+          },
+          "name": "html_tag",
+          "tab": "content",
+          "section": "section_layout"
+        },
+        {
+          "type": "background",
+          "label": "Background",
+          "selector": "{{WRAPPER}} > .bpb-column__wrap",
+          "name": "background",
+          "tab": "style",
+          "section": "section_background",
+          "dynamic": true
+        },
+        {
+          "type": "background",
+          "label": "Background on hover",
+          "selector": "{{WRAPPER}}:hover > .bpb-column__wrap",
+          "name": "background_hover",
+          "tab": "style",
+          "section": "section_background",
+          "dynamic": true,
+          "state": "hover"
+        },
+        {
+          "type": "switch",
+          "label": "Load the background image only near the screen",
+          "description": "Speeds up long pages: the picture loads as the visitor scrolls close to it.",
+          "name": "bg_lazy",
+          "tab": "style",
+          "section": "section_background"
+        },
+        {
+          "type": "background",
+          "label": "Overlay",
+          "selector": "{{WRAPPER}} > .bpb-column__wrap > .bpb-overlay",
+          "name": "overlay",
+          "tab": "style",
+          "section": "section_overlay",
+          "dynamic": true
+        },
+        {
+          "type": "slider",
+          "label": "Opacity",
+          "units": [""],
+          "range": {
+            "": {
+              "min": 0,
+              "max": 1,
+              "step": 0.05
+            }
+          },
+          "default": {
+            "size": 0.5,
+            "unit": ""
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-column__wrap > .bpb-overlay": "opacity: {{SIZE}};"
+          },
+          "name": "overlay_opacity",
+          "tab": "style",
+          "section": "section_overlay"
+        },
+        {
+          "type": "select",
+          "label": "Blend mode",
+          "options": {
+            "": "Normal",
+            "normal": "Normal",
+            "multiply": "Multiply",
+            "screen": "Screen",
+            "overlay": "Overlay",
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "color-dodge": "Color Dodge",
+            "color-burn": "Color Burn",
+            "hard-light": "Hard Light",
+            "soft-light": "Soft Light",
+            "difference": "Difference",
+            "exclusion": "Exclusion",
+            "hue": "Hue",
+            "saturation": "Saturation",
+            "color": "Color",
+            "luminosity": "Luminosity"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-column__wrap > .bpb-overlay": "mix-blend-mode: {{VALUE}};"
+          },
+          "name": "overlay_blend",
+          "tab": "style",
+          "section": "section_overlay"
+        },
+        {
+          "type": "css_filters",
+          "label": "Overlay filters",
+          "selector": "{{WRAPPER}} > .bpb-column__wrap > .bpb-overlay",
+          "name": "overlay_filters",
+          "tab": "style",
+          "section": "section_overlay"
+        },
+        {
+          "type": "background",
+          "label": "Overlay on hover",
+          "selector": "{{WRAPPER}}:hover > .bpb-column__wrap > .bpb-overlay",
+          "name": "overlay_hover",
+          "tab": "style",
+          "section": "section_overlay",
+          "dynamic": true,
+          "state": "hover"
+        }
+      ],
+      "defaults": {
+        "_column_size": 100,
+        "html_tag": "div",
+        "overlay_opacity": {
+          "size": 0.5,
+          "unit": ""
+        }
+      },
+      "initial": null,
+      "nested": null
+    },
+    "container": {
+      "name": "container",
+      "title": "Box",
+      "icon": "box",
+      "type": "container",
+      "categories": ["layout"],
+      "keywords": ["container", "flex", "grid", "box", "group", "div", "wrapper", "row"],
+      "show": true,
+      "sections": [
+        {
+          "id": "section_box_layout",
+          "label": "Container",
+          "tab": "content",
+          "condition": []
+        }
+      ],
+      "controls": [
+        {
+          "type": "choose",
+          "label": "Layout",
+          "default": "flex",
+          "options": {
+            "flex": {
+              "title": "Flex",
+              "icon": "columns"
+            },
+            "grid": {
+              "title": "Grid",
+              "icon": "grid"
+            }
+          },
+          "name": "display",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Content width",
+          "default": "full",
+          "options": {
+            "boxed": "Boxed (site content width)",
+            "full": "Full width"
+          },
+          "description": "Boxed keeps the content to the site width while the background stretches.",
+          "name": "content_width",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Content max width",
+          "units": ["px", "%", "vw", "rem"],
+          "range": {
+            "px": {
+              "min": 300,
+              "max": 2000
+            }
+          },
+          "condition": {
+            "content_width": "boxed"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "max-width: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "boxed_width",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Width",
+          "units": ["%", "px", "vw", "rem"],
+          "range": {
+            "%": {
+              "min": 1,
+              "max": 100
+            },
+            "px": {
+              "min": 0,
+              "max": 2000
+            }
+          },
+          "selectors": {
+            "{{WRAPPER}}": "width: {{SIZE}}{{UNIT}}; max-width: 100%;"
+          },
+          "responsive": true,
+          "name": "width",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "slider",
+          "label": "Minimum height",
+          "units": ["px", "vh", "em", "rem"],
+          "range": {
+            "px": {
+              "min": 0,
+              "max": 1440
+            },
+            "vh": {
+              "min": 0,
+              "max": 100
+            }
+          },
+          "selectors": {
+            "{{WRAPPER}}": "min-height: {{SIZE}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "min_height",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Aspect ratio",
+          "options": {
+            "": "None",
+            "1/1": "1:1",
+            "4/3": "4:3",
+            "3/2": "3:2",
+            "16/9": "16:9",
+            "21/9": "21:9",
+            "3/4": "3:4",
+            "9/16": "9:16"
+          },
+          "selectors": {
+            "{{WRAPPER}}": "aspect-ratio: {{VALUE}};"
+          },
+          "name": "aspect_ratio",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "choose",
+          "label": "Direction",
+          "default": "column",
+          "options": {
+            "row": {
+              "title": "Row",
+              "icon": "arrow-right"
+            },
+            "column": {
+              "title": "Column",
+              "icon": "arrow-down"
+            },
+            "row-reverse": {
+              "title": "Row, reversed",
+              "icon": "arrow-left"
+            },
+            "column-reverse": {
+              "title": "Column, reversed",
+              "icon": "arrow-up"
+            }
+          },
+          "condition": {
+            "display": "flex"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "flex-direction: {{VALUE}}; --bpb-con-dir: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "flex_direction",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "notice",
+          "label": "On phones a row of Boxes stacks into a column unless you pick a phone direction here (switch to the phone view). Rows holding a logo or menu stay as they are.",
+          "condition": {
+            "display": "flex",
+            "flex_direction": ["row", "row-reverse"],
+            "flex_direction_mobile": ""
+          },
+          "name": "flex_direction_note",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Justify content",
+          "options": {
+            "": "Default",
+            "flex-start": "Start",
+            "center": "Center",
+            "flex-end": "End",
+            "space-between": "Space between",
+            "space-around": "Space around",
+            "space-evenly": "Space evenly"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "justify-content: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "justify_content",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Align items",
+          "options": {
+            "": "Default",
+            "stretch": "Stretch",
+            "flex-start": "Start",
+            "center": "Center",
+            "flex-end": "End",
+            "baseline": "Baseline"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "align-items: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "align_items",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Wrap",
+          "options": {
+            "": "Default (no wrap)",
+            "wrap": "Wrap",
+            "nowrap": "No wrap",
+            "wrap-reverse": "Wrap, reversed"
+          },
+          "condition": {
+            "display": "flex"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "flex-wrap: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "flex_wrap",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "select",
+          "label": "Align content (wrapped lines)",
+          "options": {
+            "": "Default",
+            "flex-start": "Start",
+            "center": "Center",
+            "flex-end": "End",
+            "space-between": "Space between",
+            "space-around": "Space around",
+            "stretch": "Stretch"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "align-content: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "align_content",
+          "tab": "content",
+          "section": "section_box_layout"
+        },
+        {
+          "type": "number",
+          "label": "Columns",
+          "min": 1,
+          "max": 24,
+          "default": 3,
+          "steps": {
+            "tablet": 2,
+            "mobile": 1
+          },
+          "condition": {
+            "display": "grid"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "grid-template-columns: repeat({{VALUE}}, minmax(0, 1fr));"
+          },
+          "responsive": true,
+          "name": "grid_columns",
+          "tab": "content",
+          "section": "section_box_layout",
+          "dynamic": true
+        },
+        {
+          "type": "text",
+          "label": "Custom columns",
+          "placeholder": "1fr 2fr  or  repeat(auto-fit, minmax(220px, 1fr))",
+          "description": "Any CSS grid-template-columns value. Overrides Columns.",
+          "condition": {
+            "display": "grid"
+          },
+          "selectors": {
+            "{{WRAPPER}} > .bpb-con__inner": "grid-template-columns: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "grid_columns_custom",
+          "tab": "content",
+          "section": "section_box_layout",
+          "dynamic": true
+        }
+      ],
+      "defaults": {
+        "display": "flex",
+        "content_width": "full",
+        "flex_direction": "column",
+        "grid_columns": 3
+      },
+      "initial": null,
+      "nested": null
+    },
+    "heading": {
+      "name": "heading",
+      "title": "Heading",
+      "icon": "heading",
+      "type": "widget",
+      "categories": ["basic"],
+      "keywords": ["title", "text", "h1", "h2"],
+      "show": true,
+      "sections": [
+        {
+          "id": "section_content",
+          "label": "Heading",
+          "tab": "content",
+          "condition": []
+        },
+        {
+          "id": "section_style",
+          "label": "Heading",
+          "tab": "style",
+          "condition": []
+        }
+      ],
+      "controls": [
+        {
+          "type": "textarea",
+          "label": "Title",
+          "default": "Add your heading here",
+          "rows": 2,
+          "name": "title",
+          "tab": "content",
+          "section": "section_content",
+          "dynamic": true
+        },
+        {
+          "type": "url",
+          "label": "Link",
+          "name": "link",
+          "tab": "content",
+          "section": "section_content",
+          "dynamic": true
+        },
+        {
+          "type": "select",
+          "label": "HTML tag",
+          "default": "h2",
+          "options": {
+            "h1": "H1",
+            "h2": "H2",
+            "h3": "H3",
+            "h4": "H4",
+            "h5": "H5",
+            "h6": "H6",
+            "div": "div",
+            "span": "span",
+            "p": "p"
+          },
+          "name": "tag",
+          "tab": "content",
+          "section": "section_content"
+        },
+        {
+          "type": "choose",
+          "label": "Alignment",
+          "options": {
+            "left": {
+              "title": "Left",
+              "icon": "align-left"
+            },
+            "center": {
+              "title": "Center",
+              "icon": "align-center"
+            },
+            "right": {
+              "title": "Right",
+              "icon": "align-right"
+            },
+            "justify": {
+              "title": "Justified",
+              "icon": "align-justify"
+            }
+          },
+          "selectors": {
+            "{{WRAPPER}}": "text-align: {{VALUE}};"
+          },
+          "responsive": true,
+          "name": "align",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "color",
+          "label": "Text color",
+          "selectors": {
+            "{{WRAPPER}} .bpb-heading": "color: {{VALUE}};"
+          },
+          "name": "title_color",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "color",
+          "label": "Text color on hover",
+          "selectors": {
+            "{{WRAPPER}} .bpb-heading a:hover": "color: {{VALUE}};"
+          },
+          "name": "title_color_hover",
+          "tab": "style",
+          "section": "section_style",
+          "state": "hover"
+        },
+        {
+          "type": "typography",
+          "label": "Typography",
+          "selector": "{{WRAPPER}} .bpb-heading",
+          "name": "title_typography",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "text_shadow",
+          "label": "Text shadow",
+          "selector": "{{WRAPPER}} .bpb-heading",
+          "name": "title_text_shadow",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "slider",
+          "label": "Text stroke",
+          "units": ["px"],
+          "range": {
+            "px": {
+              "min": 0,
+              "max": 10,
+              "step": 0.5
+            }
+          },
+          "selectors": {
+            "{{WRAPPER}} .bpb-heading": "-webkit-text-stroke-width: {{SIZE}}{{UNIT}};"
+          },
+          "name": "stroke_width",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "color",
+          "label": "Stroke color",
+          "selectors": {
+            "{{WRAPPER}} .bpb-heading": "-webkit-text-stroke-color: {{VALUE}};"
+          },
+          "name": "stroke_color",
+          "tab": "style",
+          "section": "section_style"
+        },
+        {
+          "type": "background",
+          "label": "Gradient or image fill",
+          "description": "Fills the letters with a gradient or image.",
+          "selector": "{{WRAPPER}} .bpb-heading.bpb-heading--fill",
+          "name": "gradient_text",
+          "tab": "style",
+          "section": "section_style",
+          "dynamic": true
+        },
+        {
+          "type": "select",
+          "label": "Blend mode",
+          "options": {
+            "": "Normal",
+            "normal": "Normal",
+            "multiply": "Multiply",
+            "screen": "Screen",
+            "overlay": "Overlay",
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "color-dodge": "Color Dodge",
+            "color-burn": "Color Burn",
+            "hard-light": "Hard Light",
+            "soft-light": "Soft Light",
+            "difference": "Difference",
+            "exclusion": "Exclusion",
+            "hue": "Hue",
+            "saturation": "Saturation",
+            "color": "Color",
+            "luminosity": "Luminosity"
+          },
+          "selectors": {
+            "{{WRAPPER}} .bpb-heading": "mix-blend-mode: {{VALUE}};"
+          },
+          "name": "blend",
+          "tab": "style",
+          "section": "section_style"
+        }
+      ],
+      "defaults": {
+        "title": "Add your heading here",
+        "tag": "h2"
+      },
+      "initial": null,
+      "nested": null
+    },
+    "page-settings": {
+      "name": "page-settings",
+      "title": "Page Settings",
+      "icon": "settings",
+      "type": "page",
+      "categories": ["general"],
+      "keywords": [],
+      "show": false,
+      "sections": [
+        {
+          "id": "section_page",
+          "label": "Settings",
+          "tab": "content",
+          "condition": []
+        },
+        {
+          "id": "section_page_style",
+          "label": "Page body",
+          "tab": "style",
+          "condition": []
+        },
+        {
+          "id": "section_isolation",
+          "label": "Landing page",
+          "tab": "content",
+          "condition": []
+        },
+        {
+          "id": "section_template_preview",
+          "label": "Preview with",
+          "tab": "content",
+          "condition": []
+        }
+      ],
+      "controls": [
+        {
+          "type": "switch",
+          "label": "Hide the page title",
+          "description": "Hides the title your theme prints above the content. Blueprint Theme already hides it on builder pages.",
+          "name": "hide_title",
+          "tab": "content",
+          "section": "section_page"
+        },
+        {
+          "type": "select",
+          "label": "Header",
+          "options": {
+            "": "Site default",
+            "-1": "No header"
+          },
+          "description": "Use a different header on this page, or none.",
+          "name": "header_override",
+          "tab": "content",
+          "section": "section_page"
+        },
+        {
+          "type": "select",
+          "label": "Footer",
+          "options": {
+            "": "Site default",
+            "-1": "No footer"
+          },
+          "name": "footer_override",
+          "tab": "content",
+          "section": "section_page"
+        },
+        {
+          "type": "select",
+          "label": "Layout template",
+          "options": {
+            "": "Site default",
+            "-1": "The theme's own layout"
+          },
+          "description": "For posts and other single items: use one of your Single templates on this one, e.g. \"Image beside the text\".",
+          "name": "single_override",
+          "tab": "content",
+          "section": "section_page"
+        },
+        {
+          "type": "select",
+          "label": "Page layout",
+          "options": {
+            "": "Theme default",
+            "bpb-full-width": "Full width (header and footer, no sidebar)",
+            "bpb-canvas": "Canvas (no header or footer)"
+          },
+          "description": "Reload the preview after saving to see a layout change.",
+          "name": "page_layout",
+          "tab": "content",
+          "section": "section_page"
+        },
+        {
+          "type": "background",
+          "label": "Page background",
+          "selector": "{{WRAPPER}}",
+          "name": "body_background",
+          "tab": "style",
+          "section": "section_page_style"
+        },
+        {
+          "type": "color",
+          "label": "Text color",
+          "selectors": {
+            "{{WRAPPER}}": "color: {{VALUE}};"
+          },
+          "name": "body_color",
+          "tab": "style",
+          "section": "section_page_style"
+        },
+        {
+          "type": "dimensions",
+          "label": "Content padding",
+          "units": ["px", "em", "rem", "%", "vh"],
+          "selectors": {
+            "{{WRAPPER}} .bpb-doc": "padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};"
+          },
+          "responsive": true,
+          "name": "content_padding",
+          "tab": "style",
+          "section": "section_page_style"
+        },
+        {
+          "type": "select",
+          "label": "Other plugins' files",
+          "options": {
+            "": "Load as usual",
+            "styles": "Remove their styles",
+            "all": "Remove their styles and scripts"
+          },
+          "description": "For fast, distraction-free landing pages. Only affects this page; WordPress and Blueprint files are kept. Check the page afterwards, since some plugins need their files.",
+          "name": "isolate",
+          "tab": "content",
+          "section": "section_isolation"
+        },
+        {
+          "type": "select",
+          "label": "Content type",
+          "options": {
+            "": "Posts (newest)"
+          },
+          "name": "preview_type",
+          "tab": "content",
+          "section": "section_template_preview"
+        },
+        {
+          "type": "number",
+          "label": "Or a specific post ID",
+          "min": 0,
+          "description": "Dynamic content in this template shows this post while you design. It doesn't change the live site.",
+          "name": "preview_post",
+          "tab": "content",
+          "section": "section_template_preview"
+        }
+      ],
+      "defaults": {},
+      "initial": null,
+      "nested": null
+    }
+  },
+  "categories": [
+    {
+      "id": "layout",
+      "title": "Layout"
+    },
+    {
+      "id": "basic",
+      "title": "Basic"
+    },
+    {
+      "id": "general",
+      "title": "General"
+    },
+    {
+      "id": "content",
+      "title": "Content & data"
+    },
+    {
+      "id": "site",
+      "title": "Site"
+    },
+    {
+      "id": "marketing",
+      "title": "Marketing"
+    },
+    {
+      "id": "wordpress",
+      "title": "WordPress"
+    }
+  ],
+  "kit": {
+    "colors": [
+      {
+        "_id": "primary",
+        "title": "Primary",
+        "color": "#1f4d3f"
+      },
+      {
+        "_id": "secondary",
+        "title": "Secondary",
+        "color": "#4a524f"
+      },
+      {
+        "_id": "text",
+        "title": "Text",
+        "color": "#1c2321"
+      },
+      {
+        "_id": "accent",
+        "title": "Accent",
+        "color": "#e7c27a"
+      }
+    ],
+    "custom_colors": [],
+    "fonts": [
+      {
+        "_id": "primary",
+        "title": "Primary",
+        "family": "",
+        "weight": "600"
+      },
+      {
+        "_id": "secondary",
+        "title": "Secondary",
+        "family": "",
+        "weight": "400"
+      },
+      {
+        "_id": "text",
+        "title": "Text",
+        "family": "",
+        "weight": "400"
+      },
+      {
+        "_id": "accent",
+        "title": "Accent",
+        "family": "",
+        "weight": "500"
+      }
+    ],
+    "content_width": 1140,
+    "widgets_space": 20,
+    "bp_tablet": 1024,
+    "bp_mobile": 767,
+    "bp_widescreen": 0,
+    "bp_laptop": 0,
+    "bp_tablet_extra": 0,
+    "bp_mobile_extra": 0,
+    "body_color": "",
+    "body_font": "",
+    "link_color": "",
+    "link_hover_color": "",
+    "heading_color": "",
+    "heading_font": "",
+    "button_bg": "",
+    "button_color": "",
+    "google_fonts": "remote",
+    "dark_mode": "off",
+    "dark_colors": [],
+    "dark_bg": "",
+    "dark_text": "",
+    "dark_heading": "",
+    "dark_link": "",
+    "publish_check": "warn"
+  },
+  "canEditKit": true,
+  "canSaveTemplates": true,
+  "icons": {
+    "check": "<path d=\"M5 12.5l4.5 4.5L19 7.5\"/>",
+    "check-circle": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.5l2.8 2.8L16.5 9.5\"/>",
+    "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>"
+  },
+  "fonts": {
+    "system": ["Arial"],
+    "google": []
+  },
+  "breakpoints": {
+    "tablet": 1024,
+    "mobile": 767
+  },
+  "devices": ["desktop", "tablet", "mobile"],
+  "user": {
+    "id": 1,
+    "name": "John"
+  },
+  "dashboard": "#",
+  "notes": []
+}

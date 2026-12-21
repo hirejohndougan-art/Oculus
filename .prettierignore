@@ -6,3 +6,7 @@ tools/mockup-generator/
 dist/
 .gate/
 package-lock.json
+# Copied from Blueprint in its own code style (T-199b), so its fixes can be carried over by a diff.
+packages/admin/src/builder/blueprint/**/*.js
+packages/admin/src/builder/blueprint/**/*.jsx
+packages/admin/src/builder/blueprint/**/*.css

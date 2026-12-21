@@ -2,6 +2,8 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The copied Blueprint files are .jsx, outside any tsconfig (T-199b): the same JSX as the rest.
+  esbuild: { jsx: "automatic" },
   resolve: {
     // Tests run before the build, so packages import each other's sources.
     alias: {

@@ -1,0 +1,20 @@
+/* Oculus's look over Blueprint's editor (T-199b, John 2026-12-21: "build it
+   like the mockup"): the admin's frame, fonts and orange, with Blueprint's
+   own blue kept for what is chosen on the page. Loaded after editor.css. */
+:root {
+	--bpe-top: #1d2023;
+	--bpe-bg: #f3f5f8;
+	--bpe-line: #d7dce2;
+	--bpe-line-strong: #8b939c;
+	--bpe-ink-2: #4a5056;
+	--bpe-ink-3: #5c646c;
+	--bpe-font: "Open Sans", system-ui, sans-serif;
+}
+#bpb-editor .bpb-btn--primary { background: #f0792d; border-color: #f0792d; color: #1a1a1a; }
+#bpb-editor .bpb-btn--primary:hover:not(:disabled) { background: #f58b47; border-color: #f58b47; }
+#bpb-editor .bpb-rb-tab--file, #bpb-editor .bpb-rb-backstage__nav { background: #042c53; color: #fff; }
+#bpb-editor .bpb-rb-logo { background: center / contain no-repeat url("../../../../../design/icon/oculus-icon.svg"); }
+#bpb-editor .bpb-rb-logo svg { display: none; }
+#bpb-editor .bpb-rb-doc__kind { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 400; color: #c9cdd1; }
+/* Blueprint sets white here, but its own `#bpb-editor button` rule wins, so a chosen button was dark on blue. */
+#bpb-editor :is(.bpb-seg button, .bpb-choose__btn, .bpb-library__chip).is-active { color: #fff; }
