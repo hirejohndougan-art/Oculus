@@ -1,3 +1,13 @@
+# HOLD THE MERGE (John, 2026-12-21 15:58 CT): build, don't merge
+
+Until John says otherwise, **nothing is merged to main.** Each task is built on its own branch `autopilot/<task>` and pushed; main is not touched except to record the hold list below. This replaces "Merge to main" and "Mark the line done" under Building, and the end-of-run gate on main.
+
+- **Build** each task on `autopilot/<task>` from main. When a task needs another held task, branch from that task's branch and say so in the hold list.
+- **Check** as under Building (typecheck, lint, prettier, i18n, the touched tests), then run the full `npm run gate` on the branch once before calling it done. A task whose gate fails twice is marked `[!]` with one sentence, its branch pushed.
+- **Record** it in `docs/HELD.md` (one line: `<ID> · <plain name> · autopilot/<task> · <last commit> · built on main <sha> or on autopilot/<other> · tests passed <n>`), and change the roadmap line's start to `BUILT, NOT MERGED (held; <run name>, <date>): branch autopilot/<task>.` Commit and push only those two docs to main.
+- **Batches of 10:** count the lines in HELD.md. Each time the count reaches 10, 20, 30… the run's report starts with "Batch N ready to merge" and lists those 10 (ID, plain name, branch). Otherwise the report is short.
+- When the build-now list has nothing left to build, report the last (smaller) batch and turn the schedule off as below.
+
 # Lean build runs (John, 2026-12-21: "do whatever gets it done")
 
 **These rules override AUTOPILOT.md and SPRINT.md wherever they differ.** The old process spent most of each run reading very large documents, running the whole gate several times, getting per-task reviews and writing long notes. A run now spends its effort on code.
