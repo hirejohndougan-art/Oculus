@@ -6258,3 +6258,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - A function (ISDF, ICA 2007) is an `event` record using the built-in `isdf-function` preset: no new record kind, schema or migration, and events already publish without rights (D-012 rule) and take record links.
 - Fields cite ISDF by element number (5.1.1 to 5.4.9, and 6.1 to 6.3); links: `broader_functions` and `related_functions` to events, `carried_out_by` to agents, `related_records` to archival units, objects and digital assets. The control area (5.4) is staff only. A Dublin Core mapping comes with it; the local-history profile gains a "Function" record type.
 - **Rejected:** a seventh kind (every kind list, constraint and screen would change); an agent type (a function is not a body that acts). **Left:** writing an agent's linked functions as EAC-CPF `function` elements in the export (S-635).
+
+## D-634 — Blueprint's editor replaces the page builder's: its own page format, one stand-in for WordPress, the canvas drawn by the public renderer (T-199a, John's page builder chat, 2026-12-21; PROPOSED, waiting on John)
+
+- **Choice.** The editor is copied from Blueprint (MIT) close to line for line; pages store Blueprint's element tree on the page (`blueprint`, in place of D-247's `layout`), every setting checked against a closed list in core. Full design: [design/blueprint-port.md](../design/blueprint-port.md).
+- **Kept from D-247:** no HTML, CSS, class names, scripts or inline styles on a public page; drafts, publishing and permissions; the ADA lock by default.
+- *Rejected:* translating to D-247's layout (it can't hold Blueprint's settings, so pages would come back changed); loosening the security policy for the canvas; a second renderer for the canvas.
