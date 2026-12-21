@@ -11,13 +11,13 @@
 
 ## Picking work
 
-Build-now = an open (`[ ]`, `[~]`, `[!]` with a new idea) line in ROADMAP.md, not marked `(needs John)`, not T-051, S-034f, S-176, S-139 or S-140, whose `deps:` are done. Order:
-1. Tasks already BUILT on a branch: merge them if they still pass; otherwise note why and move on.
-2. Bugs and the shared-hosting work (S-621, S-622, S-623, S-268).
-3. The rest, small and unblocking first.
+Build-now = an open line (`[ ]`, `[~]`) in ROADMAP.md whose `deps:` are done and whose first 300 characters say none of: `BUILD LATER`, `OPTIONAL`, `DEFERRED`, `PAUSED`, `DROPPED`, `NEXT PHASE`, `AFTER THE BUILD`, `needs John`, `Waiting on John`, `John's chat`, `Waiting on a chat with John`, `John runs`. Also never T-051, S-034f, S-176, S-139 or S-140. A summary line whose sub-items are listed under it is done when its build-now sub-items are; build the sub-items, not the summary.
 
-A `[~]` line naming an old builder (N-, M-, O-, G- …) whose branch has had no commit for 2 days is free: reuse its branch if it helps.
+**Old claims are free.** Lines that say "In progress (N…)", "MOVED to N18" or "Other runs: skip this task" come from the round 3 builders (N1 to N18) and merge train (M3), which have all stopped. Treat them as free. Look at the builder's branch (`autopilot/N7`, `autopilot/N12` …) for finished commits you can reuse, and say so on the line.
 
+Order:
+1. **Already built, waiting to merge:** S-621, S-622 and S-623 (the three update bugs) are built on `autopilot/N18` (commits b9e39b3, b11d493, a2ca9ac, 2026-12-21). Merge that branch first if its tests pass. Then any other line saying `BUILT, NOT MERGED` for its unmerged part (S-268, T-116, T-166, T-191, T-197, S-542), if the builder's branch still applies cleanly; if it doesn't, rebuild just that part.
+2. S-570 (page editor at phone width), then the rest, small and unblocking first.
 ## Building
 
 1. Branch `autopilot/<task>` from main. Write the code and its tests (a bug fix gets a test that fails without the fix).
