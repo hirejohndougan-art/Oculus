@@ -845,8 +845,9 @@ describe("the status", () => {
     expect(refused).toEqual({ ok: false, reason: "saved_refused" });
     expect((await status()).saved).toBeNull();
     const progress = await call("GET", "/api/system/update", { as: "root", server: offSaved });
+    // Its own state since S-622 (D-628).
     expect((progress.json.dbUpdate as { progress: { state: string } }).progress.state).toBe(
-      "refused",
+      "saved_refused",
     );
 
     // Saved again, then forgotten by a system manager (no fresh entry needed).

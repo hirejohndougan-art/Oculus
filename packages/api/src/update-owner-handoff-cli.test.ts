@@ -36,7 +36,11 @@ import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { openDatabase } from "../../db/src/client.js";
 import { sql } from "../../db/src/sql.js";
-import { readDbUpdateRequest, writeDbUpdateRequest } from "./update-owner-handoff.js";
+import {
+  readDbUpdateProgress,
+  readDbUpdateRequest,
+  writeDbUpdateRequest,
+} from "./update-owner-handoff.js";
 import { saveOwnerSignIn, savedOwnerPath } from "./update-owner-saved.js";
 
 const API_SRC = dirname(fileURLToPath(import.meta.url));
@@ -245,6 +249,8 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
     expect(run.stdout).toBe("");
     expect(run.stderr).toContain("none is saved or it doesn't open");
     expect(await readDbUpdateRequest(s.statusFile)).toBeNull();
+    // What the Updates tab reads to say so (S-622).
+    expect((await readDbUpdateProgress(s.statusFile))?.state).toBe("saved_refused");
   }, 60_000);
 
   it("refuses with exit 1 when the server's secret key no longer opens it", async () => {

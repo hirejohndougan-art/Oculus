@@ -2792,6 +2792,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Saved sealed with the server's secret key, never in the database. Anyone who gets into your hosting account's files could still open it and take full control of the database. You can forget it at any time on this tab.",
   "admin.settings.updates_database.asked_with_saved":
     "The update job will install it with the saved sign-in (it starts within 5 minutes, or at once where the host allows). This page updates by itself.",
+  "admin.settings.updates_database.asked_waiting":
+    "Asked at {at}; the update job takes it within about 5 minutes. The request lapses at {expires} if the job hasn't taken it by then. This page updates by itself.",
+  "admin.settings.updates_database.asked_lapsed":
+    "The install asked for at {at} lapsed at {expires} before the update job took it, so nothing changed. Install it again when you're ready.",
+  "admin.settings.updates_database.saved_refused":
+    "At {when} the update job couldn't use the saved owner's sign-in (it was forgotten, the server's secret key changed, the database refused it, or the database couldn't be reached; the update log on the server says which), so nothing changed. Install again to type the owner's password, or save the sign-in again first.",
   "admin.settings.updates_database.saved_sign_in_gone":
     "The saved owner's sign-in isn't there any more, or can't be opened. Type the owner's password instead, or save it again.",
   "admin.settings.updates_database.database_unreachable":

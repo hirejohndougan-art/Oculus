@@ -44,7 +44,8 @@ export interface DbUpdateProgress {
     | "failed"
     | "expired"
     | "refused"
-    | "cancelled";
+    | "cancelled"
+    | "saved_refused";
   readonly commit: string;
   readonly step:
     "building" | "backing_up" | "migrating" | "granting" | "placing" | "switching" | null;
@@ -371,6 +372,14 @@ export function ProgressNote(props: {
   if (p.state === "cancelled") {
     return <Note tone="blue">The install was withdrawn at {when(p.at)}. Nothing changed.</Note>;
   }
+  if (p.state === "saved_refused") {
+    // S-622: from the job's status only (its log on the server says which).
+    return (
+      <Note tone="amber" alert>
+        {t("admin.settings.updates_database.saved_refused", { when: when(p.at) })}
+      </Note>
+    );
+  }
   if (p.stale === true) {
     return (
       <Note tone="amber">
@@ -491,12 +500,23 @@ export function DatabaseUpdateInstall(props: {
   const beganHost = props.begin?.hostBackupConfirmed ?? false;
   // A new Install on the card opens the form (state kept from the props, not an effect).
   const [seenBegin, setSeenBegin] = useState<number | null>(null);
+  // S-622: the last request of this person's the status showed while the
+  // page is open, to say so when it lapses before the job takes it.
+  const [lastMine, setLastMine] = useState<{ at: string; expiresAt: string } | null>(null);
   if (beganAt !== null && beganAt !== seenBegin) {
     setSeenBegin(beganAt);
     setHostBackup(beganHost);
     setProblem(undefined);
-    if (phase === "idle") setPhase("form");
+    setLastMine(null);
+    // Install again after an install sent with the saved sign-in (S-622).
+    if (phase === "idle" || phase === "sent") setPhase("form");
   }
+  const request = props.dbUpdate?.request ?? null;
+  const mine = request?.mine === true ? request : null;
+  if (mine !== null && (lastMine?.at !== mine.at || lastMine.expiresAt !== mine.expiresAt)) {
+    setLastMine({ at: mine.at, expiresAt: mine.expiresAt });
+  }
+  const now = useNow(5000);
   const [busy, setBusy] = useState(false);
   // Each new password typed restarts the offers.
   const [attempt, setAttempt] = useState(0);
@@ -696,11 +716,16 @@ export function DatabaseUpdateInstall(props: {
   }
 
   const progress = props.dbUpdate?.progress ?? null;
-  const request = props.dbUpdate?.request ?? null;
   const shownProgress =
     progress !== null &&
     (progress.commit === props.commit ||
-      (DB_UPDATE_BUSY.has(progress.state) && progress.stale !== true))
+      (DB_UPDATE_BUSY.has(progress.state) && progress.stale !== true)) &&
+    // An earlier install's end, older than the request now waiting, is old news (S-622).
+    !(
+      mine !== null &&
+      !DB_UPDATE_BUSY.has(progress.state) &&
+      Date.parse(progress.at) < Date.parse(mine.at)
+    )
       ? progress
       : null;
   const working =
@@ -708,6 +733,43 @@ export function DatabaseUpdateInstall(props: {
     DB_UPDATE_BUSY.has(shownProgress.state) &&
     shownProgress.stale !== true;
   const changes = props.migrations === 1 ? "1 change" : `${String(props.migrations)} changes`;
+  // S-622: this person's request waits for the update job (the page may have
+  // been reloaded since): a note with when it was asked and when it lapses,
+  // Withdraw, and no Update button; the status is polled meanwhile.
+  const waitingMine =
+    mine !== null && !working && phase !== "form" && phase !== "waiting" && phase !== "held";
+  // Their request went away without the job taking it, after it lapsed.
+  const lapsed =
+    mine === null &&
+    lastMine !== null &&
+    !working &&
+    now >= Date.parse(lastMine.expiresAt) &&
+    (shownProgress === null || Date.parse(shownProgress.at) < Date.parse(lastMine.at));
+
+  // S-622: an install this page asked for is over without the job working on
+  // it (lapsed, or the job couldn't use the saved sign-in): Install is offered again.
+  const over =
+    phase === "sent" &&
+    mine === null &&
+    !working &&
+    (lapsed ||
+      (shownProgress !== null &&
+        lastMine !== null &&
+        Date.parse(shownProgress.at) >= Date.parse(lastMine.at)));
+  const [ended, setEnded] = useState(0);
+  if (over) {
+    setPhase("idle");
+    setSentWithSaved(false);
+    setEnded((n) => n + 1);
+  }
+  // The card's Install comes back (its begin is the parent's).
+  const onCancel = useRef(props.onCancel);
+  useEffect(() => {
+    onCancel.current = props.onCancel;
+  });
+  useEffect(() => {
+    if (ended > 0) onCancel.current?.();
+  }, [ended]);
 
   return (
     <div>
@@ -732,7 +794,31 @@ export function DatabaseUpdateInstall(props: {
       )}
       {phase === "idle" && !working && courier !== null ? <CourierNote courier={courier} /> : null}
       {reauth.form}
-      {phase === "idle" && !working && !(fromCard && (request === null || request.mine)) ? (
+      {waitingMine ? (
+        <div>
+          <Note tone="blue">
+            {t("admin.settings.updates_database.asked_waiting", {
+              at: when(mine.at),
+              expires: when(mine.expiresAt),
+            })}
+          </Note>
+          <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
+            {t("admin.settings.updates_database.withdraw")}
+          </Button>
+        </div>
+      ) : null}
+      {lapsed ? (
+        <Note tone="amber">
+          {t("admin.settings.updates_database.asked_lapsed", {
+            at: when(lastMine.at),
+            expires: when(lastMine.expiresAt),
+          })}
+        </Note>
+      ) : null}
+      {phase === "idle" &&
+      !working &&
+      !waitingMine &&
+      !(fromCard && (request === null || request.mine)) ? (
         request !== null && !request.mine ? (
           <Note tone="blue">
             Another system manager asked for this install at {when(request.at)}; it waits for their
@@ -849,7 +935,7 @@ export function DatabaseUpdateInstall(props: {
           </div>
         </form>
       ) : null}
-      {phase === "sent" && shownProgress === null ? (
+      {phase === "sent" && shownProgress === null && mine === null && !lapsed ? (
         <Note tone="blue">
           {useSaved || sentWithSaved
             ? t("admin.settings.updates_database.asked_with_saved")

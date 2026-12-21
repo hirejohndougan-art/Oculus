@@ -570,7 +570,8 @@ describe("the owner's sign-in saved on the server (S-598)", () => {
       ),
     ).toBe(1);
     expect(err.join("\n")).toContain("doesn't open");
-    expect((await readDbUpdateProgress(statusFile))?.state).toBe("refused");
+    // Its own state since S-622, so the tab can say the saved sign-in wasn't used.
+    expect((await readDbUpdateProgress(statusFile))?.state).toBe("saved_refused");
     // Not forgotten for a key mismatch: the right key may come back.
     expect(await readSavedOwner(statusFile)).not.toBeNull();
 
