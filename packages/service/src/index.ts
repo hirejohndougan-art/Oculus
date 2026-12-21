@@ -64,6 +64,7 @@ export {
   LeaseLockBusy,
   leaseGenerations,
 } from "./file-store.js";
+export type { RepairStore } from "./fixity-repair.js";
 export type {
   ContentOpener,
   ContentSlice,

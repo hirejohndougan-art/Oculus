@@ -30,6 +30,13 @@ export const REPAIR_MAX_BYTES = 1024 ** 3;
 
 export type RepairLocation = "primary" | "second";
 
+/**
+ * What putting a copy back needs of the second location: a folder's file
+ * store, or a bucket's (S-542b2), which receives into a temporary object
+ * and places it by a copy within the bucket.
+ */
+export type RepairStore = Pick<FileStore, "openContent" | "receive" | "discard" | "place">;
+
 export interface FixityRepairOperations {
   /**
    * Puts the damaged copy of a content (`damaged`: which copy failed) back
@@ -41,7 +48,7 @@ export interface FixityRepairOperations {
     input: {
       readonly sha256: unknown;
       readonly damaged: unknown;
-      readonly second: FileStore | undefined;
+      readonly second: RepairStore | undefined;
     },
   ): Promise<ServiceResult<{ readonly repaired: RepairLocation; readonly bytes: number }>>;
 }

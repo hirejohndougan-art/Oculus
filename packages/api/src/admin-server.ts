@@ -1282,7 +1282,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               const { checkFixity, FIXITY_PASS_ALWAYS_ON_MS } = await import("./fixity-pass.js");
               // The second location's copies too, once it is set and marked (T-144b7).
               const { secondStoreForChecks } = await import("./second-copy-pass.js");
-              const wantsSecond = (env.OCULUS_SECOND_COPY_DIR ?? "").trim() !== "";
+              const wantsSecond =
+                (env.OCULUS_SECOND_COPY_DIR ?? "").trim() !== "" ||
+                (env.OCULUS_SECOND_COPY_BUCKET ?? "").trim() !== "";
               for (let i = 0; wantsSecond && i < 80 && files.boundTo() === undefined; i++) {
                 if (stop.signal.aborted) return;
                 await new Promise((resolve) => setTimeout(resolve, 250));
