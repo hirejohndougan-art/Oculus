@@ -33,6 +33,8 @@ export interface Seed {
   readonly organizationName: string;
   readonly password: string;
   readonly siteName: string;
+  /** S-570's invented page (a draft), opened by the phone check. */
+  readonly pageId: string;
   readonly recordTitle: string;
   readonly assetTitle: string;
   /** S-310's cataloger, signed in by collections.spec.ts only. */

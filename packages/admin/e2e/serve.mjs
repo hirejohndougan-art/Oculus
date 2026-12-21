@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newOrganizationId } from "@oculus/core";
+import { newOrganizationId, newRecordId } from "@oculus/core";
 import {
   acceptInvitation,
   createFirstSystemAdmin,
@@ -244,6 +244,67 @@ try {
       root,
     ),
   );
+  // S-570: one invented page and a saved header, so the phone check can open
+  // the page builder and the header and footer builders (drafts only).
+  const pageId = newRecordId();
+  must(
+    await service.saveSitePagesDraft(
+      actor,
+      site.id,
+      {
+        pages: [
+          {
+            id: pageId,
+            title: "About the invented archive",
+            address: "/about",
+            blocks: [],
+            // A builder page: two columns side by side on a desktop.
+            layout: {
+              sections: [
+                {
+                  id: "sec001",
+                  kind: "section",
+                  children: [
+                    {
+                      id: "col001",
+                      kind: "column",
+                      span: { desktop: 6 },
+                      children: [
+                        {
+                          id: "wid001",
+                          kind: "widget",
+                          widget: "heading",
+                          settings: { level: 2, text: "Opening hours, invented" },
+                        },
+                      ],
+                    },
+                    {
+                      id: "col002",
+                      kind: "column",
+                      span: { desktop: 6 },
+                      children: [{ id: "wid002", kind: "widget", widget: "search", settings: {} }],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { expectedVersion: 0 },
+    ),
+  );
+  must(
+    await service.saveSiteHeaderFooterDraft(
+      actor,
+      site.id,
+      {
+        header: { blocks: [{ type: "text", paragraphs: ["Since 1909, invented"] }] },
+        footer: { blocks: [{ type: "heading", level: 3, text: "Visit us" }] },
+      },
+      { expectedVersion: 0 },
+    ),
+  );
   const recordTitle = "Invented depot lantern";
   must(
     await service.createRecord(
@@ -394,6 +455,7 @@ try {
       scannerEmail,
       password: PASSWORD,
       siteName: "Invented Archive",
+      pageId,
       recordTitle,
       assetTitle,
       collectionTitle,

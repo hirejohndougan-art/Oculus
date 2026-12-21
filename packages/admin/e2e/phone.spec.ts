@@ -268,7 +268,7 @@ test("every main admin screen fits a phone", async ({ page }) => {
   test.setTimeout(20 * 60_000);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: WIDTH, height: 780 });
-  const { siteName } = seed();
+  const { siteName, pageId } = seed();
 
   // The sign-in screen, before signing in.
   await page.goto("/");
@@ -287,6 +287,14 @@ test("every main admin screen fits a phone", async ({ page }) => {
   const only = new RegExp(process.env.OCULUS_PHONE_ONLY ?? "");
   const routes = [
     ...SITE_ROUTES.map((r) => `/sites/${siteId ?? ""}/${r}`),
+    // The page editor (it opens the builder), the page builder and the
+    // header and footer builders, on the seed's invented page (S-570).
+    ...[
+      `design/pages/${pageId}`,
+      `design/pages/${pageId}/builder`,
+      "design/headers-footers/header/builder",
+      "design/headers-footers/footer/builder",
+    ].map((r) => `/sites/${siteId ?? ""}/${r}`),
     ...ORGANIZATION_ROUTES.map((r) => `/${r}`),
   ].filter((route) => only.test(route));
   /** Measures the screen now showing and keeps its picture. */

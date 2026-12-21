@@ -27,6 +27,8 @@
 }
 .pageName {
   margin: 0;
+  /* The bar is dark: the admin's heading colour would hide the name (S-570). */
+  color: inherit;
   font-family: var(--font-heading);
   font-size: var(--size-card-title);
 }
@@ -77,6 +79,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .widgetList,
 .tree,
@@ -591,4 +596,18 @@
   height: 1.75rem;
   border: 1px solid var(--border-input);
   border-radius: var(--radius-control);
+}
+
+/* On a phone the builder's buttons are fingertip-sized (44 px, S-570). */
+@media (max-width: 40rem) {
+  .widgetButton,
+  .deviceButton {
+    min-height: 44px;
+  }
+  .dragHandle,
+  .chevron {
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
