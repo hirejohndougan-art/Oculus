@@ -248,9 +248,14 @@ describe("GET /oai on a public host", () => {
     expect(reply.body.trimEnd().endsWith("</OAI-PMH>")).toBe(true);
   });
 
-  it("ListMetadataFormats: oai_dc only; for a record that isn't public, idDoesNotExist", async () => {
+  it("ListMetadataFormats: oai_dc and mods; for a record that isn't public, idDoesNotExist", async () => {
     const all = await oai("verb=ListMetadataFormats");
     expect(all.body).toContain("<metadataPrefix>oai_dc</metadataPrefix>");
+    // S-491: MODS 3.8 too.
+    expect(all.body).toContain("<metadataPrefix>mods</metadataPrefix>");
+    expect(all.body).toContain(
+      "<schema>http://www.loc.gov/standards/mods/v3/mods-3-8.xsd</schema>",
+    );
     expect(errorCode(all.body)).toBeUndefined();
     const one = await oai(`verb=ListMetadataFormats&identifier=${PREFIX}${published}`);
     expect(one.body).toContain("<metadataPrefix>oai_dc</metadataPrefix>");
@@ -329,6 +334,29 @@ describe("GET /oai on a public host", () => {
     expect(all).not.toContain("draft lantern");
     expect(all).not.toContain("Back room.");
     expect(all).toContain("An invented harvested lantern");
+  });
+
+  it("GetRecord and ListRecords in mods (S-491): the same public records as MODS, across pages", async () => {
+    const one = await oai(`verb=GetRecord&metadataPrefix=mods&identifier=${PREFIX}${published}`);
+    expect(errorCode(one.body)).toBeUndefined();
+    expect(one.body).toContain('<metadata>\n<mods xmlns="http://www.loc.gov/mods/v3"');
+    expect(one.body).toContain("<title>An invented harvested lantern</title>");
+    expect(one.body).not.toContain("Back room.");
+    expect(one.body.split("<?xml").length).toBe(2);
+    const hidden = await oai(`verb=GetRecord&metadataPrefix=mods&identifier=${PREFIX}${draft}`);
+    expect(errorCode(hidden.body)).toBe("idDoesNotExist");
+    const reply = await oai("verb=ListRecords&metadataPrefix=mods");
+    expect(errorCode(reply.body)).toBeUndefined();
+    expect(reply.body.split("<record>").length - 1).toBe(OAI_PAGE_SIZE);
+    expect(reply.body).not.toContain("<oai_dc:dc");
+    // The token keeps the format: the next page is MODS too.
+    const rest = await oai(`verb=ListRecords&resumptionToken=${tokenIn(reply.body) ?? ""}`);
+    expect(errorCode(rest.body)).toBeUndefined();
+    expect(rest.body).toContain("<mods ");
+    expect(rest.body).not.toContain("<oai_dc:dc");
+    const all = `${reply.body}${rest.body}`;
+    for (const id of [draft, unmapped, otherSite, otherOrg]) expect(all).not.toContain(id);
+    expect(all).not.toContain("Back room.");
   });
 
   it("from and until choose by datestamp, in either granularity", async () => {

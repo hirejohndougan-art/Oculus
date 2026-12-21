@@ -600,6 +600,7 @@ export function detailsPanel(input: {
           ? html`<li><a href="${`/records/${recordId}/marc`}">${input.marcLabel}</a></li>`
           : ""
       }
+      <li><a href="${`/records/${recordId}/mods`}">${pt(language, "public.item.mods")}</a></li>
     </ul>`;
 }
 

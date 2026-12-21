@@ -3,7 +3,7 @@
  *
  * `GET /oai` on a host `OCULUS_PUBLIC_SITES` maps to a site answers the six
  * verbs (Identify, ListMetadataFormats, ListSets, ListIdentifiers,
- * ListRecords, GetRecord) with `oai_dc` only. Its sets (S-281, D-336) are
+ * ListRecords, GetRecord) with `oai_dc` and, since S-491, `mods`. Its sets (S-281, D-336) are
  * the site's top-level archival units, `collection:<record ID>`; every
  * shown record's header names the set the background pass last placed it
  * in, once that collection is checked to be a set now, and a set's list
@@ -151,6 +151,16 @@ const OAI_SCHEMA = "http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd";
 const OAI_DC_PREFIX = "oai_dc";
 const OAI_DC_SCHEMA = "http://www.openarchives.org/OAI/2.0/oai_dc.xsd";
 const OAI_DC_NAMESPACE = "http://www.openarchives.org/OAI/2.0/oai_dc/";
+// MODS 3.8 (S-491), written from the same public Dublin Core as oai_dc and
+// the record's own MODS download (core's mods.ts, loaded only when asked).
+const MODS_PREFIX = "mods";
+const MODS_SCHEMA = "http://www.loc.gov/standards/mods/v3/mods-3-8.xsd";
+const MODS_NAMESPACE = "http://www.loc.gov/mods/v3";
+/** The metadata formats offered (S-491): `oai_dc` and `mods`. */
+type Format = typeof OAI_DC_PREFIX | typeof MODS_PREFIX;
+function formatOf(prefix: string): Format | undefined {
+  return prefix === OAI_DC_PREFIX || prefix === MODS_PREFIX ? prefix : undefined;
+}
 
 export interface OaiPmhOptions {
   /** The public reader's pool (D-080): every record shown is read through it. */
@@ -235,7 +245,7 @@ const ERROR_TEXT: Readonly<Record<OaiError, string>> = {
   badArgument: "The request has an argument that is missing, repeated, unknown or malformed.",
   badResumptionToken: "The resumption token is not valid.",
   badVerb: "The verb is missing, repeated or not an OAI-PMH verb.",
-  cannotDisseminateFormat: "This repository offers oai_dc only.",
+  cannotDisseminateFormat: "This repository offers oai_dc and mods only.",
   idDoesNotExist: "No public record has this identifier.",
   noRecordsMatch: "No public records match.",
   noMetadataFormats: "No metadata formats are available for this item.",
@@ -372,6 +382,8 @@ interface Cursor {
   readonly collection?: string;
   /** The record type a type set's list is of (S-298). */
   readonly recordType?: string;
+  /** The metadata format the list was asked in (S-491). */
+  readonly format: Format;
 }
 
 /** A set's spec for a record type (S-298, D-478): `type:<record type key>`. */
@@ -419,6 +431,7 @@ class TokenSeal {
         cursor.after.id,
         cursor.collection ?? "",
         cursor.recordType ?? "",
+        cursor.format,
       ],
       site,
     );
@@ -482,8 +495,9 @@ class TokenSeal {
 
   open(token: string, site: string): Cursor {
     const plain = this.openParts(token, site);
-    if (plain.length !== 7 || plain[0] !== "list") return fail("badResumptionToken");
-    const [, from, before, stamp, id, collection, recordType] = plain as [
+    if (plain.length !== 8 || plain[0] !== "list") return fail("badResumptionToken");
+    const [, from, before, stamp, id, collection, recordType, prefix] = plain as [
+      string,
       string,
       string,
       string,
@@ -492,6 +506,8 @@ class TokenSeal {
       string,
       string,
     ];
+    const format = formatOf(prefix);
+    if (format === undefined) return fail("badResumptionToken");
     const stampOk = (value: string): boolean =>
       STAMP.test(value) &&
       !Number.isNaN(Date.parse(value)) &&
@@ -511,6 +527,7 @@ class TokenSeal {
       after: { stamp, id },
       ...(collection === "" ? {} : { collection }),
       ...(recordType === "" ? {} : { recordType }),
+      format,
     };
   }
 }
@@ -711,6 +728,32 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     return `<metadata>\n${body.trimEnd()}\n</metadata>`;
   }
 
+  /**
+   * A record's metadata in the format asked for (S-491): oai_dc as core
+   * writes it, or MODS 3.8 written from the same public Dublin Core, with the
+   * record's public address. `undefined` when core can't write it as MODS
+   * (a record without a title, or over MODS's size limit).
+   */
+  async function metadataIn(
+    format: Format,
+    output: { readonly id: string; readonly oaiDcXml: string; readonly dublinCore: unknown },
+  ): Promise<string | undefined> {
+    if (format === OAI_DC_PREFIX) return metadata(output.oaiDcXml);
+    const mods = await import("@oculus/core/mods");
+    const made = mods.modsFromDublinCore(
+      output.dublinCore as Parameters<typeof mods.modsFromDublinCore>[0],
+      {
+        url: output.id,
+      },
+    );
+    if (!made.ok) return undefined;
+    const body = made.value.replace(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n/, "");
+    if (!body.startsWith("<mods ") || body.includes("<?") || body.includes("<!")) {
+      throw new Error("core's MODS record is not as expected");
+    }
+    return `<metadata>\n${body.trimEnd()}\n</metadata>`;
+  }
+
   async function identify(site: PublicSite, baseUrl: string): Promise<string> {
     const repository = await oaiRepository(options.db, site.organizationId, site.siteId, staffRead);
     if (repository === undefined) throw new Error("the public site is gone");
@@ -734,6 +777,11 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       element("metadataPrefix", OAI_DC_PREFIX),
       element("schema", OAI_DC_SCHEMA),
       element("metadataNamespace", OAI_DC_NAMESPACE),
+      "</metadataFormat>",
+      "<metadataFormat>",
+      element("metadataPrefix", MODS_PREFIX),
+      element("schema", MODS_SCHEMA),
+      element("metadataNamespace", MODS_NAMESPACE),
       "</metadataFormat>",
       "</ListMetadataFormats>",
     ].join("\n");
@@ -797,7 +845,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       // datestamp of its own); until then, or for a record the site never
       // showed, unknown (as the lists skip it).
       if (stored?.deleted !== true) return fail("idDoesNotExist");
-      if (metadataPrefix !== OAI_DC_PREFIX) return fail("cannotDisseminateFormat");
+      if (formatOf(metadataPrefix) === undefined) return fail("cannotDisseminateFormat");
       return [
         "<GetRecord>",
         "<record>",
@@ -806,7 +854,10 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         "</GetRecord>",
       ].join("\n");
     }
-    if (metadataPrefix !== OAI_DC_PREFIX) return fail("cannotDisseminateFormat");
+    const format = formatOf(metadataPrefix);
+    if (format === undefined) return fail("cannotDisseminateFormat");
+    const body = await metadataIn(format, output);
+    if (body === undefined) return fail("cannotDisseminateFormat");
     // Before the site's first background pass there is no stored datestamp:
     // the site's lower bound stands in, never a time computed from record
     // versions, which would tell a harvester when staff saved (S-046).
@@ -830,7 +881,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       "<GetRecord>",
       "<record>",
       header(host, id, stamp, false, set, stored?.recordType),
-      metadata(output.oaiDcXml),
+      body,
       "</record>",
       "</GetRecord>",
     ].join("\n");
@@ -866,6 +917,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       after?: OaiCandidate;
       collection?: string;
       recordType?: string;
+      format: Format;
     };
     const token = args.resumptionToken;
     if (token !== undefined) {
@@ -874,7 +926,8 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       cursor = tokens.open(token, `${site.organizationId}:${site.siteId}`);
     } else {
       if (args.metadataPrefix === undefined) return fail("badArgument", false);
-      if (args.metadataPrefix !== OAI_DC_PREFIX) return fail("cannotDisseminateFormat");
+      const format = formatOf(args.metadataPrefix);
+      if (format === undefined) return fail("cannotDisseminateFormat");
       const window = windowOf(args.from, args.until);
       let collection: string | undefined;
       let recordType: string | undefined;
@@ -892,6 +945,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         window,
         ...(collection === undefined ? {} : { collection }),
         ...(recordType === undefined ? {} : { recordType }),
+        format,
       };
     }
     const collection = cursor.collection;
@@ -1078,11 +1132,13 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           listType === undefined ? spec : undefined,
           listType ?? (collection === undefined ? candidate.recordType : undefined),
         );
-        shown.push(
-          verb === "ListIdentifiers"
-            ? head
-            : `<record>\n${head}\n${metadata(output.oaiDcXml)}\n</record>`,
-        );
+        if (verb === "ListIdentifiers") {
+          shown.push(head);
+          continue;
+        }
+        // A record core can't write as MODS (S-491) is left out of a MODS list.
+        const body = await metadataIn(cursor.format, output);
+        if (body !== undefined) shown.push(`<record>\n${head}\n${body}\n</record>`);
       }
     }
     // A fresh list with nothing to show is noRecordsMatch; a resumed one
@@ -1098,6 +1154,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
             after,
             ...(collection === undefined ? {} : { collection }),
             ...(listType === undefined ? {} : { recordType: listType }),
+            format: cursor.format,
           },
           `${site.organizationId}:${site.siteId}`,
         ),

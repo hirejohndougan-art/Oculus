@@ -3716,6 +3716,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "auth.lost.no_link": "This page needs the link from the email.",
   // The collection's MARC record beside its EAD finding aid (S-237).
   "public.item.marc": "MARC record (MARCXML)",
+  "public.item.mods": "MODS record (MODS 3.8)",
   // The exhibitions a published object was in (S-274).
   "public.item.exhibitions": "Exhibition history",
   "public.item.exhibition_dates": "{from} to {to}",

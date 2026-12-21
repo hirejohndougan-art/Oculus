@@ -117,6 +117,7 @@ export const ES: MessageCatalog = Object.freeze({
   // A unit's MARC record and printable finding aid (S-237, T-152d), and an
   // object's exhibition history (S-274); drafted by N14, for the review too.
   "public.item.marc": "Registro MARC (MARCXML)",
+  "public.item.mods": "Registro MODS (MODS 3.8)",
   "public.item.print_finding_aid": "Imprimir este instrumento de descripción (PDF)",
   "public.item.exhibitions": "Historial de exposiciones",
   "public.item.exhibition_dates": "del {from} al {to}",
