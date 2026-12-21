@@ -2,3 +2,8 @@
 
 One line per task, in the order built. See BUILD-LEAN.md.
 
+## Phase 9: Blueprint's editor (John's page builder chat)
+
+Not counted in the batches of 10. Merge back to back, in this order, when all are done and John says so.
+
+- T-199a · Design, approved by John · autopilot/T-199a · 05de512 · built on main 50081f5 · docs only, no tests · uses D-634
