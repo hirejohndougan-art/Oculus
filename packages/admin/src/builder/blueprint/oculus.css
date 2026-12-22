@@ -16,5 +16,3 @@
 #bpb-editor .bpb-rb-logo { background: center / contain no-repeat url("../../../../../design/icon/oculus-icon.svg"); }
 #bpb-editor .bpb-rb-logo svg { display: none; }
 #bpb-editor .bpb-rb-doc__kind { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 400; color: #c9cdd1; }
-/* Blueprint sets white here, but its own `#bpb-editor button` rule wins, so a chosen button was dark on blue. */
-#bpb-editor :is(.bpb-seg button, .bpb-choose__btn, .bpb-library__chip).is-active { color: #fff; }

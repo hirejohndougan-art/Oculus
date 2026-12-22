@@ -25,7 +25,8 @@
 html.bpb-editor-html, body.bpb-editor-body { margin: 0; height: 100%; overflow: hidden; background: var(--bpe-bg); }
 #bpb-editor { position: fixed; inset: 0; z-index: 100000; font: 13px/1.45 var(--bpe-font); color: var(--bpe-ink); background: var(--bpe-bg); }
 #bpb-editor *, #bpb-editor *::before, #bpb-editor *::after { box-sizing: border-box; }
-#bpb-editor button { font: inherit; color: inherit; }
+/* Oculus: no weight, so a button's own class sets its colour and size (sent to Blueprint to fix too). */
+:where(#bpb-editor) button { font: inherit; color: inherit; }
 #bpb-editor :focus-visible { outline: 2px solid var(--bpe-accent); outline-offset: 1px; }
 #bpb-editor .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
