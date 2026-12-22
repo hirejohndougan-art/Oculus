@@ -213,6 +213,7 @@ import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
+import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
@@ -1054,6 +1055,7 @@ export interface RecordService
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
+    RecordPositionOperations,
     ImageAdjustmentOperations,
     ImageRightsOperations,
     SignInPictureOperations,
@@ -7242,6 +7244,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
     // A digital asset's files hidden from the public (T-132a, D-391).
+    // A record's own position on a map (S-493, D-637): its panel only, loaded when used.
+    ...onDemand<RecordPositionOperations>(
+      async () =>
+        (await import("./record-positions.js")).recordPositionOperations(
+          run,
+          mayChangePublicOutput,
+        ),
+      ["recordPosition", "setRecordPosition"],
+    ),
     ...onDemand<HiddenAssetOperations>(
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),

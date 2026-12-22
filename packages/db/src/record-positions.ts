@@ -1,0 +1,149 @@
+/**
+ * A record's own position on a map (S-493 part a, D-637; migration 0628):
+ * one point per record, with its precision (D-484: exact, blurred to a 0.01
+ * degree cell on public maps, or hidden from them). Nothing here decides who
+ * may do what: the service does. Loaded with `@oculus/db/on-demand`, never
+ * at start-up.
+ */
+import {
+  isOrganizationId,
+  isRecordId,
+  isSiteId,
+  isUserId,
+  type OrganizationId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+/** How exactly a record's position shows on a public map (D-484). */
+export const RECORD_POSITION_PRECISIONS = ["exact", "blurred", "hidden"] as const;
+export type RecordPositionPrecision = (typeof RECORD_POSITION_PRECISIONS)[number];
+
+/** A record's own position, as staff see it. */
+export interface RecordPosition {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly precision: RecordPositionPrecision;
+  readonly setBy: string;
+  readonly setAt: string;
+}
+
+/** A point a public map may show: blurred points already at their cell's middle, hidden ones left out. */
+export interface PublicRecordPoint {
+  readonly id: string;
+  readonly kind: string;
+  readonly lat: number;
+  readonly lng: number;
+  readonly precision: "exact" | "blurred";
+}
+
+export function isRecordPositionPrecision(value: unknown): value is RecordPositionPrecision {
+  return (RECORD_POSITION_PRECISIONS as readonly unknown[]).includes(value);
+}
+
+function org(organizationId: unknown): void {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+}
+
+/** The record's position, or `undefined` when it has none. */
+export async function readRecordPosition(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+): Promise<RecordPosition | undefined> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return undefined;
+  const [row] = await db.rows<{
+    latitude: number;
+    longitude: number;
+    precision: RecordPositionPrecision;
+    set_by: string;
+    set_at: string;
+  }>(sql`
+    SELECT latitude, longitude, precision, set_by::text AS set_by,
+           to_char(set_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS set_at
+    FROM public.record_positions
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    latitude: row.latitude,
+    longitude: row.longitude,
+    precision: row.precision,
+    setBy: row.set_by,
+    setAt: row.set_at,
+  });
+}
+
+/** Sets or changes the record's position (0628 checks the ranges and the precision). */
+export async function saveRecordPosition(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+  position: {
+    readonly latitude: number;
+    readonly longitude: number;
+    readonly precision: RecordPositionPrecision;
+  },
+  setBy: string,
+): Promise<void> {
+  org(organizationId);
+  if (!isRecordId(recordId) || !isUserId(setBy)) throw new TypeError("Not an ID.");
+  const { latitude, longitude, precision } = position;
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    throw new TypeError("Not a latitude.");
+  }
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new TypeError("Not a longitude.");
+  }
+  if (!isRecordPositionPrecision(precision)) throw new TypeError("Not a precision.");
+  await tx.execute(sql`
+    INSERT INTO public.record_positions
+      (organization_id, record_id, latitude, longitude, precision, set_by)
+    VALUES (${organizationId}::uuid, ${recordId}::uuid, ${latitude}::float8,
+            ${longitude}::float8, ${precision}, ${setBy}::uuid)
+    ON CONFLICT (organization_id, record_id) DO UPDATE
+      SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
+          precision = EXCLUDED.precision, set_by = EXCLUDED.set_by,
+          set_at = clock_timestamp()`);
+}
+
+/** Takes the record's position off: `true` if it had one. */
+export async function deleteRecordPosition(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return false;
+  const gone = await tx.execute(sql`
+    DELETE FROM public.record_positions
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return gone > 0;
+}
+
+/**
+ * The points of a site's records public there now, for a public map (S-494):
+ * through `public_record_points`, which the public reader may call. At most
+ * 5,000, in record ID order.
+ */
+export async function readPublicRecordPoints(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+): Promise<readonly PublicRecordPoint[]> {
+  org(organizationId);
+  if (!isSiteId(siteId)) return [];
+  const [row] = await db.rows<{ points: PublicRecordPoint[] }>(sql`
+    SELECT public.public_record_points(${organizationId}::uuid, ${siteId}::uuid) AS points`);
+  return Object.freeze(
+    (row?.points ?? []).map((p) =>
+      Object.freeze({
+        id: p.id,
+        kind: p.kind,
+        lat: p.lat,
+        lng: p.lng,
+        precision: p.precision,
+      }),
+    ),
+  );
+}

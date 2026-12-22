@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0627_nagpra_consultation_files.sql";
+export const CATALOG_DETAIL_MIGRATION = "0628_record_positions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -171,6 +171,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_nagpra_consents: "1179ccbe4d732c41",
     record_nagpra_events: "eba0a7d217483b2d",
     record_nagpra_marks: "9c060f4c341457fd",
+    record_positions: "53b780ad3841b604",
     record_protocols: "6b4b2b1c56c2ece4",
     record_sets: "7f6730b5adf54f10",
     record_shares: "28251a07c8771d7e",
@@ -457,6 +458,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_nagpra_consents: "25794d459d6ce513",
     record_nagpra_events: "b581a65c9f6bff66",
     record_nagpra_marks: "9fc17653aabdaa3a",
+    record_positions: "29f172c5c111e948",
     record_protocols: "d250f4c311c4ee8b",
     record_sets: "0080aa6fd367b761",
     record_shares: "caf26ea45190fbee",
@@ -740,6 +742,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_nagpra_consents: "415cf44bfa30bac2",
     record_nagpra_events: "26eab978bfaa7698",
     record_nagpra_marks: "e52b49ada01c680b",
+    record_positions: "48715b3141b0c9f7",
     record_protocols: "e36c38088fea402e",
     record_sets: "158c038739c259f4",
     record_shares: "4ea301b0558ef353",
@@ -1021,6 +1024,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_nagpra_consents: "c1ed0edd459fb49c",
     record_nagpra_events: "08e7991d5c2c957a",
     record_nagpra_marks: "85c935b954e94dab",
+    record_positions: "c80d828e504bd6e1",
     record_protocols: "b0f0f86b250f3703",
     record_sets: "73a1a0dd085c242c",
     record_shares: "9b6213a34d7a1375",
@@ -1296,6 +1300,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_record_contents: "69f51e22c06b1906",
     public_record_files: "a5ee83c75752ec6a",
     public_record_labels: "b999cce3ae565fff",
+    public_record_points: "677c273f903415ff",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
     public_relationship_labels: "92ea87b560e6a328",

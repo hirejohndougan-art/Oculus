@@ -140,6 +140,10 @@ const TextTab = lazy(() => import("./TextTab"));
 const HiddenAssetPanel = lazy(() =>
   import("./HiddenAssetPanel").then((m) => ({ default: m.HiddenAssetPanel })),
 );
+// A record's own position on a map (S-493): loaded when shown.
+const PositionPanel = lazy(() =>
+  import("./PositionPanel").then((m) => ({ default: m.PositionPanel })),
+);
 const SignInPicturePanel = lazy(() =>
   import("./SignInPicturePanel").then((m) => ({ default: m.SignInPicturePanel })),
 );
@@ -1941,6 +1945,17 @@ function Editor(props: EditorProps) {
             <Suspense fallback={null}>
               <CulturalProtocolPanel
                 key={`${reply.record.id}-protocol`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* Its own position on a map (S-493, D-484): any record but a place. */}
+          {reply !== undefined && reply.record.kind !== "place" ? (
+            <Suspense fallback={null}>
+              <PositionPanel
+                key={`${reply.record.id}-position`}
                 siteId={siteId}
                 recordId={reply.record.id}
               />
