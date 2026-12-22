@@ -1941,6 +1941,167 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     ).rejects.toThrow(/never changed or emptied/);
   });
 
+  // T-199d, D-634: a whole site moved to Blueprint's page format, and back a page at a time.
+  it("move to Blueprint's format, live and in draft, keeping what was live as a revision", async () => {
+    await ready();
+    const w = await world();
+    const who = as_(w, w.manager);
+    const pageId = about().id;
+    const heading = (text: string) => [{ type: "heading", level: 2, text }];
+    const layout = {
+      sections: [
+        {
+          id: "sec001",
+          kind: "section",
+          children: [
+            {
+              id: "col001",
+              kind: "column",
+              span: { desktop: 12 },
+              children: [{ id: "wid001", kind: "widget", widget: "logo", settings: {} }],
+            },
+          ],
+        },
+      ],
+    };
+    ok(
+      await service.saveSitePagesDraft(
+        who,
+        w.site,
+        { pages: [about(heading("Our hours"))] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        who,
+        w.site,
+        { header: { blocks: [], layout }, footer: { blocks: heading("Visit") } },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await service.publishSiteDesign(who, w.site));
+    // A draft on top of what is live, and a saved template.
+    const live = ok(await service.readSitePages(who, w.site));
+    ok(
+      await service.saveSitePagesDraft(
+        who,
+        w.site,
+        { pages: [about(heading("New hours"))] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const section = JSON.parse(JSON.stringify(layout).replace('"logo"', '"divider"')) as unknown;
+    ok(
+      await service.saveBuilderTemplate(who, w.site, {
+        name: "A line",
+        kind: "section",
+        layout: section,
+      }),
+    );
+
+    // Only by someone who manages the site.
+    expect(codes(await service.moveSiteToBlueprint(as_(w, w.cataloger), w.site))).toEqual([
+      "unknown_site",
+    ]);
+    expect(codes(await service.moveSiteToBlueprint(as_(w, w.root), "nowhere"))).toEqual([
+      "unknown_site",
+    ]);
+
+    expect(ok(await service.moveSiteToBlueprint(who, w.site))).toEqual({
+      pages: 1,
+      draftPages: 1,
+      templates: 1,
+      parts: ["header"],
+      kept: [],
+    });
+    const now = ok(await service.readSitePages(who, w.site));
+    expect(now.version).toBe(live.version + 1);
+    expect(now.pages.pages[0]).toMatchObject({ blocks: [], blueprint: { v: 1 } });
+    expect(JSON.stringify(now)).toContain("Our hours");
+    const hf = ok(await service.readSiteHeaderFooter(who, w.site)).headerFooter;
+    expect(JSON.stringify(hf.header)).toContain("site-logo");
+    expect(hf.footer).toEqual({ blocks: heading("Visit") });
+    const templates = ok(await service.listBuilderTemplates(who, w.site));
+    expect(templates).toMatchObject([{ name: "A line", kind: "section", blueprint: { v: 1 } }]);
+    expect(templates[0]).not.toHaveProperty("layout");
+
+    // Nothing left to move; and the draft, started before, still publishes.
+    expect(ok(await service.moveSiteToBlueprint(who, w.site))).toEqual({
+      pages: 0,
+      draftPages: 0,
+      templates: 0,
+      parts: [],
+      kept: [],
+    });
+    ok(await service.publishSiteDesign(who, w.site));
+    expect(JSON.stringify(ok(await service.readSitePages(who, w.site)))).toContain("New hours");
+
+    // The page as it was before the move can be read, and put back.
+    const list = ok(await service.listPageRevisions(who, w.site, pageId));
+    expect(list.map((r) => r.revision)).toEqual([2, 1]);
+    expect(ok(await service.readPageRevision(who, w.site, pageId, 1))).toMatchObject({
+      layout: { sections: [{}] },
+    });
+    expect(ok(await service.readPageRevision(who, w.site, pageId, 2))).toMatchObject({
+      blueprint: { v: 1 },
+      changes: [],
+    });
+    ok(await service.restorePageRevision(who, w.site, pageId, 1, { expectedVersion: 0 }));
+    const draft = JSON.stringify(ok(await service.readSiteDesignDraft(who, w.site)).pages);
+    expect(draft).toContain("Our hours");
+    expect(draft).not.toContain("blueprint");
+
+    // A template says one thing or the other, and a section template is one section.
+    const template = (body: object) =>
+      service.saveBuilderTemplate(who, w.site, { name: "X", kind: "section", ...body });
+    const element = { id: "a", elType: "container", settings: {}, elements: [] };
+    expect(
+      codes(await template({ layout: section, blueprint: { v: 1, elements: [element] } })),
+    ).toEqual(["two_layouts"]);
+    expect(codes(await template({ blueprint: { v: 1, elements: [] } }))).toEqual([
+      "invalid_template",
+    ]);
+    ok(await template({ blueprint: { v: 1, elements: [element] } }));
+  });
+
+  it("hold a page of Blueprint's editor to the theme while Advanced design is off", async () => {
+    await ready();
+    const w = await world();
+    const who = as_(w, w.manager);
+    const save = async (title_color: string, expectedVersion: number) => {
+      const elements = [
+        {
+          id: "s1",
+          elType: "container",
+          settings: {},
+          elements: [
+            {
+              id: "w1",
+              elType: "widget",
+              widgetType: "heading",
+              settings: { title: "A", title_color },
+            },
+          ],
+        },
+      ];
+      ok(
+        await service.saveSitePagesDraft(
+          who,
+          w.site,
+          { pages: [{ ...about(), blueprint: { v: 1, elements } }] },
+          { expectedVersion },
+        ),
+      );
+      return service.publishSiteDesign(who, w.site);
+    };
+    const refused = await save("#ff0000", 0);
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["advanced_design_off", "pages.0.blueprint.elements.0.elements.0.settings.title_color"],
+    ]);
+    ok(await save("globals/accent", 1));
+  });
+
   it("refuse to publish while the live logo's description says nothing", async () => {
     await ready();
     const w = await world();

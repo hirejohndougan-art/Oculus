@@ -1242,6 +1242,8 @@ export {
   placedGlobalIds,
   validateGlobalBlock,
   validateExhibit,
+  isBuilderPage,
+  validateBlueprint,
   validatePageLayout,
   validateSitePage,
   validateSitePages,
@@ -1308,12 +1310,8 @@ export type {
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
-export { checkDesignAccessibility } from "./site-accessibility.js";
-export {
-  LEGAL_STARTER_PLACEHOLDERS,
-  legalPlaceholdersLeft,
-  type LegalPlaceholder,
-} from "./legal-starters.js";
+// The accessibility check of a whole design, and the legal starters' placeholders it looks for,
+// are `@oculus/core/site-accessibility`: loaded only when a design is published (S-188's budget).
 export type {
   AccessibilityFinding,
   AccessibilitySeverity,
@@ -1530,7 +1528,7 @@ export type {
   EacCpfWriteOptions,
   EacRelationField,
 } from "./eac-cpf.js";
-export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
+// A new site's first pages are `@oculus/core/starter-site`: loaded only when a site is made.
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
 
 export {
@@ -1709,11 +1707,12 @@ export type {
   WidgetNode,
   WidgetType,
 } from "./builder-layout.js";
+// Pages of Blueprint's editor (T-199, D-634); its styles and drawing are `@oculus/core/blueprint`.
+export type { BlueprintPage } from "./blueprint/types.js";
 // Builder pages' revisions (T-131c2) are `@oculus/core/builder-revisions`,
 // loaded only with publishing and the revisions screen (T-131t, S-188's budget).
 export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
-export { MIN_READABLE_TEXT_PX, checkLayoutAccessibility } from "./builder-accessibility.js";
 // Data-only packs (T-123b, D-283) are `@oculus/core/packs`: loaded only when a pack is installed (S-188).
 export {
   BUILDER_BLOCK_TYPES,

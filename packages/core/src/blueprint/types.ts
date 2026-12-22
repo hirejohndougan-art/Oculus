@@ -31,6 +31,8 @@ export type SettingType =
   | "box_shadow"
   | "text_shadow"
   | "css_filters"
+  /** A block of the simple editor or T-131's builder, whole (`oculus-block`). */
+  | "block"
   | "heading"
   | "notice";
 

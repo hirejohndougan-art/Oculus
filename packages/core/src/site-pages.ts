@@ -116,6 +116,10 @@ import {
   widgetPaths,
   type PageLayout,
 } from "./builder-layout.js";
+import { elementBlocks } from "./blueprint/blocks.js";
+import { checkBlueprintPage } from "./blueprint/check.js";
+import { HEADER_WIDGETS } from "./blueprint/oculus-widgets.js";
+import type { BlueprintPage } from "./blueprint/types.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
@@ -338,6 +342,8 @@ export interface SitePage {
   readonly popup?: PagePopup;
   /** A builder page's layout (T-131b, D-247); left out on a simple-editor page. */
   readonly layout?: PageLayout;
+  /** A page built with Blueprint's editor (T-199d, D-634), in place of `layout`. */
+  readonly blueprint?: BlueprintPage;
 }
 
 /**
@@ -346,11 +352,18 @@ export interface SitePage {
  * page shows (records, media, page links, global blocks, its one form).
  */
 export function pageBlocks(page: SitePage): readonly SitePageBlock[] {
+  if (page.blueprint !== undefined)
+    return elementBlocks(page.blueprint.elements).map((b) => b.block);
   return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
 }
 
+/** Whether a page is built in the page builder, today's or Blueprint's. */
+export function isBuilderPage(page: SitePage): boolean {
+  return page.layout !== undefined || page.blueprint !== undefined;
+}
+
 /** Whether a page shows more records' pictures or site images than `MAX_PAGE_PICTURES` (T-131t). */
-function tooManyPictures(page: SitePage): boolean {
+export function tooManyPictures(page: SitePage): boolean {
   const records = new Set<string>();
   const media = new Set<string>();
   for (const block of pageBlocks(page)) {
@@ -387,7 +400,7 @@ export function switchedSitePages(
   const switched: string[] = [];
   const kept: string[] = [];
   const list = pages.pages.map((page) => {
-    if (page.layout !== undefined) return page;
+    if (isBuilderPage(page)) return page;
     const next: SitePage = { ...page, blocks: [], layout: layoutFromBlocks(page.blocks, makeId) };
     if (tooManyPictures(next)) {
       kept.push(page.id);
@@ -399,8 +412,37 @@ export function switchedSitePages(
   return { pages: Object.freeze({ ...pages, pages: Object.freeze(list) }), switched, kept };
 }
 
+/** A page's `blueprint`, checked, or undefined with its problems added at `path`. */
+function checkBlueprint(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): BlueprintPage | undefined {
+  const checked = checkBlueprintPage(value, {
+    checkBlock: (block, at, found) =>
+      isPlainObject(block) && block.type === "global"
+        ? checkPlacement(block, at, found)
+        : checkBlock(block, at, found),
+    refuse: (widget) =>
+      HEADER_WIDGETS.has(widget)
+        ? "The logo and the menus go in the site's header or footer."
+        : undefined,
+  });
+  if (checked.ok) return checked.value;
+  issues.push(...checked.issues.map((i) => ({ ...i, path: [...path, ...i.path] })));
+  return undefined;
+}
+
 /** Where each of `pageBlocks(page)` is in the page, as the checks report it. */
 function pageBlockPaths(page: SitePage, at: (string | number)[]): (string | number)[][] {
+  if (page.blueprint !== undefined) {
+    return elementBlocks(page.blueprint.elements).map((b) => [
+      ...at,
+      "blueprint",
+      "elements",
+      ...b.path,
+    ]);
+  }
   if (page.layout === undefined) return page.blocks.map((_, b) => [...at, "blocks", b]);
   return widgetPaths(page.layout).map((path) => [...at, "layout", ...path, "settings"]);
 }
@@ -622,10 +664,11 @@ export const EMPTY_PAGES: SitePages = Object.freeze({ pages: Object.freeze([]) }
 
 const LIMITS = {
   // Builder layouts nest sections › columns › boxes › widgets › settings (T-131b).
-  maxDepth: 30,
+  // Blueprint's go deeper: an inner section, three Boxes, a list's links (T-199d).
+  maxDepth: 40,
   maxValues: 200_000,
   maxStringLength: MAX_PARAGRAPH,
-  maxKeyLength: 20,
+  maxKeyLength: 40,
   maxTotalChars: 2_000_000,
 };
 
@@ -1216,7 +1259,12 @@ function checkPage(
     issues.push(issue(path, "not_an_object", "A page is { id, title, address, blocks }."));
     return undefined;
   }
-  onlyKeys(value, ["id", "title", "address", "blocks", "popup", "layout"], path, issues);
+  onlyKeys(
+    value,
+    ["id", "title", "address", "blocks", "popup", "layout", "blueprint"],
+    path,
+    issues,
+  );
   const id = value.id;
   if (!isRecordId(id)) {
     issues.push(issue([...path, "id"], "invalid_id", "A page's ID is a random UUID."));
@@ -1265,20 +1313,38 @@ function checkPage(
     if (layout === undefined) return undefined;
     blocks.push(...layoutBlocks(layout));
   }
+  let blueprint: BlueprintPage | undefined;
+  if (value.blueprint !== undefined) {
+    if (list.length > 0 || layout !== undefined) {
+      issues.push(
+        issue(
+          [...path, "blueprint"],
+          "blocks_with_layout",
+          "A page built in the page builder keeps everything in its elements; its blocks list is empty.",
+        ),
+      );
+      return undefined;
+    }
+    blueprint = checkBlueprint(value.blueprint, [...path, "blueprint"], issues);
+    if (blueprint === undefined) return undefined;
+    blocks.push(...elementBlocks(blueprint.elements).map((b) => b.block));
+  }
+  const built = layout !== undefined || blueprint !== undefined;
   if (blocks.filter((b) => b.type === "form").length > 1) {
     issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
     return undefined;
   }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
-  if (layout === undefined && blocks.length !== list.length) return undefined;
+  if (!built && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
   return Object.freeze({
     id,
     title,
     address,
-    blocks: layout === undefined ? Object.freeze(blocks) : Object.freeze([]),
+    blocks: built ? Object.freeze([]) : Object.freeze(blocks),
     ...(popup === undefined ? {} : { popup }),
     ...(layout === undefined ? {} : { layout }),
+    ...(blueprint === undefined ? {} : { blueprint }),
   });
 }
 
@@ -1369,10 +1435,10 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
         );
         return;
       }
-      if (page.layout !== undefined && tooManyPictures(page)) {
+      if (isBuilderPage(page) && tooManyPictures(page)) {
         issues.push(
           issue(
-            ["pages", i, "layout"],
+            ["pages", i, page.layout === undefined ? "blueprint" : "layout"],
             "too_many_pictures",
             `A page shows at most ${String(MAX_PAGE_PICTURES)} records' pictures and ${String(MAX_PAGE_PICTURES)} site images.`,
           ),
@@ -1529,6 +1595,21 @@ export function validatePageLayout(input: unknown): Validated<PageLayout> {
     return { ok: true, value: layout };
   } catch {
     return { ok: false, issues: [issue([], "unreadable", "This layout could not be read.")] };
+  }
+}
+
+/** The same for a page of Blueprint's editor (T-199d): a stored revision, a saved template. Never throws. */
+export function validateBlueprint(input: unknown): Validated<BlueprintPage> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const blueprint = checkBlueprint(data, [], issues);
+    if (blueprint === undefined) return { ok: false, issues };
+    return { ok: true, value: blueprint };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This page could not be read.")] };
   }
 }
 

@@ -17,7 +17,9 @@ import {
   issue,
   permits,
   validateSitePages,
+  validateBlueprint,
   validatePageLayout,
+  type BlueprintPage,
   type OrganizationId,
   type PageLayout,
   type SiteId,
@@ -40,6 +42,7 @@ import {
 } from "@oculus/db/on-demand";
 import {
   compareLayouts,
+  isBlueprintStored,
   withRestoredLayout,
   type LayoutChange,
 } from "@oculus/core/builder-revisions";
@@ -48,9 +51,13 @@ import type { Runner } from "./admin.js";
 import { own } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
-/** A revision with its layout and what changed from it to the page as it is now. */
+/**
+ * A revision with its layout (or, from Blueprint's editor, its elements:
+ * T-199d) and what changed from it to the page as it is now.
+ */
 export interface PageRevisionView extends PageRevisionEntry {
-  readonly layout: PageLayout;
+  readonly layout?: PageLayout;
+  readonly blueprint?: BlueprintPage;
   /** From this revision to the page now (empty when the page isn't a builder page now). */
   readonly changes: readonly LayoutChange[];
 }
@@ -92,8 +99,8 @@ const UNKNOWN_SITE = (): ServiceRefusal =>
 const UNKNOWN_REVISION = (): ServiceRefusal =>
   refusal(["revision"], "unknown_revision", "This page has no such revision.");
 
-function checkedLayout(value: unknown): PageLayout | undefined {
-  const read = validatePageLayout(value);
+function checkedLayout(value: unknown): PageLayout | BlueprintPage | undefined {
+  const read = isBlueprintStored(value) ? validateBlueprint(value) : validatePageLayout(value);
   return read.ok ? read.value : undefined;
 }
 
@@ -164,8 +171,10 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
             title: stored.title,
             publishedBy: stored.publishedBy,
             publishedAt: stored.publishedAt,
-            layout,
-            changes: current === undefined ? [] : compareLayouts(layout, current),
+            // Blueprint's editor compares its own versions, element by element.
+            ...("elements" in layout
+              ? { blueprint: layout, changes: [] }
+              : { layout, changes: current === undefined ? [] : compareLayouts(layout, current) }),
           }),
         };
       });

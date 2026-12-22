@@ -152,6 +152,7 @@ function tidy(widget, c, names) {
 }
 
 const all = php("widgets.php");
+const art = php("art.php");
 const blocks = {};
 const known = new Map();
 const widgets = {};
@@ -235,9 +236,11 @@ ${lines(blocks)}
 export const WIDGETS: Readonly<Record<string, WidgetInfo>> = {
 ${lines(widgets)}
 };
+
+/** The icons there are (art.ts draws them): what a checked page may name. */
+export const ICON_NAMES: readonly string[] = ${JSON.stringify(Object.keys(art.icons))};
 `,
 );
-const art = php("art.php");
 writeFileSync(
   join(target, "art.ts"),
   `${head("Blueprint's icons, shape dividers and masks")}

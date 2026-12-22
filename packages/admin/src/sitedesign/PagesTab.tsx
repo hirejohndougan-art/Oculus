@@ -39,6 +39,7 @@ import {
   newNodeId,
   type PageLayout,
 } from "@oculus/core/builder";
+import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
 import { api, problemText } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
@@ -123,6 +124,7 @@ interface PageRow {
   readonly popupTitle: string;
   /** A builder page's layout (T-131g), kept as read: only the builder edits it. */
   readonly layout?: PageLayout;
+  readonly blueprint?: BlueprintPage;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -431,7 +433,13 @@ function pageRowOf(page: SitePage): PageRow {
     popupGlobalId: page.popup?.globalId ?? "",
     popupTitle: page.popup?.title ?? "",
     ...(page.layout === undefined ? {} : { layout: page.layout }),
+    ...(page.blueprint === undefined ? {} : { blueprint: page.blueprint }),
   };
+}
+
+/** Whether a page is built in the page builder, today's or Blueprint's. */
+function isBuilt(row: { readonly layout?: PageLayout; readonly blueprint?: BlueprintPage }) {
+  return row.layout !== undefined || row.blueprint !== undefined;
 }
 
 /**
@@ -439,7 +447,7 @@ function pageRowOf(page: SitePage): PageRow {
  * core's `layoutFromBlocks`, one widget per block in order; its popup kept.
  */
 function switchedRow(row: PageRow): PageRow {
-  if (row.layout !== undefined) return row;
+  if (isBuilt(row)) return row;
   const blocks = row.blocks.map(pageBlockOf) as Parameters<typeof layoutFromBlocks>[0];
   return {
     ...row,
@@ -457,6 +465,9 @@ function newLayout(blocks: readonly SitePageBlock[]): PageLayout {
 
 /** What a page holds as blocks: a builder page's widgets that are blocks, or a simple page's. */
 function blocksOfRow(row: PageRow): readonly SitePageBlock[] {
+  if (row.blueprint !== undefined) {
+    return elementBlocks(row.blueprint.elements).map((b) => b.block as SitePageBlock);
+  }
   return row.layout === undefined
     ? row.blocks.map(pageBlockOf)
     : // core's block types, which the admin's types.ts mirrors.
@@ -468,8 +479,9 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.layout === undefined ? row.blocks.map(pageBlockOf) : [],
+    blocks: isBuilt(row) ? [] : row.blocks.map(pageBlockOf),
     ...(row.layout === undefined ? {} : { layout: row.layout }),
+    ...(row.blueprint === undefined ? {} : { blueprint: row.blueprint }),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -774,10 +786,10 @@ function PagesForm(props: {
         <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_pages")}</p>
       ) : null}
       {/* The switch-over (T-131u, D-247): every simple page as a builder page that draws the same. */}
-      {pages.some((p) => p.layout === undefined) ? (
+      {pages.some((p) => !isBuilt(p)) ? (
         <Note tone="blue">
           {t("builder.pages.switch_all_lead", {
-            count: pages.filter((p) => p.layout === undefined).length,
+            count: pages.filter((p) => !isBuilt(p)).length,
           })}{" "}
           <Button
             variant="secondary"
@@ -962,7 +974,7 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
-          {page.layout === undefined ? (
+          {!isBuilt(page) ? (
             // The simple block editor is retired (T-131u2, D-247): a page still
             // on it is switched to the builder, drawn the same, to change it.
             <Note tone="blue">

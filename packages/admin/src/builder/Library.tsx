@@ -83,10 +83,13 @@ export function Library(props: {
   const [deleting, setDeleting] = useState<string>();
   const saved = useQuery({
     queryKey: templatesKey(siteId),
-    queryFn: () =>
-      api<{ templates: SavedTemplate[] }>(
+    queryFn: async () => {
+      const all = await api<{ templates: (SavedTemplate & { blueprint?: unknown })[] }>(
         `/api/sites/${encodeURIComponent(siteId)}/builder-templates`,
-      ),
+      );
+      // One saved from Blueprint's editor (T-199d) can't go in this builder's page.
+      return { templates: all.templates.filter((t) => t.blueprint === undefined) };
+    },
   });
   const save = useMutation({
     mutationFn: (body: { name: string; kind: "section" | "page"; layout: PageLayout }) =>

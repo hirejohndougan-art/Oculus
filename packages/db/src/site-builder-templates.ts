@@ -9,6 +9,7 @@ import {
   isOrganizationId,
   isRecordId,
   isSiteId,
+  type BlueprintPage,
   type OrganizationId,
   type PageLayout,
   type SiteId,
@@ -83,7 +84,7 @@ export async function insertBuilderTemplate(
     readonly siteId: SiteId;
     readonly name: string;
     readonly kind: BuilderTemplateKind;
-    readonly layout: PageLayout;
+    readonly layout: PageLayout | BlueprintPage;
     readonly savedBy: UserId;
   },
 ): Promise<string> {

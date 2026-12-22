@@ -24,8 +24,12 @@
  */
 import { IssueList, readPlainData, type ReadLimits } from "./plain-data.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
-import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
-import { THEME_FONTS, type ThemeFont } from "./theme-fonts.js";
+import {
+  THEME_COLOR_ROLES,
+  THEME_FONTS,
+  type ThemeColorRole,
+  type ThemeFont,
+} from "./theme-color-roles.js";
 import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, contrastRatio } from "./contrast.js";
 
 /** The `format` every theme file names. */

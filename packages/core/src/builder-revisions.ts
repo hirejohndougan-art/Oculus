@@ -15,6 +15,7 @@ import {
   type NodeKind,
   type PageLayout,
 } from "./builder-layout.js";
+import type { BlueprintPage } from "./blueprint/types.js";
 import type { SitePage, SitePages } from "./site-pages.js";
 
 /** How many revisions are kept for each page; older ones are dropped at publish. */
@@ -32,6 +33,16 @@ export function stableJson(value: unknown): string {
   return value === undefined ? "null" : JSON.stringify(value);
 }
 
+/** What a builder page's revision keeps: its layout, or its elements in Blueprint's format (T-199d). */
+export function builtPage(page: SitePage): PageLayout | BlueprintPage | undefined {
+  return page.blueprint ?? page.layout;
+}
+
+/** Whether a stored revision or template is in Blueprint's format; the two never share a key. */
+export function isBlueprintStored(stored: unknown): boolean {
+  return typeof stored === "object" && stored !== null && "elements" in stored;
+}
+
 /**
  * The builder pages of `after` whose layout is new or different from
  * `before`'s page with the same ID (a page switched to the builder counts
@@ -43,9 +54,11 @@ export function changedBuilderPages(
 ): readonly SitePage[] {
   const old = new Map((before?.pages ?? []).map((p) => [p.id, p]));
   return after.pages.filter((page) => {
-    if (page.layout === undefined) return false;
-    const was = old.get(page.id)?.layout;
-    return was === undefined || stableJson(was) !== stableJson(page.layout);
+    const now = builtPage(page);
+    if (now === undefined) return false;
+    const earlier = old.get(page.id);
+    const was = earlier === undefined ? undefined : builtPage(earlier);
+    return was === undefined || stableJson(was) !== stableJson(now);
   });
 }
 
@@ -57,15 +70,24 @@ export function changedBuilderPages(
 export function withRestoredLayout(
   pages: SitePages,
   pageId: string,
-  layout: PageLayout,
+  built: PageLayout | BlueprintPage,
 ): SitePages | undefined {
   if (!pages.pages.some((p) => p.id === pageId)) return undefined;
   return Object.freeze({
     ...pages,
     pages: Object.freeze(
-      pages.pages.map((p) =>
-        p.id === pageId ? Object.freeze({ ...p, blocks: Object.freeze([]), layout }) : p,
-      ),
+      pages.pages.map((p) => {
+        if (p.id !== pageId) return p;
+        const { id, title, address, popup } = p;
+        return Object.freeze({
+          id,
+          title,
+          address,
+          blocks: Object.freeze([]),
+          ...(popup === undefined ? {} : { popup }),
+          ...("elements" in built ? { blueprint: built } : { layout: built }),
+        });
+      }),
     ),
   });
 }

@@ -4,15 +4,14 @@
  * is refused by name, never dropped or mended, so nothing a person typed can
  * reach the page's CSS or markup except as text. Never throws.
  */
-import { isRecordId } from "../record-id.js";
+import { isRecordId } from "../record-id-pattern.js";
 import { isPlainObject, issue, shown, textProblem, type Issue, type Validated } from "../issues.js";
 import { checkRichText } from "../rich-text.js";
 import { checkMenuLink } from "../site-menus.js";
-import { THEME_COLOR_ROLES } from "../theme-color-roles.js";
-import { ICONS } from "./art.js";
-import { DEVICES } from "./devices.js";
-import { THEME_FONTS } from "../theme-fonts.js";
+import { THEME_COLOR_ROLES, THEME_FONTS } from "../theme-color-roles.js";
+import { ICON_NAMES } from "./data.js";
 import {
+  DEVICES,
   deviceKey,
   describe,
   widgetNameOf,
@@ -32,7 +31,8 @@ const MAX_LONG_TEXT = 5000;
 /** No size, position or time on a page needs more than this. */
 const MAX_NUMBER = 10_000;
 
-const ID = /^[a-zA-Z0-9]{1,12}$/;
+/** Blueprint makes 7 letters and digits; T-131's builder made up to 16. */
+const ID = /^[a-zA-Z0-9]{1,16}$/;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 /** `rgba(0, 0, 0, .5)`: what the colour picker writes for a see-through colour. */
 const RGBA = /^rgba?\(\s*\d{1,3}\s*(?:,\s*\d{1,3}\s*){2}(?:,\s*(?:0|1|0?\.\d{1,4}|1\.0+)\s*)?\)$/;
@@ -177,7 +177,21 @@ const GROUPS: Readonly<Record<string, Readonly<Record<string, Part>>>> = {
 
 const named = (setting: Setting): string => setting.label ?? setting.name;
 
-function checkValue(setting: Setting, value: unknown, path: Path, issues: Issue[]): void {
+/** How a page's surroundings check what isn't Blueprint's: its blocks, and which widgets go here. */
+export interface CheckOptions {
+  /** Checks an `oculus-block`'s block, adding what's wrong (site-pages.ts passes its own). */
+  readonly checkBlock?: (value: unknown, path: (string | number)[], issues: Issue[]) => unknown;
+  /** Why a widget can't go here, if it can't. */
+  readonly refuse?: (widgetType: string) => string | undefined;
+}
+
+function checkValue(
+  setting: Setting,
+  value: unknown,
+  path: Path,
+  issues: Issue[],
+  options: CheckOptions,
+): void {
   const refuse = (message: string): void => {
     issues.push(issue(path, "invalid_value", `${named(setting)}: ${message}`));
   };
@@ -215,7 +229,7 @@ function checkValue(setting: Setting, value: unknown, path: Path, issues: Issue[
         refuse(`${shown(value)} isn't one of its choices.`);
       return;
     case "icon":
-      if (value !== "" && !(typeof value === "string" && Object.hasOwn(ICONS, value)))
+      if (value !== "" && !(typeof value === "string" && ICON_NAMES.includes(value)))
         refuse(`there's no icon called ${shown(value)}.`);
       return;
     case "switch":
@@ -251,7 +265,11 @@ function checkValue(setting: Setting, value: unknown, path: Path, issues: Issue[
       if (!(Array.isArray(value) && value.length === 0)) checkRichText(value, path, issues);
       return;
     case "repeater":
-      checkEntries(setting, value, path, issues, refuse);
+      checkEntries(setting, value, path, issues, refuse, options);
+      return;
+    case "block":
+      if (options.checkBlock) options.checkBlock(value, path, issues);
+      else refuse("this can't be used here.");
       return;
     case "heading":
     case "notice": {
@@ -304,6 +322,7 @@ function checkEntries(
   path: Path,
   issues: Issue[],
   refuse: (message: string) => void,
+  options: CheckOptions,
 ): void {
   if (!Array.isArray(value) || value.length > MAX_LIST_ENTRIES) {
     refuse(`a list of at most ${String(MAX_LIST_ENTRIES)}.`);
@@ -322,7 +341,7 @@ function checkEntries(
     if (typeof id !== "string" || !ID.test(id) || ids.has(id))
       issues.push(issue([...at, "_id"], "invalid_id", "Each entry has an ID of its own."));
     ids.add(id);
-    checkSettings(fields, rest, at, issues, named(setting));
+    checkSettings(fields, rest, at, issues, named(setting), options);
   });
 }
 
@@ -332,12 +351,13 @@ function checkSettings(
   path: Path,
   issues: Issue[],
   owner: string,
+  options: CheckOptions,
 ): void {
   for (const [key, value] of Object.entries(settings)) {
     const setting = known.keys.get(key);
     if (!setting) {
       issues.push(issue([...path, key], "unknown_key", `"${key}" isn't a setting of ${owner}.`));
-    } else checkValue(setting, value, [...path, key], issues);
+    } else checkValue(setting, value, [...path, key], issues, options);
   }
 }
 
@@ -354,6 +374,7 @@ const HOLDS: Readonly<Record<string, readonly string[]>> = {
 interface Walk {
   readonly issues: Issue[];
   readonly ids: Set<string>;
+  readonly options: CheckOptions;
   count: number;
 }
 
@@ -434,8 +455,13 @@ function checkElement(value: unknown, parent: string, boxes: number, at: Path, w
     );
     return;
   }
+  const why = type === "widget" ? walk.options.refuse?.(name) : undefined;
+  if (why !== undefined) {
+    issues.push(issue([...at, "widgetType"], "not_here", why));
+    return;
+  }
   if (isPlainObject(value.settings))
-    checkSettings(known, value.settings, [...at, "settings"], issues, `a ${name}`);
+    checkSettings(known, value.settings, [...at, "settings"], issues, `a ${name}`, walk.options);
   else issues.push(issue([...at, "settings"], "not_an_object", "Settings are { name: value }."));
 
   if (type === "widget") return;
@@ -467,7 +493,10 @@ function freeze<T>(value: T): T {
 }
 
 /** Checks a whole page (untrusted): a frozen copy, or everything wrong with it. */
-export function checkBlueprintPage(input: unknown): Validated<BlueprintPage> {
+export function checkBlueprintPage(
+  input: unknown,
+  options: CheckOptions = {},
+): Validated<BlueprintPage> {
   const issues: Issue[] = [];
   if (!isPlainObject(input))
     return {
@@ -479,7 +508,12 @@ export function checkBlueprintPage(input: unknown): Validated<BlueprintPage> {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a builder page.`));
   if (input.v !== 1)
     issues.push(issue(["v"], "unknown_version", "This page was made by a newer Oculus."));
-  checkElements(input.elements, "page", 0, ["elements"], { issues, ids: new Set(), count: 0 });
+  checkElements(input.elements, "page", 0, ["elements"], {
+    issues,
+    ids: new Set(),
+    options,
+    count: 0,
+  });
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, value: freeze(structuredClone(input)) as unknown as BlueprintPage };
 }

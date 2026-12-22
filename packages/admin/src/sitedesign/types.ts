@@ -5,6 +5,7 @@
  * everything again; these lists only build the form.
  */
 import type { PageLayout } from "@oculus/core/builder";
+import type { BlueprintPage } from "@oculus/core/blueprint";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
 export const COLOR_ROLES = [
@@ -375,6 +376,8 @@ export interface SitePage {
   readonly popup?: { readonly globalId: string; readonly title: string };
   /** A builder page's layout (T-131b, D-247): its blocks are then empty. */
   readonly layout?: PageLayout;
+  /** A page of Blueprint's editor (T-199d, D-634), in place of `layout`. */
+  readonly blueprint?: BlueprintPage;
 }
 
 export const MAX_POPUP_TITLE = 80;
@@ -443,11 +446,18 @@ export interface SiteNotice {
 /** The longest a notice's text may be (core's `MAX_NOTICE_TEXT`). */
 export const MAX_NOTICE_TEXT = 300;
 
+/** A header or footer: plain blocks, or built in the page builder (today's or Blueprint's). */
+export interface BuiltPart {
+  readonly blocks: readonly PageBlock[];
+  readonly layout?: PageLayout;
+  readonly blueprint?: BlueprintPage;
+}
+
 /** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */
 export interface SiteHeaderFooter {
   /** A part built in the page builder has a layout and no blocks (T-131p). */
-  readonly header: { readonly blocks: readonly PageBlock[]; readonly layout?: PageLayout };
-  readonly footer: { readonly blocks: readonly PageBlock[]; readonly layout?: PageLayout };
+  readonly header: BuiltPart;
+  readonly footer: BuiltPart;
   /** Absent: no notice (and from a server before T-088b). */
   readonly notice?: SiteNotice | null;
   /** The item page's tab labels, if renamed (S-213): `{type}` stands for the item's type. */

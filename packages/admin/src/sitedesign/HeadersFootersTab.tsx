@@ -38,6 +38,7 @@ import {
 import {
   MAX_HEADER_FOOTER_BLOCKS,
   MAX_NOTICE_TEXT,
+  type BuiltPart,
   type SiteNotice,
   type HeaderFooterDraftView,
   type SiteDesignDraft,
@@ -45,6 +46,11 @@ import {
   type SiteHeaderFooterView,
   type SitePage,
 } from "./types";
+
+/** Whether a header or footer is built in the page builder, today's or Blueprint's. */
+function isBuilt(part: BuiltPart): boolean {
+  return part.layout !== undefined || part.blueprint !== undefined;
+}
 
 const PARTS = ["header", "footer"] as const;
 type Part = (typeof PARTS)[number];
@@ -197,14 +203,12 @@ function Form(props: {
     save.mutate(
       {
         // A part built in the page builder goes back as it was read (T-131p).
-        header:
-          props.start.header.layout === undefined
-            ? { blocks: rows.header.map(blockOf) }
-            : { blocks: [], layout: props.start.header.layout },
-        footer:
-          props.start.footer.layout === undefined
-            ? { blocks: rows.footer.map(blockOf) }
-            : { blocks: [], layout: props.start.footer.layout },
+        header: isBuilt(props.start.header)
+          ? { ...props.start.header, blocks: [] }
+          : { blocks: rows.header.map(blockOf) },
+        footer: isBuilt(props.start.footer)
+          ? { ...props.start.footer, blocks: [] }
+          : { blocks: rows.footer.map(blockOf) },
         ...(dated === undefined ? {} : { notice: dated }),
         ...(itemTabs === undefined ? {} : { itemTabs }),
       },
@@ -309,7 +313,7 @@ function Form(props: {
         <fieldset key={part} className={styles.menu}>
           <legend className={records.sectionTitle}>{PART_TITLES[part]}</legend>
           <p className={records.meta}>{PART_HELP[part]}</p>
-          {props.start[part].layout !== undefined ? (
+          {isBuilt(props.start[part]) ? (
             // Built in the page builder (T-131p): edited there, kept here as read.
             <Note tone="blue">
               {t("builder.hf.built")}{" "}
