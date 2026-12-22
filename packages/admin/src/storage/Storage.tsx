@@ -31,6 +31,7 @@ import {
   type StorageView,
 } from "./queries";
 import { t } from "../i18n";
+import { SetLabels } from "./Labels";
 
 /** The server's problems as words: each issue's message, or the general text. */
 export function errorText(error: unknown): string {
@@ -88,6 +89,7 @@ export function StorageScreen() {
       ) : (
         <>
           <BarcodeFinder />
+          <SetLabels />
           <h2 className={styles.sectionTitle}>{t("admin.storage.storage.locations")}</h2>
           {view.locations.length === 0 && editing === null ? (
             <>

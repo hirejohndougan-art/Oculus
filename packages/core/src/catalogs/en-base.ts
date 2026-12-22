@@ -1326,6 +1326,11 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "labels.kind_usual": "ID number, title and place",
   "labels.kind_spine": "Spine labels: the call number, line by line",
   "labels.kind_pocket": "Pocket labels: call number, title, author and copy",
+  "labels.from_set_title": "Labels for a saved set",
+  "labels.from_set_site": "Site",
+  "labels.from_set_choose": "Saved set",
+  "labels.from_set_none": "You have no saved sets on this site yet.",
+  "labels.set_download": "Download the set's labels (PDF)",
   "labels.set_title": "Print labels for this set's records",
   "protocols.title": "Cultural protocols",
   "protocols.help":

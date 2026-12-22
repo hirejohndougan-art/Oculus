@@ -270,6 +270,9 @@ const COVERED = [
   // 0623 (S-610) rewrites record_cultural_labels' code check with the eight
   // Collections Care Notices, wider: every code the narrower check let in passes.
   "0623_collections_care_notices.sql",
+  // 0624 (T-166) rewrites usage_counts' kind check with `scan`, wider: every
+  // counter the narrower check let in passes.
+  "0624_usage_counts_scans.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

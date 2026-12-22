@@ -24,12 +24,13 @@ const reply = {
   to: "2026-12-21",
   unit: "month",
   periods: [
-    { period: "2026-11-01", views: 120, downloads: 4, searches: 30, emptySearches: 2 },
-    { period: "2026-12-01", views: 80, downloads: 1, searches: 12, emptySearches: 1 },
+    { period: "2026-11-01", views: 120, downloads: 4, searches: 30, emptySearches: 2, scans: 6 },
+    { period: "2026-12-01", views: 80, downloads: 1, searches: 12, emptySearches: 1, scans: 0 },
   ],
-  totals: { views: 200, downloads: 5, searches: 42, emptySearches: 3 },
+  totals: { views: 200, downloads: 5, searches: 42, emptySearches: 3, scans: 6 },
   topItems: [{ recordId: RECORD, title: "Invented <storm> photograph", count: 50 }],
   topDownloads: [],
+  topScans: [{ recordId: RECORD, title: "Invented scanned label", count: 6 }],
   topSearches: [{ words: "galveston storm", count: 9 }],
   emptySearches: [{ words: "<script>", count: 1 }],
   referrers: [{ host: "news.example.com", count: 7 }],
@@ -77,6 +78,11 @@ describe("Statistics (T-151)", () => {
     expect(screen.getByText("<script> · 1")).toBeTruthy();
     expect(screen.getByText("news.example.com · 7")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Most downloaded items" })).toBeNull();
+    // Label scans (T-166): the total, a column, and the labels scanned most.
+    expect(screen.getByText("Label QR codes scanned: 6.")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Label scans" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Labels scanned most" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invented scanned label" })).toBeTruthy();
   });
 
   it("asks again for the days and unit chosen", async () => {

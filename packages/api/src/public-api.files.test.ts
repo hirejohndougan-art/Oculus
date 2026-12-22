@@ -1212,3 +1212,58 @@ describe("usage statistics of a public site's downloads (T-151)", () => {
     expect((await ask(token, "from=2024-01-01&to=2026-01-01&unit=day")).statusCode).toBe(422);
   });
 });
+
+// Label scans (T-166): a label's QR code address counted as a scan (never
+// who), and the scans shown to the site's managers, a title only for a
+// record of this site.
+describe("usage statistics of a public site's label scans (T-166)", () => {
+  it("counts a visitor's scan of /r/<id> and reports it, with no title for an unknown record", async () => {
+    const { UsageCounter } = await import("./usage-counter.js");
+    const { addUsageCounts } = await import("@oculus/db/on-demand");
+    const usage = new UsageCounter({ write: (rows) => addUsageCounts(w.db, rows), flushMs: 0 });
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store }, usage }),
+    });
+    const unknown = "e9999999-9999-4999-8999-999999999999";
+    try {
+      const browser = "Mozilla/5.0 (iPhone) InventedBrowser/1.0";
+      for (const id of [ids.published ?? "", ids.published ?? "", unknown]) {
+        const r = await server.inject({
+          method: "GET",
+          url: `/r/${id}`,
+          headers: { host: "127.0.0.1", "user-agent": browser },
+        });
+        expect(r.statusCode).toBe(302);
+      }
+      await usage.flush();
+    } finally {
+      await server.close();
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const r = await staff.inject({
+      method: "GET",
+      url: `/api/sites/${w.a1}/statistics?from=${today}&to=${today}&unit=day`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const report = r.json<{
+      totals: { scans: number };
+      periods: { scans: number }[];
+      topScans: { recordId: string; title: string | null; count: number }[];
+    }>();
+    expect(report.totals.scans).toBe(3);
+    expect(report.periods.map((p) => p.scans)).toEqual([3]);
+    expect(report.topScans).toEqual([
+      { recordId: ids.published, title: "An invented public letter", count: 2 },
+      { recordId: unknown, title: null, count: 1 },
+    ]);
+  });
+});

@@ -105,6 +105,36 @@ describe("the usage counter (T-151)", () => {
     expect(writes[0]).toHaveLength(3);
   });
 
+  it("counts a label scan by its record ID, with no referring site (T-166)", async () => {
+    const writes: unknown[][] = [];
+    const counter = new UsageCounter({
+      write: async (rows) => {
+        writes.push([...rows]);
+        await Promise.resolve();
+      },
+      flushMs: 0,
+      now: () => Date.parse("2026-12-21T10:00:00Z"),
+    });
+    counter.count(
+      { method: "GET", headers: { ...browser, referer: "https://news.example.com/a" } },
+      { organizationId: ORG, siteId: SITE, kind: "scan", subject: REC },
+      "https://archive.example.net",
+    );
+    await counter.flush();
+    expect(writes).toEqual([
+      [
+        {
+          organizationId: ORG,
+          siteId: SITE,
+          day: "2026-12-21",
+          kind: "scan",
+          subject: REC,
+          count: 1,
+        },
+      ],
+    ]);
+  });
+
   it("holds at most so many counters between writes, and drops a failed write's", async () => {
     const errors: unknown[] = [];
     const counter = new UsageCounter({

@@ -5,7 +5,9 @@
  * (POST /api/storage/labels); the browser only saves it. Staff-only.
  */
 import { useState } from "react";
-import { apiFile, problemText } from "../api";
+import { useQuery } from "@tanstack/react-query";
+import { api, apiFile, problemText } from "../api";
+import { useMe } from "../frame/useMe";
 import { Button, Note } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -36,6 +38,8 @@ export function LabelPrinter(props: {
   readonly fileName?: string;
   /** Offer books' spine and pocket labels for the records (T-149d). */
   readonly books?: boolean;
+  /** A saved set whose records the server adds, those the person may see (T-166). */
+  readonly setId?: string;
 }) {
   const [stock, setStock] = useState("avery-5160");
   const [start, setStart] = useState("1");
@@ -46,6 +50,9 @@ export function LabelPrinter(props: {
   const [layout, setLayout] = useState("item");
   const [credit, setCredit] = useState(false);
   const count = props.locationIds.length + props.recordIds.length;
+  // A set's records are counted by the server, which reads the set as the person may see it.
+  const fromSet = props.setId !== undefined && props.setId !== "";
+  const withRecords = props.recordIds.length > 0 || fromSet;
   const perSheet = LABEL_STOCKS.find((s) => s.id === stock)?.perSheet ?? 30;
 
   async function print() {
@@ -55,7 +62,7 @@ export function LabelPrinter(props: {
       setProblem(`Start at a label from 1 to ${String(perSheet)}.`);
       return;
     }
-    if (count === 0) {
+    if (count === 0 && !fromSet) {
       setProblem("Choose something to label first.");
       return;
     }
@@ -73,10 +80,11 @@ export function LabelPrinter(props: {
             start: first,
             locationIds: props.locationIds,
             recordIds: props.recordIds,
-            ...(qr && props.recordIds.length > 0 && kind === "" ? { qr: true } : {}),
+            ...(fromSet ? { setId: props.setId } : {}),
+            ...(qr && withRecords && kind === "" ? { qr: true } : {}),
             ...(kind === "" || props.recordIds.length === 0 ? {} : { book: kind }),
-            ...(kind === "" && layout !== "item" && props.recordIds.length > 0 ? { layout } : {}),
-            ...(kind === "" && layout === "exhibit" && credit && props.recordIds.length > 0
+            ...(kind === "" && layout !== "item" && withRecords ? { layout } : {}),
+            ...(kind === "" && layout === "exhibit" && credit && withRecords
               ? { creditLine: true }
               : {}),
           },
@@ -122,7 +130,7 @@ export function LabelPrinter(props: {
         maxLength={2}
         help={`1 is the top left, counting across then down (1 to ${String(perSheet)}), so a part-used sheet can be finished.`}
       />
-      {props.books === true && props.recordIds.length > 0 ? (
+      {props.books === true && withRecords ? (
         <Choice
           label={t("labels.kind")}
           value={kind}
@@ -136,7 +144,7 @@ export function LabelPrinter(props: {
           }}
         />
       ) : null}
-      {props.recordIds.length === 0 || kind !== "" ? null : (
+      {!withRecords || kind !== "" ? null : (
         <Choice
           label={t("labels.layout")}
           value={layout}
@@ -148,7 +156,7 @@ export function LabelPrinter(props: {
           onChange={setLayout}
         />
       )}
-      {props.recordIds.length === 0 || kind !== "" || layout !== "exhibit" ? null : (
+      {!withRecords || kind !== "" || layout !== "exhibit" ? null : (
         <p>
           <label>
             <input
@@ -164,7 +172,7 @@ export function LabelPrinter(props: {
           <span className={styles.meta}>{t("labels.credit_help")}</span>
         </p>
       )}
-      {props.recordIds.length === 0 || kind !== "" ? null : (
+      {!withRecords || kind !== "" ? null : (
         <p>
           <label>
             <input
@@ -181,10 +189,16 @@ export function LabelPrinter(props: {
         </p>
       )}
       <div className={styles.actions}>
-        <Button variant="primary" onPress={() => void print()} isDisabled={busy || count === 0}>
-          {count === 1
-            ? t("admin.storage.labels.download_the_label_pdf")
-            : `Download ${String(count)} labels (PDF)`}
+        <Button
+          variant="primary"
+          onPress={() => void print()}
+          isDisabled={busy || (count === 0 && !fromSet)}
+        >
+          {fromSet
+            ? t("labels.set_download")
+            : count === 1
+              ? t("admin.storage.labels.download_the_label_pdf")
+              : `Download ${String(count)} labels (PDF)`}
         </Button>
       </div>
       {problem === null ? null : (
@@ -193,5 +207,64 @@ export function LabelPrinter(props: {
         </Note>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * Labels for a saved set (T-166, T-147): pick the site, then one of the sets
+ * the person may use there (their own, or one shared with the site); the
+ * server adds the set's records they may see. Fetched only when shown.
+ */
+export function SetLabels() {
+  const me = useMe();
+  const sites = me.data?.sites ?? [];
+  const [siteId, setSiteId] = useState("");
+  const [setId, setSetId] = useState("");
+  const site = siteId !== "" ? siteId : (sites[0]?.siteId ?? "");
+  const sets = useQuery({
+    queryKey: ["record-sets", site],
+    enabled: site !== "",
+    queryFn: async () =>
+      (await api<{ sets: { id: string; name: string }[] }>("/api/sets", { site })).sets,
+  });
+  // The storage screen doesn't depend on sets: no panel when they can't be listed.
+  if (sites.length === 0 || sets.isError) return null;
+  const chosen = (sets.data ?? []).find((s) => s.id === setId);
+  return (
+    <section className={styles.panel} aria-labelledby="set-labels-title">
+      <h2 id="set-labels-title" className={styles.sectionTitle}>
+        {t("labels.from_set_title")}
+      </h2>
+      {sites.length > 1 ? (
+        <Choice
+          label={t("labels.from_set_site")}
+          value={site}
+          options={sites.map((s) => ({ id: s.siteId, label: s.siteName }))}
+          onChange={(v) => {
+            setSiteId(v);
+            setSetId("");
+          }}
+        />
+      ) : null}
+      {sets.data?.length === 0 ? (
+        <p className={styles.meta}>{t("labels.from_set_none")}</p>
+      ) : (
+        <Choice
+          label={t("labels.from_set_choose")}
+          value={setId}
+          options={(sets.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
+          onChange={setSetId}
+        />
+      )}
+      {chosen === undefined ? null : (
+        <LabelPrinter
+          title={t("labels.set_title")}
+          locationIds={[]}
+          recordIds={[]}
+          setId={chosen.id}
+          fileName={chosen.name}
+        />
+      )}
+    </section>
   );
 }
