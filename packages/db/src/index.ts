@@ -319,6 +319,8 @@ export type { StoredCollectionEvent } from "./collection-events.js";
 export type {
   CleaningPage,
   CleaningSites,
+  SheetRecordRow,
+  SheetUsedValueRow,
   StaleLinkRow,
   TermWithoutUriRow,
   UsedTermRow,

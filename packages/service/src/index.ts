@@ -385,6 +385,8 @@ export type {
 export type {
   DataCleaningOperations,
   DataCleaningReport,
+  SheetMatchEntry,
+  SheetMatchList,
   TermSuggestions,
 } from "./data-cleaning.js";
 export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js";

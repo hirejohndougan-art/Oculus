@@ -26,7 +26,9 @@
  * read (a repeatable field's cell holds its values between `|`); a `list`
  * cell may give an option's value or its label. A column for any other kind
  * of field is listed as not imported yet (`unsupported_kind`), never
- * guessed. Matching ID numbers and file names, updating existing records,
+ * guessed. Controlled terms, places and record links (T-116 part) are read
+ * by name: the service looks each cell up (`sheetMatchNeeds`, then
+ * `options.matches`) and the plan uses what it found, or says why not. Matching ID numbers and file names, updating existing records,
  * boxes and folders, saved mappings and the template download are later parts.
  */
 import { issue, type Issue, type Validated } from "./issues.js";
@@ -252,7 +254,8 @@ function shown(text: string): string {
  * The kinds of field whose cells are read: text, long text, dates and
  * lists (D-378), and since D-497 ID numbers (`identifier`), links, numbers,
  * yes or no, email, phone, coordinates, money, measurements and durations.
- * Controlled terms, rights, places, record links and groups are not read yet.
+ * Since T-116's matching part, controlled terms, places and record links,
+ * matched by name (`SHEET_MATCHED_KINDS`). Rights and groups are not read.
  */
 export const SHEET_FIELD_KINDS = [
   "text",
@@ -269,7 +272,46 @@ export const SHEET_FIELD_KINDS = [
   "money",
   "measurement",
   "duration",
+  "controlled_term",
+  "place",
+  "record_link",
 ] as const;
+/** The kinds whose cells are matched by name to terms, places or records already here. */
+export const SHEET_MATCHED_KINDS = ["controlled_term", "place", "record_link"] as const;
+export type SheetMatchedKind = (typeof SHEET_MATCHED_KINDS)[number];
+/** The most different names looked up for one spreadsheet, all columns together. */
+export const MAX_SHEET_MATCH_TEXTS = 1000;
+
+/**
+ * What a name in a cell was matched to (T-116 part): the field's value
+ * (`{ label, uri?, vocabulary? }` for a term, `{ label, uri?, recordId? }`
+ * for a place, `{ recordId, label? }` for a record link), or `ambiguous`
+ * when more than one record answers to it.
+ */
+export type SheetMatch =
+  { readonly value: Readonly<Record<string, unknown>> } | { readonly ambiguous: true };
+/** Per field key, the matches found, keyed by `sheetMatchKey` of the cell's text. */
+export type SheetMatches = Readonly<Record<string, ReadonlyMap<string, SheetMatch>>>;
+
+/** One column's names to look up: the field and its distinct names, as first written. */
+export interface SheetMatchNeed {
+  readonly field: string;
+  readonly kind: SheetMatchedKind;
+  /** A term field's vocabularies, when the template limits them. */
+  readonly vocabularies?: readonly string[];
+  /** The kinds of record a record link may point to, when limited. */
+  readonly recordKinds?: readonly string[];
+  readonly texts: readonly string[];
+}
+
+/** The key a name is matched by: one space between words, no case. */
+export function sheetMatchKey(text: string): string {
+  return text.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function isMatchedKind(kind: string): kind is SheetMatchedKind {
+  return (SHEET_MATCHED_KINDS as readonly string[]).includes(kind);
+}
 /** The record kinds a spreadsheet may make in this part. */
 export const SHEET_RECORD_KINDS = ["object", "event", "archival_unit"] as const;
 
@@ -285,6 +327,8 @@ export interface SpreadsheetImportOptions {
   readonly mapping: Readonly<Record<string, string>>;
   /** When the drafts are stamped (ISO 8601 UTC); default now. */
   readonly now?: string;
+  /** What the service found for the names in term, place and record-link columns. */
+  readonly matches?: SheetMatches;
 }
 
 export interface SpreadsheetRowPlan {
@@ -451,9 +495,57 @@ function shapedCell(field: FieldDefinition, part: string): Read {
   }
 }
 
+/** Whether a term field takes local terms (no vocabulary named, or `local` among them, D-014). */
+function takesLocalTerms(field: FieldDefinition): boolean {
+  return field.vocabularies === undefined || field.vocabularies.includes("local");
+}
+
+/**
+ * A term, place or record link written by name (T-116 part). A name the
+ * service matched gives its value. Otherwise: a term is kept as a local term
+ * where the field takes them, else refused; a place is kept by its name (the
+ * save checks places as it always does); a record link the service found no
+ * one record for (by title, ID number or record ID) is refused, never guessed.
+ */
+function matchedCell(
+  field: FieldDefinition,
+  part: string,
+  matches: SheetMatches | undefined,
+): Read {
+  const label = shown(field.label);
+  const found = Object.hasOwn(matches ?? {}, field.key)
+    ? matches?.[field.key]?.get(sheetMatchKey(part))
+    : undefined;
+  if (found !== undefined && "ambiguous" in found) {
+    return {
+      problem: `"${shown(part)}" in ${label}: more than one record has that name or ID number; write its record ID instead.`,
+    };
+  }
+  if (found !== undefined) return { value: found.value };
+  switch (field.kind) {
+    case "controlled_term":
+      return takesLocalTerms(field)
+        ? { value: { label: part } }
+        : {
+            problem: `"${shown(part)}" in ${label}: no term with that name is used here yet, and this field takes terms from ${(field.vocabularies ?? []).join(", ")} only. Add the term to one record first, then import again.`,
+          };
+    case "place":
+      return { value: { label: part } };
+    default:
+      return {
+        problem: `"${shown(part)}" in ${label}: no record on this site has that title, ID number or record ID.`,
+      };
+  }
+}
+
 /** The value a cell gives for a field, or the plain-words reason it can't. */
-function cellValue(field: FieldDefinition, text: string): { value?: unknown; problem?: string } {
+function cellValue(
+  field: FieldDefinition,
+  text: string,
+  matches: SheetMatches | undefined,
+): { value?: unknown; problem?: string } {
   const one = (part: string): Read => {
+    if (isMatchedKind(field.kind)) return matchedCell(field, part, matches);
     if (field.kind === "list") {
       const want = part.toLowerCase();
       const option = (field.options ?? []).find(
@@ -585,7 +677,7 @@ export function planSpreadsheetImport(
       if (text.trim() === "") continue;
       const field = ownField(template, target);
       if (field === undefined) continue;
-      const got = cellValue(field, text);
+      const got = cellValue(field, text, options.matches);
       if (got.problem !== undefined) problems.push(got.problem);
       else if (got.value !== undefined) fields[target] = got.value;
     }
@@ -612,8 +704,9 @@ export function planSpreadsheetImport(
         for (const p of built.issues) problems.push(p.message);
       } else {
         const found = checkRecordAgainstTemplate(built.value, template, {
-          // The service checks identifiers and places against the database.
-          checkers: { identifier: () => [], place: () => [] },
+          // The service checks identifiers, places and the records a link
+          // points to against the database, at the save.
+          checkers: { identifier: () => [], place: () => [], record_link: () => [] },
           allowMissingInherited: kind === "archival_unit",
         });
         for (const p of found) problems.push(p.message);
@@ -650,6 +743,55 @@ export function planSpreadsheetImport(
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * The names the service should look up before planning (T-116 part): for
+ * each mapped column of a term, place or record-link field, its distinct
+ * names (a repeatable field's values split at `|`), at most
+ * `MAX_SHEET_MATCH_TEXTS` for the whole sheet; names past that stay
+ * unmatched. Mapping problems are left to `planSpreadsheetImport`.
+ */
+export function sheetMatchNeeds(
+  table: SheetTable,
+  template: FieldTemplate,
+  mapping: Readonly<Record<string, string>>,
+): readonly SheetMatchNeed[] {
+  const needs: SheetMatchNeed[] = [];
+  const seenFields = new Set<string>();
+  let total = 0;
+  table.header.forEach((heading, i) => {
+    const target = Object.hasOwn(mapping, heading) ? mapping[heading] : undefined;
+    if (target === undefined || target === "title" || seenFields.has(target)) return;
+    const field = ownField(template, target);
+    if (field === undefined || !isMatchedKind(field.kind)) return;
+    seenFields.add(target);
+    const texts: string[] = [];
+    const keys = new Set<string>();
+    for (const cells of table.rows) {
+      const cell = cells[i] ?? "";
+      const parts = field.repeatable ? cell.split("|") : [cell];
+      for (const raw of parts) {
+        const part = raw.replace(/\s+/g, " ").trim();
+        const key = sheetMatchKey(part);
+        if (key === "" || keys.has(key) || total >= MAX_SHEET_MATCH_TEXTS) continue;
+        keys.add(key);
+        texts.push(part);
+        total++;
+      }
+    }
+    if (texts.length === 0) return;
+    needs.push(
+      Object.freeze({
+        field: field.key,
+        kind: field.kind,
+        ...(field.vocabularies === undefined ? {} : { vocabularies: field.vocabularies }),
+        ...(field.recordKinds === undefined ? {} : { recordKinds: field.recordKinds }),
+        texts: Object.freeze(texts),
+      }),
+    );
+  });
+  return Object.freeze(needs);
+}
 
 /** The fields of `template` a spreadsheet can fill now, in the template's order. */
 function importableFields(template: FieldTemplate): readonly FieldDefinition[] {

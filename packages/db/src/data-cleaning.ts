@@ -303,3 +303,176 @@ export async function termsUsedInField(
       ),
   );
 }
+
+// ---------------------------------------------------------------------------
+// Names in a spreadsheet's term, place and record-link columns (T-116 part).
+
+/** The most names one spreadsheet lookup takes. */
+export const MAX_SHEET_LOOKUP_KEYS = 1000;
+
+/** A term or place value used in a field, keyed as the spreadsheet keys names. */
+export interface SheetUsedValueRow {
+  /** The label with one space between words, lower case (core's `sheetMatchKey`). */
+  readonly key: string;
+  readonly label: string;
+  /** Empty when the value was kept without an address. */
+  readonly uri: string;
+  /** Empty when the value names none (a local term, or a place). */
+  readonly vocabulary: string;
+  /** A place's record, when it links one; otherwise empty. */
+  readonly recordId: string;
+  readonly uses: number;
+}
+
+function sheetKeys(keys: unknown): string[] {
+  if (
+    !Array.isArray(keys) ||
+    keys.length > MAX_SHEET_LOOKUP_KEYS ||
+    !keys.every((k) => typeof k === "string" && k.length > 0 && k.length <= 500)
+  ) {
+    throw new TypeError("keys are up to 1,000 names of at most 500 characters.");
+  }
+  return [...new Set(keys as readonly string[])];
+}
+
+function checkSites(organizationId: OrganizationId, sites: CleaningSites): void {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (sites !== "all" && (!Array.isArray(sites) || !sites.every((s) => isSiteId(s)))) {
+    throw new TypeError('sites is "all" or a list of site IDs.');
+  }
+}
+
+/**
+ * STAFF ONLY: the term or place values already used in template field
+ * `field` of records on `sites`, whose label (spaces folded, any case) is
+ * one of `keys`; grouped by label, address, vocabulary and linked record,
+ * most used first. The spreadsheet import matches a cell's name to these.
+ */
+export async function sheetUsedValues(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: CleaningSites,
+  field: string,
+  keys: readonly string[],
+): Promise<readonly SheetUsedValueRow[]> {
+  checkSites(organizationId, sites);
+  if (!TERM_FIELD.test(field)) throw new TypeError("Not a field key.");
+  const wanted = sheetKeys(keys);
+  if (wanted.length === 0 || (sites !== "all" && sites.length === 0)) return Object.freeze([]);
+  const all = sites === "all";
+  const rows = await db.rows<{
+    key: string;
+    label: string;
+    uri: string;
+    vocabulary: string;
+    record_id: string;
+    uses: number;
+  }>(sql`
+    SELECT lower(btrim(regexp_replace(v ->> 'label', ${SPACES}::text, ' ', 'g'))) AS key,
+           v ->> 'label' AS label, coalesce(v ->> 'uri', '') AS uri,
+           coalesce(v ->> 'vocabulary', '') AS vocabulary,
+           coalesce(v ->> 'recordId', '') AS record_id, count(*)::integer AS uses
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_path_query(r.fields -> ${field}::text, ${TERM_VALUES}::jsonpath) AS v
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND r.fields ? ${field}::text
+      AND lower(btrim(regexp_replace(v ->> 'label', ${SPACES}::text, ' ', 'g'))) = ANY(${wanted}::text[])
+    GROUP BY 1, 2, 3, 4, 5
+    ORDER BY 1, (coalesce(v ->> 'uri', '') <> '') DESC, uses DESC, 2, 3, 4, 5
+    LIMIT 5000`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        key: r.key,
+        label: r.label.slice(0, 500),
+        uri: r.uri,
+        vocabulary: r.vocabulary,
+        recordId: isRecordId(r.record_id) ? r.record_id : "",
+        uses: r.uses,
+      }),
+    ),
+  );
+}
+
+/** A record a spreadsheet's name may mean, and how it answered to it. */
+export interface SheetRecordRow {
+  /** The name it answered to: a title key, an ID number's key or a record ID. */
+  readonly key: string;
+  readonly by: "title" | "identifier" | "id";
+  readonly recordId: RecordId;
+  readonly title: string;
+  readonly kind: string;
+}
+
+/**
+ * STAFF ONLY: the records on `sites` of `kinds` whose title (spaces folded,
+ * any case) is one of `titleKeys`, which hold an ID number whose key is one
+ * of `identifierKeys` (as staff search's identifier lookup), or whose ID is
+ * one of `recordIds`. At most three per name, so the caller can tell one
+ * from several.
+ */
+export async function sheetRecordMatches(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: CleaningSites,
+  wanted: {
+    readonly kinds: readonly string[];
+    readonly titleKeys: readonly string[];
+    readonly identifierKeys: readonly string[];
+    readonly recordIds: readonly string[];
+  },
+): Promise<readonly SheetRecordRow[]> {
+  checkSites(organizationId, sites);
+  const titles = sheetKeys(wanted.titleKeys);
+  const numbers = sheetKeys(wanted.identifierKeys);
+  const ids = [...new Set(wanted.recordIds)];
+  if (ids.length > MAX_SHEET_LOOKUP_KEYS || !ids.every((id) => isRecordId(id))) {
+    throw new TypeError("recordIds are up to 1,000 record IDs.");
+  }
+  const kinds = [...new Set(wanted.kinds)];
+  if (kinds.length === 0 || kinds.length > 20 || !kinds.every((k) => /^[a-z_]{1,32}$/.test(k))) {
+    throw new TypeError("kinds are record kinds.");
+  }
+  if (sites !== "all" && sites.length === 0) return Object.freeze([]);
+  if (titles.length + numbers.length + ids.length === 0) return Object.freeze([]);
+  const all = sites === "all";
+  const onSites = sql`(${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))`;
+  const rows = await db.rows<{
+    key: string;
+    by: "title" | "identifier" | "id";
+    id: RecordId;
+    title: string;
+    kind: string;
+  }>(sql`
+    WITH found AS (
+      SELECT lower(btrim(regexp_replace(r.title, ${SPACES}::text, ' ', 'g'))) AS key,
+             'title'::text AS by, r.id, r.title, r.kind
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid AND ${onSites}
+        AND r.kind = ANY(${kinds}::text[])
+        AND lower(btrim(regexp_replace(r.title, ${SPACES}::text, ' ', 'g'))) = ANY(${titles}::text[])
+      UNION
+      SELECT h.key, 'identifier'::text, r.id, r.title, r.kind
+      FROM public.identifier_holdings h
+      JOIN public.records r ON r.id = h.record_id AND r.organization_id = h.organization_id
+      WHERE h.organization_id = ${organizationId}::uuid AND ${onSites}
+        AND r.kind = ANY(${kinds}::text[])
+        AND h.key = ANY(${numbers}::text[])
+      UNION
+      SELECT r.id::text, 'id'::text, r.id, r.title, r.kind
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid AND ${onSites}
+        AND r.kind = ANY(${kinds}::text[])
+        AND r.id = ANY(${ids}::uuid[])
+    ), ranked AS (
+      SELECT f.*, row_number() OVER (PARTITION BY f.by, f.key ORDER BY f.id) AS n FROM found f
+    )
+    SELECT key, by, id, title, kind FROM ranked WHERE n <= 3 ORDER BY by, key, id
+    LIMIT 9000`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ key: r.key, by: r.by, recordId: r.id, title: r.title, kind: r.kind }),
+    ),
+  );
+}

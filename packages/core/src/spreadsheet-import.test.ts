@@ -137,7 +137,25 @@ describe("planSpreadsheetImport", () => {
         "Bad choice,1920,,Ruined,,,",
       ].join("\n"),
     );
-    const plan = ok(planSpreadsheetImport(t, options));
+    const plan = ok(
+      planSpreadsheetImport(t, {
+        ...options,
+        matches: {
+          subjects: new Map([
+            [
+              "houses",
+              {
+                value: {
+                  label: "Houses",
+                  uri: "http://id.loc.gov/authorities/subjects/sh85062487",
+                  vocabulary: "lcsh",
+                },
+              },
+            ],
+          ]),
+        },
+      }),
+    );
     expect(plan.wouldCreate).toBe(1);
     expect(plan.refused).toBe(4);
     const [first, noTitle, noDate, badDate, badChoice] = plan.rows;
@@ -151,6 +169,7 @@ describe("planSpreadsheetImport", () => {
         description: "A porch.",
         condition: "good",
         keywords: ["porch", "house"],
+        subjects: { label: "Houses", vocabulary: "lcsh" },
       },
     });
     expect(noTitle?.problems).toEqual(["The title is empty."]);
@@ -158,8 +177,7 @@ describe("planSpreadsheetImport", () => {
     expect(badDate?.problems.join(" ")).toMatch(/EDTF/);
     expect(badChoice?.problems[0]).toMatch(/Ruined.*not one of the choices/);
     expect(plan.rows.map((r) => r.row)).toEqual([2, 3, 4, 5, 6]);
-    expect(plan.skippedColumns.map((s) => s.column)).toEqual(["Terms", "Extra"]);
-    expect(plan.skippedColumns[0]?.reason).toMatch(/controlled term/);
+    expect(plan.skippedColumns.map((s) => s.column)).toEqual(["Extra"]);
     // Nothing refused has a draft.
     expect(
       plan.rows.filter((r) => r.status === "refused").every((r) => r.record === undefined),
@@ -216,7 +234,7 @@ describe("planSpreadsheetImport", () => {
 describe("the template spreadsheet and the suggested mapping (T-116)", () => {
   it("heads a template spreadsheet with the fields it can fill, and maps them back", () => {
     const heading = templateSheetHeading(TEMPLATE);
-    expect(heading).toBe("Title,description,date,condition,keywords (values between |)\n");
+    expect(heading).toBe("Title,description,date,condition,keywords (values between |),subjects\n");
     const t = table(heading);
     expect(suggestSheetMapping(t.header, TEMPLATE)).toEqual({
       Title: "title",
@@ -224,12 +242,16 @@ describe("the template spreadsheet and the suggested mapping (T-116)", () => {
       date: "date",
       condition: "condition",
       "keywords (values between |)": "keywords",
+      subjects: "subjects",
     });
   });
 
   it("matches a heading by key or label, once per target, and leaves the rest", () => {
     const t = table("Name,Keywords,Key words,subjects,Notes\n");
-    expect(suggestSheetMapping(t.header, TEMPLATE)).toEqual({ Keywords: "keywords" });
+    expect(suggestSheetMapping(t.header, TEMPLATE)).toEqual({
+      Keywords: "keywords",
+      subjects: "subjects",
+    });
     expect(suggestSheetMapping(table("TITLE,Description\n").header, TEMPLATE)).toEqual({
       TITLE: "title",
       Description: "description",
