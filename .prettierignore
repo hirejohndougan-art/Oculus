@@ -10,3 +10,7 @@ package-lock.json
 packages/admin/src/builder/blueprint/**/*.js
 packages/admin/src/builder/blueprint/**/*.jsx
 packages/admin/src/builder/blueprint/**/*.css
+# Written by tools/blueprint-export from Blueprint (T-199e).
+packages/core/src/blueprint/data.ts
+packages/core/src/blueprint/art.ts
+packages/core/src/blueprint/golden.fixture.json

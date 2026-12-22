@@ -25,6 +25,7 @@
 import { IssueList, readPlainData, type ReadLimits } from "./plain-data.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
 import { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
+import { THEME_FONTS, type ThemeFont } from "./theme-fonts.js";
 import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST, contrastRatio } from "./contrast.js";
 
 /** The `format` every theme file names. */
@@ -61,52 +62,7 @@ export const PAGE_TEMPLATE_LAYOUTS: Readonly<Record<PageTemplate, readonly strin
 /** The named colours of a theme. Every one is required. */
 export { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
 
-/**
- * The fonts a theme may name: only fonts Oculus serves itself (D-073, each
- * listed with its license in a FONTS.json), so a public page never loads a
- * font from elsewhere (which would tell a font host who reads which page),
- * plus the reader's own system fonts. The bundled ones (T-081b: the starter
- * themes' fonts) are served to the public sites from `packages/api/fonts`;
- * bundling another adds it here with its files.
- */
-export const THEME_FONTS = [
-  "roboto",
-  "open-sans",
-  "atkinson-hyperlegible",
-  "lora",
-  "nunito-sans",
-  "ibm-plex-sans",
-  "ibm-plex-mono",
-  "cormorant-garamond",
-  "inter",
-  // The fifteen other designed themes' fonts (T-110a, D-217), all SIL OFL 1.1.
-  "playfair-display",
-  "source-serif-4",
-  "zilla-slab",
-  "courier-prime",
-  "fraunces",
-  "public-sans",
-  "archivo",
-  "work-sans",
-  "bitter",
-  "karla",
-  "libre-baskerville",
-  "barlow-condensed",
-  "barlow",
-  "space-grotesk",
-  "space-mono",
-  "dm-serif-display",
-  "dm-sans",
-  "merriweather",
-  "libre-franklin",
-  "manrope",
-  "jetbrains-mono",
-  "newsreader",
-  "system-sans",
-  "system-serif",
-  "system-mono",
-] as const;
-export type ThemeFont = (typeof THEME_FONTS)[number];
+export { THEME_FONTS, type ThemeFont };
 
 export const THEME_SHADOWS = ["none", "soft", "offset"] as const;
 export const THEME_SPACINGS = ["compact", "regular", "roomy"] as const;

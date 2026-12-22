@@ -1,0 +1,259 @@
+/**
+ * Writes packages/core/src/blueprint/data.ts and art.ts: Blueprint's widgets
+ * and their settings, cut down to what Oculus's page builder offers (D-634),
+ * with its icons, shape dividers and masks. Run it again only to take in a
+ * newer Blueprint; the two files are never edited by hand.
+ *
+ *   node tools/blueprint-export/settings.mjs ../blueprint
+ */
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const blueprint = process.argv[2];
+if (!blueprint) throw new Error("Give Blueprint's folder.");
+const php = (file) =>
+  JSON.parse(
+    execFileSync("php", [join(here, file), blueprint], { maxBuffer: 64 << 20 }).toString(),
+  );
+
+/** Whole groups left out: scripts, free HTML or CSS, or WordPress. */
+const DROP_SECTIONS = new Set([
+  "_section_interactions",
+  "_section_attributes",
+  "_section_conditions",
+  "_section_custom_css",
+  "_section_slot",
+  "section_live",
+  "section_style_live",
+  "section_style_overlay",
+]);
+/** Single settings left out: moving pictures, motion that isn't a fade, and WordPress's own. */
+const DROP = [
+  /^background_video/,
+  /^bg_(slideshow|lazy)/,
+  /^_(animation_(tablet|mobile|ms|delay|easing|repeat)|loop|scroll|sfx|mouse|mfx|motion|sticky)/,
+  /^sticky_(bg|shadow|hide)$/,
+  /^_(css_classes|element_id|item|preset|mask_image)$/,
+  /^(skin|toggle_icon|post_type)$/,
+  /^_?tr_note$/,
+];
+const DROP_FROM = { image: new Set(["size"]) };
+const less = (o, ...keys) =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+const pick = (options, keys) => Object.fromEntries(keys.map((k) => [k, options[k]]));
+const without = (options, keys) =>
+  Object.fromEntries(Object.entries(options).filter(([k]) => !keys.includes(k)));
+
+function change(widget, c) {
+  switch (c.name) {
+    case "_animation":
+      return { ...c, options: pick(c.options, ["", "fadeIn"]) };
+    case "_animation_duration":
+      return { ...c, options: without(c.options, ["custom"]) };
+    case "hover_animation":
+    case "btn_hover_animation":
+      return { ...c, options: pick(c.options, ["", "grow", "shrink", "float", "sink"]) };
+    case "_position":
+    case "position":
+      return { ...c, options: without(c.options, ["fixed"]) };
+    case "html_tag":
+      return { ...c, options: pick(c.options, ["section", "div", "article", "aside"]) };
+    case "tag": // The page's title is its h1.
+      return { ...c, options: without(c.options, ["h1"]) };
+    case "link_to":
+      return { ...c, options: without(c.options, ["file"]) };
+    case "caption_source":
+      return { ...c, options: without(c.options, ["attachment"]) };
+    case "_mask_shape": {
+      const options = without(c.options, ["custom"]);
+      const image = (k) => `url("{{ASSETS}}mask-${k}.svg")`;
+      return {
+        ...c,
+        options,
+        selectors_dictionary: Object.fromEntries(
+          Object.keys(options).map((k) => [
+            k,
+            `-webkit-mask-image: ${image(k)}; mask-image: ${image(k)};`,
+          ]),
+        ),
+      };
+    }
+    default:
+      return c;
+  }
+}
+
+const KEEP = [
+  "name",
+  "type",
+  "label",
+  "tab",
+  "section",
+  "description",
+  "placeholder",
+  "default",
+  "options",
+  "selectors",
+  "selectors_dictionary",
+  "selector",
+  "condition",
+  "ui_condition",
+  "responsive",
+  "units",
+  "range",
+  "min",
+  "max",
+  "step",
+  "steps",
+  "rows",
+  "allow_negative",
+  "title_field",
+  "state",
+];
+
+function tidy(widget, c, names) {
+  const out = {};
+  const changed = change(widget, c);
+  for (const key of KEEP) if (changed[key] !== undefined) out[key] = changed[key];
+  if (out.selectors_dictionary && out.options) {
+    out.selectors_dictionary = Object.fromEntries(
+      Object.entries(out.selectors_dictionary).filter(([k]) => k in out.options),
+    );
+  }
+  for (const key of ["options", "selectors", "condition", "selectors_dictionary"]) {
+    if (Array.isArray(out[key]) && out[key].length === 0) delete out[key];
+  }
+  // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
+  if (["url", "media"].includes(c.type)) delete out.default;
+  if (Array.isArray(out.default) && c.type === "repeater") {
+    out.default = out.default.map((item) => less(item, "link"));
+  }
+  for (const key of ["condition", "ui_condition"]) {
+    if (!out[key]) continue;
+    for (const [on, wants] of Object.entries(out[key])) {
+      const name = on.replace(/!$/, "");
+      if (names.has(name) || names.has(name.replace(/_(tablet|mobile)$/, ""))) continue;
+      const met = Array.isArray(wants) ? wants.includes("") : wants === "";
+      if (on.endsWith("!") ? met : !met) return undefined; // It only ever showed with a setting we left out.
+      delete out[key][on];
+    }
+    if (Object.keys(out[key]).length === 0) delete out[key];
+  }
+  if (c.fields) {
+    const list = Object.values(c.fields);
+    const own = new Set(list.map((f) => f.name));
+    out.fields = list.map((f) => tidy(widget, f, own)).filter(Boolean);
+  }
+  return out;
+}
+
+const all = php("widgets.php");
+const blocks = {};
+const known = new Map();
+const widgets = {};
+for (const [name, w] of Object.entries(all)) {
+  if (name === "page-settings") continue;
+  const kept = w.controls.filter(
+    (c) =>
+      !DROP_SECTIONS.has(c.section) &&
+      !DROP.some((d) => d.test(c.name)) &&
+      !DROP_FROM[name]?.has(c.name),
+  );
+  const names = new Set(kept.map((c) => c.name));
+  const groups = [];
+  for (const c of kept) {
+    const t = tidy(name, c, names);
+    if (!t) continue;
+    const last = groups.at(-1);
+    if (last && last.tab === t.tab && last.id === t.section) last.controls.push(t);
+    else {
+      const s = w.sections.find((x) => x.id === t.section);
+      const condition = s?.condition && !Array.isArray(s.condition) ? s.condition : undefined;
+      groups.push({
+        id: t.section,
+        tab: t.tab,
+        label: s?.label ?? "",
+        ...(condition ? { condition } : {}),
+        controls: [t],
+      });
+    }
+  }
+  widgets[name] = {
+    title: w.title,
+    icon: w.icon,
+    type: w.type,
+    categories: w.categories,
+    keywords: w.keywords,
+    show: w.show,
+    sections: groups.map((g) => {
+      const { controls, ...rest } = g;
+      const block = {
+        ...rest,
+        controls: controls.map((c) => less(c, "tab", "section")),
+      };
+      const text = JSON.stringify(block);
+      let key = known.get(text);
+      if (!key) {
+        const plain = g.id.replace(/^_?section_?/, "") || "hidden";
+        key = plain;
+        for (let n = 2; key in blocks; n += 1) key = `${plain}_${n}`;
+        known.set(text, key);
+        blocks[key] = block;
+      }
+      return key;
+    }),
+  };
+}
+
+const head = (what) => `/**
+ * ${what} (T-199e, D-634). Written by
+ * tools/blueprint-export/settings.mjs from Blueprint (MIT, Copyright (c) 2026
+ * John Dougan): change the tool, never this file.
+ */
+`;
+const target = join(here, "../../packages/core/src/blueprint");
+const lines = (o) =>
+  Object.entries(o)
+    .map(([k, v]) => {
+      if (!v.controls) return `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`;
+      const { controls, ...rest } = v;
+      return `  ${JSON.stringify(k)}: ${JSON.stringify(rest).slice(0, -1)},"controls":[\n${controls.map((c) => `    ${JSON.stringify(c)},`).join("\n")}\n  ]},`;
+    })
+    .join("\n");
+writeFileSync(
+  join(target, "data.ts"),
+  `${head("Blueprint's widgets and their settings, as far as Oculus offers them")}import type { SettingBlock, WidgetInfo } from "./types.js";
+
+export const SETTING_BLOCKS: Readonly<Record<string, SettingBlock>> = {
+${lines(blocks)}
+};
+
+export const WIDGETS: Readonly<Record<string, WidgetInfo>> = {
+${lines(widgets)}
+};
+`,
+);
+const art = php("art.php");
+writeFileSync(
+  join(target, "art.ts"),
+  `${head("Blueprint's icons, shape dividers and masks")}
+/** Icon name to the drawing inside its 24 by 24 frame. */
+export const ICONS: Readonly<Record<string, string>> = {
+${lines(art.icons)}
+};
+
+/** Shape divider name to its layers: how solid each is, and its outline in a 1000 by 100 frame. */
+export const SHAPES: Readonly<Record<string, readonly (readonly [number, string])[]>> = {
+${lines(art.shapes)}
+};
+
+/** Mask name to its picture (an SVG file the public site serves). */
+export const MASKS: Readonly<Record<string, string>> = {
+${lines(art.masks)}
+};
+`,
+);
