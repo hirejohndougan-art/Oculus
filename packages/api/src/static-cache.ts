@@ -50,15 +50,16 @@ export function assetVersion(body: string | Uint8Array): string {
 /** Addresses whose links carry `?v=<version>` (a site's own path, after its name). */
 export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site.css",
+  "/site/blueprint.css",
   "/site/zoom.js",
   "/site/search.js",
   "/site/tags.js",
   "/site/in-person.css",
 ]);
 
-/** Fixed files, the same for every site and every visitor (fonts, artifact icons, the Oculus icon). */
+/** Fixed files, the same for every site and every visitor (fonts, artifact icons, the page builder's shapes, the Oculus icon). */
 const FIXED_STATIC_PATH =
-  /^\/(?:site\/fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site\/artifact-icons\/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$/;
+  /^\/(?:site\/fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site\/(?:artifact-icons|blueprint)\/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$/;
 
 const VERSION_QUERY = /^v=([0-9a-f]{16})$/;
 
