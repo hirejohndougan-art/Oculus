@@ -2099,7 +2099,7 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
       ["advanced_design_off", "pages.0.blueprint.elements.0.elements.0.settings.title_color"],
     ]);
-    ok(await save("globals/accent", 1));
+    ok(await save("globals/link", 1));
   });
 
   it("refuse to publish while the live logo's description says nothing", async () => {
