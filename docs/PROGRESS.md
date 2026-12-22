@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 15:04 CT · Sched run 2026-12-22 15 CT (lean build run, merge held)
+
+- Held, not merged: S-494, the records map (a page block clustering every public record with a position, type and decade filters and a paged list as plain links; D-639, no migration; autopilot/S-494, built on autopilot/S-493b1). Gated on a throwaway branch (main plus that branch): case, Prettier, ESLint (one package at a time), typecheck, 11,973 tests, build, budgets (admin 546 of 570 KB; start-up 340 of 340), e2e 16/16, audit, licenses: pass. 3 of 10 held toward batch 1. Next: S-616 (use of collections storage, service and API, then the screens).
+
 ## 2026-12-22 12:04 CT · Sched run 2026-12-22 12 CT (lean build run, merge held)
 
 - Held, not merged: S-493b part 1 (a linked place as a record's fallback on public maps; D-638, migration 0629; autopilot/S-493b1) and part 3 (positions from a spreadsheet's latitude and longitude columns; autopilot/S-493b3). The map picker needs John (may the staff screens load map pictures from the tile provider?). Both branches gated together on a throwaway branch: case, Prettier, ESLint (in parts for memory), typecheck, 11,959 tests, build, budgets, e2e, audit, licenses: pass. Next: S-494 (build on autopilot/S-493b1 for the fallback points; its map block needs a "use linked places" setting, off by default, D-638).
