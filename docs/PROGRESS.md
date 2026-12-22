@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 17:55 CT · S-489 chat (one task, merge held)
+
+- Held, not merged: S-489, reports that belong to the whole organization and 13 ready-made ones that come with the six collection profiles (D-643, migration 0635; autopilot/S-489, from main). Also fixed there: reports on record types with a hyphen in their key were refused. Typecheck, lint, Prettier, build, budgets and 229 touched tests pass; the full gate is the check run's.
+
 ## 2026-12-22 15:04 CT · Sched run 2026-12-22 15 CT (lean build run, merge held)
 
 - Held, not merged: S-494, the records map (a page block clustering every public record with a position, type and decade filters and a paged list as plain links; D-639, no migration; autopilot/S-494, built on autopilot/S-493b1). Gated on a throwaway branch (main plus that branch): case, Prettier, ESLint (one package at a time), typecheck, 11,973 tests, build, budgets (admin 546 of 570 KB; start-up 340 of 340), e2e 16/16, audit, licenses: pass. 3 of 10 held toward batch 1. Next: S-616 (use of collections storage, service and API, then the screens).

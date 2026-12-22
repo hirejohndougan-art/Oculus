@@ -5,6 +5,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 ## Held tasks (counted in batches of 10)
 
 - S-493b part 2 · picking a record's position on a map, on staff screens · autopilot/S-493b2 · 44b8e6fc0 · built on autopilot/S-493b1 · tests passed 1,020 (picker, positions, map, admin server and its policy, record screens, settings, scripts) and 1 in a real browser; D-640, no migration
+- S-489 · reports for the whole organization, and ready-made reports with each collection profile · autopilot/S-489 · df9665634 · built on main 9efec8388 · tests passed 229 (reports, saved reports, profiles, site setup, record types, migrations, fingerprints); D-643, migration 0635 (run db:fingerprints again when merged beside another migration)
 
 ## Merged
 
