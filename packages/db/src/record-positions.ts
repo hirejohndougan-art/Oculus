@@ -28,13 +28,20 @@ export interface RecordPosition {
   readonly setAt: string;
 }
 
-/** A point a public map may show: blurred points already at their cell's middle, hidden ones left out. */
+/**
+ * A point a public map may show: blurred points already at their cell's
+ * middle, hidden ones left out. `placeId` is set when the record has no
+ * position of its own and the point is the place it links to (0629): show
+ * it only when the record's public output links to that place, since the
+ * place value may sit in a staff-only field.
+ */
 export interface PublicRecordPoint {
   readonly id: string;
   readonly kind: string;
   readonly lat: number;
   readonly lng: number;
   readonly precision: "exact" | "blurred";
+  readonly placeId?: string;
 }
 
 export function isRecordPositionPrecision(value: unknown): value is RecordPositionPrecision {
@@ -123,8 +130,9 @@ export async function deleteRecordPosition(
 
 /**
  * The points of a site's records public there now, for a public map (S-494):
- * through `public_record_points`, which the public reader may call. At most
- * 5,000, in record ID order.
+ * through `public_record_points`, which the public reader may call. A record
+ * with no position of its own takes the first public place it links to,
+ * named in `placeId` (S-493b, 0629). At most 5,000, in record ID order.
  */
 export async function readPublicRecordPoints(
   db: Queryable,
@@ -143,6 +151,7 @@ export async function readPublicRecordPoints(
         lat: p.lat,
         lng: p.lng,
         precision: p.precision,
+        ...(typeof p.placeId === "string" && isRecordId(p.placeId) ? { placeId: p.placeId } : {}),
       }),
     ),
   );
