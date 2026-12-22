@@ -28,8 +28,15 @@
  * of field is listed as not imported yet (`unsupported_kind`), never
  * guessed. Controlled terms, places and record links (T-116 part) are read
  * by name: the service looks each cell up (`sheetMatchNeeds`, then
- * `options.matches`) and the plan uses what it found, or says why not. Matching ID numbers and file names, updating existing records,
- * boxes and folders, saved mappings and the template download are later parts.
+ * `options.matches`) and the plan uses what it found, or says why not.
+ *
+ * **Beyond the fields (`SHEET_ROW_TARGETS`, T-116).** A column can also hold
+ * the record's own ID number, the names of its files, or the box and folder
+ * it goes in.
+ *
+ * **Updating (`planSheetUpdate`, `sheetRecordChanges`).** Rows read for
+ * records already here, found by ID number: an empty cell leaves its field
+ * alone, and the changes are worked out against the record as stored.
  */
 import { issue, type Issue, type Validated } from "./issues.js";
 import { newRecordId } from "./record-id.js";
@@ -48,6 +55,13 @@ import {
   type FieldTemplate,
 } from "./templates.js";
 import type { OrganizationId } from "./organizations.js";
+import { applyBatchEdits, type BatchFieldEdit } from "./batch-edit.js";
+import { identifierKey } from "./identifier-key.js";
+import { matchesIdentifierPattern, parseIdentifierPattern } from "./identifier-pattern.js";
+import type { IdentifierType } from "./identifiers.js";
+import type { JsonValue } from "./plain-data.js";
+import { reportCellText } from "./report.js";
+import { parseContainerText } from "./storage.js";
 
 /** The most a spreadsheet may hold (D-378). */
 export const SHEET_LIMITS: SheetLimits = Object.freeze({
@@ -329,6 +343,25 @@ export const SHEET_POSITION_TARGETS = Object.freeze({
 const POSITION_TARGETS: ReadonlySet<string> = new Set(Object.values(SHEET_POSITION_TARGETS));
 const POSITION_PRECISIONS = ["exact", "blurred", "hidden"] as const;
 
+/**
+ * Mapping targets that say something of the whole record rather than fill a
+ * field (T-116): its own ID number (what an update finds it by), the names
+ * of its files (between `|`), and the box and the folder it goes in.
+ */
+export const SHEET_ROW_TARGETS = Object.freeze({
+  number: "record:number",
+  files: "file:names",
+  box: "container:box",
+  folder: "container:folder",
+} as const);
+const ROW_TARGETS: ReadonlySet<string> = new Set(Object.values(SHEET_ROW_TARGETS));
+/** The most files one row names. */
+export const MAX_SHEET_ROW_FILES = 50;
+/** The longest file name read. */
+const MAX_FILE_NAME = 255;
+/** The kinds of record that take files of their own (as the record screen's "Files"). */
+const FILE_KINDS: ReadonlySet<string> = new Set(["object", "archival_unit"]);
+
 /** A row's position on a map, read from its position columns. */
 export interface SheetRowPosition {
   readonly latitude: number;
@@ -350,6 +383,16 @@ export interface SpreadsheetImportOptions {
   readonly now?: string;
   /** What the service found for the names in term, place and record-link columns. */
   readonly matches?: SheetMatches;
+  /** The organization's ID number types, to tell which kind a number without one is. */
+  readonly numberTypes?: readonly IdentifierType[];
+  /** ID numbers records here already have (`identifierKey`), with a title to name one by. */
+  readonly numbersInUse?: ReadonlyMap<string, string>;
+}
+
+/** An ID number as a cell gives it: its kind only when the cell names one (`TYPE: number`). */
+export interface SheetNumber {
+  readonly type?: string;
+  readonly value: string;
 }
 
 export interface SpreadsheetRowPlan {
@@ -363,6 +406,12 @@ export interface SpreadsheetRowPlan {
   readonly record?: CatalogRecord;
   /** The record's own position, saved after it (S-493b), when its columns give one. */
   readonly position?: SheetRowPosition;
+  /** The ID numbers the record gets: its own first (the primary one), then its fields'. */
+  readonly numbers?: readonly Required<SheetNumber>[];
+  /** The names of its files, each once. */
+  readonly files?: readonly string[];
+  /** The box and folder it goes in, as container text ("Box 12; Folder 3"). */
+  readonly container?: string;
 }
 
 export interface SpreadsheetImportPlan {
@@ -600,28 +649,20 @@ function cellValue(
   return { value: values };
 }
 
-/**
- * What a spreadsheet would make, row by row, and what would be refused and
- * why. Refuses (`ok: false`) only for a mapping or option that can't work
- * at all; a bad row is a refused row in the report.
- */
-export function planSpreadsheetImport(
+interface Columns {
+  /** Column index to its target. */
+  readonly columns: ReadonlyMap<number, string>;
+  readonly skipped: readonly { readonly column: string; readonly reason: string }[];
+}
+
+/** The mapping checked against the table and the template; `needs` is the one target it can't do without. */
+function readColumns(
   table: SheetTable,
-  options: SpreadsheetImportOptions,
-): Validated<SpreadsheetImportPlan> {
-  const { template, kind, mapping } = options;
-  if (!(SHEET_RECORD_KINDS as readonly string[]).includes(kind)) {
-    return fail(
-      "unsupported_kind",
-      "A spreadsheet can make objects, events and archival units for now.",
-    );
-  }
-  if (!template.appliesTo.includes(kind)) {
-    return fail("template_kind", "That template does not describe this kind of record.");
-  }
-  if (kind === "archival_unit" && !isArchivalLevel(options.level)) {
-    return fail("level_required", `Choose the level of the units: ${ARCHIVAL_LEVELS.join(", ")}.`);
-  }
+  template: FieldTemplate,
+  kind: string,
+  mapping: Readonly<Record<string, string>>,
+  needs: "title" | "number",
+): Validated<Columns> {
   const issues: Issue[] = [];
   const skipped: { column: string; reason: string }[] = [];
   const columns = new Map<number, string>();
@@ -643,6 +684,13 @@ export function planSpreadsheetImport(
       skipped.push({ column: heading, reason: "not mapped to a field" });
       return;
     }
+    if (target === SHEET_ROW_TARGETS.files && !FILE_KINDS.has(kind)) {
+      skipped.push({
+        column: heading,
+        reason: "only objects and archival units take files of their own",
+      });
+      return;
+    }
     if (targets.has(target)) {
       issues.push(
         issue(
@@ -653,7 +701,7 @@ export function planSpreadsheetImport(
       );
       return;
     }
-    if (target !== "title" && !POSITION_TARGETS.has(target)) {
+    if (target !== "title" && !POSITION_TARGETS.has(target) && !ROW_TARGETS.has(target)) {
       const field = ownField(template, target);
       if (field === undefined) {
         issues.push(
@@ -676,8 +724,17 @@ export function planSpreadsheetImport(
     targets.add(target);
     columns.set(i, target);
   });
-  if (!targets.has("title")) {
+  if (needs === "title" && !targets.has("title")) {
     issues.push(issue(["mapping"], "title_required", "Map one column to the record's title."));
+  }
+  if (needs === "number" && !targets.has(SHEET_ROW_TARGETS.number)) {
+    issues.push(
+      issue(
+        ["mapping"],
+        "number_required",
+        "Map one column to the record's ID number: it says which record each row changes.",
+      ),
+    );
   }
   const hasLat = targets.has(SHEET_POSITION_TARGETS.latitude);
   const hasLng = targets.has(SHEET_POSITION_TARGETS.longitude);
@@ -691,6 +748,175 @@ export function planSpreadsheetImport(
     );
   }
   if (issues.length > 0) return { ok: false, issues };
+  return { ok: true, value: { columns, skipped } };
+}
+
+/** What one row's cells say, before any record is made or changed. */
+interface RowRead {
+  readonly title: string;
+  /** The values of the cells that hold something. */
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly position?: SheetRowPosition;
+  readonly number?: SheetNumber;
+  readonly files: readonly string[];
+  readonly container?: string;
+  readonly problems: readonly string[];
+}
+
+function readRow(
+  cells: readonly string[],
+  columns: ReadonlyMap<number, string>,
+  template: FieldTemplate,
+  matches: SheetMatches | undefined,
+): RowRead {
+  const problems: string[] = [];
+  const fields: Record<string, unknown> = {};
+  const where: Record<string, string> = {};
+  let title = "";
+  for (const [i, target] of columns) {
+    const text = cells[i] ?? "";
+    if (target === "title") {
+      title = text.replace(/\s+/g, " ").trim();
+      continue;
+    }
+    if (POSITION_TARGETS.has(target) || ROW_TARGETS.has(target)) {
+      where[target] = text.replace(/\s+/g, " ").trim();
+      continue;
+    }
+    if (text.trim() === "") continue;
+    const field = ownField(template, target);
+    if (field === undefined) continue;
+    const got = cellValue(field, text, matches);
+    if (got.problem !== undefined) problems.push(got.problem);
+    else if (got.value !== undefined) fields[target] = got.value;
+  }
+  const position = rowPosition(where, problems);
+  const number = ownNumber(where[SHEET_ROW_TARGETS.number] ?? "");
+  const files = fileNames(where[SHEET_ROW_TARGETS.files] ?? "", problems);
+  const container = rowContainer(
+    where[SHEET_ROW_TARGETS.box] ?? "",
+    where[SHEET_ROW_TARGETS.folder] ?? "",
+    problems,
+  );
+  return {
+    title,
+    fields,
+    files,
+    problems,
+    ...(position === undefined ? {} : { position }),
+    ...(number === undefined ? {} : { number }),
+    ...(container === undefined ? {} : { container }),
+  };
+}
+
+/** An ID number cell: `TYPE: number`, or only the number. */
+function ownNumber(cell: string): SheetNumber | undefined {
+  if (cell === "") return undefined;
+  const m = /^([a-z][a-z0-9_]{0,63}):\s*(\S.*)$/.exec(cell);
+  return m === null ? { value: cell } : { type: m[1] ?? "", value: m[2] ?? "" };
+}
+
+/**
+ * Tells which kind of ID number a new record's number is: the one the cell
+ * names, the organization's only one, the only one whose format it fits, or
+ * the only one without a format when it fits none. Otherwise the plain-words
+ * reason it can't be told.
+ */
+function numberReader(types: readonly IdentifierType[]) {
+  const formats = types.map((type) => {
+    const parsed = type.pattern === undefined ? undefined : parseIdentifierPattern(type.pattern);
+    return { key: type.key, pattern: parsed?.ok === true ? parsed.value : undefined };
+  });
+  return (number: SheetNumber): Required<SheetNumber> | string => {
+    const { type, value } = number;
+    if (type !== undefined) {
+      if (types.some((t) => t.key === type)) return { type, value };
+      return `"${shown(type)}" isn't a kind of ID number here.`;
+    }
+    const only = formats.length === 1 ? formats[0] : undefined;
+    if (only !== undefined) return { type: only.key, value };
+    const fits = formats.filter(
+      (f) => f.pattern !== undefined && matchesIdentifierPattern(f.pattern, value),
+    );
+    const free = formats.filter((f) => f.pattern === undefined);
+    const found = fits.length > 0 ? fits : free;
+    const one = found.length === 1 ? found[0] : undefined;
+    return one === undefined
+      ? `The ID number "${shown(value)}" could be more than one kind, or none: write its kind first, as ${types[0]?.key ?? "type"}: number.`
+      : { type: one.key, value };
+  };
+}
+
+/** The file names in a cell: between `|`, folders left out, each once (case aside). */
+function fileNames(cell: string, problems: string[]): readonly string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const part of cell.split("|")) {
+    const name = (part.split(/[\\/]/).pop() ?? "").trim();
+    if (name === "" || seen.has(name.toLowerCase())) continue;
+    if (name.length > MAX_FILE_NAME) {
+      problems.push(`A file name is longer than ${String(MAX_FILE_NAME)} characters.`);
+      return [];
+    }
+    seen.add(name.toLowerCase());
+    names.push(name);
+  }
+  if (names.length > MAX_SHEET_ROW_FILES) {
+    problems.push(`A row names at most ${String(MAX_SHEET_ROW_FILES)} files.`);
+    return [];
+  }
+  return Object.freeze(names);
+}
+
+/** A box or folder cell as container text: `12` is "Box 12"; `Oversize box 3` stays as written. */
+function containerPart(type: string, cell: string): string {
+  return /\s/.test(cell) ? cell : `${type} ${cell}`;
+}
+
+/** The box and folder cells as one text ("Box 12; Folder 3"), or `undefined`; problems in plain words. */
+function rowContainer(box: string, folder: string, problems: string[]): string | undefined {
+  if (box === "" && folder === "") return undefined;
+  const parts = [
+    ...(box === "" ? [] : [containerPart("Box", box)]),
+    ...(folder === "" ? [] : [containerPart("Folder", folder)]),
+  ];
+  const text = parts.join("; ");
+  if (parts.some((p) => p.includes(";")) || parseContainerText(text) === undefined) {
+    problems.push(
+      `The box or folder "${shown(text)}" can't be read: write its number, such as 12, or its kind and number, such as Oversize box 3.`,
+    );
+    return undefined;
+  }
+  return text;
+}
+
+/**
+ * What a spreadsheet would make, row by row, and what would be refused and
+ * why. Refuses (`ok: false`) only for a mapping or option that can't work
+ * at all; a bad row is a refused row in the report.
+ */
+export function planSpreadsheetImport(
+  table: SheetTable,
+  options: SpreadsheetImportOptions,
+): Validated<SpreadsheetImportPlan> {
+  const { template, kind, mapping } = options;
+  if (!(SHEET_RECORD_KINDS as readonly string[]).includes(kind)) {
+    return fail(
+      "unsupported_kind",
+      "A spreadsheet can make objects, events and archival units for now.",
+    );
+  }
+  if (!template.appliesTo.includes(kind)) {
+    return fail("template_kind", "That template does not describe this kind of record.");
+  }
+  if (kind === "archival_unit" && !isArchivalLevel(options.level)) {
+    return fail("level_required", `Choose the level of the units: ${ARCHIVAL_LEVELS.join(", ")}.`);
+  }
+  const read = readColumns(table, template, kind, mapping, "title");
+  if (!read.ok) return read;
+  const { columns, skipped } = read.value;
+  const numbers = numberReader(options.numberTypes ?? []);
+  const numberRows = new Map<string, number>();
 
   const stamp = options.now ?? new Date().toISOString();
   const rows: SpreadsheetRowPlan[] = [];
@@ -699,29 +925,42 @@ export function planSpreadsheetImport(
   let created = 0;
   table.rows.forEach((cells, r) => {
     const rowNumber = table.rowNumbers[r] ?? r + 2;
-    const problems: string[] = [];
-    const fields: Record<string, unknown> = {};
-    const where: Record<string, string> = {};
-    let title = "";
-    for (const [i, target] of columns) {
-      const text = cells[i] ?? "";
-      if (target === "title") {
-        title = text.replace(/\s+/g, " ").trim();
-        continue;
-      }
-      if (POSITION_TARGETS.has(target)) {
-        where[target] = text.trim();
-        continue;
-      }
-      if (text.trim() === "") continue;
-      const field = ownField(template, target);
-      if (field === undefined) continue;
-      const got = cellValue(field, text, options.matches);
-      if (got.problem !== undefined) problems.push(got.problem);
-      else if (got.value !== undefined) fields[target] = got.value;
-    }
+    const got = readRow(cells, columns, template, options.matches);
+    const { title, fields, position, files, container } = got;
+    const problems = [...got.problems];
     if (title === "") problems.push("The title is empty.");
-    const position = rowPosition(where, problems);
+    // Its numbers: its own, then the ones its ID number fields show, which
+    // the record must hold (D-038), each once.
+    const own: Required<SheetNumber>[] = [];
+    const listed = [
+      ...(got.number === undefined ? [] : [numbers(got.number)]),
+      ...template.fields
+        .filter((f) => f.kind === "identifier" && Object.hasOwn(fields, f.key))
+        .flatMap((f) => [fields[f.key]].flat())
+        .map((n) => n as Required<SheetNumber>),
+    ];
+    for (const n of listed) {
+      if (typeof n === "string") {
+        problems.push(n);
+        continue;
+      }
+      const key = identifierKey(n.value);
+      if (own.some((o) => o.type === n.type && identifierKey(o.value) === key)) continue;
+      own.push(n);
+      const rule = options.numberTypes?.find((t) => t.key === n.type)?.uniqueness;
+      if (rule === undefined || rule === "none") continue;
+      const same = `${n.type}\u0000${key}`;
+      const before = numberRows.get(same);
+      const taken = options.numbersInUse?.get(key);
+      if (before !== undefined) {
+        problems.push(`Row ${String(before)} has the ID number "${shown(n.value)}" too.`);
+      } else if (taken !== undefined) {
+        problems.push(
+          `The ID number "${shown(n.value)}" is already on a record here: ${shown(taken)}. To change that record, choose to update records.`,
+        );
+      }
+      if (before === undefined) numberRows.set(same, rowNumber);
+    }
     let record: CatalogRecord | undefined;
     if (problems.length === 0) {
       const built = validateRecord({
@@ -767,6 +1006,9 @@ export function planSpreadsheetImport(
         problems: Object.freeze(problems),
         ...(record === undefined ? {} : { record }),
         ...(record === undefined || position === undefined ? {} : { position }),
+        ...(record === undefined || own.length === 0 ? {} : { numbers: Object.freeze(own) }),
+        ...(record === undefined || files.length === 0 ? {} : { files }),
+        ...(record === undefined || container === undefined ? {} : { container }),
       }),
     );
   });
@@ -822,6 +1064,177 @@ function rowPosition(
     latitude,
     longitude,
     precision: precision as SheetRowPosition["precision"],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Updating records already here (T-116)
+
+/** One row read for an update: what its cells say, and which record it means. */
+export interface SheetUpdateRow {
+  readonly row: number;
+  /** The ID number that finds the record; missing only when `problems` says why. */
+  readonly number?: SheetNumber;
+  /** The title cell; empty leaves the title alone. */
+  readonly title: string;
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly position?: SheetRowPosition;
+  readonly files: readonly string[];
+  readonly container?: string;
+  readonly problems: readonly string[];
+}
+
+export interface SheetUpdatePlan {
+  readonly rows: readonly SheetUpdateRow[];
+  readonly skippedColumns: SpreadsheetImportPlan["skippedColumns"];
+}
+
+/**
+ * The rows of a spreadsheet that updates records: which record each names
+ * (its ID number column, required) and what its cells hold. Only `rows`
+ * (sheet row numbers) when given, but two rows naming one record are told
+ * from the whole sheet. Nothing is compared with a record here:
+ * `sheetRecordChanges` does that. Refuses only a mapping that can't work.
+ */
+export function planSheetUpdate(
+  table: SheetTable,
+  options: Pick<SpreadsheetImportOptions, "template" | "kind" | "mapping" | "matches">,
+  rows?: ReadonlySet<number>,
+): Validated<SheetUpdatePlan> {
+  const { template, kind, mapping } = options;
+  if (!(SHEET_RECORD_KINDS as readonly string[]).includes(kind)) {
+    return fail(
+      "unsupported_kind",
+      "A spreadsheet can update objects, events and archival units for now.",
+    );
+  }
+  if (!template.appliesTo.includes(kind)) {
+    return fail("template_kind", "That template does not describe this kind of record.");
+  }
+  const read = readColumns(table, template, kind, mapping, "number");
+  if (!read.ok) return read;
+  const { columns, skipped } = read.value;
+  const at = [...columns].find(([, target]) => target === SHEET_ROW_TARGETS.number)?.[0] ?? -1;
+  const firstRow = new Map<string, number>();
+  const out: SheetUpdateRow[] = [];
+  table.rows.forEach((cells, r) => {
+    const row = table.rowNumbers[r] ?? r + 2;
+    const number = ownNumber((cells[at] ?? "").replace(/\s+/g, " ").trim());
+    const key = number === undefined ? "" : identifierKey(number.value);
+    const before = key === "" ? undefined : firstRow.get(key);
+    if (key !== "" && before === undefined) firstRow.set(key, row);
+    if (rows !== undefined && !rows.has(row)) return;
+    const got = readRow(cells, columns, template, options.matches);
+    const problems = [...got.problems];
+    if (number === undefined) problems.unshift("The ID number is empty.");
+    if (before !== undefined) {
+      problems.unshift(`Row ${String(before)} names the same record: keep one row for each.`);
+    }
+    out.push(
+      Object.freeze({
+        row,
+        ...(number === undefined ? {} : { number }),
+        title: got.title,
+        fields: Object.freeze(got.fields),
+        files: got.files,
+        ...(got.position === undefined ? {} : { position: got.position }),
+        ...(got.container === undefined ? {} : { container: got.container }),
+        problems: Object.freeze(problems),
+      }),
+    );
+  });
+  return {
+    ok: true,
+    value: Object.freeze({
+      rows: Object.freeze(out),
+      skippedColumns: Object.freeze(skipped.map((s) => Object.freeze(s))),
+    }),
+  };
+}
+
+/** One change a row makes to its record, in words: what is there now and what would be. */
+export interface SheetChange {
+  /** `title` or the field's key. */
+  readonly field: string;
+  readonly label: string;
+  /** Empty when the field holds nothing now. */
+  readonly before: string;
+  readonly after: string;
+}
+
+export interface SheetRecordChanges {
+  readonly title: string;
+  readonly fields: Readonly<Record<string, JsonValue>>;
+  readonly changes: readonly SheetChange[];
+}
+
+/** A stored value a name in a cell already means: kept, so its address and link stay. */
+function keptValue(field: FieldDefinition, before: unknown, after: unknown): unknown {
+  if (!isMatchedKind(field.kind)) return after;
+  const had: unknown[] = Array.isArray(before) ? before : before == null ? [] : [before];
+  const part = (value: unknown, key: string): string => {
+    const found =
+      typeof value === "object" && value !== null && Object.hasOwn(value, key)
+        ? (value as Readonly<Record<string, unknown>>)[key]
+        : undefined;
+    return typeof found === "string" ? found : "";
+  };
+  const one = (value: unknown): unknown =>
+    had.find((h) =>
+      field.kind === "record_link"
+        ? part(h, "recordId") === part(value, "recordId")
+        : sheetMatchKey(part(h, "label")) === sheetMatchKey(part(value, "label")),
+    ) ?? value;
+  return Array.isArray(after) ? (after as unknown[]).map(one) : one(after);
+}
+
+/** A field's value as a person reads it, whole: a list's values between `|`, as a cell holds them. */
+function changeText(field: FieldDefinition, value: unknown): string {
+  const values: unknown[] = Array.isArray(value) ? value : value == null ? [] : [value];
+  return values
+    .map((v) => (typeof v === "string" && field.kind !== "list" ? v : reportCellText(field, v)))
+    .join(" | ");
+}
+
+/**
+ * What a row changes on the record it names: the title and fields after it,
+ * and each change in words. An empty cell changes nothing, a field that
+ * fills itself is left to do so, and a term, place or link the record
+ * already has by that name is kept as stored.
+ */
+export function sheetRecordChanges(
+  record: Pick<CatalogRecord, "title" | "fields">,
+  template: FieldTemplate,
+  row: Pick<SheetUpdateRow, "title" | "fields">,
+): SheetRecordChanges {
+  const edits: BatchFieldEdit[] = [];
+  for (const field of template.fields) {
+    if (field.calculate !== undefined || !Object.hasOwn(row.fields, field.key)) continue;
+    const before = Object.hasOwn(record.fields, field.key) ? record.fields[field.key] : undefined;
+    const value = keptValue(field, before, row.fields[field.key]);
+    if (Array.isArray(value) && value.length === 0) continue;
+    edits.push({ field: field.key, op: "set", value: value as JsonValue });
+  }
+  const done = applyBatchEdits(record.fields, edits);
+  const title = row.title === "" ? record.title : row.title;
+  const changes: SheetChange[] =
+    title === record.title
+      ? []
+      : [{ field: "title", label: "Title", before: record.title, after: title }];
+  for (const change of done.changes) {
+    const field = ownField(template, change.field);
+    if (field === undefined) continue;
+    changes.push({
+      field: field.key,
+      label: field.label,
+      before: changeText(field, change.before),
+      after: changeText(field, change.after),
+    });
+  }
+  return Object.freeze({
+    title,
+    fields: done.fields,
+    changes: Object.freeze(changes.map((c) => Object.freeze(c))),
   });
 }
 
@@ -887,12 +1300,14 @@ const REPEAT_NOTE = / \(values between \|\)$/;
  * A mapping to start from: each heading that is `title`, a field's key or a
  * field's label (case and surrounding space aside) of a field a spreadsheet
  * can fill, mapped to it (and Latitude, Longitude and their short forms to
- * the record's own position, S-493b); the first column wins a target. Staff change it
- * before anything is saved.
+ * the record's own position, S-493b; and ID number, Files, Box and Folder to
+ * the whole record's own columns, T-116); the first column wins a target.
+ * Staff change it before anything is saved.
  */
 export function suggestSheetMapping(
   header: readonly string[],
   template: FieldTemplate,
+  mode: "create" | "update" = "create",
 ): Readonly<Record<string, string>> {
   const targets = new Map<string, string>([["title", "title"]]);
   for (const f of importableFields(template)) {
@@ -911,6 +1326,18 @@ export function suggestSheetMapping(
   ] as const) {
     if (!targets.has(heading)) targets.set(heading, target);
   }
+  // The whole record's own columns (T-116), again when no field took them.
+  for (const [heading, target] of [
+    ["id number", SHEET_ROW_TARGETS.number],
+    ["file name", SHEET_ROW_TARGETS.files],
+    ["file names", SHEET_ROW_TARGETS.files],
+    ["filename", SHEET_ROW_TARGETS.files],
+    ["files", SHEET_ROW_TARGETS.files],
+    ["box", SHEET_ROW_TARGETS.box],
+    ["folder", SHEET_ROW_TARGETS.folder],
+  ] as const) {
+    if (!targets.has(heading)) targets.set(heading, target);
+  }
   const mapping: Record<string, string> = {};
   const taken = new Set<string>();
   for (const heading of header) {
@@ -918,6 +1345,15 @@ export function suggestSheetMapping(
     if (target === undefined || taken.has(target)) continue;
     taken.add(target);
     mapping[heading] = target;
+  }
+  // An update needs to know its records: the first column that fills an ID
+  // number field finds them when no column is headed for it.
+  if (mode === "update" && !taken.has(SHEET_ROW_TARGETS.number)) {
+    const first = header.find(
+      (h) =>
+        Object.hasOwn(mapping, h) && ownField(template, mapping[h] ?? "")?.kind === "identifier",
+    );
+    if (first !== undefined) mapping[first] = SHEET_ROW_TARGETS.number;
   }
   // Half a position would refuse the plan: suggest neither.
   if (taken.has(SHEET_POSITION_TARGETS.latitude) !== taken.has(SHEET_POSITION_TARGETS.longitude)) {
