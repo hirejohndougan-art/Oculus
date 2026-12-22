@@ -265,6 +265,7 @@ const ALL_TABLES = [
   "sitemap_days",
   "sites",
   "spent_form_seals",
+  "spreadsheet_import_files",
   "stage_sets",
   "storage_container_profiles",
   "storage_levels",

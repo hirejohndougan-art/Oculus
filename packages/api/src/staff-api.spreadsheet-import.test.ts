@@ -174,13 +174,37 @@ describe("spreadsheet import routes (T-116)", () => {
       expect(read.state).toBe("draft");
       expect(read.record.siteId).toBe(w.a1);
     }
-    // Run again: more drafts, never over the first ones.
-    const again = await call(
+    // The same file again: refused until the person says it is meant (T-116 part).
+    const twice = await call(
       "POST",
       `/api/spreadsheet-imports?${Q}&skipRefused=1`,
       "cataloger",
       CSV,
     );
+    expect(twice.status).toBe(409);
+    expect(twice.json).toMatchObject({ error: "same_file", times: 1, created: 2 });
+    const planned = await call("POST", `/api/spreadsheet-imports/plan?${Q}`, "cataloger", CSV);
+    expect(planned.json.alreadySaved).toMatchObject({ times: 1, created: 2 });
+    expect(
+      (
+        await call(
+          "POST",
+          `/api/spreadsheet-imports?${Q}&skipRefused=1&again=yes`,
+          "cataloger",
+          CSV,
+        )
+      ).status,
+    ).toBe(400);
+    // Meant: more drafts, never over the first ones.
+    const again = await call(
+      "POST",
+      `/api/spreadsheet-imports?${Q}&skipRefused=1&again=1`,
+      "cataloger",
+      CSV,
+    );
+    expect(again.status).toBe(201);
+    const after = await call("POST", `/api/spreadsheet-imports/plan?${Q}`, "cataloger", CSV);
+    expect(after.json.alreadySaved).toMatchObject({ times: 2, created: 2 });
     const ids = new Set([...rows, ...(again.json.rows as typeof rows)].map((x) => x.recordId));
     expect(ids.size).toBe(4);
   });

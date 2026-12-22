@@ -93,4 +93,37 @@ describe("Import a spreadsheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save as drafts" }));
     expect(await screen.findByText("1 draft was saved.")).toBeTruthy();
   });
+
+  it("warns about a file saved here before, and saves it again only when asked (T-116 part)", async () => {
+    const once = {
+      ...PLAN,
+      refused: 0,
+      rows: [{ row: 2, status: "create", title: "A", problems: [] }],
+      alreadySaved: {
+        firstSavedAt: "2026-12-20T10:00:00.000Z",
+        lastSavedAt: "2026-12-21T10:00:00.000Z",
+        times: 1,
+        created: 3,
+      },
+    };
+    const sent = server({
+      "POST /api/spreadsheet-imports/plan?template=t-object&kind=object": [200, once],
+      "POST /api/spreadsheet-imports?template=t-object&kind=object&again=1&mapping=%7B%22note%22%3A%22note%22%7D":
+        [201, { created: 1, skippedRefused: 0, rows: [{ row: 2, recordId: "r" }] }],
+    });
+    renderAt(`/sites/${SITE_1}/import-spreadsheet`);
+    await chooseFile();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(
+      await screen.findByText(
+        /This same file was saved as drafts here before, last on 2026-12-21 \(3 drafts\)/,
+      ),
+    ).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Save as drafts" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Yes, save it again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save as drafts" }));
+    expect(await screen.findByText("1 draft was saved.")).toBeTruthy();
+    expect(sent.some((s) => s.path.includes("again=1"))).toBe(true);
+  });
 });

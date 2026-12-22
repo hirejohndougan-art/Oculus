@@ -22,11 +22,14 @@
  *   unless `&skipRefused=1`, and at most `MAX_ROWS_SAVED` rows at once
  *   (`413 too_many_rows`). Rows are saved one by one, so one that the
  *   database refuses is reported and the rest go on; the answer lists each
- *   row's new record ID or why not.
+ *   row's new record ID or why not. The same file (by SHA-256) saved on
+ *   the site before is refused (`409 same_file`, with when and how many)
+ *   unless `&again=1`; the plan says so too (`alreadySaved`).
  *
  * Nothing is evaluated: a cell is only ever text (core's parser). Counted in
  * the session's `import` bucket; at most two run at once in a process.
  */
+import { createHash } from "node:crypto";
 import type { RecordService, ServiceContext } from "@oculus/service";
 import { isTemplateKey, issue, type ArchivalLevel, type Issue } from "@oculus/core";
 import { Refusal } from "./errors.js";
@@ -55,8 +58,10 @@ export const SHEET_IMPORTS_AT_ONCE = 2;
 /** The longest `mapping` query, in characters, and the most entries and the longest target in it. */
 const MAX_MAPPING_CHARS = 8000;
 
-/** The upload as CSV text: a UTF-8 CSV as sent, or an .xlsx workbook's first sheet (or why not). */
-async function body(request: OculusRequest): Promise<string | { readonly issues: Issue[] }> {
+/** The upload as CSV text: a UTF-8 CSV as sent, or an .xlsx workbook's first sheet (or why not); and its SHA-256. */
+async function body(
+  request: OculusRequest,
+): Promise<{ readonly text: string; readonly sha256: string } | { readonly issues: Issue[] }> {
   const upload = request.upload;
   if (upload === undefined) throw new Refusal(400, "bad_body");
   if (upload.declaredBytes === 0) throw new Refusal(400, "empty_file");
@@ -72,11 +77,12 @@ async function body(request: OculusRequest): Promise<string | { readonly issues:
   }
   if (size === 0) throw new Refusal(400, "empty_file");
   const bytes = Buffer.concat(parts, size);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
   const xlsx = await import("./xlsx-read.js");
   if (xlsx.looksLikeXlsx(bytes)) {
     // An Excel workbook: its first sheet as CSV text, nothing evaluated.
     try {
-      return xlsx.xlsxToCsv(bytes);
+      return { text: xlsx.xlsxToCsv(bytes), sha256 };
     } catch (error) {
       if (error instanceof xlsx.XlsxError) {
         return { issues: [issue(["file"], error.code, error.message)] };
@@ -85,7 +91,7 @@ async function body(request: OculusRequest): Promise<string | { readonly issues:
     }
   }
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), sha256 };
   } catch {
     throw new Refusal(422, "not_utf8");
   }
@@ -134,6 +140,12 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     return read.ok ? { template: read.value.template } : { reply: refused(read, reply, log) };
   }
 
+  /** When this file was saved as drafts on the working site before, or null (also when that can't be told). */
+  async function alreadySaved(context: ServiceContext, sha256: string) {
+    const seen = await service.spreadsheetFileSaved(context, sha256);
+    return seen.ok ? seen.value : null;
+  }
+
   /** The file read and checked, or a reply. */
   async function plan(request: OculusRequest, reply: OculusReply, context: ServiceContext) {
     const got = await templateOf(request, reply, context);
@@ -147,13 +159,13 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     const type = queryText(request, "type");
     if (type !== undefined && !isTemplateKey(type)) throw new Refusal(400, "bad_query");
     const asked = mappingOf(request);
-    const text = await body(request);
-    if (typeof text !== "string") {
+    const read = await body(request);
+    if ("issues" in read) {
       reply.status(422);
-      return { reply: { error: "invalid", issues: text.issues } };
+      return { reply: { error: "invalid", issues: read.issues } };
     }
     const sheet = await import("@oculus/core/spreadsheet-import");
-    const table = sheet.parseCsv(text);
+    const table = sheet.parseCsv(read.text);
     if (!table.ok) {
       reply.status(422);
       return { reply: { error: "invalid", issues: table.issues } };
@@ -179,6 +191,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
       templateKey: template.key,
       kind,
       type,
+      sha256: read.sha256,
     };
   }
 
@@ -215,6 +228,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             rows: p.rows
               .slice(0, MAX_ROWS_LISTED)
               .map((r) => ({ row: r.row, status: r.status, title: r.title, problems: r.problems })),
+            alreadySaved: await alreadySaved(context, planned.sha256),
           };
         }),
       ),
@@ -229,6 +243,8 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
           recentSignIn(session);
           const skipRefused = queryText(request, "skipRefused");
           if (skipRefused !== undefined && skipRefused !== "1") throw new Refusal(400, "bad_query");
+          const again = queryText(request, "again");
+          if (again !== undefined && again !== "1") throw new Refusal(400, "bad_query");
           const planned = await plan(request, reply, context);
           if ("reply" in planned) return planned.reply;
           const p = planned.plan;
@@ -239,6 +255,13 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
           if (p.wouldCreate > MAX_ROWS_SAVED) {
             reply.status(413);
             return { error: "too_many_rows", max: MAX_ROWS_SAVED, wouldCreate: p.wouldCreate };
+          }
+          // The same file saved here before: only when the person says it is meant.
+          const before = await service.spreadsheetFileSaved(context, planned.sha256);
+          if (!before.ok) return refused(before, reply, log);
+          if (before.value !== null && again !== "1") {
+            reply.status(409);
+            return { error: "same_file", ...before.value };
           }
           const saved: {
             row: number;
@@ -270,9 +293,14 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             // Nobody may make records here: the rest would say the same.
             if (result.issues.some((i) => i.code === "not_permitted")) break;
           }
+          const created = saved.filter((s) => s.recordId !== undefined).length;
+          if (created > 0) {
+            // Noted for the same-file guard; the drafts stand whatever this answers.
+            await service.noteSpreadsheetFile(context, planned.sha256, created);
+          }
           reply.status(201);
           return {
-            created: saved.filter((s) => s.recordId !== undefined).length,
+            created,
             skippedRefused: p.refused,
             rows: saved,
           };

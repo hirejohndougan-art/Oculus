@@ -145,6 +145,7 @@ import {
   type RecordIdentifiers,
   type SessionId,
   type SiteId,
+  type UserId,
   type WorkflowAction,
   type WorkflowState,
   screenFor,
@@ -1012,6 +1013,16 @@ export interface AuthorityMerge {
 /** Merge and undo touch at most this many records. */
 export const MAX_MERGED_RECORDS = 500;
 
+/** A spreadsheet saved as drafts on a site before (T-116 part). */
+export interface SpreadsheetFileSaved {
+  readonly firstSavedAt: string;
+  readonly lastSavedAt: string;
+  /** How many times its rows were saved. */
+  readonly times: number;
+  /** Drafts made by the last save. */
+  readonly created: number;
+}
+
 export interface RecordService
   extends
     AdminOperations,
@@ -1451,6 +1462,21 @@ export interface RecordService
     context: ServiceContext,
     fileNames: unknown,
   ): Promise<ServiceResult<FileNameMatches>>;
+  /**
+   * A spreadsheet already saved as drafts on the working site, found by its
+   * SHA-256 (T-116 part, migration 0626): when, how often and how many
+   * drafts; null when never. Needs a working site and `records.create` there.
+   */
+  spreadsheetFileSaved(
+    context: ServiceContext,
+    sha256: unknown,
+  ): Promise<ServiceResult<SpreadsheetFileSaved | null>>;
+  /** Notes a spreadsheet whose rows were just saved as `created` drafts on the working site. */
+  noteSpreadsheetFile(
+    context: ServiceContext,
+    sha256: unknown,
+    created: unknown,
+  ): Promise<ServiceResult<SpreadsheetFileSaved>>;
   /**
    * A custom report (T-143a, D-296) over the records of one record type on
    * the whole sites the person may see every record of (as `listItems`;
@@ -2448,6 +2474,56 @@ export const EAD_EXPORT_TIME_LIMIT_MS = 60_000;
 
 function exportTimeout(): ServiceResult<never> {
   return refusal([], "timeout", "The finding aid took too long to read; export a unit lower down.");
+}
+
+/** The working site where the person may make records, for the same-file guard (T-116 part). */
+async function sheetSite(
+  tx: Queryable,
+  who: { organizationId: OrganizationId; actor: string; siteId: SiteId | null },
+  sha256: unknown,
+): Promise<{ ok: true; siteId: SiteId; userId: UserId } | ServiceRefusal> {
+  if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)) {
+    return refusal(["sha256"], "invalid_hash", "A file's SHA-256, as 64 lowercase hex digits.");
+  }
+  const access = await readAccess(tx, who.organizationId, who.actor);
+  if (!access.ok) return access;
+  if (who.siteId === null) {
+    return refusal(["context", "siteId"], "site_required", "Choose a site to work in first.");
+  }
+  const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
+  if (!(await checker.worksOn(who.siteId))) return unknownSite(["context", "siteId"]);
+  if (!permits(access.value, "records.create", { on: "catalog", site: who.siteId })) {
+    return notPermitted();
+  }
+  return { ok: true, siteId: who.siteId, userId: access.userId };
+}
+
+async function readSheetFile(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  sha256: string,
+): Promise<SpreadsheetFileSaved | null> {
+  const [row] = await tx.rows<{
+    first_saved_at: string;
+    last_saved_at: string;
+    times: number;
+    created: number;
+  }>(sql`
+    SELECT to_char(first_saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS first_saved_at,
+           to_char(last_saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_saved_at,
+           times, created
+    FROM public.spreadsheet_import_files
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND sha256 = ${sha256}`);
+  return row === undefined
+    ? null
+    : Object.freeze({
+        firstSavedAt: row.first_saved_at,
+        lastSavedAt: row.last_saved_at,
+        times: row.times,
+        created: row.created,
+      });
 }
 
 export function createService(db: Database, options: ServiceOptions = {}): RecordService {
@@ -6893,6 +6969,42 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           throw error;
         }
+      });
+    },
+
+    async spreadsheetFileSaved(context, sha256) {
+      return run("spreadsheetFileSaved", context, async (tx, who) => {
+        const site = await sheetSite(tx, who, sha256);
+        if (!site.ok) return site;
+        return {
+          ok: true,
+          value: await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string),
+        };
+      });
+    },
+
+    async noteSpreadsheetFile(context, sha256, created) {
+      return run("noteSpreadsheetFile", context, async (tx, who) => {
+        if (typeof created !== "number" || !Number.isInteger(created) || created < 0) {
+          return refusal(
+            ["created"],
+            "invalid_count",
+            "How many drafts were made: a whole number.",
+          );
+        }
+        const site = await sheetSite(tx, who, sha256);
+        if (!site.ok) return site;
+        await tx.execute(sql`
+          INSERT INTO public.spreadsheet_import_files
+            (organization_id, site_id, sha256, created, first_saved_by)
+          VALUES (${who.organizationId}::uuid, ${site.siteId}::uuid, ${sha256},
+                  ${created}::int, ${site.userId}::uuid)
+          ON CONFLICT (organization_id, site_id, sha256) DO UPDATE
+            SET created = EXCLUDED.created, times = spreadsheet_import_files.times + 1,
+                last_saved_at = clock_timestamp()`);
+        const saved = await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string);
+        if (saved === null) return refusal([], "not_saved", "The file couldn't be noted.");
+        return { ok: true, value: saved };
       });
     },
 
