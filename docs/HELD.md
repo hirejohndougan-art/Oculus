@@ -5,6 +5,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 ## Held tasks (counted in batches of 10)
 
 - T-171d2 · NAGPRA consultation letters and files (staff only, through every file job) · autopilot/T-171d2 · f43f6ffd8 · built on main a830818 · tests passed: its service, HTTP, admin, stored-content-kinds, migration, fingerprint and file tests; types, lint, formatting, i18n, build, size limits · migration 0627, uses D-635
+- S-493 part a · a record's own position on a map (exact, blurred or hidden; public points) · autopilot/S-493 · 355df3d8a · built on main 2cc76d3d4 · tests passed: its service, HTTP, admin panel, record editor, migration and fingerprint tests; types, lint, formatting, i18n, build, size limits · migration 0628, D-637
 
 ## Merged
 
