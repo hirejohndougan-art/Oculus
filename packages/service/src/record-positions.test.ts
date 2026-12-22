@@ -166,6 +166,15 @@ async function world(): Promise<World> {
             visibility: "public" as const,
             inherited: false,
           },
+          {
+            key: "where",
+            label: "where",
+            kind: "place",
+            required: false,
+            repeatable: true,
+            visibility: "public" as const,
+            inherited: false,
+          },
         ],
       }),
     );
@@ -224,7 +233,9 @@ async function world(): Promise<World> {
 const who = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
 
 async function publicPoints(w: World) {
-  const [row] = await s.reader.rows<{ points: { id: string; lat: number; lng: number }[] }>(sql`
+  const [row] = await s.reader.rows<{
+    points: { id: string; lat: number; lng: number; placeId?: string }[];
+  }>(sql`
     SELECT public.public_record_points(${w.org}::uuid, ${w.site}::uuid) AS points`);
   return row?.points ?? [];
 }
@@ -339,5 +350,69 @@ describe("a record's own position on a map (S-493)", () => {
     await expect(
       s.reader.rows(sql`SELECT count(*) FROM public.record_positions`),
     ).rejects.toThrow();
+  });
+
+  it("takes the first public place a record links to when it has no position of its own (S-493b)", async () => {
+    await ready();
+    const w = await world();
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+    const place = async (title: string, coordinates?: { lat: number; lng: number }) =>
+      ok(
+        await service.createRecord(at, {
+          kind: "place",
+          title,
+          templateKey: "t-place",
+          fields: { description: "Invented.", rights },
+          ...(coordinates === undefined ? {} : { coordinates }),
+        }),
+      ).record.id;
+    const bayou = await place("Invented Creek", { lat: 29.46, lng: -95.05 });
+    const unmapped = await place("Invented Prairie");
+    const hidden = await place("Invented Marsh", { lat: 10, lng: 10 });
+    const object = async (title: string, where: RecordId[]) =>
+      ok(
+        await service.createRecord(at, {
+          kind: "object",
+          title,
+          templateKey: "t-object",
+          fields: {
+            description: "Invented.",
+            rights,
+            where: where.map((recordId) => ({ label: "Somewhere invented", recordId })),
+          },
+        }),
+      ).record.id;
+    // The first place has no coordinates, so the next one is taken.
+    const bucket = await object("Invented bucket", [unmapped, bayou]);
+    // Its only place is never published on the site: no point.
+    const net = await object("Invented net", [hidden]);
+    // Its own position is hidden: the place doesn't stand in for it.
+    const lure = await object("Invented lure", [bayou]);
+    ok(
+      await service.setRecordPosition(who(w, w.root), lure, {
+        position: { latitude: 1, longitude: 1, precision: "hidden" },
+      }),
+    );
+    // Its own position wins over the place.
+    const oar = await object("Invented oar", [bayou]);
+    ok(
+      await service.setRecordPosition(who(w, w.root), oar, {
+        position: { latitude: 2, longitude: 3 },
+      }),
+    );
+    for (const id of [bayou, unmapped, bucket, net, lure, oar]) {
+      ok(await service.publish(at, id, { expectedVersion: 1 }));
+    }
+    const points = await publicPoints(w);
+    expect(points).toEqual(
+      [
+        { id: bucket, kind: "object", lat: 29.46, lng: -95.05, precision: "exact", placeId: bayou },
+        { id: oar, kind: "object", lat: 2, lng: 3, precision: "exact" },
+      ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
+    // Once the place is withdrawn from the site, it stands in for nothing.
+    ok(await service.withdraw(at, bayou, { expectedVersion: 2 }));
+    expect((await publicPoints(w)).map((p) => p.id)).toEqual([oar]);
   });
 });

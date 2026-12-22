@@ -6283,3 +6283,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** `record_positions` (migration 0628) holds one point per record of any kind but a place, with D-484's precision (`exact`, `blurred`, `hidden`), who set it and when; a place keeps 0002's own coordinates, unchanged. Not in the record's definition, so versions, review and every record writer stay as they are.
 - **Who:** anyone who sees the record reads it; an editor or publisher changes it while a draft, only a publisher (and `mayChangePublicOutput`) once published, as TK Labels (D-600).
 - **Public:** `public_record_points(org, site)` (SECURITY DEFINER) returns published records' points with blurred ones already at their 0.01 degree cell's middle and hidden ones left out, at most 5,000, so a blurred record's true spot never reaches the public reader. *Left:* the map picker, a linked place's position as a fallback and bulk filling from a spreadsheet (S-493b), the map page (S-494).
+
+## D-638 — A linked place stands in for a record's position on public maps (S-493b part 1; 2026-12-22, Sched run 2026-12-22 12 CT)
+
+- `public_record_points` (0629) gives a record with no position row the first place it links to (stored order) that is public on the same site and has coordinates, as an exact point carrying `placeId`. A position marked `hidden` still hides the record: no fallback.
+- The function can't see field visibility, so the public map (S-494) must show such a point only when the record's public output links to `placeId`, as `public_records_naming`'s caller does (D-147).
+- Rejected: copying the place's coordinates into `record_positions` (goes stale when the place moves); blurring fallback points (the place's coordinates are already public on its own page).
