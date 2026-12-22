@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 · Merge T-166 (John: "Merge")
+
+- T-166 merged with --ff-only after rebasing on main (T-175b, S-268 part b and T-171c2 were already merged by another chat). The code on main is the exact tree gated: case, Prettier, ESLint (one folder at a time), typecheck, 11,791 tests passing (php-spool's large-answer test failed once under load and passed 3 of 3 alone), build, budgets (admin 548 of 570 KB; start-up 339 of 340), e2e 14/14, audit, licenses. Baseline 11,782 to 11,791. Still held: T-171d1, S-476.
+
 ## 2026-12-21 21:04 CT · Sched run 2026-12-21 21 CT (lean build run, merge held)
 
 - Built and held (not merged): S-268 part b (always-running app in one file), T-171c2 (NAGPRA reminders, drafted notices, screens), T-166 (labels for a saved set, exhibit labels by the template's mapping, label scans; migration 0624). See HELD.md.

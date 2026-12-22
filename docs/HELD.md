@@ -4,7 +4,6 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-- T-166 · Label leftovers: labels for a saved set, exhibit labels by the template's mapping, label scans in the statistics · autopilot/T-166 · c5d4cd5b5 · built on main 0c8f27d · tests passed 176 + 26 + 69 (catalog fingerprints regenerated for 0624) (storage, statistics, usage counter, public pages, migrations, sets) · migration 0624
 - T-171d1 · NAGPRA consulting parties and the record of consultation · autopilot/T-171d · fad389aa6 · built on autopilot/T-171c2 with autopilot/T-166 merged in (migration order) · tests passed 181 (core consultation, NAGPRA service, API, admin screen, migrations, catalog fingerprints regenerated); build and budgets passed (admin 548 of 570 KB) · migration 0625, D-635
 - S-476 · Sorting records through a saved set or a collection; a new person from a typed name · autopilot/S-476 · e7f1e2ed6 · built on main da096faba · tests passed 16 (reconcile wizard, link typed names, catalogs); build and budgets passed (admin 548 of 570 KB) · no decision or migration number
 
@@ -24,3 +23,4 @@ Not counted in the batches of 10. Merge back to back, in this order, when all ar
 
 - 2026-12-21 (John: "merge those 3"): S-636, S-611, S-610, gated together on main.
 - 2026-12-22 (John: "merge what is done"): T-175b, S-268 part b, T-171c2, gated together on main.
+- 2026-12-22 (John: "Merge"): T-166, rebased on main and fast-forwarded; its code is the same tree gated on main with T-175b, S-268 and T-171c2; baseline 11,782 to 11,791.
