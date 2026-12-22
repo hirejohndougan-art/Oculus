@@ -4,6 +4,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
+- T-171d2 · NAGPRA consultation letters and files (staff only, through every file job) · autopilot/T-171d2 · f43f6ffd8 · built on main a830818 · tests passed: its service, HTTP, admin, stored-content-kinds, migration, fingerprint and file tests; types, lint, formatting, i18n, build, size limits · migration 0627, uses D-635
 
 ## Phase 9: Blueprint's editor (John's page builder chat)
 
