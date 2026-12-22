@@ -132,6 +132,14 @@
       "types": "./dist/blueprint/index.d.ts",
       "import": "./dist/blueprint/index.js"
     },
+    "./site-accessibility": {
+      "types": "./dist/site-accessibility.d.ts",
+      "import": "./dist/site-accessibility.js"
+    },
+    "./starter-site": {
+      "types": "./dist/starter-site.d.ts",
+      "import": "./dist/starter-site.js"
+    },
     "./builder-words": {
       "types": "./dist/catalogs/en-builder.d.ts",
       "import": "./dist/catalogs/en-builder.js"

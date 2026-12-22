@@ -24,6 +24,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { layoutBlocks, layoutFromBlocks, newNodeId } from "@oculus/core/builder";
+import { elementBlocks } from "@oculus/core/blueprint";
 import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -82,6 +83,8 @@ export function withLegalPages(
 
 /** A page's blocks: a builder page's widgets that are blocks, or a simple page's. */
 function blocksOf(page: SitePage): readonly { readonly type: string }[] {
+  if (page.blueprint !== undefined)
+    return elementBlocks(page.blueprint.elements).map((b) => b.block);
   return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
 }
 

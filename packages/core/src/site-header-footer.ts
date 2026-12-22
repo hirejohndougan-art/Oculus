@@ -27,6 +27,9 @@ import { checkBlock, PAGE_BLOCK_TYPES, type PageBlock } from "./site-pages.js";
 import { checkLayout, layoutWidgets, widgetPaths, type PageLayout } from "./builder-layout.js";
 import { builderBlockLinks, type BuilderBlock } from "./builder-blocks.js";
 import { richTextLinks } from "./rich-text.js";
+import { elementBlocks } from "./blueprint/blocks.js";
+import { checkBlueprintPage } from "./blueprint/check.js";
+import type { BlueprintPage } from "./blueprint/types.js";
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
@@ -151,10 +154,67 @@ export function headerFooterWidgets(layout: PageLayout): readonly HeaderFooterWi
   );
 }
 
+/** The widgets of Blueprint's editor a header or footer holds (T-199d): what T-131's holds, and no more. */
+export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
+  "site-logo",
+  "nav-menu",
+  "search-form",
+  "heading",
+  "text-editor",
+  "button-group",
+  "icon-list",
+  "spacer",
+  "divider",
+  "oculus-block",
+]);
+
+/** A header's or footer's `blueprint`, checked, or undefined with its problems added at `path`. */
+export function checkHeaderFooterBlueprint(
+  value: unknown,
+  path: (string | number)[],
+  part: HeaderFooterPart,
+  issues: Issue[],
+): BlueprintPage | undefined {
+  const found: Issue[] = [];
+  const checked = checkBlueprintPage(value, {
+    checkBlock: checkHeaderFooterWidget,
+    refuse: (widget) =>
+      HEADER_FOOTER_ELEMENTS.has(widget)
+        ? undefined
+        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, spacers and dividers; pictures, forms and collection widgets go on pages.",
+  });
+  if (!checked.ok) found.push(...checked.issues);
+  else {
+    if (checked.value.elements.length > MAX_HEADER_FOOTER_SECTIONS) {
+      found.push(
+        issue(
+          ["elements"],
+          "too_many_sections",
+          `A ${part} holds at most ${String(MAX_HEADER_FOOTER_SECTIONS)} sections.`,
+        ),
+      );
+    }
+    for (const b of elementBlocks(checked.value.elements)) {
+      if (b.block.type === "image" || b.block.type === "media") {
+        found.push(
+          issue(["elements", ...b.path], "not_here", `A ${part} can't have a background picture.`),
+        );
+      }
+    }
+  }
+  issues.push(...found.map((i) => ({ ...i, path: [...path, ...i.path] })));
+  return checked.ok && found.length === 0 ? checked.value : undefined;
+}
+
 export type SiteHeaderFooter = Readonly<
   Record<
     HeaderFooterPart,
-    { readonly blocks: readonly HeaderFooterBlock[]; readonly layout?: PageLayout }
+    {
+      readonly blocks: readonly HeaderFooterBlock[];
+      readonly layout?: PageLayout;
+      /** Built with Blueprint's editor (T-199d, D-634), in place of `layout`. */
+      readonly blueprint?: BlueprintPage;
+    }
   >
 > & {
   /** The notice above the header, if any (T-088b). */
@@ -288,10 +348,10 @@ export const EMPTY_HEADER_FOOTER: SiteHeaderFooter = Object.freeze({
 
 const LIMITS = {
   // A built header's layout nests sections › columns › boxes › widgets › settings (T-131p).
-  maxDepth: 30,
+  maxDepth: 40,
   maxValues: 5_000,
   maxStringLength: 5000,
-  maxKeyLength: 20,
+  maxKeyLength: 40,
   maxTotalChars: 200_000,
 };
 
@@ -313,6 +373,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
     const itemTabs = checkItemTabs(data.itemTabs, issues);
     const out: Record<HeaderFooterPart, HeaderFooterBlock[]> = { header: [], footer: [] };
     const layouts: Partial<Record<HeaderFooterPart, PageLayout>> = {};
+    const blueprints: Partial<Record<HeaderFooterPart, BlueprintPage>> = {};
     for (const part of HEADER_FOOTER_PARTS) {
       const value = data[part];
       if (value === undefined) continue;
@@ -320,8 +381,27 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         issues.push(issue([part], "not_an_object", `The ${part} is { blocks }.`));
         continue;
       }
-      onlyKeys(value, ["blocks", "layout"], [part], issues);
+      onlyKeys(value, ["blocks", "layout", "blueprint"], [part], issues);
       const list = value.blocks ?? [];
+      if (value.blueprint !== undefined) {
+        if ((Array.isArray(list) && list.length > 0) || value.layout !== undefined) {
+          issues.push(
+            issue(
+              [part, "blueprint"],
+              "blocks_with_layout",
+              `A ${part} built in the page builder keeps everything in its elements; its blocks list is empty.`,
+            ),
+          );
+        }
+        const built = checkHeaderFooterBlueprint(
+          value.blueprint,
+          [part, "blueprint"],
+          part,
+          issues,
+        );
+        if (built !== undefined) blueprints[part] = built;
+        continue;
+      }
       if (value.layout !== undefined) {
         // Built in the page builder (T-131p): its widgets are in its layout.
         if (Array.isArray(list) && list.length > 0) {
@@ -400,10 +480,12 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         header: Object.freeze({
           blocks: Object.freeze(out.header),
           ...(layouts.header === undefined ? {} : { layout: layouts.header }),
+          ...(blueprints.header === undefined ? {} : { blueprint: blueprints.header }),
         }),
         footer: Object.freeze({
           blocks: Object.freeze(out.footer),
           ...(layouts.footer === undefined ? {} : { layout: layouts.footer }),
+          ...(blueprints.footer === undefined ? {} : { blueprint: blueprints.footer }),
         }),
         ...(notice === undefined ? {} : { notice }),
         ...(itemTabs === undefined ? {} : { itemTabs }),
@@ -423,7 +505,15 @@ export function headerFooterLinks(
 ): readonly { readonly path: readonly (string | number)[]; readonly link: HeaderFooterLink }[] {
   const out: { path: (string | number)[]; link: HeaderFooterLink }[] = [];
   for (const part of HEADER_FOOTER_PARTS) {
-    const layout = value[part].layout;
+    const { layout, blueprint } = value[part];
+    if (blueprint !== undefined) {
+      for (const { block, path } of elementBlocks(blueprint.elements)) {
+        const at = [part, "blueprint", "elements", ...path];
+        for (const l of widgetLinks(block as HeaderFooterWidget))
+          out.push({ path: at, link: l.link });
+      }
+      continue;
+    }
     if (layout !== undefined) {
       // A built header or footer (T-131p): each widget's links, where they are in its settings.
       const paths = widgetPaths(layout);

@@ -54,7 +54,6 @@ import {
   type Site,
   type SiteId,
   type UserId,
-  starterSite,
 } from "@oculus/core";
 import {
   DEFAULT_ASSIGNMENT_PAGE,
@@ -736,6 +735,8 @@ export function adminOperations(run: Runner): AdminOperations {
         if (options?.starter === true) {
           // Drafts only (D-149): nothing with a placeholder in it is public
           // until a manager publishes it.
+          // Loaded on demand: only making a site needs it (S-188's budget).
+          const { starterSite } = await import("@oculus/core/starter-site");
           const starter = starterSite(randomUUID);
           const parts = [
             ["pages", starter.pages],

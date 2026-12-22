@@ -29,7 +29,6 @@ import {
   customValuePaths,
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
-  checkDesignAccessibility,
   contrastReport,
   applicableFieldDisplay,
   effectiveTheme,
@@ -57,7 +56,9 @@ import {
   validateTheme,
   validateThemeAdjustments,
   type Access,
+  type BlueprintPage,
   type ContrastFinding,
+  type PageLayout,
   type EffectiveTheme,
   type Issue,
   type OrganizationId,
@@ -436,6 +437,20 @@ export function designDraftTag(
 }
 
 /** The drafts' tag a caller saw, when it gave one, matches: else `version_conflict`. */
+/** Where a built page, header or footer uses a value outside the theme (T-131f, T-199d). */
+async function outsideTheme(built: {
+  readonly layout?: PageLayout;
+  readonly blueprint?: BlueprintPage;
+}): Promise<readonly (readonly (string | number)[])[]> {
+  if (built.blueprint !== undefined) {
+    const { customElementPaths } = await import("@oculus/core/blueprint");
+    return customElementPaths(built.blueprint.elements).map((p) => ["blueprint", "elements", ...p]);
+  }
+  return built.layout === undefined
+    ? []
+    : customValuePaths(built.layout).map((p) => ["layout", ...p]);
+}
+
 function draftTagMatches(expected: unknown, drafts: Parameters<typeof designDraftTag>[0]): boolean {
   return expected === undefined || expected === designDraftTag(drafts);
 }
@@ -579,6 +594,8 @@ async function checkLiveAccessibility(
   const pages = storedPages.version > 0 ? validateSitePages(storedPages.pages) : undefined;
   if (pages?.ok === false) return UNREADABLE_PAGES();
   const logo = await readSiteLogo(tx, organizationId, siteId);
+  // Loaded on demand: only a publish needs it (S-188's budget).
+  const { checkDesignAccessibility } = await import("@oculus/core/site-accessibility");
   const findings = checkDesignAccessibility({
     menus: menus?.value ?? EMPTY_MENUS,
     pages: pages?.value ?? EMPTY_PAGES,
@@ -1398,17 +1415,18 @@ export function themeOperations(run: Runner): ThemeOperations {
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
             const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
             if (advanced?.enabled !== true) {
-              const outside = result.pages.pages.flatMap((page, p) =>
-                page.layout === undefined
-                  ? []
-                  : customValuePaths(page.layout).map((path) =>
-                      issue(
-                        ["pages", p, "layout", ...path],
-                        "advanced_design_off",
-                        `Page "${page.title}" uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
-                      ),
+              const outside: Issue[] = [];
+              for (const [p, page] of result.pages.pages.entries()) {
+                for (const path of await outsideTheme(page)) {
+                  outside.push(
+                    issue(
+                      ["pages", p, ...path],
+                      "advanced_design_off",
+                      `Page "${page.title}" uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
                     ),
-              );
+                  );
+                }
+              }
               if (outside.length > 0) return { ok: false, issues: outside };
             }
             const live = await readStoredPages(tx, who.organizationId, site.siteId, {
@@ -1439,7 +1457,8 @@ export function themeOperations(run: Runner): ThemeOperations {
             const before = live.version > 0 ? validateSitePages(live.pages) : undefined;
             // Loaded on demand: only a publish needs it (T-131t, S-188's budget).
             const { insertPageRevisions } = await import("@oculus/db/on-demand");
-            const { changedBuilderPages } = await import("@oculus/core/builder-revisions");
+            const { builtPage, changedBuilderPages } =
+              await import("@oculus/core/builder-revisions");
             await insertPageRevisions(
               tx,
               who.organizationId,
@@ -1447,11 +1466,10 @@ export function themeOperations(run: Runner): ThemeOperations {
               changedBuilderPages(
                 before?.ok === true ? before.value : undefined,
                 result.pages,
-              ).flatMap((page) =>
-                page.layout === undefined
-                  ? []
-                  : [{ id: page.id, title: page.title, layout: page.layout }],
-              ),
+              ).flatMap((page) => {
+                const layout = builtPage(page);
+                return layout === undefined ? [] : [{ id: page.id, title: page.title, layout }];
+              }),
               may.userId,
             );
             continue;
@@ -1463,18 +1481,18 @@ export function themeOperations(run: Runner): ThemeOperations {
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
             const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
             if (advanced?.enabled !== true) {
-              const outside = (["header", "footer"] as const).flatMap((part) => {
-                const built = result.headerFooter[part].layout;
-                return built === undefined
-                  ? []
-                  : customValuePaths(built).map((path) =>
-                      issue(
-                        ["headerFooter", part, "layout", ...path],
-                        "advanced_design_off",
-                        `The site's ${part} uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
-                      ),
-                    );
-              });
+              const outside: Issue[] = [];
+              for (const part of ["header", "footer"] as const) {
+                for (const path of await outsideTheme(result.headerFooter[part])) {
+                  outside.push(
+                    issue(
+                      ["headerFooter", part, ...path],
+                      "advanced_design_off",
+                      `The site's ${part} uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
+                    ),
+                  );
+                }
+              }
               if (outside.length > 0) return { ok: false, issues: outside };
             }
             const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId, {

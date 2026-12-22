@@ -1,7 +1,10 @@
 /** Which settings each widget has, and how they are read (T-199e). */
-import { DEVICES } from "./devices.js";
-import { SETTING_BLOCKS, WIDGETS } from "./data.js";
+import { ALL_WIDGETS, settingBlock } from "./oculus-widgets.js";
 import type { Condition, PageElement, Setting, Settings } from "./types.js";
+
+/** Blueprint's devices, at Oculus's own widths (D-247, D-634). */
+export const DEVICES = Object.freeze(["desktop", "tablet", "mobile"] as const);
+export type BlueprintDevice = (typeof DEVICES)[number];
 
 /** Types that only show words in the editor and never hold a value. */
 const WORDS_ONLY: ReadonlySet<string> = new Set(["heading", "notice"]);
@@ -44,9 +47,9 @@ const described = new Map<string, WidgetSettings>();
 export function widgetSettings(name: string): WidgetSettings | undefined {
   const known = described.get(name);
   if (known) return known;
-  const info = Object.hasOwn(WIDGETS, name) ? WIDGETS[name] : undefined;
+  const info = Object.hasOwn(ALL_WIDGETS, name) ? ALL_WIDGETS[name] : undefined;
   if (!info) return undefined;
-  const made = describe(info.sections.flatMap((s) => SETTING_BLOCKS[s]?.controls ?? []));
+  const made = describe(info.sections.flatMap((s) => settingBlock(s)?.controls ?? []));
   described.set(name, made);
   return made;
 }

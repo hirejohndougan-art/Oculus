@@ -27,9 +27,12 @@
  *
  * Pure and total: never throws, never reads anything but its input.
  */
+import { elementBlocks } from "./blueprint/blocks.js";
+import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
+export { LEGAL_STARTER_PLACEHOLDERS, legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
 import { layoutWidgets, widgetPaths } from "./builder-layout.js";
 import { checkLayoutAccessibility } from "./builder-accessibility.js";
@@ -473,6 +476,33 @@ function checkLegalPlaceholders(
 }
 
 /**
+ * A page of Blueprint's editor (T-199d): what it shows, as blocks. A picture
+ * marked as decoration, or behind an element, needs no description.
+ */
+function checkElements(
+  out: Findings,
+  blueprint: BlueprintPage,
+  path: (string | number)[],
+  key: string,
+  where: string,
+  isPage: boolean,
+): void {
+  const shown = elementBlocks(blueprint.elements).filter((b) => b.decoration !== true);
+  checkBlocks(
+    out,
+    shown.map((b) => b.block),
+    path,
+    key,
+    where,
+    isPage,
+    shown.map((b) => ({
+      path: [...path, "elements", ...b.path],
+      key: `${key}/${b.elementId}`,
+    })),
+  );
+}
+
+/**
  * Checks the design as it will be live. Serious findings come first, in
  * the order of the design; both kinds are frozen.
  */
@@ -542,7 +572,16 @@ export function checkDesignAccessibility(
         `${where} (${page.address}): another page has the same title. Each page's title is the first thing a screen reader says and what a browser tab shows; give it one of its own.`,
       );
     }
-    if (page.layout === undefined) {
+    if (page.blueprint !== undefined) {
+      checkElements(
+        out,
+        page.blueprint,
+        ["pages", i, "blueprint"],
+        `pages/${page.id}/blueprint`,
+        where,
+        true,
+      );
+    } else if (page.layout === undefined) {
       checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
     } else {
       // A builder page (T-131e): its widgets in reading order, as blocks.
@@ -592,7 +631,18 @@ export function checkDesignAccessibility(
   });
   const hfNames = { header: "Header", footer: "Footer" } as const;
   for (const part of ["header", "footer"] as const) {
-    const built = design.headerFooter[part].layout;
+    const { layout: built, blueprint } = design.headerFooter[part];
+    if (blueprint !== undefined) {
+      checkElements(
+        out,
+        blueprint,
+        ["headerFooter", part, "blueprint"],
+        `headerFooter/${part}/blueprint`,
+        hfNames[part],
+        false,
+      );
+      continue;
+    }
     if (built === undefined) {
       checkBlocks(
         out,

@@ -10,6 +10,7 @@ import {
   isOrganizationId,
   isRecordId,
   isSiteId,
+  type BlueprintPage,
   type OrganizationId,
   type PageLayout,
   type SiteId,
@@ -43,7 +44,11 @@ export async function insertPageRevisions(
   tx: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
-  pages: readonly { readonly id: string; readonly title: string; readonly layout: PageLayout }[],
+  pages: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly layout: PageLayout | BlueprintPage;
+  }[],
   publishedBy: UserId,
 ): Promise<void> {
   for (const page of pages) {

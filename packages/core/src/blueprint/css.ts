@@ -5,8 +5,8 @@
  * listed choices, theme colours and checked colours, never typed words.
  * css.test.ts compares it with Blueprint's own answers.
  */
-import { DEVICES, DEVICE_QUERIES, type BlueprintDevice, type RuleDevice } from "./devices.js";
 import {
+  DEVICES,
   conditionMet,
   conditionMetOn,
   describe,
@@ -14,9 +14,22 @@ import {
   filled,
   widgetNameOf,
   widgetSettings,
+  type BlueprintDevice,
 } from "./settings.js";
 import { pageElements } from "./walk.js";
 import type { PageElement, PictureValue, Setting, Settings } from "./types.js";
+
+/** Where a rule applies: a device and below, or one of two ranges. */
+type RuleDevice = BlueprintDevice | "desktop_up" | "tablet_only";
+
+/** In the order their rules are written ("" for everywhere). */
+export const DEVICE_QUERIES: Readonly<Record<RuleDevice, string>> = Object.freeze({
+  desktop: "",
+  desktop_up: "@media (min-width:48rem)",
+  tablet_only: "@media (min-width:48rem) and (max-width:63.99rem)",
+  tablet: "@media (max-width:63.99rem)",
+  mobile: "@media (max-width:47.99rem)",
+});
 
 /** What the stylesheet needs to know about the site it's for. */
 export interface CssSite {

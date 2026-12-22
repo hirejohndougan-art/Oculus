@@ -280,6 +280,7 @@ import { siteSearchOperations, type SiteSearchOperations } from "./site-search.j
 import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
 import type { AdvancedDesignOperations } from "./site-advanced-design.js";
 import type { PageRevisionOperations } from "./site-page-revisions.js";
+import type { BlueprintMoveOperations } from "./site-blueprint-move.js";
 import type { BuilderTemplateOperations } from "./site-builder-templates.js";
 import { rightsChoicesOperations, type RightsChoicesOperations } from "./site-rights-choices.js";
 import { siteShowingOperations, type SiteShowingOperations } from "./site-showings.js";
@@ -1032,6 +1033,7 @@ export interface RecordService
     FooterCreditOperations,
     AdvancedDesignOperations,
     PageRevisionOperations,
+    BlueprintMoveOperations,
     BuilderTemplateOperations,
     RightsChoicesOperations,
     SiteShowingOperations,
@@ -7107,6 +7109,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<PageRevisionOperations>(
       async () => (await import("./site-page-revisions.js")).pageRevisionOperations(run),
       ["listPageRevisions", "readPageRevision", "restorePageRevision"],
+    ),
+    // Moving a site to Blueprint's page format (T-199d).
+    ...onDemand<BlueprintMoveOperations>(
+      async () => (await import("./site-blueprint-move.js")).blueprintMoveOperations(run),
+      ["moveSiteToBlueprint"],
     ),
     ...onDemand<BuilderTemplateOperations>(
       async () => (await import("./site-builder-templates.js")).builderTemplateOperations(run),
