@@ -6288,4 +6288,5 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - `public_record_points` (0629) gives a record with no position row the first place it links to (stored order) that is public on the same site and has coordinates, as an exact point carrying `placeId`. A position marked `hidden` still hides the record: no fallback.
 - The function can't see field visibility, so the public map (S-494) must show such a point only when the record's public output links to `placeId`, as `public_records_naming`'s caller does (D-147).
+- D-179 keeps a place's position private unless a site's manager puts it on a map, so S-494's map block uses fallback points only when its manager turns on "Use linked places' positions" (off by default); otherwise it drops every point with `placeId`.
 - Rejected: copying the place's coordinates into `record_positions` (goes stale when the place moves); blurring fallback points (the place's coordinates are already public on its own page).
