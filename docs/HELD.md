@@ -4,7 +4,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-None.
+- S-493b part 1 · a linked place as a record's fallback on public maps · autopilot/S-493b1 · 5aee39322 · built on main 81cb3eb · tests passed 63 (record positions, migrate, fingerprints); D-638, migration 0629
 
 ## Merged
 
