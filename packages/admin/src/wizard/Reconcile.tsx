@@ -9,10 +9,16 @@
  * form". Nothing is saved until the person says so, and every save is the
  * ordinary record save (`PUT /api/records/:id` with the version it was read
  * at, or `submit-for-review`), so the server's checks, the approval step
- * and the change log all apply. A creator typed as plain text, and working
- * through a saved set (T-147), are left (S-476).
+ * and the change log all apply.
+ *
+ * S-476: a session works through the whole site, one of the person's saved
+ * sets (T-147), or one collection and every unit filed below it; and
+ * "Names typed as plain text" opens Link typed names, which groups the
+ * records sharing a name so one answer links them all, and adds a new
+ * person from the name after Add a person's check for similar names.
  */
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
 import { ApiError, api, problemText } from "../api";
@@ -44,7 +50,48 @@ export const LOOK_FOR: readonly { readonly id: string; readonly label: string }[
   { id: "place", label: "Records with no place" },
   { id: "review", label: "Drafts nobody has sent for review" },
   { id: "duplicate", label: "Records that may be duplicates" },
+  { id: "names", label: "Names typed as plain text (a creator, say)" },
 ];
+
+/** Where a session looks (S-476). */
+export const SCOPES: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "site", label: "Every record of this site" },
+  { id: "set", label: "One of my saved sets" },
+  { id: "collection", label: "One collection and everything filed in it" },
+];
+
+interface SetEntry {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+}
+
+interface UnitRow {
+  readonly recordId: string;
+  readonly title: string;
+  readonly siteId: string | null;
+  readonly state: string;
+  readonly version: number;
+  readonly parts: number;
+}
+
+/** A set's or a collection's record as the session reads it: its state is learnt when it is opened. */
+export function listedFrom(
+  r: { readonly id: string; readonly kind: string; readonly title: string },
+  state = "",
+  version = 0,
+): ListedRecord {
+  return {
+    recordId: r.id,
+    title: r.title,
+    kind: r.kind,
+    recordTypeKey: null,
+    siteId: null,
+    state,
+    version,
+    updatedAt: "",
+  };
+}
 
 /** The kind of template field each "look for" asks to fill. */
 const FIELD_KIND: Readonly<Record<string, FieldDefinition["kind"]>> = {
@@ -115,9 +162,27 @@ export function Reconcile(props: { readonly siteId: string }) {
   const navigate = useNavigate();
   const templates = useTemplates(siteId);
   const [lookFor, setLookFor] = useState("");
+  const [scope, setScope] = useState("site");
+  const [scopeId, setScopeId] = useState("");
   const [started, setStarted] = useState(false);
   const queue = useRef<ListedRecord[]>([]);
   const next = useRef<string | null | undefined>(undefined);
+  /** A collection's units still to read, each with the page to read next. */
+  const units = useRef<{ id: string; after: string | undefined }[]>([]);
+  const sets = useQuery({
+    queryKey: ["sets", siteId],
+    enabled: scope === "set",
+    queryFn: () =>
+      api<{ sets: readonly { id: string; name: string; size: number }[] }>("/api/sets", {
+        site: siteId,
+      }),
+  });
+  const collections = useQuery({
+    queryKey: ["collections-top", siteId],
+    enabled: scope === "collection",
+    queryFn: () =>
+      api<{ collections: readonly UnitRow[] }>("/api/collections?limit=100", { site: siteId }),
+  });
   const position = useRef(0);
   const [looked, setLooked] = useState(0);
   const [fixed, setFixed] = useState(0);
@@ -129,9 +194,64 @@ export function Reconcile(props: { readonly siteId: string }) {
   const templateOf = (key: string | undefined): FieldTemplate | undefined =>
     templates.data?.find((x: TemplateSummary) => x.key === key)?.template;
 
+  /** Fills the queue from a set (once) or the next page of a collection's units; false when there is no more. */
+  async function fillFromScope(): Promise<boolean> {
+    if (scope === "set") {
+      if (next.current === null) return false;
+      const reply = await api<{ set: { records: readonly SetEntry[] } }>(
+        `/api/sets/${encodeURIComponent(scopeId)}`,
+        { site: siteId },
+      );
+      queue.current = [...queue.current, ...reply.set.records.map((r) => listedFrom(r))];
+      next.current = null;
+      return true;
+    }
+    if (next.current === undefined) {
+      // The collection itself first, then what is filed in it.
+      next.current = "walking";
+      units.current = [{ id: scopeId, after: undefined }];
+      const top = collections.data?.collections.find((c) => c.recordId === scopeId);
+      if (top !== undefined) {
+        queue.current = [
+          ...queue.current,
+          listedFrom(
+            { id: top.recordId, kind: "archival_unit", title: top.title },
+            top.state,
+            top.version,
+          ),
+        ];
+        return true;
+      }
+    }
+    const unit = units.current[0];
+    if (unit === undefined) return false;
+    const query = new URLSearchParams({ limit: "25" });
+    if (unit.after !== undefined) query.set("after", unit.after);
+    const page = await api<{ parts: readonly UnitRow[]; next?: string }>(
+      `/api/collections/${encodeURIComponent(unit.id)}/parts?${query.toString()}`,
+      { site: siteId },
+    );
+    if (page.next === undefined) units.current.shift();
+    else unit.after = page.next;
+    for (const part of page.parts) {
+      if (part.parts > 0) units.current.push({ id: part.recordId, after: undefined });
+    }
+    queue.current = [
+      ...queue.current,
+      ...page.parts.map((p) =>
+        listedFrom({ id: p.recordId, kind: "archival_unit", title: p.title }, p.state, p.version),
+      ),
+    ];
+    return true;
+  }
+
   /** The next record that has the problem, reading the list a page at a time. */
   async function advance(): Promise<Move> {
     for (;;) {
+      if (position.current >= queue.current.length && scope !== "site") {
+        if (!(await fillFromScope())) return { done: true };
+        continue;
+      }
       if (position.current >= queue.current.length) {
         if (next.current === null) return { done: true };
         const query = new URLSearchParams({ limit: "25" });
@@ -152,14 +272,15 @@ export function Reconcile(props: { readonly siteId: string }) {
       setLooked((n) => n + 1);
       if (listed.kind === "agent" && lookFor !== "duplicate") continue;
       if (lookFor === "review") {
-        if (!neverReviewed(listed)) continue;
+        // A set's record says its state once it is opened.
+        if (listed.state !== "" && !neverReviewed(listed)) continue;
         const reply = await api<ReadRecordReply>(
           `/api/records/${encodeURIComponent(listed.recordId)}`,
           {
             site: siteId,
           },
         );
-        if (!reply.can.edit) continue;
+        if (!reply.can.edit || !neverReviewed(reply)) continue;
         return {
           done: false,
           current: {
@@ -303,15 +424,83 @@ export function Reconcile(props: { readonly siteId: string }) {
           options={LOOK_FOR}
           onChange={setLookFor}
         />
-        <Button
-          variant="primary"
-          isDisabled={lookFor === ""}
-          onPress={() => {
-            setStarted(true);
-          }}
-        >
-          {t("admin.wizard.reconcile.start")}
-        </Button>
+        {lookFor === "names" ? (
+          <>
+            <p>{t("admin.wizard.reconcile.names_help")}</p>
+            <TextLink href={`/sites/${siteId}/link-names`}>
+              {t("admin.wizard.reconcile.names_open")}
+            </TextLink>
+          </>
+        ) : (
+          <>
+            <Choice
+              label={t("admin.wizard.reconcile.scope")}
+              value={scope}
+              options={SCOPES}
+              onChange={(v) => {
+                setScope(v);
+                setScopeId("");
+              }}
+            />
+            {scope === "set" ? (
+              sets.data === undefined ? (
+                sets.isError ? (
+                  <Note tone="amber">{problemText(sets.error)}</Note>
+                ) : (
+                  <p role="status">{t("common.loading")}</p>
+                )
+              ) : sets.data.sets.length === 0 ? (
+                <p>{t("admin.wizard.reconcile.no_sets")}</p>
+              ) : (
+                <Choice
+                  label={t("admin.wizard.reconcile.which_set")}
+                  value={scopeId}
+                  onChange={setScopeId}
+                  options={[
+                    { id: "", label: t("admin.wizard.reconcile.choose") },
+                    ...sets.data.sets.map((x) => ({
+                      id: x.id,
+                      label: `${x.name} (${String(x.size)})`,
+                    })),
+                  ]}
+                />
+              )
+            ) : null}
+            {scope === "collection" ? (
+              collections.data === undefined ? (
+                collections.isError ? (
+                  <Note tone="amber">{problemText(collections.error)}</Note>
+                ) : (
+                  <p role="status">{t("common.loading")}</p>
+                )
+              ) : collections.data.collections.length === 0 ? (
+                <p>{t("admin.wizard.reconcile.no_collections")}</p>
+              ) : (
+                <Choice
+                  label={t("admin.wizard.reconcile.which_collection")}
+                  value={scopeId}
+                  onChange={setScopeId}
+                  options={[
+                    { id: "", label: t("admin.wizard.reconcile.choose") },
+                    ...collections.data.collections.map((x) => ({
+                      id: x.recordId,
+                      label: x.title,
+                    })),
+                  ]}
+                />
+              )
+            ) : null}
+            <Button
+              variant="primary"
+              isDisabled={lookFor === "" || (scope !== "site" && scopeId === "")}
+              onPress={() => {
+                setStarted(true);
+              }}
+            >
+              {t("admin.wizard.reconcile.start")}
+            </Button>
+          </>
+        )}
       </>
     );
   }

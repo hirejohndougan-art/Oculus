@@ -245,4 +245,122 @@ describe("the screen", () => {
     expect(sent.some((x) => x.path === `/api/records/${R1}`)).toBe(false);
     expect(sent.some((x) => x.method !== "GET")).toBe(false);
   });
+
+  it("adds a new person from the name after the check for similar names, then links the group (S-476)", async () => {
+    const NEW = "33333333-3333-4333-8333-333333333333";
+    const letters = {
+      key: "t-letter",
+      version: 1,
+      template: {
+        key: "t-letter",
+        organizationId: "org",
+        label: "Letters",
+        appliesTo: ["object"],
+        fields: [
+          { ...field(false) },
+          {
+            key: "creator_text",
+            label: "Creator as typed",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "staff",
+            inherited: false,
+          },
+        ],
+      },
+    };
+    const people = {
+      key: "t-person",
+      version: 1,
+      template: {
+        key: "t-person",
+        organizationId: "org",
+        label: "People",
+        appliesTo: ["agent"],
+        fields: [],
+      },
+    };
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/templates": [200, { templates: [letters, people] }],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "GET /api/name-groups?template=t-letter&text=creator_text&link=creator&limit=20": [
+        200,
+        {
+          groups: [
+            {
+              key: "ada teller",
+              names: [{ name: "Teller, Ada", records: 1 }],
+              records: [
+                {
+                  recordId: R1,
+                  title: "Invented letter",
+                  state: "draft",
+                  version: 1,
+                  linked: [],
+                  name: "Teller, Ada",
+                },
+              ],
+              recordCount: 1,
+              suggestions: [],
+            },
+          ],
+          next: null,
+          truncated: false,
+          linkKinds: ["agent"],
+        },
+      ],
+      "GET /api/authorities?kind=agent&q=Teller%2C+Ada&limit=10": [
+        200,
+        { authorities: [{ recordId: AGENT, title: "Teller, Adah" }] },
+      ],
+      "POST /api/records": [201, { record: { id: NEW, title: "Teller, Ada" } }],
+      [`GET /api/records/${R1}`]: [
+        200,
+        {
+          record: stored(R1, { creator_text: "Teller, Ada" }),
+          version: 2,
+          state: "draft",
+          can: ALL,
+          inherited: [],
+        },
+      ],
+      [`PUT /api/records/${R1}`]: [200, {}],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/link-names`);
+    const pick = async (label: RegExp, option: string) => {
+      await user.click(await screen.findByRole("button", { name: label }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick(/Template/, "Letters");
+    await pick(/Names typed in/, "Creator as typed");
+    await pick(/Link them in/, "Creator");
+    const card = await screen.findByRole("region", { name: "Teller, Ada" });
+    await user.click(within(card).getByRole("button", { name: /Link them to/ }));
+    await user.click(
+      await screen.findByRole("option", { name: "Nobody here yet: add them from this name" }),
+    );
+    expect(within(card).getByRole<HTMLInputElement>("textbox", { name: /Their name/ }).value).toBe(
+      "Teller, Ada",
+    );
+    await user.click(within(card).getByRole("button", { name: "Link this record" }));
+    // A similar name: shown, nothing saved yet.
+    expect(await within(card).findByRole("link", { name: "Teller, Adah" })).toBeTruthy();
+    expect(sent.some((x) => x.method !== "GET")).toBe(false);
+    await user.click(
+      within(card).getByRole("button", { name: "Add “Teller, Ada” anyway and link" }),
+    );
+    await within(card).findByRole("status");
+    const post = sent.find((x) => x.method === "POST" && x.path === "/api/records");
+    expect(post?.body).toMatchObject({
+      record: { kind: "agent", title: "Teller, Ada", templateKey: "t-person", agentType: "person" },
+    });
+    const put = sent.find((x) => x.method === "PUT" && x.path === `/api/records/${R1}`);
+    expect(
+      (put?.body as { record: { fields: Record<string, unknown> } }).record.fields.creator,
+    ).toEqual({ recordId: NEW, label: "Teller, Ada" });
+  });
 });
