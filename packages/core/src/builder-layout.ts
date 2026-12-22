@@ -67,6 +67,7 @@ export const WIDGET_TYPES = Object.freeze([
   "departures",
   "postcard",
   "map",
+  "recordmap",
   "collections",
   "random",
   "richtext",

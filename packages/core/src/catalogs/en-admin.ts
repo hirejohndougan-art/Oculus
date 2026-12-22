@@ -3800,6 +3800,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
   // A holding institution block (S-492).
   "pages.block.institution": "Holding institution",
+  "pages.block.recordmap": "Records map",
+  "pages.recordmap.heading_help": 'Left empty: "The collection on a map".',
+  "pages.recordmap.help":
+    "Every record public on this site that has a position on a map, grouped where they are close together, with type and decade filters and a list beside the map. Blurred positions stay blurred and hidden ones are left out.",
+  "pages.recordmap.linked_places": "Use linked places' positions",
+  "pages.recordmap.linked_places_help":
+    "A record with no position of its own is shown at the first public place it names, when its public page names that place. The map provider then sees where those places are.",
   "pages.institution.record": "The holding institution record's ID",
   "pages.institution.record_help":
     "A published record made with the Holding institution (ISDIAH) fields: its address, contact, opening times, access, accessibility and holdings show here.",

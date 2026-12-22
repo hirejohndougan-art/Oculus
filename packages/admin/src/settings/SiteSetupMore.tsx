@@ -100,7 +100,7 @@ export function legalDefaults(
   return {
     password: passwordAccess,
     popups: list.some((p) => p.popup !== undefined),
-    maps: list.some((p) => blocksOf(p).some((b) => b.type === "map")),
+    maps: list.some((p) => blocksOf(p).some((b) => b.type === "map" || b.type === "recordmap")),
     forms: true,
     deedForm: false,
   };

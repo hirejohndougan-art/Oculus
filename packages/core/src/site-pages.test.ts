@@ -589,3 +589,26 @@ describe("the holding institution block (S-492)", () => {
     ]);
   });
 });
+
+describe("records map blocks (S-494)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  it("keep a heading and 'Use linked places', and name no records", () => {
+    const result = validateSitePages(
+      one({ type: "recordmap", heading: "All of it", linkedPlaces: true }),
+    );
+    expect(result.ok && result.value.pages[0]?.blocks).toEqual([
+      { type: "recordmap", heading: "All of it", linkedPlaces: true },
+    ]);
+    expect(result.ok && pageRecordIds(result.value)).toEqual([]);
+    const plain = validateSitePages(one({ type: "recordmap" }));
+    expect(plain.ok && plain.value.pages[0]?.blocks).toEqual([{ type: "recordmap" }]);
+  });
+
+  it("refuse anything else in 'Use linked places', another key, and a heading not text", () => {
+    expect(codes(one({ type: "recordmap", linkedPlaces: false }))).toEqual([
+      "invalid_linked_places",
+    ]);
+    expect(codes(one({ type: "recordmap", places: [] }))).toEqual(["unknown_key"]);
+    expect(codes(one({ type: "recordmap", heading: 3 }))).toEqual(["not_text"]);
+  });
+});

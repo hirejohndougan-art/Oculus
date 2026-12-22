@@ -1530,6 +1530,122 @@ describe("map blocks on the public host (T-086b1)", () => {
   });
 });
 
+describe("records maps on the public host (S-494)", () => {
+  it("cluster the site's public records by position, filter by type and decade, and list them", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    // Maps on (an earlier test turned them off): the default provider.
+    const before = ok(await w.service.readSystemSettings(as));
+    const withDefault = { ...before.settings };
+    delete withDefault.mapTiles;
+    ok(await w.service.changeSystemSettings(as, withDefault, { expectedVersion: before.version }));
+    const asset = (title: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "digital_asset",
+        mediaType: "image/png",
+        title,
+        templateKey: "t-asset",
+        fields: { rights: { uri: INC } },
+      });
+    const place = async (
+      id: string,
+      latitude: number,
+      longitude: number,
+      precision?: "exact" | "blurred" | "hidden",
+    ) =>
+      ok(
+        await w.service.setRecordPosition(as, id, {
+          position: { latitude, longitude, ...(precision === undefined ? {} : { precision }) },
+        }),
+      );
+    const depot = await asset("The invented <depot> map photo");
+    await place(depot, 29.4606, -95.0513);
+    await publishAs(w, w.a, depot);
+    const grave = await asset("An invented grave marker");
+    await place(grave, 29.4777777, -95.0666666, "blurred");
+    await publishAs(w, w.a, grave);
+    const hidden = await asset("An invented hidden find");
+    await place(hidden, 29.49, -95.07, "hidden");
+    await publishAs(w, w.a, hidden);
+    const draft = await asset("An invented unpublished map draft");
+    await place(draft, 29.5, -95.08);
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [
+          depot,
+          {
+            text: "depot",
+            types: ["StillImage"],
+            subjects: [],
+            decades: [1900],
+            yearFrom: 1909,
+            yearTo: 1909,
+            sortTitle: "the invented depot",
+          },
+        ],
+        [
+          grave,
+          {
+            text: "grave",
+            types: ["PhysicalObject"],
+            subjects: [],
+            decades: [1920],
+            yearFrom: 1921,
+            yearTo: 1921,
+            sortTitle: "an invented grave",
+          },
+        ],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Map of everything",
+            address: "/everything",
+            blocks: [{ type: "recordmap", heading: "All of <it>" }],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/everything", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    const section = body.slice(body.indexOf('<section class="page-map page-records-map">'));
+    expect(section).toContain("All of &lt;it&gt;");
+    expect(section).toMatch(
+      /<image\s+href="https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png"/,
+    );
+    expect(section).toContain(`href="/records/${depot}"`);
+    expect(section).toContain(`href="/records/${grave}"`);
+    expect(section).toContain("2 records on the map.");
+    // The blurred one only at its cell's middle; the hidden and unpublished never.
+    expect(body).not.toContain("29.4777777");
+    for (const text of [hidden, draft, "hidden find", "unpublished map draft"]) {
+      expect([text, body.includes(text)]).toEqual([text, false]);
+    }
+    // Filters as links; images from the provider only.
+    expect(section).toContain('href="/everything?map-type=StillImage"');
+    expect(section).toContain('href="/everything?map-decade=1920"');
+    expect(String(page.headers["content-security-policy"])).toContain(
+      "img-src 'self' https://tile.openstreetmap.org;",
+    );
+    const stills = await get("/everything?map-type=StillImage", BROWSER);
+    const narrowed = stills.body.slice(
+      stills.body.indexOf('<section class="page-map page-records-map">'),
+    );
+    expect(narrowed).toContain("1 record on the map.");
+    expect(narrowed).toContain(`href="/records/${depot}"`);
+    expect(narrowed).not.toContain(`href="/records/${grave}"`);
+    expect(narrowed).toContain('<strong aria-current="true">StillImage</strong>');
+  });
+});
+
 describe("exhibits on the public host (T-088i1)", () => {
   it("draw the cover's summary, days and menu, and each page's place with previous and next", async () => {
     const COVER = "4c5d6e7f-8a9b-4c0d-9e1f-3a4b5c6d7e8f";

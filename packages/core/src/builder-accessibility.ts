@@ -54,6 +54,7 @@ const LINK_WIDGETS: ReadonlySet<WidgetType> = new Set([
   "departures",
   "postcard",
   "map",
+  "recordmap",
   "collections",
   "random",
   "institution",

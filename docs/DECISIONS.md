@@ -6290,3 +6290,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - The function can't see field visibility, so the public map (S-494) must show such a point only when the record's public output links to `placeId`, as `public_records_naming`'s caller does (D-147).
 - D-179 keeps a place's position private unless a site's manager puts it on a map, so S-494's map block uses fallback points only when its manager turns on "Use linked places' positions" (off by default); otherwise it drops every point with `placeId`.
 - Rejected: copying the place's coordinates into `record_positions` (goes stale when the place moves); blurring fallback points (the place's coordinates are already public on its own page).
+
+## D-639 — The records map: every public point clustered on the server, filters and pages as links, titles read only for the page listed (S-494; 2026-12-22, Sched run 2026-12-22 15 CT)
+
+- A new page block `recordmap` (`{ heading?, linkedPlaces?: true }`) draws every point `public_record_points` gives (D-637, D-638) through `clustersForMap`: the closest zoom at which at most 50 clusters fit D-179's 768 × 512 SVG. A cluster links to the list; a single pin to its record. More than 5,000 points: no picture, a note to filter.
+- Filters `map-type` and `map-decade`, and the list's `map-page`, are plain links in the page address; every records map on a page shares them. Types and years come from the public search rows (`mapDocumentsOfSite`, written from public output only, D-155); titles are read through the public reader for the 24 records listed only. The list names no places (D-484 left this to S-494): a blurred record's place is never named on the map.
+- Linked-place points need "Use linked places" and a public-output link to the place (D-638), checked for at most 100 records a visit; past that the page says some aren't shown. Loaded with `import()` (start-up module budget).

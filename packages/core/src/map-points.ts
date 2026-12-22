@@ -21,7 +21,7 @@
  * Its own entry point (`@oculus/core/map-points`), loaded where a map page is
  * drawn, so neither the one-request start-up nor the admin carries it.
  */
-import { TILE_SIZE } from "./map-tiles.js";
+import { MAP_MAX_ZOOM, MAX_MAP_POINTS, TILE_SIZE, mapLayout } from "./map-tiles.js";
 
 export const POINT_PRECISIONS = ["exact", "blurred", "hidden"] as const;
 export type PointPrecision = (typeof POINT_PRECISIONS)[number];
@@ -215,4 +215,36 @@ export function pointList(
         a.title.localeCompare(b.title, "en") ||
         (a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0),
     );
+}
+
+/**
+ * The clusters a map draws and the zoom it draws them at (S-494, D-639): the
+ * closest zoom, from `maxZoom` (at most `MAP_MAX_ZOOM`) down, at which the
+ * points make at most `MAX_MAP_POINTS` clusters and every cluster fits the
+ * map (`mapLayout` keeps that zoom); at zoom 0 the radius grows until they
+ * are few enough. `undefined` for no points or more than `MAX_RECORD_POINTS`.
+ */
+export function clustersForMap(
+  points: readonly RecordPoint[],
+  maxZoom: number,
+): { readonly zoom: number; readonly clusters: readonly PointCluster[] } | undefined {
+  if (points.length > MAX_RECORD_POINTS) return undefined;
+  const valid = points.filter(validPoint);
+  if (valid.length === 0) return undefined;
+  const top = Math.max(
+    0,
+    Math.min(MAP_MAX_ZOOM, Math.trunc(Number.isFinite(maxZoom) ? maxZoom : 0)),
+  );
+  for (let z = top; z > 0; z--) {
+    const clusters = clusterPoints(valid, z);
+    if (clusters === undefined || clusters.length > MAX_MAP_POINTS) continue;
+    if (mapLayout(clusters, z)?.zoom === z)
+      return Object.freeze({ zoom: z, clusters: Object.freeze(clusters) });
+  }
+  for (let radius = 36; ; radius *= 2) {
+    const clusters = clusterPoints(valid, 0, radius);
+    if (clusters !== undefined && clusters.length <= MAX_MAP_POINTS) {
+      return Object.freeze({ zoom: 0, clusters: Object.freeze(clusters) });
+    }
+  }
 }

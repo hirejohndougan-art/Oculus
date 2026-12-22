@@ -54,6 +54,7 @@ const EVERY_BLOCK: Record<(typeof PAGE_BLOCK_TYPES)[number], SitePageBlock> = {
     message: "Wish you were here",
   },
   map: { type: "map", heading: "Where", places: [{ recordId: record }, { recordId: other }] },
+  recordmap: { type: "recordmap", heading: "All of it", linkedPlaces: true },
   collections: { type: "collections" },
   random: { type: "random", heading: "From the collection", count: 4 },
   richtext: {
