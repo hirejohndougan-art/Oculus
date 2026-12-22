@@ -5857,6 +5857,8 @@ export interface Preview {
   /** The site's stylesheet, and the colours and fonts it is made with. */
   readonly css: string;
   readonly look: Pick<Look, "colors" | "fonts">;
+  /** The body text size in CSS pixels, for the size check. */
+  readonly baseSize: number;
 }
 
 /** The most records a preview checks: as many as a page may show pictures of. */
@@ -8347,11 +8349,17 @@ export function publicPages(options: PublicPageOptions): {
         },
       });
       const page = layout(own, { title: "", main: html``, banner: false });
-      return { html: page.toString(), css: siteCss(own), look: lookPart };
+      return {
+        html: page.toString(),
+        css: siteCss(own),
+        look: lookPart,
+        baseSize: look.text.baseSize,
+      };
     }
     const page = validateSitePage({
       id: PREVIEW_ID,
-      title: "Preview",
+      // Never shown: only its widgets are taken from the page.
+      title: "1",
       address: "/preview",
       blocks: [],
       blueprint,
@@ -8377,7 +8385,7 @@ export function publicPages(options: PublicPageOptions): {
     if (images === "unavailable" || media === "unavailable") return undefined;
     const collections = await pageCollections(site, page.value, found, look);
     const reply = sitePage(look, page.value, found, images, media, collections, { token: "" });
-    return { html: reply.body, css: siteCss(look), look: lookPart };
+    return { html: reply.body, css: siteCss(look), look: lookPart, baseSize: look.text.baseSize };
   };
 
   return {

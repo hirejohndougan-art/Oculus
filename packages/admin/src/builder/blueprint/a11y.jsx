@@ -2,11 +2,11 @@
  * Accessibility checker panel: runs the canvas audit and lists issues.
  */
 import { wp } from './wp';
-import { useStore, titleOf } from './store';
+import { config, useStore, titleOf } from './store';
 import { Icon, Button } from './ui';
 import * as tree from './tree';
 
-const { useState, useEffect } = wp.element;
+const { useState, useEffect, useRef } = wp.element;
 const { __, sprintf } = wp.i18n;
 
 /** Messages for the canvas audit (also used by the publish check). */
@@ -40,9 +40,15 @@ const LEVELS = {
 export function A11yPanel( { canvas } ) {
 	const { state, dispatch } = useStore();
 	const [ issues, setIssues ] = useState( null );
+	const stateRef = useRef( state.elements );
+	stateRef.current = state.elements;
 	const run = () => {
 		const api = canvas();
-		setIssues( api && api.audit ? api.audit( A11Y_STRINGS ) : [] );
+		// Oculus's own check too, the one that decides at publishing; its contrast is by the settings, so the canvas's isn't said twice.
+		const own = config.checkElements ? config.checkElements( stateRef.current, ( config.post || {} ).templateType ) : [];
+		const seen = new Set( own.map( ( i ) => i.id ) );
+		const audit = api && api.audit ? api.audit( A11Y_STRINGS ) : [];
+		setIssues( [ ...own, ...audit.filter( ( i ) => 'h1-none' !== i.code && ! ( 'contrast' === i.code && seen.has( i.id ) ) ) ] );
 	};
 	// Re-check after edits settle.
 	useEffect( () => {

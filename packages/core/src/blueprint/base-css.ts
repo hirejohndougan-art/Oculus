@@ -51,12 +51,12 @@ export const BASE_RULES: readonly string[] = [
   ".bpb-button--xl{padding: 19px 42px; font-size: 19px;}",
   ".bpb-button__icon{width: 1.1em; height: 1.1em;}",
   ".bpb .screen-reader-text{position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;}",
-  "[class*=\"bpb-hover-\"]{transition: transform .3s ease;}",
+  '[class*="bpb-hover-"]{transition: transform .3s ease;}',
   ".bpb-hover-grow:hover{transform: scale(1.08);}",
   ".bpb-hover-shrink:hover{transform: scale(.92);}",
   ".bpb-hover-float:hover{transform: translateY(-6px);}",
   ".bpb-hover-sink:hover{transform: translateY(6px);}",
-  "@media (prefers-reduced-motion: reduce){[class*=\"bpb-hover-\"]:hover{transform: none; animation: none;}}",
+  '@media (prefers-reduced-motion: reduce){[class*="bpb-hover-"]:hover{transform: none; animation: none;}}',
   ".bpb-con{position: relative; display: flex; flex-direction: column; min-width: 0; --bpb-con-gap: var(--bpb-widgets-space, 20px);}",
   ".bpb-con > .bpb-con__inner{position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--bpb-con-gap); width: 100%; min-width: 0; margin: 0 auto;}",
   ".bpb-con--boxed > .bpb-con__inner{max-width: var(--bpb-content-width, 1140px);}",
@@ -85,7 +85,7 @@ export const BASE_RULES: readonly string[] = [
   ".bpb a:not(.bpb-button),.bpb-icon-list__text{overflow-wrap: anywhere;}",
   ".bpb-icon-list__link,.bpb-icon-list__text{min-width: 0;}",
   ".bpb [id]{scroll-margin-top: var(--bpb-anchor-offset, 0px);}",
-  "@media (max-width:47.99rem){.bpb input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"range\"]),.bpb select,.bpb textarea{font-size: max(16px, 1em);}}",
+  '@media (max-width:47.99rem){.bpb input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),.bpb select,.bpb textarea{font-size: max(16px, 1em);}}',
   ".bpb-heading{margin: 0; padding: 0; line-height: 1.2;}",
   ".bpb-heading a{color: inherit; text-decoration: none;}",
   ".bpb-heading--fill{-webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;}",
@@ -129,8 +129,8 @@ export const BASE_RULES: readonly string[] = [
   ".bpb-icon-list__text{transition: color var(--bpb-il-duration, .25s) ease;}",
   ".bpb-icon-list--divider.bpb-icon-list--stacked{gap: 0;}",
   ".bpb-icon-list--divider.bpb-icon-list--stacked .bpb-icon-list__item + .bpb-icon-list__item{margin-top: calc(var(--bpb-il-gap) / 2); padding-top: calc(var(--bpb-il-gap) / 2);}",
-  ".bpb-icon-list--divider.bpb-icon-list--stacked .bpb-icon-list__item + .bpb-icon-list__item::before{content: \"\"; position: absolute; top: 0; left: 0; width: var(--bpb-il-div-length); transform: translateY(-50%); border-top: var(--bpb-il-div-weight) var(--bpb-il-div-style) var(--bpb-il-div-color);}",
-  ".bpb-icon-list--divider.bpb-icon-list--inline .bpb-icon-list__item + .bpb-icon-list__item::before{content: \"\"; position: absolute; left: calc(var(--bpb-il-gap) / -2); top: 50%; height: var(--bpb-il-div-length); transform: translate(-50%, -50%); border-left: var(--bpb-il-div-weight) var(--bpb-il-div-style) var(--bpb-il-div-color);}",
+  '.bpb-icon-list--divider.bpb-icon-list--stacked .bpb-icon-list__item + .bpb-icon-list__item::before{content: ""; position: absolute; top: 0; left: 0; width: var(--bpb-il-div-length); transform: translateY(-50%); border-top: var(--bpb-il-div-weight) var(--bpb-il-div-style) var(--bpb-il-div-color);}',
+  '.bpb-icon-list--divider.bpb-icon-list--inline .bpb-icon-list__item + .bpb-icon-list__item::before{content: ""; position: absolute; left: calc(var(--bpb-il-gap) / -2); top: 50%; height: var(--bpb-il-div-length); transform: translate(-50%, -50%); border-left: var(--bpb-il-div-weight) var(--bpb-il-div-style) var(--bpb-il-div-color);}',
   ".bpb-search-wrap{display: flex;}",
   ".bpb-search{--bpb-search-h: 44px; --bpb-search-px: 14px; --bpb-search-gap: 8px; --bpb-search-bg: var(--bpb-c-inputBackground); display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 100%; margin: 0;}",
   ".bpb-search__label{font-size: 14px; font-weight: 600;}",
@@ -159,21 +159,21 @@ export const BASE_RULES: readonly string[] = [
   ".bpb-text--dc-framed > p:first-of-type::first-letter{border: var(--bpb-dc-line, 2px) solid var(--bpb-dc-box, currentColor);}",
   ".bpb-divider--pattern .bpb-divider__line{--bpb-divider-r: 1; height: var(--bpb-divider-size, 14px); border-top: 0; background-color: var(--bpb-divider-color, #c3cad4); -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-repeat: round no-repeat; mask-repeat: round no-repeat; -webkit-mask-position: left center; mask-position: left center; -webkit-mask-size: calc(var(--bpb-divider-size, 14px) * var(--bpb-divider-r)) 100%; mask-size: calc(var(--bpb-divider-size, 14px) * var(--bpb-divider-r)) 100%;}",
   ".bpb-divider--pattern .bpb-divider__line + .bpb-divider__element + .bpb-divider__line{-webkit-mask-position: right center; mask-position: right center;}",
-  ".bpb-divider--p-zigzag .bpb-divider__line{--bpb-divider-r: 1.5; -webkit-mask-image: url(\"{{ASSETS}}divider-zigzag.svg\"); mask-image: url(\"{{ASSETS}}divider-zigzag.svg\");}",
-  ".bpb-divider--p-wave .bpb-divider__line{--bpb-divider-r: 3; -webkit-mask-image: url(\"{{ASSETS}}divider-wave.svg\"); mask-image: url(\"{{ASSETS}}divider-wave.svg\");}",
-  ".bpb-divider--p-curly .bpb-divider__line{--bpb-divider-r: 2; -webkit-mask-image: url(\"{{ASSETS}}divider-curly.svg\"); mask-image: url(\"{{ASSETS}}divider-curly.svg\");}",
-  ".bpb-divider--p-slashes .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url(\"{{ASSETS}}divider-slashes.svg\"); mask-image: url(\"{{ASSETS}}divider-slashes.svg\");}",
-  ".bpb-divider--p-arrows .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-arrows.svg\"); mask-image: url(\"{{ASSETS}}divider-arrows.svg\");}",
-  ".bpb-divider--p-dots .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url(\"{{ASSETS}}divider-dots.svg\"); mask-image: url(\"{{ASSETS}}divider-dots.svg\");}",
-  ".bpb-divider--p-squares .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-squares.svg\"); mask-image: url(\"{{ASSETS}}divider-squares.svg\");}",
-  ".bpb-divider--p-circles .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-circles.svg\"); mask-image: url(\"{{ASSETS}}divider-circles.svg\");}",
-  ".bpb-divider--p-diamonds .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-diamonds.svg\"); mask-image: url(\"{{ASSETS}}divider-diamonds.svg\");}",
-  ".bpb-divider--p-crosses .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-crosses.svg\"); mask-image: url(\"{{ASSETS}}divider-crosses.svg\");}",
-  ".bpb-divider--p-plus .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-plus.svg\"); mask-image: url(\"{{ASSETS}}divider-plus.svg\");}",
-  ".bpb-divider--p-double .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url(\"{{ASSETS}}divider-double.svg\"); mask-image: url(\"{{ASSETS}}divider-double.svg\");}",
-  ".bpb-divider--p-dash-dot .bpb-divider__line{--bpb-divider-r: 1.75; -webkit-mask-image: url(\"{{ASSETS}}divider-dash-dot.svg\"); mask-image: url(\"{{ASSETS}}divider-dash-dot.svg\");}",
-  ".bpb-divider--p-triangles .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url(\"{{ASSETS}}divider-triangles.svg\"); mask-image: url(\"{{ASSETS}}divider-triangles.svg\");}",
-  ".bpb-divider--p-bumps .bpb-divider__line{--bpb-divider-r: 1.5; -webkit-mask-image: url(\"{{ASSETS}}divider-bumps.svg\"); mask-image: url(\"{{ASSETS}}divider-bumps.svg\");}",
+  '.bpb-divider--p-zigzag .bpb-divider__line{--bpb-divider-r: 1.5; -webkit-mask-image: url("{{ASSETS}}divider-zigzag.svg"); mask-image: url("{{ASSETS}}divider-zigzag.svg");}',
+  '.bpb-divider--p-wave .bpb-divider__line{--bpb-divider-r: 3; -webkit-mask-image: url("{{ASSETS}}divider-wave.svg"); mask-image: url("{{ASSETS}}divider-wave.svg");}',
+  '.bpb-divider--p-curly .bpb-divider__line{--bpb-divider-r: 2; -webkit-mask-image: url("{{ASSETS}}divider-curly.svg"); mask-image: url("{{ASSETS}}divider-curly.svg");}',
+  '.bpb-divider--p-slashes .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url("{{ASSETS}}divider-slashes.svg"); mask-image: url("{{ASSETS}}divider-slashes.svg");}',
+  '.bpb-divider--p-arrows .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-arrows.svg"); mask-image: url("{{ASSETS}}divider-arrows.svg");}',
+  '.bpb-divider--p-dots .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url("{{ASSETS}}divider-dots.svg"); mask-image: url("{{ASSETS}}divider-dots.svg");}',
+  '.bpb-divider--p-squares .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-squares.svg"); mask-image: url("{{ASSETS}}divider-squares.svg");}',
+  '.bpb-divider--p-circles .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-circles.svg"); mask-image: url("{{ASSETS}}divider-circles.svg");}',
+  '.bpb-divider--p-diamonds .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-diamonds.svg"); mask-image: url("{{ASSETS}}divider-diamonds.svg");}',
+  '.bpb-divider--p-crosses .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-crosses.svg"); mask-image: url("{{ASSETS}}divider-crosses.svg");}',
+  '.bpb-divider--p-plus .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-plus.svg"); mask-image: url("{{ASSETS}}divider-plus.svg");}',
+  '.bpb-divider--p-double .bpb-divider__line{--bpb-divider-r: 1; -webkit-mask-image: url("{{ASSETS}}divider-double.svg"); mask-image: url("{{ASSETS}}divider-double.svg");}',
+  '.bpb-divider--p-dash-dot .bpb-divider__line{--bpb-divider-r: 1.75; -webkit-mask-image: url("{{ASSETS}}divider-dash-dot.svg"); mask-image: url("{{ASSETS}}divider-dash-dot.svg");}',
+  '.bpb-divider--p-triangles .bpb-divider__line{--bpb-divider-r: 1.25; -webkit-mask-image: url("{{ASSETS}}divider-triangles.svg"); mask-image: url("{{ASSETS}}divider-triangles.svg");}',
+  '.bpb-divider--p-bumps .bpb-divider__line{--bpb-divider-r: 1.5; -webkit-mask-image: url("{{ASSETS}}divider-bumps.svg"); mask-image: url("{{ASSETS}}divider-bumps.svg");}',
   ".bpb-divider--el-left .bpb-divider__line:first-child,.bpb-divider--el-right .bpb-divider__line:last-child{flex: 0 0 var(--bpb-divider-el-offset, 0px);}",
   ".bpb-divider--el-left .bpb-divider__element{padding-left: 0;}",
   ".bpb-divider--el-right .bpb-divider__element{padding-right: 0;}",
@@ -185,19 +185,34 @@ export const BASE_RULES: readonly string[] = [
 
 /** The divider patterns' pictures, by file name. */
 export const PATTERNS: Readonly<Record<string, string>> = {
-  "divider-zigzag": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M0 6.5L6 1.5L12 6.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-wave": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8'><path d='M0 4C3 0 9 0 12 4S21 8 24 4' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-curly": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'><path d='M0 7A4 4 0 0 1 8 7A4 4 0 0 1 16 7' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-slashes": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M2 7L6 1' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-arrows": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M3 1.5L7 4L3 6.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-dots": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><circle cx='4' cy='4' r='1.6' fill='#000'/></svg>",
-  "divider-squares": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><rect x='2.5' y='1.5' width='5' height='5' fill='#000'/></svg>",
-  "divider-circles": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><circle cx='5' cy='4' r='2.6' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-diamonds": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M5 0.8L8.2 4L5 7.2L1.8 4Z' fill='#000'/></svg>",
-  "divider-crosses": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M3 2L7 6M7 2L3 6' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-plus": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M5 1.5V6.5M2.5 4H7.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-double": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M0 2.5H8M0 5.5H8' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
-  "divider-dash-dot": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'><path d='M1 4H7' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='10.5' cy='4' r='1.1' fill='#000'/></svg>",
-  "divider-triangles": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M0 7.5L5 1L10 7.5Z' fill='#000'/></svg>",
-  "divider-bumps": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M0 8A6 6 0 0 1 12 8Z' fill='#000'/></svg>",
+  "divider-zigzag":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M0 6.5L6 1.5L12 6.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-wave":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8'><path d='M0 4C3 0 9 0 12 4S21 8 24 4' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-curly":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'><path d='M0 7A4 4 0 0 1 8 7A4 4 0 0 1 16 7' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-slashes":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M2 7L6 1' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-arrows":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M3 1.5L7 4L3 6.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-dots":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><circle cx='4' cy='4' r='1.6' fill='#000'/></svg>",
+  "divider-squares":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><rect x='2.5' y='1.5' width='5' height='5' fill='#000'/></svg>",
+  "divider-circles":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><circle cx='5' cy='4' r='2.6' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-diamonds":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M5 0.8L8.2 4L5 7.2L1.8 4Z' fill='#000'/></svg>",
+  "divider-crosses":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M3 2L7 6M7 2L3 6' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-plus":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M5 1.5V6.5M2.5 4H7.5' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-double":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M0 2.5H8M0 5.5H8' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>",
+  "divider-dash-dot":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'><path d='M1 4H7' stroke='#000' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='10.5' cy='4' r='1.1' fill='#000'/></svg>",
+  "divider-triangles":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'><path d='M0 7.5L5 1L10 7.5Z' fill='#000'/></svg>",
+  "divider-bumps":
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'><path d='M0 8A6 6 0 0 1 12 8Z' fill='#000'/></svg>",
 };

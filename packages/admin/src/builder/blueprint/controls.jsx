@@ -5,6 +5,7 @@
  * Responsive controls are wrapped by <Field> which reads/writes the
  * device-specific key (name, name_tablet, name_mobile).
  */
+import { StepSelect, locked, stepsFor } from './lock';
 import { wp } from './wp';
 import { config, presetFor, useStore } from './store';
 import { Icon, Popover } from './ui';
@@ -654,6 +655,23 @@ function ColorPicker( { value, rawValue, onChange, onPickGlobal, globals, canSav
 	};
 	const hueColor = toHex6( hsvToRgb( { h: hsv.h, s: 100, v: 100 } ) );
 	const solid = toHex6( rgb );
+	if ( locked() ) {
+		const outside = !! rawValue && 0 !== String( rawValue ).indexOf( 'globals/' );
+		return (
+			<div className="bpb-cpick">
+				{ outside && <p className="bpb-field__help bpb-field__help--error">{ __( 'This color isn\'t one of the theme\'s. Choose one of these before publishing.', 'blueprint-builder' ) }</p> }
+				<div className="bpb-color__globals">
+					<div className="bpb-color__label">{ __( 'The theme\'s colors', 'blueprint-builder' ) }</div>
+					{ globals.map( ( c ) => (
+						<button key={ c._id } type="button" className={ 'bpb-color__gl' + ( rawValue === 'globals/' + c._id ? ' is-active' : '' ) } aria-pressed={ rawValue === 'globals/' + c._id } onClick={ () => onPickGlobal( 'globals/' + c._id ) }>
+							<span style={ { background: c.color } } />
+							{ c.title }
+						</button>
+					) ) }
+				</div>
+			</div>
+		);
+	}
 	const recentShown = recent.filter( ( c ) => 0 !== c.indexOf( 'globals/' ) || globals.some( ( g ) => 'globals/' + g._id === c ) );
 	return (
 		<div className="bpb-cpick">
@@ -840,6 +858,10 @@ export function SliderControl( { id, control, value, onChange, placeholderValue,
 	const size = v.size !== undefined ? v.size : '';
 	const ph = placeholderValue && '' !== placeholderValue.size && undefined !== placeholderValue.size ? String( placeholderValue.size ) : '';
 	const set = ( s, u ) => onChange( '' === s && u === unit ? undefined : { size: s, unit: u } );
+	const steps = locked() ? stepsFor( control ) : null;
+	if ( steps ) {
+		return <StepSelect id={ id } steps={ steps } value={ value } onChange={ onChange } placeholderValue={ placeholderValue } name={ control.label } />;
+	}
 	const kitVars = ( ( config.kitLive || config.kit || {} ).variables ) || [];
 	if ( v.var ) {
 		const found = kitVars.find( ( x ) => x._id === v.var );
@@ -912,18 +934,27 @@ export function DimensionsControl( { control, value, onChange, placeholderValue,
 		const empty = sides.every( ( s ) => '' === next[ s ] || undefined === next[ s ] );
 		onChange( empty ? undefined : next );
 	};
+	// The ADA lock: each side is a step, in pixels.
+	const lockedSteps = locked() ? ( stepsFor( { units: [ 'px' ], range: control.range } ) || [] ) : null;
+	const setStep = ( side, n ) => {
+		const next = { ...v, unit: 'px', linked };
+		( linked ? sides : [ side ] ).forEach( ( x ) => ( next[ x ] = n ? n.size : '' ) );
+		onChange( sides.every( ( x ) => '' === next[ x ] || undefined === next[ x ] ) ? undefined : next );
+	};
 	return (
-		<div className="bpb-dims">
+		<div className={ 'bpb-dims' + ( lockedSteps ? ' bpb-dims--steps' : '' ) }>
 			{ sides.map( ( s ) => (
 				<label key={ s } className="bpb-dims__side">
-					<input type="number" className="bpb-input bpb-input--num" value={ v[ s ] ?? '' } placeholder={ ph[ s ] !== undefined && '' !== ph[ s ] ? String( ph[ s ] ) : '' } onChange={ ( e ) => set( s, e.target.value ) } onKeyDown={ ( e ) => numberKey( e, v[ s ] ?? ph[ s ] ?? '', { step: 'em' === unit || 'rem' === unit ? 0.1 : 1 }, ( n ) => set( s, n ) ) } />
+					{ lockedSteps ? (
+						<StepSelect steps={ lockedSteps } name={ ( control.label || '' ) + ': ' + labels[ s ] } value={ 'number' === typeof v[ s ] ? { size: v[ s ], unit } : undefined } onChange={ ( n ) => setStep( s, n ) } />
+					) : <input type="number" className="bpb-input bpb-input--num" value={ v[ s ] ?? '' } placeholder={ ph[ s ] !== undefined && '' !== ph[ s ] ? String( ph[ s ] ) : '' } onChange={ ( e ) => set( s, e.target.value ) } onKeyDown={ ( e ) => numberKey( e, v[ s ] ?? ph[ s ] ?? '', { step: 'em' === unit || 'rem' === unit ? 0.1 : 1 }, ( n ) => set( s, n ) ) } /> }
 					<span>{ labels[ s ] }</span>
 				</label>
 			) ) }
 			<button type="button" className={ 'bpb-dims__link' + ( linked ? ' is-on' : '' ) } aria-pressed={ linked } title={ linked ? __( 'Linked values', 'blueprint-builder' ) : __( 'Separate values', 'blueprint-builder' ) } onClick={ () => onChange( { ...v, unit, linked: ! linked } ) }>
 				<Icon name={ linked ? 'link2' : 'unlink' } size={ 14 } />
 			</button>
-			{ units.length > 1 && (
+			{ units.length > 1 && ! lockedSteps && (
 				<select className="bpb-unit" value={ unit } onChange={ ( e ) => {
 					const to = e.target.value;
 					const next = { ...v, linked, unit: to };
@@ -1403,7 +1434,7 @@ function TypographyControl( { control, value, onChange, device, setDevice, el } 
 	return (
 		<GroupShell label={ control.label } summary={ summary } hasValue={ !! value } onReset={ () => onChange( undefined ) }>
 			<Sub { ...p } def={ { name: 'global', type: 'select', label: __( 'Global font', 'blueprint-builder' ), options: globalOpts } } />
-			<Sub { ...p } def={ { name: 'family', type: 'select', label: __( 'Family', 'blueprint-builder' ), options: famOpts } } />
+			{ ( ! locked() || obj.family ) && <Sub { ...p } def={ { name: 'family', type: 'select', label: __( 'Family', 'blueprint-builder' ), options: locked() ? { '': famOpts[ '' ], [ obj.family ]: famOpts[ obj.family ] || obj.family } : famOpts } } /> }
 			<Sub { ...p } def={ { name: 'size', type: 'slider', label: __( 'Size', 'blueprint-builder' ), basis: 'font', responsive: true, units: [ 'px', 'em', 'rem', 'vw' ], range: { px: { min: 6, max: 160 } } } } />
 			<Sub { ...p } def={ { name: 'weight', type: 'select', label: __( 'Weight', 'blueprint-builder' ), options: weights } } />
 			<Sub { ...p } def={ { name: 'transform', type: 'select', label: __( 'Transform', 'blueprint-builder' ), options: { '': __( 'Default', 'blueprint-builder' ), uppercase: 'UPPERCASE', lowercase: 'lowercase', capitalize: 'Capitalize', none: __( 'Normal', 'blueprint-builder' ) } } } />

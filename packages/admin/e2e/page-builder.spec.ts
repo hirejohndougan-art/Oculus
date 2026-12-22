@@ -5,7 +5,7 @@
 // refusal or script error may happen on the way (D-634: the canvas has the
 // admin's own strict policy).
 import { expect, test, type Page } from "@playwright/test";
-import { collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, seed, signInRoot } from "./helpers";
 
 /** A small plain picture. */
 const PNG =
@@ -86,6 +86,39 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await editor.locator(".bpb-rte__area").fill("Open every invented Tuesday.");
   await expect(canvas.getByText("Open every invented Tuesday.")).toBeVisible();
 
+  // By keyboard only: the chosen picture moves among its neighbours, and Undo puts it back.
+  const order = () =>
+    canvas.locator(".bpb-widget").evaluateAll((all) => all.map((e) => e.getAttribute("data-id")));
+  const before = await order();
+  await picture.click();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(order).not.toEqual(before);
+  await page.keyboard.press("Control+z");
+  await expect.poll(order).toEqual(before);
+
+  // Oculus's own check of what is on the canvas.
+  await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
+  await editor.getByRole("button", { name: "Accessibility" }).first().click();
+  await expect(editor.locator(".bpb-a11y__sum")).toBeVisible();
+  await page.waitForTimeout(1200);
+  await shot(page, "8b-check");
+
+  // The accent is too faint for words on this theme: found at its heading, and not published.
+  await expect(editor.locator(".bpb-a11y__item", { hasText: "contrast" })).toHaveCount(1);
+  await editor.getByRole("button", { name: "Publish", exact: true }).click();
+  const stopped = editor.getByRole("alertdialog").or(editor.getByRole("dialog"));
+  await expect(stopped).toContainText("contrast");
+  await shot(page, "8c-stopped");
+  await expect(stopped.getByRole("button", { name: /anyway/i })).toHaveCount(0);
+  await stopped.getByRole("button", { name: /Go back/ }).click();
+  await canvas.getByRole("heading", { name: "Visit the invented archive" }).click();
+  await editor.getByRole("tab", { name: "Style", exact: true }).click();
+  await editor
+    .getByRole("button", { name: /Choose color/ })
+    .first()
+    .click();
+  await editor.getByRole("button", { name: "Links", exact: true }).first().click();
+
   // Published: anything the check finds is asked about first.
   await editor.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(
@@ -142,5 +175,10 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await editor.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(canvas.getByRole("link", { name: "Browse" })).toBeVisible();
   await shot(page, "e-menu");
+  // The editor itself passes the accessibility rules (its canvas is the site's page, checked as one).
+  await page.locator("iframe.bpb-frame").evaluate((f) => {
+    f.style.display = "none";
+  });
+  await accessible(page, "The page builder");
   expect(errors).toEqual([]);
 });

@@ -27,6 +27,7 @@
  *
  * Pure and total: never throws, never reads anything but its input.
  */
+import { PART_GROUNDS, checkElementsAccessibility } from "./blueprint/accessibility.js";
 import { elementBlocks } from "./blueprint/blocks.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
@@ -486,7 +487,27 @@ function checkElements(
   key: string,
   where: string,
   isPage: boolean,
+  design: DesignForAccessibility,
+  part?: "header" | "footer",
 ): void {
+  if (design.theme !== undefined) {
+    const { colors, baseSize } = design.theme;
+    for (const f of checkElementsAccessibility({
+      elements: blueprint.elements,
+      colors,
+      baseSize,
+      ...(part === undefined ? {} : { ground: PART_GROUNDS[part] }),
+    })) {
+      // Advanced design (T-199f): the lock is off, so these are warnings.
+      out.add(
+        design.advancedDesign === true ? "minor" : f.severity,
+        f.code,
+        [...path, "elements", ...f.path],
+        `${key}/${f.elementId}/${f.what.replaceAll(" ", "-")}`,
+        `${where}, ${f.message}`,
+      );
+    }
+  }
   const shown = elementBlocks(blueprint.elements).filter((b) => b.decoration !== true);
   checkBlocks(
     out,
@@ -580,6 +601,7 @@ export function checkDesignAccessibility(
         `pages/${page.id}/blueprint`,
         where,
         true,
+        design,
       );
     } else if (page.layout === undefined) {
       checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
@@ -640,6 +662,8 @@ export function checkDesignAccessibility(
         `headerFooter/${part}/blueprint`,
         hfNames[part],
         false,
+        design,
+        part,
       );
       continue;
     }
@@ -678,10 +702,7 @@ export function checkDesignAccessibility(
         path: ["headerFooter", part, "layout"],
         key: `headerFooter/${part}/layout`,
         where: hfNames[part],
-        ground:
-          part === "header"
-            ? { background: "headerBackground", text: "headerText", heading: "headerTitle" }
-            : { background: "footerBackground", text: "footerText", heading: "footerText" },
+        ground: PART_GROUNDS[part],
       })) {
         out.add(f.severity, f.code, f.path, f.key, f.message);
       }

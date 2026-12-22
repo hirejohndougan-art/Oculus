@@ -2,7 +2,7 @@
  * Blueprint's editor on a page, header or footer of a site (T-199c): reads
  * the site, opens the editor over the whole window, and answers its picture
  * picker. The editor lives in its own element beside the admin's, which is
- * set aside (`inert`) while it is open. Leaving it loads the next screen
+ * set aside (`hidden`) while it is open. Leaving it loads the next screen
  * afresh, since the editor's files keep the page they were opened with.
  */
 import "../../words";
@@ -21,13 +21,15 @@ import type {
 } from "../../../sitedesign/types";
 import { needsReload, openBlueprint } from "../open";
 import type { MediaRequest, PickedMedia } from "../wp";
+import type { AdvancedDesignState } from "../../../sitesettings/AdvancedDesignSection";
+import { panelCheck } from "./check";
 import { editorConfig } from "./config";
 import { blueprintHost } from "./host";
 import { OwnWidgets } from "./own";
 import { PicturePicker } from "./PicturePicker";
 import { Pictures } from "./pictures";
 import { EditedSite, isPart } from "./site";
-import { editorElements } from "./values";
+import { editorElements, type Values } from "./values";
 
 interface Asked {
   readonly request: MediaRequest;
@@ -109,7 +111,11 @@ export function EditorScreen() {
       return;
     }
     const open = async () => {
-      const [site, look] = await Promise.all([EditedSite.open(siteId), lookOf(siteId)]);
+      const [site, look, lock] = await Promise.all([
+        EditedSite.open(siteId),
+        lookOf(siteId),
+        api<AdvancedDesignState>(`/api/sites/${encodeURIComponent(siteId)}/advanced-design`),
+      ]);
       const copy = site.has(id) ? site.copy(id) : undefined;
       if (copy === undefined) {
         setProblem(t("builder.page_gone"));
@@ -118,17 +124,26 @@ export function EditorScreen() {
       const pictures = new Pictures(siteId);
       const own = new OwnWidgets(site);
       const [start] = await Promise.all([own.start(), pictures.know(copy.page.elements)]);
-      const elements = editorElements(copy.page.elements, {
-        pages: site.pages,
+      const values: Values = {
+        get pages() {
+          return site.pages;
+        },
         pictureUrl: (p) => pictures.url(p),
-      });
+      };
+      const elements = editorElements(copy.page.elements, values);
+      const shown = start.look ?? look;
       const root = document.createElement("div");
       document.body.append(root);
-      document.getElementById("root")?.setAttribute("inert", "");
+      document.getElementById("root")?.setAttribute("hidden", "");
       const config = editorConfig({
         site,
         id,
-        look: start.look ?? look,
+        look: shown,
+        advanced: lock.enabled,
+        check: panelCheck(
+          { colors: shown.colors, baseSize: start.baseSize ?? 16, advanced: lock.enabled },
+          values,
+        ),
         user: { id: me.userId, name: me.displayName },
         language: adminLanguage(),
         elements,
@@ -150,7 +165,7 @@ export function EditorScreen() {
       );
     };
     open().catch((error: unknown) => {
-      document.getElementById("root")?.removeAttribute("inert");
+      document.getElementById("root")?.removeAttribute("hidden");
       setProblem(problemText(error));
     });
   }, [siteId, id, me]);

@@ -138,6 +138,10 @@ export interface OpenWith {
   readonly user: { readonly id: string; readonly name: string };
   readonly language: string;
   readonly elements: readonly object[];
+  /** Whether the site has Advanced design on (T-131f). */
+  readonly advanced: boolean;
+  /** Oculus's own accessibility check of what is on the canvas, in the editor's shape. */
+  readonly check: (elements: readonly unknown[], part: string) => readonly object[];
   /** The public site's own stylesheet in the look being drafted, or "". */
   readonly siteCss: string;
 }
@@ -225,6 +229,10 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
     dashboard: post.listUrl,
     notes: [],
     saving: savingOf(site, id),
+    // The ADA lock (T-199f): on unless a system manager turned on Advanced design.
+    locked: !open.advanced,
+    lockUrl: `/sites/${encodeURIComponent(site.siteId)}/settings`,
+    checkElements: open.check,
     publishCheck: { mode: "warn", canOverride: true },
     baseCss: blueprintBaseCss({ asset: assetUrl, editor: true }),
     themeCss: themeCss(look, open.siteCss),
