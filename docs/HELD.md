@@ -6,6 +6,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 - T-171d1 · NAGPRA consulting parties and the record of consultation · autopilot/T-171d · fad389aa6 · built on autopilot/T-171c2 with autopilot/T-166 merged in (migration order) · tests passed 181 (core consultation, NAGPRA service, API, admin screen, migrations, catalog fingerprints regenerated); build and budgets passed (admin 548 of 570 KB) · migration 0625, D-635
 - S-476 · Sorting records through a saved set or a collection; a new person from a typed name · autopilot/S-476 · e7f1e2ed6 · built on main da096faba · tests passed 16 (reconcile wizard, link typed names, catalogs); build and budgets passed (admin 548 of 570 KB) · no decision or migration number
+- T-116 part .xlsx · Spreadsheet import reads Excel workbooks · autopilot/T-116 · a63491b3a · built on main 3c6b1bfc7 · tests passed 22 (workbook reader, import routes, import screen, catalogs); build and budgets passed (admin 547 of 570 KB; start-up 339 of 340) · D-636
 
 ## Phase 9: Blueprint's editor (John's page builder chat)
 
