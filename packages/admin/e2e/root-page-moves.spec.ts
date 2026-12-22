@@ -12,7 +12,7 @@ test("widgets are dragged, moved and typed in on the canvas", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
   const site = /^\/sites\/([^/]+)/.exec(href ?? "")?.[1] ?? "";
-  await page.goto(`/sites/${site}/design/pages/${pageId}/editor`);
+  await page.goto(`/sites/${site}/design/pages/${pageId}/builder`);
   const editor = page.locator("#bpb-editor");
   const canvas = page.frameLocator("iframe.bpb-frame");
   const hours = canvas.getByRole("heading", { name: "Opening hours, invented" });
@@ -22,7 +22,9 @@ test("widgets are dragged, moved and typed in on the canvas", async ({ page }) =
     columns
       .nth(i)
       .locator(".bpb-widget")
-      .evaluateAll((all) => all.map((e) => /bpb-widget-([\w-]+)/.exec(e.className)?.[1]));
+      .evaluateAll((all) =>
+        all.map((e) => /bpb-widget-([\w-]+)/.exec(e.getAttribute("class") ?? "")?.[1] ?? ""),
+      );
   const first = await holds(0);
   const second = await holds(1);
 

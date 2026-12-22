@@ -17,12 +17,13 @@ import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
 import { t } from "../../../i18n";
 import { confirmationOf, issuesOf, type Issue } from "../../../settings/templateForm";
+import { asBuilt } from "../../pages";
 import { writeTarget } from "../../richtext";
 import type { BlueprintHost, BlueprintRequest } from "../wp";
 import { assetUrl, postOf, savingOf, stackOf, titleOf } from "./config";
 import type { OwnWidgets } from "./own";
 import type { Pictures } from "./pictures";
-import { ChangedElsewhere, asBlueprint, type EditedSite, type Target } from "./site";
+import { ChangedElsewhere, type EditedSite, type Target } from "./site";
 import { LinkProblem, editorElements, pageElementsOf, richHtml, type Values } from "./values";
 
 /** A refusal in the shape the editor reads. */
@@ -288,7 +289,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     if (route.startsWith("GET /bpb/v1/library/templates/")) {
       const found = (await templates()).find((one) => one.id === last);
       if (found === undefined) throw new EditorProblem("gone", t("builder.bp.template_gone"));
-      return { elements: await shown(asBlueprint({ ...found, blocks: [] })) };
+      return { elements: await shown(asBuilt({ ...found, blocks: [] })) };
     }
     if (route.startsWith("DELETE /bpb/v1/library/templates/")) {
       return api(`${base}/builder-templates/${encodeURIComponent(last)}`, { method: "DELETE" });
@@ -330,7 +331,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       `${base}/pages/${encodeURIComponent(id)}/revisions/${encodeURIComponent(n)}`,
     );
     return {
-      elements: await shown(asBlueprint({ ...found, blocks: [] })),
+      elements: await shown(asBuilt({ ...found, blocks: [] })),
       page_settings: {},
       title: found.title,
     };

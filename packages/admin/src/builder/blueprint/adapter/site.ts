@@ -5,8 +5,7 @@
  * with each save; when someone else has changed it since, their change to
  * anything else is kept and only a change to this same page is asked about.
  */
-import { convertLayout, type BlueprintPage } from "@oculus/core/blueprint";
-import { layoutFromBlocks, type PageLayout } from "@oculus/core/builder";
+import type { BlueprintPage } from "@oculus/core/blueprint";
 import { ApiError, api } from "../../../api";
 import type {
   HeaderFooterDraftView,
@@ -18,7 +17,7 @@ import type {
   SitePages,
   SitePagesView,
 } from "../../../sitedesign/types";
-import { freshId } from "../../model";
+import { asBuilt, type StoredPart } from "../../pages";
 
 /** A page by its ID, or the site's header or footer. */
 export type Target = string;
@@ -30,23 +29,7 @@ export interface Copy {
   readonly page: BlueprintPage;
 }
 
-interface Stored {
-  readonly blueprint?: BlueprintPage;
-  readonly layout?: PageLayout;
-  readonly blocks: readonly unknown[];
-}
-
-/** A page as the new editor shows it; one it hasn't saved yet is turned from the old format, unsaved. */
-export function asBlueprint(stored: Stored, id: Target = ""): BlueprintPage {
-  if (stored.blueprint !== undefined) return stored.blueprint;
-  const layout =
-    stored.layout ??
-    layoutFromBlocks(stored.blocks as Parameters<typeof layoutFromBlocks>[0], freshId);
-  return convertLayout(layout, PLAIN_LOOK, isPart(id) ? id : "page");
-}
-
-/** The spacing, corners and lines an old page is turned with here; the switch-over uses the theme's. */
-export const PLAIN_LOOK = { spacing: 1, corner: 4, borderWidth: 1 };
+type Stored = StoredPart;
 
 interface Doc<T> {
   readonly value: T;
@@ -120,7 +103,7 @@ export class EditedSite {
   copy(id: Target, live = false): Copy | undefined {
     const stored = this.stored(id, live);
     if (stored === undefined) return undefined;
-    return { title: titleOf(stored, id), page: asBlueprint(stored, id) };
+    return { title: titleOf(stored, id), page: asBuilt(stored, isPart(id) ? id : undefined) };
   }
 
   isLive(id: Target): boolean {

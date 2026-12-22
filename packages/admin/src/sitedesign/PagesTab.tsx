@@ -32,14 +32,10 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import {
-  EMPTY_LAYOUT,
-  layoutBlocks,
-  layoutFromBlocks,
-  newNodeId,
-  type PageLayout,
-} from "@oculus/core/builder";
+import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
+import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
+import type { RichBlock, RichRun } from "../builder/richtext";
 import { api, problemText } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
@@ -199,6 +195,10 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
 
 export function sitePagesKey(siteId: string) {
   return ["site", siteId, "pages"] as const;
+}
+
+export function siteHeaderFooterKey(siteId: string) {
+  return ["site", siteId, "header-footer"] as const;
 }
 
 function designDraftKey(siteId: string) {
@@ -442,27 +442,6 @@ function isBuilt(row: { readonly layout?: PageLayout; readonly blueprint?: Bluep
   return row.layout !== undefined || row.blueprint !== undefined;
 }
 
-/**
- * A simple page's row as a builder page that draws the same (T-131u, D-247):
- * core's `layoutFromBlocks`, one widget per block in order; its popup kept.
- */
-function switchedRow(row: PageRow): PageRow {
-  if (isBuilt(row)) return row;
-  const blocks = row.blocks.map(pageBlockOf) as Parameters<typeof layoutFromBlocks>[0];
-  return {
-    ...row,
-    blocks: [],
-    layout: layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken)),
-  };
-}
-
-/** A new page's layout from `blocks` (T-131u2): every new page is a builder page. */
-function newLayout(blocks: readonly SitePageBlock[]): PageLayout {
-  return blocks.length === 0
-    ? EMPTY_LAYOUT
-    : layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken));
-}
-
 /** What a page holds as blocks: a builder page's widgets that are blocks, or a simple page's. */
 function blocksOfRow(row: PageRow): readonly SitePageBlock[] {
   if (row.blueprint !== undefined) {
@@ -630,11 +609,30 @@ export function swap<T>(list: readonly T[], index: number, by: -1 | 1): readonly
   return copy;
 }
 
+/** Moves the whole site to the page builder's format, live and in draft (T-199g). */
+function useMove(siteId: string) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const done = await api<{ kept: readonly string[] }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/to-blueprint`,
+        { method: "POST", body: {} },
+      );
+      // Read again before the form shows them.
+      await queries.invalidateQueries({ queryKey: designDraftKey(siteId) });
+      await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
+      await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(siteId) });
+      return done;
+    },
+  });
+}
+
 export function PagesTab(props: {
   readonly siteId: string;
   readonly draft: PagesDraftView | null;
 }) {
   const live = useSitePages(props.siteId);
+  const move = useMove(props.siteId);
   if (props.draft === null && live.data === undefined) {
     return live.error === null ? (
       <p role="status">{t("admin.sitedesign.pages_tab.loading")}</p>
@@ -645,13 +643,23 @@ export function PagesTab(props: {
     );
   }
   const start = props.draft?.pages ?? live.data?.pages ?? { pages: [] };
-  return <PagesForm siteId={props.siteId} draft={props.draft} start={start} />;
+  return (
+    <PagesForm
+      // The pages read again after the move: nothing typed is lost, as it waits for a save.
+      key={move.data === undefined ? "before" : "moved"}
+      siteId={props.siteId}
+      draft={props.draft}
+      start={start}
+      move={move}
+    />
+  );
 }
 
 function PagesForm(props: {
   readonly siteId: string;
   readonly draft: PagesDraftView | null;
   readonly start: SitePages;
+  readonly move: ReturnType<typeof useMove>;
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
@@ -667,7 +675,6 @@ function PagesForm(props: {
     return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
   });
   const [saved, setSaved] = useState(false);
-  const [switchedAll, setSwitchedAll] = useState(false);
   // The starter wording's "include only if" features (T-102): picked from
   // what the site uses where the admin can tell, changed by the editor.
   const access = usePublicAccess(siteId);
@@ -688,6 +695,13 @@ function PagesForm(props: {
       return reply.pages;
     },
   });
+
+  /** The pages still kept the way the builders before this one kept them. */
+  const toMove = props.start.pages.filter((p) => p.blueprint === undefined).length;
+  const unsaved =
+    JSON.stringify(pages.map(pageOf)) !==
+    JSON.stringify(props.start.pages.map((p) => pageOf(pageRowOf(p))));
+  const move = props.move;
 
   function changePage(id: string, update: (page: PageRow) => PageRow) {
     setSaved(false);
@@ -766,8 +780,8 @@ function PagesForm(props: {
         blocks: [],
         popupGlobalId: "",
         popupTitle: "",
-        // A builder page (T-131u2): the starter wording as one widget per block.
-        layout: newLayout(starter ? legalStarterBlocks(legal.kind, features) : []),
+        // The starter wording as one widget per block.
+        blueprint: builtFromBlocks(starter ? legalStarterBlocks(legal.kind, features) : []),
       },
     ]);
     setEditing(id);
@@ -785,25 +799,34 @@ function PagesForm(props: {
       {pages.length === 0 ? (
         <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_pages")}</p>
       ) : null}
-      {/* The switch-over (T-131u, D-247): every simple page as a builder page that draws the same. */}
-      {pages.some((p) => !isBuilt(p)) ? (
-        <Note tone="blue">
-          {t("builder.pages.switch_all_lead", {
-            count: pages.filter((p) => !isBuilt(p)).length,
-          })}{" "}
-          <Button
-            variant="secondary"
-            onPress={() => {
-              setPages((old) => old.map(switchedRow));
-              setSwitchedAll(true);
-            }}
-          >
-            {t("builder.pages.switch_all")}
-          </Button>
+      {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
+      {toMove > 0 || move.data !== undefined ? (
+        <Note tone={move.data === undefined ? "blue" : "green"}>
+          {move.data === undefined ? (
+            <>
+              {t("builder.pages.move_lead", { count: toMove })}{" "}
+              <Button
+                variant="secondary"
+                isDisabled={move.isPending || unsaved}
+                onPress={() => {
+                  move.mutate();
+                }}
+              >
+                {t("builder.pages.move")}
+              </Button>
+            </>
+          ) : move.data.kept.length === 0 ? (
+            t("builder.pages.moved")
+          ) : (
+            t("builder.pages.moved_but", { names: move.data.kept.join(", ") })
+          )}
         </Note>
-      ) : switchedAll ? (
-        <Note tone="green">{t("builder.pages.switched_all")}</Note>
       ) : null}
+      {move.error === null ? null : (
+        <Note tone="amber" alert>
+          {problemText(move.error)}
+        </Note>
+      )}
       <ul className={styles.menuList}>
         {pages.map((p, i) => {
           const name = p.title.trim() === "" ? "A new page" : p.title;
@@ -815,7 +838,6 @@ function PagesForm(props: {
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
                   <>
                     {" "}
-                    {/* The page builder (T-131q): a simple page is offered the switch there. */}
                     <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
                       {t("builder.pages.open_in_builder")}
                     </TextLink>
@@ -860,7 +882,7 @@ function PagesForm(props: {
           setSaved(false);
           setPages((old) => [
             ...old,
-            // Every new page is a builder page (T-131u2, D-247).
+            // Every new page is made in the page builder.
             {
               id,
               title: "",
@@ -868,7 +890,7 @@ function PagesForm(props: {
               blocks: [],
               popupGlobalId: "",
               popupTitle: "",
-              layout: EMPTY_LAYOUT,
+              blueprint: EMPTY_BUILT,
             },
           ]);
           setEditing(id);
@@ -974,33 +996,17 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
-          {!isBuilt(page) ? (
-            // The simple block editor is retired (T-131u2, D-247): a page still
-            // on it is switched to the builder, drawn the same, to change it.
-            <Note tone="blue">
-              {t("builder.pages.simple_page", { count: page.blocks.length })}{" "}
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  changePage(page.id, switchedRow);
-                }}
-              >
-                {t("builder.pages.switch_page")}
-              </Button>
-            </Note>
-          ) : (
-            <Note tone="blue">
-              {t("builder.pages.builder_page")}{" "}
-              {saved || props.start.pages.some((x) => x.id === page.id) ? (
-                <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
-                  {t("builder.pages.open")}
-                </TextLink>
-              ) : (
-                t("builder.pages.save_first")
-              )}
-            </Note>
-          )}
-          {at(index, "blocks").length > 0 || at(index, "layout").length > 0 ? (
+          <Note tone="blue">
+            {t("builder.pages.builder_page")}{" "}
+            {saved || props.start.pages.some((x) => x.id === page.id) ? (
+              <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
+                {t("builder.pages.open")}
+              </TextLink>
+            ) : (
+              t("builder.pages.save_first")
+            )}
+          </Note>
+          {["blocks", "layout", "blueprint"].some((key) => at(index, key).length > 0) ? (
             <Note tone="amber">{t("builder.pages.fix_in_builder")}</Note>
           ) : null}
           {globals.length === 0 && page.popupGlobalId === "" ? null : (
@@ -1148,6 +1154,14 @@ function PagesForm(props: {
  * A record chosen by its ID, or found by words in the staff list (at most
  * 10 shown) and chosen with Use.
  */
+/** A page builder's formatted text, each paragraph or list item as its words. */
+function richTexts(block: { readonly type: string }): readonly string[] {
+  if (block.type !== "richtext") return [];
+  const { content } = block as unknown as { readonly content: readonly RichBlock[] };
+  const words = (runs: readonly RichRun[]) => runs.map((r) => r.text).join("");
+  return content.flatMap((c) => (c.type === "paragraph" ? [words(c.runs)] : c.items.map(words)));
+}
+
 /**
  * A legal page's words still in [square brackets] (T-102), listed above
  * its fields so they are easy to find: the starter wording's are to fill
@@ -1162,7 +1176,7 @@ function BracketsLeft(props: {
   const texts = [
     props.title,
     ...props.blocks.flatMap((b) =>
-      b.type === "heading" ? [b.text] : b.type === "text" ? b.paragraphs : [],
+      b.type === "heading" ? [b.text] : b.type === "text" ? b.paragraphs : richTexts(b),
     ),
   ];
   const left = [...new Set(texts.flatMap((t) => bracketsIn(t, true)))];

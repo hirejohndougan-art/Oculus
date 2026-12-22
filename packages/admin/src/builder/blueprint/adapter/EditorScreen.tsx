@@ -8,7 +8,7 @@
 import "../../words";
 import { useEffect, useRef, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
-import { api, problemText } from "../../../api";
+import { ApiError, api, problemText } from "../../../api";
 import { Note, TextLink } from "../../../components/ui";
 import type { FrameContext } from "../../../frame/Frame";
 import { adminLanguage, t } from "../../../i18n";
@@ -166,7 +166,9 @@ export function EditorScreen() {
     };
     open().catch((error: unknown) => {
       document.getElementById("root")?.removeAttribute("hidden");
-      setProblem(problemText(error));
+      // Someone who may not change the site's design is told it isn't there: say who may.
+      const notTheirs = error instanceof ApiError && error.status === 404;
+      setProblem(notTheirs ? t("builder.not_allowed") : problemText(error));
     });
   }, [siteId, id, me]);
 

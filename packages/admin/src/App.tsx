@@ -101,7 +101,7 @@ import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
-import { BlueprintEditorLazy, HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
+import { PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
 import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
@@ -315,18 +315,12 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/:tab", element: <SiteDesignLazy /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
-          // The page builder for one page (T-131g, D-247).
+          // The page builder for one page (T-199, D-634).
           { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
           // The site's header or footer in the builder (T-131p, D-514).
           {
             path: "sites/:siteId/design/headers-footers/:part/builder",
-            element: <HeaderFooterBuilderLazy />,
-          },
-          // Blueprint's editor (T-199c): in place of the two above at the switch-over (T-199g).
-          { path: "sites/:siteId/design/pages/:pageId/editor", element: <BlueprintEditorLazy /> },
-          {
-            path: "sites/:siteId/design/headers-footers/:part/editor",
-            element: <BlueprintEditorLazy />,
+            element: <PageBuilderLazy />,
           },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           { path: "sites/:siteId/item-messages", element: <ItemMessagesLazy /> },

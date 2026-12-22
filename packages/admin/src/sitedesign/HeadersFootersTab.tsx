@@ -34,6 +34,7 @@ import {
   swap,
   type BlockRow,
   type BlockType,
+  siteHeaderFooterKey,
 } from "./PagesTab";
 import {
   MAX_HEADER_FOOTER_BLOCKS,
@@ -114,9 +115,7 @@ function timeZoneName(): string {
   }
 }
 
-export function siteHeaderFooterKey(siteId: string) {
-  return ["site", siteId, "header-footer"] as const;
-}
+export { siteHeaderFooterKey };
 
 function designDraftKey(siteId: string) {
   return ["site", siteId, "design"] as const;

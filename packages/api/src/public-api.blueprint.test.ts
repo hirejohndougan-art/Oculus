@@ -394,4 +394,42 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect((await preview(w.cataloger, { part: "page", elements: [] })).status).toBe(404);
     });
   });
+
+  it("moves a whole site to this format, for its managers only (T-199g)", async () => {
+    const move = async (user: World["root"], body: object = {}) => {
+      const { token } = await fullSession(w.db, user, w.a);
+      return app.inject({
+        method: "POST",
+        url: `/api/sites/${w.a2}/design/to-blueprint`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        },
+        payload: body,
+      });
+    };
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const blocks = [{ type: "text", paragraphs: ["An invented page."] }];
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a2,
+        { pages: [{ id: PAGE, title: "Old", address: "/old", blocks }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as, w.a2));
+    expect((await move(w.cataloger)).statusCode).toBe(404);
+    expect((await move(w.root, { all: true })).statusCode).toBe(422);
+    const done = await move(w.root);
+    expect(done.statusCode).toBe(200);
+    expect(done.json()).toMatchObject({ pages: 1, kept: [] });
+    const pages = ok(await w.service.readSitePages(as, w.a2)).pages.pages;
+    expect(pages[0]).toMatchObject({ title: "Old", blocks: [] });
+    expect(JSON.stringify(pages[0]?.blueprint)).toContain("An invented page.");
+    // A second time there is nothing left to do.
+    expect((await move(w.root)).json()).toMatchObject({ pages: 0 });
+  });
 });
