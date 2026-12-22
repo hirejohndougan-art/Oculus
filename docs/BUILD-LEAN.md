@@ -1,3 +1,28 @@
+# ONE CHAT PER TASK (John, 2026-12-22 17:01 CT: "schedule all the build now items, each gets it's own chat. Hold the merge")
+
+Each task below is built by its own scheduled chat, started once on December 22 (Central time). This replaces "one scheduled run at a time", and picking a task from the list. **The merge stays on hold:** everything under "HOLD THE MERGE" still applies, except as said here.
+
+| Task | What to build | Branch | Build on | Migrations | Decisions | Follow-ups | Starts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S-493b | the map picker only (part 2) | `autopilot/S-493b2` | autopilot/S-493b1 | 0630 to 0634 | D-640 to D-642 | S-637 to S-639 | 5:25 PM |
+| S-489 | reports in profiles | `autopilot/S-489` | main | 0635 to 0639 | D-643 to D-645 | S-640 to S-642 | 5:32 PM |
+| T-116 | the rest of spreadsheet import | `autopilot/T-116-rest` | autopilot/S-493b3 | 0640 to 0644 | D-646 to D-648 | S-643 to S-645 | 5:39 PM |
+| S-616 | use of collections, parts b and c | `autopilot/S-616` | main | 0645 to 0649 | D-649 to D-651 | S-646 to S-648 | 5:46 PM |
+| S-475 | wizard leftovers | `autopilot/S-475` | main | 0650 to 0654 | D-652 to D-654 | S-649 to S-651 | 5:53 PM |
+| T-171e | NAGPRA requests and repatriation | `autopilot/T-171e` | main | 0655 to 0659 | D-655 to D-657 | S-652 to S-654 | 6:07 PM |
+| T-172c | visitor accounts and group membership | `autopilot/T-172c` | main | 0660 to 0664 | D-658 to D-660 | S-655 to S-657 | 6:14 PM |
+| T-174 | community records | `autopilot/T-174` | main | 0665 to 0669 | D-661 to D-663 | S-658 to S-660 | 6:21 PM |
+| T-186 | the spreadsheet import wizard | `autopilot/T-186` | autopilot/T-116-rest, once T-116 is held | 0670 to 0674 | D-664 to D-666 | S-661 to S-663 | 11:10 PM |
+| T-172e | visitors' favourites and saved lists | `autopilot/T-172e` | autopilot/T-172c, once T-172c is held | 0675 to 0679 | D-667 to D-669 | S-664 to S-666 | 11:40 PM |
+
+- **Build only your own task.** If your branch, or an older branch for the task, already has work, continue from it.
+- **Use only your own numbers,** lowest first; don't look for the next free one. Unused numbers stay unused.
+- **Push your branch at least once an hour,** finished or not, so work isn't lost and the check run can see you are working.
+- **Tests:** the checks for what you touched. Don't run the full gate; the check run does that for all the branches together.
+- **Several chats push to main.** Only `docs/HELD.md`, your own roadmap line and your one PROGRESS.md line go there. If a push is refused, fetch, rebase and push again; keep every other chat's lines.
+- **Done:** the HELD.md line, and `BUILT, NOT MERGED (held; <task> chat, <date>)` at the start of the roadmap line. Then stop.
+- **The check run** ("Oculus: build and hold", every 3 hours) takes over a task whose chat has stopped, tests the held branches together, reports each batch, and turns itself off at the end. A task is stopped when it isn't held, its start time is over 3 hours ago and its branch has no commit in the last 3 hours.
+
 # HOLD THE MERGE (John, 2026-12-21 15:58 CT): build, don't merge
 
 Until John says otherwise, **nothing is merged to main.** Each task is built on its own branch `autopilot/<task>` and pushed; main is not touched except to record the hold list below. This replaces "Merge to main" and "Mark the line done" under Building, and the end-of-run gate on main.
