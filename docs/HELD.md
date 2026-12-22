@@ -16,6 +16,7 @@ Not counted in the batches of 10. Merge back to back, in this order, when all ar
 - T-199a · Design, approved by John · autopilot/T-199a · 05de512 · built on main 50081f5 · docs only, no tests · uses D-634
 - T-199b · Blueprint's editor and canvas copied in · autopilot/T-199b · 57e9dc8 · built on autopilot/T-199a · tests passed 11,824 (84 new; every gate step passed, lint run one package at a time for memory) · no decision or migration number
 - T-199e part 1 · the page builder's drawing engine (page format, checks, styles, markup) · autopilot/T-199e1 · a8ff551 · built on autopilot/T-199b · its 36 tests, core types, lint and formatting passed; 1,935 settings match what Blueprint itself draws; the full run comes with the last part · no decision or migration number
+- T-199d · pages, headers, footers, revisions and saved templates can hold Blueprint's format, and a whole site moves to it at once (nothing runs it yet: T-199g) · autopilot/T-199d · 38ffb82 · built on autopilot/T-199e1 · 5,128 core, page and admin tests, build, size limits, types, lint and formatting passed; the full run comes with the last part · no decision or migration number
 
 ## Merged
 
