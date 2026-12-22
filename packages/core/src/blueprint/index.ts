@@ -8,6 +8,7 @@ export {
   DEVICE_QUERIES,
   blueprintCss,
   blueprintCssParts,
+  blueprintFonts,
   wrapperOf,
   type CssParts,
   type CssSite,

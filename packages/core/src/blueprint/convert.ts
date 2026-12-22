@@ -258,16 +258,19 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
       ];
     }
     case "links":
+      // A bulleted list of links, as it was; the words and links edited as any text.
       return [
-        "icon-list",
+        "text-editor",
         {
-          items: (s.items as readonly MenuItem[]).map((item, i) => ({
-            _id: `i${String(i + 1)}`,
-            text: item.label,
-            icon: "",
-            link: { link: item.link },
-          })),
-          link_underline: "always",
+          editor: [
+            {
+              type: "list",
+              ordered: false,
+              items: (s.items as readonly MenuItem[]).map((item) => [
+                { text: item.label, link: item.link },
+              ]),
+            },
+          ] satisfies readonly RichBlock[],
         },
       ];
     case "button":
@@ -285,7 +288,7 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
         },
       ];
     case "search":
-      return ["search-form", { button: "text", show_label: "yes", ...labelOf(text("label")) }];
+      return ["site-search", labelOf(text("label"))];
     case "sitesearch":
       return ["search-form", { button: "text", ...labelOf(text("label")) }];
     case "recent":
@@ -309,7 +312,51 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
 
 const labelOf = (label: string | undefined) => (label === undefined ? {} : { label });
 
-export function convertLayout(layout: PageLayout, theme: ConvertTheme): BlueprintPage {
+/**
+ * The room today's pages have round them, which Blueprint's sections (that
+ * reach the window's edges) have to hold themselves: at the sides of every
+ * section, under a page's last, and above and below a header.
+ */
+function withEdges(settings: Draft, room: Readonly<Record<string, number>>): Draft {
+  const out = { ...settings };
+  if (Object.keys(room).length === 0) return out;
+  for (const d of DEVICES) {
+    const name = deviceKey("padding", d);
+    const own = out[name] as Draft | undefined;
+    if (d !== "desktop" && own === undefined) continue;
+    const given = Object.fromEntries(
+      Object.entries(room).filter(([side]) => own === undefined || own[side] === ""),
+    );
+    out[name] = {
+      top: "",
+      right: "",
+      bottom: "",
+      left: "",
+      ...own,
+      ...given,
+      unit: "px",
+      linked: false,
+    };
+  }
+  return out;
+}
+
+export function convertLayout(
+  layout: PageLayout,
+  theme: ConvertTheme,
+  place: "page" | "header" | "footer" = "page",
+): BlueprintPage {
+  const roomFor = (i: number): Readonly<Record<string, number>> => {
+    const last = i === layout.sections.length - 1;
+    // The footer's own frame has its room already.
+    if (place === "footer") return {};
+    return {
+      right: 20,
+      left: 20,
+      ...(place === "header" && i === 0 ? { top: 16 } : {}),
+      ...(last ? { bottom: place === "header" ? 16 : 32 } : {}),
+    };
+  };
   const widget = (node: WidgetNode): WidgetElement => {
     if (node.widget === "spacer") {
       const step = node.settings.size as SpaceStep;
@@ -389,15 +436,18 @@ export function convertLayout(layout: PageLayout, theme: ConvertTheme): Blueprin
     };
   };
 
-  const section = (node: SectionNode): SectionElement => ({
+  const section = (node: SectionNode, i: number): SectionElement => ({
     id: node.id,
     elType: "section",
-    settings: {
-      ...(node.children.length > 1
-        ? { gap: "custom", gap_custom: rem(0.75 * theme.spacing) }
-        : { gap: "no" }),
-      ...styleSettings("section", node.style, theme, HOLDER),
-    },
+    settings: withEdges(
+      {
+        ...(node.children.length > 1
+          ? { gap: "custom", gap_custom: rem(0.75 * theme.spacing) }
+          : { gap: "no" }),
+        ...styleSettings("section", node.style, theme, HOLDER),
+      },
+      roomFor(i),
+    ),
     elements: node.children.map(column),
   });
 

@@ -174,13 +174,13 @@ export const FONT_PATH = "/site/fonts/";
  * every weight bundled); system fonts need none. Built from the table
  * above only, never from stored text.
  */
-export function fontFaces(fonts: readonly ThemeFont[]): string[] {
+export function fontFaces(fonts: readonly ThemeFont[], base = ""): string[] {
   const used = [...new Set(fonts)].filter(isBundled);
   return used.flatMap((font) => {
     const info = BUNDLED_FONTS[font];
     return info.weights.map(
       (weight) =>
-        `@font-face{font-family:"${info.family}";font-style:normal;font-weight:${String(weight)};font-display:swap;src:url("${FONT_PATH}${fontFileName(font, weight)}") format("woff2")}`,
+        `@font-face{font-family:"${info.family}";font-style:normal;font-weight:${String(weight)};font-display:swap;src:url("${base}${FONT_PATH}${fontFileName(font, weight)}") format("woff2")}`,
     );
   });
 }

@@ -37,12 +37,12 @@ interface Stored {
 }
 
 /** A page as the new editor shows it; one it hasn't saved yet is turned from the old format, unsaved. */
-export function asBlueprint(stored: Stored): BlueprintPage {
+export function asBlueprint(stored: Stored, id: Target = ""): BlueprintPage {
   if (stored.blueprint !== undefined) return stored.blueprint;
   const layout =
     stored.layout ??
     layoutFromBlocks(stored.blocks as Parameters<typeof layoutFromBlocks>[0], freshId);
-  return convertLayout(layout, PLAIN_LOOK);
+  return convertLayout(layout, PLAIN_LOOK, isPart(id) ? id : "page");
 }
 
 /** The spacing, corners and lines an old page is turned with here; the switch-over uses the theme's. */
@@ -120,7 +120,7 @@ export class EditedSite {
   copy(id: Target, live = false): Copy | undefined {
     const stored = this.stored(id, live);
     if (stored === undefined) return undefined;
-    return { title: titleOf(stored, id), page: asBlueprint(stored) };
+    return { title: titleOf(stored, id), page: asBlueprint(stored, id) };
   }
 
   isLive(id: Target): boolean {

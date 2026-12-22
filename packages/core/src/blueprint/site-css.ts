@@ -8,6 +8,8 @@ import { BASE_RULES, PATTERNS } from "./base-css.js";
 
 /** Oculus's own rules: hiding by device, columns on small screens, the fade-in, and forms of address. */
 const OWN_RULES = [
+  // The edge of a box to type in is the theme's, which can be seen (WCAG 1.4.11).
+  ".bpb-search__box{border-color:var(--bpb-c-inputBorder)}",
   // The accent is only sure to be read under the theme's text for it: as words, the link colour is.
   ".bpb-bgroup__btn--secondary,.bpb-bgroup__btn--secondary:hover,.bpb-bgroup__btn--secondary:focus-visible{color:var(--bpb-c-link);background-color:var(--bpb-c-surface);border-color:var(--bpb-c-border)}",
   ".bpb-bgroup__btn--outline,.bpb-bgroup__btn--text,.bpb-bgroup__btn--text:hover,.bpb-bgroup__btn--text:focus-visible{color:var(--bpb-c-link)}",
@@ -78,7 +80,7 @@ export function blueprintThemeCss(theme: BlueprintTheme): string {
  * links and a popup keep the other pages' width. Comes after the theme's rules.
  */
 export function blueprintFrameCss(contentWidth: string): string {
-  const width = `max-width:${contentWidth};margin-left:auto;margin-right:auto;padding-left:0.625rem;padding-right:0.625rem;box-sizing:border-box`;
+  const width = `max-width:calc(${contentWidth} + 2.5rem);margin-left:auto;margin-right:auto;padding-left:1.25rem;padding-right:1.25rem;box-sizing:border-box`;
   return [
     "main.blueprint-page{max-width:none;padding:0}",
     `.blueprint-page>:not(.bpb,.site-popup){${width}}`,

@@ -61,7 +61,7 @@ export function blueprintHeaderFooter(
   for (const part of HEADER_FOOTER_PARTS) {
     const { layout } = value[part];
     if (layout === undefined) continue;
-    const blueprint = checkHeaderFooterBlueprint(convertLayout(layout, theme), [], part, []);
+    const blueprint = checkHeaderFooterBlueprint(convertLayout(layout, theme, part), [], part, []);
     if (blueprint === undefined) kept.push(part);
     else {
       switched.push(part);

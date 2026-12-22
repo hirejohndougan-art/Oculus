@@ -54,6 +54,12 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     },
     { name: "intro", type: "textarea", label: "Introduction", rows: 4 },
   ),
+  "site-search": content("Site search", {
+    name: "label",
+    type: "text",
+    label: "Label",
+    description: "Leave empty for the usual words. The box has the advanced search under it.",
+  }),
   "site-logo": content("Logo and site name"),
   "nav-menu": content("Menu", {
     name: "menu",
@@ -135,6 +141,7 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("browse-by-decade", "Browse by Decade", "calendar", ["years", "dates", "timeline"]),
   own("collections-list", "Collections List", "grid", ["collections", "fonds", "browse"]),
   own("site-form", "Form", "form", ["contact", "research request", "donation offer"]),
+  own("site-search", "Site Search", "search", ["find", "advanced search", "box"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
@@ -170,6 +177,8 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
         kind: s.kind === "research_request" || s.kind === "donation_offer" ? s.kind : "contact",
         ...(text(s.intro) ? { intro: text(s.intro) } : {}),
       };
+    case "site-search":
+      return { type: "search", ...(text(s.label) ? { label: text(s.label) } : {}) };
     case "oculus-block":
       return s.block as SitePageBlock | undefined;
     default:
