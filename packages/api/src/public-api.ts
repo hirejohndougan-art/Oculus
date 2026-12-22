@@ -1201,7 +1201,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const counted = (
     request: OculusRequest,
     site: PublicSite,
-    kind: "view" | "download",
+    kind: "view" | "download" | "scan",
     subject: string,
   ): void => {
     options.usage?.count(
@@ -2659,9 +2659,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       method: "GET",
       path: "/r/:id",
       handler: pageOr404((request, reply) => {
-        siteFor(request);
+        const site = siteFor(request);
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
+        // Counted as a label scan for the site's statistics (T-166): how many, never who.
+        counted(request, site, "scan", id);
         // 302, not 301: the address a record's page lives at may change; this one doesn't.
         reply.status(302);
         reply.header("location", `/records/${id}`);

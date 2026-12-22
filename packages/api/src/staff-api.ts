@@ -5528,9 +5528,11 @@ export function usageCsv(report: {
     downloads: number;
     searches: number;
     emptySearches: number;
+    scans: number;
   }[];
   readonly topItems: readonly { recordId: string; title: string | null; count: number }[];
   readonly topDownloads: readonly { recordId: string; title: string | null; count: number }[];
+  readonly topScans: readonly { recordId: string; title: string | null; count: number }[];
   readonly topSearches: readonly { words: string; count: number }[];
   readonly emptySearches: readonly { words: string; count: number }[];
   readonly referrers: readonly { host: string; count: number }[];
@@ -5539,14 +5541,26 @@ export function usageCsv(report: {
   const row = (...cells: (string | number | null)[]) => {
     lines.push(cells.map(usageCell).join(","));
   };
-  row("Period", "Item page views", "Downloads", "Searches", "Searches that found nothing");
-  for (const p of report.periods) row(p.period, p.views, p.downloads, p.searches, p.emptySearches);
+  row(
+    "Period",
+    "Item page views",
+    "Downloads",
+    "Searches",
+    "Searches that found nothing",
+    "Label scans",
+  );
+  for (const p of report.periods) {
+    row(p.period, p.views, p.downloads, p.searches, p.emptySearches, p.scans);
+  }
   lines.push("");
   row("Most viewed items", "Record ID", "Views");
   for (const t of report.topItems) row(t.title, t.recordId, t.count);
   lines.push("");
   row("Most downloaded items", "Record ID", "Downloads");
   for (const t of report.topDownloads) row(t.title, t.recordId, t.count);
+  lines.push("");
+  row("Most scanned labels", "Record ID", "Scans");
+  for (const t of report.topScans) row(t.title, t.recordId, t.count);
   lines.push("");
   row("Searches", "Times");
   for (const t of report.topSearches) row(t.words, t.count);

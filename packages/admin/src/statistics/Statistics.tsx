@@ -37,15 +37,18 @@ export interface UsageReply {
     readonly downloads: number;
     readonly searches: number;
     readonly emptySearches: number;
+    readonly scans: number;
   }[];
   readonly totals: {
     readonly views: number;
     readonly downloads: number;
     readonly searches: number;
     readonly emptySearches: number;
+    readonly scans: number;
   };
   readonly topItems: readonly Top[];
   readonly topDownloads: readonly Top[];
+  readonly topScans: readonly Top[];
   readonly topSearches: readonly { readonly words: string; readonly count: number }[];
   readonly emptySearches: readonly { readonly words: string; readonly count: number }[];
   readonly referrers: readonly { readonly host: string; readonly count: number }[];
@@ -153,6 +156,7 @@ export function Statistics() {
               empty: count(data.totals.emptySearches),
             })}
           </p>
+          <p>{t("statistics.scans_total", { scans: count(data.totals.scans) })}</p>
           {data.periods.length === 0 ? (
             <p className={styles.meta}>{t("statistics.none")}</p>
           ) : (
@@ -166,6 +170,7 @@ export function Statistics() {
                     <th scope="col">{t("statistics.col.downloads")}</th>
                     <th scope="col">{t("statistics.col.searches")}</th>
                     <th scope="col">{t("statistics.col.empty")}</th>
+                    <th scope="col">{t("statistics.col.scans")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -182,6 +187,7 @@ export function Statistics() {
                       <td>{count(p.downloads)}</td>
                       <td>{count(p.searches)}</td>
                       <td>{count(p.emptySearches)}</td>
+                      <td>{count(p.scans)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,6 +200,7 @@ export function Statistics() {
             title={t("statistics.top_downloads")}
             rows={data.topDownloads}
           />
+          <TopItems siteId={siteId} title={t("statistics.top_scans")} rows={data.topScans} />
           <Words title={t("statistics.top_searches")} rows={data.topSearches} />
           <Words title={t("statistics.empty_searches")} rows={data.emptySearches} />
           <Words

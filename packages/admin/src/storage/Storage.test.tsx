@@ -84,6 +84,30 @@ function server(routes: Record<string, Reply | ((s: unknown) => Reply)> = {}) {
 }
 
 describe("the Storage screen", () => {
+  it("prints labels for a saved set: the set's ID goes to the server, which adds its records (T-166)", async () => {
+    const SET = "5e111111-1111-4111-8111-111111111111";
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }),
+    );
+    const sent = server({
+      "GET /api/sets": [200, { sets: [{ id: SET, name: "Invented exhibit case" }] }],
+      "POST /api/storage/labels": [200, {}],
+    });
+    const user = userEvent.setup();
+    renderAt("/storage");
+    await user.click(await screen.findByRole("button", { name: /Saved set/ }));
+    await user.click(await screen.findByRole("option", { name: "Invented exhibit case" }));
+    await user.click(screen.getByRole("button", { name: "Download the set's labels (PDF)" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/storage/labels")).toBe(true);
+    });
+    const post = sent.find((s) => s.path === "/api/storage/labels");
+    expect(post?.body).toEqual({
+      labels: { stock: "avery-5160", start: 1, locationIds: [], recordIds: [], setId: SET },
+    });
+  });
+
   it("shows rooms and boxes as a tree with each container's details", async () => {
     server();
     renderAt("/storage");

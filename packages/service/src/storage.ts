@@ -55,6 +55,7 @@ import {
   moveHistory,
   newLocationId,
   overdueReturns,
+  presetDublinCoreMapping,
   reindexLocations,
   storageLocation,
   validateContainerProfile,
@@ -79,6 +80,7 @@ import {
 import {
   insertStorageMove,
   lockStorage,
+  readDublinCoreMapping,
   readRecordPlace,
   readStorage,
   saveContainerProfile,
@@ -98,6 +100,37 @@ import type { ServiceRefusal, ServiceResult } from "./service.js";
 export const EXHIBIT_MAKER_KEYS = ["creator", "maker", "artist"];
 export const EXHIBIT_DATE_KEYS = ["date", "date_made", "date_created"];
 export const EXHIBIT_CREDIT_KEYS = ["credit_line"];
+
+/**
+ * The fields an exhibit label reads for one Dublin Core term (T-166): the
+ * fields the template's own mapping publishes as `terms` (the organization's
+ * stored mapping, else its preset's), in the mapping's order, then the keys
+ * above, each once. A mapping never names a staff-only field (D-030), so
+ * nothing private is read this way. The stored mapping is read as data: an
+ * entry that isn't `{ field, term }` is passed over.
+ */
+export function exhibitKeysFor(
+  mapping: unknown,
+  terms: readonly string[],
+  fallback: readonly string[],
+): readonly string[] {
+  const out: string[] = [];
+  const entries =
+    typeof mapping === "object" && mapping !== null && !Array.isArray(mapping)
+      ? (mapping as { entries?: unknown }).entries
+      : undefined;
+  if (Array.isArray(entries)) {
+    for (const entry of entries as unknown[]) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const { field, term } = entry as { field?: unknown; term?: unknown };
+      if (typeof field === "string" && typeof term === "string" && terms.includes(term)) {
+        if (!out.includes(field)) out.push(field);
+      }
+    }
+  }
+  for (const key of fallback) if (!out.includes(key)) out.push(key);
+  return out;
+}
 
 /** A field value as one line of text: text as written, a list's values joined, a term's label. */
 export function fieldLine(value: unknown): string {
@@ -1384,8 +1417,9 @@ export function storageOperations(run: Runner): StorageOperations {
             title: string | null;
             identifier: string | null;
             fields: Record<string, unknown> | null;
+            template_key: string;
           }>(sql`
-            SELECT r.id::text AS id, r.site_id::text AS site_id, r.title,
+            SELECT r.id::text AS id, r.site_id::text AS site_id, r.title, r.template_key,
                    CASE WHEN ${book !== undefined || layout === "exhibit"}::boolean THEN r.fields END AS fields,
                    (SELECT i.value FROM public.record_identifiers i
                     WHERE i.organization_id = r.organization_id AND i.record_id = r.id
@@ -1395,6 +1429,21 @@ export function storageOperations(run: Runner): StorageOperations {
             WHERE r.organization_id = ${who.organizationId}::uuid
               AND r.id = ANY(${recordIds}::uuid[])`);
           const byId = new Map(rows.map((row) => [row.id, row]));
+          // Exhibit labels read the maker and date through each template's Dublin Core mapping (T-166).
+          const exhibitKeys = new Map<
+            string,
+            { maker: readonly string[]; date: readonly string[] }
+          >();
+          if (layout === "exhibit" && book === undefined) {
+            for (const key of new Set(rows.map((row) => row.template_key))) {
+              const own = await readDublinCoreMapping(tx, who.organizationId, key);
+              const mapping = own?.mapping ?? presetDublinCoreMapping(key);
+              exhibitKeys.set(key, {
+                maker: exhibitKeysFor(mapping, ["creator"], EXHIBIT_MAKER_KEYS),
+                date: exhibitKeysFor(mapping, ["date", "created"], EXHIBIT_DATE_KEYS),
+              });
+            }
+          }
           const log = logOf(who.organizationId, stored);
           if (!log.ok) return log;
           // Books' call numbers (T-149d): loaded only for book labels, never at start-up.
@@ -1462,8 +1511,14 @@ export function storageOperations(run: Runner): StorageOperations {
               lines:
                 layout === "exhibit"
                   ? [
-                      firstFieldLine(row.fields, EXHIBIT_MAKER_KEYS),
-                      firstFieldLine(row.fields, EXHIBIT_DATE_KEYS),
+                      firstFieldLine(
+                        row.fields,
+                        exhibitKeys.get(row.template_key)?.maker ?? EXHIBIT_MAKER_KEYS,
+                      ),
+                      firstFieldLine(
+                        row.fields,
+                        exhibitKeys.get(row.template_key)?.date ?? EXHIBIT_DATE_KEYS,
+                      ),
                       credit,
                     ]
                   : [number !== "" ? title : "", layout === "tag" ? "" : place],
