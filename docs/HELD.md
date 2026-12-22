@@ -11,3 +11,4 @@ One line per task, in the order built. See BUILD-LEAN.md.
 Not counted in the batches of 10. Merge back to back, in this order, when all are done and John says so.
 
 - T-199a · Design, approved by John · autopilot/T-199a · 05de512 · built on main 50081f5 · docs only, no tests · uses D-634
+- T-199b · Blueprint's editor and canvas copied in · autopilot/T-199b · 662a700 · built on autopilot/T-199a · tests passed 11,824 (84 new; every gate step passed, lint run one package at a time for memory) · no decision or migration number
