@@ -501,3 +501,80 @@ describe("TK and BC Labels on public pages and in exports (T-173b)", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("TK and BC Labels in the staff EAD export (S-611)", () => {
+  it("writes each unit's Labels and Notices as the public finding aid does", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-unit",
+        organizationId: w.org,
+        label: "t-unit",
+        appliesTo: ["archival_unit"],
+        fields: [
+          {
+            key: "rights",
+            label: "rights",
+            kind: "rights",
+            required: false,
+            repeatable: false,
+            visibility: "public" as const,
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+    const fonds = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented river fonds",
+        templateKey: "t-unit",
+        fields: { rights },
+      }),
+    ).record;
+    const file = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "file",
+        parentId: fonds.id,
+        title: "Invented songs file",
+        templateKey: "t-unit",
+        fields: { rights },
+      }),
+    ).record;
+    // Before any Label: no Labels note in the file.
+    const before = ok(await service.exportFindingAid(who(w, w.root), fonds.id));
+    expect(before.xml).not.toContain("Traditional Knowledge and Biocultural Labels");
+    ok(
+      await service.setRecordLabels(who(w, w.root), file.id, {
+        labels: [
+          {
+            code: "tk_seasonal",
+            community: "Invented River People",
+            text: "Sung only  in winter.",
+          },
+        ],
+      }),
+    );
+    ok(
+      await service.setRecordLabels(who(w, w.root), fonds.id, {
+        labels: [{ code: "bc_provenance", community: "Invented Valley Nation" }],
+      }),
+    );
+    for (const version of ["ead2002", "ead3"] as const) {
+      const made = ok(await service.exportFindingAid(who(w, w.root), fonds.id, { version }));
+      expect(made.xml).toContain("Traditional Knowledge and Biocultural Labels");
+      expect(made.xml).toContain("TK Seasonal (Invented River People): Sung only in winter.");
+      expect(made.xml).toContain("BC Provenance (Invented Valley Nation)");
+      // Each on its own unit: the file's Label after the file's title.
+      const fileAt = made.xml.indexOf("Invented songs file");
+      expect(fileAt).toBeGreaterThan(-1);
+      expect(made.xml.indexOf("TK Seasonal")).toBeGreaterThan(fileAt);
+      expect(made.xml.indexOf("BC Provenance")).toBeLessThan(fileAt);
+    }
+  });
+});

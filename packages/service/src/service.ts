@@ -4446,6 +4446,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         ),
       );
     }
+    // Each unit's TK and BC Labels and Notices (S-611), as the public
+    // finding aid carries them (T-173b); loaded on first use.
+    const { readRecordLabels } = await import("@oculus/db/on-demand");
+    const { culturalLabelRightsLines } = await import("@oculus/core/cultural-labels");
     const seen = new Set<string>();
     for (const row of rows) {
       if (Date.now() > until) return exportTimeout();
@@ -4562,6 +4566,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         });
       }
       seen.add(record.id);
+      const labelLines = culturalLabelRightsLines(
+        (await readRecordLabels(tx, who.organizationId, record.id)).labels,
+      );
       units.push({
         id: record.id,
         ...(row.id === recordId || record.parentId === undefined
@@ -4570,6 +4577,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         level: record.kind === "archival_unit" ? record.level : "item",
         title: record.title,
         fields,
+        ...(labelLines.length === 0 ? {} : { culturalLabelLines: labelLines }),
         ...(storageLog.ok &&
         (allowed.checker.access.systemManager ||
           (record.siteId !== undefined &&
