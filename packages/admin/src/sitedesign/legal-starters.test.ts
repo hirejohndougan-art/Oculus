@@ -2,7 +2,7 @@
 // docs/LEGAL_PAGES.md, its placeholders the same list core refuses at
 // publish, and its "include only if" paragraphs only for the features asked.
 import { readFileSync } from "node:fs";
-import { LEGAL_STARTER_PLACEHOLDERS } from "@oculus/core";
+import { LEGAL_STARTER_PLACEHOLDERS } from "@oculus/core/site-accessibility";
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_FEATURES,

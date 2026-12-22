@@ -51,6 +51,7 @@
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
       "@oculus/core/builder": ["../core/src/builder-layout.ts"],
+      "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
       "@oculus/core/blueprint": ["../core/src/blueprint/index.ts"],
       "@oculus/core/builder-words": ["../core/src/catalogs/en-builder.ts"],
       "@oculus/core/builder-accessibility": ["../core/src/builder-accessibility.ts"],

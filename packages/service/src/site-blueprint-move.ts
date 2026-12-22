@@ -27,12 +27,8 @@ import {
   type UserId,
 } from "@oculus/core";
 import { isBlueprintStored } from "@oculus/core/builder-revisions";
-import {
-  blueprintHeaderFooter,
-  blueprintSitePages,
-  convertLayout,
-  type ConvertTheme,
-} from "@oculus/core/blueprint";
+import { convertLayout, type ConvertTheme } from "@oculus/core/blueprint";
+import { blueprintHeaderFooter, blueprintSitePages } from "@oculus/core/blueprint-move";
 import {
   deleteDesignDrafts,
   insertDesignPublication,

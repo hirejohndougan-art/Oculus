@@ -128,6 +128,10 @@
       "types": "./dist/builder-layout.d.ts",
       "import": "./dist/builder-layout.js"
     },
+    "./blueprint-move": {
+      "types": "./dist/blueprint/move.d.ts",
+      "import": "./dist/blueprint/move.js"
+    },
     "./blueprint": {
       "types": "./dist/blueprint/index.d.ts",
       "import": "./dist/blueprint/index.js"
