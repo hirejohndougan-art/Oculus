@@ -273,6 +273,10 @@ const COVERED = [
   // 0624 (T-166) rewrites usage_counts' kind check with `scan`, wider: every
   // counter the narrower check let in passes.
   "0624_usage_counts_scans.sql",
+  // 0625 (T-171d1) rewrites nagpra_document_events' action check with the
+  // party and consultation changes, wider: every action the narrower check
+  // let in passes.
+  "0625_nagpra_consultations.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

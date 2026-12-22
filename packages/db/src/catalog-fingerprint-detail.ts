@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0624_usage_counts_scans.sql";
+export const CATALOG_DETAIL_MIGRATION = "0625_nagpra_consultations.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -129,9 +129,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "b64a9b978ac33cc6",
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
+    nagpra_consultations: "f804d114ff5d929f",
     nagpra_document_events: "c5a819b84ac10c0b",
     nagpra_document_extensions: "7977216fe9d65c8b",
     nagpra_document_items: "a4ce7d9177ab8c03",
+    nagpra_document_parties: "57ede34e816ca982",
     nagpra_documents: "c054c2b8e61e7f17",
     nomenclature_loads: "35241c1e67b39a75",
     nomenclature_terms: "b6441e970f1bd213",
@@ -410,9 +412,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
+    nagpra_consultations: "ca81aec40e5f4198",
     nagpra_document_events: "daf5e3fa7837c37c",
     nagpra_document_extensions: "b9111dfcba87b5fa",
     nagpra_document_items: "79eb9efbcec789b9",
+    nagpra_document_parties: "3b091c5b3a0c8b9c",
     nagpra_documents: "a60d6cf87eda6db7",
     nomenclature_loads: "fb5df116f1bd07f3",
     nomenclature_terms: "6304cd461c3ef8ca",
@@ -688,9 +692,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
-    nagpra_document_events: "b22c4d5e7ae9e270",
+    nagpra_consultations: "24ae6ac4acdd9be3",
+    nagpra_document_events: "25ebfa9359a70db6",
     nagpra_document_extensions: "e581867cf5e758b0",
     nagpra_document_items: "4a1b9d1b0249730d",
+    nagpra_document_parties: "160fa9a2d97f73b2",
     nagpra_documents: "b224ece65503d3bc",
     nomenclature_loads: "0938f47edf3b8fef",
     nomenclature_terms: "472932a931efc21b",
@@ -964,9 +970,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
+    nagpra_consultations: "f1a9960e89ead6c1",
     nagpra_document_events: "04654fcd3c5b7bd1",
     nagpra_document_extensions: "dcc9d77d70a11c93",
     nagpra_document_items: "25aa3c478f1b4845",
+    nagpra_document_parties: "c99e465018762660",
     nagpra_documents: "9a1691c6196ec7ac",
     nomenclature_loads: "4fdaee1cd06c1ca3",
     nomenclature_terms: "cba7d80ffb2204ee",
@@ -1232,6 +1240,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders_stamp: "0ef6494940af01a9",
     memberships_after: "9067177ab1c6c7ac",
     memberships_guard: "dd759c7d68ff66d7",
+    nagpra_consultations_guard: "62ce21ec25aa82d7",
+    nagpra_consultations_kept: "162e77259e00e835",
     nagpra_document_events_append_only: "c96827467ae05abb",
     nagpra_document_events_check_new: "7f91683540767ce1",
     nagpra_document_extensions_guard: "5c8e9b96e1b49795",
@@ -1575,6 +1585,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",
+    nagpra_consultations: "7419bd8d2d93fba0",
     nagpra_document_events: "70e0e1fcbb650cd1",
     nagpra_document_extensions: "4eb58441b0a323f9",
     nagpra_documents: "1972785c49e98635",

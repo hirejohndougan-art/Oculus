@@ -38,20 +38,36 @@ import {
   NAGPRA_DOCUMENT_CATEGORIES,
   NAGPRA_DOCUMENT_KINDS,
   isConsentDay,
+  isNagpraPartyKind,
   nagpraDueDay,
+  nagpraResponseDue,
+  validateNagpraConsultation,
   nagpraReminder,
   noticeOfCompletionDue,
   validateNagpraDocument,
   validateNagpraDocumentItem,
   validateNagpraExtension,
   type NagpraCategory,
+  type NagpraConsultationInput,
   type NagpraDocumentKind,
   type NagpraReminder,
   type NagpraSituation,
 } from "@oculus/core/nagpra";
 import { lockRecord, sql, type Queryable } from "@oculus/db";
 import {
+  MAX_NAGPRA_CONSULTATIONS,
   MAX_NAGPRA_EXTENSIONS,
+  MAX_NAGPRA_PARTIES,
+  deleteNagpraParty,
+  insertNagpraConsultation,
+  readNagpraConsultation,
+  readNagpraConsultations,
+  readNagpraParties,
+  saveNagpraParty,
+  updateNagpraConsultation,
+  type NagpraConsultationFields,
+  type StoredNagpraConsultation,
+  type StoredNagpraParty,
   decideNagpraExtension,
   deleteNagpraDocumentItem,
   insertNagpraDocument,
@@ -98,8 +114,18 @@ export interface NagpraDocumentView extends NagpraDocumentSummary {
   readonly entries: readonly StoredNagpraDocumentItem[];
   readonly totals: { readonly individuals: number; readonly objects: number };
   readonly extensions: readonly StoredNagpraExtension[];
+  /** Its consulting parties (T-171d1), by name. */
+  readonly parties: readonly StoredNagpraParty[];
+  /** Its record of consultation (T-171d1), newest first. */
+  readonly consultations: readonly NagpraConsultationView[];
   /** Whether the person may change it (`nagpra.edit` for the site's whole catalog, tools on). */
   readonly canChange: boolean;
+}
+
+/** A consultation as shown: whether its answer is overdue on the organization's day. */
+export interface NagpraConsultationView extends StoredNagpraConsultation {
+  /** Still pending and its answer's due day has passed. */
+  readonly responseOverdue: boolean;
 }
 
 export interface NagpraDocumentListView {
@@ -158,6 +184,40 @@ export interface NagpraDocumentOperations {
     context: unknown,
     id: unknown,
     extensionId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<NagpraDocumentView>>;
+  /**
+   * `{ kind }` (indian_tribe, native_hawaiian_organization or
+   * lineal_descendant): names an agent authority record of the document's
+   * site (or of no site) a consulting party, or changes its kind (T-171d1).
+   */
+  saveNagpraParty(
+    context: unknown,
+    id: unknown,
+    recordId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<NagpraDocumentView>>;
+  /** Takes a consulting party off, unless a consultation names it. */
+  removeNagpraParty(
+    context: unknown,
+    id: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<NagpraDocumentView>>;
+  /**
+   * `{ consultation: { heldOn, method, subject, parties, present?, proof?,
+   * receivedOn?, responseDays?, outcome?, notes? } }`: records a
+   * consultation; an answer's due day is counted from `heldOn` (10.1(f)).
+   */
+  recordNagpraConsultation(
+    context: unknown,
+    id: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<NagpraDocumentView>>;
+  /** `{ expectedVersion, consultation: {…} }`: changes one (never deleted). */
+  updateNagpraConsultation(
+    context: unknown,
+    id: unknown,
+    consultationId: unknown,
     request: unknown,
   ): Promise<ServiceResult<NagpraDocumentView>>;
   /** Its changes, newest first. */
@@ -248,6 +308,14 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
     const today = await organizationToday(tx, org);
     const entries = await readNagpraDocumentItems(tx, org, doc.id);
     const extensions = await readNagpraExtensions(tx, org, doc.id);
+    const parties = await readNagpraParties(tx, org, doc.id);
+    const consultations = (await readNagpraConsultations(tx, org, doc.id)).map((c) =>
+      Object.freeze({
+        ...c,
+        responseOverdue:
+          c.outcome === "pending" && c.responseDueOn !== null && c.responseDueOn < today,
+      }),
+    );
     let individuals = 0;
     let objects = 0;
     for (const e of entries) {
@@ -260,6 +328,8 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
       entries,
       totals: Object.freeze({ individuals, objects }),
       extensions,
+      parties,
+      consultations: Object.freeze(consultations),
       canChange,
     });
   }
@@ -300,6 +370,48 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
       if (!enabled) return NAGPRA_OFF();
     }
     return { ok: true, doc, userId: access.userId, edits, enabled };
+  }
+
+  /** A checked consultation's stored fields: its parties the document's own, no day to come, its answer's due day counted. */
+  async function consultationFields(
+    tx: Queryable,
+    org: OrganizationId,
+    doc: StoredNagpraDocument,
+    c: NagpraConsultationInput,
+  ): Promise<{ ok: true; value: NagpraConsultationFields } | ServiceRefusal> {
+    const today = await organizationToday(tx, org);
+    if (c.heldOn > today) {
+      return refusal(
+        ["consultation", "heldOn"],
+        "held_later",
+        "Record a consultation once it has been sent or held.",
+      );
+    }
+    if (c.receivedOn !== null && c.receivedOn > today) {
+      return refusal(
+        ["consultation", "receivedOn"],
+        "received_later",
+        "Record the day it was received once it has come.",
+      );
+    }
+    const parties = new Set(
+      (await readNagpraParties(tx, org, doc.id)).map((p) => p.recordId as string),
+    );
+    const stranger = c.parties.findIndex((p) => !parties.has(p));
+    if (stranger >= 0) {
+      return refusal(
+        ["consultation", "parties", stranger],
+        "not_a_party",
+        "Add them as a consulting party first.",
+      );
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        ...c,
+        responseDueOn: c.responseDays === null ? null : nagpraResponseDue(c.heldOn, c.responseDays),
+      }),
+    };
   }
 
   function expected(request: unknown, doc: StoredNagpraDocument): ServiceRefusal | undefined {
@@ -797,6 +909,220 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
           { extensionId, outcome, decidedOn, newDueOn: newDueOn ?? null },
           got.userId,
         );
+        const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
+        if (stored === undefined) return NO_DOCUMENT();
+        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+      });
+    },
+
+    saveNagpraParty(context, id, recordId, request) {
+      return run("saveNagpraParty", context, async (tx, who) => {
+        if (!hasOnly(request, ["kind"]) || !isNagpraPartyKind(own(request, "kind"))) {
+          return refusal(
+            ["kind"],
+            "invalid_kind",
+            "Give { kind }: indian_tribe, native_hawaiian_organization or lineal_descendant.",
+          );
+        }
+        const kind = own(request, "kind") as StoredNagpraParty["kind"];
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        const got = await found(tx, who, id, "write");
+        if (!got.ok) return got;
+        if ((await lockRecord(tx, who.organizationId, recordId, "share")) === undefined) {
+          return refusal(["recordId"], "unknown_record", "There is no such record.");
+        }
+        const [rec] = await tx.rows<{ kind: string; site_id: string | null }>(sql`
+          SELECT kind, site_id::text AS site_id FROM public.records
+          WHERE organization_id = ${who.organizationId}::uuid AND id = ${recordId}::uuid`);
+        // Another site's record answers as a missing one: its site may be out of sight.
+        if (rec === undefined || (rec.site_id !== null && rec.site_id !== got.doc.siteId)) {
+          return refusal(["recordId"], "unknown_record", "There is no such record in this site.");
+        }
+        if (rec.kind !== "agent") {
+          return refusal(
+            ["recordId"],
+            "not_an_agent",
+            "A consulting party is a person, family or organization authority.",
+          );
+        }
+        const all = await readNagpraParties(tx, who.organizationId, got.doc.id);
+        const before = all.find((p) => p.recordId === recordId);
+        if (before === undefined && all.length >= MAX_NAGPRA_PARTIES) {
+          return refusal(
+            [],
+            "too_many",
+            `At most ${String(MAX_NAGPRA_PARTIES)} consulting parties.`,
+          );
+        }
+        if (before?.kind !== kind) {
+          await saveNagpraParty(tx, who.organizationId, got.doc.id, recordId, kind, got.userId);
+          await touchNagpraDocument(tx, who.organizationId, got.doc.id, got.userId);
+          await logNagpraDocumentEvent(
+            tx,
+            who.organizationId,
+            got.doc.id,
+            before === undefined ? "party_added" : "party_changed",
+            { recordId, kind },
+            got.userId,
+          );
+        }
+        const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
+        if (stored === undefined) return NO_DOCUMENT();
+        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+      });
+    },
+
+    removeNagpraParty(context, id, recordId) {
+      return run("removeNagpraParty", context, async (tx, who) => {
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        const got = await found(tx, who, id, "write");
+        if (!got.ok) return got;
+        const consultations = await readNagpraConsultations(tx, who.organizationId, got.doc.id);
+        if (consultations.some((c) => c.parties.includes(recordId))) {
+          return refusal(
+            ["recordId"],
+            "party_consulted",
+            "A consultation names this party: the record of consultation keeps it.",
+          );
+        }
+        if (!(await deleteNagpraParty(tx, who.organizationId, got.doc.id, recordId))) {
+          return refusal(["recordId"], "not_a_party", "This record isn't a consulting party here.");
+        }
+        await touchNagpraDocument(tx, who.organizationId, got.doc.id, got.userId);
+        await logNagpraDocumentEvent(
+          tx,
+          who.organizationId,
+          got.doc.id,
+          "party_removed",
+          { recordId },
+          got.userId,
+        );
+        const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
+        if (stored === undefined) return NO_DOCUMENT();
+        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+      });
+    },
+
+    recordNagpraConsultation(context, id, request) {
+      return run("recordNagpraConsultation", context, async (tx, who) => {
+        if (!hasOnly(request, ["consultation"])) {
+          return refusal(["request"], "invalid_request", "Give { consultation }.");
+        }
+        const checked = validateNagpraConsultation(own(request, "consultation"));
+        if (!checked.ok) return prefixed(checked.issues, "consultation");
+        const got = await found(tx, who, id, "write");
+        if (!got.ok) return got;
+        const fields = await consultationFields(tx, who.organizationId, got.doc, checked.value);
+        if (!fields.ok) return fields;
+        const existing = await readNagpraConsultations(tx, who.organizationId, got.doc.id);
+        if (existing.length >= MAX_NAGPRA_CONSULTATIONS) {
+          return refusal(
+            [],
+            "too_many",
+            `At most ${MAX_NAGPRA_CONSULTATIONS.toLocaleString("en-US")} consultations.`,
+          );
+        }
+        const consultationId = await insertNagpraConsultation(
+          tx,
+          who.organizationId,
+          got.doc.id,
+          fields.value,
+          got.userId,
+        );
+        await touchNagpraDocument(tx, who.organizationId, got.doc.id, got.userId);
+        await logNagpraDocumentEvent(
+          tx,
+          who.organizationId,
+          got.doc.id,
+          "consultation_recorded",
+          {
+            consultationId,
+            heldOn: fields.value.heldOn,
+            method: fields.value.method,
+            parties: fields.value.parties.length,
+            outcome: fields.value.outcome,
+            responseDueOn: fields.value.responseDueOn,
+          },
+          got.userId,
+        );
+        const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
+        if (stored === undefined) return NO_DOCUMENT();
+        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+      });
+    },
+
+    updateNagpraConsultation(context, id, consultationId, request) {
+      return run("updateNagpraConsultation", context, async (tx, who) => {
+        if (typeof consultationId !== "string" || !UUID_V4.test(consultationId)) {
+          return refusal(
+            ["consultationId"],
+            "invalid_id",
+            "A consultation ID is a lowercase version 4 UUID.",
+          );
+        }
+        if (!hasOnly(request, ["expectedVersion", "consultation"])) {
+          return refusal(["request"], "invalid_request", "Give { expectedVersion, consultation }.");
+        }
+        const version = own(request, "expectedVersion");
+        if (typeof version !== "number" || !Number.isInteger(version)) {
+          return refusal(["expectedVersion"], "invalid_version", "Give the version you opened.");
+        }
+        const checked = validateNagpraConsultation(own(request, "consultation"));
+        if (!checked.ok) return prefixed(checked.issues, "consultation");
+        const got = await found(tx, who, id, "write");
+        if (!got.ok) return got;
+        const before = await readNagpraConsultation(
+          tx,
+          who.organizationId,
+          got.doc.id,
+          consultationId,
+          { lock: true },
+        );
+        if (before === undefined) {
+          return refusal(
+            ["consultationId"],
+            "unknown_consultation",
+            "There is no such consultation.",
+          );
+        }
+        if (before.version !== version) return STALE();
+        const fields = await consultationFields(tx, who.organizationId, got.doc, checked.value);
+        if (!fields.ok) return fields;
+        const changed: Record<string, unknown> = {};
+        for (const key of Object.keys(fields.value) as (keyof NagpraConsultationFields)[]) {
+          const a = fields.value[key];
+          const b = before[key];
+          const same = Array.isArray(a) && Array.isArray(b) ? a.join() === b.join() : a === b;
+          if (!same) changed[key] = a;
+        }
+        if (Object.keys(changed).length > 0) {
+          await updateNagpraConsultation(
+            tx,
+            who.organizationId,
+            got.doc.id,
+            consultationId,
+            fields.value,
+            got.userId,
+          );
+          await touchNagpraDocument(tx, who.organizationId, got.doc.id, got.userId);
+          // Texts are logged as changed, not copied (they can name people); parties as a count.
+          for (const key of ["subject", "present", "proof", "notes"]) {
+            if (key in changed) changed[key] = true;
+          }
+          if ("parties" in changed) changed.parties = fields.value.parties.length;
+          await logNagpraDocumentEvent(
+            tx,
+            who.organizationId,
+            got.doc.id,
+            "consultation_changed",
+            { consultationId, ...changed },
+            got.userId,
+          );
+        }
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
         return { ok: true, value: await full(tx, who.organizationId, stored, true) };

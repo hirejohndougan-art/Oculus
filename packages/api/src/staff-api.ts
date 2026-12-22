@@ -478,6 +478,11 @@ export const NAGPRA_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/nagpra/documents/:id/items/:recordId" },
   { method: "POST", path: "/api/nagpra/documents/:id/extensions" },
   { method: "POST", path: "/api/nagpra/documents/:id/extensions/:extensionId/decide" },
+  // Consulting parties and consultation (T-171d1, D-635).
+  { method: "PUT", path: "/api/nagpra/documents/:id/parties/:recordId" },
+  { method: "DELETE", path: "/api/nagpra/documents/:id/parties/:recordId" },
+  { method: "POST", path: "/api/nagpra/documents/:id/consultations" },
+  { method: "PUT", path: "/api/nagpra/documents/:id/consultations/:consultationId" },
 ] as const);
 
 /** A Local Contexts Hub project's Labels (T-173c, D-601), their module loaded on first use. */

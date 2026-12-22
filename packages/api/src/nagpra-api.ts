@@ -27,6 +27,9 @@
  *   `PUT`/`DELETE …/items/:recordId` (`PUT`: `{ item, expectedVersion? }`);
  *   `POST …/extensions` `{ extension }` (`201`); `POST
  *   …/extensions/:extensionId/decide` `{ outcome, decidedOn, newDueOn? }`.
+ * - Consultation (T-171d1, D-635): `PUT`/`DELETE …/parties/:recordId`
+ *   (`PUT`: `{ kind }`); `POST …/consultations` `{ consultation }` (`201`);
+ *   `PUT …/consultations/:consultationId` `{ expectedVersion, consultation }`.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
@@ -264,6 +267,68 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
           id(request),
           request.params.extensionId ?? "",
           given,
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/nagpra/documents/:id/parties/:recordId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["kind"], reply);
+        if (extra) return extra;
+        const result = await service.saveNagpraParty(
+          context,
+          id(request),
+          request.params.recordId ?? "",
+          { kind: body.kind },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/nagpra/documents/:id/parties/:recordId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.removeNagpraParty(
+          context,
+          id(request),
+          request.params.recordId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/nagpra/documents/:id/consultations",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["consultation"], reply);
+        if (extra) return extra;
+        const result = await service.recordNagpraConsultation(context, id(request), {
+          consultation: body.consultation,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/nagpra/documents/:id/consultations/:consultationId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["expectedVersion", "consultation"], reply);
+        if (extra) return extra;
+        const result = await service.updateNagpraConsultation(
+          context,
+          id(request),
+          request.params.consultationId ?? "",
+          { expectedVersion: body.expectedVersion, consultation: body.consultation },
         );
         if (!result.ok) return refused(result, reply, log);
         return result.value;

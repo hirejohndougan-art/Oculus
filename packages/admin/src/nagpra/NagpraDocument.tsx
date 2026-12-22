@@ -5,30 +5,28 @@
  * counts and, in an inventory, the determination), its extensions (asked
  * for, then granted or denied once), its history, and drafts of the notice
  * of inventory completion and the notice of intended repatriation for staff
- * to edit and copy. Nothing is sent or published (D-004). The server decides
+ * to edit and copy, and its consulting parties and record of consultation
+ * (T-171d1, NagpraConsultation.tsx). Nothing is sent or published (D-004). The server decides
  * who may see and change it; its words are shown as given.
  *
  * STAFF ONLY. Not legal advice.
  */
 import { useState } from "react";
 import { useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   draftNoticeOfIntendedRepatriation,
   draftNoticeOfInventoryCompletion,
 } from "@oculus/core/nagpra";
-import { api, problemText } from "../api";
+import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
+import { Consultation } from "./NagpraConsultation";
 import { reminderText, situationOptions } from "./NagpraDocuments";
+import { Problem, useSave } from "./save";
 import {
-  documentKey,
-  documentPath,
-  documentsKey,
-  historyKey,
   useDocument,
   useHistory,
   type DocumentFields,
@@ -38,40 +36,6 @@ import {
 
 const TEXT_FIELDS = ["description", "location", "acquisition", "hazards", "other"] as const;
 const DETERMINATIONS = ["lineal_descendant", "clearly_identified", "reasonably_identified", "none"];
-
-function useSave(id: string) {
-  const queries = useQueryClient();
-  const [problem, setProblem] = useState<string | undefined>();
-  const [busy, setBusy] = useState(false);
-  const save = async (path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const view = await api<DocumentView>(`${documentPath(id)}${path}`, {
-        method,
-        ...(body === undefined ? {} : { body }),
-      });
-      queries.setQueryData(documentKey(id), view);
-      await queries.invalidateQueries({ queryKey: documentsKey });
-      await queries.invalidateQueries({ queryKey: historyKey(id) });
-      return true;
-    } catch (error) {
-      setProblem(problemText(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { save, problem, busy };
-}
-
-function Problem(props: { readonly text: string | undefined }) {
-  return props.text === undefined ? null : (
-    <Note tone="amber" alert>
-      {props.text}
-    </Note>
-  );
-}
 
 function FieldsForm(props: { readonly doc: DocumentView }) {
   const { doc } = props;
@@ -609,6 +573,7 @@ export function NagpraDocument() {
       {doc.canChange ? <FieldsForm key={doc.version} doc={doc} /> : null}
       <Entries doc={doc} />
       <Extensions doc={doc} />
+      <Consultation doc={doc} />
       <Drafts doc={doc} institution={institution} />
       <History id={doc.id} />
     </>
