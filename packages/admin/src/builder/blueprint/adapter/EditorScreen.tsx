@@ -23,6 +23,7 @@ import { needsReload, openBlueprint } from "../open";
 import type { MediaRequest, PickedMedia } from "../wp";
 import { editorConfig } from "./config";
 import { blueprintHost } from "./host";
+import { OwnWidgets } from "./own";
 import { PicturePicker } from "./PicturePicker";
 import { Pictures } from "./pictures";
 import { EditedSite, isPart } from "./site";
@@ -115,7 +116,8 @@ export function EditorScreen() {
         return;
       }
       const pictures = new Pictures(siteId);
-      await pictures.know(copy.page.elements);
+      const own = new OwnWidgets(site);
+      const [start] = await Promise.all([own.start(), pictures.know(copy.page.elements)]);
       const elements = editorElements(copy.page.elements, {
         pages: site.pages,
         pictureUrl: (p) => pictures.url(p),
@@ -126,14 +128,16 @@ export function EditorScreen() {
       const config = editorConfig({
         site,
         id,
-        look,
+        look: start.look ?? look,
         user: { id: me.userId, name: me.displayName },
         language: adminLanguage(),
         elements,
+        siteCss: start.css,
       });
       const host = blueprintHost({
         site,
         pictures,
+        own,
         media: (request) =>
           new Promise((resolve) => {
             setAsked({ request, pictures, answer: resolve });

@@ -16,6 +16,7 @@ export { customElementPaths, isThemeColor } from "./lock.js";
 export {
   BLUEPRINT_ASSETS,
   blueprintBaseCss,
+  blueprintFrameCss,
   blueprintThemeCss,
   type BlueprintTheme,
 } from "./site-css.js";

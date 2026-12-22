@@ -7,12 +7,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
 
 import {
   grantPublicReaderRole,
   openDatabase,
-  readPublicSitePage,
   sql,
   writeOaiStamps,
   type Database,
@@ -23,9 +22,12 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
 import {
   INC,
   actorOf,
+  fullSession,
   makeAs,
   makeObject,
   makeWorld,
@@ -326,5 +328,66 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect(reply.headers["content-type"]).toContain("image/svg+xml");
     }
     expect((await get("/site/blueprint/constructor.svg")).statusCode).toBe(404);
+  });
+
+  describe("the page builder's preview of Oculus's own widgets", () => {
+    const preview = async (user: World["root"], body: object, siteId: string = w.a1) => {
+      const { token } = await fullSession(w.db, user, w.a);
+      const reply = await app.inject({
+        method: "POST",
+        url: `/api/sites/${siteId}/builder-preview`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        },
+        payload: body,
+      });
+      return { status: reply.statusCode, json: reply.json<Record<string, string>>() };
+    };
+
+    it("draws unsaved widgets as the public page would, and stores nothing", async () => {
+      const before = await w.service.readSiteDesignDraft(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        w.a1,
+      );
+      const drawn = await preview(w.root, {
+        part: "page",
+        elements: [
+          box("own", [
+            widget("own0", "recently-added", { heading: "Fresh", count: 2 }),
+            widget("own1", "image", { image: { recordId: hidden, alt: "A draft lamp" } }),
+            widget("own2", "site-form", { kind: "contact" }),
+          ]),
+        ],
+      });
+      expect(drawn.status).toBe(200);
+      expect(drawn.json.html).toContain("<h2>Fresh</h2>");
+      expect(drawn.json.html).toContain("An invented public lamp");
+      expect(drawn.json.html).toContain("Your name");
+      expect(drawn.json.html).not.toContain("A draft lamp");
+      expect(drawn.json.css).toContain("main{max-width");
+      expect(drawn.json.look).toHaveProperty("colors.accent");
+      expect(
+        await w.service.readSiteDesignDraft({ organizationId: w.a, actor: actorOf(w.root) }, w.a1),
+      ).toEqual(before);
+    });
+
+    it("draws a header's logo and menu", async () => {
+      const drawn = await preview(w.root, {
+        part: "header",
+        elements: [box("own", [widget("own0", "site-logo", {}), widget("own1", "nav-menu", {})])],
+      });
+      expect(drawn.json.html).toContain('class="site-brand"');
+      expect(drawn.json.html).toContain('href="/browse"');
+    });
+
+    it("refuses what a page may not hold, and people who may not change the design", async () => {
+      const bad = { part: "page", elements: [box("own", [widget("x", "html", { code: "<b>" })])] };
+      expect((await preview(w.root, bad)).status).toBe(422);
+      expect((await preview(w.root, { part: "page", elements: "x" })).status).toBe(400);
+      expect((await preview(w.cataloger, { part: "page", elements: [] })).status).toBe(404);
+    });
   });
 });

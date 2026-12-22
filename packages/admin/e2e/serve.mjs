@@ -15,11 +15,13 @@ import {
   acceptInvitation,
   createFirstSystemAdmin,
   createInvitation,
+  grantPublicReaderRole,
   insertIdentifierType,
   insertOrganization,
   insertTemplateVersion,
   migrate,
   openDatabase,
+  sql,
   writeDublinCoreMapping,
 } from "@oculus/db";
 import { buildAdminServer } from "@oculus/api";
@@ -38,9 +40,11 @@ const database = startTestDatabase({ bin: findPostgresBin() });
 const filesDir = mkdtempSync(join(tmpdir(), "oculus-e2e-files-"));
 let app;
 let db;
+let reader;
 const stop = async () => {
   try {
     await app?.close();
+    await reader?.close();
     await db?.close();
   } finally {
     database.stop();
@@ -429,11 +433,21 @@ try {
   const seriesId = await unit("Invented timetables", "series", fondsId);
   await unit("Invented timetable, 1909", "item", seriesId);
   const origin = `http://localhost:${String(port)}`;
+  // The site's public pages, on this machine's other name (T-199e): read
+  // through a connection of their own, which may read nothing else.
+  const publicOrigin = `http://127.0.0.1:${String(port)}`;
+  await db.execute(sql`CREATE ROLE oculus_e2e_reader LOGIN`);
+  await db.transaction((q) => grantPublicReaderRole(q, "oculus_e2e_reader"));
+  const readerUrl = new URL(database.url);
+  readerUrl.username = "oculus_e2e_reader";
+  reader = openDatabase(readerUrl.toString(), { max: 2 });
   app = await buildAdminServer({
     db,
+    publicDb: reader,
     env: {
       NODE_ENV: "test",
-      OCULUS_ORIGINS: origin,
+      OCULUS_ORIGINS: `${origin},${publicOrigin}`,
+      OCULUS_PUBLIC_SITES: `${publicOrigin}=${site.id}`,
       OCULUS_ADMIN_ORIGIN: origin,
       // A fresh random key for this throwaway run only; never stored.
       OCULUS_SECRET_KEY: randomBytes(32).toString("base64url"),

@@ -1840,7 +1840,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       ...(editorPasses === undefined
         ? {}
-        : { editor: { passes: editorPasses.passes, sites: publicSites } }),
+        : {
+            editor: {
+              passes: editorPasses.passes,
+              sites: publicSites,
+              ...(pages === undefined ? {} : { preview: pages.preview }),
+            },
+          }),
       // Renewal reminders to members (T-142g2): only with mail set up.
       ...(mailer === undefined
         ? {}

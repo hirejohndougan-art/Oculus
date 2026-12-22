@@ -150,11 +150,15 @@ import {
   type Handler,
 } from "./staff-api.js";
 
+import type { BuilderPreview } from "./public-pages.js";
+
 /** What the editor pass route needs (T-087a, D-166). */
 export interface EditorPassOptions {
   readonly passes: EditorPasses;
   /** The public hosts; a site's first one is where its pass leads. */
   readonly sites: readonly PublicSiteHost[];
+  /** Draws the page builder's own widgets as the public page would (T-199e). */
+  readonly preview?: BuilderPreview;
 }
 
 interface Shared {
@@ -437,6 +441,39 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     // The edit bar's way in (T-087a, D-166).
+    // Oculus's own widgets in the page builder (T-199e, D-634): drawn as the
+    // site's public page would draw them now, in the look being drafted.
+    {
+      method: "POST",
+      path: "/api/sites/:id/builder-preview",
+      handler: signedIn("read", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["part", "elements", "globals"], reply);
+        if (extra) return extra;
+        const siteId = request.params.id ?? "";
+        // Those who may change the site's design, as for its drafts.
+        const drafts = await service.readSiteDesignDraft(context, siteId);
+        if (!drafts.ok) return refused(drafts, reply, log);
+        const { part, elements, globals = [] } = body;
+        if (
+          (part !== "page" && part !== "header" && part !== "footer") ||
+          !Array.isArray(elements) ||
+          !Array.isArray(globals)
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
+        const drawn = await editor?.preview?.(siteId, {
+          part,
+          elements,
+          globals,
+          ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
+        });
+        // A site with no public address has no public page to draw.
+        if (drawn === undefined) return { html: null, css: "" };
+        if (drawn === "refused") throw new Refusal(422, "invalid");
+        return drawn;
+      }),
+    },
     {
       method: "POST",
       path: "/api/sites/:id/editor-pass",

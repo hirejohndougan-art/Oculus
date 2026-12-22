@@ -1,0 +1,74 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PageElement, WidgetElement } from "@oculus/core/blueprint";
+import { OwnWidgets, adminPictures } from "./own";
+import type { EditedSite } from "./site";
+
+const site = { siteId: "s", globals: [{ id: "g" }] } as unknown as EditedSite;
+const widget = (id: string, widgetType: string, settings: object = {}) =>
+  ({ id, elType: "widget", widgetType, settings }) as unknown as WidgetElement;
+const box = (...elements: WidgetElement[]) =>
+  [{ id: "b", elType: "container", settings: {}, elements }] as unknown as PageElement[];
+
+describe("Oculus's own widgets on the canvas", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const serve = (reply: object) => {
+    const asked: { part: string; elements: { elements: object[] }[] }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_path: string, init: RequestInit) => {
+        asked.push(JSON.parse(init.body as string) as never);
+        return Promise.resolve(new Response(JSON.stringify(reply)));
+      }),
+    );
+    return asked;
+  };
+
+  it("asks once for a page's own widgets, each drawn alike asked for once", async () => {
+    const asked = serve({
+      html:
+        '<main><div class="bpb-el-own0"><div class="bpb-widget__inner"><h2>New</h2></div></div>' +
+        '<div class="bpb-el-own1"><div class="bpb-widget__inner"><form></form></div></div></main>',
+      css: "",
+    });
+    const own = new OwnWidgets(site);
+    const recent = widget("r1", "recently-added", { count: 3 });
+    const again = widget("r2", "recently-added", { count: 3 });
+    const form = widget("f1", "site-form");
+    const page = box(widget("h", "heading", { title: "x" }), recent, again, form);
+    await own.know(page, "page-id");
+    await own.know(page, "page-id");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.part).toBe("page");
+    expect(asked[0]?.elements[0]?.elements).toHaveLength(2);
+    expect(own.html(recent, "page-id")).toBe("<h2>New</h2>");
+    expect(own.html(again, "page-id")).toBe("<h2>New</h2>");
+    expect(own.html(form, "page-id")).toBe("<form></form>");
+    // The header's menu isn't the page's.
+    expect(own.html(recent, "header")).toBeUndefined();
+  });
+
+  it("shows nothing of its own for a site with no public address", async () => {
+    serve({ html: null, css: "" });
+    const own = new OwnWidgets(site);
+    const recent = widget("r1", "recently-added");
+    await own.know(box(recent), "p");
+    expect(own.html(recent, "p")).toBeUndefined();
+  });
+
+  it("takes pictures from the admin's own addresses", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<img src="/site/images/rec-1/file-2?size=card" srcset="x 2x"><img src="/site/media/m1?v=2"><img src="/site/logo?v=1">';
+    adminPictures(root, "s");
+    expect(Array.from(root.querySelectorAll("img")).map((i) => i.getAttribute("src"))).toEqual([
+      "/api/records/rec-1/files/file-2/thumbnail?size=medium",
+      "/api/sites/s/media/m1/content",
+      "/api/sites/s/logo/content",
+    ]);
+    expect(root.innerHTML).not.toContain("srcset");
+  });
+});

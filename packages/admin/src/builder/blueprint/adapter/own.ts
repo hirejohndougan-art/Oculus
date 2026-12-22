@@ -1,0 +1,114 @@
+/**
+ * Oculus's own widgets on the canvas (T-199e): recently added, forms, the
+ * menu … need the site's records and menus, so the server draws them, with
+ * the public page's own code. Asked for once per widget and setting, all of
+ * a page's in one request; until then, and for a site with no public
+ * address, the canvas says what goes there.
+ */
+import { widgetNameOf, type PageElement, type WidgetElement } from "@oculus/core/blueprint";
+import { ALL_WIDGETS } from "@oculus/core/blueprint";
+import { api } from "../../../api";
+import type { SiteThemeView } from "../../../sitedesign/types";
+import type { EditedSite, Target } from "./site";
+
+interface Preview {
+  readonly html: string | null;
+  readonly css: string;
+  /** The look it is made with; none for a site with no public address. */
+  readonly look?: SiteThemeView["effective"];
+}
+
+const isOwn = (element: PageElement): element is WidgetElement =>
+  element.elType === "widget" &&
+  ALL_WIDGETS[widgetNameOf(element)]?.categories.includes("oculus") === true;
+
+function ownIn(elements: readonly PageElement[], out: WidgetElement[] = []): WidgetElement[] {
+  for (const element of elements) {
+    if (isOwn(element)) out.push(element);
+    if (element.elType !== "widget") ownIn(element.elements, out);
+  }
+  return out;
+}
+
+/** The public page's pictures at the admin's addresses: the admin may be on another host. */
+export function adminPictures(root: Element, siteId: string): void {
+  const site = encodeURIComponent(siteId);
+  for (const img of Array.from(root.querySelectorAll("img"))) {
+    const src = img.getAttribute("src") ?? "";
+    const [, record, file] = /^\/site\/images\/([\w-]+)\/([\w-]+)/.exec(src) ?? [];
+    const [, media] = /^\/site\/media\/([\w-]+)/.exec(src) ?? [];
+    img.removeAttribute("srcset");
+    if (record !== undefined && file !== undefined) {
+      img.setAttribute("src", `/api/records/${record}/files/${file}/thumbnail?size=medium`);
+    } else if (media !== undefined) {
+      img.setAttribute("src", `/api/sites/${site}/media/${media}/content`);
+    } else if (src.startsWith("/site/logo")) {
+      img.setAttribute("src", `/api/sites/${site}/logo/content`);
+    }
+  }
+}
+
+export class OwnWidgets {
+  private readonly site: EditedSite;
+  private readonly drawn = new Map<string, string>();
+
+  constructor(site: EditedSite) {
+    this.site = site;
+  }
+
+  private key(element: WidgetElement, part: string): string {
+    return JSON.stringify([part, element.widgetType, element.settings]);
+  }
+
+  private async ask(part: string, elements: readonly object[]): Promise<Preview> {
+    return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
+      body: { part, elements, globals: this.site.globals },
+    });
+  }
+
+  /** The public site's stylesheet and look, its draft theme's included; none when they can't be had. */
+  async start(): Promise<Omit<Preview, "html">> {
+    try {
+      return await this.ask("page", []);
+    } catch {
+      return { css: "" };
+    }
+  }
+
+  async know(elements: readonly PageElement[], id: Target): Promise<void> {
+    const part = id === "header" || id === "footer" ? id : "page";
+    const wanted = new Map<string, WidgetElement>();
+    for (const element of ownIn(elements)) {
+      const key = this.key(element, part);
+      if (!this.drawn.has(key) && !wanted.has(key)) wanted.set(key, element);
+    }
+    if (wanted.size === 0) return;
+    // Its own short IDs: the same widget may be on the page twice.
+    const asked = [...wanted].map(([key, element], i) => ({ key, id: `own${String(i)}`, element }));
+    try {
+      const { html } = await this.ask(part, [
+        {
+          id: "own",
+          elType: "container",
+          settings: {},
+          elements: asked.map((one) => ({ ...one.element, id: one.id })),
+        },
+      ]);
+      const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
+      for (const one of asked) {
+        const inner = page?.querySelector(`.bpb-el-${one.id} > .bpb-widget__inner`);
+        if (inner) adminPictures(inner, this.site.siteId);
+        this.drawn.set(one.key, inner?.innerHTML ?? "");
+      }
+    } catch {
+      // Shown as what goes there; asked again with the next change.
+    }
+  }
+
+  /** The widget's markup, or undefined when there is none to show. */
+  html(element: WidgetElement, id: Target): string | undefined {
+    const part = id === "header" || id === "footer" ? id : "page";
+    const html = this.drawn.get(this.key(element, part));
+    return html === "" ? undefined : html;
+  }
+}

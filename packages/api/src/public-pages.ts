@@ -5840,10 +5840,48 @@ class DeedFormCounter {
  * The public pages' routes (the stylesheet and the logo) and the
  * page-not-found page for `buildServer({ notFoundPage })`.
  */
+/** What the page builder asks to see drawn: elements not saved yet, and the look being drafted. */
+export interface PreviewInput {
+  readonly part: "page" | "header" | "footer";
+  readonly elements: readonly unknown[];
+  readonly globals: readonly unknown[];
+  readonly look?: Pick<Look, "colors" | "fonts">;
+}
+export type BuilderPreview = (
+  siteId: string,
+  input: PreviewInput,
+) => Promise<Preview | "refused" | undefined>;
+
+export interface Preview {
+  readonly html: string;
+  /** The site's stylesheet, and the colours and fonts it is made with. */
+  readonly css: string;
+  readonly look: Pick<Look, "colors" | "fonts">;
+}
+
+/** The most records a preview checks: as many as a page may show pictures of. */
+const MAX_PREVIEW_RECORDS = MAX_PAGE_PICTURES;
+/** A page's ID and address in a preview: never a stored page's. */
+const PREVIEW_ID = "00000000-0000-4000-8000-000000000000";
+
+/** The records a value names, wherever it does. */
+function recordsNamed(value: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) for (const v of value) recordsNamed(v, out);
+  else if (typeof value === "object" && value !== null) {
+    for (const [key, v] of Object.entries(value)) {
+      if (key === "recordId" && typeof v === "string" && isRecordId(v)) out.add(v);
+      else recordsNamed(v, out);
+    }
+  }
+  return out;
+}
+
 export function publicPages(options: PublicPageOptions): {
   readonly routes: OculusRoute[];
   /** The pages `publicApiRoutes` answers with when a page is asked for (T-080b). */
   readonly hooks: PublicPageHooks;
+  /** Oculus's own widgets as a site's public page would draw them, for the page builder (T-199e). */
+  readonly preview: BuilderPreview;
   readonly notFoundPage: (request: {
     readonly protocol: string;
     readonly host: string;
@@ -8272,7 +8310,78 @@ export function publicPages(options: PublicPageOptions): {
     return formSentPage(look, page);
   };
 
+  /**
+   * The page builder's own-widget preview (T-199e): the elements checked by
+   * core as a save would be, then the whole public page drawn with them, by
+   * the public rules (a record that isn't public shows nothing). Nothing is
+   * stored, and a form in it can't be sent (it has no seal).
+   */
+  const preview: BuilderPreview = async (siteId, input) => {
+    const site = options.sites.find((s) => s.siteId === siteId);
+    if (site === undefined) return undefined;
+    const stored = await read(site);
+    if (stored === undefined) return undefined;
+    await loadBlueprintEngine();
+    const blueprint = { v: 1, elements: input.elements };
+    const look = { ...siteLook(stored, logoServed(stored), now()), ...input.look };
+    const lookPart = { colors: look.colors, fonts: look.fonts };
+    if (input.part !== "page") {
+      const empty = { blocks: [] };
+      const checked = validateSiteHeaderFooter({
+        header: empty,
+        footer: empty,
+        [input.part]: { blocks: [], blueprint },
+      });
+      if (!checked.ok) return "refused";
+      const drawn = checked.value[input.part].blueprint;
+      const own = Object.freeze({
+        ...look,
+        headerFooter: {
+          header: [],
+          footer: [],
+          built: {
+            blueprint: drawn === undefined ? {} : { [input.part]: drawn },
+            records: new Set(stored.publicRecords ?? []),
+            addresses: stored.pageAddresses ?? {},
+          },
+        },
+      });
+      const page = layout(own, { title: "", main: html``, banner: false });
+      return { html: page.toString(), css: siteCss(own), look: lookPart };
+    }
+    const page = validateSitePage({
+      id: PREVIEW_ID,
+      title: "Preview",
+      address: "/preview",
+      blocks: [],
+      blueprint,
+    });
+    if (!page.ok) return "refused";
+    const globals: Record<string, unknown> = {};
+    for (const one of input.globals) {
+      const checked = validateGlobalBlock(one);
+      if (checked.ok) globals[checked.value.id] = checked.value;
+    }
+    const publicRecords: string[] = [];
+    for (const id of [...recordsNamed([page.value, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
+      if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
+    }
+    const found: PublicSitePage = {
+      page: page.value,
+      globals,
+      pageAddresses: stored.pageAddresses ?? {},
+      publicRecords,
+    };
+    const images = await pageImages(site, page.value, found);
+    const media = await pageMedia(site, page.value, found);
+    if (images === "unavailable" || media === "unavailable") return undefined;
+    const collections = await pageCollections(site, page.value, found, look);
+    const reply = sitePage(look, page.value, found, images, media, collections, { token: "" });
+    return { html: reply.body, css: siteCss(look), look: lookPart };
+  };
+
   return {
+    preview,
     routes: [
       {
         // The edit bar (T-087a, D-166): a pass from the admin becomes the

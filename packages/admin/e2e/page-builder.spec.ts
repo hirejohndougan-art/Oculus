@@ -16,6 +16,8 @@ const shot = async (page: Page, name: string) => {
   if (folder !== undefined) await page.screenshot({ path: `${folder}/${name}.png` });
 };
 
+test.describe.configure({ timeout: 120_000 });
+
 test("a page is opened, changed and saved in the page builder", async ({ page }) => {
   const { pageId, siteName } = seed();
   const errors = collectErrors(page);
@@ -103,11 +105,42 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   ).toBeVisible();
   await shot(page, "a-live");
 
+  // An own widget of Oculus's, drawn by the server as the public page draws it.
+  await editor.getByRole("button", { name: "Widgets", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Form", exact: true }).first().click();
+  await expect(canvas.getByLabel(/Your name/i).first()).toBeVisible();
+  await shot(page, "b-form");
+  await editor.getByRole("button", { name: /^Undo/ }).first().click();
+
+  // What visitors get is what the canvas showed.
+  const visitor = await page.context().newPage();
+  const visitorErrors = collectErrors(visitor);
+  await visitor.goto(`${new URL(page.url()).origin.replace("localhost", "127.0.0.1")}/about`);
+  await expect(visitor.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
+  await expect(visitor.getByText("Open every invented Tuesday.")).toBeVisible();
+  await expect
+    .poll(() =>
+      visitor.locator(".bpb-widget img").evaluate((i) => (i as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await shot(visitor, "c-public");
+  const at = (where: Page | typeof canvas) =>
+    where.getByRole("heading", { name: "Visit the invented archive" }).evaluate((h) => {
+      const s = getComputedStyle(h);
+      return [s.color, s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight];
+    });
+  expect(await at(visitor)).toEqual(await at(canvas));
+  expect(visitorErrors).toEqual([]);
+  await visitor.close();
+
   // The header, with only what a header holds.
   await page.goto(`/sites/${site}/design/headers-footers/header/editor`);
   await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "Image", exact: true })).toHaveCount(0);
-  await shot(page, "b-header");
+  await shot(page, "d-header");
+  await editor.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(canvas.getByRole("link", { name: "Browse" })).toBeVisible();
+  await shot(page, "e-menu");
   expect(errors).toEqual([]);
 });
