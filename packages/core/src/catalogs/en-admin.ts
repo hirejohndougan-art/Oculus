@@ -573,6 +573,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.link_names.open_the_authority_and_copy":
     "Open the authority and copy the ID from its address.",
   "admin.authorities.link_names.linking": "Linking…",
+  "admin.authorities.link_names.new_agent": "Nobody here yet: add them from this name",
+  "admin.authorities.link_names.new_agent_type": "Who is it?",
+  "admin.authorities.link_names.agent_type.person": "A person",
+  "admin.authorities.link_names.agent_type.family": "A family",
+  "admin.authorities.link_names.agent_type.organization": "An organization",
+  "admin.authorities.link_names.new_agent_name": "Their name",
+  "admin.authorities.link_names.new_agent_name_help":
+    "As it should be filed, for a person surname first (Smith, Jane). Oculus first looks for similar names already here.",
+  "admin.authorities.link_names.similar_found":
+    "There may already be a record for this name. Pick it above to link to it, or add the new one anyway.",
+  "admin.authorities.link_names.add_anyway": "Add “{name}” anyway and link",
   "admin.authorities.link_names.1_record_with_a_name":
     "1 record with a name to link is left out: a change of it is waiting for review.",
   "admin.authorities.link_names.link_typed_names": "Link typed names",
@@ -4766,6 +4777,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Pick one thing to look for. Records are read one at a time; those that don't have the problem are passed over, and each that does gets the one question that fixes it. Stop whenever you like: nothing is saved until you say so.",
   "admin.wizard.reconcile.look_for": "What should I look for?",
   "admin.wizard.reconcile.start": "Start",
+  "admin.wizard.reconcile.scope": "Where to look",
+  "admin.wizard.reconcile.which_set": "Which saved set",
+  "admin.wizard.reconcile.which_collection": "Which collection",
+  "admin.wizard.reconcile.choose": "Choose…",
+  "admin.wizard.reconcile.no_sets":
+    "You have no saved sets yet. Save one from the records list first.",
+  "admin.wizard.reconcile.no_collections": "This site has no collections yet.",
+  "admin.wizard.reconcile.names_help":
+    "Names typed as plain text are grouped when they are likely one person, family or organization, so one answer links every record in the group. When nobody here has the name yet, you can add them from it.",
+  "admin.wizard.reconcile.names_open": "Open Link typed names",
   "admin.wizard.reconcile.progress": "Looked at {looked}; sorted {fixed}.",
   "admin.wizard.reconcile.finished": "That is all of them: nothing more to sort for this.",
   "admin.wizard.reconcile.review_question":

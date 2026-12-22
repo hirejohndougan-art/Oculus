@@ -7,7 +7,9 @@
  * ordinary record routes, one at a time, from the version read just before:
  * `PUT /api/records/:id`, or, while the approval step holds a published
  * record, a proposed change for review. Nothing else changes in the record:
- * the typed name stays, and becomes the link's label.
+ * the typed name stays, and becomes the link's label. When nobody here is
+ * the name yet, a new person, family or organization is added from it, after
+ * Add a person's check for similar names (S-476), and the group linked to it.
  *
  * STAFF ONLY: names and titles of unpublished records.
  */
@@ -18,11 +20,15 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import {
   isRecordId,
+  newDraft,
+  recordDraft,
   recordPath,
   type FieldDefinition,
+  type FieldTemplate,
   type ReadRecordReply,
 } from "../records/model";
-import { proposeChange, useTemplates } from "../records/queries";
+import { proposeChange, useRecordTypes, useTemplates } from "../records/queries";
+import { smartRecord } from "../records/smartFields";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
 
@@ -186,6 +192,51 @@ export async function linkGroup(
   return { saved, proposed, skipped, changedSince, failed };
 }
 
+/** The site's template for new people: the agent record type's, else ISAAR-CPF's, else the first for agents. */
+export function agentTemplateOf(
+  templates: readonly { readonly key: string; readonly template: FieldTemplate }[],
+  types: readonly { readonly kind: string; readonly defaultTemplateKey: string }[],
+): FieldTemplate | undefined {
+  const forAgents = templates.filter((x) => x.template.appliesTo.includes("agent"));
+  const typed = types.find((x) => x.kind === "agent");
+  return (
+    forAgents.find((x) => x.key === typed?.defaultTemplateKey)?.template ??
+    forAgents.find((x) => x.key === "isaar-cpf-agent")?.template ??
+    forAgents[0]?.template
+  );
+}
+
+/** People, families and organizations of a similar name already here: Add a person's check (S-476). */
+export async function similarAgents(
+  siteId: string,
+  name: string,
+): Promise<readonly { readonly recordId: string; readonly title: string }[]> {
+  const query = new URLSearchParams({ kind: "agent", q: name.slice(0, 200), limit: "10" });
+  const reply = await api<{ authorities: readonly { recordId: string; title: string }[] }>(
+    `/api/authorities?${query.toString()}`,
+    { site: siteId },
+  );
+  return reply.authorities;
+}
+
+/** Saves a new agent record named `name` with the site's agent template; returns it. */
+export async function addAgent(
+  siteId: string,
+  template: FieldTemplate,
+  name: string,
+  agentType: string,
+): Promise<{ readonly recordId: string; readonly title: string }> {
+  const draft = { ...newDraft("agent", template), title: name, agentType };
+  const saved = await api<{ record: { id: string; title: string } }>("/api/records", {
+    method: "POST",
+    body: { record: smartRecord(recordDraft(draft, template), template, undefined) },
+    site: siteId,
+  });
+  return { recordId: saved.record.id, title: saved.record.title };
+}
+
+const AGENT_TYPES = ["person", "family", "organization"] as const;
+
 function outcomeText(o: LinkOutcome): string {
   const parts: string[] = [];
   if (o.saved > 0) parts.push(`${String(o.saved)} saved`);
@@ -207,15 +258,23 @@ function GroupCard(props: {
   readonly field: FieldDefinition;
   readonly textField: string;
   readonly linkKinds: readonly string[];
+  /** The template a new person is made with; undefined when the field links no agents. */
+  readonly agentTemplate?: FieldTemplate | undefined;
   readonly onDone: () => void;
 }) {
   const { group } = props;
   const [choice, setChoice] = useState(group.suggestions[0]?.recordId ?? "");
   const [typed, setTyped] = useState("");
+  const [newName, setNewName] = useState(group.names[0]?.name ?? "");
+  const [agentType, setAgentType] = useState<string>("person");
+  const [similar, setSimilar] = useState<
+    readonly { readonly recordId: string; readonly title: string }[] | undefined
+  >(undefined);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<LinkOutcome | undefined>(undefined);
+  const making = choice === "new" && props.agentTemplate !== undefined;
   const target = choice === "other" ? typed.trim() : choice;
-  const valid = isRecordId(target);
+  const valid = making ? newName.trim() !== "" : isRecordId(target);
   return (
     <section className={styles.panel} aria-label={group.names[0]?.name ?? group.key}>
       <h2>{group.names[0]?.name ?? group.key}</h2>
@@ -247,9 +306,49 @@ function GroupCard(props: {
         options={[
           ...group.suggestions.map((s) => ({ id: s.recordId, label: s.title })),
           { id: "other", label: "Another record (paste its ID)" },
+          ...(props.agentTemplate === undefined
+            ? []
+            : [{ id: "new", label: t("admin.authorities.link_names.new_agent") }]),
           ...(group.suggestions.length === 0 ? [{ id: "", label: "Choose…" }] : []),
         ]}
       />
+      {making ? (
+        <>
+          <Choice
+            label={t("admin.authorities.link_names.new_agent_type")}
+            value={agentType}
+            onChange={setAgentType}
+            options={AGENT_TYPES.map((id) => ({
+              id,
+              label: t(`admin.authorities.link_names.agent_type.${id}`),
+            }))}
+          />
+          <TextInput
+            label={t("admin.authorities.link_names.new_agent_name")}
+            help={t("admin.authorities.link_names.new_agent_name_help")}
+            value={newName}
+            onChange={(v) => {
+              setNewName(v);
+              setSimilar(undefined);
+            }}
+            maxLength={500}
+          />
+          {similar === undefined || similar.length === 0 ? null : (
+            <Note tone="amber">
+              {t("admin.authorities.link_names.similar_found")}
+              <ul>
+                {similar.map((a) => (
+                  <li key={a.recordId}>
+                    <TextLink href={`/sites/${props.siteId}/authorities/${a.recordId}`}>
+                      {a.title}
+                    </TextLink>
+                  </li>
+                ))}
+              </ul>
+            </Note>
+          )}
+        </>
+      ) : null}
       {choice === "other" ? (
         <TextInput
           label={t("admin.authorities.link_names.the_record_s_id")}
@@ -265,6 +364,45 @@ function GroupCard(props: {
           onPress={() => {
             setBusy(true);
             setOutcome(undefined);
+            const template = props.agentTemplate;
+            if (making && template !== undefined) {
+              // Add a person's check first: once a similar name is shown, the next press adds it.
+              const name = newName.trim();
+              const checked =
+                similar === undefined
+                  ? similarAgents(props.siteId, name)
+                  : Promise.resolve<readonly { recordId: string; title: string }[]>([]);
+              void checked
+                .then(async (found) => {
+                  if (found.length > 0) {
+                    setSimilar(found);
+                    return;
+                  }
+                  const made = await addAgent(props.siteId, template, name, agentType);
+                  const o = await linkGroup(
+                    props.siteId,
+                    group.records,
+                    props.field,
+                    props.textField,
+                    made,
+                  );
+                  setOutcome(o);
+                  props.onDone();
+                })
+                .catch((error: unknown) => {
+                  setOutcome({
+                    saved: 0,
+                    proposed: 0,
+                    skipped: 0,
+                    changedSince: 0,
+                    failed: [{ title: name, problem: problemText(error) }],
+                  });
+                })
+                .finally(() => {
+                  setBusy(false);
+                });
+              return;
+            }
             const suggested = group.suggestions.find((x) => x.recordId === target);
             // A pasted ID: its own name, as the record routes give it to this person,
             // and its kind checked once here rather than refused for every record (S-276).
@@ -310,7 +448,9 @@ function GroupCard(props: {
         >
           {busy
             ? t("admin.authorities.link_names.linking")
-            : `Link ${group.records.length === 1 ? "this record" : `these ${String(group.records.length)} records`}`}
+            : making && similar !== undefined && similar.length > 0
+              ? t("admin.authorities.link_names.add_anyway", { name: newName.trim() })
+              : `Link ${group.records.length === 1 ? "this record" : `these ${String(group.records.length)} records`}`}
         </Button>
       </div>
       {outcome === undefined ? null : (
@@ -358,6 +498,7 @@ function groupsQuery(template: string, text: string, linkField: string, after: s
 export function LinkNames(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
   const templates = useTemplates(siteId);
+  const recordTypes = useRecordTypes(siteId);
   const queries = useQueryClient();
   const [templateKey, setTemplateKey] = useState("");
   const [textField, setTextField] = useState("");
@@ -480,6 +621,11 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
               field={linkDef}
               textField={textField}
               linkKinds={groups.data.linkKinds}
+              agentTemplate={
+                groups.data.linkKinds.includes("agent")
+                  ? agentTemplateOf(templates.data ?? [], recordTypes.data ?? [])
+                  : undefined
+              }
               onDone={() => {
                 void queries.invalidateQueries({ queryKey: ["authorities", siteId] });
                 void queries.invalidateQueries({ queryKey: ["name-groups", siteId] });
