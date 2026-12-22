@@ -114,7 +114,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Importing a spreadsheet (T-116).
   "sheet.heading": "Import a spreadsheet",
   "sheet.intro":
-    "A CSV file with one row for each record becomes new drafts here. Check it first: nothing is saved until you choose Save as drafts, and no existing record is changed. Cells are only ever read as text.",
+    "A CSV file or an Excel workbook (.xlsx, its first sheet) with one row for each record becomes new drafts here. Check it first: nothing is saved until you choose Save as drafts, and no existing record is changed. Cells are only ever read as text; a formula's last shown value is taken, never worked out again.",
   "sheet.cell_forms":
     "How to write a cell: an ID number as TYPE: number (just the number when the field has one type); a link as https://… or Label <https://…>; yes or no as yes or no; coordinates as 29.46, -95.05; money as 12.50 USD; a measurement as 10 x 20 cm; a duration as 1 h 30 min or PT1H30M; several values in one cell between |. The words a report's CSV gives (1,250.00 USD, 8 × 10 in. (20.3 × 25.4 cm)) read back too. Terms, rights, places and record links are not read yet.",
   "sheet.no_template": "There is no template for objects, events or archival units yet.",
@@ -124,7 +124,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "sheet.kind.event": "Event",
   "sheet.kind.archival_unit": "Archival unit",
   "sheet.level": "Level of the units",
-  "sheet.file": "CSV file",
+  "sheet.file": "CSV file or Excel workbook (.xlsx)",
   "sheet.check": "Check the file",
   "sheet.check_again": "Check again with these columns",
   "sheet.download_template": "Download a blank spreadsheet for this template",
