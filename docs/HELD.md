@@ -5,6 +5,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 ## Held tasks (counted in batches of 10)
 
 - S-636 · Design right under the site selector in the sidebar · autopilot/S-636 · 10646c9 · built on main 47991e1 · tests passed 135 (frame, SiteDesign)
+- S-611 · TK and BC Labels in the staff EAD export · autopilot/S-611 · 7138504 · built on main 47991e1 · tests passed 48 (cultural labels, EAD API, finding aid PDF)
 
 ## Phase 9: Blueprint's editor (John's page builder chat)
 
