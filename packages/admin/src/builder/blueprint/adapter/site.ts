@@ -149,13 +149,12 @@ export class EditedSite {
     return [...now, ...gone];
   }
 
-  private async reload(): Promise<SiteDesignDraft> {
+  private async reload(): Promise<void> {
     const read = await readSite(this.siteId);
     this.livePages = read.livePages;
     this.liveParts = read.liveParts;
     this.pagesDoc = pagesDoc(read);
     this.partsDoc = partsDoc(read);
-    return read.draft;
   }
 
   /** Reads again and says whether this page is as it was. */
@@ -225,14 +224,17 @@ export class EditedSite {
     id: Target,
     confirm: readonly { readonly code: string; readonly key: string }[],
   ): Promise<void> {
-    const draft = await this.reload();
-    if (this.hasDraft(id)) {
+    await this.reload();
+    const { version } = isPart(id) ? this.partsDoc : this.pagesDoc;
+    const part = isPart(id) ? "header_footer" : "pages";
+    if (version !== null && this.hasDraft(id)) {
       await api(`/api/sites/${encodeURIComponent(this.siteId)}/design/publish`, {
         body: {
-          only: [isPart(id) ? "header_footer" : "pages"],
+          only: [part],
           ...(confirm.length === 0 ? {} : { confirm }),
         },
-        ...(draft.tag === undefined ? {} : { ifMatchDraft: draft.tag }),
+        // Exactly the draft just read: if it changes in between, nothing is published.
+        ifMatchDraft: `d-${part}.${String(version)}`,
       });
     }
     await this.reload();
@@ -243,13 +245,14 @@ const titleOf = (stored: Stored, id: Target): string =>
   "title" in stored && typeof stored.title === "string" ? stored.title : id;
 
 function edited(page: SitePage, next: Copy): SitePage {
-  const { layout: _old, ...rest } = page;
-  return {
-    ...rest,
+  const out: { -readonly [K in keyof SitePage]: SitePage[K] } = {
+    ...page,
     title: next.title.trim() === "" ? page.title : next.title.trim(),
     blocks: [],
     blueprint: next.page,
   };
+  delete out.layout;
+  return out;
 }
 
 interface Read {

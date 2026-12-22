@@ -4,7 +4,7 @@ Copied from Blueprint (`hirejohndougan-art/blueprint`, commit `45598c0`, MIT: se
 
 **Keep these files as close to Blueprint's as possible**, in its own code style (Prettier and the type checker leave them alone), so a fix there can be carried here by a diff. To see what differs: `diff -r <blueprint>/src/editor packages/admin/src/builder/blueprint`.
 
-Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `oculus.css`, `App.d.ts`, the tests and this file.
+Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `sheets.js`, `oculus.css`, `adapter/` (Oculus's answers to the editor: its settings, drawing, saving, pictures and library, T-199c), `App.d.ts`, the tests and this file.
 
 Changed in the copied files:
 
@@ -12,6 +12,9 @@ Changed in the copied files:
 - Left out, with their buttons: AI (`ai.jsx`), paste from a website (`html-import.jsx`), the performance report (`perf.jsx`), design variables, classes, backups and design sets (`design-system.jsx`), edit locks and share links (`post-tools.jsx`: a draft's version tag stops two people overwriting each other), the WordPress screens, dark mode and extra breakpoints.
 - `App.jsx`: the Site tab holds Header, Footer and the pages. `ribbon.jsx`: "Oculus" for "Blueprint". `controls.jsx`: `openMedia` asks Oculus's picker. `palette.jsx`: a found page opens at its own builder address.
 - `editor.css`: the button reset has no weight, so a button's own class sets its colour (a Blueprint bug, reported to its chat).
-- `canvas/` runs inside the page's frame, not here; T-199c serves it.
+- Styles written while it runs go through `sheets.js` (stylesheets the document makes), never a `<style>` tag or attribute, which the admin's security policy blocks: `canvas/canvas.js`, `editor-hidden.js`, `force-state.js`, `kit-live.js`, `note-pins.js`, `compare.jsx`, `template-preview.jsx`.
+- `App.jsx`: the canvas is a `srcDoc` frame, so it has the admin's own policy; "Publish anyway" when the server only warned; View page opens the live page with the edit bar; no Duplicate, Notes, Style book, components or presets. The Page tab opens the header and footer in place.
+- `controls.jsx`: formatted text has bold, italic, links and lists only, and a link no `nofollow` or attributes: that is all a page keeps. `panels.jsx`, `palette.jsx`: only the widgets that go in what is open (`fitsHere`). `library.jsx`: only the site's own saved sections and pages.
+- `canvas/` runs inside the page's frame, not here: `adapter/config.ts` makes its document.
 
 The drawing engine is `packages/core/src/blueprint/` (T-199e). To take in a newer Blueprint: run `tools/blueprint-export/settings.mjs`, build core, run `golden.mjs`, then the tests. `golden.test.ts` compares every setting with what Blueprint's own PHP draws.

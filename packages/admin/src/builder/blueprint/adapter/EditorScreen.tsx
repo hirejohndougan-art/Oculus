@@ -84,7 +84,7 @@ async function viewPage(site: EditedSite, id: string): Promise<void> {
       { method: "POST", body: page === undefined ? {} : { path: page.address } },
     );
     const link = passLink(url);
-    if (link === undefined || tab === null) throw new Error(t("bp.no_public_address"));
+    if (link === undefined || tab === null) throw new Error(t("builder.bp.no_public_address"));
     tab.location.replace(link);
   } catch (error) {
     tab?.close();

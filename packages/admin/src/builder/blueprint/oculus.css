@@ -16,3 +16,5 @@
 #bpb-editor .bpb-rb-logo { background: center / contain no-repeat url("../../../../../design/icon/oculus-icon.svg"); }
 #bpb-editor .bpb-rb-logo svg { display: none; }
 #bpb-editor .bpb-rb-doc__kind { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 400; color: #c9cdd1; }
+/* The save buttons and what they say keep their room; the search box gives way. */
+#bpb-editor .bpb-rb-titlebar { grid-template-columns: minmax(0, 1fr) minmax(120px, 440px) minmax(max-content, 1fr); }

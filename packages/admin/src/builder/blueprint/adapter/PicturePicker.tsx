@@ -76,7 +76,7 @@ export function PicturePicker(props: {
           <Heading slot="title" className={styles.title}>
             {props.title}
           </Heading>
-          <h3>{t("bp.pick.site")}</h3>
+          <h3>{t("builder.bp.pick.site")}</h3>
           {media.error !== null && (
             <Note tone="amber" alert>
               {problemText(media.error)}
@@ -85,7 +85,7 @@ export function PicturePicker(props: {
           {media.data === undefined ? (
             media.error === null && <p role="status">{t("common.loading")}</p>
           ) : media.data.filter(usable).length === 0 ? (
-            <p>{t("bp.pick.none")}</p>
+            <p>{t("builder.bp.pick.none")}</p>
           ) : (
             <ul className={styles.grid}>
               {media.data.filter(usable).map((m) => (
@@ -104,7 +104,7 @@ export function PicturePicker(props: {
               ))}
             </ul>
           )}
-          <h3>{t("bp.pick.new")}</h3>
+          <h3>{t("builder.bp.pick.new")}</h3>
           <form
             className={styles.form}
             onSubmit={(event: SubmitEvent) => {
@@ -113,7 +113,7 @@ export function PicturePicker(props: {
             }}
           >
             <label className={styles.file}>
-              {t("bp.pick.file")}
+              {t("builder.bp.pick.file")}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -123,7 +123,7 @@ export function PicturePicker(props: {
               />
             </label>
             <TextInput
-              label={t("bp.pick.shows")}
+              label={t("builder.bp.pick.shows")}
               value={description}
               onChange={setDescription}
               maxLength={250}
@@ -134,7 +134,7 @@ export function PicturePicker(props: {
               variant="secondary"
               isDisabled={file === undefined || description.trim() === "" || upload.isPending}
             >
-              {t("bp.pick.add")}
+              {t("builder.bp.pick.add")}
             </Button>
           </form>
           {upload.error !== null && (
@@ -142,9 +142,9 @@ export function PicturePicker(props: {
               {problemText(upload.error)}
             </Note>
           )}
-          <h3>{t("bp.pick.record")}</h3>
+          <h3>{t("builder.bp.pick.record")}</h3>
           <RecordPicker
-            label={t("bp.pick.record_label")}
+            label={t("builder.bp.pick.record_label")}
             siteId={siteId}
             value={record}
             onChange={(picked) => {
@@ -160,12 +160,12 @@ export function PicturePicker(props: {
                 fromRecord.mutate(record);
               }}
             >
-              {t("bp.pick.use_record")}
+              {t("builder.bp.pick.use_record")}
             </Button>
           )}
           {noPicture && (
             <Note tone="amber" alert>
-              {t("bp.pick.no_picture")}
+              {t("builder.bp.pick.no_picture")}
             </Note>
           )}
           <div className={styles.foot}>
@@ -175,7 +175,7 @@ export function PicturePicker(props: {
                 onDone(undefined);
               }}
             >
-              {t("bp.pick.cancel")}
+              {t("builder.bp.pick.cancel")}
             </Button>
           </div>
         </Dialog>

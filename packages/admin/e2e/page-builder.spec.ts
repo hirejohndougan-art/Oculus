@@ -1,0 +1,113 @@
+// Blueprint's editor (T-199c) in a real browser against the built admin and
+// a throwaway database: a page opens in it with its own content on the
+// canvas; a heading is added, worded, coloured and saved; opened again it is
+// still there; the header opens too, with only what a header holds. No CSP
+// refusal or script error may happen on the way (D-634: the canvas has the
+// admin's own strict policy).
+import { expect, test, type Page } from "@playwright/test";
+import { collectErrors, seed, signInRoot } from "./helpers";
+
+/** A small plain picture. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAn0lEQVR4nNXCgWYCAABF0fed73MyM5lkkmRmMpmZZJJkrkwmSfqkvuMeJx2gmz6gmz6imz6hmw7RTZ/RTUfopmN00xd00wm66RTddIZuOkc3fUU3fUM3fUc3XaCbfqCbLtFNP9FNv9BNv9FNV+ima3TTH3TTDbrpFt10h266Rzf9RTcF3fSAbvqHbnpEN/1HNz2hm57RTS/opld00xu6d2PSclH0j3rrAAAAAElFTkSuQmCC";
+
+const shot = async (page: Page, name: string) => {
+  const folder = process.env.OCULUS_E2E_SHOTS;
+  if (folder !== undefined) await page.screenshot({ path: `${folder}/${name}.png` });
+};
+
+test("a page is opened, changed and saved in the page builder", async ({ page }) => {
+  const { pageId, siteName } = seed();
+  const errors = collectErrors(page);
+  await signInRoot(page);
+  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
+  const site = /^\/sites\/([^/]+)/.exec(href ?? "")?.[1] ?? "";
+  const address = `/sites/${site}/design/pages/${pageId}/editor`;
+  await page.goto(address);
+  const canvas = page.frameLocator("iframe.bpb-frame");
+  await expect(canvas.getByRole("heading", { name: "Opening hours, invented" })).toBeVisible();
+
+  // Add a heading, word it and give it one of the theme's colours.
+  await canvas.getByRole("heading", { name: "Opening hours, invented" }).click();
+  await shot(page, "1-selected");
+  const editor = page.locator("#bpb-editor");
+  await editor.getByRole("button", { name: "Widgets", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Heading", exact: true }).first().click();
+  await shot(page, "3-added");
+  const words = editor.locator("textarea").first();
+  await words.fill("Visit the invented archive");
+  await expect(canvas.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
+  await shot(page, "4-worded");
+  await editor.getByRole("button", { name: "Save draft" }).first().click();
+  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  await shot(page, "5-saved");
+
+  // Opened again, the draft holds it.
+  await page.goto(address);
+  await expect(canvas.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
+
+  // A colour of the theme's, from the Style tab.
+  await canvas.getByRole("heading", { name: "Visit the invented archive" }).click();
+  await editor.getByRole("tab", { name: "Style", exact: true }).click();
+  await editor.getByRole("button", { name: "Choose color" }).first().click();
+  await editor
+    .getByRole("button", { name: /Accent/ })
+    .first()
+    .click();
+  await shot(page, "6-colour");
+
+  // A picture, added to the site and chosen, from the picker.
+  await editor.getByRole("button", { name: "Widgets", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Image", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Choose file" }).first().click();
+  const picker = page.getByRole("dialog");
+  await picker.getByLabel(/Picture file/).setInputFiles({
+    name: "bridge.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(PNG, "base64"),
+  });
+  await picker.getByLabel(/What the picture shows/).fill("An invented bridge");
+  await shot(page, "7-picker");
+  await picker.getByRole("button", { name: "Add and use it" }).click();
+  await expect(picker).toHaveCount(0);
+  const picture = canvas.locator(".bpb-widget img").first();
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await shot(page, "8-picture");
+
+  // Formatted text, typed on the canvas.
+  await editor.getByRole("button", { name: "Widgets", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Text Editor", exact: true }).first().click();
+  await editor.locator(".bpb-rte__area").fill("Open every invented Tuesday.");
+  await expect(canvas.getByText("Open every invented Tuesday.")).toBeVisible();
+
+  // Published: anything the check finds is asked about first.
+  await editor.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(
+    editor.getByText("Saved and live").or(editor.getByRole("button", { name: /anyway/i })),
+  ).toBeVisible();
+  await shot(page, "9-publish");
+  const anyway = editor.getByRole("button", { name: /anyway/i });
+  for (let i = 0; i < 3 && (await anyway.isVisible()); i += 1) {
+    await anyway.click();
+    await page.waitForTimeout(1500);
+  }
+  await expect(
+    editor
+      .getByText("Published", { exact: true })
+      .or(editor.getByRole("button", { name: "Update", exact: true }))
+      .first(),
+  ).toBeVisible();
+  await shot(page, "a-live");
+
+  // The header, with only what a header holds.
+  await page.goto(`/sites/${site}/design/headers-footers/header/editor`);
+  await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Image", exact: true })).toHaveCount(0);
+  await shot(page, "b-header");
+  expect(errors).toEqual([]);
+});
