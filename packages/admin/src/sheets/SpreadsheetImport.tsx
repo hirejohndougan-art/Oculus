@@ -171,7 +171,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               {t("sheet.file")}{" "}
               <input
                 type="file"
-                accept=".csv,.tsv,.txt,text/csv"
+                accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={(event) => {
                   setFile(event.currentTarget.files?.[0]);
                   setPlan(undefined);

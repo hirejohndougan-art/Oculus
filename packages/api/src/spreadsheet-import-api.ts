@@ -1,5 +1,6 @@
 /**
- * Spreadsheet import over HTTP (T-116, D-378): a CSV with one row per record,
+ * Spreadsheet import over HTTP (T-116, D-378): a CSV, or an Excel workbook
+ * (.xlsx, its first sheet, read by xlsx-read.ts), with one row per record,
  * checked first and then saved as drafts.
  *
  * - `GET /api/spreadsheet-imports/template?template=<key>`: the heading row
@@ -27,7 +28,7 @@
  * the session's `import` bucket; at most two run at once in a process.
  */
 import type { RecordService, ServiceContext } from "@oculus/service";
-import { isTemplateKey, type ArchivalLevel } from "@oculus/core";
+import { isTemplateKey, issue, type ArchivalLevel, type Issue } from "@oculus/core";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -54,7 +55,8 @@ export const SHEET_IMPORTS_AT_ONCE = 2;
 /** The longest `mapping` query, in characters, and the most entries and the longest target in it. */
 const MAX_MAPPING_CHARS = 8000;
 
-async function body(request: OculusRequest): Promise<string> {
+/** The upload as CSV text: a UTF-8 CSV as sent, or an .xlsx workbook's first sheet (or why not). */
+async function body(request: OculusRequest): Promise<string | { readonly issues: Issue[] }> {
   const upload = request.upload;
   if (upload === undefined) throw new Refusal(400, "bad_body");
   if (upload.declaredBytes === 0) throw new Refusal(400, "empty_file");
@@ -69,8 +71,21 @@ async function body(request: OculusRequest): Promise<string> {
     parts.push(chunk);
   }
   if (size === 0) throw new Refusal(400, "empty_file");
+  const bytes = Buffer.concat(parts, size);
+  const xlsx = await import("./xlsx-read.js");
+  if (xlsx.looksLikeXlsx(bytes)) {
+    // An Excel workbook: its first sheet as CSV text, nothing evaluated.
+    try {
+      return xlsx.xlsxToCsv(bytes);
+    } catch (error) {
+      if (error instanceof xlsx.XlsxError) {
+        return { issues: [issue(["file"], error.code, error.message)] };
+      }
+      throw error;
+    }
+  }
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts, size));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Refusal(422, "not_utf8");
   }
@@ -133,6 +148,10 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     if (type !== undefined && !isTemplateKey(type)) throw new Refusal(400, "bad_query");
     const asked = mappingOf(request);
     const text = await body(request);
+    if (typeof text !== "string") {
+      reply.status(422);
+      return { reply: { error: "invalid", issues: text.issues } };
+    }
     const sheet = await import("@oculus/core/spreadsheet-import");
     const table = sheet.parseCsv(text);
     if (!table.ok) {

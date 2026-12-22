@@ -160,7 +160,7 @@ export const ES: MessageCatalog = Object.freeze({
   "language.menu": "Idioma",
   "sheet.heading": "Importar una hoja de cálculo",
   "sheet.intro":
-    "Un archivo CSV con una fila por registro se convierte aquí en borradores nuevos. Revíselo primero: no se guarda nada hasta que elija Guardar como borradores, y ningún registro existente cambia. Las celdas solo se leen como texto.",
+    "Un archivo CSV o un libro de Excel (.xlsx, su primera hoja) con una fila por registro se convierte aquí en borradores nuevos. Revíselo primero: no se guarda nada hasta que elija Guardar como borradores, y ningún registro existente cambia. Las celdas solo se leen como texto; de una fórmula se toma el último valor mostrado, sin volver a calcularla.",
   "sheet.no_template": "Todavía no hay plantilla para objetos, eventos o unidades de archivo.",
   "sheet.template": "Plantilla",
   "sheet.kind": "Cada fila crea un",
@@ -168,7 +168,7 @@ export const ES: MessageCatalog = Object.freeze({
   "sheet.kind.event": "Evento",
   "sheet.kind.archival_unit": "Unidad de archivo",
   "sheet.level": "Nivel de las unidades",
-  "sheet.file": "Archivo CSV",
+  "sheet.file": "Archivo CSV o libro de Excel (.xlsx)",
   "sheet.check": "Revisar el archivo",
   "sheet.check_again": "Revisar de nuevo con estas columnas",
   "sheet.download_template": "Descargar una hoja en blanco para esta plantilla",

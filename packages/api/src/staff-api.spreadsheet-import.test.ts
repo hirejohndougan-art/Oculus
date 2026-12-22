@@ -13,6 +13,7 @@ import {
   staffApiRoutes,
 } from "./staff-api.js";
 import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { writeZip } from "./update-zip.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { spreadsheetImportApiRoutes } from "./spreadsheet-import-api.js";
 
@@ -217,5 +218,44 @@ describe("spreadsheet import routes (T-116)", () => {
     );
     expect(r.status).toBe(200);
     expect(r.json.formulaLike).toEqual([{ row: 2, column: "note" }]);
+  });
+
+  it("reads an Excel workbook's first sheet, and refuses one it can't read (T-116 part)", async () => {
+    const enc = (x: string) => new TextEncoder().encode(x);
+    const cell = (ref: string, text: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const book = writeZip([
+      {
+        name: "xl/workbook.xml",
+        data: enc(
+          `<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        ),
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: enc(
+          `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+        ),
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: enc(
+          `<worksheet><sheetData><row r="1">${cell("A1", "Title")}${cell("B1", "note")}</row><row r="2">${cell("A2", "Invented kettle")}${cell("B2", "Copper, dented")}</row></sheetData></worksheet>`,
+        ),
+      },
+    ]);
+    const r = await call("POST", `/api/spreadsheet-imports/plan?${Q}`, "cataloger", book);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ header: ["Title", "note"], wouldCreate: 1, refused: 0 });
+    const broken = await call(
+      "POST",
+      `/api/spreadsheet-imports/plan?${Q}`,
+      "cataloger",
+      Buffer.from("PK\u0003\u0004 broken"),
+    );
+    expect(broken.status).toBe(422);
+    expect((broken.json.issues as { code: string }[]).map((i) => i.code)).toEqual([
+      "xlsx_unreadable",
+    ]);
   });
 });

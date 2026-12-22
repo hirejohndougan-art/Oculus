@@ -6265,3 +6265,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Due days:** core's `nagpraResponseDue` counts calendar days from the day sent and moves past weekends and observed Federal holidays (10.1(f)), with the holidays D-607 put in core. Stored, so a change of holiday rules never moves a recorded day.
 - **Kept:** a consultation is changed (versioned, logged without its texts) but never deleted (a trigger); a party named by one can't be taken off. *Rejected:* parties as free text (D-607's extension names stay text, as recorded then).
 - **Left (T-171d2):** letters and other files as staff-only attachments needing `nagpra.view`, a new file kind through every file job (quota, scan, fixity, purge), as 0593 did.
+
+## D-636 — Excel workbooks read in-house for spreadsheet import, first sheet as CSV (T-116 part; 2026-12-22, Sched run 2026-12-22 00 CT)
+
+- **What:** an upload starting as a ZIP is read as .xlsx by `api/src/xlsx-read.ts` (node:zlib only, no new dependency): the first sheet's cells become CSV text and go through core's `parseCsv` and plan unchanged, so every limit and check of D-378 applies. Formulas are never evaluated (their cached value is taken); date-formatted numbers become `YYYY-MM-DD` (1900 or 1904 system).
+- **Hostile files:** central-directory reading, no ZIP64 or encryption, each part capped before inflating and CRC-checked, five parts read at most, a DOCTYPE refuses the file, only predefined entities decoded. *Rejected:* a workbook library (a large dependency for one screen, with formula engines and entity handling we don't want). **Left:** choosing a sheet other than the first; .xls and .ods.
