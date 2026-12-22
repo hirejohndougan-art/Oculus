@@ -267,6 +267,9 @@ const COVERED = [
   // 0618 (T-140c, N12) rewrites spent_form_seals' form check with
   // `transcription`, wider: every seal the narrower check let in passes.
   "0618_transcription_seals.sql",
+  // 0623 (S-610) rewrites record_cultural_labels' code check with the eight
+  // Collections Care Notices, wider: every code the narrower check let in passes.
+  "0623_collections_care_notices.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
