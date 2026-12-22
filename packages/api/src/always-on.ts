@@ -32,6 +32,7 @@
  */
 import {
   existsSync,
+  lstatSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -565,6 +566,32 @@ export function watchForNewVersion(input: {
 }
 
 /** This process's id, for update.sh (mode 600; nothing else in it). */
+/**
+ * The file the app starts again from after an update (S-268 part b): the
+ * one-file bundle `always-on.bundle.js` (written by `npm run build`) when it
+ * is a real file no older than always-on.js, since Node then reads and
+ * compiles one file instead of about 320; always-on.js otherwise (no bundle,
+ * a bundle left from an older build, a link, or OCULUS_ALWAYS_ON_BUNDLE=off).
+ * The host's own start command is not changed, so a bundle that fails to
+ * start leaves the host starting always-on.js as before.
+ */
+export function alwaysOnRestartScript(
+  distDir: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const plain = join(distDir, "always-on.js");
+  if ((env.OCULUS_ALWAYS_ON_BUNDLE ?? "").trim().toLowerCase() === "off") return plain;
+  const bundle = join(distDir, "always-on.bundle.js");
+  try {
+    const b = lstatSync(bundle);
+    if (!b.isFile()) return plain;
+    if (b.mtimeMs < lstatSync(plain).mtimeMs) return plain;
+    return bundle;
+  } catch {
+    return plain;
+  }
+}
+
 export function writePidFile(path: string): void {
   try {
     writeFileSync(`${path}.next`, `${String(process.pid)}\n`, { mode: 0o600 });
@@ -620,7 +647,7 @@ function main(): void {
     }
     await alwaysOn.close();
     if (again) {
-      const script = join(appLink, "packages", "api", "dist", "always-on.js");
+      const script = alwaysOnRestartScript(join(appLink, "packages", "api", "dist"), env);
       const execve = (
         process as { execve?: (file: string, args: string[], env: NodeJS.ProcessEnv) => never }
       ).execve;

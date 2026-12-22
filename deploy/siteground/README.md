@@ -260,6 +260,9 @@ anywhere else):
   update.)
 - **Start command** (or startup file): `node packages/api/dist/always-on.js`
   (startup file `packages/api/dist/always-on.js`; `npm start` runs the same).
+  Keep this name: when the build has made `always-on.bundle.js` (the app in
+  one file, S-268), the app moves to it by itself at its next restart after an
+  update, and a host start always uses the plain file, which always works.
 - **Node.js version:** 22 or newer.
 - **Port:** `3186`, the same as in the settings. If the screen chooses the
   port itself, put that number in `OCULUS_ALWAYS_ON_PORT` and

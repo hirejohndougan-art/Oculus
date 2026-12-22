@@ -26,6 +26,12 @@ import { build } from "esbuild";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ENTRY = join(root, "packages", "api", "dist", "cgi.js");
 export const OUTFILE = join(root, "packages", "api", "dist", "cgi.bundle.js");
+// S-268 part b: the always-running app in one file too. It starts once, so it
+// gains less, but a restart after an update (always-on.ts) is faster and its
+// memory is smaller. The host's start command still names always-on.js; the
+// app moves to the bundle at its first restart when the bundle is current.
+export const ALWAYS_ON_ENTRY = join(root, "packages", "api", "dist", "always-on.js");
+export const ALWAYS_ON_OUTFILE = join(root, "packages", "api", "dist", "always-on.bundle.js");
 
 /**
  * `source` with every `import.meta.url` meaning the file at `path`, written
@@ -82,6 +88,8 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { modules, outfile } = await bundleCgi();
-  console.log(`Bundled ${String(modules)} modules into ${outfile}`);
+  for (const files of [{}, { entry: ALWAYS_ON_ENTRY, outfile: ALWAYS_ON_OUTFILE }]) {
+    const { modules, outfile } = await bundleCgi(files);
+    console.log(`Bundled ${String(modules)} modules into ${outfile}`);
+  }
 }
