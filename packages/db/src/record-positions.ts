@@ -33,7 +33,8 @@ export interface RecordPosition {
  * middle, hidden ones left out. `placeId` is set when the record has no
  * position of its own and the point is the place it links to (0629): show
  * it only when the record's public output links to that place, since the
- * place value may sit in a staff-only field.
+ * place value may sit in a staff-only field, and only on a map whose manager
+ * chose to use linked places (D-179, D-638).
  */
 export interface PublicRecordPoint {
   readonly id: string;
