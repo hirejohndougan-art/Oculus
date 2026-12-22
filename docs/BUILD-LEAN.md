@@ -1,3 +1,47 @@
+# FIVE TASKS PER CHAT: the build-later and future list (John, 2026-12-22 17:45 CT: "Schedule them all to be worked on by chats that take 5 items until the list is equally divided by chats and they all hold merging")
+
+The 65 tasks below are **build-now by John's request**, even though their roadmap lines say BUILD LATER or OPTIONAL and most are in `ROADMAP-LATER.md`. This overrides "never built by a run", "Skip BUILD LATER / OPTIONAL" and "one scheduled builder at a time" for these tasks only. DEFERRED, PAUSED and AFTER THE BUILD tasks stay out. Each chat starts once on December 23 (Central time). **The merge stays on hold.**
+
+| Chat | Theme | Tasks, in order | Migrations | Decisions | Follow-ups | Starts |
+| --- | --- | --- | --- | --- | --- | --- |
+| L1 | Conditions, care and emergencies | S-555, S-632, S-627, S-628, S-624 | 0680 to 0689 | D-670 to D-679 | S-667 to S-676 | 12:20 AM |
+| L2 | Reviews, printing and shared reports | S-633, S-557, T-176b2, T-176c, S-635 | 0690 to 0699 | D-680 to D-689 | S-677 to S-686 | 1:20 AM |
+| L3 | Loans, deeds and team wizards | S-472, S-474, S-617, S-473, S-634 | 0700 to 0709 | D-690 to D-699 | S-687 to S-696 | 2:20 AM |
+| L4 | Public item pages and statistics | S-625, S-618, S-440c, S-626, S-523 | 0710 to 0719 | D-700 to D-709 | S-697 to S-706 | 3:20 AM |
+| L5 | Rights, copies and signatures | S-629, S-630, S-631, S-614, S-484 | 0720 to 0729 | D-710 to D-719 | S-707 to S-716 | 4:20 AM |
+| L6 | Imports, page text and bags | S-554, S-619, S-602, S-539, S-501 | 0730 to 0739 | D-720 to D-729 | S-717 to S-726 | 5:20 AM |
+| L7 | Profiles, packs and widgets | T-201, S-519, S-520, S-521, T-200 | 0740 to 0749 | D-730 to D-739 | S-727 to S-736 | 6:20 AM |
+| L8 | Single sign-on and key changes | S-442, S-443, S-444, S-445, S-496 | 0750 to 0759 | D-740 to D-749 | S-737 to S-746 | 7:20 AM |
+| L9 | Sync, warnings and Archivematica | S-495, S-497, T-127, S-599, S-540 | 0760 to 0769 | D-750 to D-759 | S-747 to S-756 | 8:20 AM |
+| L10 | Speed | S-550, S-551, S-552, S-553, S-421b | 0770 to 0779 | D-760 to D-769 | S-757 to S-766 | 9:20 AM |
+| L11 | Preservation: formats and bags | S-590, S-591, S-592, S-593, S-538 | 0780 to 0789 | D-770 to D-779 | S-767 to S-776 | 10:20 AM |
+| L12 | Preservation: storage and alerts | S-537, S-594, S-595, S-596, S-597 | 0790 to 0799 | D-780 to D-789 | S-777 to S-786 | 11:20 AM |
+| L13 | Languages | S-465, S-466, S-467, S-468, S-469 | 0800 to 0809 | D-790 to D-799 | S-787 to S-796 | 12:20 PM |
+
+Notes for each chat:
+
+- **L1:** S-624 here is "Inventory checks on a phone" in ROADMAP-LATER.md (the finished S-624 in ROADMAP-DONE.md is another task): branch `autopilot/S-624-phone`.
+- **L2:** T-176c builds on T-176b2. Use your own migration numbers, not 0582.
+- **L3:** S-634 last, on S-472 and S-474 where it touches loans. S-475 (wizard leftovers) is another chat's; build on `autopilot/S-475` if S-617 needs it.
+- **L4:** S-440c: skip its check of the live sitemaps; that comes after a deploy.
+- **L5:** S-614 builds on `autopilot/S-616` and S-630. S-484: keep the HTTPS-only rule; if there is no HTTPS address, mark it (needs John).
+- **L6:** S-554 builds on `autopilot/T-116-rest`; made-up fixtures only, never real donor data. S-501 here is "Store the record's kind on `oai_datestamps`" (the finished S-501 is another task): branch `autopilot/S-501-kind`. John asked for it now, so its "only if needed" is met.
+- **L7:** S-521: test keys only; the real signing key is John's. T-200 last: attach hirejohndougan-art/blueprint (read), build its groups in the order listed, push after each group; what is left when you stop stays listed on its line.
+- **L8:** S-496 builds on S-445 (both change `reseal-secrets`).
+- **L9:** S-540: build the transfer folder and resend warning; the check against a real Archivematica needs a test install, so leave that part (needs John).
+- **L10:** S-553 builds on S-552. Never raise a budget. S-421b: measure on a local stand-in for the shared host and say so.
+- **L11:** S-538: test with a stand-in for JHOVE if it can't be installed.
+- **L12:** S-594: test against a local stand-in; no real storage account or keys. S-597 last, on the others it gathers.
+- **L13:** S-467 builds on S-465 and S-466. S-469: proposals are exported as a file, not kept in the database.
+
+Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
+
+- **One task at a time, each on its own branch** `autopilot/<task>` from main, or from the branch it builds on (said in HELD.md). Finish and record one before starting the next. If the branch already has work, continue from it.
+- **If a branch you build on isn't there or isn't held yet,** do your other tasks first; if it still isn't, mark the line "waiting for <task>" and leave it to the check run.
+- **Recording:** one HELD.md line per task, and `BUILT, NOT MERGED (held; chat L<n>, <date>)` at the start of its roadmap line, in whichever roadmap file it is in.
+- **Can't be built** (needs a decision, an account or a server): build the part that can be, mark the rest `(needs John)` with one plain question, and go on.
+- **The check run covers this table too.** Wherever its instructions say "the table" or "every task in the table", that means both tables, so it doesn't turn itself off until these are all held, `[!]` or `(needs John)`. A chat here is stopped only when its start time is over 3 hours ago and **none** of its five branches has a commit in the last 3 hours; then its unfinished tasks may be taken over. A task whose chat is still on an earlier one is waiting, not stopped.
+
 # ONE CHAT PER TASK (John, 2026-12-22 17:01 CT: "schedule all the build now items, each gets it's own chat. Hold the merge")
 
 Each task below is built by its own scheduled chat, started once on December 22 (Central time). This replaces "one scheduled run at a time", and picking a task from the list. **The merge stays on hold:** everything under "HOLD THE MERGE" still applies, except as said here.
