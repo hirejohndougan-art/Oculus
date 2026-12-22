@@ -22,8 +22,9 @@ function files(dir) {
       name.endsWith(".js") &&
       !name.endsWith(".test.js") &&
       !name.includes(".fixtures.") &&
-      // The one-request bundle (S-268) is made of modules checked here already.
-      name !== "cgi.bundle.js"
+      // The bundles (S-268) are made of modules checked here already.
+      name !== "cgi.bundle.js" &&
+      name !== "always-on.bundle.js"
     ) {
       out.push(path);
     }

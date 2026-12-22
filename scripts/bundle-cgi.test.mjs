@@ -8,7 +8,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { bundleCgi, pinImportMetaUrl } from "./bundle-cgi.mjs";
+import {
+  ALWAYS_ON_ENTRY,
+  ALWAYS_ON_OUTFILE,
+  ENTRY,
+  OUTFILE,
+  bundleCgi,
+  pinImportMetaUrl,
+} from "./bundle-cgi.mjs";
+import { dirname } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "oculus-bundle-"));
 afterAll(() => {
@@ -96,5 +104,32 @@ describe("bundleCgi", () => {
     expect(run.stdout.trim()).toBe(
       `READ ${pathToFileURL(join(moved, "packages", "core", "dist", "reader.js")).href}`,
     );
+  });
+});
+
+describe("the always-running app's bundle (S-268 part b)", () => {
+  it("sits beside cgi.bundle.js, so every pinned path means the same file", () => {
+    expect(dirname(ALWAYS_ON_OUTFILE)).toBe(dirname(OUTFILE));
+    expect(dirname(ALWAYS_ON_ENTRY)).toBe(dirname(ENTRY));
+    expect(ALWAYS_ON_OUTFILE.endsWith("always-on.bundle.js")).toBe(true);
+  });
+
+  it("runs a long-running entry as itself", async () => {
+    const dist = join(dir, "ao", "packages", "api", "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(
+      join(dist, "always-on.js"),
+      [
+        'import { realpathSync } from "node:fs";',
+        'import { pathToFileURL } from "node:url";',
+        'if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) console.log("LISTENING");',
+        "",
+      ].join("\n"),
+    );
+    const outfile = join(dist, "always-on.bundle.js");
+    await bundleCgi({ entry: join(dist, "always-on.js"), outfile });
+    const run = spawnSync(process.execPath, [outfile], { encoding: "utf8" });
+    expect(run.status).toBe(0);
+    expect(run.stdout.trim()).toBe("LISTENING");
   });
 });
