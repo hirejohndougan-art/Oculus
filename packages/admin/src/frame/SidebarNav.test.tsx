@@ -7,7 +7,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
-import { findLinks, foldForSearch, groupOfPath, type NavGroup } from "./SidebarNav";
+import { findLinks, foldForSearch, groupOfPath, isPinnedPath, type NavGroup } from "./SidebarNav";
 
 const A1 = {
   siteId: SITE_1,
@@ -70,6 +70,16 @@ describe("the sidebar's groups, worked out", () => {
     expect(findLinks(GROUPS, "rèsearch")[0]?.group).toBe("Loans and visitors");
     expect(findLinks(GROUPS, "   ")).toEqual([]);
     expect(findLinks(GROUPS, "nothing like it")).toEqual([]);
+  });
+
+  it("finds a pinned link first, with no group, and knows its pages (S-636)", () => {
+    const pinned = [{ to: "/sites/s/design", label: "Design", icon: "x" }];
+    expect(findLinks(GROUPS, "desi", pinned)).toEqual([{ ...pinned[0], group: "" }]);
+    expect(findLinks(GROUPS, "overdue", pinned).map((l) => l.to)).toEqual(["/loans/overdue"]);
+    expect(isPinnedPath(pinned, "/sites/s/design")).toBe(true);
+    expect(isPinnedPath(pinned, "/sites/s/design/themes")).toBe(true);
+    expect(isPinnedPath(pinned, "/sites/s/collections")).toBe(false);
+    expect(isPinnedPath([], "/sites/s/design")).toBe(false);
   });
 });
 
@@ -230,5 +240,35 @@ describe("the sidebar in folding groups", () => {
     expect(within(nav).queryByRole("button", { name: /Loans and visitors/ })).toBeNull();
     expect(within(nav).queryByRole("button", { name: /Administration/ })).toBeNull();
     expect(within(nav).queryByRole("button", { name: /Review and public site/ })).toBeNull();
+  });
+
+  it("puts Design on its own below the site selector, out of the groups, and finds it (S-636)", async () => {
+    server({
+      "GET /api/working-site": [
+        200,
+        { createKinds: ["object"], review: true, design: true, view: true },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const design = await within(nav).findByRole("link", { name: "Design" });
+    expect(design.getAttribute("href")).toBe(`/sites/${SITE_1}/design`);
+    // Not in any group, and before Find a page and the groups.
+    expect(design.closest("[data-group]")).toBeNull();
+    expect(design.closest("[data-pinned]")).not.toBeNull();
+    const box = within(nav).getByRole("searchbox", { name: "Find a page" });
+    expect(design.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The Review and public site group no longer holds it.
+    await userEvent.click(heading(nav, /Review and public site/));
+    const review = within(nav).getByRole("list", { name: "Review and public site" });
+    expect(within(review).queryByRole("link", { name: "Design" })).toBeNull();
+    // Find a page still finds it.
+    await userEvent.type(box, "design");
+    const results = within(nav).getByRole("list", { name: "Pages found" });
+    expect(
+      within(results)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["Design"]);
   });
 });

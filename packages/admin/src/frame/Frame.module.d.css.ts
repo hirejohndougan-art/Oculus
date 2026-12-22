@@ -38,6 +38,7 @@ declare const styles: {
   readonly option: string;
   readonly organization: string;
   readonly pageTitle: string;
+  readonly pinnedList: string;
   readonly placeholder: string;
   readonly popover: string;
   readonly publicDisabled: string;

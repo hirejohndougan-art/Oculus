@@ -27,7 +27,7 @@ import { useReadingRoomLinks } from "../readingroom/ReadingRoom";
 import { useExhibitionLinks } from "../exhibitions/Exhibitions";
 import { useDeaccessionLinks } from "../deaccessions/Deaccessions";
 import { useStorageLinks } from "../storage/StorageNav";
-import { SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
+import { PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -224,6 +224,13 @@ export function Frame() {
   const creates = (kind: string) => siteLinks && may?.createKinds.includes(kind) === true;
   const manager = siteLinks && may?.design === true;
   const link = (on: boolean, entry: NavEntry): NavEntry[] => (on ? [entry] : []);
+  // Design has a place of its own straight below the site selector, always
+  // in view (S-636), for the same people as before: the site's managers.
+  const pinnedLinks: NavEntry[] = link(manager, {
+    to: `${site}/design`,
+    label: t("frame.nav.design"),
+    icon: "brayer",
+  });
   const navGroups: NavGroup[] = [
     {
       id: "collection",
@@ -310,7 +317,6 @@ export function Frame() {
               (approval.data?.required === true && (may?.createKinds.length ?? 0) > 0)),
           { to: `${site}/review`, label: t("frame.nav.review"), icon: "magnifier" },
         ),
-        ...link(manager, { to: `${site}/design`, label: t("frame.nav.design"), icon: "brayer" }),
         // Its managers read what visitors sent (T-088h3a), as they change its design.
         ...link(manager, {
           to: `${site}/submissions`,
@@ -520,6 +526,7 @@ export function Frame() {
             isDisabled={switching}
           />
         ) : null}
+        <PinnedLinks links={pinnedLinks} />
         {here === undefined ? null : (
           <ViewPublicSite
             siteId={here.siteId}
@@ -531,6 +538,7 @@ export function Frame() {
         )}
         <SidebarNav
           groups={navGroups}
+          pinned={pinnedLinks}
           personId={person.userId}
           {...(siteLinks ? { fallbackGroup: "collection" as const } : {})}
         />

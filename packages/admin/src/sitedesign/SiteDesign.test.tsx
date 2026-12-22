@@ -11,7 +11,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fakeServer,
   me,
-  openNavGroup,
   ORG_A,
   renderAt,
   SITE_1,
@@ -93,8 +92,8 @@ describe("who sees Design", () => {
   it("shows the link to the site's managers, and nothing to others", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
     renderAt(`/sites/${SITE_1}`);
-    // Under the sidebar's Review and public site group (S-561).
-    const nav = await openNavGroup("Review and public site");
+    // On its own straight below the site selector (S-636).
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
     expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
     cleanup();
     server({
@@ -116,7 +115,7 @@ describe("who sees Design", () => {
     // A manager whose theme settings fail to load still has the link.
     server({ [`GET /api/sites/${SITE_1}/theme`]: [500, { error: "internal_error" }] });
     renderAt(`/sites/${SITE_1}`);
-    let nav = await openNavGroup("Review and public site");
+    let nav = await screen.findByRole("navigation", { name: "Oculus" });
     expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
     cleanup();
     // Someone without the right has no link, even though the theme would load.
@@ -138,6 +137,25 @@ describe("who sees Design", () => {
     nav = await screen.findByRole("navigation", { name: "Oculus" });
     await screen.findByRole("heading", { level: 1 });
     expect(within(nav).queryByRole("link", { name: "Design", hidden: true })).toBeNull();
+  });
+
+  it("marks Design current on every design address, with no group opened for it (S-636)", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
+    renderAt(DESIGN + "/themes");
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const link = await within(nav).findByRole("link", { name: "Design" });
+    await waitFor(() => {
+      expect(link.getAttribute("aria-current")).toBe("page");
+    });
+    // A design page is no Collection page: no group opens for it.
+    for (const heading of within(nav).queryAllByRole("button", { expanded: true }))
+      expect(heading.closest("[data-group]")).toBeNull();
   });
 
   it("has its tabs", async () => {

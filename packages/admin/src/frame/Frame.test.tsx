@@ -81,6 +81,44 @@ describe("the frame", () => {
     });
   });
 
+  it("shows Design straight below the site selector, in the phone menu too (S-636)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/working-site": [
+        200,
+        { createKinds: ["object"], review: false, design: true, view: true },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const design = await within(nav).findByRole("link", { name: "Design" });
+    const selector = within(nav).getByRole("button", { name: /Invented archive site/ });
+    // After the site selector, before View public site and the groups.
+    const after = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(after(selector, design)).toBe(true);
+    const firstGroup = nav.querySelector("[data-group]");
+    expect(firstGroup).not.toBeNull();
+    if (firstGroup !== null) expect(after(design, firstGroup)).toBe(true);
+    // The phone menu is the same sidebar, opened as a drawer: Design is there.
+    await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(within(nav).getByRole("link", { name: "Design" })).toBe(design);
+  });
+
+  it("shows no Design link to someone who may not change the design (S-636)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [
+        200,
+        { createKinds: ["object"], review: false, design: false, view: true },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    await screen.findByRole("heading", { level: 1 });
+    expect(nav.querySelector("[data-pinned]")).toBeNull();
+  });
+
   it("opens the site's public home in a new tab, with nothing of the session (T-070)", async () => {
     fakeServer({
       "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1])],
