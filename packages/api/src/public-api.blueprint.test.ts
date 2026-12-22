@@ -1,0 +1,330 @@
+// Pages, headers and footers of Blueprint's editor on the public host over
+// the server (T-199e, D-634): drawn by core's engine with nothing inline,
+// Oculus's own widgets as the blocks they stand for, links and pictures only
+// where they may be shown, and the styles, masks and patterns served from
+// the site itself. Every name is invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newSiteId } from "@oculus/core";
+
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  readPublicSitePage,
+  sql,
+  writeOaiStamps,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import {
+  INC,
+  actorOf,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const get = (url: string, accept?: string, host = "127.0.0.1") =>
+  app.inject({
+    method: "GET",
+    url,
+    headers: { host, ...(accept === undefined ? {} : { accept }) },
+  });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t199_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  // The site's name, with characters that must be escaped.
+  await w.db.execute(sql`UPDATE public.sites SET name = 'Invented <Harbour> & Society'
+    WHERE id = ${w.a1}::uuid`);
+  dir = mkdtempSync(join(tmpdir(), "oculus-t199-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t199-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+const PAGE = "2e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const HOME = "3e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const widget = (id: string, widgetType: string, settings: object) => ({
+  id,
+  elType: "widget",
+  widgetType,
+  settings,
+});
+const box = (id: string, elements: object[], settings: object = {}) => ({
+  id,
+  elType: "container",
+  settings,
+  elements,
+});
+
+describe("a page of Blueprint's editor on the public site, over the server", () => {
+  let shown = "";
+  let hidden = "";
+  let page = "";
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    shown = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title: "An invented public lamp",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, shown);
+    hidden = (await makeObject(w, w.a, w.a1, "An invented draft lamp")).id;
+    // The site's listing pass, which "Recently added" reads.
+    await writeOaiStamps(w.db, w.a, w.a1, new Map([[shown, "3".padStart(64, "0")]]));
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            {
+              id: HOME,
+              title: "Home",
+              address: "/",
+              blocks: [],
+              blueprint: { v: 1, elements: [] },
+            },
+            {
+              id: PAGE,
+              title: "Visit",
+              address: "/visit",
+              blocks: [],
+              blueprint: {
+                v: 1,
+                elements: [
+                  box(
+                    "top",
+                    [
+                      widget("h1", "heading", {
+                        title: "Hours <now>",
+                        title_color: "globals/accent",
+                        link: { link: { type: "record", recordId: shown } },
+                      }),
+                      widget("t1", "text-editor", {
+                        editor: [
+                          {
+                            type: "paragraph",
+                            runs: [
+                              { text: "See " },
+                              { text: "one", link: { type: "record", recordId: shown } },
+                              { text: " and " },
+                              { text: "two", link: { type: "record", recordId: hidden } },
+                            ],
+                          },
+                        ],
+                      }),
+                      widget("i1", "image", { image: { recordId: hidden, alt: "A draft lamp" } }),
+                      widget("b1", "button-group", {
+                        buttons: [
+                          {
+                            _id: "a1",
+                            text: "Home",
+                            link: { link: { type: "page", pageId: HOME } },
+                          },
+                          {
+                            _id: "a2",
+                            text: "Draft",
+                            link: { link: { type: "record", recordId: hidden } },
+                          },
+                        ],
+                      }),
+                      widget("s1", "search-form", {}),
+                      widget("r1", "recently-added", { heading: "Just in", count: 3 }),
+                      widget("d1", "divider", {}),
+                    ],
+                    { padding: { top: 20, right: 20, bottom: 20, left: 20, unit: "px" } },
+                  ),
+                ],
+              },
+            },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        {
+          header: {
+            blocks: [],
+            blueprint: {
+              v: 1,
+              elements: [
+                box("hd", [
+                  widget("lg", "site-logo", {}),
+                  widget("mn", "nav-menu", { menu: "main" }),
+                  widget("hh", "heading", { title: "Since 1909", tag: "p" }),
+                ]),
+              ],
+            },
+          },
+          footer: {
+            blocks: [],
+            blueprint: {
+              v: 1,
+              elements: [box("ft", [widget("fh", "heading", { title: "Find us" })])],
+            },
+          },
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const publishing = await w.service.publishSiteDesign(as, w.a1);
+    if (!publishing.ok) {
+      // Warnings (a page with no picture, say) are confirmed as a person would.
+      const confirm = publishing.issues.flatMap((i) =>
+        i.code === "needs_confirmation" ? [{ code: i.path[1], key: i.path[2] }] : [],
+      );
+      expect(publishing.issues.map((i) => i.code)).toEqual(confirm.map(() => "needs_confirmation"));
+      ok(await w.service.publishSiteDesign(as, w.a1, { confirm }));
+    }
+    const reply = await get("/visit", BROWSER);
+    expect(reply.statusCode).toBe(200);
+    page = reply.body;
+  }, 60_000);
+
+  it("draws the widgets with every word escaped and nothing inline", () => {
+    expect(page).toContain("Hours &lt;now&gt;");
+    expect(page).toContain('<main id="main" class="blueprint-page"');
+    expect(page).not.toMatch(/ style="|<style|<script(?! [^>]*src=)|javascript:/);
+    expect(page).not.toMatch(/data-id=|bpb-editor/);
+  });
+
+  it("follows the public rules for links and pictures", () => {
+    expect(page).toContain(`href="/records/${shown}"`);
+    expect(page).not.toContain(hidden);
+    expect(page).not.toContain("A draft lamp");
+    expect(page).toMatch(/<a [^>]*href="\/"[^>]*>.*?Home/s);
+  });
+
+  it("draws Oculus's own widgets as their blocks", () => {
+    expect(page).toContain("<h2>Just in</h2>");
+    expect(page).toContain("An invented public lamp");
+    expect(page).toContain('action="/search"');
+  });
+
+  it("draws a header and footer, with the logo and one Menu button", () => {
+    const header = page.slice(page.indexOf("<header"), page.indexOf("</header>"));
+    expect(header).toContain("site-header-bp");
+    expect(header).toContain("Invented &lt;Harbour&gt; &amp; Society");
+    expect(header.match(/id="menu-toggle"/g)).toHaveLength(1);
+    expect(header).toContain("Since 1909");
+    const footer = page.slice(page.indexOf("<footer"));
+    expect(footer).toContain("Find us");
+    expect(footer).not.toContain("menu-toggle");
+  });
+
+  it("serves the styles it names, and the masks and patterns they name", async () => {
+    const links = [...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/gs)].map(
+      (m) => m[1] ?? "",
+    );
+    const others = [...page.matchAll(/href="(\/site\/blueprint\.css[^"]*)"/g)].map(
+      (m) => m[1] ?? "",
+    );
+    const own = links.find((l) => l.includes("page-styles")) ?? "";
+    expect(own).toContain(`${PAGE}.css?v=`);
+    const css = await get(own);
+    expect(css.statusCode).toBe(200);
+    expect(css.headers["content-type"]).toContain("text/css");
+    expect(css.body).toContain(".bpb-el-h1");
+    expect(css.body).toContain("var(--bpb-c-accent)");
+    const shared = await get(others[0] ?? "");
+    expect(shared.statusCode).toBe(200);
+    expect(shared.body).toContain("--bpb-c-accent:#");
+    expect(shared.body).toContain(".bpb-el-hd");
+    const files = [
+      ...new Set([...shared.body.matchAll(/url\("?([^")]+)"?\)/g)].map((m) => m[1] ?? "")),
+    ];
+    expect(files.length).toBeGreaterThan(5);
+    for (const file of files) {
+      expect(file).toMatch(/^\/site\/blueprint\/[a-z-]+\.svg$/);
+      const reply = await get(file);
+      expect(reply.statusCode, file).toBe(200);
+      expect(reply.headers["content-type"]).toContain("image/svg+xml");
+    }
+    expect((await get("/site/blueprint/constructor.svg")).statusCode).toBe(404);
+  });
+});
