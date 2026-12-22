@@ -39,12 +39,14 @@ import {
   NAGPRA_DOCUMENT_KINDS,
   isConsentDay,
   nagpraDueDay,
+  nagpraReminder,
   noticeOfCompletionDue,
   validateNagpraDocument,
   validateNagpraDocumentItem,
   validateNagpraExtension,
   type NagpraCategory,
   type NagpraDocumentKind,
+  type NagpraReminder,
   type NagpraSituation,
 } from "@oculus/core/nagpra";
 import { lockRecord, sql, type Queryable } from "@oculus/db";
@@ -85,6 +87,10 @@ export interface NagpraDocumentSummary extends StoredNagpraDocument {
   readonly overdue: boolean;
   /** An inventory's notice of inventory completion, due 6 months after completion; else null. */
   readonly noticeDue: string | null;
+  /** The reminder ahead of its deadline on the organization's day (T-171c2): none once completed. */
+  readonly reminder: NagpraReminder | null;
+  /** The reminder ahead of the notice of inventory completion's deadline, or null. */
+  readonly noticeReminder: NagpraReminder | null;
 }
 
 export interface NagpraDocumentView extends NagpraDocumentSummary {
@@ -218,14 +224,17 @@ function workedOut(doc: {
 }
 
 function summaryOf(doc: StoredNagpraDocument, today: string): NagpraDocumentSummary {
+  const noticeDue =
+    doc.kind === "inventory" && doc.completedOn !== null
+      ? noticeOfCompletionDue(doc.completedOn)
+      : null;
   return Object.freeze({
     ...doc,
     workedOutDue: workedOut(doc),
     overdue: doc.completedOn === null && doc.dueOn < today,
-    noticeDue:
-      doc.kind === "inventory" && doc.completedOn !== null
-        ? noticeOfCompletionDue(doc.completedOn)
-        : null,
+    noticeDue,
+    reminder: nagpraReminder(doc.dueOn, today, doc.completedOn !== null),
+    noticeReminder: noticeDue === null ? null : nagpraReminder(noticeDue, today),
   });
 }
 

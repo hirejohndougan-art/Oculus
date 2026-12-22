@@ -1,0 +1,111 @@
+/**
+ * The staff API's NAGPRA summaries and inventories (T-171c, D-607) for the
+ * admin's screens (T-171c2), through the fetch wrapper (D-073). In memory only.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api";
+
+export type Kind = "summary" | "inventory";
+export type Reminder = "overdue" | "within_30_days" | "within_90_days";
+
+export interface DocumentFields {
+  readonly title: string;
+  readonly situation: string;
+  readonly situationOn: string | null;
+  readonly description: string;
+  readonly location: string;
+  readonly acquisition: string;
+  readonly hazards: string;
+  readonly other: string;
+}
+
+export interface DocumentSummary extends DocumentFields {
+  readonly id: string;
+  readonly siteId: string;
+  readonly kind: Kind;
+  readonly version: number;
+  readonly dueOn: string;
+  readonly dueSource: string;
+  readonly completedOn: string | null;
+  readonly items: number;
+  readonly extensionsWaiting: number;
+  readonly workedOutDue: string;
+  readonly overdue: boolean;
+  readonly noticeDue: string | null;
+  readonly reminder: Reminder | null;
+  readonly noticeReminder: Reminder | null;
+}
+
+export interface Entry {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly category: string | null;
+  readonly individuals: number | null;
+  readonly objects: number;
+  readonly determination: string | null;
+  readonly note: string;
+}
+
+export interface Extension {
+  readonly id: string;
+  readonly requestedOn: string;
+  readonly agreedBy: readonly string[];
+  readonly plan: string;
+  readonly funding: string;
+  readonly dueBefore: string;
+  readonly outcome: "requested" | "granted" | "denied";
+  readonly decidedOn: string | null;
+  readonly newDueOn: string | null;
+}
+
+export interface DocumentView extends DocumentSummary {
+  readonly today: string;
+  readonly entries: readonly Entry[];
+  readonly totals: { readonly individuals: number; readonly objects: number };
+  readonly extensions: readonly Extension[];
+  readonly canChange: boolean;
+}
+
+export interface DocumentList {
+  readonly today: string;
+  readonly documents: readonly DocumentSummary[];
+  readonly canCreateOn: readonly string[];
+}
+
+export interface HistoryEvent {
+  readonly id: string;
+  readonly at: string;
+  readonly actor: string;
+  readonly action: string;
+}
+
+const enc = encodeURIComponent;
+export const documentsKey = ["nagpra", "documents"] as const;
+export const documentKey = (id: string) => ["nagpra", "document", id] as const;
+export const historyKey = (id: string) => ["nagpra", "document-history", id] as const;
+export const documentPath = (id: string) => `/api/nagpra/documents/${enc(id)}`;
+
+export function useDocuments() {
+  return useQuery({
+    queryKey: documentsKey,
+    queryFn: () => api<DocumentList>("/api/nagpra/documents"),
+    retry: false,
+  });
+}
+
+export function useDocument(id: string) {
+  return useQuery({
+    queryKey: documentKey(id),
+    queryFn: () => api<DocumentView>(documentPath(id)),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useHistory(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: historyKey(id),
+    enabled,
+    queryFn: () => api<HistoryEvent[]>(`${documentPath(id)}/history`),
+  });
+}

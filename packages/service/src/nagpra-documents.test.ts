@@ -492,6 +492,8 @@ describe("NAGPRA summaries and inventories (T-171c1)", () => {
       noticeDue: "2026-12-28",
       dueOn: "2030-06-28",
       overdue: false,
+      // Completed: no reminder ahead of its own deadline any more (T-171c2).
+      reminder: null,
     });
     expect(
       codes(
@@ -623,7 +625,7 @@ describe("NAGPRA summaries and inventories (T-171c1)", () => {
         },
       }),
     );
-    expect(old).toMatchObject({ dueOn: "2020-07-06", overdue: true });
+    expect(old).toMatchObject({ dueOn: "2020-07-06", overdue: true, reminder: "overdue" });
     expect(
       codes(
         await service.requestNagpraExtension(who(w.org, w.officer), old.id, {
