@@ -31,14 +31,16 @@ export const DEVICE_QUERIES: Readonly<Record<RuleDevice, string>> = Object.freez
   mobile: "@media (max-width:47.99rem)",
 });
 
+const QUERY_ORDER = Object.keys(DEVICE_QUERIES) as readonly RuleDevice[];
+
 /** What the stylesheet needs to know about the site it's for. */
 export interface CssSite {
   /** A theme font's CSS font stack. */
   readonly fontStack: (font: string) => string;
   /** A picture's own address, or undefined when it can't be shown (deleted, or not public). */
   readonly pictureUrl: (picture: PictureValue) => string | undefined;
-  /** The folder of the shape masks, ending in "/". */
-  readonly assets: string;
+  /** A shape mask's address, by its name in `BLUEPRINT_ASSETS`. */
+  readonly asset: (name: string) => string;
 }
 
 type Rules = Map<RuleDevice, Map<string, string[]>>;
@@ -103,16 +105,26 @@ class Sheet {
     if (!list.includes(line)) list.push(line);
   }
 
-  toString(): string {
-    let css = "";
-    for (const [device, query] of Object.entries(DEVICE_QUERIES)) {
-      const on = this.rules.get(device as RuleDevice);
+  /** Each device's rules, without their query. */
+  blocks(): Partial<Record<RuleDevice, string>> {
+    const out: Partial<Record<RuleDevice, string>> = {};
+    for (const device of QUERY_ORDER) {
+      const on = this.rules.get(device);
       if (!on) continue;
       let block = "";
       for (const [selector, lines] of on) block += `${selector}{${lines.join("")}}`;
-      css += query ? `${query}{${block}}` : block;
+      out[device] = block;
     }
-    return css;
+    return out;
+  }
+
+  toString(): string {
+    const blocks = this.blocks();
+    return QUERY_ORDER.map((device) => {
+      const block = blocks[device];
+      if (!block) return "";
+      return DEVICE_QUERIES[device] ? `${DEVICE_QUERIES[device]}{${block}}` : block;
+    }).join("");
   }
 
   element(element: PageElement): void {
@@ -159,7 +171,9 @@ class Sheet {
           /\{\{([A-Z]+)\}\}/g,
           (all_, token: string) => tokens[token] ?? all_,
         );
-        css = css.replaceAll("{{ASSETS}}", this.site.assets);
+        css = css.replace(/\{\{ASSETS\}\}([a-z-]+)\.svg/g, (_all, name: string) =>
+          this.site.asset(name),
+        );
         if (css.includes("{{")) continue;
         // "vh" counts the screen without the browser's bars; browsers that know svh use it.
         if (tokens.UNIT === "vh")
@@ -433,4 +447,23 @@ export function blueprintCss(elements: readonly PageElement[], site: CssSite): s
   };
   walk(elements);
   return sheet.toString();
+}
+
+/** The same, element by element: the editor's canvas swaps one element's rules as it changes. */
+export interface CssParts {
+  readonly order: readonly string[];
+  readonly els: Readonly<Record<string, Partial<Record<RuleDevice, string>>>>;
+  readonly queries: readonly (readonly [RuleDevice, string])[];
+}
+
+export function blueprintCssParts(elements: readonly PageElement[], site: CssSite): CssParts {
+  const order: string[] = [];
+  const els: Record<string, Partial<Record<RuleDevice, string>>> = {};
+  for (const element of pageElements(elements)) {
+    const sheet = new Sheet(site);
+    sheet.element(element);
+    order.push(element.id);
+    els[element.id] = sheet.blocks();
+  }
+  return { order, els, queries: QUERY_ORDER.map((d) => [d, DEVICE_QUERIES[d]]) };
 }

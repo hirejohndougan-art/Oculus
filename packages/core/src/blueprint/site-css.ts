@@ -1,0 +1,69 @@
+/**
+ * The stylesheets every page of Blueprint's editor shares (T-199c, D-634):
+ * the widgets' own (base-css.ts) and the site's theme as Blueprint's
+ * variables. The public site serves them as files; the canvas adopts them.
+ */
+import { MASKS } from "./art.js";
+import { BASE_RULES, PATTERNS } from "./base-css.js";
+
+/** Oculus's own rules: hiding by device, columns on small screens, the fade-in, and forms of address. */
+const OWN_RULES = [
+  ".bpb-section>.bpb-container{flex-wrap:wrap}",
+  "@media (max-width:63.99rem){.bpb-section--reverse-tablet>.bpb-container{flex-direction:row-reverse}}",
+  "@media (max-width:47.99rem){.bpb .bpb-column{width:100%}.bpb-section--reverse-mobile>.bpb-container{flex-direction:column-reverse}}",
+  // Only a fade, and only for visitors whose device allows motion (John, 2026-12-21).
+  "@keyframes bpb-fade{from{opacity:0}}",
+  "@media (prefers-reduced-motion:no-preference){.bpb-fade{animation:bpb-fade 1s ease both}.bpb-fade--fast{animation-duration:.5s}.bpb-fade--slow{animation-duration:2s}@supports (animation-timeline:view()){.bpb-fade{animation-timeline:view();animation-range:entry 0% entry 60%}}}",
+];
+
+const HIDE: readonly (readonly [string, string])[] = [
+  ["desktop", "(min-width:64rem)"],
+  ["tablet", "(min-width:48rem) and (max-width:63.99rem)"],
+  ["mobile", "(max-width:47.99rem)"],
+];
+
+/** Every picture the stylesheets name, by file name without `.svg`: masks and divider patterns. */
+export const BLUEPRINT_ASSETS: Readonly<Record<string, string>> = Object.freeze({
+  ...Object.fromEntries(Object.entries(MASKS).map(([k, v]) => [`mask-${k}`, v])),
+  ...PATTERNS,
+});
+
+/** The widgets' stylesheet. `asset` gives a picture's address by its name in `BLUEPRINT_ASSETS`. */
+export function blueprintBaseCss(options: {
+  readonly asset: (name: string) => string;
+  /** In the canvas, what is hidden on a device shows faintly instead, so it can still be chosen. */
+  readonly editor?: boolean;
+}): string {
+  const hide = options.editor ? "opacity:.35;outline:1px dashed #9aa3b2" : "display:none!important";
+  return [
+    ...BASE_RULES,
+    ...OWN_RULES,
+    ...HIDE.map(([device, query]) => `@media ${query}{.bpb-hidden-${device}{${hide}}}`),
+  ]
+    .join("\n")
+    .replace(/\{\{ASSETS\}\}([a-z-]+)\.svg/g, (_all, name: string) => options.asset(name));
+}
+
+/** What the theme gives a page: its colours (checked hex, by role) and font stacks. */
+export interface BlueprintTheme {
+  readonly colors: Readonly<Record<string, string>>;
+  readonly fonts: Readonly<Record<"heading" | "body" | "mono", string>>;
+  /** The widest a boxed section's content is, as CSS. */
+  readonly contentWidth: string;
+}
+
+export function blueprintThemeCss(theme: BlueprintTheme): string {
+  const vars = [
+    ...Object.entries(theme.colors).map(([role, color]) => `--bpb-c-${role}:${color}`),
+    ...Object.entries(theme.fonts).flatMap(([font, stack]) => [
+      `--bpb-f-${font}-family:${stack}`,
+      `--bpb-f-${font}-weight:${font === "heading" ? "700" : "400"}`,
+    ]),
+    `--bpb-content-width:${theme.contentWidth}`,
+  ];
+  return (
+    `.bpb{${vars.join(";")}}` +
+    ".bpb :is(h2,h3,h4,h5,h6){color:var(--bpb-c-heading);font-family:var(--bpb-f-heading-family)}" +
+    ".bpb a:not([class]){color:var(--bpb-c-link)}"
+  );
+}

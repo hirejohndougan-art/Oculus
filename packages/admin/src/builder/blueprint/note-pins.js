@@ -4,6 +4,7 @@
  * to. Runs from the editor on the canvas document, so canvas.js needs no
  * part in it.
  */
+import { setSheet } from './sheets';
 
 const LAYER_ID = 'bpb-note-pins';
 
@@ -29,19 +30,13 @@ export function pinPosition( rect, pin, scrollX, scrollY ) {
 }
 
 function ensureStyle( doc ) {
-	if ( doc.getElementById( LAYER_ID + '-css' ) ) {
-		return;
-	}
-	const st = doc.createElement( 'style' );
-	st.id = LAYER_ID + '-css';
-	st.textContent = '#' + LAYER_ID + '{position:absolute;left:0;top:0;width:0;height:0;z-index:99990;pointer-events:none}' +
+	setSheet( doc, LAYER_ID + '-css', '#' + LAYER_ID + '{position:absolute;left:0;top:0;width:0;height:0;z-index:99990;pointer-events:none}' +
 		'.bpb-note-pin{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border:2px solid #fff;border-radius:13px 13px 13px 2px;background:#b45309;color:#fff;font:600 12px/1 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;pointer-events:auto}' +
 		'.bpb-note-pin:hover,.bpb-note-pin:focus-visible,.bpb-note-pin.is-active{background:#7c2d12;outline:2px solid #fbbf24;outline-offset:1px}' +
 		'.bpb-note-pin.is-new{background:#2563eb}' +
 		'html.bpb-pin-picking,html.bpb-pin-picking *{cursor:crosshair!important}' +
 		'.bpb-pin-target{outline:2px dashed #2563eb!important;outline-offset:2px}' +
-		'@media (prefers-reduced-motion:no-preference){.bpb-note-pin{transition:background .12s}}';
-	doc.head.appendChild( st );
+		'@media (prefers-reduced-motion:no-preference){.bpb-note-pin{transition:background .12s}}' );
 }
 
 /**

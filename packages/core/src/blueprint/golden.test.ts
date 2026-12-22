@@ -36,7 +36,7 @@ const golden = JSON.parse(
 const css: CssSite = {
   fontStack: () => "'Inter', sans-serif",
   pictureUrl: () => "https://site.test/pier.jpg",
-  assets: "/",
+  asset: (name) => `/${name}.svg`,
 };
 const site: DrawSite = {
   editor: false,

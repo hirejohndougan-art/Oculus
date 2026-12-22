@@ -6,7 +6,7 @@
 import { wp } from './wp';
 import { config } from './store';
 import { Icon, Button } from './ui';
-import { srcdoc, desktopWidth } from './compare';
+import { srcdoc, dressFrame, desktopWidth } from './compare';
 
 const { useState, useEffect, useRef, useLayoutEffect, useMemo } = wp.element;
 const { __, sprintf } = wp.i18n;
@@ -60,6 +60,7 @@ function ScaledFrame( { title, doc, width, label } ) {
 						tabIndex="-1"
 						style={ { width: width + 'px', height: h + 'px', transform: 'scale(' + scale + ')' } }
 						onLoad={ () => {
+							dressFrame( frame.current );
 							measure();
 							// Images and fonts arrive later.
 							timers.current.push( setTimeout( measure, 400 ), setTimeout( measure, 1500 ) );

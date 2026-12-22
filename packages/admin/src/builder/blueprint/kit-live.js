@@ -1,15 +1,9 @@
 /**
- * Live preview of Site Settings in the canvas. The canvas page prints the
- * saved Site Settings CSS in its own <style id="bpb-kit-inline-css">; the
- * editor puts a copy built from the current, possibly unsaved settings right
- * after it and turns the saved one off, so changes (including dark mode)
- * show at once without reloading the preview, and Undo reverts them.
+ * The site's theme in the canvas (Oculus: from Site Design, never changed
+ * here), and the editor's way to the canvas document.
  */
 import { config } from './store';
-import { kitCss } from './kit-css';
-
-const SAVED_ID = 'bpb-kit-inline-css';
-const LIVE_ID = 'bpb-kit-live-css';
+import { setSheet } from './sheets';
 
 export function kitOptions() {
 	return {
@@ -20,35 +14,10 @@ export function kitOptions() {
 	};
 }
 
-/**
- * @param {Document|null} doc    The canvas document.
- * @param {Object|null}   canvas The canvas API (setKit loads fonts, and is the fallback for the CSS).
- * @param {Object}        kit    Current Site Settings.
- */
+/** The site's theme in the canvas: Oculus's own (Site Design changes it), as the public page has it. */
 export function applyKit( doc, canvas, kit ) {
 	config.kitLive = kit;
-	const out = kitCss( kit, kitOptions() );
-	const saved = doc ? doc.getElementById( SAVED_ID ) : null;
-	if ( ! saved ) {
-		// An older canvas without the separate block: the variables still update.
-		if ( canvas && canvas.setKit ) {
-			canvas.setKit( out.css, out.fonts );
-		}
-		return;
-	}
-	let live = doc.getElementById( LIVE_ID );
-	if ( ! live ) {
-		live = doc.createElement( 'style' );
-		live.id = LIVE_ID;
-		saved.parentNode.insertBefore( live, saved.nextSibling );
-	}
-	if ( live.textContent !== out.css ) {
-		live.textContent = out.css;
-	}
-	saved.media = 'not all';
-	if ( canvas && canvas.setKit ) {
-		canvas.setKit( '', out.fonts );
-	}
+	setSheet( doc, 'theme', config.themeCss || '' );
 }
 
 /** Show the canvas in dark mode (or back). Returns true when it is now dark. */

@@ -7,6 +7,7 @@
  * the selected element and everything inside it. The copy is rebuilt when
  * the canvas changes (live preview swaps element markup and CSS).
  */
+import { setSheet, sheetsExcept } from './sheets';
 import { canvasDoc } from './kit-live';
 
 export const FORCE_CLASS = 'bpb-force-hover';
@@ -50,10 +51,7 @@ function clear( doc ) {
 		return;
 	}
 	doc.querySelectorAll( '.' + FORCE_CLASS ).forEach( ( n ) => n.classList.remove( FORCE_CLASS ) );
-	const st = doc.getElementById( STYLE_ID );
-	if ( st ) {
-		st.remove();
-	}
+	setSheet( doc, STYLE_ID, '' );
 }
 
 function apply() {
@@ -68,20 +66,14 @@ function apply() {
 			const root = doc.querySelector( '.bpb-el-' + targetId );
 			if ( root ) {
 				const css = [];
-				for ( const sheet of Array.from( doc.styleSheets ) ) {
-					if ( sheet.ownerNode && STYLE_ID === sheet.ownerNode.id ) {
-						continue;
-					}
+				for ( const sheet of sheetsExcept( doc, STYLE_ID ) ) {
 					try {
 						collect( sheet.cssRules, css );
 					} catch ( e ) {
 						// A stylesheet from another site (fonts): its rules can't be read.
 					}
 				}
-				const st = doc.createElement( 'style' );
-				st.id = STYLE_ID;
-				st.textContent = css.join( '\n' );
-				doc.head.appendChild( st );
+				setSheet( doc, STYLE_ID, css.join( '\n' ) );
 				root.classList.add( FORCE_CLASS );
 				root.querySelectorAll( '*' ).forEach( ( n ) => n.classList && n.classList.add( FORCE_CLASS ) );
 			}

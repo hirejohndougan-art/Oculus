@@ -611,11 +611,14 @@
 		presets.forEach( function ( p, i ) {
 			html += '<button type="button" class="bpbc-preset" data-preset="' + i + '" aria-label="' + p.map( Math.round ).join( ' / ' ) + '">';
 			p.forEach( function ( w ) {
-				html += '<i style="flex-basis:' + w + '%"></i>';
+				html += '<i data-w="' + Number( w ) + '"></i>';
 			} );
 			html += '</button>';
 		} );
 		picker.innerHTML = html + '</div>';
+		Array.prototype.forEach.call( picker.querySelectorAll( '[data-w]' ), function ( n ) {
+			n.style.flexBasis = n.getAttribute( 'data-w' ) + '%';
+		} );
 	}
 
 	function openPicker( index, anchor ) {
@@ -1475,12 +1478,16 @@
 	/* API for the editor                                                  */
 	/* ------------------------------------------------------------------ */
 
-	var liveCss = mk( 'style' );
-	liveCss.id = 'bpb-live-css';
-	document.head.appendChild( liveCss );
-	var kitCss = mk( 'style' );
-	kitCss.id = 'bpb-live-kit';
-	document.head.appendChild( kitCss );
+	// Stylesheets this document makes: the admin's security policy blocks <style> text (Oculus).
+	function ownSheet() {
+		var sheet = new CSSStyleSheet();
+		document.adoptedStyleSheets = document.adoptedStyleSheets.concat( [ sheet ] );
+		return { set textContent( css ) {
+			sheet.replaceSync( css );
+		} };
+	}
+	var liveCss = ownSheet();
+	var kitCss = ownSheet();
 	var fontLink = null;
 	var kitFonts = {};
 
