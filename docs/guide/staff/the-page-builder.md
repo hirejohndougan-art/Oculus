@@ -1,68 +1,67 @@
 # The page builder
 
-<!-- Written 2026-12-14 (T-131s) on the page builder's branch, before it is merged or reviewed: it may still change. The simple page editor described in part 5 stays until the switch-over (T-131u). Update this page when they merge. -->
+<!-- Rewritten 2026-12-22 (T-199g): Blueprint's editor in place of the first page builder. -->
 
-The page builder lays out a site's own pages, and its header and footer, by dragging sections, columns and widgets onto the page and seeing them as visitors will. It is for the people who manage a site, and system managers; anyone else is told that only the site's managers can build its pages. What a page holds is still checked data: there is no free HTML, no custom CSS and no scripts on a public page, and every picture needs a description in words. Read [part 5](the-public-site-design.md) first for drafts, publishing and the rest of Design.
+The page builder lays out a site's own pages, and its header and footer. You work on the page itself, as visitors will see it: drag widgets in, type on them, and change how they look in the panel beside them. It is the editor of Blueprint, the page builder used on WordPress, made part of Oculus. It is for the people who manage a site, and system managers; anyone else is told so. There is no free HTML, custom CSS or scripts on a public page, and every picture needs a description in words. Read [part 5](the-public-site-design.md) first for drafts, publishing and the rest of Design.
 
 ## Opening it
 
-- **A page:** in Design › **Pages**, a saved page built in the builder says "This page is built in the page builder" with **Open in the page builder**. A page still on the simple editor offers **Switch this page to the builder** when you open it there: its blocks come with it.
-- **From the site:** on one of the site's pages, the edit bar's **Edit page** opens the builder for a page built in it.
-- **The header and footer:** in Design › **Headers and Footers**, **Build the header in the page builder** (or the footer). Once built, the site draws that part from the builder; the old blocks stay saved underneath.
-- **Back to Pages** leaves the builder. Changes you haven't saved are marked **Changes not saved**.
+- **A page:** in Design › **Pages**, choose **Open in the page builder** beside it.
+- **From the site:** on one of the site's pages, the edit bar's **Edit page**.
+- **The header and footer:** in Design › **Headers and Footers**; or from any page, the **Page** tab's **Header** and **Footer** buttons.
+- **A site made before this builder:** its pages open as they are, and look the same. Design › Pages offers **Move the whole site to the page builder**, which moves every page, the header and footer and the saved templates at once. What each page was is kept under its revisions.
+- To leave, open the **Oculus** tab and choose **Exit to Pages**.
 
 ## The screen
 
-- **Left: Add and structure.** **Add** has new sections (one to four columns), a **Box**, and the **Widgets**. **Structure** is the page as a tree: choose anything in it, and drag its handle (or use the keyboard) to move it.
-- **Middle: the page,** as the chosen device shows it. Click an element to choose it; drag widgets in from the left, and drag the edge between two columns to change their widths (columns are counted in twelfths of the row).
-- **Right: the chosen element,** with three tabs: **Content** (its words, links and pictures), **Style** (colours, sizes, spacing, alignment, from the theme) and **Advanced** (hiding it on a device, and the like). **Move up**, **Move down** and **Remove** are there too.
+- **The top bar** has Undo, Redo and Save, a box that finds any setting or command (Ctrl+K), **Save draft** and **Publish** (or **Update**).
+- **The tabs under it** (Oculus, Home, View, Review, Page) hold the tools, as in Word. At their right are **Desktop**, **Tablet** and **Mobile**.
+- **The panel on the left** lists the **Widgets**. When you choose something on the page, it shows that thing's settings instead, under **Content**, **Style** and **Advanced**. Drag its edge to make it wider.
+- **The page** fills the rest. Click anything to choose it. Double-click words to type on the page itself. Drag an element by its handle to move it. Right-click for everything you can do with it.
 
-A page holds up to 40 sections and 300 elements; a section up to 4 columns; boxes go 3 deep. A **Box** lays out what it holds in a row, a column or a grid (up to 6 grid columns).
+## Building a page
 
-## Widgets
+- **Add section** puts in a row of columns; drag the edge between two columns to change their widths. **Add box** puts in a Box, which lays out what it holds in a row, a column or a grid. A page holds up to 40 sections and 300 elements.
+- **Widgets:** Heading, Text Editor (bold, italic, links and lists), Image, Button Group, Icon List, Spacer, Divider and a search form; and Oculus's own: **Recently Added**, **Browse by Decade**, **Collections List**, **Form** and **Site Search**. A header or footer also has **Logo and Site Name** and **Menu**.
+- A page made earlier with something not in this list (a gallery, a video, a map) keeps it: you can move it or remove it, but not change it here yet.
+- **Pictures** come from the site's own pictures, a new one you add, or a record. A record's picture shows only while the record is public.
+- **Links:** type a page's name to find it, or a web address. A link to a record or page shows only while visitors may see it.
+- **Phones and tablets:** choose the device first. A setting with a small screen beside it can be different on each; the rest are shared. **Advanced** can hide something on a device.
+- **Library** holds what this site has saved: right-click a section and choose **Save as template**, or save the whole page from the Page tab.
 
-Heading, Text, **Formatted text** (bold, italic and links, nothing else), Links, a record's image, a site image, the catalog's widgets (search box, browse facets, item grid, finding-aid tree, featured item, recent additions, collections and the theme's own), a **Global block**, and the builder's own: **Button**, **Spacer**, **Divider**, **Image gallery** (up to 24 pictures), **Video**, **Accordion**, **Tabs** (up to 8), **Icon list** and **Banner with a picture**. The header and footer also have **Logo and site name**, **Menu** and **Search the site**.
+## Undo, history and the keyboard
 
-- A **Video** is a YouTube or Vimeo video, given by its ID, with a title. Visitors see "Play the video" and the player loads only when they open it (YouTube's privacy-enhanced address). Give it a link to its captions and transcript if it has spoken words.
-- A link to a record shows only while the record is public on this site; a link to a page shows only once that page is published.
-
-## Phones and tablets
-
-**Preview on** switches between Desktop, Tablet and Phone. A change you make while a smaller device is shown applies only to it, and the field says "Different on the Phone" (or the Tablet); a field left alone says "Same as on the Desktop". Columns can have their own widths on each device, and **Hide on the Phone** (or Tablet, or Desktop) hides an element there.
-
-## The library, starters and files
-
-**Library** has **Starter sections** (Welcome banner, About us, From the collection, Visit and hours, Contact, Offer a donation) and what this site has saved: **Save the chosen section** or **Save the whole page** under a name, then **Insert** it on any of the site's pages. **Export** writes a section or page to a file and **Import a file** reads one back (up to 1 MB), checked like everything else: a file can't bring in anything a page couldn't hold.
-
-## Undo, copy and the keyboard
-
-The builder keeps the last 100 changes. **Keyboard shortcuts** (or Shift+?) lists them; Ctrl is Cmd on a Mac:
+**Undo** goes back step by step; **Review › History** lists the steps, and the page's earlier published versions, which you can compare side by side and restore. Restoring changes nothing on the site until you save.
 
 | Keys | Does |
 |---|---|
-| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo |
-| Ctrl+C, Ctrl+V, Ctrl+D | Copy, paste, duplicate the chosen element |
-| Ctrl+Alt+C, Ctrl+Alt+V | Copy its style, paste the style onto another element |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+C, Ctrl+V, Ctrl+D | Copy, paste, duplicate |
+| Ctrl+Shift+V | Paste only the style |
 | Delete | Remove the chosen element |
 | Alt+Up, Alt+Down | Move it up or down |
+| Ctrl+I | Show the page as a list of its parts |
 | Ctrl+S | Save the draft |
-| Ctrl+K | **Find a command**: a command, a widget, an element on the page or another page |
+| Ctrl+K | Find a setting or command |
+| Ctrl+? | All the keys |
 
-Right-click an element for the same actions. In **Find a command** you can also type a shorthand that builds several elements at once, such as `section > heading + text*2` (a section holding a heading and two text widgets).
+Ctrl is Cmd on a Mac.
 
 ## Saving and publishing
 
-**Save draft** keeps the page in the site's draft; visitors see nothing until **Publish**. Publishing runs the accessibility check (text contrast on its real background, heading order, picture descriptions, link and button names, target sizes, motion). With Advanced design off, a serious problem stops the publish until it is fixed; lesser ones are listed with **Go back and fix them** or **Publish anyway**, as in the rest of Design.
+- **Save draft** keeps your changes; visitors see nothing yet. **Discard draft**, in the Oculus tab, goes back to the live page.
+- **Publish** checks the page and puts it on the site. A site's pages are published together: if another page has saved changes too, you are told which, and asked.
+- If someone else saved the same page after you opened it, you choose: look at theirs, or keep yours. Changes to other pages are never lost.
+- If the browser closes with work not saved, the builder offers it back next time.
 
 ## Accessibility, and Advanced design
 
-Every choice in the Style tab comes from the site's theme, whose colours already pass the contrast check (WCAG 2.2 AA). This keeps the site's pages in step with the ADA by default.
+The builder starts with the **ADA lock** on: colours come from the site's theme, and sizes are steps that read well. **Review › Accessibility** lists every problem as you work, and takes you to it. Words too faint for what they stand on, a picture with no description and the like stop the page from being published until they are fixed.
 
-A system manager can turn on **Advanced design** for a site, in **Site settings**. It unlocks **Custom…** in the Style tab: your own colours (as #rrggbb), text sizes, spacing and widths, within limits. Nothing else: still no HTML, CSS or scripts.
+A system manager can turn on **Advanced design** for a site, in **Site settings**: any colour, font and size. Problems are then warnings, so someone must read every one.
 
-- With it on, serious problems no longer stop a publish: they become warnings. **The builder checks the page as you work**. The Style tab lists every problem on the chosen element on the device shown: which rule, which element, and how to fix it (for example text too pale on its background). Publishing checks again. The builder warns but doesn't stop you, so someone must check every warning.
-- Site managers see whether it is on but can't change it. Turning it on asks the system manager to confirm they understand; turning it on or off is in the audit trail.
-- **Turned off again,** pages keep their custom values, but a page holding one can't be published until each is replaced with one of the theme's values. The builder lists them.
+- Site managers see whether it is on but can't change it. Turning it on asks the system manager to confirm they understand; every change is in the audit trail.
+- **Turned off again,** pages keep their own colours and fonts, but can't be published until each is replaced with one of the theme's. The Accessibility list names them.
 
 ## Drop-down menus
 

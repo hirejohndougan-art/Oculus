@@ -441,6 +441,19 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     // The edit bar's way in (T-087a, D-166).
+    // The whole site moved to the page builder's format, looking the same
+    // (T-199g, D-634): live and draft, all or none; what couldn't move is named.
+    {
+      method: "POST",
+      path: "/api/sites/:id/design/to-blueprint",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const result = await service.moveSiteToBlueprint(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
     // Oculus's own widgets in the page builder (T-199e, D-634): drawn as the
     // site's public page would draw them now, in the look being drafted.
     {

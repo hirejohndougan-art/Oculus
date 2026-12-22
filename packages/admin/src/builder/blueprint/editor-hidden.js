@@ -5,71 +5,73 @@
  * that is what "Hide on the live site (draft)" and the per-device "Hide on"
  * settings are for.
  */
-import { setSheet } from './sheets';
-import { wp } from './wp';
+import { setSheet } from "./sheets";
+import { wp } from "./wp";
 const { useState, useEffect } = wp.element;
 
-const STYLE_ID = 'bpb-editor-hidden';
+const STYLE_ID = "bpb-editor-hidden";
 let hidden = new Set();
 const listeners = new Set();
 
 function frameDoc() {
-	const f = document.querySelector( 'iframe.bpb-frame' );
-	return f && f.contentDocument ? f.contentDocument : null;
+  const f = document.querySelector("iframe.bpb-frame");
+  return f && f.contentDocument ? f.contentDocument : null;
 }
 
 /** The CSS that hides the given ids inside the canvas root (pure). */
-export function hiddenCss( ids ) {
-	const list = Array.from( ids || [] ).filter( ( id ) => /^[A-Za-z0-9_-]+$/.test( id ) );
-	return list.length ? list.map( ( id ) => '#bpb-root [data-id="' + id + '"]' ).join( ',' ) + '{display:none!important}' : '';
+export function hiddenCss(ids) {
+  const list = Array.from(ids || []).filter((id) => /^[A-Za-z0-9_-]+$/.test(id));
+  return list.length
+    ? list.map((id) => '#bpb-root [data-id="' + id + '"]').join(",") + "{display:none!important}"
+    : "";
 }
 
 /** Write the hiding rules into the canvas document (call again after the canvas reloads). */
-export function applyEditorHidden( doc = frameDoc() ) {
-	if ( ! doc || ! doc.head ) {
-		return;
-	}
-	setSheet( doc, STYLE_ID, hiddenCss( hidden ) );
+export function applyEditorHidden(doc = frameDoc()) {
+  if (!doc || !doc.head) {
+    return;
+  }
+  setSheet(doc, STYLE_ID, hiddenCss(hidden));
 }
 
 function changed() {
-	applyEditorHidden();
-	listeners.forEach( ( fn ) => fn( hidden ) );
-	// The canvas outlines follow the layout, which just changed.
-	const w = document.querySelector( 'iframe.bpb-frame' );
-	if ( w && w.contentWindow ) {
-		w.contentWindow.dispatchEvent( new w.contentWindow.Event( 'resize' ) );
-	}
+  applyEditorHidden();
+  listeners.forEach((fn) => fn(hidden));
+  // The canvas outlines follow the layout, which just changed.
+  const w = document.querySelector("iframe.bpb-frame");
+  if (w && w.contentWindow) {
+    w.contentWindow.dispatchEvent(new w.contentWindow.Event("resize"));
+  }
 }
 
-export function isEditorHidden( id ) {
-	return hidden.has( id );
+export function isEditorHidden(id) {
+  return hidden.has(id);
 }
 
-export function setEditorHidden( id, on ) {
-	const next = new Set( hidden );
-	if ( on ) {
-		next.add( id );
-	} else {
-		next.delete( id );
-	}
-	hidden = next;
-	changed();
+export function setEditorHidden(id, on) {
+  const next = new Set(hidden);
+  if (on) {
+    next.add(id);
+  } else {
+    next.delete(id);
+  }
+  hidden = next;
+  changed();
 }
 
 export function showAllInEditor() {
-	hidden = new Set();
-	changed();
+  hidden = new Set();
+  changed();
 }
 
 /** The hidden ids, kept up to date in a component. */
 export function useEditorHidden() {
-	const [ ids, setIds ] = useState( hidden );
-	useEffect( () => {
-		const fn = ( h ) => setIds( h );
-		listeners.add( fn );
-		setIds( hidden );
-		return () => listeners.delete( fn );
-	}, [] );
-	return ids;
+  const [ids, setIds] = useState(hidden);
+  useEffect(() => {
+    const fn = (h) => setIds(h);
+    listeners.add(fn);
+    setIds(hidden);
+    return () => listeners.delete(fn);
+  }, []);
+  return ids;
 }

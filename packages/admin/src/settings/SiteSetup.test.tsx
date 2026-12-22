@@ -276,7 +276,7 @@ describe("site setup's pages, people and address check", () => {
       ["id-2", "/accessibility"],
     ]);
     expect(next.exhibits).toEqual([{ any: 1 }]);
-    expect(next.pages[1]?.layout).toBeTruthy();
+    expect(next.pages[1]?.blueprint).toBeTruthy();
   });
 
   it("ticks the legal paragraphs for what the site's pages use, as the Pages tab does", () => {
@@ -523,14 +523,15 @@ describe("Set up a site step by step", () => {
     expect(await screen.findByText("Added 3 pages to the drafts.")).toBeTruthy();
     const pagesPut = sent.find((r) => r.path === `/api/sites/${NEW_SITE}/design/pages`);
     expect(pagesPut?.headers["if-none-match"]).toBe("*");
-    const putPages = (pagesPut?.body as { pages: { address: string; layout?: unknown }[] }).pages;
+    const putPages = (pagesPut?.body as { pages: { address: string; blueprint?: unknown }[] })
+      .pages;
     expect(putPages.map((p) => p.address)).toEqual([
       "/about",
       "/privacy",
       "/terms-of-use",
       "/accessibility",
     ]);
-    expect(putPages[1]?.layout).toBeTruthy();
+    expect(putPages[1]?.blueprint).toBeTruthy();
     await next();
 
     // Who works here: a role on the new site for someone already here.

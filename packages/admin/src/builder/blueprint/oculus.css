@@ -2,29 +2,86 @@
    like the mockup"): the admin's frame, fonts and orange, with Blueprint's
    own blue kept for what is chosen on the page. Loaded after editor.css. */
 :root {
-	--bpe-top: #1d2023;
-	--bpe-bg: #f3f5f8;
-	--bpe-line: #d7dce2;
-	--bpe-line-strong: #8b939c;
-	--bpe-ink-2: #4a5056;
-	--bpe-ink-3: #5c646c;
-	--bpe-font: "Open Sans", system-ui, sans-serif;
+  --bpe-top: #1d2023;
+  --bpe-bg: #f3f5f8;
+  --bpe-line: #d7dce2;
+  --bpe-line-strong: #8b939c;
+  --bpe-ink-2: #4a5056;
+  --bpe-ink-3: #5c646c;
+  --bpe-font: "Open Sans", system-ui, sans-serif;
 }
-#bpb-editor .bpb-btn--primary { background: #f0792d; border-color: #f0792d; color: #1a1a1a !important; }
-#bpb-editor .bpb-btn--primary:hover:not(:disabled) { background: #f58b47; border-color: #f58b47; }
-#bpb-editor .bpb-rb-tab--file, #bpb-editor .bpb-rb-backstage__nav { background: #042c53; color: #fff; }
-#bpb-editor .bpb-rb-logo { background: center / contain no-repeat url("../../../../../design/icon/oculus-icon.svg"); }
-#bpb-editor .bpb-rb-logo svg { display: none; }
-#bpb-editor .bpb-rb-doc__kind { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 400; color: #c9cdd1; }
+#bpb-editor .bpb-btn--primary {
+  background: #f0792d;
+  border-color: #f0792d;
+  color: #1a1a1a !important;
+}
+#bpb-editor .bpb-btn--primary:hover:not(:disabled) {
+  background: #f58b47;
+  border-color: #f58b47;
+}
+#bpb-editor .bpb-rb-tab--file,
+#bpb-editor .bpb-rb-backstage__nav {
+  background: #042c53;
+  color: #fff;
+}
+#bpb-editor .bpb-rb-logo {
+  background: center / contain no-repeat url("../../../../../design/icon/oculus-icon.svg");
+}
+#bpb-editor .bpb-rb-logo svg {
+  display: none;
+}
+#bpb-editor .bpb-rb-doc__kind {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: #c9cdd1;
+}
 /* The save buttons and what they say keep their room; the search box gives way. */
-#bpb-editor .bpb-rb-titlebar { grid-template-columns: minmax(0, 1fr) minmax(120px, 440px) minmax(max-content, 1fr); }
+#bpb-editor .bpb-rb-titlebar {
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 440px) minmax(max-content, 1fr);
+}
 /* The ADA lock's steps (T-199f). */
-#bpb-editor .bpb-dims--steps { flex-wrap: wrap; }
-#bpb-editor .bpb-dims--steps .bpb-dims__side { flex: 1 1 40%; }
-#bpb-editor .bpb-dims--steps .bpb-select { width: 100%; }
+#bpb-editor .bpb-dims--steps {
+  flex-wrap: wrap;
+}
+#bpb-editor .bpb-dims--steps .bpb-dims__side {
+  flex: 1 1 40%;
+}
+#bpb-editor .bpb-dims--steps .bpb-select {
+  width: 100%;
+}
 /* The panel's edge is wide enough to take hold of (WCAG 2.5.8), in the middle of it. */
-#bpb-editor .bpb-panel__grip { top: calc(50% - 32px); bottom: auto; right: -12px; width: 24px; height: 64px; border-radius: 6px; }
-#bpb-editor .bpb-panel__grip::after { content: ""; position: absolute; inset: 0 8px; border-radius: 4px; background: #8b939c; }
+#bpb-editor .bpb-panel__grip {
+  top: calc(50% - 32px);
+  bottom: auto;
+  right: -12px;
+  width: 24px;
+  height: 64px;
+  border-radius: 6px;
+}
+#bpb-editor .bpb-panel__grip::after {
+  content: "";
+  position: absolute;
+  inset: 0 8px;
+  border-radius: 4px;
+  background: #8b939c;
+}
 /* Past the toolbar to the page, by keyboard. */
-#bpb-editor .bpb-skip { position: absolute; left: -10000px; top: 0; z-index: 100000; padding: 8px 14px; background: #f0792d; color: #1a1a1a; font-weight: 700; }
-#bpb-editor .bpb-skip:focus { left: 0; }
+#bpb-editor .bpb-skip {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  z-index: 100000;
+  padding: 8px 14px;
+  background: #f0792d;
+  color: #1a1a1a;
+  font-weight: 700;
+}
+#bpb-editor .bpb-skip:focus {
+  left: 0;
+}
+/* A fingertip's size on a phone. */
+@media (max-width: 47.99rem) {
+	#bpb-editor main button { min-height: 44px; min-width: 44px; }
+}

@@ -23,8 +23,9 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { layoutBlocks, layoutFromBlocks, newNodeId } from "@oculus/core/builder";
+import { layoutBlocks } from "@oculus/core/builder";
 import { elementBlocks } from "@oculus/core/blueprint";
+import { builtFromBlocks } from "../builder/pages";
 import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -59,7 +60,7 @@ export function missingLegalPages(pages: SitePages): LegalPage[] {
 
 /**
  * The site's pages with `add` appended from the starter wording, each a
- * builder page (as the Pages tab makes new pages, T-131u2), everything else
+ * page of the page builder (as the Pages tab makes new pages), everything else
  * (other pages, global blocks, exhibits) sent back as it was read.
  */
 export function withLegalPages(
@@ -73,10 +74,7 @@ export function withLegalPages(
     title: legal.title,
     address: legal.address,
     blocks: [],
-    layout: layoutFromBlocks(
-      legalStarterBlocks(legal.kind, features) as Parameters<typeof layoutFromBlocks>[0],
-      (taken) => newNodeId(Math.random, taken),
-    ),
+    blueprint: builtFromBlocks(legalStarterBlocks(legal.kind, features)),
   }));
   return { ...pages, pages: [...pages.pages, ...added] };
 }

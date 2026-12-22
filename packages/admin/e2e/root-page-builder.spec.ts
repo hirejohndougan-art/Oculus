@@ -25,7 +25,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
   const site = /^\/sites\/([^/]+)/.exec(href ?? "")?.[1] ?? "";
-  const address = `/sites/${site}/design/pages/${pageId}/editor`;
+  const address = `/sites/${site}/design/pages/${pageId}/builder`;
   await page.goto(address);
   const canvas = page.frameLocator("iframe.bpb-frame");
   await expect(canvas.getByRole("heading", { name: "Opening hours, invented" })).toBeVisible();
@@ -167,7 +167,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await visitor.close();
 
   // The header, with only what a header holds.
-  await page.goto(`/sites/${site}/design/headers-footers/header/editor`);
+  await page.goto(`/sites/${site}/design/headers-footers/header/builder`);
   await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "Image", exact: true })).toHaveCount(0);

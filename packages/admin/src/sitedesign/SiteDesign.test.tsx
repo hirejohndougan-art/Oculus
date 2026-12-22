@@ -1527,12 +1527,9 @@ describe("pages (T-084d2)", () => {
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
     expect(document.querySelector("form i")).toBeNull();
-    // A simple page's blocks aren't edited here any more: it is offered the switch.
+    // A page's blocks aren't edited here: whatever it was made in, it opens in the builder.
     await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
-    expect(screen.getByText(/This page still uses the simple editor \(1 block\)/)).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Switch this page to the page builder" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it in the builder" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /A new block/ })).toBeNull();
     expect(screen.queryByRole("group", { name: "Block 1: Text" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a page" }));
@@ -1558,7 +1555,7 @@ describe("pages (T-084d2)", () => {
           title: "Visit",
           address: "/visit",
           blocks: [],
-          layout: { sections: [] },
+          blueprint: { v: 1, elements: [] },
         },
       ],
     });
@@ -1568,76 +1565,55 @@ describe("pages (T-084d2)", () => {
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
   });
 
-  it("switches one simple page to the builder from its form, drawn the same (T-131u2)", async () => {
+  it("moves the whole site to the page builder on the server, and reads the pages again (T-199g)", async () => {
+    let moved = false;
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+      [`GET /api/sites/${SITE_1}/pages`]: () => [
         200,
         {
-          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+          pages: {
+            pages: [moved ? { ...ABOUT, blocks: [], blueprint: { v: 1, elements: [] } } : ABOUT],
+          },
+          version: moved ? 2 : 1,
         },
+      ],
+      [`POST /api/sites/${SITE_1}/design/to-blueprint`]: () => {
+        moved = true;
+        return [200, { pages: 1, draftPages: 0, templates: 0, parts: [], kept: [] }];
+      },
+    });
+    renderAt(`${DESIGN}/pages`);
+    expect(await screen.findByText(/1 page is still kept the old way/)).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Move the whole site to the page builder" });
+    await userEvent.click(button);
+    expect(await screen.findByText("Every page is in the page builder now.")).toBeTruthy();
+    expect(sent.filter((x) => x.method === "POST")).toHaveLength(1);
+    expect(sent.some((x) => x.method === "PUT")).toBe(false);
+    expect(screen.queryByText(/still kept the old way/)).toBeNull();
+  });
+
+  it("waits with the move while something typed here isn't saved, and names what stayed (T-199g)", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`POST /api/sites/${SITE_1}/design/to-blueprint`]: [
+        200,
+        { pages: 0, draftPages: 0, templates: 0, parts: [], kept: ["About us"] },
       ],
     });
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    const move = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Move the whole site to the page builder",
+      });
     await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Switch this page to the page builder" }),
-    );
-    expect(screen.getByText("This page is built in the page builder.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    await screen.findByText("Pages saved in the draft. Publish to show them.");
-    const page = (
-      sent.find((x) => x.method === "PUT")?.body as {
-        pages: {
-          blocks: unknown[];
-          layout: { sections: { children: { children: Record<string, unknown>[] }[] }[] };
-        }[];
-      }
-    ).pages[0];
-    expect(page?.blocks).toEqual([]);
-    const widgets = page?.layout.sections[0]?.children[0]?.children ?? [];
-    expect(widgets.map((w) => [w.widget, w.settings])).toEqual([
-      ["text", { paragraphs: ["An invented archive.", "Open daily."] }],
-    ]);
-  });
-
-  it("switches every simple page to the builder, drawn the same, and saves it (T-131u)", async () => {
-    let draft: unknown = null;
-    const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
-      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, pages: draft } }],
-      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => {
-        draft = { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-12-14T10:00:00.000Z" };
-        return [200, { pages: draft }];
-      },
-    });
-    renderAt(`${DESIGN}/pages`);
-    expect(await screen.findByText(/1 page still uses the simple editor/)).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Switch every page to the page builder" }),
-    );
-    expect(screen.getByText(/Every page is now in the page builder/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
-    const body = sent.find((x) => x.method === "PUT")?.body as {
-      pages: {
-        blocks: unknown[];
-        layout: { sections: { children: { children: unknown[] }[] }[] };
-      }[];
-    };
-    const page = body.pages[0];
-    expect(page?.blocks).toEqual([]);
-    expect(page?.layout.sections).toHaveLength(1);
-    expect(page?.layout.sections[0]?.children[0]?.children).toEqual([
-      expect.objectContaining({
-        kind: "widget",
-        widget: "text",
-        settings: { paragraphs: ["An invented archive.", "Open daily."] },
-      }),
-    ]);
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "!");
+    expect(move().disabled).toBe(true);
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "{Backspace}");
+    await userEvent.click(move());
+    expect(await screen.findByText(/These stayed as they were.*About us/)).toBeTruthy();
   });
 
   it("adds a global block, shows the builder pages that place it and won't remove it while placed (T-088f2)", async () => {
@@ -2479,7 +2455,7 @@ describe("legal pages in the Pages tab (T-088d)", () => {
           address: "/accessibility",
           blocks: [],
           // A builder page since T-131u2.
-          layout: { sections: [] },
+          blueprint: { v: 1, elements: [] },
         },
       ],
     });
@@ -2559,14 +2535,14 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Pages saved in the draft. Publish to show them.");
     const body = sent()?.body as {
-      pages: { address: string; blocks: PageBlockSent[]; layout?: PageBlockSent }[];
+      pages: { address: string; blocks: PageBlockSent[]; blueprint?: PageBlockSent }[];
     };
     const privacy = body.pages.find((p) => p.address === "/privacy");
     expect(privacy).toBeDefined();
     // A builder page since T-131u2: the starter wording is its widgets.
     expect(privacy?.blocks).toEqual([]);
-    const words = JSON.stringify(privacy?.layout);
-    expect(words).toContain('"widget":"heading"');
+    const words = JSON.stringify(privacy?.blueprint);
+    expect(words).toContain('"widgetType":"heading"');
     expect(words).toContain("protected by a password and you enter it");
     expect(words).toContain("The map's picture tiles are loaded by your browser");
     expect(words).not.toContain("If you close an announcement box");
@@ -2630,20 +2606,28 @@ describe("edit mode for one page (T-087b; the page builder since T-131u2)", () =
     });
   }
 
-  it("sends the edit bar's Edit page to the page builder, which offers a simple page the switch", async () => {
-    editServer();
+  it("sends the edit bar's Edit page to the page builder", async () => {
+    const sent = editServer({
+      // The builder's own first reads; it stops here, before it needs a real browser's canvas.
+      [`GET /api/sites/${SITE_1}/advanced-design`]: [503, { error: "unavailable" }],
+    });
     renderAt(EDIT);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Page builder: About <i>us</i>" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Switch this page to the builder" })).toBeTruthy();
-    // The simple block editor is gone from edit mode.
+    expect(await screen.findByRole("heading", { level: 1, name: "Page builder" })).toBeTruthy();
+    expect(sent.some((x) => x.path.endsWith("/header-footer"))).toBe(true);
     expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
-    expect(document.querySelector("main i, main b")).toBeNull();
   });
 
   it("says so for a page that isn't there, or to someone who can't edit it", async () => {
-    editServer();
+    editServer({
+      [`GET /api/sites/${SITE_1}/advanced-design`]: [
+        200,
+        { enabled: false, version: 0, mayChange: false },
+      ],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
     renderAt(`${DESIGN}/pages/9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b`);
     expect(await screen.findByText(/isn't there any more/)).toBeTruthy();
     cleanup();
