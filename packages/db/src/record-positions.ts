@@ -12,7 +12,7 @@ import {
   isUserId,
   type OrganizationId,
 } from "@oculus/core";
-import type { Queryable } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 /** How exactly a record's position shows on a public map (D-484). */
@@ -156,4 +156,64 @@ export async function readPublicRecordPoints(
       }),
     ),
   );
+}
+
+/** What a records map (S-494) takes from a record's search row. */
+export interface MapDocument {
+  /** Its title as the index sorts it (lower case): for ordering only, never shown. */
+  readonly sortTitle?: string;
+  /** Its first public type value. */
+  readonly type?: string;
+  /** The first year its public dates name. */
+  readonly year?: number;
+}
+
+/**
+ * The search rows of `recordIds` (at most 5,000, each a record ID) on the
+ * site, as the last pass wrote them from public output only (D-155): their
+ * sort title, first type and first year, for a records map's order and its
+ * type and decade filters. A record with no row is left out.
+ */
+export async function mapDocumentsOfSite(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  recordIds: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<string, MapDocument>> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) throw new TypeError("Not an ID.");
+  const ids = recordIds.filter(isRecordId);
+  if (ids.length > 5000) throw new TypeError("Too many records.");
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) {
+    throw new TypeError("Not a time limit.");
+  }
+  if (ids.length === 0) return new Map();
+  const rows = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    return tx.rows<{
+      id: string;
+      sort_title: string | null;
+      type: string | null;
+      year: number | null;
+    }>(sql`
+      SELECT d.record_id::text AS id, d.sort_title, d.types[1] AS type, d.year_from AS year
+      FROM public.public_search_documents d
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND d.record_id = ANY (${ids}::uuid[])`);
+  });
+  const out = new Map<string, MapDocument>();
+  for (const r of rows) {
+    out.set(
+      r.id,
+      Object.freeze({
+        ...(r.sort_title === null ? {} : { sortTitle: r.sort_title }),
+        ...(r.type === null || r.type === "" ? {} : { type: r.type }),
+        ...(r.year === null ? {} : { year: r.year }),
+      }),
+    );
+  }
+  return out;
 }

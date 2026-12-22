@@ -32,6 +32,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
@@ -108,6 +109,8 @@ export interface BlockRow {
   readonly kind: FormKind;
   /** A "Random items" block's kind of record, "" for any (S-189b). */
   readonly recordKind: RandomKind | "";
+  /** A records map's "Use linked places' positions" (S-494, D-638): off when left out. */
+  readonly linkedPlaces?: boolean;
 }
 
 interface PageRow {
@@ -152,6 +155,7 @@ export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "departures", label: "Departure board" },
   { id: "postcard", label: "Postcard" },
   { id: "map", label: "Map" },
+  { id: "recordmap", label: t("pages.block.recordmap") },
 ];
 
 /** The forms, as the Pages tab names them. */
@@ -188,6 +192,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   departures: "Departure board",
   postcard: "Postcard",
   map: "Map",
+  recordmap: t("pages.block.recordmap"),
   institution: t("pages.block.institution"),
   global: "Global block",
   form: "Form",
@@ -303,6 +308,8 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, text: textOf(block.heading), count: String(block.count) };
     case "filmstrip":
       return { ...row, text: textOf(block.heading), frames: block.frames.map((f) => f.recordId) };
+    case "recordmap":
+      return { ...row, text: textOf(block.heading), linkedPlaces: block.linkedPlaces === true };
     case "map":
       // A map's places are edited in the frames' list.
       return { ...row, text: textOf(block.heading), frames: block.places.map((p) => p.recordId) };
@@ -399,6 +406,12 @@ export function blockOf(row: BlockRow): PageBlock {
         type: "filmstrip",
         ...optional("heading", row.text),
         frames: row.frames.map((id) => ({ recordId: id.trim() })),
+      };
+    case "recordmap":
+      return {
+        type: "recordmap",
+        ...optional("heading", row.text),
+        ...(row.linkedPlaces === true ? { linkedPlaces: true as const } : {}),
       };
     case "map":
       return {
@@ -759,7 +772,7 @@ function PagesForm(props: {
   const detected: Readonly<Record<LegalFeature, boolean>> = {
     password: access.data?.access === "password",
     popups: pages.some((p) => p.popupGlobalId !== ""),
-    maps: pages.some((p) => blocksOfRow(p).some((b) => b.type === "map")),
+    maps: pages.some((p) => blocksOfRow(p).some((b) => b.type === "map" || b.type === "recordmap")),
     forms: pages.some((p) => blocksOfRow(p).some((b) => b.type === "form")),
     // Which deed templates a site offers isn't in the design: the editor says.
     deedForm: false,
@@ -1688,6 +1701,33 @@ export function BlockFields(props: {
               {t("admin.sitedesign.pages_tab.every_decade_the_site_s")}
             </p>
           )}
+        </>
+      );
+    case "recordmap":
+      return (
+        <>
+          <TextInput
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
+            help={t("pages.recordmap.heading_help")}
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <p className={records.meta}>{t("pages.recordmap.help")}</p>
+          <CheckboxField
+            isSelected={block.linkedPlaces === true}
+            onChange={(value) => {
+              onChange({ ...block, linkedPlaces: value });
+            }}
+          >
+            <CheckboxButton className={settings.check}>
+              <span className={settings.box} aria-hidden="true" />
+              {t("pages.recordmap.linked_places")}
+            </CheckboxButton>
+          </CheckboxField>
+          <p className={records.meta}>{t("pages.recordmap.linked_places_help")}</p>
         </>
       );
     case "filmstrip":

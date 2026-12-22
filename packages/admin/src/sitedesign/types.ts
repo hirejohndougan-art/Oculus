@@ -289,6 +289,8 @@ export type CollectionBlockType =
   | "departures"
   | "postcard"
   | "map"
+  // Every record with a position, clustered, with filters (S-494).
+  | "recordmap"
   // The site's collections as cards (S-370).
   | "collections"
   // A few public records at random (S-189b).
@@ -336,6 +338,8 @@ export type CollectionBlock =
       readonly heading?: string;
       readonly places: readonly { readonly recordId: string }[];
     }
+  // Every record public on the site with a position (S-494, D-639).
+  | { readonly type: "recordmap"; readonly heading?: string; readonly linkedPlaces?: true }
   // A published "Holding institution" record's visiting details (S-492).
   | { readonly type: "institution"; readonly recordId: string; readonly heading?: string };
 

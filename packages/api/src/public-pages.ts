@@ -275,6 +275,7 @@ import {
 import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { ShownBook } from "./public-books.js";
+import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
@@ -1779,6 +1780,15 @@ export interface PageCollections {
   readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
   /** Each holding institution block's record (S-492), by record ID: read only when the page has one. */
   readonly institutions?: ReadonlyMap<string, PageInstitution>;
+  /** The records maps (S-494): one view for each setting of "Use linked places" the page's blocks use. */
+  readonly recordMaps?: PageRecordMaps;
+}
+
+/** A page's records maps, read and laid out (S-494, D-639); drawn by the module that read them. */
+export interface PageRecordMaps {
+  readonly address: string;
+  readonly views: ReadonlyMap<boolean, RecordMapView>;
+  readonly draw: typeof recordMapHtml;
 }
 
 /** A holding institution's title and visiting details from its public output (S-492). */
@@ -2563,6 +2573,18 @@ export function sitePage(
       }
       case "map":
         return mapBlockHtml(block, records, collections.map, index, look.language);
+      case "recordmap": {
+        const maps = collections.recordMaps;
+        const view = maps?.views.get(block.linkedPlaces === true);
+        return maps === undefined || view === undefined
+          ? ""
+          : maps.draw(view, {
+              ...(block.heading === undefined ? {} : { heading: block.heading }),
+              index,
+              address: maps.address,
+              ...(look.language === undefined ? {} : { language: look.language }),
+            });
+      }
       case "institution":
         // Shown only while the record is public on the site (D-080).
         return institutionBlockHtml(
@@ -2661,7 +2683,9 @@ export function sitePage(
           </form>
         </dialog>`;
   // A page with a map may load images from the tile provider (T-086b1).
-  const tiles = collections.map?.tiles;
+  const tiles =
+    collections.map?.tiles ??
+    [...(collections.recordMaps?.views.values() ?? [])].find((v) => v.tiles !== null)?.tiles;
   const drawsMap =
     tiles !== undefined &&
     tiles !== null &&
@@ -6635,6 +6659,7 @@ export function publicPages(options: PublicPageOptions): {
     page: SitePage,
     found: PublicSitePage,
     look: Look,
+    query?: Readonly<Record<string, unknown>>,
   ): Promise<PageCollections> => {
     const records = new Set(found.publicRecords);
     // The blocks as drawn (S-177): the page's own with its global blocks'
@@ -6693,7 +6718,12 @@ export function publicPages(options: PublicPageOptions): {
         ),
       ),
     ].slice(0, MAX_PAGE_INSTITUTIONS);
+    // The records maps (S-494): one read for each "Use linked places" setting used.
+    const recordMapKinds = [
+      ...new Set(blocks.flatMap((b) => (b.type === "recordmap" ? [b.linkedPlaces === true] : []))),
+    ];
     if (
+      recordMapKinds.length === 0 &&
       institutionIds.length === 0 &&
       wanted.length === 0 &&
       recentCount === 0 &&
@@ -6872,11 +6902,16 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+    const recordMaps =
+      recordMapKinds.length === 0
+        ? undefined
+        : await recordMapsOf(site, page.address, recordMapKinds, query);
     return {
       featured,
       recent,
       units,
       frames,
+      ...(recordMaps === undefined ? {} : { recordMaps }),
       ...(map === undefined ? {} : { map }),
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
@@ -6884,6 +6919,76 @@ export function publicPages(options: PublicPageOptions): {
       ...(institutions.size === 0 ? {} : { institutions }),
       random,
     };
+  };
+
+  /**
+   * A page's records maps (S-494, D-639): the site's public points read once,
+   * then each setting of "Use linked places" the page uses laid out, with the
+   * filters and page in the visitor's query. A failure or a busy server leaves
+   * the maps out, never the page.
+   */
+  const recordMapsOf = async (
+    site: PublicSite,
+    address: string,
+    kinds: readonly boolean[],
+    query: Readonly<Record<string, unknown>> | undefined,
+  ): Promise<PageRecordMaps | undefined> => {
+    if (!slots.take()) return undefined;
+    try {
+      const [module, onDemand] = await Promise.all([
+        import("./record-map.js"),
+        import("@oculus/db/on-demand"),
+      ]);
+      const stored = await readPublicMapTiles(options.db, timeLimit);
+      const checked = stored.set ? validateMapTiles(stored.tiles) : undefined;
+      const tiles = checked === undefined ? DEFAULT_MAP_TILES : checked.ok ? checked.value : null;
+      const points = await options.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return onDemand.readPublicRecordPoints(tx, site.organizationId, site.siteId);
+      });
+      const listDb = options.listDb;
+      const reads = {
+        points,
+        facts: async (ids: readonly string[]) =>
+          listDb === undefined
+            ? new Map()
+            : onDemand.mapDocumentsOfSite(listDb, site.organizationId, site.siteId, ids, timeLimit),
+        record: async (id: string, linksTo?: string) => {
+          if (!isRecordId(id)) return undefined;
+          const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...timeLimit,
+          });
+          if (!out.ok) return undefined;
+          const title = out.value.dublinCore.title?.[0] ?? "Untitled";
+          if (linksTo === undefined) return { title, links: false };
+          const link = `${site.origin}/records/${linksTo}`;
+          const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
+          return { title, links: published.includes(JSON.stringify(link).slice(1, -1)) };
+        },
+      };
+      const ask = module.recordMapAsk(query);
+      const views = new Map<boolean, RecordMapView>();
+      for (const linkedPlaces of kinds) {
+        views.set(linkedPlaces, await module.readRecordMap(reads, { tiles, linkedPlaces, ask }));
+      }
+      return { address, views, draw: module.recordMapHtml };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageRecordMaps",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
   };
 
   /**
@@ -10254,7 +10359,16 @@ export function publicPages(options: PublicPageOptions): {
             if (images === "unavailable") return undefined;
             const media = await pageMedia(site, page.value, found);
             if (media === "unavailable") return undefined;
-            const collections = await pageCollections(site, page.value, found, look);
+            const collections = await pageCollections(
+              site,
+              page.value,
+              found,
+              look,
+              // Its records maps' filters and page (S-494): from the address asked for.
+              Object.fromEntries(
+                new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
+              ),
+            );
             const form =
               forms !== undefined && pageForm(page.value) !== undefined
                 ? { token: seal.seal(site.siteId, page.value.id, formClock()) }

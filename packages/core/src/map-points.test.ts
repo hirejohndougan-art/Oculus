@@ -7,6 +7,7 @@ import {
   applyPrecision,
   blurredPoint,
   clusterPoints,
+  clustersForMap,
   decadeOf,
   decadesOf,
   filterPoints,
@@ -14,6 +15,7 @@ import {
   yearOf,
   type RecordPoint,
 } from "./map-points.js";
+import { MAX_MAP_POINTS, mapLayout } from "./map-tiles.js";
 
 const P = (
   id: string,
@@ -147,5 +149,42 @@ describe("the list beside the map", () => {
     ]);
     expect(rows.map((r) => r.recordId)).toEqual(["3", "1", "2"]);
     expect(rows[0]).toEqual({ recordId: "3", title: "A", place: "Alpha Bayou", year: 1920 });
+  });
+});
+
+describe("clusters for a map (S-494)", () => {
+  it("draws a few nearby points close in, each its own pin", () => {
+    const got = clustersForMap(
+      [P("a", 29.46, -95.05), P("b", 29.47, -95.06), P("c", 29.45, -95.04)],
+      19,
+    );
+    expect(got?.zoom).toBeGreaterThan(10);
+    expect(got?.zoom).toBeLessThanOrEqual(16);
+    expect(got?.clusters.length).toBe(3);
+    expect(got === undefined ? undefined : mapLayout(got.clusters, got.zoom)?.zoom).toBe(got?.zoom);
+  });
+
+  it("never draws more pins than a map holds, whatever the points", () => {
+    const many: RecordPoint[] = [];
+    for (let i = 0; i < 3000; i++) {
+      many.push(
+        P(`r${String(i).padStart(4, "0")}`, -80 + ((i * 37) % 160), -179 + ((i * 53) % 358)),
+      );
+    }
+    const got = clustersForMap(many, 19);
+    expect(got).toBeDefined();
+    expect(got?.clusters.length).toBeLessThanOrEqual(MAX_MAP_POINTS);
+    expect(got?.clusters.reduce((n, c) => n + c.count, 0)).toBe(3000);
+  });
+
+  it("gives the same clusters in any order", () => {
+    const pts = [P("a", 29.46, -95.05), P("b", 40.7, -74), P("c", 29.461, -95.051)];
+    expect(clustersForMap(pts, 16)).toEqual(clustersForMap([...pts].reverse(), 16));
+  });
+
+  it("draws nothing for no points or too many", () => {
+    expect(clustersForMap([], 16)).toBeUndefined();
+    const over = Array.from({ length: MAX_RECORD_POINTS + 1 }, (_, i) => P(`x${String(i)}`, 1, 1));
+    expect(clustersForMap(over, 16)).toBeUndefined();
   });
 });

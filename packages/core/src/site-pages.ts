@@ -230,6 +230,9 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "departures",
   "postcard",
   "map",
+  // Every record public on the site that has a position, clustered, with
+  // type and decade filters as links (S-494, D-639).
+  "recordmap",
   "collections",
   // A few public records at random (S-189b): the home page's "From the collection".
   "random",
@@ -294,6 +297,10 @@ export type PageBlock =
       readonly places: readonly { readonly recordId: string }[];
       readonly heading?: string;
     }
+  // Every record public on the site that has a position (S-494, D-639);
+  // `linkedPlaces`: records with none of their own placed at a place they
+  // link to (D-638), off unless the site's manager turns it on.
+  | { readonly type: "recordmap"; readonly heading?: string; readonly linkedPlaces?: true }
   // A published "Holding institution" (ISDIAH) record's visiting details (S-492).
   | { readonly type: "institution"; readonly recordId: string; readonly heading?: string }
   // The page builder's own widgets (T-131n, D-513): builder pages only.
@@ -312,6 +319,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "departures",
   "postcard",
   "map",
+  "recordmap",
   "collections",
   "random",
   "institution",
@@ -1050,6 +1058,29 @@ export function checkBlock(
         type: "map",
         places: Object.freeze(places),
         ...(heading === undefined ? {} : { heading }),
+      });
+    }
+    case "recordmap": {
+      onlyKeys(value, ["type", "heading", "linkedPlaces"], path, issues);
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (value.linkedPlaces !== undefined && value.linkedPlaces !== true) {
+        issues.push(
+          issue(
+            [...path, "linkedPlaces"],
+            "invalid_linked_places",
+            "Use linked places is true or left out.",
+          ),
+        );
+        return undefined;
+      }
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      return Object.freeze({
+        type: "recordmap",
+        ...(heading === undefined ? {} : { heading }),
+        ...(value.linkedPlaces === true ? { linkedPlaces: true as const } : {}),
       });
     }
     case "postcard": {
