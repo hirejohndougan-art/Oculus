@@ -17,7 +17,7 @@ Moved from [ROADMAP.md](ROADMAP.md) on 2026-12-21 so build runs read only what i
 
 ## Phase 3b — Added to launch (John, 2026-11-25)
 
-- [~] T-035 **Optional approval step.** deps: T-034, T-041 (risky) Split 2026-11-30 (W4) into T-035a and T-035b below; the notes stay the brief.
+- [x] T-035 ALL PARTS DONE (2026-12-22: T-035a and T-035b are both done; ticked so T-174 can start). **Optional approval step.** deps: T-034, T-041 (risky) Split 2026-11-30 (W4) into T-035a and T-035b below; the notes stay the brief.
   - [x] T-035b ALL PARTS DONE (John's chat, 2026-12-15 10:48 CT: every part is [x] on main; summary line ticked so tasks that depend on it can start). **Pending versions while the approval step is on.** deps: T-035a (risky) Item 2 below: edits and publish requests held as pending versions until a reviewer approves or rejects them, both in the change log; off, saves go straight through. Split 2026-11-30 (W4) into T-035b1 and T-035b2.
   - From D-072 (T-034a): when the approval step is on, `publish` is allowed only from `ready_for_review`, never from `draft` or `withdrawn` (a withdrawn record edited since must go through review again). Core's `workflowMoves` and `applyWorkflowAction` always offer it today, so this task adds the narrowing (an option or a service-side check) with tests.
   - An organization setting that, when on, holds edits and publish requests as pending versions until a reviewer approves or rejects them, with both recorded in the change log. When it's off, saves go straight through as today.
