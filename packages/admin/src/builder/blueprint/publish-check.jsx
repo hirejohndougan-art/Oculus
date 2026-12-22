@@ -97,8 +97,8 @@ export function PublishCheckDialog( { issues, blocked, label, onAnyway, onCancel
 				<div className="bpb-modal__body">
 					<p id="bpb-pubcheck-desc" className="bpb-pubcheck__intro">
 						{ may
-							? __( 'These make the page harder to use for some visitors, or slow to load. Fix them first, or publish anyway.', 'blueprint-builder' )
-							: __( 'This site is set to block publishing while there are errors. Fix them, or ask an administrator to publish the page.', 'blueprint-builder' ) }
+							? __( 'Look at these before publishing. Fix them first, or publish anyway.', 'blueprint-builder' )
+							: __( 'These have to be fixed before this can be published.', 'blueprint-builder' ) }
 					</p>
 					<ul className="bpb-pubcheck__list">
 						{ issues.slice( 0, MAX_SHOWN ).map( ( i, k ) => {

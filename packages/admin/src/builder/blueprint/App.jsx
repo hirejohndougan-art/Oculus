@@ -1399,12 +1399,16 @@ export default function App() {
 			},
 			{
 				id: 'page',
-				label: isTpl ? __( 'Template', 'blueprint-builder' ) : __( 'Page', 'blueprint-builder' ),
+				label: isTpl ? __( 'Header and footer', 'blueprint-builder' ) : __( 'Page', 'blueprint-builder' ),
 				contextual: isTpl,
 				hidden: CONTENT_ONLY,
 				groups: [
-					{ label: __( 'Page', 'blueprint-builder' ), hidden: isTpl, items: [
+					{ label: __( 'Page', 'blueprint-builder' ), items: [
 						{ label: __( 'Page title', 'blueprint-builder' ), icon: 'gear', big: true, hidden: isTpl, active: 'page' === panel, run: panelBtn( 'page' ) },
+					] },
+					{ label: __( 'On every page', 'blueprint-builder' ), items: [
+						{ label: __( 'Header', 'blueprint-builder' ), icon: 'layout', big: true, active: 'header' === p.templateType, run: () => window.BPBEditor.openTemplate( 'header' ) },
+						{ label: __( 'Footer', 'blueprint-builder' ), icon: 'layout', big: true, active: 'footer' === p.templateType, run: () => window.BPBEditor.openTemplate( 'footer' ) },
 					] },
 					{ label: __( 'Save & copy', 'blueprint-builder' ), items: [
 						{ label: __( 'Save as template', 'blueprint-builder' ), icon: 'bookmark', big: true, hidden: ! config.canSaveTemplates, tip: __( 'Save page as template', 'blueprint-builder' ), run: () => setSaveTpl( { type: 'page', elements: stateRef.current.elements } ) },
@@ -1466,7 +1470,7 @@ export default function App() {
 				</Button>
 			</>
 		);
-		const kindLabel = isTpl ? sprintf( __( '%s template', 'blueprint-builder' ), ( ( config.templateTypes || {} )[ p.templateType ] ) || ( p.templateType.charAt( 0 ).toUpperCase() + p.templateType.slice( 1 ) ) ) : ( p.typeLabel || __( 'Page', 'blueprint-builder' ) );
+		const kindLabel = isTpl ? ( 'header' === p.templateType ? __( 'Header', 'blueprint-builder' ) : __( 'Footer', 'blueprint-builder' ) ) : ( p.typeLabel || __( 'Page', 'blueprint-builder' ) );
 		const statusLabel = { publish: __( 'Published', 'blueprint-builder' ), draft: __( 'Draft', 'blueprint-builder' ), pending: __( 'Pending review', 'blueprint-builder' ), future: __( 'Scheduled', 'blueprint-builder' ), private: __( 'Private', 'blueprint-builder' ) }[ state.status ] || state.status || '';
 		return {
 			tabs,

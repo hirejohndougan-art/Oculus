@@ -19,7 +19,7 @@ import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
 import { t } from "../../../i18n";
 import { confirmationOf, issuesOf, type Issue } from "../../../settings/templateForm";
-import { writeTarget, type RichBlock, type RichLink } from "../../richtext";
+import { writeTarget } from "../../richtext";
 import type { BlueprintHost, BlueprintRequest } from "../wp";
 import { assetUrl, postOf, savingOf, stackOf, titleOf } from "./config";
 import { Pictures } from "./pictures";
@@ -83,21 +83,21 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
   const drawSite: DrawSite = {
     editor: true,
-    link: (link) => writeTarget(link as RichLink, site.pages),
+    link: (link) => writeTarget(link, site.pages),
     picture: (p) => {
       const src = pictureUrl(p);
       return src === undefined ? undefined : { src };
     },
-    richText: (content) => richHtml(content as readonly RichBlock[], site.pages),
+    richText: (content) => richHtml(content, site.pages),
     search: { action: "#", name: "q", value: "" },
     own: (element, settings) =>
       options.own?.html(element, settings) ??
-      `<div class="bpb-editor-placeholder">${t("bp.own_placeholder")}</div>`,
+      `<div class="bpb-editor-placeholder">${t("builder.bp.own_placeholder")}</div>`,
     words: {
-      newTab: t("bp.new_tab"),
-      search: t("bp.search"),
-      link: t("bp.link"),
-      addButtons: t("bp.add_buttons"),
+      newTab: t("builder.bp.new_tab"),
+      search: t("builder.bp.search"),
+      link: t("builder.bp.link"),
+      addButtons: t("builder.bp.add_buttons"),
       widget: (name) => name,
     },
   };
@@ -180,7 +180,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       await site.save(id, next, body.force === 1);
     } catch (error) {
       if (error instanceof ChangedElsewhere) {
-        throw new EditorProblem("bpb_conflict", t("bp.changed_elsewhere"), {
+        throw new EditorProblem("bpb_conflict", t("builder.bp.changed_elsewhere"), {
           time: error.changedAt,
           current: await copyFor(id),
         });
@@ -201,13 +201,18 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     if (others.length > 0 && answered?.others !== true) {
       asked = { page, others: true, confirm: [] };
       throw blocked(false, [
-        { id: null, code: "other-pages", msg: t("bp.also_published"), text: others.join(", ") },
+        {
+          id: null,
+          code: "other-pages",
+          msg: t("builder.bp.also_published"),
+          text: others.join(", "),
+        },
       ]);
     }
     try {
       await site.publish(id, answered?.confirm ?? []);
     } catch (error) {
-      if (error instanceof ApiError) {
+      if (error instanceof ApiError && error.status !== 412) {
         const issues = issuesOf(error.body);
         const ask = confirmationOf(issues);
         if (error.code === "confirmation_required" && ask.confirm.length > 0) {
@@ -287,7 +292,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     if (route.startsWith("GET /bpb/v1/revisions/")) return revision(last);
     if (route.startsWith("GET /bpb/v1/library/templates/")) {
       const found = (await templates()).find((one) => one.id === last);
-      if (found === undefined) throw new EditorProblem("gone", t("bp.template_gone"));
+      if (found === undefined) throw new EditorProblem("gone", t("builder.bp.template_gone"));
       return { elements: await shown(asBlueprint({ ...found, blocks: [] })) };
     }
     if (route.startsWith("DELETE /bpb/v1/library/templates/")) {
@@ -308,7 +313,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         saving,
       };
     }
-    throw new EditorProblem("not_here", t("bp.not_here"));
+    throw new EditorProblem("not_here", t("builder.bp.not_here"));
   }
 
   async function revisions(id: Target): Promise<unknown> {
@@ -373,7 +378,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       } catch (error) {
         if (error instanceof EditorProblem) throw error;
         if (error instanceof LinkProblem) {
-          throw new EditorProblem("bad_link", t("bp.bad_link", { typed: error.message }), {
+          throw new EditorProblem("bad_link", t("builder.bp.bad_link", { typed: error.message }), {
             id: error.elementId,
           });
         }
@@ -402,7 +407,10 @@ interface RevisionEntry {
 const finding = (code: string, msg: string): Finding => ({ id: null, code, msg, text: "" });
 
 const blocked = (stop: boolean, issues: readonly Finding[]): EditorProblem =>
-  new EditorProblem("bpb_publish_blocked", t("bp.not_published"), { issues, blocked: stop });
+  new EditorProblem("bpb_publish_blocked", t("builder.bp.not_published"), {
+    issues,
+    blocked: stop,
+  });
 
 /** The rules of every device as one stylesheet, for a preview. */
 function wholeCss(parts: ReturnType<typeof blueprintCssParts>): string {
@@ -440,6 +448,6 @@ function refused(error: unknown): Error {
     "refused",
     issues.length === 1
       ? first.message
-      : t("bp.more_problems", { message: first.message, count: issues.length - 1 }),
+      : t("builder.bp.more_problems", { message: first.message, count: issues.length - 1 }),
   );
 }

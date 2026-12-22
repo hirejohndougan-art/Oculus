@@ -224,7 +224,7 @@ function toEditor(setting: Setting, value: unknown, v: Values): unknown {
   switch (setting.type) {
     case "url": {
       const { link, external } = value as LinkValue;
-      return { url: writeTarget(link as RichLink, v.pages), external: external === true };
+      return { url: writeTarget(link, v.pages), external: external === true };
     }
     case "media":
       return shownPicture(value as PictureValue, v);

@@ -20,7 +20,13 @@ export {
   type BlueprintTheme,
 } from "./site-css.js";
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
-export { ALL_WIDGETS, HEADER_FOOTER_ELEMENTS, HEADER_WIDGETS, ownBlock, settingBlock } from "./oculus-widgets.js";
+export {
+  ALL_WIDGETS,
+  HEADER_FOOTER_ELEMENTS,
+  HEADER_WIDGETS,
+  ownBlock,
+  settingBlock,
+} from "./oculus-widgets.js";
 export { ICONS } from "./art.js";
 export { DEVICES, type BlueprintDevice } from "./settings.js";
 export { filled, widgetNameOf, widgetSettings } from "./settings.js";
