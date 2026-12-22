@@ -3906,6 +3906,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.books.none": "No books have been published here yet.",
   "public.books.no_match": "No books match “{q}”.",
   "public.books.first_only": "Showing the first {n} matches. Type more to narrow them.",
+  // The public dictionary (T-175b).
+  "public.dictionary.title": "Dictionary",
+  "public.dictionary.letter_title": "Dictionary: {letter}",
+  "public.dictionary.page_title": "{title}, page {n}",
+  "public.dictionary.lead":
+    "Words and phrases from the collection, A to Z, by language, with their translations and recordings.",
+  "public.dictionary.letters": "Words by first letter",
+  "public.dictionary.all": "All",
+  "public.dictionary.none": "No words have been published here yet.",
+  "public.dictionary.none_letter": "No words start with {letter}.",
+  "public.dictionary.other_language": "Other words",
+  "public.dictionary.variants": "Also written: {list}",
+  "public.dictionary.listen": "Listen to {word}",
+  "public.dictionary.word_lists": "Word lists",
   // "Do you know more about this item? · Report a problem" (T-196a).
   "public.message.link_more": "Do you know more about this item?",
   "public.message.link_problem": "Report a problem",
