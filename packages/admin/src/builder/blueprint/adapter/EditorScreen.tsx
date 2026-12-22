@@ -23,7 +23,7 @@ import { needsReload, openBlueprint } from "../open";
 import type { MediaRequest, PickedMedia } from "../wp";
 import type { AdvancedDesignState } from "../../../sitesettings/AdvancedDesignSection";
 import { panelCheck } from "./check";
-import { editorConfig } from "./config";
+import { canvasSiteCss, editorConfig } from "./config";
 import { blueprintHost } from "./host";
 import { OwnWidgets } from "./own";
 import { PicturePicker } from "./PicturePicker";
@@ -147,7 +147,7 @@ export function EditorScreen() {
         user: { id: me.userId, name: me.displayName },
         language: adminLanguage(),
         elements,
-        siteCss: start.css,
+        siteCss: canvasSiteCss(start.css, start.origin),
       });
       const host = blueprintHost({
         site,

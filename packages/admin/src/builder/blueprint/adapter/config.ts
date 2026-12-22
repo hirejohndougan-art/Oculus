@@ -44,11 +44,26 @@ export const assetUrl = (name: string): string =>
 
 type Look = SiteThemeView["effective"];
 
+/**
+ * The site's stylesheet without its fonts' addresses, and every font from the
+ * site's own address when the admin shares its host (the security policy
+ * allows no other); the browser fetches only those the page uses. On a host
+ * of its own, a font shows as the reader's nearest.
+ */
+export function canvasSiteCss(css: string, origin: string | undefined): string {
+  const own = css.replace(/@font-face\{[^}]*\}/g, "");
+  let here = false;
+  try {
+    here = origin !== undefined && new URL(origin).origin === window.location.origin;
+  } catch {
+    // No address: no fonts.
+  }
+  return here ? [...fontFaces(THEME_FONTS, origin), own].join("\n") : own;
+}
+
 function themeCss(look: Look, siteCss: string): string {
   const { heading, body, mono } = look.fonts;
-  const used = [heading, body, mono].filter(isFont);
   return [
-    ...fontFaces(used),
     // The site's own stylesheet has its page's look; a site with no public address has none to give.
     ...(siteCss === ""
       ? [

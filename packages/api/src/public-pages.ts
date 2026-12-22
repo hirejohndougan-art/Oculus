@@ -1085,7 +1085,7 @@ export function siteCss(look: Look): string {
   const drawnHere = (part: "header" | "footer"): string =>
     look.headerFooter?.built?.blueprint?.[part] === undefined
       ? ""
-      : ':not(:where([class^="bpb-"],.bpb-heading a,.rich-text a))';
+      : ':not(:where([class^="bpb-"],.bpb-heading a,.bpb-text a))';
   return [
     ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
@@ -1614,7 +1614,7 @@ export function layout(
           records,
         },
         {
-          richText: (content) => richTextHtml(content, records, addresses),
+          richText: (content) => richTextParts(content, records, addresses),
           own: (element, s) => {
             const block = (
               element.widgetType === "site-logo"
@@ -2094,6 +2094,15 @@ export function richTextHtml(
   publicRecords: ReadonlySet<string>,
   pageAddresses: Readonly<Record<string, string>>,
 ): SafeHtml {
+  return html`<div class="rich-text">${richTextParts(content, publicRecords, pageAddresses)}</div>`;
+}
+
+/** The paragraphs and lists alone, for a place that has its own element (T-199e). */
+export function richTextParts(
+  content: readonly RichBlock[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): SafeHtml {
   const run = (r: RichRun): SafeHtml => {
     let out: SafeHtml = html`${r.text}`;
     if (r.italic === true) out = html`<em>${out}</em>`;
@@ -2101,19 +2110,17 @@ export function richTextHtml(
     const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
     return href === undefined ? out : html`<a href="${href}">${out}</a>`;
   };
-  return html`<div class="rich-text">
-    ${content.map((b) =>
-      b.type === "paragraph"
-        ? html`<p>${b.runs.map(run)}</p>`
-        : b.ordered
-          ? html`<ol>
-              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
-            </ol>`
-          : html`<ul>
-              ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
-            </ul>`,
-    )}
-  </div>`;
+  return html`${content.map((b) =>
+    b.type === "paragraph"
+      ? html`<p>${b.runs.map(run)}</p>`
+      : b.ordered
+        ? html`<ol>
+            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+          </ol>`
+        : html`<ul>
+            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+          </ul>`,
+  )}`;
 }
 
 /** A site image's width and height attributes. */
@@ -2609,7 +2616,7 @@ export function sitePage(
     }
     return html`<div class="bpb bpb-doc">
       ${engine.blueprintHtml(elements, look, shownNow, {
-        richText: (content) => richTextHtml(content, records, found.pageAddresses),
+        richText: (content) => richTextParts(content, records, found.pageAddresses),
         own: (element) => {
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
@@ -5866,6 +5873,8 @@ export interface Preview {
   readonly look: Pick<Look, "colors" | "fonts">;
   /** The body text size in CSS pixels, for the size check. */
   readonly baseSize: number;
+  /** Where the site's own files (its fonts) are: its public address. */
+  readonly origin: string;
 }
 
 /** The most records a preview checks: as many as a page may show pictures of. */
@@ -8333,6 +8342,8 @@ export function publicPages(options: PublicPageOptions): {
     await loadBlueprintEngine();
     const blueprint = { v: 1, elements: input.elements };
     const look = { ...siteLook(stored, logoServed(stored), now()), ...input.look };
+    const { baseSize } = look.text;
+    const { origin } = site;
     const lookPart = { colors: look.colors, fonts: look.fonts };
     if (input.part !== "page") {
       const empty = { blocks: [] };
@@ -8360,7 +8371,8 @@ export function publicPages(options: PublicPageOptions): {
         html: page.toString(),
         css: siteCss(own),
         look: lookPart,
-        baseSize: look.text.baseSize,
+        baseSize,
+        origin,
       };
     }
     const page = validateSitePage({
@@ -8392,7 +8404,7 @@ export function publicPages(options: PublicPageOptions): {
     if (images === "unavailable" || media === "unavailable") return undefined;
     const collections = await pageCollections(site, page.value, found, look);
     const reply = sitePage(look, page.value, found, images, media, collections, { token: "" });
-    return { html: reply.body, css: siteCss(look), look: lookPart, baseSize: look.text.baseSize };
+    return { html: reply.body, css: siteCss(look), look: lookPart, baseSize, origin };
   };
 
   return {

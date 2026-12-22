@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PageElement, WidgetElement } from "@oculus/core/blueprint";
+import { canvasSiteCss } from "./config";
 import { OwnWidgets, adminPictures } from "./own";
 import type { EditedSite } from "./site";
 
@@ -70,5 +71,17 @@ describe("Oculus's own widgets on the canvas", () => {
       "/api/sites/s/logo/content",
     ]);
     expect(root.innerHTML).not.toContain("srcset");
+  });
+});
+
+describe("the site's stylesheet on the canvas", () => {
+  const css = '@font-face{font-family:"Lora";src:url("/site/fonts/lora.woff2")}body{margin:0}';
+
+  it("takes fonts from the site's address under the admin's own host, and from nowhere else", () => {
+    const here = canvasSiteCss(css, `${window.location.origin}/archives`);
+    expect(here).toContain(`url("${window.location.origin}/archives/site/fonts/lora-latin-400`);
+    expect(here).not.toContain('"/site/fonts');
+    expect(here).toContain("body{margin:0}");
+    expect(canvasSiteCss(css, "https://other.example.org")).toBe("body{margin:0}");
   });
 });

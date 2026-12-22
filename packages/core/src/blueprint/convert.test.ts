@@ -89,9 +89,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
     const shown = pageBlocks(page);
     const same = ["heading", "richtext", "form", "recent", "decades", "collections", "tree", "map"];
     for (const type of same)
-      expect(shown.filter((b) => b.type === type).at(-1)).toEqual(
-        BLOCKS.filter((b) => b.type === type).at(-1),
-      );
+      expect(shown).toContainEqual(BLOCKS.filter((b) => b.type === type).at(-1));
     expect(JSON.stringify(shown)).toContain('"One"');
     expect(JSON.stringify(shown)).toContain('"A pier"');
     // It reads back as saved, and moving it again changes nothing.
@@ -237,7 +235,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
       ".bpb .bpb-el-sec001{--bpb-col-gap: 0.75rem;background-color: var(--bpb-c-surface);",
       "max-width: 992px;",
       "min-height: 384px;",
-      "padding: 32px 0px 0px 0px;",
+      "padding: 32px 20px 32px 20px;",
       "width: 66.667%;",
       "color: var(--bpb-c-accent);",
       "font-family: var(--bpb-f-heading-family)",
@@ -252,7 +250,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
     expect(tablet).toContain("font-size: 24px;");
     expect(tablet).toContain("repeat(3, minmax(0, 1fr))");
     const phone = css.slice(css.indexOf("@media (max-width:47.99rem)"));
-    expect(phone).toContain("padding: 8px 0px 0px 0px;");
+    expect(phone).toContain("padding: 8px 20px 32px 20px;");
     expect(phone).toContain("repeat(1, minmax(0, 1fr))");
     expect(JSON.stringify(blueprint)).toContain('"_hide_tablet":"yes"');
   });

@@ -449,6 +449,20 @@ export function blueprintCss(elements: readonly PageElement[], site: CssSite): s
   return sheet.toString();
 }
 
+/** The fonts a page's own text styles name, for the stylesheet that declares them. */
+export function blueprintFonts(elements: readonly PageElement[]): ReadonlySet<string> {
+  const found = new Set<string>();
+  const look = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(look);
+    else if (isObj(value)) {
+      if (typeof value.family === "string" && value.family !== "") found.add(value.family);
+      Object.values(value).forEach(look);
+    }
+  };
+  look(elements);
+  return found;
+}
+
 /** The same, element by element: the editor's canvas swaps one element's rules as it changes. */
 export interface CssParts {
   readonly order: readonly string[];

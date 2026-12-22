@@ -17,6 +17,7 @@ interface Preview {
   /** The look it is made with; none for a site with no public address. */
   readonly look?: SiteThemeView["effective"];
   readonly baseSize?: number;
+  readonly origin?: string;
 }
 
 const isOwn = (element: PageElement): element is WidgetElement =>

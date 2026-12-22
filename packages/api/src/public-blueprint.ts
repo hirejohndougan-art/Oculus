@@ -11,6 +11,9 @@
  */
 import {
   BLUEPRINT_ASSETS,
+  THEME_FONTS,
+  blueprintFonts,
+  fontFaces,
   blueprintBaseCss,
   blueprintCss,
   blueprintFrameCss,
@@ -115,10 +118,15 @@ const cssSite = (pictureUrl: CssSite["pictureUrl"]): CssSite => ({
 
 /** A page's own rules (its background pictures only those it may show now). */
 export function blueprintPageCss(elements: readonly PageElement[], shown: Shown): string {
-  return blueprintCss(
-    elements,
-    cssSite((p) => pictureOf(p, shown)?.src),
-  );
+  // The theme's own fonts are declared in the site's stylesheet; declaring one again changes nothing.
+  const fonts = THEME_FONTS.filter((font) => blueprintFonts(elements).has(font));
+  return [
+    ...fontFaces(fonts),
+    blueprintCss(
+      elements,
+      cssSite((p) => pictureOf(p, shown)?.src),
+    ),
+  ].join("\n");
 }
 
 /** The widgets' stylesheet for a site: its theme's colours and fonts, and its header's and footer's rules. */
