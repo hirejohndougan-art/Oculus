@@ -77,7 +77,7 @@ export function WidgetsPanel( { onAdd } ) {
 	const cats = config.categories || [];
 	// A top-level section isn't a registered element: this tile adds one with a single column; drop it between sections or click it to add at the end.
 	const sectionTile = { name: 'section', title: __( 'Section', 'blueprint-builder' ), icon: 'columns', keywords: [ 'row', 'columns', 'layout', 'structure', 'grid' ], categories: [ 'layout' ], show: true };
-	const widgets = [ sectionTile, ...Object.values( config.widgets || {} ).filter( ( w ) => w.show && ( 'widget' === w.type || 'inner-section' === w.name || 'container' === w.name ) ) ];
+	const widgets = [ sectionTile, ...Object.values( config.widgets || {} ).filter( ( w ) => w.show && fitsHere( w ) && ( 'widget' === w.type || 'inner-section' === w.name || 'container' === w.name ) ) ];
 	const query = q.trim().toLowerCase();
 	const match = ( w ) => ! query || w.title.toLowerCase().includes( query ) || w.name.includes( query ) || ( w.keywords || [] ).some( ( k ) => k.toLowerCase().includes( query ) );
 	const list = widgets.filter( match );
@@ -161,6 +161,9 @@ function styleKeys( type ) {
 	} );
 	return keys;
 }
+
+/** Whether a widget goes where we are: a page, or a header or footer (Oculus). */
+export const fitsHere = ( w ) => ! w.on || ( ( config.post || {} ).templateType ? w.on.part : w.on.page );
 
 function PresetBar( { el, type } ) {
 	const { state, dispatch } = useStore();
@@ -327,7 +330,7 @@ export function ElementPanel() {
 				</div>
 			) : (
 			<div className="bpb-element-panel__body" key={ el.id + tab }>
-				{ 'style' === tab && <PresetBar el={ el } type={ type } /> }
+				{ 'style' === tab && config.presets && <PresetBar el={ el } type={ type } /> }
 				{ sections.map( ( sec, i ) => {
 					const controls = type.controls.filter( ( c ) => c.section === sec.id && allowed( c ) && shown( c, settings, el ) );
 					if ( ! controls.length ) {

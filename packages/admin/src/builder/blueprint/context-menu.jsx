@@ -321,17 +321,10 @@ export function elementMenuItems( d ) {
 			{ label: __( 'Paste content', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'content' ) },
 			{ label: __( 'Paste style', 'blueprint-builder' ), run: () => actions.pasteStyle( ctx.id ), keys: 'Ctrl+Shift+V' },
 			{ label: __( 'Paste advanced settings', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'advanced' ) },
-			{ label: __( 'Paste classes', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'classes' ) },
 			{ label: __( 'Paste motion effects', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'motion' ) },
-			{ label: __( 'Paste interactions', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'interactions' ) },
-			{ label: __( 'Paste display conditions', 'blueprint-builder' ), run: () => actions.pasteParts( ctx.id, 'conditions' ) },
 		] },
 		...( contentOnly ? [] : [ { label: __( 'Reset style', 'blueprint-builder' ), run: () => actions.resetStyle( [ ctx.id ] ) } ] ),
 		{ label: __( 'Structure', 'blueprint-builder' ), run: () => dispatch( { type: 'TOGGLE_NAVIGATOR' } ), keys: 'Ctrl+I' },
-		{ label: __( 'Add note', 'blueprint-builder' ), run: () => {
-			dispatch( { type: 'SET_PANEL', panel: 'notes' } );
-			dispatch( { type: 'SELECT', id: ctx.id } );
-		} },
 	];
 	if ( config.canSaveTemplates && found && ! found.parent ) {
 		items.push( { label: __( 'Save as template', 'blueprint-builder' ), run: () => actions.saveAsTemplate( ctx.id ) } );

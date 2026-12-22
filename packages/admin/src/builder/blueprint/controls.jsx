@@ -1020,8 +1020,6 @@ function UrlControl( { id, value, onChange, control } ) {
 			{ open && (
 				<div className="bpb-url__opts">
 					<label><input type="checkbox" checked={ !! v.external } onChange={ ( e ) => set( { external: e.target.checked } ) } /> { __( 'Open in new tab', 'blueprint-builder' ) }</label>
-					<label><input type="checkbox" checked={ !! v.nofollow } onChange={ ( e ) => set( { nofollow: e.target.checked } ) } /> { __( 'Add nofollow', 'blueprint-builder' ) }</label>
-					<input type="text" className="bpb-input" value={ v.attributes || '' } placeholder="key|value, key|value" onChange={ ( e ) => set( { attributes: e.target.value } ) } aria-label={ __( 'Custom attributes', 'blueprint-builder' ) } />
 				</div>
 			) }
 		</div>
@@ -1298,19 +1296,18 @@ function IconControl( { value, onChange } ) {
 
 function WysiwygControl( { value, onChange } ) {
 	const ref = useRef( null );
-	const [ source, setSource ] = useState( false );
 	const last = useRef( value );
 	useEffect( () => {
 		if ( ref.current && value !== last.current ) {
 			ref.current.innerHTML = value || '';
 			last.current = value;
 		}
-	}, [ value, source ] );
+	}, [ value ] );
 	useEffect( () => {
 		if ( ref.current ) {
 			ref.current.innerHTML = value || '';
 		}
-	}, [ source ] );
+	}, [] );
 	const emit = () => {
 		const html = ref.current.innerHTML;
 		last.current = html;
@@ -1322,7 +1319,7 @@ function WysiwygControl( { value, onChange } ) {
 		emit();
 	};
 	const link = () => {
-		const url = window.prompt( __( 'Link URL', 'blueprint-builder' ), 'https://' );
+		const url = window.prompt( __( 'Link to: a web address, a page (/about), record:ID or search:words', 'blueprint-builder' ), 'https://' );
 		if ( url ) {
 			cmd( 'createLink', url );
 		}
@@ -1332,20 +1329,13 @@ function WysiwygControl( { value, onChange } ) {
 			<div className="bpb-rte__bar" role="toolbar" aria-label={ __( 'Text formatting', 'blueprint-builder' ) }>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'bold' ) } title="Bold"><b>B</b></button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'italic' ) } title="Italic"><i>I</i></button>
-				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'underline' ) } title="Underline"><u>U</u></button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ link } title="Link"><Icon name="link2" size={ 14 } /></button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'insertUnorderedList' ) } title="Bulleted list">•≡</button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'insertOrderedList' ) } title="Numbered list">1≡</button>
-				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'formatBlock', 'h3' ) } title="Heading">H</button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'formatBlock', 'p' ) } title="Paragraph">¶</button>
 				<button type="button" onMouseDown={ ( e ) => e.preventDefault() } onClick={ () => cmd( 'removeFormat' ) } title="Clear formatting">Tx</button>
-				<button type="button" className={ source ? 'is-active' : '' } onClick={ () => setSource( ! source ) } title="HTML">&lt;/&gt;</button>
 			</div>
-			{ source ? (
-				<textarea className="bpb-input bpb-textarea bpb-rte__src" rows={ 10 } value={ value || '' } onChange={ ( e ) => onChange( e.target.value ) } />
-			) : (
-				<div ref={ ref } className="bpb-rte__area" contentEditable suppressContentEditableWarning onInput={ emit } onBlur={ emit } role="textbox" aria-multiline="true" />
-			) }
+			<div ref={ ref } className="bpb-rte__area" contentEditable suppressContentEditableWarning onInput={ emit } onBlur={ emit } role="textbox" aria-multiline="true" />
 		</div>
 	);
 }
@@ -1403,7 +1393,7 @@ function TypographyControl( { control, value, onChange, device, setDevice, el } 
 	const kit = config.kitLive || config.kit || {};
 	const fonts = config.fonts || { system: [], google: [] };
 	const famOpts = { '': __( 'Default', 'blueprint-builder' ) };
-	fonts.system.forEach( ( f ) => ( famOpts[ f ] = f ) );
+	fonts.system.forEach( ( f ) => ( famOpts[ f ] = ( fonts.names || {} )[ f ] || f ) );
 	fonts.google.forEach( ( f ) => ( famOpts[ f ] = f + ' (Google)' ) );
 	const globalOpts = { '': __( 'None', 'blueprint-builder' ) };
 	( kit.fonts || [] ).forEach( ( f ) => ( globalOpts[ f._id ] = f.title + ( f.family ? ' · ' + f.family : '' ) ) );
@@ -1462,9 +1452,7 @@ function BackgroundControl( { control, value, onChange, device, setDevice, el, d
 					<Sub { ...p } def={ { name: 'image', type: 'media', label: dynEntry ? __( 'Fallback image', 'blueprint-builder' ) : __( 'Image', 'blueprint-builder' ) } } />
 					{ hasImage && (
 						<>
-							<Sub { ...p } def={ { name: 'image_size', type: 'select', label: __( 'Image resolution', 'blueprint-builder' ), options: { full: __( 'Full', 'blueprint-builder' ), large: __( 'Large', 'blueprint-builder' ), medium_large: __( 'Medium large', 'blueprint-builder' ), medium: __( 'Medium', 'blueprint-builder' ), thumbnail: __( 'Thumbnail', 'blueprint-builder' ) } } } />
 							<Sub { ...p } def={ { name: 'position', type: 'select', label: __( 'Position', 'blueprint-builder' ), options: POSITIONS, responsive: true } } />
-							<Sub { ...p } def={ { name: 'attachment', type: 'select', label: __( 'Attachment', 'blueprint-builder' ), options: { '': __( 'Default', 'blueprint-builder' ), scroll: __( 'Scroll', 'blueprint-builder' ), fixed: __( 'Fixed (parallax-like)', 'blueprint-builder' ) } } } />
 							<Sub { ...p } def={ { name: 'repeat', type: 'select', label: __( 'Repeat', 'blueprint-builder' ), responsive: true, options: { '': __( 'Default', 'blueprint-builder' ), 'no-repeat': 'No repeat', repeat: 'Repeat', 'repeat-x': 'Repeat X', 'repeat-y': 'Repeat Y' } } } />
 							<Sub { ...p } def={ { name: 'size', type: 'select', label: __( 'Display size', 'blueprint-builder' ), responsive: true, options: { '': __( 'Cover (default)', 'blueprint-builder' ), cover: 'Cover', contain: 'Contain', auto: 'Auto', custom: __( 'Custom width', 'blueprint-builder' ) } } } />
 							{ ( 'custom' === obj.size || 'custom' === obj.size_tablet || 'custom' === obj.size_mobile ) && (

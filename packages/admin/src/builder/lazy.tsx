@@ -6,6 +6,9 @@ const Builder = lazy(() => import("./PageBuilder").then((m) => ({ default: m.Pag
 const PartBuilder = lazy(() =>
   import("./HeaderFooterBuilder").then((m) => ({ default: m.HeaderFooterBuilder })),
 );
+const BlueprintEditor = lazy(() =>
+  import("./blueprint/adapter/EditorScreen").then((m) => ({ default: m.EditorScreen })),
+);
 
 export function PageBuilderLazy() {
   return (
@@ -20,6 +23,15 @@ export function HeaderFooterBuilderLazy() {
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <PartBuilder />
+    </Suspense>
+  );
+}
+
+/** Blueprint's editor (T-199c), until the switch-over (T-199g) at an address of its own. */
+export function BlueprintEditorLazy() {
+  return (
+    <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+      <BlueprintEditor />
     </Suspense>
   );
 }

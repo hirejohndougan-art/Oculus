@@ -16,12 +16,20 @@ import type {
   Settings,
 } from "@oculus/core/blueprint";
 import type { SitePage } from "../../../sitedesign/types";
-import { readTarget, writeTarget, type RichBlock, type RichLink, type RichRun } from "../../richtext";
+import {
+  readTarget,
+  writeTarget,
+  type RichBlock,
+  type RichLink,
+  type RichRun,
+} from "../../richtext";
 
 export interface Values {
   readonly pages: readonly SitePage[];
   /** A picture's address in the admin, or "" while it isn't known. */
   readonly pictureUrl: (picture: PictureValue) => string;
+  /** While drawing: a link that goes nowhere yet is left out instead of refused. */
+  readonly lenient?: boolean;
 }
 
 /** A link typed as words that go nowhere: told to the person, never dropped. */
@@ -40,7 +48,10 @@ const words = (v: unknown): string => (typeof v === "string" ? v : "");
 /* ---------------- formatted text ---------------- */
 
 const escapeHtml = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  text.replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
+  );
 
 function runsHtml(runs: readonly RichRun[], pages: readonly SitePage[]): string {
   return runs
@@ -78,6 +89,7 @@ export function htmlRich(
   html: string,
   pages: readonly SitePage[],
   elementId = "",
+  lenient = false,
 ): readonly RichBlock[] {
   const body = new DOMParser().parseFromString(html, "text/html").body;
   const out: RichBlock[] = [];
@@ -137,7 +149,8 @@ export function htmlRich(
         case "A": {
           const typed = el.getAttribute("href") ?? "";
           const link = typed.trim() === "" ? undefined : readTarget(typed, pages);
-          if (typed.trim() !== "" && link === undefined) throw new LinkProblem(elementId, typed);
+          if (typed.trim() !== "" && link === undefined && !lenient)
+            throw new LinkProblem(elementId, typed);
           walk(el, link ? { ...marks, link } : marks, inItem);
           break;
         }
@@ -194,7 +207,8 @@ export function htmlRich(
 /* ---------------- one value ---------------- */
 
 function shownPicture(picture: PictureValue, v: Values): object {
-  const id = picture.recordId === undefined ? `media:${picture.mediaId}` : `record:${picture.recordId}`;
+  const id =
+    picture.recordId === undefined ? `media:${picture.mediaId}` : `record:${picture.recordId}`;
   return { id, url: v.pictureUrl(picture), alt: picture.alt ?? "" };
 }
 
@@ -239,13 +253,16 @@ function toPage(setting: Setting, value: unknown, v: Values, id: string): unknow
       const typed = isObj(value) ? words(value.url).trim() : words(value).trim();
       if (typed === "" || typed === "#") return undefined;
       const link = readTarget(typed, v.pages);
-      if (link === undefined) throw new LinkProblem(id, typed);
+      if (link === undefined) {
+        if (v.lenient === true) return undefined;
+        throw new LinkProblem(id, typed);
+      }
       return { link, ...(isObj(value) && value.external === true ? { external: true } : {}) };
     }
     case "media":
       return isObj(value) ? keptPicture(value) : undefined;
     case "wysiwyg":
-      return Array.isArray(value) ? value : htmlRich(words(value), v.pages, id);
+      return Array.isArray(value) ? value : htmlRich(words(value), v.pages, id, v.lenient);
     case "repeater":
       return Array.isArray(value)
         ? value.map((entry: Settings) => ({
@@ -315,8 +332,7 @@ function through(
       ? each(settings, known.list, (s, x) => change(s, x, words(element.id)))
       : settings;
     const next = shape(element, own);
-    if (element.elType !== "widget")
-      next.elements = through(element.elements ?? [], change, shape);
+    if (element.elType !== "widget") next.elements = through(element.elements ?? [], change, shape);
     return next;
   });
 }

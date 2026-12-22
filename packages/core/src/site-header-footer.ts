@@ -29,7 +29,10 @@ import { builderBlockLinks, type BuilderBlock } from "./builder-blocks.js";
 import { richTextLinks } from "./rich-text.js";
 import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
+import { HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+
+export { HEADER_FOOTER_ELEMENTS };
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
@@ -153,20 +156,6 @@ export function headerFooterWidgets(layout: PageLayout): readonly HeaderFooterWi
     (w) => ({ ...w.settings, type: w.widget }) as unknown as HeaderFooterWidget,
   );
 }
-
-/** The widgets of Blueprint's editor a header or footer holds (T-199d): what T-131's holds, and no more. */
-export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
-  "site-logo",
-  "nav-menu",
-  "search-form",
-  "heading",
-  "text-editor",
-  "button-group",
-  "icon-list",
-  "spacer",
-  "divider",
-  "oculus-block",
-]);
 
 /** A header's or footer's `blueprint`, checked, or undefined with its problems added at `path`. */
 export function checkHeaderFooterBlueprint(

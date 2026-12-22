@@ -1285,19 +1285,6 @@ export default function App() {
 	const ctxFound = ctx ? tree.find( state.elements, ctx.id ) : null;
 	const ctxEl = ctxFound ? ctxFound.el : null;
 
-	function duplicatePage() {
-		const go = () => apiFetch( { path: '/bpb/v1/duplicate/' + p.id, method: 'POST' } ).then( ( res ) => {
-			toast( __( 'Copy created as a draft. Opening it in a new tab.', 'blueprint-builder' ), 'success' );
-			window.open( res.editUrl, '_blank', 'noopener' );
-		} ).catch( ( e ) => toast( ( e && e.message ) || __( 'Could not copy this page.', 'blueprint-builder' ), 'error' ) );
-		if ( state.dirty ) {
-			// The copy is made from the saved version.
-			save( 'publish' === state.status && ! safety.draftsOn( state.status ) ? 'publish' : '' ).then( go );
-		} else {
-			go();
-		}
-	}
-
 	// The selected section or Box, which the library preview can replace (its name), or ''.
 	function replaceableLabel() {
 		const r = state.selectedId && ! CONTENT_ONLY ? tree.find( state.elements, state.selectedId ) : null;
@@ -1308,6 +1295,9 @@ export default function App() {
 	}
 
 	function canBeComponent( id ) {
+		if ( ! config.components ) {
+			return false; // Oculus has none.
+		}
 		const r = tree.find( state.elements, id );
 		if ( ! r || 'component' === ( config.post || {} ).templateType ) {
 			return false;
@@ -1372,7 +1362,6 @@ export default function App() {
 						{ label: state.saving ? __( 'Saving…', 'blueprint-builder' ) : publishLabel, icon: 'upload', big: true, disabled: updateOff, tip: published ? __( 'Make your changes live', 'blueprint-builder' ) : undefined, run: () => save( 'publish' ) },
 						{ label: __( 'Save draft', 'blueprint-builder' ), icon: 'save', hidden: published && ! draftsOn, disabled: state.saving, tip: draftsOn ? __( 'Save draft without changing the live page (Ctrl+S)', 'blueprint-builder' ) : __( 'Save draft (Ctrl+S)', 'blueprint-builder' ), run: () => save( 'draft' ) },
 						{ label: __( 'Discard draft', 'blueprint-builder' ), icon: 'trash', hidden: ! safety.hasDraft, disabled: state.saving, tip: __( 'Throw away the draft and go back to the live version', 'blueprint-builder' ), run: () => safety.discardDraft() },
-						{ label: __( 'Preview', 'blueprint-builder' ), icon: 'eye', href: p.previewUrl, newTab: true, tip: __( 'Preview the last saved version', 'blueprint-builder' ) },
 					] },
 				],
 			},
@@ -1392,9 +1381,7 @@ export default function App() {
 						{ label: __( 'Keyboard shortcuts', 'blueprint-builder' ), icon: 'keyboard', tip: __( 'Every keyboard shortcut (Ctrl+?)', 'blueprint-builder' ), run: () => setShortcuts( true ) },
 					] },
 					{ label: __( 'Preview', 'blueprint-builder' ), items: [
-						{ label: __( 'Preview', 'blueprint-builder' ), icon: 'eye', big: true, href: p.previewUrl, newTab: true, tip: __( 'Preview the last saved version', 'blueprint-builder' ) },
-						{ label: __( 'As a visitor', 'blueprint-builder' ), icon: 'user', big: true, hidden: ! ( published && config.guestUrl ), href: config.guestUrl, newTab: true, tip: __( 'View as a logged-out visitor', 'blueprint-builder' ) },
-						{ label: __( 'View page', 'blueprint-builder' ), icon: 'external', big: true, href: p.link, newTab: true },
+						{ label: __( 'View page', 'blueprint-builder' ), icon: 'external', big: true, hidden: ! published, run: () => config.viewPage( p.id ) },
 					] },
 				],
 			},
@@ -1404,9 +1391,6 @@ export default function App() {
 				groups: [
 					{ label: __( 'History', 'blueprint-builder' ), items: [
 						{ label: __( 'History', 'blueprint-builder' ), icon: 'clock', big: true, active: 'history' === panel, tip: __( 'Changes in this session and saved revisions (Ctrl+Shift+H)', 'blueprint-builder' ), run: panelBtn( 'history' ) },
-					] },
-					{ label: __( 'Notes', 'blueprint-builder' ), items: [
-						{ label: __( 'Notes', 'blueprint-builder' ), icon: 'note', big: true, badge: openNotes || 0, active: 'notes' === panel, tip: openNotes ? sprintf( __( 'Notes (%d open)', 'blueprint-builder' ), openNotes ) : __( 'Notes', 'blueprint-builder' ), run: panelBtn( 'notes' ) },
 					] },
 					{ label: __( 'Check', 'blueprint-builder' ), items: [
 						{ label: __( 'Accessibility', 'blueprint-builder' ), icon: 'a11y', big: true, active: 'a11y' === panel, tip: __( 'Check accessibility', 'blueprint-builder' ), run: panelBtn( 'a11y' ) },
@@ -1419,12 +1403,11 @@ export default function App() {
 				contextual: isTpl,
 				hidden: CONTENT_ONLY,
 				groups: [
-					{ label: isTpl ? __( 'Template', 'blueprint-builder' ) : __( 'Page', 'blueprint-builder' ), items: [
-						{ label: isTpl ? __( 'Template settings', 'blueprint-builder' ) : __( 'Page settings', 'blueprint-builder' ), icon: 'gear', big: true, active: 'page' === panel, run: panelBtn( 'page' ) },
+					{ label: __( 'Page', 'blueprint-builder' ), hidden: isTpl, items: [
+						{ label: __( 'Page title', 'blueprint-builder' ), icon: 'gear', big: true, hidden: isTpl, active: 'page' === panel, run: panelBtn( 'page' ) },
 					] },
 					{ label: __( 'Save & copy', 'blueprint-builder' ), items: [
 						{ label: __( 'Save as template', 'blueprint-builder' ), icon: 'bookmark', big: true, hidden: ! config.canSaveTemplates, tip: __( 'Save page as template', 'blueprint-builder' ), run: () => setSaveTpl( { type: 'page', elements: stateRef.current.elements } ) },
-						{ label: isTpl ? __( 'Duplicate template', 'blueprint-builder' ) : __( 'Duplicate page', 'blueprint-builder' ), icon: 'dup', run: () => duplicatePage() },
 						{ label: sprintf( __( 'All %s', 'blueprint-builder' ), p.typeLabelPlural || p.typeLabel || '' ), icon: 'list', href: p.listUrl },
 					] },
 				],
@@ -1513,11 +1496,9 @@ export default function App() {
 					{ label: __( 'History and revisions', 'blueprint-builder' ), run: panelBtn( 'history' ) },
 				],
 				items: [
-					{ label: __( 'View page', 'blueprint-builder' ), icon: 'external', href: p.link, newTab: true },
+					{ label: __( 'View page', 'blueprint-builder' ), icon: 'external', hidden: ! published, run: () => config.viewPage( p.id ) },
 					{ label: __( 'Save page as template', 'blueprint-builder' ), icon: 'bookmark', hidden: ! config.canSaveTemplates, run: () => setSaveTpl( { type: 'page', elements: stateRef.current.elements } ) },
-					{ label: __( 'Duplicate this page', 'blueprint-builder' ), icon: 'dup', run: () => duplicatePage() },
 					{ divider: true },
-					{ label: __( 'View as a logged-out visitor', 'blueprint-builder' ), icon: 'user', hidden: ! ( published && config.guestUrl ), href: config.guestUrl, newTab: true },
 					{ label: __( 'Check accessibility', 'blueprint-builder' ), icon: 'a11y', run: panelBtn( 'a11y' ) },
 					{ divider: true },
 					{ label: sprintf( __( 'All %s', 'blueprint-builder' ), p.typeLabelPlural || p.typeLabel || '' ), icon: 'list', href: p.listUrl },
@@ -1538,23 +1519,18 @@ export default function App() {
 			{ label: __( 'Redo', 'blueprint-builder' ), icon: 'redo', keys: 'Ctrl+Shift+Z', run: () => dispatch( { type: 'REDO' } ) },
 			{ label: __( 'Add section', 'blueprint-builder' ), icon: 'plus', run: () => actions.addSection( stateRef.current.elements.length, [ 100 ] ), words: 'new row' },
 			{ label: __( 'Open library', 'blueprint-builder' ), icon: 'folder', run: () => setLibraryAt( -1 ), words: 'templates blocks insert' },
-			{ label: __( 'Duplicate this page', 'blueprint-builder' ), icon: 'copy', run: () => duplicatePage(), words: 'copy clone' },
-			{ label: stylebook ? __( 'Close the style book', 'blueprint-builder' ) : __( 'Open the style book', 'blueprint-builder' ), icon: 'brush', run: () => setStylebook( ! stylebook ), words: 'design system colors typography preview' },
 			{ label: dark ? __( 'Light editor', 'blueprint-builder' ) : __( 'Dark editor', 'blueprint-builder' ), icon: 'eye', run: () => setDark( ! dark ), words: 'theme night mode' },
 			{ label: outlines ? __( 'Hide outlines', 'blueprint-builder' ) : __( 'Show outlines', 'blueprint-builder' ), icon: 'outlines', run: () => setOutlines( ! outlines ), words: 'dashed lines boxes structure borders' },
 			{ label: wireframe ? __( 'Normal view', 'blueprint-builder' ) : __( 'Wireframe view', 'blueprint-builder' ), icon: 'widgets', run: () => setWireframe( ! wireframe ), words: 'outline structure boxes' },
 			...( config.canSaveTemplates ? [ { label: __( 'Save page as template', 'blueprint-builder' ), icon: 'folder', run: () => setSaveTpl( { type: 'page', elements: stateRef.current.elements } ) } ] : [] ),
 			panelCmd( __( 'Widgets', 'blueprint-builder' ), 'widgets', 'widgets' ),
 			panelCmd( __( 'History and revisions', 'blueprint-builder' ), 'history', 'history' ),
-			panelCmd( __( 'Page settings', 'blueprint-builder' ), 'page', 'page' ),
-			panelCmd( __( 'Notes', 'blueprint-builder' ), 'notes', 'note' ),
+			panelCmd( __( 'Page title', 'blueprint-builder' ), 'page', 'page' ),
 			{ label: __( 'Check accessibility', 'blueprint-builder' ), icon: 'check', run: () => dispatch( { type: 'SET_PANEL', panel: 'a11y' } ), words: 'a11y wcag contrast alt' },
-			panelCmd( __( 'Site settings', 'blueprint-builder' ), 'site', 'brush', '' ),
 			{ label: __( 'Structure navigator', 'blueprint-builder' ), icon: 'navigator', keys: 'Ctrl+I', run: () => dispatch( { type: 'TOGGLE_NAVIGATOR' } ), words: 'layers tree' },
 			{ label: __( 'Keyboard shortcuts', 'blueprint-builder' ), icon: 'keyboard', keys: 'Ctrl+?', run: () => setShortcuts( true ), words: 'keys hotkeys cheat sheet help' },
 			...DEVICES.map( ( d ) => ( { label: sprintf( __( 'Preview on %s', 'blueprint-builder' ), DEVICE_LABELS[ d ] || d ), icon: d, run: () => dispatch( { type: 'SET_DEVICE', device: d } ), words: 'device responsive' } ) ),
-			{ label: __( 'Preview in a new tab', 'blueprint-builder' ), icon: 'eye', run: () => window.open( p.previewUrl, '_blank', 'noopener' ) },
-			{ label: __( 'View page', 'blueprint-builder' ), icon: 'external2', run: () => window.open( p.link, '_blank', 'noopener' ) },
+			{ label: __( 'View page', 'blueprint-builder' ), icon: 'external2', run: () => config.viewPage( p.id ) },
 			{ label: __( 'Exit to Pages', 'blueprint-builder' ), icon: 'back', run: () => ( window.location.href = config.dashboard ) },
 		];
 		const sel = stateRef.current.selectedId;

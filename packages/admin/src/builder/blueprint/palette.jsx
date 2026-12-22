@@ -6,6 +6,7 @@ import { wp } from './wp';
 import { config, useStore, titleOf, typeOf, settingsWithDefaults } from './store';
 import { Icon } from './ui';
 import * as tree from './tree';
+import { fitsHere } from './panels';
 import { elementsFor, describe } from './shorthand';
 
 const { useState, useEffect, useRef, useMemo } = wp.element;
@@ -63,7 +64,7 @@ export function CommandPalette( { onClose, commands, onAddWidget, onInsert } ) {
 			const label = titleOf( el ) + ( sn ? ' — ' + sn : '' );
 			out.push( { group: __( 'On this page', 'blueprint-builder' ), icon: ( typeOf( el ) || {} ).icon || 'box', label, run: () => dispatch( { type: 'SELECT', id: el.id } ), text: label + ' ' + ( ( el.settings || {} )._css_id || '' ) } );
 		} );
-		Object.values( config.widgets || {} ).filter( ( w ) => w.show && ( 'widget' === w.type || 'container' === w.name || 'inner-section' === w.name ) ).forEach( ( w ) => {
+		Object.values( config.widgets || {} ).filter( ( w ) => w.show && fitsHere( w ) && ( 'widget' === w.type || 'container' === w.name || 'inner-section' === w.name ) ).forEach( ( w ) => {
 			/* translators: %s: widget name */
 			out.push( { group: __( 'Add widget', 'blueprint-builder' ), icon: w.icon || 'box', label: sprintf( __( 'Add %s', 'blueprint-builder' ), w.title ), run: () => onAddWidget( w.name ), text: w.title + ' ' + ( w.keywords || [] ).join( ' ' ) + ' add' } );
 		} );

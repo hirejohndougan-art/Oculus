@@ -1074,6 +1074,14 @@ export {
   WARN_TEXT_CONTRAST,
   WARN_UI_CONTRAST,
   THEME_HEADER_STYLES,
+  BUNDLED_FONTS,
+  FONT_FILE_NAMES,
+  FONT_PATH,
+  fontFaces,
+  fontFileName,
+  fontStack,
+  type BundledFont,
+  type FontWeight,
 } from "./themes.js";
 export type {
   Theme,
