@@ -167,13 +167,13 @@ describe("sites", () => {
     );
     renderAt("/settings/sites");
     const link = await screen.findByRole("link", {
-      name: "View the public site of Invented archive site (opens in a new tab)",
+      name: "View public site of Invented archive site (opens in a new tab)",
     });
     expect(link.getAttribute("href")).toBe("https://archive.example.org/");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     const none = screen.getByRole("button", {
-      name: "View the public site of Invented second site",
+      name: "View public site of Invented second site",
     });
     expect((none as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText("This site has no public address yet")).toHaveLength(2);

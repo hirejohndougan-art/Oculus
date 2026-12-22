@@ -90,8 +90,7 @@ export function ViewPublicSite(props: {
   const address = publicHomeAddress(props.publicOrigin);
   const className = props.place === "sidebar" ? styles.publicLink : styles.publicLinkLight;
   const noneClass = props.place === "sidebar" ? styles.publicNone : styles.publicNoneLight;
-  const label =
-    props.place === "settings" ? `View the public site of ${props.siteName}` : undefined;
+  const label = props.place === "settings" ? `View public site of ${props.siteName}` : undefined;
   if (address === undefined) {
     return (
       <span className={noneClass}>

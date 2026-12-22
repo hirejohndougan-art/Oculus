@@ -5,7 +5,7 @@
 // (one-request mode with housekeeping on) lets a pass finish before it
 // closes, however short its stay; and a request there serves the Subjects
 // counts that run kept in the database (S-447). Every record here is invented.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -169,6 +169,22 @@ describe("the public pass (S-178)", () => {
       expect(r.json<{ recordsCounted: number }>().recordsCounted).toBe(1);
     } finally {
       await page.close();
+    }
+  }, 60_000);
+
+  it("/people is the staff screen on the admin's host and the site's list on the site's", async () => {
+    const server = await build({ servingMode: "one-request", housekeeping: false });
+    try {
+      const get = (host: string) =>
+        server.inject({ method: "GET", url: "/people", headers: { host, accept: BROWSER } });
+      const staff = await get("localhost");
+      expect(staff.statusCode, staff.body).toBe(200);
+      expect(staff.body).toBe(readFileSync(join(dir, "index.html"), "utf8"));
+      const site = await get("127.0.0.1");
+      expect(site.statusCode, site.body).toBe(200);
+      expect(site.body).toContain("People, families and organizations");
+    } finally {
+      await server.close();
     }
   }, 60_000);
 });

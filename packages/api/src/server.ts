@@ -819,6 +819,9 @@ export function isApiPath(path: string): boolean {
   return path === "/api" || path.startsWith("/api/");
 }
 
+/** Staff screens (People) whose address is also a public site's list (`LISTINGS`). */
+const SCREENS_SHARED_WITH_SITES: ReadonlySet<string> = new Set(["/people"]);
+
 /** A request's host as `URL.host` writes it for `protocol` (default port dropped), or undefined. */
 function normalHost(protocol: string, host: unknown): string | undefined {
   if (typeof host !== "string" || host === "") return undefined;
@@ -967,6 +970,25 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       else usualLimit(request, reply);
     }
     done(refusal);
+  });
+
+  // A staff screen whose address a public site's list also has: on the
+  // admin's own host it opens the admin, as every other screen's address does.
+  app.addHook("onRequest", (request, reply, done) => {
+    const path = pathOf(request.raw.url ?? "");
+    const file =
+      admin !== undefined &&
+      SCREENS_SHARED_WITH_SITES.has(path) &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      onAdminOrigin(request)
+        ? adminFileFor(admin.files, path)
+        : undefined;
+    if (file === undefined) {
+      done();
+      return;
+    }
+    adminReplies.add(request);
+    void reply.code(200).type(file.type).send(file.body);
   });
 
   // A public host's request runs in its visitor's language scope (T-139a4b,
