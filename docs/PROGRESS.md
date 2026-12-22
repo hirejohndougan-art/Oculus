@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 · Merge T-199a to T-199h, the page builder (John: "When you finish, merge everything")
+
+- Blueprint's editor replaces the page builder. Pages keep their old look and open in it as they are; Design › Pages has a button that moves a whole site. The old builder and its own tests are removed.
+- Also fixed: the staff People screen opens again when reloaded beside a public site; the View public site link's name starts with its words.
+- Full gate on this code on main: case, Prettier, ESLint (in parts for memory), typecheck, 11,932 tests, build, budgets (admin 545 of 570 KB; start-up 340 of 340, none to spare), e2e 16/16, audit, licenses. Baseline 11,816 to 11,932.
+
 ## 2026-12-22 · Merge T-166 (John: "Merge")
 
 - T-166 merged with --ff-only after rebasing on main (T-175b, S-268 part b and T-171c2 were already merged by another chat). The code on main is the exact tree gated: case, Prettier, ESLint (one folder at a time), typecheck, 11,791 tests passing (php-spool's large-answer test failed once under load and passed 3 of 3 alone), build, budgets (admin 548 of 570 KB; start-up 339 of 340), e2e 14/14, audit, licenses. Baseline 11,782 to 11,791. Still held: T-171d1, S-476.
