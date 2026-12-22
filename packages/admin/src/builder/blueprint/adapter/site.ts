@@ -97,6 +97,10 @@ export class EditedSite {
     return this.pagesDoc.value.pages;
   }
 
+  get globals(): readonly unknown[] {
+    return this.pagesDoc.value.globals ?? [];
+  }
+
   has(id: Target): boolean {
     return isPart(id) || this.pages.some((p) => p.id === id);
   }

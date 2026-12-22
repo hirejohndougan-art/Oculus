@@ -71,6 +71,7 @@ export function dressFrame( frame ) {
 	if ( ! page ) {
 		return;
 	}
+	setSheet( d, 'site', config.siteCss || '' );
 	setSheet( d, 'base', config.baseCss || '' );
 	setSheet( d, 'theme', config.themeCss || '' );
 	setSheet( d, 'page', page.content.textContent );

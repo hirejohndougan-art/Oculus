@@ -11,6 +11,7 @@ import {
   ICONS,
   THEME_FONTS,
   blueprintBaseCss,
+  blueprintFrameCss,
   blueprintThemeCss,
   fontFaces,
   fontStack,
@@ -43,28 +44,42 @@ export const assetUrl = (name: string): string =>
 
 type Look = SiteThemeView["effective"];
 
-function themeCss(look: Look): string {
+function themeCss(look: Look, siteCss: string): string {
   const { heading, body, mono } = look.fonts;
   const used = [heading, body, mono].filter(isFont);
   return [
     ...fontFaces(used),
-    `body{margin:0;background:${look.colors.page};color:${look.colors.text};font:16px/1.6 ${stackOf(body)}}`,
+    // The site's own stylesheet has its page's look; a site with no public address has none to give.
+    ...(siteCss === ""
+      ? [
+          `body{margin:0;background:${look.colors.page};color:${look.colors.text};font:16px/1.6 ${stackOf(body)}}`,
+        ]
+      : []),
     blueprintThemeCss({
       colors: look.colors,
       fonts: { heading: stackOf(heading), body: stackOf(body), mono: stackOf(mono) },
       contentWidth: CONTENT_WIDTH,
     }),
+    blueprintFrameCss(CONTENT_WIDTH),
   ].join("");
 }
 
 /** The canvas's empty document: the editor fills it in, and gives it its styles. */
-function canvasHtml(language: string): string {
-  const url = (path: string) => path.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+function canvasHtml(language: string, part: string, title: string): string {
+  const url = (path: string) =>
+    path.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const root = '<div class="bpb bpb-doc" id="bpb-root"></div>';
+  const place =
+    part === "header"
+      ? `<header class="site-header site-header-bp">${root}</header>`
+      : part === "footer"
+        ? `<footer class="site-footer">${root}</footer>`
+        : `<main class="blueprint-page"><h1 id="oculus-page-title">${url(title)}</h1>${root}</main>`;
   return (
     `<!DOCTYPE html><html lang="${url(language)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     `<link rel="stylesheet" href="${url(canvasCssUrl)}"></head><body>` +
-    '<main class="bpb bpb-doc" id="bpb-root"></main>' +
+    place +
     `<script src="${url(a11yAuditUrl)}"></script><script src="${url(canvasUrl)}"></script></body></html>`
   );
 }
@@ -123,6 +138,8 @@ export interface OpenWith {
   readonly user: { readonly id: string; readonly name: string };
   readonly language: string;
   readonly elements: readonly object[];
+  /** The public site's own stylesheet in the look being drafted, or "". */
+  readonly siteCss: string;
 }
 
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
@@ -210,7 +227,9 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
     saving: savingOf(site, id),
     publishCheck: { mode: "warn", canOverride: true },
     baseCss: blueprintBaseCss({ asset: assetUrl, editor: true }),
-    themeCss: themeCss(look),
-    canvasHtml: canvasHtml(open.language),
+    themeCss: themeCss(look, open.siteCss),
+    siteCss: open.siteCss,
+    canvasHtmlFor: (post_: { readonly templateType: string }, title: string) =>
+      canvasHtml(open.language, post_.templateType, title),
   };
 }

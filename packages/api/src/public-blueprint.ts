@@ -13,6 +13,7 @@ import {
   BLUEPRINT_ASSETS,
   blueprintBaseCss,
   blueprintCss,
+  blueprintFrameCss,
   blueprintThemeCss,
   drawBlueprint,
   elementBlocks,
@@ -132,11 +133,7 @@ function siteSheet(look: Look): string {
       fonts: { heading: fontStack(heading), body: fontStack(body), mono: fontStack(mono) },
       contentWidth: CONTENT_WIDTH,
     }),
-    // A page's sections reach the window's edges; their boxed content, its title and a popup don't.
-    `main.blueprint-page{max-width:none;padding:0}`,
-    `.blueprint-page>:not(.bpb,.site-popup){max-width:${CONTENT_WIDTH};margin-left:auto;margin-right:auto;padding-left:1.25rem;padding-right:1.25rem;box-sizing:border-box}`,
-    `.blueprint-page>h1{padding-top:2rem}`,
-    `.site-header-bp{display:block;padding:0}.site-header-bp .bpb,.site-footer .bpb{width:100%}`,
+    blueprintFrameCss(CONTENT_WIDTH),
     // A header or footer has pictures only in its logo: no background pictures here.
     ...parts.flatMap((p) =>
       p === undefined

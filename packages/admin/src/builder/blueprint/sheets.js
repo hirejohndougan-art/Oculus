@@ -5,7 +5,7 @@
  * replaced whole. Ours; the copied files call it.
  */
 const all = new WeakMap();
-const FIRST = [ 'base', 'theme' ];
+const FIRST = [ 'site', 'base', 'theme' ];
 
 /** Sets the named stylesheet of a document (`''` empties it). The canvas has its own window, so its own constructor. */
 export function setSheet( doc, name, css ) {

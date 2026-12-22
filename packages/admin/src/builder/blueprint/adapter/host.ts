@@ -12,8 +12,6 @@ import {
   type DrawSite,
   type PageElement,
   type PictureValue,
-  type Settings,
-  type WidgetElement,
 } from "@oculus/core/blueprint";
 import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
@@ -22,7 +20,8 @@ import { confirmationOf, issuesOf, type Issue } from "../../../settings/template
 import { writeTarget } from "../../richtext";
 import type { BlueprintHost, BlueprintRequest } from "../wp";
 import { assetUrl, postOf, savingOf, stackOf, titleOf } from "./config";
-import { Pictures } from "./pictures";
+import type { OwnWidgets } from "./own";
+import type { Pictures } from "./pictures";
 import { ChangedElsewhere, asBlueprint, type EditedSite, type Target } from "./site";
 import { LinkProblem, editorElements, pageElementsOf, richHtml, type Values } from "./values";
 
@@ -53,12 +52,6 @@ export interface HostOptions {
   readonly own?: OwnWidgets;
 }
 
-/** Draws Oculus's own widgets (recently added, forms, the menu …), which need the site's records. */
-export interface OwnWidgets {
-  readonly know: (elements: readonly PageElement[]) => Promise<void>;
-  readonly html: (element: WidgetElement, settings: Settings) => string | undefined;
-}
-
 type Body = Readonly<Record<string, unknown>>;
 const list = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -81,7 +74,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   const pictureUrl = (p: PictureValue) => pictures.url(p) || undefined;
   const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
-  const drawSite: DrawSite = {
+  const drawSite = (id: Target): DrawSite => ({
     editor: true,
     link: (link) => writeTarget(link, site.pages),
     picture: (p) => {
@@ -90,8 +83,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     },
     richText: (content) => richHtml(content, site.pages),
     search: { action: "#", name: "q", value: "" },
-    own: (element, settings) =>
-      options.own?.html(element, settings) ??
+    own: (element) =>
+      options.own?.html(element, id) ??
       `<div class="bpb-editor-placeholder">${t("builder.bp.own_placeholder")}</div>`,
     words: {
       newTab: t("builder.bp.new_tab"),
@@ -100,7 +93,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       addButtons: t("builder.bp.add_buttons"),
       widget: (name) => name,
     },
-  };
+  });
   /**
    * The editor's elements as they can be drawn now: a link still being typed
    * draws as no link, so the canvas never goes blank over it.
@@ -108,16 +101,17 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   const drawable = (elements: readonly unknown[]): readonly PageElement[] =>
     pageElementsOf(elements, { ...values, pages: site.pages, lenient: true });
 
-  async function ready(elements: readonly PageElement[]): Promise<void> {
-    await Promise.all([pictures.know(elements), options.own?.know(elements)]);
+  async function ready(elements: readonly PageElement[], id: Target): Promise<void> {
+    await Promise.all([pictures.know(elements), options.own?.know(elements, id)]);
   }
 
   async function render(body: Body): Promise<unknown> {
     const elements = drawable(list(body.elements));
-    await ready(elements);
+    const id = str(body.post_id);
+    await ready(elements, id);
     const parts = blueprintCssParts(elements, cssSite);
     return {
-      html: drawBlueprint(elements, drawSite),
+      html: drawBlueprint(elements, drawSite(id)),
       fonts: "",
       ...(body.parts === 1 ? { css: "", css_parts: parts } : { css: wholeCss(parts) }),
     };
@@ -128,18 +122,19 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       readonly element: unknown;
       readonly previous?: unknown;
     }[];
+    const id = str(body.post_id);
     const out = [];
     for (const item of items) {
       const [element] = drawable([item.element]);
       if (element === undefined) continue;
-      await ready([element]);
-      const html = drawBlueprint([element], drawSite);
+      await ready([element], id);
+      const html = drawBlueprint([element], drawSite(id));
       const before = item.previous === undefined ? undefined : drawable([item.previous]);
       const { order, els } = blueprintCssParts([element], cssSite);
       out.push({
         id: element.id,
         // The same markup: only its styles change, and the canvas keeps its place.
-        html: before !== undefined && drawBlueprint(before, drawSite) === html ? null : html,
+        html: before !== undefined && drawBlueprint(before, drawSite(id)) === html ? null : html,
         css: { order, els },
       });
     }

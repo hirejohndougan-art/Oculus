@@ -67,3 +67,27 @@ export function blueprintThemeCss(theme: BlueprintTheme): string {
     ".bpb a:not([class]){color:var(--bpb-c-link)}"
   );
 }
+
+/**
+ * How a page of these widgets sits on the public site, and the same in the
+ * canvas: its sections reach the window's edges; its title, an exhibit's
+ * links and a popup keep the other pages' width. Comes after the theme's rules.
+ */
+export function blueprintFrameCss(contentWidth: string): string {
+  const width = `max-width:${contentWidth};margin-left:auto;margin-right:auto;padding-left:0.625rem;padding-right:0.625rem;box-sizing:border-box`;
+  return [
+    "main.blueprint-page{max-width:none;padding:0}",
+    `.blueprint-page>:not(.bpb,.site-popup){${width}}`,
+    ".blueprint-page>h1{padding-top:2rem}",
+    ".site-header-bp{display:block;padding:0}",
+    ".site-header-bp .bpb,.site-footer .bpb{width:100%}",
+    // On the header's and footer's own colours, unless an element has its own.
+    ...(["header", "footer"] as const).map((part) => {
+      const [at, words, strong] =
+        part === "header"
+          ? [":where(.site-header-bp)", "headerText", "headerTitle"]
+          : [":where(.site-footer)", "footerText", "footerText"];
+      return `${at} .bpb{color:var(--bpb-c-${words})}${at} .bpb :is(h2,h3,h4,h5,h6),${at} .bpb a:not([class]){color:var(--bpb-c-${strong})}`;
+    }),
+  ].join("\n");
+}

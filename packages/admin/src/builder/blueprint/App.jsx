@@ -30,7 +30,7 @@ import { resetStylePatch } from './style-reset';
 import { ShortcutsDialog, shortcutFor } from './shortcuts';
 import { usePasteBridge } from './clipboard';
 
-const { useReducer, useEffect, useRef, useState, useCallback } = wp.element;
+const { useReducer, useEffect, useRef, useState, useCallback, useMemo } = wp.element;
 const { __, sprintf } = wp.i18n;
 const apiFetch = wp.apiFetch;
 
@@ -826,6 +826,7 @@ export default function App() {
 				}
 				doRender( stateRef.current.elements );
 				paster.watch( frameRef.current && frameRef.current.contentDocument );
+				setSheet( frameRef.current && frameRef.current.contentDocument, 'site', config.siteCss || '' );
 				setSheet( frameRef.current && frameRef.current.contentDocument, 'base', config.baseCss || '' );
 				applyKit( frameRef.current && frameRef.current.contentDocument, api, stateRef.current.kit );
 				applyEditorHidden( frameRef.current && frameRef.current.contentDocument );
@@ -1549,6 +1550,15 @@ export default function App() {
 		return list;
 	}
 
+	// The canvas's own document (Oculus): a page's title above its sections, or the header's or footer's place.
+	const canvasHtml = useMemo( () => config.canvasHtmlFor( p, stateRef.current.title ), [ p.id ] );
+	useEffect( () => {
+		const h1 = frameRef.current && frameRef.current.contentDocument && frameRef.current.contentDocument.getElementById( 'oculus-page-title' );
+		if ( h1 ) {
+			h1.textContent = state.title;
+		}
+	}, [ state.title ] );
+
 	return (
 		<StoreContext.Provider value={ { state, dispatch } }>
 			<div className={ 'bpb-app bpb-device-' + state.device }>
@@ -1602,7 +1612,7 @@ export default function App() {
 							changeCount={ deviceChanges.length }
 							panel={ <DeviceChangesPanel device={ state.device } onClose={ () => setChangesOn( false ) } toast={ toast } /> }
 						>
-							<iframe key={ p.id } ref={ frameRef } title={ __( 'Page preview', 'blueprint-builder' ) } srcDoc={ config.canvasHtml } className="bpb-frame" />
+							<iframe key={ p.id } ref={ frameRef } title={ __( 'Page preview', 'blueprint-builder' ) } srcDoc={ canvasHtml } className="bpb-frame" />
 						</DeviceStage>
 					</main>
 					{ state.navigator && <Navigator actions={ actions } toast={ toast } /> }
