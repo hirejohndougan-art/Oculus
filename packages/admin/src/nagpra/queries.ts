@@ -58,11 +58,42 @@ export interface Extension {
   readonly newDueOn: string | null;
 }
 
+export type PartyKind = "indian_tribe" | "native_hawaiian_organization" | "lineal_descendant";
+
+export interface Party {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly agentType: string | null;
+  readonly kind: PartyKind;
+}
+
+export interface ConsultationFields {
+  readonly heldOn: string;
+  readonly method: string;
+  readonly subject: string;
+  readonly parties: readonly string[];
+  readonly present: string;
+  readonly proof: string;
+  readonly receivedOn: string | null;
+  readonly responseDays: number | null;
+  readonly outcome: "pending" | "concurrence" | "disagreement" | "nonresponse";
+  readonly notes: string;
+}
+
+export interface ConsultationEntry extends ConsultationFields {
+  readonly id: string;
+  readonly version: number;
+  readonly responseDueOn: string | null;
+  readonly responseOverdue: boolean;
+}
+
 export interface DocumentView extends DocumentSummary {
   readonly today: string;
   readonly entries: readonly Entry[];
   readonly totals: { readonly individuals: number; readonly objects: number };
   readonly extensions: readonly Extension[];
+  readonly parties: readonly Party[];
+  readonly consultations: readonly ConsultationEntry[];
   readonly canChange: boolean;
 }
 

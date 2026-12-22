@@ -65,6 +65,8 @@ const view = (extra = {}) => ({
   ],
   totals: { individuals: 1, objects: 2 },
   extensions: [],
+  parties: [],
+  consultations: [],
   canChange: true,
   ...extra,
 });
@@ -185,5 +187,74 @@ describe("NAGPRA summaries and inventories", () => {
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save the entry" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Take it off" })).toBeNull();
+  });
+
+  it("adds a consulting party and records a consultation with it (T-171d1)", async () => {
+    const P1 = "c1111111-1111-4111-8111-111111111111";
+    const party = {
+      recordId: P1,
+      title: "Invented Nation",
+      agentType: "organization",
+      kind: "indian_tribe",
+    };
+    const withParty = view({ parties: [party] });
+    const sent = server({
+      [`PUT /api/nagpra/documents/${DOC}/parties/${P1}`]: [200, withParty],
+      [`POST /api/nagpra/documents/${DOC}/consultations`]: [
+        201,
+        view({
+          parties: [party],
+          consultations: [
+            {
+              id: "f1111111-1111-4111-8111-111111111111",
+              version: 1,
+              heldOn: "2026-12-01",
+              method: "certified_mail",
+              subject: "Invitation to consult",
+              parties: [P1],
+              present: "",
+              proof: "",
+              receivedOn: null,
+              responseDays: 24,
+              responseDueOn: "2026-12-28",
+              responseOverdue: false,
+              outcome: "pending",
+              notes: "",
+            },
+          ],
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    await screen.findByText("No consulting parties yet.");
+    await user.type(screen.getByRole("textbox", { name: "Authority's record ID" }), P1);
+    await user.click(screen.getByRole("button", { name: "Add the party" }));
+    await screen.findByRole("link", { name: "Invented Nation" });
+    expect(sent.find((s) => s.path.endsWith(`/parties/${P1}`))?.body).toEqual({
+      kind: "indian_tribe",
+    });
+    await user.type(screen.getByRole("textbox", { name: /Day sent or held/ }), "2026-12-01");
+    await user.type(
+      screen.getByRole("textbox", { name: /What it was about/ }),
+      "Invitation to consult",
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Invented Nation" }));
+    await user.type(screen.getByRole("textbox", { name: /Days given for an answer/ }), "24");
+    await user.click(screen.getByRole("button", { name: "Record the consultation" }));
+    await screen.findByText("Answer due by 2026-12-28.");
+    expect(sent.find((s) => s.path.endsWith("/consultations"))?.body).toEqual({
+      consultation: {
+        heldOn: "2026-12-01",
+        method: "email",
+        subject: "Invitation to consult",
+        parties: [P1],
+        present: "",
+        proof: "",
+        receivedOn: null,
+        responseDays: 24,
+        notes: "",
+      },
+    });
   });
 });

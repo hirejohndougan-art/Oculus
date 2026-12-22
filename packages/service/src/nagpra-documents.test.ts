@@ -635,3 +635,269 @@ describe("NAGPRA summaries and inventories (T-171c1)", () => {
     ).toEqual(["after_deadline"]);
   });
 });
+
+describe("NAGPRA consulting parties and consultation (T-171d1)", () => {
+  async function agents(w: World) {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-agent",
+        organizationId: w.org,
+        label: "t-agent",
+        appliesTo: ["agent"],
+        fields: [
+          {
+            key: "description",
+            label: "description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public" as const,
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const make = async (title: string, at: SiteId, agentType = "organization") =>
+      ok(
+        await service.createRecord(
+          { organizationId: w.org, actor: actorOf(w.root), siteId: at },
+          {
+            kind: "agent",
+            agentType,
+            title,
+            templateKey: "t-agent",
+            fields: {},
+          },
+        ),
+      ).record.id;
+    return {
+      tribe: await make("Invented Tribe of the Valley", w.site),
+      kin: await make("Invented Descendant", w.site, "person"),
+      away: await make("Invented Tribe Elsewhere", w.otherSite),
+    };
+  }
+
+  async function inventory(w: World) {
+    return ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+  }
+
+  it("names agent authorities of the site as consulting parties, with their kind", async () => {
+    await ready();
+    const w = await world();
+    const a = await agents(w);
+    const inv = await inventory(w);
+    const added = ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.tribe, {
+        kind: "indian_tribe",
+      }),
+    );
+    expect(added.parties).toMatchObject([
+      { recordId: a.tribe, title: "Invented Tribe of the Valley", kind: "indian_tribe" },
+    ]);
+    // Its kind changes in place.
+    const changed = ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.tribe, {
+        kind: "native_hawaiian_organization",
+      }),
+    );
+    expect(changed.parties.map((p) => p.kind)).toEqual(["native_hawaiian_organization"]);
+    // Not an agent, another site's record, a bad kind, a reader.
+    expect(
+      codes(
+        await service.saveNagpraParty(who(w.org, w.officer), inv.id, w.basket, {
+          kind: "indian_tribe",
+        }),
+      ),
+    ).toEqual(["not_an_agent"]);
+    expect(
+      codes(
+        await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.away, {
+          kind: "indian_tribe",
+        }),
+      ),
+    ).toEqual(["unknown_record"]);
+    expect(
+      codes(
+        await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.kin, { kind: "museum" }),
+      ),
+    ).toEqual(["invalid_kind"]);
+    expect(
+      codes(
+        await service.saveNagpraParty(who(w.org, w.reader), inv.id, a.kin, {
+          kind: "lineal_descendant",
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.saveNagpraParty(who(w.org, w.manager), inv.id, a.kin, {
+          kind: "lineal_descendant",
+        }),
+      ),
+    ).toEqual(["unknown_document"]);
+    // The reader sees them.
+    const seen = ok(await service.readNagpraDocument(who(w.org, w.reader), inv.id));
+    expect(seen.parties).toHaveLength(1);
+    expect(seen.canChange).toBe(false);
+  });
+
+  it("records consultation with the parties, counts the answer's due day past holidays, and keeps it", async () => {
+    await ready();
+    const w = await world();
+    const a = await agents(w);
+    const inv = await inventory(w);
+    ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.tribe, {
+        kind: "indian_tribe",
+      }),
+    );
+    ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.kin, {
+        kind: "lineal_descendant",
+      }),
+    );
+    // Sent Tuesday 1 December 2026 with 24 days: Friday the 25th is Christmas, so Monday the 28th.
+    const sent = ok(
+      await service.recordNagpraConsultation(who(w.org, w.officer), inv.id, {
+        consultation: {
+          heldOn: "2026-12-01",
+          method: "certified_mail",
+          subject: "Invitation to consult",
+          parties: [a.tribe, a.kin],
+          proof: "Invented return receipt 0001",
+          receivedOn: "2026-12-04",
+          responseDays: 24,
+        },
+      }),
+    );
+    expect(sent.consultations).toHaveLength(1);
+    const c = sent.consultations[0];
+    expect(c).toMatchObject({
+      heldOn: "2026-12-01",
+      method: "certified_mail",
+      parties: [a.tribe, a.kin],
+      responseDueOn: "2026-12-28",
+      outcome: "pending",
+      version: 1,
+    });
+    // A party named by a consultation stays.
+    expect(codes(await service.removeNagpraParty(who(w.org, w.officer), inv.id, a.kin))).toEqual([
+      "party_consulted",
+    ]);
+    // Someone not a party is refused.
+    expect(
+      codes(
+        await service.recordNagpraConsultation(who(w.org, w.officer), inv.id, {
+          consultation: {
+            heldOn: "2026-12-02",
+            method: "meeting",
+            subject: "Meeting",
+            parties: [a.away],
+          },
+        }),
+      ),
+    ).toEqual(["not_a_party"]);
+    // A day to come is refused.
+    expect(
+      codes(
+        await service.recordNagpraConsultation(who(w.org, w.officer), inv.id, {
+          consultation: {
+            heldOn: "2999-01-04",
+            method: "meeting",
+            subject: "Meeting",
+            parties: [a.tribe],
+          },
+        }),
+      ),
+    ).toEqual(["held_later"]);
+    // Changed with the version opened; a stale one refused.
+    const done = ok(
+      await service.updateNagpraConsultation(who(w.org, w.officer), inv.id, c?.id, {
+        expectedVersion: 1,
+        consultation: {
+          heldOn: "2026-12-01",
+          method: "certified_mail",
+          subject: "Invitation to consult",
+          parties: [a.tribe, a.kin],
+          proof: "Invented return receipt 0001",
+          receivedOn: "2026-12-04",
+          responseDays: 24,
+          outcome: "concurrence",
+          notes: "Invented agreement on the timeline.",
+        },
+      }),
+    );
+    expect(done.consultations[0]).toMatchObject({ outcome: "concurrence", version: 2 });
+    expect(
+      codes(
+        await service.updateNagpraConsultation(who(w.org, w.officer), inv.id, c?.id, {
+          expectedVersion: 1,
+          consultation: {
+            heldOn: "2026-12-01",
+            method: "email",
+            subject: "x",
+            parties: [a.tribe],
+          },
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    // Logged, without the texts.
+    const history = ok(await service.nagpraDocumentHistory(who(w.org, w.reader), inv.id));
+    const actions = history.map((h) => h.action);
+    expect(actions).toContain("consultation_recorded");
+    expect(actions).toContain("consultation_changed");
+    expect(actions.filter((x) => x === "party_added")).toHaveLength(2);
+    const change = history.find((h) => h.action === "consultation_changed");
+    expect(change?.detail).toMatchObject({ outcome: "concurrence", notes: true });
+    expect(JSON.stringify(history)).not.toContain("Invented agreement");
+    // Never deleted, even by the owner.
+    await expect(
+      s.owner.execute(
+        sql`DELETE FROM public.nagpra_consultations WHERE organization_id = ${w.org}::uuid`,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("flags a pending answer past its due day", async () => {
+    await ready();
+    const w = await world();
+    const a = await agents(w);
+    const inv = await inventory(w);
+    ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.tribe, {
+        kind: "indian_tribe",
+      }),
+    );
+    const v = ok(
+      await service.recordNagpraConsultation(who(w.org, w.officer), inv.id, {
+        consultation: {
+          heldOn: "2020-01-02",
+          method: "email",
+          subject: "Invented summary sent",
+          parties: [a.tribe],
+          responseDays: 30,
+        },
+      }),
+    );
+    expect(v.consultations[0]).toMatchObject({
+      responseDueOn: "2020-02-03",
+      responseOverdue: true,
+    });
+    ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, a.kin, {
+        kind: "lineal_descendant",
+      }),
+    );
+    const off = ok(await service.removeNagpraParty(who(w.org, w.officer), inv.id, a.kin));
+    expect(off.parties.map((p) => p.recordId)).toEqual([a.tribe]);
+    expect(codes(await service.removeNagpraParty(who(w.org, w.officer), inv.id, a.kin))).toEqual([
+      "not_a_party",
+    ]);
+  });
+});

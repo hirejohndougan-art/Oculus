@@ -3,6 +3,7 @@
 // mark; a bad category is a field error. Everything is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { insertTemplateVersion } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -200,6 +201,92 @@ describe("NAGPRA summaries and inventories over HTTP (T-171c1)", () => {
     expect((listed.json.documents as unknown[]).length).toBe(1);
     const history = await call("GET", `${path}/history`, "root");
     expect((history.json.changes as unknown[]).length).toBe(3);
+  });
+});
+
+describe("NAGPRA consultation over HTTP (T-171d1)", () => {
+  it("names a party and records a consultation, hidden from a cataloger", async () => {
+    expect((await call("PUT", "/api/nagpra/settings", "root", { enabled: true })).status).toBe(200);
+    const template = await insertTemplateVersion(w.db, {
+      key: "t-agent-171d",
+      organizationId: w.a,
+      label: "t-agent-171d",
+      appliesTo: ["agent"],
+      fields: [
+        {
+          key: "note",
+          label: "note",
+          kind: "text",
+          required: false,
+          repeatable: false,
+          visibility: "public",
+          inherited: false,
+        },
+      ],
+    });
+    if (!template.ok) throw new Error(JSON.stringify(template.issues));
+    const agent = await w.service.createRecord(
+      { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 },
+      {
+        kind: "agent",
+        agentType: "organization",
+        title: "Invented Tribe of the Hills",
+        templateKey: "t-agent-171d",
+        fields: {},
+      },
+    );
+    if (!agent.ok) throw new Error(JSON.stringify(agent.issues));
+    const tribe = agent.value.record.id;
+    const made = await call("POST", "/api/nagpra/documents", "root", {
+      siteId: w.a1,
+      kind: "summary",
+      document: {
+        title: "Invented consulted summary",
+        situation: "acquired",
+        situationOn: "2026-03-02",
+      },
+    });
+    const path = `/api/nagpra/documents/${String(made.json.id)}`;
+    expect(
+      (await call("PUT", `${path}/parties/${tribe}`, "cataloger", { kind: "indian_tribe" })).status,
+    ).toBe(404);
+    const party = await call("PUT", `${path}/parties/${tribe}`, "root", { kind: "indian_tribe" });
+    expect(party.status).toBe(200);
+    expect(party.json.parties).toMatchObject([{ recordId: tribe, kind: "indian_tribe" }]);
+    const extra = await call("PUT", `${path}/parties/${tribe}`, "root", {
+      kind: "indian_tribe",
+      x: 1,
+    });
+    expect(extra.status).toBe(422);
+    const sent = await call("POST", `${path}/consultations`, "root", {
+      consultation: {
+        heldOn: "2026-03-10",
+        method: "email",
+        subject: "Invented invitation",
+        parties: [tribe],
+        responseDays: 30,
+      },
+    });
+    expect(sent.status).toBe(201);
+    const [c] = sent.json.consultations as { id: string; responseDueOn: string; version: number }[];
+    expect(c?.responseDueOn).toBe("2026-04-09");
+    const changed = await call("PUT", `${path}/consultations/${c?.id ?? ""}`, "root", {
+      expectedVersion: 1,
+      consultation: {
+        heldOn: "2026-03-10",
+        method: "email",
+        subject: "Invented invitation",
+        parties: [tribe],
+        outcome: "nonresponse",
+      },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.json.consultations).toMatchObject([
+      { outcome: "nonresponse", responseDueOn: null },
+    ]);
+    const kept = await call("DELETE", `${path}/parties/${tribe}`, "root");
+    expect(kept.status).toBe(422);
+    expect(codes(kept)).toEqual(["party_consulted"]);
   });
 });
 

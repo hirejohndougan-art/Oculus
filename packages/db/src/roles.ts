@@ -105,6 +105,10 @@ export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>
   nagpra_document_items: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   nagpra_document_extensions: Object.freeze(["INSERT", "UPDATE"]),
   nagpra_document_events: Object.freeze(["INSERT"]),
+  // Consulting parties and consultation (T-171d1, 0625): parties come and go;
+  // consultations changed, never deleted (0625's guard).
+  nagpra_document_parties: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  nagpra_consultations: Object.freeze(["INSERT", "UPDATE"]),
 });
 
 /** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */

@@ -948,3 +948,218 @@ export function draftNoticeOfIntendedRepatriation(source: NagpraNoticeSource): s
     filled(source.contact),
   ].join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Consultation (43 CFR 10.1(f), 10.9(b), 10.10(b); T-171d1, D-635)
+
+/** A consulting party's kind: an Indian Tribe, a Native Hawaiian organization or a lineal descendant. */
+export const NAGPRA_PARTY_KINDS = [
+  "indian_tribe",
+  "native_hawaiian_organization",
+  "lineal_descendant",
+] as const;
+export type NagpraPartyKind = (typeof NAGPRA_PARTY_KINDS)[number];
+
+export function isNagpraPartyKind(value: unknown): value is NagpraPartyKind {
+  return typeof value === "string" && (NAGPRA_PARTY_KINDS as readonly string[]).includes(value);
+}
+
+/**
+ * How a communication went or a consultation was held. The first four are
+ * the written ways 10.1(e) names (email with proof of receipt, personal
+ * delivery, a private delivery service, certified mail).
+ */
+export const NAGPRA_CONSULTATION_METHODS = [
+  "email",
+  "personal_delivery",
+  "delivery_service",
+  "certified_mail",
+  "meeting",
+  "phone",
+  "video",
+  "other",
+] as const;
+export type NagpraConsultationMethod = (typeof NAGPRA_CONSULTATION_METHODS)[number];
+
+/** What came of it, as the record of consultation keeps it: concurrence, disagreement or nonresponse, or not yet known. */
+export const NAGPRA_CONSULTATION_OUTCOMES = [
+  "pending",
+  "concurrence",
+  "disagreement",
+  "nonresponse",
+] as const;
+export type NagpraConsultationOutcome = (typeof NAGPRA_CONSULTATION_OUTCOMES)[number];
+
+/** At most this many parties named by one consultation. */
+export const MAX_CONSULTATION_PARTIES = 50;
+/** A consultation's subject, one line. */
+export const MAX_CONSULTATION_SUBJECT = 300;
+/** The proof of receipt (a tracking number, a read receipt, a signature). */
+export const MAX_CONSULTATION_PROOF = 1_000;
+/** The most days given for an answer. */
+export const MAX_RESPONSE_DAYS = 365;
+
+export interface NagpraConsultationInput {
+  /** The day it was sent or held, `YYYY-MM-DD`. */
+  readonly heldOn: string;
+  readonly method: NagpraConsultationMethod;
+  readonly subject: string;
+  /** The consulting parties' record IDs (the service checks they are the document's parties). */
+  readonly parties: readonly string[];
+  /** Who was present (a meeting or call); empty for none. */
+  readonly present: string;
+  /** The proof of receipt; empty for none yet. */
+  readonly proof: string;
+  /** The day it was received, or null. */
+  readonly receivedOn: string | null;
+  /** The days given for an answer, or null for none asked. */
+  readonly responseDays: number | null;
+  readonly outcome: NagpraConsultationOutcome;
+  readonly notes: string;
+}
+
+const UUID_V4_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+/**
+ * An answer's due day: `days` calendar days counted from the day sent, then
+ * moved past a weekend or observed Federal holiday (10.1(f): a deadline
+ * counts by the date sent; one on such a day moves to the next business day).
+ */
+export function nagpraResponseDue(sentOn: string, days: number): string {
+  if (!Number.isInteger(days) || days < 1 || days > MAX_RESPONSE_DAYS) {
+    throw new TypeError("not a number of days");
+  }
+  return nextFederalBusinessDay(addDays(sentOn, days));
+}
+
+const CONSULTATION_KEYS = [
+  "heldOn",
+  "method",
+  "subject",
+  "parties",
+  "present",
+  "proof",
+  "receivedOn",
+  "responseDays",
+  "outcome",
+  "notes",
+] as const;
+
+/**
+ * A consultation as sent (untrusted): `{ heldOn, method, subject, parties,
+ * present?, proof?, receivedOn?, responseDays?, outcome?, notes? }`, checked
+ * and normalized. Not legal advice: staff record what happened.
+ */
+export function validateNagpraConsultation(value: unknown): Validated<NagpraConsultationInput> {
+  if (!isPlainObject(value)) {
+    return {
+      ok: false,
+      issues: [
+        issue([], "invalid_consultation", "Give heldOn, method, subject and parties at least."),
+      ],
+    };
+  }
+  const issues: Issue[] = [];
+  for (const key of Object.keys(value)) {
+    if (!(CONSULTATION_KEYS as readonly string[]).includes(key)) {
+      issues.push(issue([key], "unknown_field", `Only ${CONSULTATION_KEYS.join(", ")} are given.`));
+    }
+  }
+  if (!isConsentDay(value.heldOn)) {
+    issues.push(issue(["heldOn"], "invalid_day", "The day it was sent or held, as YYYY-MM-DD."));
+  }
+  const method = value.method;
+  if (
+    typeof method !== "string" ||
+    !(NAGPRA_CONSULTATION_METHODS as readonly string[]).includes(method)
+  ) {
+    issues.push(
+      issue(
+        ["method"],
+        "invalid_method",
+        `The method is one of ${NAGPRA_CONSULTATION_METHODS.join(", ")}.`,
+      ),
+    );
+  }
+  const before = issues.length;
+  const subject = plain(value.subject, ["subject"], MAX_CONSULTATION_SUBJECT, issues, true);
+  if (issues.length === before && subject === "") {
+    issues.push(issue(["subject"], "empty", "Say what it was about."));
+  }
+  const parties: string[] = [];
+  if (
+    !Array.isArray(value.parties) ||
+    value.parties.length < 1 ||
+    value.parties.length > MAX_CONSULTATION_PARTIES
+  ) {
+    issues.push(
+      issue(
+        ["parties"],
+        "invalid_parties",
+        `Pick the consulting parties it was with: 1 to ${String(MAX_CONSULTATION_PARTIES)}.`,
+      ),
+    );
+  } else {
+    value.parties.forEach((p: unknown, i: number) => {
+      if (typeof p !== "string" || !UUID_V4_TEXT.test(p)) {
+        issues.push(issue(["parties", i], "invalid_id", "A party is a record ID."));
+      } else if (parties.includes(p)) {
+        issues.push(issue(["parties", i], "duplicate", "Each party is picked once."));
+      } else parties.push(p);
+    });
+  }
+  const present = plain(value.present, ["present"], MAX_NAGPRA_TEXT, issues, false);
+  const proof = plain(value.proof, ["proof"], MAX_CONSULTATION_PROOF, issues, false);
+  const receivedOn = value.receivedOn ?? null;
+  if (receivedOn !== null && !isConsentDay(receivedOn)) {
+    issues.push(issue(["receivedOn"], "invalid_day", "The day it was received, as YYYY-MM-DD."));
+  } else if (receivedOn !== null && isConsentDay(value.heldOn) && receivedOn < value.heldOn) {
+    issues.push(issue(["receivedOn"], "before_sent", "It was received on or after the day sent."));
+  }
+  const responseDays = value.responseDays ?? null;
+  if (
+    responseDays !== null &&
+    (typeof responseDays !== "number" ||
+      !Number.isInteger(responseDays) ||
+      responseDays < 1 ||
+      responseDays > MAX_RESPONSE_DAYS)
+  ) {
+    issues.push(
+      issue(
+        ["responseDays"],
+        "invalid_days",
+        `The days given for an answer: 1 to ${String(MAX_RESPONSE_DAYS)}, or none.`,
+      ),
+    );
+  }
+  const outcome = value.outcome ?? "pending";
+  if (
+    typeof outcome !== "string" ||
+    !(NAGPRA_CONSULTATION_OUTCOMES as readonly string[]).includes(outcome)
+  ) {
+    issues.push(
+      issue(
+        ["outcome"],
+        "invalid_outcome",
+        `The outcome is one of ${NAGPRA_CONSULTATION_OUTCOMES.join(", ")}.`,
+      ),
+    );
+  }
+  const notes = plain(value.notes, ["notes"], MAX_NAGPRA_TEXT, issues, false);
+  if (issues.length > 0) return { ok: false, issues };
+  return {
+    ok: true,
+    value: Object.freeze({
+      heldOn: value.heldOn as string,
+      method: method as NagpraConsultationMethod,
+      subject,
+      parties: Object.freeze(parties),
+      present,
+      proof,
+      receivedOn: receivedOn as string | null,
+      responseDays: responseDays as number | null,
+      outcome: outcome as NagpraConsultationOutcome,
+      notes,
+    }),
+  };
+}
