@@ -125,6 +125,9 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "sheet.kind.archival_unit": "Archival unit",
   "sheet.level": "Level of the units",
   "sheet.file": "CSV file or Excel workbook (.xlsx)",
+  "sheet.already_saved":
+    "This same file was saved as drafts here before, last on {day} ({count, plural, one {# draft} other {# drafts}}). Saving it again makes the drafts again.",
+  "sheet.save_again": "Yes, save it again",
   "sheet.check": "Check the file",
   "sheet.check_again": "Check again with these columns",
   "sheet.download_template": "Download a blank spreadsheet for this template",

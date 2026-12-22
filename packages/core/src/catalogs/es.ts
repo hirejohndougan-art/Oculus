@@ -169,6 +169,9 @@ export const ES: MessageCatalog = Object.freeze({
   "sheet.kind.archival_unit": "Unidad de archivo",
   "sheet.level": "Nivel de las unidades",
   "sheet.file": "Archivo CSV o libro de Excel (.xlsx)",
+  "sheet.already_saved":
+    "Este mismo archivo ya se guardó aquí como borradores, la última vez el {day} ({count, plural, one {# borrador} other {# borradores}}). Guardarlo de nuevo vuelve a crear los borradores.",
+  "sheet.save_again": "Sí, guardarlo de nuevo",
   "sheet.check": "Revisar el archivo",
   "sheet.check_again": "Revisar de nuevo con estas columnas",
   "sheet.download_template": "Descargar una hoja en blanco para esta plantilla",

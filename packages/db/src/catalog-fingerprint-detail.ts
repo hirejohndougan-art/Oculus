@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0625_nagpra_consultations.sql";
+export const CATALOG_DETAIL_MIGRATION = "0626_spreadsheet_import_files.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -255,6 +255,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sitemap_days: "e7dfec665faf38a2",
     sites: "e7cd749820df0b8d",
     spent_form_seals: "ab72996e8f988b44",
+    spreadsheet_import_files: "e8cf696250497d28",
     stage_sets: "1a531a71233c620f",
     storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
@@ -536,6 +537,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sitemap_days: "de2cabf5bf203262",
     sites: "14e18096417ca7c1",
     spent_form_seals: "1c7e510299dc0bcf",
+    spreadsheet_import_files: "0337e4d66a8d69f7",
     stage_sets: "6f8412491140667d",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
@@ -816,6 +818,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sitemap_days: "582f561331b9c57b",
     sites: "0bdc18d6eda6ca07",
     spent_form_seals: "f77bcc1943e7b368",
+    spreadsheet_import_files: "4ab6377feee8f5b5",
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
@@ -1094,6 +1097,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sitemap_days: "95c97a184d1620db",
     sites: "866b33086a7fb71c",
     spent_form_seals: "a0e938010268a6a6",
+    spreadsheet_import_files: "39ae610ddfe934c9",
     stage_sets: "a80da1d6e86754b5",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",

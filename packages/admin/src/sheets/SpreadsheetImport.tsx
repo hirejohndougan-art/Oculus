@@ -34,6 +34,13 @@ interface Plan {
   readonly skippedColumns: readonly { readonly column: string; readonly reason: string }[];
   readonly formulaLike: readonly { readonly row: number; readonly column: string }[];
   readonly rows: readonly Row[];
+  /** This file saved here before (T-116 part), or null. */
+  readonly alreadySaved?: {
+    readonly firstSavedAt: string;
+    readonly lastSavedAt: string;
+    readonly times: number;
+    readonly created: number;
+  } | null;
 }
 
 interface Saved {
@@ -51,6 +58,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const [plan, setPlan] = useState<Plan>();
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [skipRefused, setSkipRefused] = useState(false);
+  const [again, setAgain] = useState(false);
   const [saved, setSaved] = useState<Saved>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -65,23 +73,29 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const kind = kinds.includes(kindChoice) ? kindChoice : (kinds[0] ?? "");
   const fields = (chosen?.template.fields ?? []).filter((f) => FIELD_KINDS.has(f.kind));
 
-  function query(withMapping: boolean, skip: boolean): string {
+  function query(withMapping: boolean, skip: boolean, saving = false): string {
     const parts = [
       `template=${encodeURIComponent(chosen?.key ?? "")}`,
       `kind=${encodeURIComponent(kind)}`,
     ];
     if (kind === "archival_unit") parts.push(`level=${level}`);
     if (skip) parts.push("skipRefused=1");
+    if (saving && again) parts.push("again=1");
     if (withMapping) parts.push(`mapping=${encodeURIComponent(JSON.stringify(mapping))}`);
     return parts.join("&");
   }
 
-  async function send<T>(path: string, withMapping: boolean, skip = false): Promise<T | undefined> {
+  async function send<T>(
+    path: string,
+    withMapping: boolean,
+    skip = false,
+    saving = false,
+  ): Promise<T | undefined> {
     if (file === undefined || chosen === undefined || busy) return undefined;
     setBusy(true);
     setProblem(undefined);
     try {
-      return await api<T>(`${path}?${query(withMapping, skip)}`, {
+      return await api<T>(`${path}?${query(withMapping, skip, saving)}`, {
         method: "POST",
         file: { content: file, name: file.name },
         site: props.siteId,
@@ -266,6 +280,26 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
                 ))}
             </ul>
           ) : null}
+          {plan.alreadySaved == null ? null : (
+            <>
+              <Note tone="amber">
+                {t("sheet.already_saved", {
+                  day: plan.alreadySaved.lastSavedAt.slice(0, 10),
+                  count: plan.alreadySaved.created,
+                })}
+              </Note>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={again}
+                  onChange={(event) => {
+                    setAgain(event.currentTarget.checked);
+                  }}
+                />{" "}
+                {t("sheet.save_again")}
+              </label>
+            </>
+          )}
           {plan.refused === 0 ? null : (
             <label>
               <input
@@ -281,11 +315,18 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
           <p>
             <Button
               variant="primary"
-              isDisabled={busy || plan.wouldCreate === 0 || (plan.refused > 0 && !skipRefused)}
+              isDisabled={
+                busy ||
+                plan.wouldCreate === 0 ||
+                (plan.refused > 0 && !skipRefused) ||
+                (plan.alreadySaved != null && !again)
+              }
               onPress={() => {
-                void send<Saved>("/api/spreadsheet-imports", true, skipRefused).then((done) => {
-                  if (done !== undefined) setSaved(done);
-                });
+                void send<Saved>("/api/spreadsheet-imports", true, skipRefused, true).then(
+                  (done) => {
+                    if (done !== undefined) setSaved(done);
+                  },
+                );
               }}
             >
               {t("sheet.save")}
