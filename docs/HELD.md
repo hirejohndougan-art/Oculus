@@ -6,6 +6,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 - T-175b · The public dictionary · autopilot/T-175b · d014cf55 · built on main 47991e1 · tests passed 227 (dictionary page, books, public output, catalogs, public pages, i18n)
 - S-268 part b · The always-running app in one file · autopilot/S-268 · ce8a238 · built on main 80e4c67 · tests passed 33 (bundles, always-running app, the front's bundle choice) · no decision or migration number
+- T-171c2 · NAGPRA reminders, drafted notices and the screens · autopilot/T-171c2 · 3ba3771 · built on main e84684e · tests passed 48 (NAGPRA core, service, API, admin screens, settings); build and budgets passed (admin 547 of 570 KB) · no decision or migration number
 
 ## Phase 9: Blueprint's editor (John's page builder chat)
 
