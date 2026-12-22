@@ -64,7 +64,18 @@ export const PAGE_TEMPLATE_LAYOUTS: Readonly<Record<PageTemplate, readonly strin
 };
 
 /** The named colours of a theme. Every one is required. */
-export { THEME_COLOR_ROLES, type ThemeColorRole } from "./theme-color-roles.js";
+export {
+  BUNDLED_FONTS,
+  FONT_FILE_NAMES,
+  FONT_PATH,
+  THEME_COLOR_ROLES,
+  fontFaces,
+  fontFileName,
+  fontStack,
+  type BundledFont,
+  type FontWeight,
+  type ThemeColorRole,
+} from "./theme-color-roles.js";
 
 export { THEME_FONTS, type ThemeFont };
 

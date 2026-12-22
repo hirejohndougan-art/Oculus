@@ -101,7 +101,7 @@ import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
-import { HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
+import { BlueprintEditorLazy, HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
 import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
@@ -322,6 +322,12 @@ export const ROUTES: RouteObject[] = [
           {
             path: "sites/:siteId/design/headers-footers/:part/builder",
             element: <HeaderFooterBuilderLazy />,
+          },
+          // Blueprint's editor (T-199c): in place of the two above at the switch-over (T-199g).
+          { path: "sites/:siteId/design/pages/:pageId/editor", element: <BlueprintEditorLazy /> },
+          {
+            path: "sites/:siteId/design/headers-footers/:part/editor",
+            element: <BlueprintEditorLazy />,
           },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           { path: "sites/:siteId/item-messages", element: <ItemMessagesLazy /> },

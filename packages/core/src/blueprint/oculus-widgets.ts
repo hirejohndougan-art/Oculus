@@ -176,3 +176,17 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
       return undefined;
   }
 }
+
+/** The widgets of Blueprint's editor a header or footer holds (T-199d): what T-131's holds, and no more. */
+export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
+  "site-logo",
+  "nav-menu",
+  "search-form",
+  "heading",
+  "text-editor",
+  "button-group",
+  "icon-list",
+  "spacer",
+  "divider",
+  "oculus-block",
+]);

@@ -1,0 +1,445 @@
+/**
+ * The editor's calls, answered by Oculus (T-199c): each of Blueprint's own
+ * addresses it uses, over the staff API or worked out here. Drawing happens
+ * in the browser with the engine the public pages use, so the canvas is what
+ * visitors get and typing doesn't wait for the server. A call nobody answers
+ * is refused by name, never guessed.
+ */
+import {
+  blueprintCssParts,
+  drawBlueprint,
+  type CssSite,
+  type DrawSite,
+  type PageElement,
+  type PictureValue,
+  type Settings,
+  type WidgetElement,
+} from "@oculus/core/blueprint";
+import type { PageLayout } from "@oculus/core/builder";
+import { ApiError, api, problemText } from "../../../api";
+import { t } from "../../../i18n";
+import { confirmationOf, issuesOf, type Issue } from "../../../settings/templateForm";
+import { writeTarget, type RichBlock, type RichLink } from "../../richtext";
+import type { BlueprintHost, BlueprintRequest } from "../wp";
+import { assetUrl, postOf, savingOf, stackOf, titleOf } from "./config";
+import { Pictures } from "./pictures";
+import { ChangedElsewhere, asBlueprint, type EditedSite, type Target } from "./site";
+import { LinkProblem, editorElements, pageElementsOf, richHtml, type Values } from "./values";
+
+/** A refusal in the shape the editor reads. */
+export class EditorProblem extends Error {
+  readonly code: string;
+  readonly data: Readonly<Record<string, unknown>>;
+  constructor(code: string, message: string, data: Readonly<Record<string, unknown>> = {}) {
+    super(message);
+    this.code = code;
+    this.data = data;
+  }
+}
+
+/** One finding in the editor's "Before publishing" box; `id` is the element it's about. */
+interface Finding {
+  readonly id: string | null;
+  readonly code: string;
+  readonly msg: string;
+  readonly text: string;
+}
+
+export interface HostOptions {
+  readonly site: EditedSite;
+  readonly pictures: Pictures;
+  readonly media: BlueprintHost["media"];
+  /** Oculus's own widgets as the server draws them, once known. */
+  readonly own?: OwnWidgets;
+}
+
+/** Draws Oculus's own widgets (recently added, forms, the menu …), which need the site's records. */
+export interface OwnWidgets {
+  readonly know: (elements: readonly PageElement[]) => Promise<void>;
+  readonly html: (element: WidgetElement, settings: Settings) => string | undefined;
+}
+
+type Body = Readonly<Record<string, unknown>>;
+const list = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+export function blueprintHost(options: HostOptions): BlueprintHost {
+  const { site, pictures } = options;
+  const base = `/api/sites/${encodeURIComponent(site.siteId)}`;
+  const values: Values = {
+    get pages() {
+      return site.pages;
+    },
+    pictureUrl: (p) => pictures.url(p),
+  };
+  const shown = async (page: { readonly elements: readonly PageElement[] }) => {
+    await pictures.know(page.elements);
+    return editorElements(page.elements, values);
+  };
+
+  /* ---------------- drawing ---------------- */
+
+  const pictureUrl = (p: PictureValue) => pictures.url(p) || undefined;
+  const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
+  const drawSite: DrawSite = {
+    editor: true,
+    link: (link) => writeTarget(link as RichLink, site.pages),
+    picture: (p) => {
+      const src = pictureUrl(p);
+      return src === undefined ? undefined : { src };
+    },
+    richText: (content) => richHtml(content as readonly RichBlock[], site.pages),
+    search: { action: "#", name: "q", value: "" },
+    own: (element, settings) =>
+      options.own?.html(element, settings) ??
+      `<div class="bpb-editor-placeholder">${t("bp.own_placeholder")}</div>`,
+    words: {
+      newTab: t("bp.new_tab"),
+      search: t("bp.search"),
+      link: t("bp.link"),
+      addButtons: t("bp.add_buttons"),
+      widget: (name) => name,
+    },
+  };
+  /**
+   * The editor's elements as they can be drawn now: a link still being typed
+   * draws as no link, so the canvas never goes blank over it.
+   */
+  const drawable = (elements: readonly unknown[]): readonly PageElement[] =>
+    pageElementsOf(elements, { ...values, pages: site.pages, lenient: true });
+
+  async function ready(elements: readonly PageElement[]): Promise<void> {
+    await Promise.all([pictures.know(elements), options.own?.know(elements)]);
+  }
+
+  async function render(body: Body): Promise<unknown> {
+    const elements = drawable(list(body.elements));
+    await ready(elements);
+    const parts = blueprintCssParts(elements, cssSite);
+    return {
+      html: drawBlueprint(elements, drawSite),
+      fonts: "",
+      ...(body.parts === 1 ? { css: "", css_parts: parts } : { css: wholeCss(parts) }),
+    };
+  }
+
+  async function renderElements(body: Body): Promise<unknown> {
+    const items = list(body.items) as readonly {
+      readonly element: unknown;
+      readonly previous?: unknown;
+    }[];
+    const out = [];
+    for (const item of items) {
+      const [element] = drawable([item.element]);
+      if (element === undefined) continue;
+      await ready([element]);
+      const html = drawBlueprint([element], drawSite);
+      const before = item.previous === undefined ? undefined : drawable([item.previous]);
+      const { order, els } = blueprintCssParts([element], cssSite);
+      out.push({
+        id: element.id,
+        // The same markup: only its styles change, and the canvas keeps its place.
+        html: before !== undefined && drawBlueprint(before, drawSite) === html ? null : html,
+        css: { order, els },
+      });
+    }
+    return { items: out };
+  }
+
+  /* ---------------- saving ---------------- */
+
+  /** What was shown before publishing, and the page it was about: pressing Publish anyway answers it. */
+  let asked:
+    { readonly page: string; readonly others: boolean; readonly confirm: Confirm } | undefined;
+
+  async function copyFor(id: Target): Promise<object> {
+    const copy = site.copy(id);
+    if (copy === undefined) throw new EditorProblem("gone", t("builder.page_gone"));
+    return {
+      elements: await shown(copy.page),
+      pageSettings: {},
+      title: titleOf(site, id),
+      ...savingOf(site, id),
+    };
+  }
+
+  function savedReply(id: Target, target: "draft" | "") {
+    return { status: site.isLive(id) ? "publish" : "draft", target, ...savingOf(site, id) };
+  }
+
+  async function save(body: Body): Promise<unknown> {
+    const id = str(body.post_id);
+    const next = {
+      title: str(body.title),
+      page: {
+        v: 1 as const,
+        elements: pageElementsOf(list(body.elements), values) as never,
+      },
+    };
+    try {
+      await site.save(id, next, body.force === 1);
+    } catch (error) {
+      if (error instanceof ChangedElsewhere) {
+        throw new EditorProblem("bpb_conflict", t("bp.changed_elsewhere"), {
+          time: error.changedAt,
+          current: await copyFor(id),
+        });
+      }
+      throw refused(error);
+    }
+    if (body.status !== "publish") {
+      asked = undefined;
+      return savedReply(id, "draft");
+    }
+    return publish(id, JSON.stringify(next));
+  }
+
+  async function publish(id: Target, page: string): Promise<unknown> {
+    const answered = asked?.page === page ? asked : undefined;
+    asked = undefined;
+    const others = site.alsoPublished(id);
+    if (others.length > 0 && answered?.others !== true) {
+      asked = { page, others: true, confirm: [] };
+      throw blocked(false, [
+        { id: null, code: "other-pages", msg: t("bp.also_published"), text: others.join(", ") },
+      ]);
+    }
+    try {
+      await site.publish(id, answered?.confirm ?? []);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const issues = issuesOf(error.body);
+        const ask = confirmationOf(issues);
+        if (error.code === "confirmation_required" && ask.confirm.length > 0) {
+          asked = { page, others: true, confirm: ask.confirm };
+          throw blocked(
+            false,
+            ask.messages.map((msg, i) => finding(ask.confirm[i]?.code ?? "check", msg)),
+          );
+        }
+        if (issues.length > 0) {
+          throw blocked(
+            true,
+            issues.map((i) => ({ ...finding(i.code, i.message), id: elementAt(site, id, i) })),
+          );
+        }
+      }
+      throw refused(error);
+    }
+    return savedReply(id, "");
+  }
+
+  /* ---------------- everything else ---------------- */
+
+  async function templates(): Promise<readonly SavedTemplate[]> {
+    return (await api<{ templates: readonly SavedTemplate[] }>(`${base}/builder-templates`))
+      .templates;
+  }
+
+  async function answer({ path, method = "GET", data }: BlueprintRequest): Promise<unknown> {
+    const url = new URL(path, "https://editor.invalid");
+    const route = `${method} ${url.pathname}`;
+    const body = (data ?? {}) as Body;
+    const last = decodeURIComponent(url.pathname.split("/").at(-1) ?? "");
+    switch (route) {
+      case "POST /bpb/v1/render":
+        return render(body);
+      case "POST /bpb/v1/render-elements":
+        return renderElements(body);
+      case "POST /bpb/v1/save":
+        return save(body);
+      // The browser keeps its own copy of unsaved work: Oculus has no server autosave.
+      case "POST /bpb/v1/autosave":
+      case "DELETE /bpb/v1/autosave":
+        return {};
+      case "DELETE /bpb/v1/draft": {
+        const id = url.searchParams.get("post_id") ?? "";
+        await site.discard(id);
+        return copyFor(id);
+      }
+      case "POST /bpb/v1/publish-check":
+        // The canvas checks as it goes, and the server checks again when it publishes.
+        return { issues: [] };
+      case "GET /bpb/v1/revisions":
+        return revisions(url.searchParams.get("post_id") ?? "");
+      case "GET /bpb/v1/library/templates":
+        return (await templates()).map((one) => ({
+          id: one.id,
+          title: one.name,
+          type: one.kind,
+          modified: one.savedAt,
+        }));
+      case "POST /bpb/v1/library/templates":
+        return api(`${base}/builder-templates`, {
+          body: {
+            name: str(body.title).trim(),
+            kind: body.type === "page" ? "page" : "section",
+            blueprint: { v: 1, elements: pageElementsOf(list(body.elements), values) },
+          },
+        });
+      // Oculus ships no ready-made sections or pages of Blueprint's.
+      case "GET /bpb/v1/library/blocks":
+      case "GET /bpb/v1/library/pages":
+        return [];
+      case "GET /wp/v2/search":
+        return searchLinks(url.searchParams.get("search") ?? "");
+    }
+    if (route.startsWith("GET /bpb/v1/revisions/")) return revision(last);
+    if (route.startsWith("GET /bpb/v1/library/templates/")) {
+      const found = (await templates()).find((one) => one.id === last);
+      if (found === undefined) throw new EditorProblem("gone", t("bp.template_gone"));
+      return { elements: await shown(asBlueprint({ ...found, blocks: [] })) };
+    }
+    if (route.startsWith("DELETE /bpb/v1/library/templates/")) {
+      return api(`${base}/builder-templates/${encodeURIComponent(last)}`, { method: "DELETE" });
+    }
+    if (route.startsWith("GET /bpb/v1/document/")) {
+      if (!site.has(last)) throw new EditorProblem("gone", t("builder.page_gone"));
+      const post = postOf(site, last) as Body;
+      const { elements, pageSettings, title, ...saving } = (await copyFor(last)) as Body;
+      return {
+        id: last,
+        title,
+        status: post.status,
+        postType: "page",
+        templateType: post.templateType,
+        elements,
+        pageSettings,
+        saving,
+      };
+    }
+    throw new EditorProblem("not_here", t("bp.not_here"));
+  }
+
+  async function revisions(id: Target): Promise<unknown> {
+    if (id === "header" || id === "footer") return [];
+    const reply = await api<{ revisions: readonly RevisionEntry[] }>(
+      `${base}/pages/${encodeURIComponent(id)}/revisions`,
+    );
+    return reply.revisions.map((r) => ({
+      id: `${id}:${String(r.revision)}`,
+      date: r.publishedAt,
+      author: r.title,
+      autosave: false,
+    }));
+  }
+
+  async function revision(key: string): Promise<unknown> {
+    const [id = "", n = ""] = key.split(":");
+    const found = await api<RevisionEntry & { layout?: PageLayout; blueprint?: never }>(
+      `${base}/pages/${encodeURIComponent(id)}/revisions/${encodeURIComponent(n)}`,
+    );
+    return {
+      elements: await shown(asBlueprint({ ...found, blocks: [] })),
+      page_settings: {},
+      title: found.title,
+    };
+  }
+
+  /** Where a link can go, for the words typed: the site's pages first, then its records. */
+  async function searchLinks(words: string): Promise<unknown> {
+    const term = words.trim().toLowerCase();
+    if (term === "") return [];
+    const pages = site.pages
+      .filter((p) => p.title.toLowerCase().includes(term) || p.address.includes(term))
+      .slice(0, 5)
+      .map((p) => ({ id: p.id, title: p.title, url: p.address, type: "post", subtype: "page" }));
+    let records: readonly { readonly recordId: string; readonly title: string }[] = [];
+    try {
+      const q = encodeURIComponent(words.trim());
+      records = (
+        await api<{ records: typeof records }>(`/api/records?q=${q}&limit=5`, { site: site.siteId })
+      ).records;
+    } catch {
+      // The site's pages are still offered.
+    }
+    return [
+      ...pages,
+      ...records.map((r) => ({
+        id: r.recordId,
+        title: r.title,
+        url: `record:${r.recordId}`,
+        type: "post",
+        subtype: "record",
+      })),
+    ];
+  }
+
+  return {
+    media: options.media,
+    fetch: async (request) => {
+      try {
+        return await answer(request);
+      } catch (error) {
+        if (error instanceof EditorProblem) throw error;
+        if (error instanceof LinkProblem) {
+          throw new EditorProblem("bad_link", t("bp.bad_link", { typed: error.message }), {
+            id: error.elementId,
+          });
+        }
+        throw new EditorProblem("refused", problemText(error));
+      }
+    },
+  };
+}
+
+type Confirm = readonly { readonly code: string; readonly key: string }[];
+
+interface SavedTemplate {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: "section" | "page";
+  readonly savedAt: string;
+  readonly layout?: PageLayout;
+}
+
+interface RevisionEntry {
+  readonly revision: number;
+  readonly title: string;
+  readonly publishedAt: string;
+}
+
+const finding = (code: string, msg: string): Finding => ({ id: null, code, msg, text: "" });
+
+const blocked = (stop: boolean, issues: readonly Finding[]): EditorProblem =>
+  new EditorProblem("bpb_publish_blocked", t("bp.not_published"), { issues, blocked: stop });
+
+/** The rules of every device as one stylesheet, for a preview. */
+function wholeCss(parts: ReturnType<typeof blueprintCssParts>): string {
+  return parts.queries
+    .map(([device, query]) => {
+      const css = parts.order.map((id) => parts.els[id]?.[device] ?? "").join("");
+      return css === "" || query === "" ? css : `${query}{${css}}`;
+    })
+    .join("");
+}
+
+/** The element a server's problem is about, from its place in the page. */
+function elementAt(site: EditedSite, id: Target, issue: Issue): string | null {
+  const at = issue.path.lastIndexOf("blueprint");
+  if (at < 0) return null;
+  let here: unknown = site.copy(id)?.page;
+  let element: string | null = null;
+  for (const step of issue.path.slice(at + 1)) {
+    if (typeof here !== "object" || here === null) break;
+    here = (here as Readonly<Record<string | number, unknown>>)[step];
+    const own = (here as { readonly id?: unknown; readonly elType?: unknown } | undefined) ?? {};
+    if (typeof own.id === "string" && own.elType !== undefined) element = own.id;
+  }
+  return element;
+}
+
+/** A save the server refused, in words: its first problem, and how many more. */
+function refused(error: unknown): Error {
+  if (!(error instanceof ApiError))
+    return error instanceof Error ? error : new Error(String(error));
+  const issues = issuesOf(error.body);
+  const [first] = issues;
+  if (first === undefined) return error;
+  return new EditorProblem(
+    "refused",
+    issues.length === 1
+      ? first.message
+      : t("bp.more_problems", { message: first.message, count: issues.length - 1 }),
+  );
+}

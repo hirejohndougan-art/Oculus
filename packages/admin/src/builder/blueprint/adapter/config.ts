@@ -1,0 +1,216 @@
+/**
+ * The editor's settings (`BPB_CONFIG`) made from Oculus's own lists (T-199c):
+ * the closed set of widgets and their controls, the site's theme colours and
+ * fonts, the icons, and the stylesheets the canvas draws with.
+ */
+import {
+  ALL_WIDGETS,
+  BLUEPRINT_ASSETS,
+  HEADER_FOOTER_ELEMENTS,
+  HEADER_WIDGETS,
+  ICONS,
+  THEME_FONTS,
+  blueprintBaseCss,
+  blueprintThemeCss,
+  fontFaces,
+  fontStack,
+  settingBlock,
+  type Setting,
+  type ThemeFont,
+} from "@oculus/core/blueprint";
+import { t } from "../../../i18n";
+import { COLOR_LABELS, COLOR_ROLES, FONTS, type SiteThemeView } from "../../../sitedesign/types";
+import a11yAuditUrl from "../canvas/a11y-audit.js?url";
+import canvasCssUrl from "../canvas/canvas.css?url";
+import canvasUrl from "../canvas/canvas.js?url";
+import type { BlueprintConfig } from "../open";
+import { isPart, type EditedSite, type Target } from "./site";
+
+/** How wide a boxed section's content is: the public pages' own width. */
+const CONTENT_WIDTH = "62rem";
+
+const isFont = (font: string): font is ThemeFont =>
+  (THEME_FONTS as readonly string[]).includes(font);
+export const stackOf = (font: string): string =>
+  isFont(font) ? fontStack(font) : fontStack("system-sans");
+
+/** A mask or pattern as an address that needs no request. */
+export const assetUrl = (name: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(BLUEPRINT_ASSETS[name] ?? "").replace(
+    /['()]/g,
+    (c) => `%${c.charCodeAt(0).toString(16)}`,
+  )}`;
+
+type Look = SiteThemeView["effective"];
+
+function themeCss(look: Look): string {
+  const { heading, body, mono } = look.fonts;
+  const used = [heading, body, mono].filter(isFont);
+  return [
+    ...fontFaces(used),
+    `body{margin:0;background:${look.colors.page};color:${look.colors.text};font:16px/1.6 ${stackOf(body)}}`,
+    blueprintThemeCss({
+      colors: look.colors,
+      fonts: { heading: stackOf(heading), body: stackOf(body), mono: stackOf(mono) },
+      contentWidth: CONTENT_WIDTH,
+    }),
+  ].join("");
+}
+
+/** The canvas's empty document: the editor fills it in, and gives it its styles. */
+function canvasHtml(language: string): string {
+  const url = (path: string) => path.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return (
+    `<!DOCTYPE html><html lang="${url(language)}"><head><meta charset="utf-8">` +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    `<link rel="stylesheet" href="${url(canvasCssUrl)}"></head><body>` +
+    '<main class="bpb bpb-doc" id="bpb-root"></main>' +
+    `<script src="${url(a11yAuditUrl)}"></script><script src="${url(canvasUrl)}"></script></body></html>`
+  );
+}
+
+/** Tabs a control's block is shown under, and each control told which. */
+function widgetConfig(name: string): object {
+  const info = ALL_WIDGETS[name];
+  if (info === undefined) throw new Error(`no widget ${name}`);
+  const sections: object[] = [];
+  const controls: object[] = [];
+  const defaults: Record<string, unknown> = {};
+  for (const id of info.sections) {
+    const block = settingBlock(id);
+    if (block === undefined) continue;
+    sections.push({
+      id: block.id,
+      label: block.label,
+      tab: block.tab,
+      condition: block.condition ?? [],
+    });
+    for (const control of block.controls) {
+      if (control.default !== undefined) defaults[control.name] = editorDefault(control);
+      controls.push({ ...control, tab: block.tab, section: block.id, ...editorControl(control) });
+    }
+  }
+  return {
+    name,
+    title: info.title,
+    icon: info.icon,
+    type: info.type,
+    categories: info.categories,
+    keywords: info.keywords,
+    show: info.show || HEADER_WIDGETS.has(name),
+    /** Where it may go: a page, or a header or footer. */
+    on: { page: !HEADER_WIDGETS.has(name), part: HEADER_FOOTER_ELEMENTS.has(name) },
+    sections,
+    controls,
+    defaults,
+    initial: null,
+    nested: null,
+  };
+}
+
+/** A block kept whole from the old builder has no control of its own here. */
+const editorControl = (control: Setting): object =>
+  control.type === "block" ? { type: "hidden" } : {};
+
+/** Defaults are stored values; only formatted text looks different in the editor. */
+const editorDefault = (control: Setting): unknown =>
+  control.type === "wysiwyg" && Array.isArray(control.default) ? "" : control.default;
+
+export interface OpenWith {
+  readonly site: EditedSite;
+  readonly id: Target;
+  readonly look: Look;
+  readonly user: { readonly id: string; readonly name: string };
+  readonly language: string;
+  readonly elements: readonly object[];
+}
+
+/** The page's place in the editor: what it's called, whether it is live, and where its links go. */
+export function postOf(site: EditedSite, id: Target): object {
+  const part = isPart(id);
+  const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
+  return {
+    id,
+    title: titleOf(site, id),
+    status: site.isLive(id) ? "publish" : "draft",
+    type: "page",
+    typeLabel: t("bp.page"),
+    typeLabelPlural: t("bp.pages"),
+    canPublish: true,
+    link: "",
+    previewUrl: "",
+    canvasUrl: "",
+    listUrl: list,
+    templateType: part ? id : "",
+  };
+}
+
+export function titleOf(site: EditedSite, id: Target): string {
+  if (id === "header") return t("builder.hf.title_header");
+  if (id === "footer") return t("builder.hf.title_footer");
+  return site.copy(id)?.title ?? "";
+}
+
+/** What the editor needs to know to save safely (its "saving" settings). */
+export function savingOf(site: EditedSite, id: Target): object {
+  const changedAt = site.changedAt(id);
+  return {
+    versions: site.versions(id),
+    draft: site.hasDraft(id) ? { name: "", time: changedAt ?? "" } : null,
+    savedAt: changedAt ?? "",
+    interval: 60,
+  };
+}
+
+export function editorConfig(open: OpenWith): BlueprintConfig {
+  const { site, id, look } = open;
+  const post = postOf(site, id) as { readonly listUrl: string };
+  const widgets = Object.fromEntries(
+    Object.keys(ALL_WIDGETS).map((name) => [name, widgetConfig(name)]),
+  );
+  return {
+    post,
+    elements: open.elements,
+    pageSettings: {},
+    widgets,
+    categories: [
+      { id: "layout", title: t("bp.cat.layout") },
+      { id: "basic", title: t("bp.cat.basic") },
+      { id: "general", title: t("bp.cat.general") },
+      { id: "content", title: t("bp.cat.content") },
+      { id: "site", title: t("bp.cat.site") },
+      { id: "oculus", title: "Oculus" },
+    ],
+    kit: {
+      colors: COLOR_ROLES.map((role) => ({
+        _id: role,
+        title: COLOR_LABELS[role],
+        color: look.colors[role],
+      })),
+      custom_colors: [],
+      fonts: (["heading", "body", "mono"] as const).map((use) => ({
+        _id: use,
+        title: t(`bp.font.${use}`),
+        family: FONTS[look.fonts[use]] ?? look.fonts[use],
+        weight: "",
+      })),
+      bp_tablet: 1023,
+      bp_mobile: 767,
+    },
+    // The theme is changed in Site Design, not here.
+    canEditKit: false,
+    canSaveTemplates: true,
+    icons: ICONS,
+    fonts: { system: THEME_FONTS, google: [], names: FONTS },
+    breakpoints: { tablet: 1023, mobile: 767 },
+    devices: ["desktop", "tablet", "mobile"],
+    user: open.user,
+    dashboard: post.listUrl,
+    notes: [],
+    saving: savingOf(site, id),
+    publishCheck: { mode: "warn", canOverride: true },
+    baseCss: blueprintBaseCss({ asset: assetUrl, editor: true }),
+    themeCss: themeCss(look),
+    canvasHtml: canvasHtml(open.language),
+  };
+}

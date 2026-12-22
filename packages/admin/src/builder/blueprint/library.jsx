@@ -46,7 +46,7 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 	const previewRef = useRef( null );
 	previewRef.current = preview;
 	const back = useRef( null );
-	const [ tab, setTab ] = useState( 'blocks' );
+	const [ tab, setTab ] = useState( 'mine' );
 	const [ blocks, setBlocks ] = useState( null );
 	const [ pages, setPages ] = useState( null );
 	const [ mine, setMine ] = useState( null );
@@ -60,8 +60,6 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 
 	const loadMine = () => apiFetch( { path: '/bpb/v1/library/templates' } ).then( setMine ).catch( () => setMine( [] ) );
 	useEffect( () => {
-		apiFetch( { path: '/bpb/v1/library/blocks' } ).then( setBlocks ).catch( () => setBlocks( [] ) );
-		apiFetch( { path: '/bpb/v1/library/pages' } ).then( setPages ).catch( () => setPages( [] ) );
 		loadMine();
 		if ( dialog.current ) {
 			dialog.current.focus();
@@ -115,23 +113,6 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 		}
 		apiFetch( { path: '/bpb/v1/library/templates/' + t.id, method: 'DELETE' } ).then( loadMine );
 	};
-	const importFile = ( e ) => {
-		const file = e.target.files && e.target.files[ 0 ];
-		if ( ! file ) {
-			return;
-		}
-		setErr( '' );
-		setBusy( true );
-		file.text().then( ( data ) => apiFetch( { path: '/bpb/v1/library/import', method: 'POST', data: { data } } ) ).then( () => {
-			setBusy( false );
-			setTab( 'mine' );
-			loadMine();
-		} ).catch( ( ex ) => {
-			setBusy( false );
-			setErr( ( ex && ex.message ) || __( 'Import failed.', 'blueprint-builder' ) );
-		} );
-	};
-
 	const query = q.trim().toLowerCase();
 	const words = query.split( /\s+/ ).filter( Boolean );
 	const list = 'pages' === tab ? pages || [] : blocks || [];
@@ -163,8 +144,6 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 				<div className="bpb-modal__head">
 					<h2>{ replacing ? __( 'Replace with…', 'blueprint-builder' ) : __( 'Library', 'blueprint-builder' ) }</h2>
 					<div className="bpb-seg bpb-library__tabs" role="tablist" hidden={ !! preview }>
-						<button type="button" role="tab" aria-selected={ 'blocks' === tab } className={ 'blocks' === tab ? 'is-active' : '' } onClick={ () => setTab( 'blocks' ) }>{ __( 'Blocks', 'blueprint-builder' ) }</button>
-						<button type="button" role="tab" aria-selected={ 'pages' === tab } className={ 'pages' === tab ? 'is-active' : '' } onClick={ () => setTab( 'pages' ) }>{ __( 'Pages', 'blueprint-builder' ) }</button>
 						<button type="button" role="tab" aria-selected={ 'mine' === tab } className={ 'mine' === tab ? 'is-active' : '' } onClick={ () => setTab( 'mine' ) }>{ __( 'My templates', 'blueprint-builder' ) }</button>
 					</div>
 					<button type="button" className="bpb-icon-btn" onClick={ onClose } aria-label={ __( 'Close', 'blueprint-builder' ) }><Icon name="close" /></button>
@@ -181,7 +160,7 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 							onReplace={ onReplace }
 						/>
 					) }
-					{ ! preview && replacing && <p className="bpb-field-notice">{ __( 'Pick a block, page or saved template. It takes the place of the section you right-clicked. Undo with Ctrl+Z.', 'blueprint-builder' ) }</p> }
+					{ ! preview && replacing && <p className="bpb-field-notice">{ __( 'Pick a saved template. It takes the place of the section you right-clicked. Undo with Ctrl+Z.', 'blueprint-builder' ) }</p> }
 					{ ! preview && err && <p className="bpb-field__help bpb-field__help--error" role="alert">{ err }</p> }
 					{ ! preview && ( 'blocks' === tab || 'pages' === tab ) && (
 						<>
@@ -233,10 +212,6 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 					{ ! preview && 'mine' === tab && (
 						<>
 							<div className="bpb-library__import">
-								<label className="bpb-btn bpb-btn--secondary bpb-btn--sm">
-									{ __( 'Import .json file', 'blueprint-builder' ) }
-									<input type="file" accept=".json,application/json" onChange={ importFile } className="screen-reader-text" />
-								</label>
 								<span className="bpb-field__help">{ __( 'Save a section or page as a template from the right-click menu or the page menu.', 'blueprint-builder' ) }</span>
 							</div>
 							{ ! mine && <p className="bpb-empty-note">{ __( 'Loading…', 'blueprint-builder' ) }</p> }
@@ -258,7 +233,6 @@ export function LibraryModal( { onClose, onInsert, mode, onReplace, replaceLabel
 												</span>
 												{ /* translators: %s: template name */ }
 												<button type="button" className="bpb-icon-btn bpb-library__peek-icon" onClick={ ( e ) => openPreview( { key: 't' + t.id, title: t.title, load: () => loadTemplate( t ) }, e ) } aria-label={ sprintf( __( 'Preview template %s', 'blueprint-builder' ), t.title ) } title={ __( 'Preview at desktop and phone width', 'blueprint-builder' ) }><Icon name="eye" size={ 16 } /></button>
-												<a className="bpb-icon-btn" href={ t.edit } title={ __( 'Edit template', 'blueprint-builder' ) } aria-label={ sprintf( __( 'Edit template %s', 'blueprint-builder' ), t.title ) }><Icon name="pencil" size={ 16 } /></a>
 												{ ! replacing && <button type="button" className="bpb-icon-btn bpb-icon-btn--danger" onClick={ () => remove( t ) } aria-label={ sprintf( __( 'Delete template %s', 'blueprint-builder' ), t.title ) }><Icon name="trash" size={ 16 } /></button> }
 											</div>
 										</li>
