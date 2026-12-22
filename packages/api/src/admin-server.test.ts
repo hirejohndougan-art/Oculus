@@ -23,7 +23,14 @@ import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
 import { migrate } from "@oculus/db";
 import { STORE_MARKER } from "@oculus/service";
-import { ADMIN_CSP, adminFileFor, loadAdminFiles, type AdminFiles } from "./admin-files.js";
+import {
+  ADMIN_CSP,
+  adminFileFor,
+  adminPageHeaders,
+  loadAdminFiles,
+  type AdminFiles,
+} from "./admin-files.js";
+import { mapTileOriginReader } from "./map-tile-origin.js";
 import { runAdminCli } from "./admin-cli.js";
 import {
   SCANNING_OFF_WARNING,
@@ -421,7 +428,16 @@ describe("the built admin on the admin's origin", () => {
     for (const url of ["/", "/sign-in", "/assets/index-abc.js", "/fonts/a.woff2"]) {
       const response = await app.inject({ method: "GET", url });
       expect(response.statusCode, url).toBe(200);
-      expect(response.headers["content-security-policy"]).toBe(ADMIN_CSP);
+      // A page may also show the map tile provider's pictures (S-493b); no other file may.
+      expect(response.headers["content-security-policy"]).toBe(
+        url.includes(".")
+          ? ADMIN_CSP
+          : ADMIN_CSP.replace(
+              "img-src 'self' data:;",
+              "img-src 'self' data: https://tile.openstreetmap.org;",
+            ),
+      );
+      expect(response.headers["referrer-policy"]).toBe("no-referrer");
       expect(response.headers["x-content-type-options"]).toBe("nosniff");
       expect(response.headers["cache-control"]).toBe("no-store");
     }
@@ -432,6 +448,36 @@ describe("the built admin on the admin's origin", () => {
     expect(page.body).toContain("<title>Oculus</title>");
     const head = await app.inject({ method: "HEAD", url: "/" });
     expect(head.statusCode).toBe(200);
+  });
+
+  it("opens the admin without the map's host when the database can't say (S-493b)", async () => {
+    // A database that never answers holds the page back a moment, never for good.
+    const silent = {
+      transaction: () => new Promise(() => undefined),
+    } as unknown as Database;
+    const failing = {
+      transaction: () => Promise.reject(new Error("no database")),
+    } as unknown as Database;
+    expect(await mapTileOriginReader(silent, 20)()).toBeUndefined();
+    expect(await mapTileOriginReader(failing)()).toBeUndefined();
+    // Asked for once at a time.
+    let asked = 0;
+    const counting = {
+      transaction: () => {
+        asked += 1;
+        return Promise.resolve({ set: false });
+      },
+    } as unknown as Database;
+    const read = mapTileOriginReader(counting);
+    expect(await Promise.all([read(), read(), read()])).toEqual(
+      Array(3).fill("https://tile.openstreetmap.org"),
+    );
+    expect(asked).toBe(1);
+    await read();
+    expect(asked).toBe(2);
+    for (const bad of ["https://a.example; script-src *", "http://a.example", "*", "", null, 3]) {
+      expect(adminPageHeaders(bad)["content-security-policy"]).toBe(ADMIN_CSP);
+    }
   });
 
   it("keeps the API's own policy on API replies, and never answers /api with a page", async () => {

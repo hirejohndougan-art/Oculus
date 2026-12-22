@@ -7251,7 +7251,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           run,
           mayChangePublicOutput,
         ),
-      ["recordPosition", "setRecordPosition"],
+      ["recordPosition", "recordPositionMap", "setRecordPosition"],
     ),
     ...onDemand<HiddenAssetOperations>(
       async () =>

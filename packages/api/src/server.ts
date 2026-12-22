@@ -66,7 +66,8 @@
  * 10. The built admin (admin-files.ts, T-045, D-081), when `options.admin`
  *    is given: `GET`/`HEAD` on the admin's own origin only, answered from
  *    files read into memory at startup, with the admin's own CSP
- *    (`ADMIN_SECURITY_HEADERS`) in place of the API's; every other reply
+ *    (`ADMIN_SECURITY_HEADERS`; a page's also names the map tile
+ *    provider's origin for images, D-640) in place of the API's; every other reply
  *    keeps `SECURITY_HEADERS`. When the admin's origin is https, the
  *    replies on it that pass through onSend (all but hijacked file streams
  *    and sendDirect's) also carry `Strict-Transport-Security` (`ADMIN_HSTS`,
@@ -122,7 +123,13 @@ import {
   isExactMediaType,
   FORM_TYPE,
 } from "./body.js";
-import { ADMIN_SECURITY_HEADERS, adminFileFor, type AdminFiles } from "./admin-files.js";
+import {
+  ADMIN_SECURITY_HEADERS,
+  adminFileFor,
+  adminPageHeaders,
+  type AdminFile,
+  type AdminFiles,
+} from "./admin-files.js";
 import {
   OCULUS_COOKIES,
   cookieHeaderProblem,
@@ -233,9 +240,15 @@ export interface ServerOptions {
   readonly routes?: readonly OculusRoute[];
   /**
    * The built admin (admin-files.ts): served on `origin` only, which must be
-   * one of `OCULUS_ORIGINS`.
+   * one of `OCULUS_ORIGINS`. `imageOrigin` is asked for each time a page
+   * (never another file) is sent: the one other origin it may load images
+   * from (the map tile provider's, S-493b, D-640), or undefined for none.
    */
-  readonly admin?: { readonly origin: string; readonly files: AdminFiles };
+  readonly admin?: {
+    readonly origin: string;
+    readonly files: AdminFiles;
+    readonly imageOrigin?: () => Promise<string | undefined>;
+  };
   /**
    * The public hosts' home pages until Phase 4 (public-home.ts, D-109): each
    * origin must be one of `OCULUS_ORIGINS` and not on the admin's host.
@@ -869,7 +882,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const adminHost = admin === undefined ? undefined : new URL(admin.origin).host;
   const adminProtocol = admin === undefined ? undefined : new URL(admin.origin).protocol;
   /** Replies that are admin files: they get the admin's headers in onSend. */
-  const adminReplies = new WeakSet<FastifyRequest>();
+  const adminReplies = new WeakMap<FastifyRequest, Readonly<Record<string, string>>>();
+  /** An admin file's headers; a page's name the tile provider's origin too. Never rejects. */
+  const adminHeadersFor = async (file: AdminFile): Promise<Readonly<Record<string, string>>> => {
+    if (admin?.imageOrigin === undefined || !file.type.startsWith("text/html")) {
+      return ADMIN_SECURITY_HEADERS;
+    }
+    // Not known (a database that can't answer): the page opens without the map's pictures.
+    return adminPageHeaders(await admin.imageOrigin().catch(() => undefined));
+  };
   const adminHostname = admin === undefined ? undefined : new URL(admin.origin).hostname;
   for (const home of options.publicHomes ?? []) {
     if (!origins.has(home.origin)) {
@@ -987,8 +1008,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       done();
       return;
     }
-    adminReplies.add(request);
-    void reply.code(200).type(file.type).send(file.body);
+    void adminHeadersFor(file).then((headers) => {
+      adminReplies.set(request, headers);
+      void reply.code(200).type(file.type).send(file.body);
+    });
   });
 
   // A public host's request runs in its visitor's language scope (T-139a4b,
@@ -1128,9 +1151,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       reply.removeHeader("set-cookie");
       throw new Error("a Set-Cookie header broke the cookie rules");
     }
-    const headers = adminReplies.has(request)
-      ? ADMIN_SECURITY_HEADERS
-      : homeReplies.has(request)
+    const headers =
+      adminReplies.get(request) ??
+      (homeReplies.has(request)
         ? PUBLIC_HOME_SECURITY_HEADERS
         : iiifReplies.has(request)
           ? IIIF_SECURITY_HEADERS
@@ -1140,7 +1163,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
               ? pageSecurityHeaders(pageReplies.get(request))
               : scriptReplies.has(request)
                 ? SCRIPT_SECURITY_HEADERS
-                : SECURITY_HEADERS;
+                : SECURITY_HEADERS);
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -1235,8 +1258,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     ) {
       const file = adminFileFor(admin.files, path);
       if (file !== undefined) {
-        adminReplies.add(request);
-        return reply.code(200).type(file.type).send(file.body);
+        return adminHeadersFor(file).then((headers) => {
+          adminReplies.set(request, headers);
+          return reply.code(200).type(file.type).send(file.body);
+        });
       }
     }
     // A public host's home page (rule 13): `/` only, GET and HEAD only.

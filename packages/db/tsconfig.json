@@ -25,6 +25,7 @@
       "@oculus/core/newspaper-batch": ["../core/src/newspaper-batch.ts"],
       "@oculus/core/profiles": ["../core/src/profiles.ts"],
       "@oculus/core/mods": ["../core/src/mods.ts"],
+      "@oculus/core/map-picker": ["../core/src/map-picker.ts"],
       "@oculus/core/map-points": ["../core/src/map-points.ts"],
       "@oculus/core/collection-use": ["../core/src/collection-use.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],

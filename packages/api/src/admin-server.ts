@@ -116,6 +116,7 @@ import {
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
+import { mapTileOriginReader } from "./map-tile-origin.js";
 import { EditorPasses } from "./editor-bar.js";
 import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
@@ -736,6 +737,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     admin = {
       origin: adminOrigin,
       files: options.adminFiles ?? loadAdminFiles(options.adminDir ?? DEFAULT_ADMIN_DIR),
+      imageOrigin: mapTileOriginReader(options.db),
     };
   }
 

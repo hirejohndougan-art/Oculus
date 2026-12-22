@@ -3,16 +3,20 @@
  * for any record but a place (a place has its own coordinates field): a
  * latitude and longitude typed in, and how exactly a public map may show
  * it: exactly, blurred to about a kilometre (a grave, a find site, a
- * private house), or not at all. The server says who may change it;
+ * private house), or not at all. Or picked on a map (S-493b, D-640), which
+ * fills in the same two fields; the map's provider is asked for nothing
+ * until someone opens it. The server says who may change the position;
  * someone who can't see the record doesn't see the panel.
  */
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "./controls";
 import styles from "./Records.module.css";
+
+const MapPicker = lazy(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
 
 const PRECISIONS = ["exact", "blurred", "hidden"] as const;
 
@@ -83,6 +87,7 @@ function PositionForm(props: {
   );
   const [precision, setPrecision] = useState<string>(view.position?.precision ?? "exact");
   const [busy, setBusy] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
 
   const lat = coordinate(latitude, 90);
   const lng = coordinate(longitude, 180);
@@ -118,6 +123,30 @@ function PositionForm(props: {
       )}
       {view.canChange ? (
         <>
+          <div className={styles.actions}>
+            <Button
+              variant="secondary"
+              expanded={mapOpen}
+              onPress={() => {
+                setMapOpen(!mapOpen);
+              }}
+            >
+              {mapOpen ? t("position.pick_close") : t("position.pick")}
+            </Button>
+          </div>
+          {mapOpen ? (
+            <Suspense fallback={<p role="status">{t("position.map.loading")}</p>}>
+              <MapPicker
+                siteId={props.siteId}
+                recordId={props.recordId}
+                point={lat === undefined || lng === undefined ? undefined : { lat, lng }}
+                onPick={(point) => {
+                  setLatitude(String(point.lat));
+                  setLongitude(String(point.lng));
+                }}
+              />
+            </Suspense>
+          ) : null}
           <TextInput
             label={t("position.latitude")}
             value={latitude}

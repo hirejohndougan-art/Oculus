@@ -6290,3 +6290,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - The function can't see field visibility, so the public map (S-494) must show such a point only when the record's public output links to `placeId`, as `public_records_naming`'s caller does (D-147).
 - D-179 keeps a place's position private unless a site's manager puts it on a map, so S-494's map block uses fallback points only when its manager turns on "Use linked places' positions" (off by default); otherwise it drops every point with `placeId`.
 - Rejected: copying the place's coordinates into `record_positions` (goes stale when the place moves); blurring fallback points (the place's coordinates are already public on its own page).
+
+## D-640 — The admin's pages may show pictures from the map provider's one host, for the position picker (S-493b part 2; John, 2026-12-22: yes; S-493b chat)
+
+- Each page of the admin names the System settings' tile provider's origin (D-179) in `img-src`, read when the page is sent; no other file, directive or host is loosened. No maps, a provider core refuses, or no answer in a second: the policy stays as it was.
+- The whole admin is one page, so the policy can't be loosened for the picker's screen alone; a provider changed in System settings holds from the next page load.
+- The page stays `no-referrer`; only the tile images send the admin's origin, which OpenStreetMap's policy asks for. Nothing is fetched until someone opens the map, and then only the tiles shown.
+- Rejected: proxying tiles through Oculus (D-179); a script map library (a dependency for one panel).

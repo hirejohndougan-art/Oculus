@@ -16,12 +16,32 @@
  * so it takes `records.publish` where the record is and passes the
  * deployment's `mayChangePublicOutput` ("publish"), as its TK Labels do. A
  * record the person can't see is `unknown_record`.
+ *
+ * **The map it is picked on** (S-493b, D-640). `recordPositionMap` gives the
+ * System settings' tile provider (D-179; null for none) and, for a record
+ * that links to a place with coordinates the person may see, that place as
+ * where the map opens. Only for someone who may change the position.
  */
-import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
-import { lockRecord, readRecordPlace, readWorkflowState, type Queryable } from "@oculus/db";
+import {
+  isRecordId,
+  issue,
+  mapTilesOf,
+  validateMapTiles,
+  type MapTiles,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
+import {
+  lockRecord,
+  readRecordPlace,
+  readSystemSettings,
+  readWorkflowState,
+  type Queryable,
+} from "@oculus/db";
 import {
   deleteRecordPosition,
   isRecordPositionPrecision,
+  readLinkedPlacePoints,
   readRecordPosition,
   saveRecordPosition,
   type RecordPosition,
@@ -37,9 +57,19 @@ export interface RecordPositionView {
   readonly canChange: boolean;
 }
 
+/** What the position picker draws: the tile provider, and where to open. */
+export interface RecordPositionMap {
+  /** Null when the install has no maps, or its stored provider can't be used. */
+  readonly tiles: MapTiles | null;
+  /** The first place the record links to that the person may see and that has coordinates. */
+  readonly linkedPlace: { readonly latitude: number; readonly longitude: number } | null;
+}
+
 export interface RecordPositionOperations {
   /** The record's own position (or null), for anyone who may see the record. */
   recordPosition(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionView>>;
+  /** The map to pick the record's position on, for anyone who may change it. */
+  recordPositionMap(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionMap>>;
   /**
    * `{ position: { latitude, longitude, precision? } }` sets or changes it
    * (precision `exact` when left out); `{ position: null }` takes it off.
@@ -136,7 +166,14 @@ export function recordPositionOperations(
     recordId: unknown,
     mode: "read" | "write",
   ): Promise<
-    | { ok: true; recordId: RecordId; userId: string; edits: boolean; published: boolean }
+    | {
+        ok: true;
+        recordId: RecordId;
+        userId: string;
+        edits: boolean;
+        published: boolean;
+        checker: RecordAccess;
+      }
     | ServiceRefusal
   > {
     if (!isRecordId(recordId)) {
@@ -178,6 +215,7 @@ export function recordPositionOperations(
       userId: access.userId,
       edits: published ? publishes : publishes || edits,
       published,
+      checker,
     };
   }
 
@@ -199,6 +237,33 @@ export function recordPositionOperations(
         const found = await recordFor(tx, who, recordId, "read");
         if (!found.ok) return found;
         return { ok: true, value: await view(tx, who.organizationId, found) };
+      });
+    },
+
+    recordPositionMap(context, recordId) {
+      return run("recordPositionMap", context, async (tx, who) => {
+        const found = await recordFor(tx, who, recordId, "read");
+        if (!found.ok) return found;
+        if (!found.edits) return NOT_PERMITTED();
+        const stored = await readSystemSettings(tx);
+        // Checked again in full: a provider stored before S-399's rule draws no map.
+        const tiles = stored.ok ? validateMapTiles(mapTilesOf(stored.value.settings)) : undefined;
+        const places = await readLinkedPlacePoints(tx, who.organizationId, found.recordId);
+        const seen = await found.checker.allowedAmongUnlocked(
+          places.map((p) => p.placeId),
+          [],
+        );
+        const place = places.find((p) => seen.has(p.placeId));
+        return {
+          ok: true,
+          value: Object.freeze({
+            tiles: tiles?.ok === true ? tiles.value : null,
+            linkedPlace:
+              place === undefined
+                ? null
+                : Object.freeze({ latitude: place.latitude, longitude: place.longitude }),
+          }),
+        };
       });
     },
 

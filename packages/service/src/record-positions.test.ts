@@ -415,4 +415,93 @@ describe("a record's own position on a map (S-493)", () => {
     ok(await service.withdraw(at, bayou, { expectedVersion: 2 }));
     expect((await publicPoints(w)).map((p) => p.id)).toEqual([oar]);
   });
+
+  it("gives the map to pick on, opened at a linked place the person may see (S-493b part 2)", async () => {
+    await ready();
+    const w = await world();
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+    const place = async (siteId: SiteId, coordinates?: { lat: number; lng: number }) =>
+      ok(
+        await service.createRecord(
+          { ...at, siteId },
+          {
+            kind: "place",
+            title: "Invented Landing",
+            templateKey: "t-place",
+            fields: { description: "Invented.", rights },
+            ...(coordinates === undefined ? {} : { coordinates }),
+          },
+        ),
+      ).record.id;
+    const elsewhere = await makeSite(service, w.root, w.org, "Invented annex");
+    const unseen = await place(elsewhere, { lat: 10, lng: 10 });
+    const unmapped = await place(w.site);
+    const landing = await place(w.site, { lat: 29.46, lng: -95.05 });
+    const later = await place(w.site, { lat: 1, lng: 2 });
+    const object = async (where: RecordId[]) =>
+      ok(
+        await service.createRecord(at, {
+          kind: "object",
+          title: "Invented skiff",
+          templateKey: "t-object",
+          fields: {
+            description: "Invented.",
+            rights,
+            where: where.map((recordId) => ({ label: "Somewhere invented", recordId })),
+          },
+        }),
+      ).record.id;
+    const skiff = await object([unseen, unmapped, landing, later]);
+    const osm = { template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", maxZoom: 19 };
+    // The first place is on a site the cataloger doesn't work on, the next has no coordinates.
+    const map = ok(await service.recordPositionMap(who(w, w.cataloger), skiff));
+    expect(map.tiles).toMatchObject(osm);
+    expect(map.linkedPlace).toEqual({ latitude: 29.46, longitude: -95.05 });
+    expect(ok(await service.recordPositionMap(who(w, w.root), skiff)).linkedPlace).toEqual({
+      latitude: 10,
+      longitude: 10,
+    });
+    expect(ok(await service.recordPositionMap(who(w, w.cataloger), w.draft)).linkedPlace).toBe(
+      null,
+    );
+    // Only for someone who may change the position, on a record of their own sites, not a place.
+    expect(codes(await service.recordPositionMap(who(w, w.watcher), skiff))).toEqual([
+      "not_permitted",
+    ]);
+    expect(codes(await service.recordPositionMap(who(w, w.stranger), skiff))).toEqual([
+      "unknown_record",
+    ]);
+    expect(codes(await service.recordPositionMap(who(w, w.root), landing))).toEqual([
+      "place_has_coordinates",
+    ]);
+
+    // The System settings' provider; none when maps are off or the stored one can't be used.
+    const root = who(w, w.root);
+    const before = ok(await service.readSystemSettings(root));
+    const tiles = {
+      template: "https://tiles.example.org/{z}/{x}/{y}.png",
+      attribution: "© Invented Maps",
+      maxZoom: 12,
+    };
+    let version = before.version;
+    const change = async (mapTiles: unknown) => {
+      version = ok(
+        await service.changeSystemSettings(
+          root,
+          { ...before.settings, mapTiles },
+          { expectedVersion: version },
+        ),
+      ).version;
+    };
+    await change(tiles);
+    expect(ok(await service.recordPositionMap(who(w, w.cataloger), skiff)).tiles).toEqual(tiles);
+    await change(null);
+    expect(ok(await service.recordPositionMap(who(w, w.cataloger), skiff)).tiles).toBeNull();
+    await s.owner.execute(sql`
+      UPDATE public.system_settings SET version = version + 1, changed_at = now(), settings = jsonb_set(settings, '{mapTiles}',
+        ${JSON.stringify({ ...tiles, template: "https://{x}.example.org/{z}/{y}.png" })}::jsonb)`);
+    expect(ok(await service.recordPositionMap(who(w, w.cataloger), skiff)).tiles).toBeNull();
+    await s.owner.execute(sql`DELETE FROM public.system_settings`);
+  });
 });
