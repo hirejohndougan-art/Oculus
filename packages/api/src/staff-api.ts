@@ -485,6 +485,9 @@ export const NAGPRA_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/nagpra/documents/:id/consultations/:consultationId" },
 ] as const);
 
+/** NAGPRA consultation files (T-171d2): listed with the server's upload limit (nagpra-api.ts `nagpraFileRoutes`). */
+const NAGPRA_FILES = "/api/nagpra/documents/:id/consultations/:consultationId/files";
+
 /** A Local Contexts Hub project's Labels (T-173c, D-601), their module loaded on first use. */
 export const LOCAL_CONTEXTS_ROUTES = Object.freeze([
   { method: "GET", path: "/api/local-contexts/status" },
@@ -3933,8 +3936,26 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
     ),
     // The NAGPRA switch and mark (T-171b1, D-602).
-    ...lazyRoutes(NAGPRA_ROUTES, async () =>
-      (await import("./nagpra-api.js")).nagpraApiRoutes({ service, log, signedIn }),
+    // With the consultation file routes (T-171d2), at this server's upload limit.
+    ...lazyRoutes(
+      [
+        ...NAGPRA_ROUTES,
+        ...([
+          { method: "POST", path: NAGPRA_FILES, upload: { maxBytes: uploadLimit } },
+          { method: "DELETE", path: `${NAGPRA_FILES}/:fileId` },
+          { method: "GET", path: `${NAGPRA_FILES}/:fileId/content` },
+          { method: "GET", path: `${NAGPRA_FILES}/:fileId/view` },
+        ] as const),
+      ],
+      async () =>
+        (await import("./nagpra-api.js")).nagpraApiRoutes({
+          service,
+          log,
+          signedIn,
+          ...(files === undefined ? {} : { files }),
+          uploadLimit,
+          countedDownload,
+        }),
     ),
     // A Local Contexts Hub project's Labels, for staff to look over (T-173c, D-601).
     ...lazyRoutes(LOCAL_CONTEXTS_ROUTES, async () =>

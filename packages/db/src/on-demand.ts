@@ -637,6 +637,19 @@ export {
   type StoredNagpraConsultation,
   type StoredNagpraParty,
 } from "./nagpra-consultations.js";
+// Consultation letters and files (T-171d2, D-635; migration 0627).
+export {
+  MAX_NAGPRA_CONSULTATION_FILES,
+  countNagpraConsultationFiles,
+  deleteNagpraConsultationFile,
+  findNagpraConsultationFile,
+  insertNagpraConsultationFile,
+  insertNagpraConsultationFileEvent,
+  isNagpraConsultationFileName,
+  readNagpraConsultationFile,
+  readNagpraConsultationFiles,
+  type NagpraConsultationFile,
+} from "./nagpra-consultation-files.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,

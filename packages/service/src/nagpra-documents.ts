@@ -62,10 +62,12 @@ import {
   insertNagpraConsultation,
   readNagpraConsultation,
   readNagpraConsultations,
+  readNagpraConsultationFiles,
   readNagpraParties,
   saveNagpraParty,
   updateNagpraConsultation,
   type NagpraConsultationFields,
+  type NagpraConsultationFile,
   type StoredNagpraConsultation,
   type StoredNagpraParty,
   decideNagpraExtension,
@@ -126,6 +128,8 @@ export interface NagpraDocumentView extends NagpraDocumentSummary {
 export interface NagpraConsultationView extends StoredNagpraConsultation {
   /** Still pending and its answer's due day has passed. */
   readonly responseOverdue: boolean;
+  /** Its letters and other files (T-171d2), oldest first. */
+  readonly files: readonly NagpraConsultationFile[];
 }
 
 export interface NagpraDocumentListView {
@@ -298,6 +302,69 @@ function summaryOf(doc: StoredNagpraDocument, today: string): NagpraDocumentSumm
   });
 }
 
+/** The document if the person may see it (and, for `write`, change it), locked for a change. */
+async function found(
+  tx: Queryable,
+  who: { organizationId: OrganizationId; actor: string },
+  id: unknown,
+  mode: "read" | "write",
+): Promise<
+  | {
+      ok: true;
+      doc: StoredNagpraDocument;
+      userId: UserId;
+      edits: boolean;
+      enabled: boolean;
+    }
+  | ServiceRefusal
+> {
+  if (typeof id !== "string" || !UUID_V4.test(id)) {
+    return refusal(["id"], "invalid_id", "A document ID is a lowercase version 4 UUID.");
+  }
+  const access = await readAccess(tx, who.organizationId, who.actor, { lock: true });
+  if (!access.ok) return access;
+  const seen = await readNagpraDocument(tx, who.organizationId, id);
+  if (seen === undefined || !mayView(access.value, seen.siteId)) return NO_DOCUMENT();
+  // Locked only once it is known to be theirs to see; read again under the lock.
+  const doc =
+    mode === "write" ? await readNagpraDocument(tx, who.organizationId, id, { lock: true }) : seen;
+  if (doc === undefined) return NO_DOCUMENT();
+  const enabled = await readNagpraEnabled(tx, who.organizationId);
+  const edits = mayEdit(access.value, doc.siteId);
+  if (mode === "write") {
+    if (!edits) return NOT_PERMITTED();
+    if (!enabled) return NAGPRA_OFF();
+  }
+  return { ok: true, doc, userId: access.userId, edits, enabled };
+}
+
+/**
+ * A consultation of a document the person may see (for `write`, change, with
+ * the tools on; the document locked), for its letters and files (T-171d2):
+ * someone who can't see the document is told there is no such document.
+ */
+export async function reachNagpraConsultation(
+  tx: Queryable,
+  who: { organizationId: OrganizationId; actor: string },
+  id: unknown,
+  consultationId: unknown,
+  mode: "read" | "write",
+): Promise<
+  | { ok: true; doc: StoredNagpraDocument; consultation: StoredNagpraConsultation; userId: UserId }
+  | ServiceRefusal
+> {
+  const got = await found(tx, who, id, mode);
+  if (!got.ok) return got;
+  const consultation =
+    typeof consultationId === "string" && UUID_V4.test(consultationId)
+      ? await readNagpraConsultation(tx, who.organizationId, got.doc.id, consultationId)
+      : undefined;
+  if (consultation === undefined) {
+    return refusal(["consultationId"], "unknown_consultation", "There is no such consultation.");
+  }
+  return { ok: true, doc: got.doc, consultation, userId: got.userId };
+}
+
 export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations {
   async function full(
     tx: Queryable,
@@ -309,9 +376,16 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
     const entries = await readNagpraDocumentItems(tx, org, doc.id);
     const extensions = await readNagpraExtensions(tx, org, doc.id);
     const parties = await readNagpraParties(tx, org, doc.id);
-    const consultations = (await readNagpraConsultations(tx, org, doc.id)).map((c) =>
+    const stored = await readNagpraConsultations(tx, org, doc.id);
+    const files = await readNagpraConsultationFiles(
+      tx,
+      org,
+      stored.map((c) => c.id),
+    );
+    const consultations = stored.map((c) =>
       Object.freeze({
         ...c,
+        files: Object.freeze(files.get(c.id) ?? []),
         responseOverdue:
           c.outcome === "pending" && c.responseDueOn !== null && c.responseDueOn < today,
       }),
@@ -332,44 +406,6 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
       consultations: Object.freeze(consultations),
       canChange,
     });
-  }
-
-  /** The document if the person may see it (and, for `write`, change it), locked for a change. */
-  async function found(
-    tx: Queryable,
-    who: { organizationId: OrganizationId; actor: string },
-    id: unknown,
-    mode: "read" | "write",
-  ): Promise<
-    | {
-        ok: true;
-        doc: StoredNagpraDocument;
-        userId: UserId;
-        edits: boolean;
-        enabled: boolean;
-      }
-    | ServiceRefusal
-  > {
-    if (typeof id !== "string" || !UUID_V4.test(id)) {
-      return refusal(["id"], "invalid_id", "A document ID is a lowercase version 4 UUID.");
-    }
-    const access = await readAccess(tx, who.organizationId, who.actor, { lock: true });
-    if (!access.ok) return access;
-    const seen = await readNagpraDocument(tx, who.organizationId, id);
-    if (seen === undefined || !mayView(access.value, seen.siteId)) return NO_DOCUMENT();
-    // Locked only once it is known to be theirs to see; read again under the lock.
-    const doc =
-      mode === "write"
-        ? await readNagpraDocument(tx, who.organizationId, id, { lock: true })
-        : seen;
-    if (doc === undefined) return NO_DOCUMENT();
-    const enabled = await readNagpraEnabled(tx, who.organizationId);
-    const edits = mayEdit(access.value, doc.siteId);
-    if (mode === "write") {
-      if (!edits) return NOT_PERMITTED();
-      if (!enabled) return NAGPRA_OFF();
-    }
-    return { ok: true, doc, userId: access.userId, edits, enabled };
   }
 
   /** A checked consultation's stored fields: its parties the document's own, no day to come, its answer's due day counted. */

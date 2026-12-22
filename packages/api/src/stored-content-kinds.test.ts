@@ -204,6 +204,24 @@ async function itemMessage(): Promise<string> {
   return id;
 }
 
+/** A new invented NAGPRA consultation of a new summary, written as the owner (0619, 0625). */
+async function consultation(): Promise<string> {
+  const doc = randomUUID();
+  const id = randomUUID();
+  await w.db.execute(sql`INSERT INTO public.nagpra_documents
+    (organization_id, id, site_id, kind, title, situation, situation_on, due_on, due_source,
+     created_by, changed_by)
+    VALUES (${w.a}::uuid, ${doc}::uuid, ${w.a1}::uuid, 'summary', 'An invented summary',
+            'acquired', '2026-01-05', '2026-07-06', 'worked_out', ${w.root}::uuid,
+            ${w.root}::uuid)`);
+  await w.db.execute(sql`INSERT INTO public.nagpra_consultations
+    (organization_id, id, document_id, held_on, method, subject, parties, recorded_by,
+     changed_by)
+    VALUES (${w.a}::uuid, ${id}::uuid, ${doc}::uuid, '2026-02-02', 'certified_mail',
+            'An invented letter', ARRAY[gen_random_uuid()], ${w.root}::uuid, ${w.root}::uuid)`);
+  return id;
+}
+
 /**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
@@ -268,6 +286,14 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
       (organization_id, message_id, sha256, byte_size, media_type, original_name)
       VALUES (${w.a}::uuid, ${await itemMessage()}::uuid, ${sha(body)}, ${body.length},
               'application/pdf', 'letter.pdf')`);
+  },
+  // A consultation's letter (T-171d2): any number per consultation.
+  nagpra_consultation_files: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.nagpra_consultation_files
+      (organization_id, id, consultation_id, sha256, byte_size, media_type, original_name,
+       added_by)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${await consultation()}::uuid, ${sha(body)},
+              ${body.length}, 'application/pdf', 'letter.pdf', ${w.root}::uuid)`);
   },
 };
 
@@ -337,6 +363,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
       (organization_id, id, kind, message_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
               ${body.length}, 'system:test')`);
+  },
+  nagpra_consultation_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.nagpra_consultation_file_events
+      (organization_id, id, kind, file_id, consultation_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), gen_random_uuid(),
+              ${sha(body)}, ${body.length}, 'system:test')`);
   },
 };
 

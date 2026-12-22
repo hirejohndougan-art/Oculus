@@ -300,3 +300,99 @@ describe("a marked record's files (T-171b3b)", () => {
     expect(refusal?.code).toBe("nagpra_restricted");
   });
 });
+
+describe("consultation letters over HTTP (T-171d2)", () => {
+  it("are uploaded, downloaded and taken off at their own routes", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { createService, openFileStore } = await import("@oculus/service");
+    const { FILE_NAME_HEADER } = await import("./staff-api.js");
+    const dir = mkdtempSync(join(tmpdir(), "oculus-nagpra-api-files-"));
+    const store = await openFileStore({ dir, maxFileBytes: 256 * 1024 });
+    const service = createService(w.db, { files: store });
+    expect(await service.bindFileStore()).toEqual({ ok: true });
+    const filed = await buildServer({
+      env: TEST_ENV,
+      routes: staffApiRoutes({ db: w.db, service, files: store, log: () => undefined }),
+    });
+    try {
+      const as = async (
+        method: "GET" | "POST" | "DELETE",
+        url: string,
+        who: string,
+        body?: Buffer,
+      ) => {
+        const token = tokens[who] ?? "";
+        return filed.inject({
+          method,
+          url,
+          headers: {
+            origin: SAME_ORIGIN.origin,
+            [SITE_HEADER]: w.a1,
+            cookie: `${OCULUS_COOKIES.session}=${token}`,
+            [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+            ...(body === undefined
+              ? {}
+              : {
+                  "content-type": "application/pdf",
+                  "content-length": String(body.length),
+                  [FILE_NAME_HEADER]: encodeURIComponent("Invented letter.pdf"),
+                }),
+          },
+          ...(body === undefined ? {} : { payload: body }),
+        });
+      };
+      const tribe = await w.service.createRecord(
+        { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 },
+        {
+          kind: "agent",
+          agentType: "organization",
+          title: "Invented Tribe of the River",
+          templateKey: "t-agent-171d",
+          fields: {},
+        },
+      );
+      if (!tribe.ok) throw new Error(JSON.stringify(tribe.issues));
+      const made = await call("POST", "/api/nagpra/documents", "root", {
+        siteId: w.a1,
+        kind: "summary",
+        document: {
+          title: "Invented lettered summary",
+          situation: "acquired",
+          situationOn: "2026-03-02",
+        },
+      });
+      const path = `/api/nagpra/documents/${String(made.json.id)}`;
+      await call("PUT", `${path}/parties/${tribe.value.record.id}`, "root", {
+        kind: "indian_tribe",
+      });
+      const sent = await call("POST", `${path}/consultations`, "root", {
+        consultation: {
+          heldOn: "2026-03-10",
+          method: "certified_mail",
+          subject: "Invented letter",
+          parties: [tribe.value.record.id],
+        },
+      });
+      const [c] = sent.json.consultations as { id: string }[];
+      const files = `${path}/consultations/${c?.id ?? ""}/files`;
+      const letter = Buffer.from("%PDF-1.7\ninvented consultation letter\n%%EOF\n");
+      expect((await as("POST", files, "cataloger", letter)).statusCode).toBe(404);
+      const up = await as("POST", files, "root", letter);
+      expect(up.statusCode).toBe(201);
+      const file = up.json<{ file: { id: string; name: string } }>().file;
+      expect(file.name).toBe("Invented letter.pdf");
+      const read = await as("GET", `${files}/${file.id}/content`, "root");
+      expect(read.statusCode).toBe(200);
+      expect(read.rawPayload.equals(letter)).toBe(true);
+      expect(String(read.headers["content-disposition"])).toContain("attachment");
+      expect((await as("GET", `${files}/${file.id}/content`, "cataloger")).statusCode).toBe(404);
+      expect((await as("DELETE", `${files}/${file.id}`, "root")).statusCode).toBe(200);
+      expect((await as("DELETE", `${files}/${file.id}`, "root")).statusCode).toBe(404);
+    } finally {
+      await filed.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
