@@ -16,6 +16,7 @@ interface Preview {
   readonly css: string;
   /** The look it is made with; none for a site with no public address. */
   readonly look?: SiteThemeView["effective"];
+  readonly baseSize?: number;
 }
 
 const isOwn = (element: PageElement): element is WidgetElement =>

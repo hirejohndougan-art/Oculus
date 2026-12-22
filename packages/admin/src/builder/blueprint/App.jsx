@@ -1032,7 +1032,7 @@ export default function App() {
 			if ( ! issues.length ) {
 				return doSave( status );
 			}
-			return new Promise( ( resolve ) => setCheckDlg( { issues, status, blocked: false, resolve } ) );
+			return new Promise( ( resolve ) => setCheckDlg( { issues, status, blocked: issues.some( ( i ) => i.stop ), resolve } ) );
 		} );
 	};
 
@@ -1411,6 +1411,9 @@ export default function App() {
 						{ label: __( 'Header', 'blueprint-builder' ), icon: 'layout', big: true, active: 'header' === p.templateType, run: () => window.BPBEditor.openTemplate( 'header' ) },
 						{ label: __( 'Footer', 'blueprint-builder' ), icon: 'layout', big: true, active: 'footer' === p.templateType, run: () => window.BPBEditor.openTemplate( 'footer' ) },
 					] },
+					{ label: __( 'ADA lock', 'blueprint-builder' ), items: [
+						{ label: config.locked ? __( 'Locked', 'blueprint-builder' ) : __( 'Advanced design', 'blueprint-builder' ), icon: config.locked ? 'lock' : 'unlink', big: true, href: config.lockUrl, tip: config.locked ? __( 'Colors come from the theme, and sizes from steps that read well. A system manager can turn on Advanced design in the site\'s settings.', 'blueprint-builder' ) : __( 'Any color and size. Problems are warnings: check them before you publish.', 'blueprint-builder' ) },
+					] },
 					{ label: __( 'Save & copy', 'blueprint-builder' ), items: [
 						{ label: __( 'Save as template', 'blueprint-builder' ), icon: 'bookmark', big: true, hidden: ! config.canSaveTemplates, tip: __( 'Save page as template', 'blueprint-builder' ), run: () => setSaveTpl( { type: 'page', elements: stateRef.current.elements } ) },
 						{ label: sprintf( __( 'All %s', 'blueprint-builder' ), p.typeLabelPlural || p.typeLabel || '' ), icon: 'list', href: p.listUrl },
@@ -1562,6 +1565,7 @@ export default function App() {
 	return (
 		<StoreContext.Provider value={ { state, dispatch } }>
 			<div className={ 'bpb-app bpb-device-' + state.device }>
+				<a className="bpb-skip" href="#bpb-page">{ __( 'Skip to the page', 'blueprint-builder' ) }</a>
 				<Ribbon { ...ribbonProps() } />
 				<div className="bpb-main">
 					{ ! panelOpen && (
@@ -1594,7 +1598,7 @@ export default function App() {
 							} } /> }
 						</div>
 					</aside>
-					<main className="bpb-stage" onClick={ () => setCtx( null ) }>
+					<main id="bpb-page" tabIndex="-1" className="bpb-stage" onClick={ () => setCtx( null ) }>
 						{ stylebook && (
 							<div className="bpb-stylebook-bar" role="status">
 								<Icon name="brush" size={ 16 } />

@@ -29,10 +29,14 @@ export function runPublishCheck( canvas, elements ) {
 	} catch ( e ) {
 		audit = [];
 	}
+	// What Oculus's own check stops a publish for (the ADA lock), said once: the canvas's contrast is the same finding.
+	const own = ( config.checkElements ? config.checkElements( elements, ( config.post || {} ).templateType ) : [] ).filter( ( i ) => 'error' === i.level ).map( ( i ) => ( { ...i, stop: true } ) );
+	const said = new Set( own.map( ( i ) => i.id ) );
+	audit = audit.filter( ( i ) => ! ( 'contrast' === i.code && said.has( i.id ) ) );
 	return apiFetch( { path: '/bpb/v1/publish-check', method: 'POST', data: { post_id: config.post.id, elements } } )
-		.then( ( res ) => gateIssues( audit, ( res && res.issues ) || [] ) )
+		.then( ( res ) => [ ...own, ...gateIssues( audit, ( res && res.issues ) || [] ) ] )
 		// If the server check can't run, the canvas checks still count.
-		.catch( () => gateIssues( audit, [] ) );
+		.catch( () => [ ...own, ...gateIssues( audit, [] ) ] );
 }
 
 const MAX_SHOWN = 40;

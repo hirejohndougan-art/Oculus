@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { needsReload, openBlueprint } from "./open";
 import { setBlueprintHost, sprintf, wp, type BlueprintRequest } from "./wp";
-import config from "./tests/config.fixture.json";
+import fixture from "./tests/config.fixture.json";
 import { tests as controlsMath } from "./tests/controls-math.cases";
 import { tests as editorHelpers } from "./tests/editor-helpers.cases";
 import { tests as historyKit } from "./tests/history-kit.cases";
@@ -15,6 +15,9 @@ import { tests as livePreview } from "./tests/live-preview.cases";
 import { tests as menus } from "./tests/menus.cases";
 import { tests as nested } from "./tests/nested.cases";
 import { tests as structureMoves } from "./tests/structure-moves.cases";
+
+/** The canvas's document is empty here: only the editor round it is tested. */
+const config = { ...fixture, canvasHtmlFor: () => "" };
 
 type Case = readonly [name: string, run: () => unknown];
 

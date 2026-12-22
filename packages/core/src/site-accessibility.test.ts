@@ -1,6 +1,7 @@
 // The accessibility check at publish (T-083, D-027, D-162): what blocks,
 // what only warns, and what passes. Every name here is invented.
 import { describe, expect, it } from "vitest";
+import type { BlueprintPage } from "./blueprint/types.js";
 import { newRecordId } from "./record-id.js";
 import { checkDesignAccessibility, type DesignForAccessibility } from "./site-accessibility.js";
 import { EMPTY_HEADER_FOOTER, type SiteHeaderFooter } from "./site-header-footer.js";
@@ -269,5 +270,64 @@ describe("the accessibility check at publish", () => {
     expect(Object.isFrozen(findings)).toBe(true);
     expect(Object.isFrozen(findings[0])).toBe(true);
     expect(Object.isFrozen(findings[0]?.path)).toBe(true);
+  });
+});
+
+describe("pages of Blueprint's editor at publish (T-199f)", () => {
+  const colors = {
+    page: "#ffffff",
+    text: "#222222",
+    heading: "#111111",
+    link: "#0b57a4",
+    headerBackground: "#222222",
+    headerText: "#eeeeee",
+    headerTitle: "#ffffff",
+  } as unknown as NonNullable<DesignForAccessibility["theme"]>["colors"];
+  const faint = (title_color: string) => ({
+    v: 1 as const,
+    elements: [
+      {
+        id: "b1",
+        elType: "container",
+        settings: {},
+        elements: [
+          {
+            id: "h1",
+            elType: "widget",
+            widgetType: "heading",
+            settings: { title: "Hours", title_color },
+          },
+        ],
+      },
+    ] as unknown as BlueprintPage["elements"],
+  });
+  const page = (blueprint: BlueprintPage): SitePages => ({
+    pages: [{ id: pageId, title: "Visit", address: "/visit", blocks: [], blueprint }],
+  });
+  const theme = { colors, baseSize: 16 };
+
+  it("stops words too faint to read, at their element, and only warns with Advanced design", () => {
+    const locked = checkDesignAccessibility(design({ theme, pages: page(faint("#dddddd")) }));
+    expect(locked).toHaveLength(1);
+    expect(locked[0]).toMatchObject({
+      severity: "serious",
+      code: "builder_text_contrast",
+      path: ["pages", 0, "blueprint", "elements", 0, "elements", 0, "settings", "title_color"],
+    });
+    expect(found(design({ theme, pages: page(faint("#dddddd")), advancedDesign: true }))).toEqual([
+      "minor:builder_text_contrast",
+    ]);
+    expect(found(design({ theme, pages: page(faint("#1d3557")) }))).toEqual([]);
+  });
+
+  it("measures a header on the header's own colours", () => {
+    const headerFooter = (color: string): SiteHeaderFooter => ({
+      ...EMPTY_HEADER_FOOTER,
+      header: { blocks: [], blueprint: faint(color) },
+    });
+    expect(found(design({ theme, headerFooter: headerFooter("#dddddd") }))).toEqual([]);
+    expect(found(design({ theme, headerFooter: headerFooter("#1d3557") }))).toEqual([
+      "serious:builder_text_contrast",
+    ]);
   });
 });

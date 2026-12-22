@@ -438,7 +438,7 @@ try {
   const publicOrigin = `http://127.0.0.1:${String(port)}`;
   await db.execute(sql`CREATE ROLE oculus_e2e_reader LOGIN`);
   await db.transaction((q) => grantPublicReaderRole(q, "oculus_e2e_reader"));
-  const readerUrl = new URL(database.url);
+  const readerUrl = new globalThis.URL(database.url);
   readerUrl.username = "oculus_e2e_reader";
   reader = openDatabase(readerUrl.toString(), { max: 2 });
   app = await buildAdminServer({

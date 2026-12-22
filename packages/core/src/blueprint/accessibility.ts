@@ -1,0 +1,491 @@
+/**
+ * Colours and text sizes of a page of Blueprint's editor (T-199f, D-634),
+ * checked against WCAG 2.2 AA as today's builder checks its own
+ * (builder-accessibility.ts, whose codes these are): words, links, buttons
+ * and boxes to type in, each on the background it really stands on. Serious
+ * findings stop a publish while the site's ADA lock is on, and are warnings
+ * with Advanced design. The editor runs the same check as people work.
+ *
+ * A colour set only for pointing at a button is checked too. What stands on
+ * a picture can't be measured; the picture's own colour behind it is.
+ */
+import { MIN_TEXT_CONTRAST, MIN_UI_CONTRAST } from "../contrast.js";
+import type { ThemeColorRole } from "../theme-color-roles.js";
+import { filled, widgetNameOf } from "./settings.js";
+import { ALL_WIDGETS } from "./oculus-widgets.js";
+import type { PageElement, Settings } from "./types.js";
+
+/** WCAG's large text: 24 px, or 18.66 px in bold (1.4.3). */
+const LARGE_PX = 24;
+const LARGE_BOLD_PX = 18.66;
+/** Text drawn smaller than this is reported (a warning: WCAG sets no least size). */
+const MIN_PX = 12;
+/** What a browser draws headings at, for a text size of 1. */
+const HEADING_SIZES: Readonly<Record<string, number>> = {
+  h1: 2,
+  h2: 1.5,
+  h3: 1.17,
+  h4: 1,
+  h5: 0.83,
+  h6: 0.67,
+};
+const BUTTON_PX = 15;
+
+/** What a header and footer stand on when they set no colours of their own. */
+export const PART_GROUNDS = {
+  header: {
+    background: "headerBackground",
+    text: "headerText",
+    heading: "headerTitle",
+    link: "headerTitle",
+  },
+  footer: {
+    background: "footerBackground",
+    text: "footerText",
+    heading: "footerText",
+    link: "footerText",
+  },
+} as const;
+
+export interface ElementFinding {
+  readonly severity: "serious" | "minor";
+  readonly code: string;
+  readonly elementId: string;
+  /** Where the setting is, from the page's `elements`. */
+  readonly path: readonly (string | number)[];
+  readonly what: string;
+  readonly message: string;
+}
+
+export interface ElementsForAccessibility {
+  readonly elements: readonly PageElement[];
+  readonly colors: Readonly<Record<string, string>>;
+  /** The theme's body text size in CSS pixels. */
+  readonly baseSize: number;
+  /** What the elements stand on when they set no colours: the page's by default. */
+  readonly ground?: {
+    readonly background: ThemeColorRole;
+    readonly text: ThemeColorRole;
+    readonly heading: ThemeColorRole;
+    readonly link: ThemeColorRole;
+  };
+}
+
+type Rgb = readonly [number, number, number];
+type Rgba = readonly [number, number, number, number];
+
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const isObj = (v: unknown): v is Settings =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A stored colour as numbers; undefined when there is none, or none that can be read. */
+function rgba(value: unknown, colors: Readonly<Record<string, string>>): Rgba | undefined {
+  const v = text(value).toLowerCase();
+  if (v.startsWith("globals/")) {
+    const role = Object.keys(colors).find((k) => k.toLowerCase() === v.slice(8));
+    return role === undefined ? undefined : rgba(colors[role], {});
+  }
+  const hex = /^#([0-9a-f]{3,8})$/.exec(v)?.[1];
+  if (hex !== undefined && [3, 4, 6, 8].includes(hex.length)) {
+    const wide = hex.length < 6 ? hex.replace(/./g, "$&$&") : hex;
+    const at = (i: number) => Number.parseInt(wide.slice(i, i + 2), 16);
+    return [at(0), at(2), at(4), wide.length === 8 ? at(6) / 255 : 1];
+  }
+  const parts =
+    /^rgba?\(([^)]*)\)$/
+      .exec(v)?.[1]
+      ?.split(/[\s,/]+/)
+      .filter(Boolean) ?? [];
+  const [r, g, b, a = "1"] = parts;
+  if (r === undefined || g === undefined || b === undefined) return undefined;
+  const alpha = a.endsWith("%") ? Number.parseFloat(a) / 100 : Number(a);
+  const all = [Number(r), Number(g), Number(b), alpha] as const;
+  return all.every(Number.isFinite) ? all : undefined;
+}
+
+const over = ([r, g, b, a]: Rgba, under: Rgb): Rgb => [
+  r * a + under[0] * (1 - a),
+  g * a + under[1] * (1 - a),
+  b * a + under[2] * (1 - a),
+];
+
+function luminance([r, g, b]: Rgb): number {
+  const line = (v: number) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * line(r) + 0.7152 * line(g) + 0.0722 * line(b);
+}
+
+function ratio(a: Rgb, b: Rgb): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const shown = (r: number): string => `${(Math.floor(r * 100) / 100).toFixed(2)}:1`;
+
+/** A typography's sizes in pixels, one a device; the default where it sets none. */
+function sizes(typography: unknown, usual: number, base: number): readonly number[] {
+  const t = isObj(typography) ? typography : {};
+  let wider = usual;
+  return ["size", "size_tablet", "size_mobile"].map((key) => {
+    const v = isObj(t[key]) ? t[key] : {};
+    if (typeof v.size === "number") {
+      const unit = text(v.unit) || "px";
+      if (unit === "px") wider = v.size;
+      else if (unit === "em" || unit === "rem") wider = v.size * base;
+    }
+    return wider;
+  });
+}
+
+const isBold = (typography: unknown, usual: boolean): boolean => {
+  const weight = isObj(typography) ? Number(typography.weight) : Number.NaN;
+  return Number.isFinite(weight) && weight > 0 ? weight >= 700 : usual;
+};
+
+interface Around {
+  /** Every colour the element may stand on: a gradient has two. */
+  readonly behind: readonly Rgb[];
+  readonly words: unknown;
+  readonly headings: unknown;
+  readonly links: unknown;
+  /** Whether any of these is the page's own choice, not the theme's (whose pairs already hold). */
+  readonly changed: boolean;
+}
+
+/** The background `value` over what is behind it. */
+function onBackground(
+  value: unknown,
+  around: Around,
+  colors: ElementsForAccessibility["colors"],
+): Around {
+  if (!isObj(value)) return around;
+  const names = value.type === "gradient" ? ["grad_color", "grad_color_b"] : ["color"];
+  const own = names.flatMap((n) => {
+    const c = rgba(value[n], colors);
+    return c === undefined ? [] : [c];
+  });
+  if (own.length === 0) return around;
+  return {
+    ...around,
+    behind: own.flatMap((c) => around.behind.map((b) => over(c, b))),
+    changed: true,
+  };
+}
+
+export function checkElementsAccessibility(
+  input: ElementsForAccessibility,
+): readonly ElementFinding[] {
+  const { colors, baseSize } = input;
+  const ground = input.ground ?? {
+    background: "page",
+    text: "text",
+    heading: "heading",
+    link: "link",
+  };
+  const out: ElementFinding[] = [];
+  const role = (name: string): Rgba => rgba(colors[name], {}) ?? [0, 0, 0, 1];
+  const page = role(ground.background);
+
+  const visit = (
+    element: PageElement,
+    path: readonly (string | number)[],
+    outside: Around,
+  ): void => {
+    const s = filled(element);
+    const name = widgetNameOf(element);
+    const called = ALL_WIDGETS[name]?.title ?? name;
+    const found = new Set<string>();
+    const add = (
+      severity: ElementFinding["severity"],
+      code: string,
+      setting: string,
+      what: string,
+      message: string,
+    ) => {
+      if (found.has(`${code}/${what}`)) return;
+      found.add(`${code}/${what}`);
+      out.push({
+        severity,
+        code,
+        elementId: element.id,
+        path: [...path, "settings", setting],
+        what,
+        message: `${called}: ${message}`,
+      });
+    };
+
+    /** Words of a colour on each background behind them. */
+    const readable = (
+      what: string,
+      setting: string,
+      color: Rgba,
+      behind: readonly Rgb[],
+      px: number,
+      bold: boolean,
+    ) => {
+      const large = px >= LARGE_PX || (bold && px >= LARGE_BOLD_PX);
+      const need = large ? 3 : MIN_TEXT_CONTRAST;
+      const worst = Math.min(...behind.map((b) => ratio(over(color, b), b)));
+      if (worst < need) {
+        add(
+          "serious",
+          what === "links" ? "builder_link_contrast" : "builder_text_contrast",
+          setting,
+          what,
+          `its ${what} have a contrast of ${shown(worst)} with what they stand on; WCAG 1.4.3 needs ${String(need)}:1${large ? " for large text" : ""}. Choose a darker or lighter colour or background.`,
+        );
+      }
+    };
+    const smallest = (what: string, setting: string, list: readonly number[]) => {
+      const least = Math.min(...list);
+      if (least < MIN_PX) {
+        add(
+          "minor",
+          "builder_text_small",
+          setting,
+          what,
+          `its ${what} are drawn ${String(Math.round(least * 10) / 10)} pixels tall, hard to read for many people. Use at least ${String(MIN_PX)} pixels.`,
+        );
+      }
+    };
+
+    if (element.elType !== "widget") {
+      const here = onBackground(s.background, outside, colors);
+      const inside: Around = {
+        ...here,
+        words: text(s.text_color) || here.words,
+        headings: text(s.heading_color) || here.headings,
+        links: text(s.link_color) || here.links,
+        changed:
+          here.changed ||
+          Boolean(text(s.text_color) || text(s.heading_color) || text(s.link_color)),
+      };
+      element.elements.forEach((e, i) => {
+        visit(e, [...path, "elements", i], inside);
+      });
+      return;
+    }
+
+    const around = onBackground(s._background, outside, colors);
+    const behind = around.behind;
+    /** The first colour that is set and can be read, from the element outwards. */
+    const color = (fallback: string, ...values: readonly unknown[]): Rgba =>
+      values.map((v) => rgba(v, colors)).find((c) => c !== undefined) ?? role(fallback);
+    const set = (...values: readonly unknown[]) =>
+      around.changed || values.some((v) => text(v) !== "");
+
+    switch (name) {
+      case "heading": {
+        const usual = baseSize * (HEADING_SIZES[text(s.tag) || "h2"] ?? 1);
+        const px = sizes(s.title_typography, usual, baseSize);
+        const isHeading = text(s.tag) in HEADING_SIZES || text(s.tag) === "";
+        const bold = isBold(s.title_typography, isHeading);
+        const inherited = isHeading ? around.headings : around.words;
+        const usualColor = isHeading ? ground.heading : ground.text;
+        if (set(s.title_color)) {
+          readable(
+            "words",
+            "title_color",
+            color(usualColor, s.title_color, inherited),
+            behind,
+            Math.min(...px),
+            bold,
+          );
+        }
+        if (text(s.title_color_hover) !== "") {
+          readable(
+            "words when pointed at",
+            "title_color_hover",
+            color(usualColor, s.title_color_hover),
+            behind,
+            Math.min(...px),
+            bold,
+          );
+        }
+        smallest("words", "title_typography", px);
+        return;
+      }
+      case "text-editor": {
+        const px = sizes(s.text_typography, baseSize, baseSize);
+        const bold = isBold(s.text_typography, false);
+        if (set(s.text_color)) {
+          readable(
+            "words",
+            "text_color",
+            color(ground.text, s.text_color, around.words),
+            behind,
+            Math.min(...px),
+            bold,
+          );
+        }
+        if (JSON.stringify(s.editor ?? "").includes('"link"') && set(s.link_color)) {
+          readable(
+            "links",
+            "link_color",
+            color(ground.link, s.link_color, around.links),
+            behind,
+            Math.min(...px),
+            bold,
+          );
+        }
+        smallest("words", "text_typography", px);
+        return;
+      }
+      case "icon-list": {
+        const px = sizes(s.text_typography, baseSize, baseSize);
+        const items = Array.isArray(s.items) ? (s.items as readonly Settings[]) : [];
+        for (const item of items) {
+          if (set(s.text_color, item.text_color)) {
+            readable(
+              "words",
+              "text_color",
+              color(ground.text, item.text_color, s.text_color, around.words),
+              behind,
+              Math.min(...px),
+              isBold(s.text_typography, false),
+            );
+          }
+        }
+        smallest("words", "text_typography", px);
+        return;
+      }
+      case "button-group": {
+        const buttons = Array.isArray(s.buttons) ? (s.buttons as readonly Settings[]) : [];
+        const shared = isObj(s.btn_bg) ? s.btn_bg : {};
+        const hoverShared = isObj(s.btn_hover_bg) ? s.btn_hover_bg : {};
+        for (const button of buttons) {
+          const style = text(button.variant) || "primary";
+          const type = s[`${style}_typography`] ?? s.btn_text_typography;
+          const px = sizes(type, BUTTON_PX, baseSize);
+          const [usualWords, usualBehind]: readonly [string, string | undefined] =
+            style === "secondary"
+              ? ["link", "surface"]
+              : style === "primary"
+                ? ["onAccent", "accent"]
+                : [ground.link, undefined];
+          const custom = [
+            button.o_color,
+            button.o_bg,
+            s[`${style}_color`],
+            s[`${style}_bg`],
+            s.btn_text_color,
+            shared.color,
+          ];
+          const face = (...values: readonly unknown[]): readonly Rgb[] => {
+            const own =
+              values.map((v) => rgba(v, colors)).find((c) => c !== undefined) ??
+              (usualBehind === undefined ? undefined : role(usualBehind));
+            return own === undefined ? behind : behind.map((b) => over(own, b));
+          };
+          const words = color(usualWords, button.o_color, s[`${style}_color`], s.btn_text_color);
+          const back = face(button.o_bg, s[`${style}_bg`], shared.color);
+          if (custom.some((v) => text(v) !== "") || (usualBehind === undefined && around.changed)) {
+            readable("words", `${style}_color`, words, back, Math.min(...px), isBold(type, false));
+          }
+          const hover = [
+            button.o_color_hover,
+            button.o_bg_hover,
+            s[`${style}_color_hover`],
+            s[`${style}_bg_hover`],
+            s.btn_hover_color,
+            hoverShared.color,
+          ];
+          if (hover.some((v) => text(v) !== "")) {
+            const pointed = [button.o_color_hover, s[`${style}_color_hover`], s.btn_hover_color]
+              .map((v) => rgba(v, colors))
+              .find((c) => c !== undefined);
+            const backs = [button.o_bg_hover, s[`${style}_bg_hover`], hoverShared.color]
+              .map((v) => rgba(v, colors))
+              .find((c) => c !== undefined);
+            readable(
+              "words when pointed at",
+              `${style}_color_hover`,
+              pointed ?? words,
+              backs === undefined ? back : behind.map((b) => over(backs, b)),
+              Math.min(...px),
+              isBold(type, false),
+            );
+          }
+          smallest("words", "btn_text_typography", px);
+        }
+        return;
+      }
+      case "search-form": {
+        if (text(s.label_color) !== "" || around.changed) {
+          readable(
+            "label",
+            "label_color",
+            color(ground.text, s.label_color, around.words),
+            behind,
+            Math.min(...sizes(s.label_typography, baseSize, baseSize)),
+            true,
+          );
+        }
+        const box = rgba(s.input_bg, colors);
+        const inside =
+          box === undefined
+            ? [over(role("inputBackground"), over(page, [255, 255, 255]))]
+            : behind.map((b) => over(box, b));
+        if (box !== undefined || text(s.input_color) !== "") {
+          readable(
+            "typed words",
+            "input_color",
+            color("text", s.input_color),
+            inside,
+            Math.min(...sizes(s.input_typography, baseSize, baseSize)),
+            false,
+          );
+        }
+        smallest("typed words", "input_typography", sizes(s.input_typography, baseSize, baseSize));
+        return;
+      }
+      default: {
+        if (ALL_WIDGETS[name]?.categories.includes("oculus") !== true || !set(s.text_color)) return;
+        // Oculus's own: words, links in the theme's colour, and a form's boxes.
+        readable(
+          "words",
+          "text_color",
+          color(ground.text, s.text_color, around.words),
+          behind,
+          baseSize,
+          false,
+        );
+        if (name !== "site-form" && name !== "site-logo") {
+          readable(
+            "links",
+            "_background",
+            color(ground.link, around.links),
+            behind,
+            baseSize,
+            false,
+          );
+        } else if (name === "site-form") {
+          const worst = Math.min(...behind.map((b) => ratio(over(role("inputBorder"), b), b)));
+          if (worst < MIN_UI_CONTRAST) {
+            add(
+              "serious",
+              "builder_control_contrast",
+              "_background",
+              "boxes",
+              `the edges of its boxes to type in have a contrast of ${shown(worst)} with the background; WCAG 1.4.11 needs ${String(MIN_UI_CONTRAST)}:1. Choose the page's or a panel's background.`,
+            );
+          }
+        }
+      }
+    }
+  };
+
+  const start: Around = {
+    behind: [over(page, [255, 255, 255])],
+    words: "",
+    headings: "",
+    links: "",
+    changed: false,
+  };
+  input.elements.forEach((e, i) => {
+    visit(e, [i], start);
+  });
+  return out;
+}

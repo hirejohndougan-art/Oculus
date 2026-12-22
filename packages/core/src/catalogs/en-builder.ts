@@ -472,6 +472,8 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.template_gone": "That template isn't there any more.",
   "builder.bp.not_here": "Oculus's page builder doesn't have this.",
   "builder.bp.no_public_address": "This site has no public address yet, so it can't be opened.",
+  "builder.bp.outside_theme":
+    "Uses a color or font that isn't the theme's. With the ADA lock on, choose one of the theme's before publishing.",
   "builder.bp.pick.site": "This site's pictures",
   "builder.bp.pick.none": "None yet. Add one below.",
   "builder.bp.pick.new": "Add a new picture",

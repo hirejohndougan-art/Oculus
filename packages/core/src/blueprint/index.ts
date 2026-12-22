@@ -12,6 +12,12 @@ export {
   type CssParts,
   type CssSite,
 } from "./css.js";
+export {
+  PART_GROUNDS,
+  checkElementsAccessibility,
+  type ElementFinding,
+  type ElementsForAccessibility,
+} from "./accessibility.js";
 export { customElementPaths, isThemeColor } from "./lock.js";
 export {
   BLUEPRINT_ASSETS,

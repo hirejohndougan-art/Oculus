@@ -8,6 +8,10 @@ import { BASE_RULES, PATTERNS } from "./base-css.js";
 
 /** Oculus's own rules: hiding by device, columns on small screens, the fade-in, and forms of address. */
 const OWN_RULES = [
+  // The accent is only sure to be read under the theme's text for it: as words, the link colour is.
+  ".bpb-bgroup__btn--secondary,.bpb-bgroup__btn--secondary:hover,.bpb-bgroup__btn--secondary:focus-visible{color:var(--bpb-c-link);background-color:var(--bpb-c-surface);border-color:var(--bpb-c-border)}",
+  ".bpb-bgroup__btn--outline,.bpb-bgroup__btn--text,.bpb-bgroup__btn--text:hover,.bpb-bgroup__btn--text:focus-visible{color:var(--bpb-c-link)}",
+  ".bpb-bgroup__btn--outline:hover,.bpb-bgroup__btn--outline:focus-visible{color:var(--bpb-c-onAccent)}",
   ".bpb-section>.bpb-container{flex-wrap:wrap}",
   "@media (max-width:63.99rem){.bpb-section--reverse-tablet>.bpb-container{flex-direction:row-reverse}}",
   "@media (max-width:47.99rem){.bpb .bpb-column{width:100%}.bpb-section--reverse-mobile>.bpb-container{flex-direction:column-reverse}}",
@@ -87,7 +91,7 @@ export function blueprintFrameCss(contentWidth: string): string {
         part === "header"
           ? [":where(.site-header-bp)", "headerText", "headerTitle"]
           : [":where(.site-footer)", "footerText", "footerText"];
-      return `${at} .bpb{color:var(--bpb-c-${words})}${at} .bpb :is(h2,h3,h4,h5,h6),${at} .bpb a:not([class]){color:var(--bpb-c-${strong})}`;
+      return `${at} .bpb{color:var(--bpb-c-${words})}${at} .bpb :is(h2,h3,h4,h5,h6),${at} .bpb a:not([class]),${at} .bpb-bgroup__btn--outline:not(:hover,:focus-visible),${at} .bpb-bgroup__btn--text{color:var(--bpb-c-${strong})}`;
     }),
   ].join("\n");
 }
