@@ -871,6 +871,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.part.shown": "{shown, plural, one {First part shown} other {First # parts shown}}",
   "public.part.cut": "Not every part is shown here.",
   "public.close": "Close",
+  "public.blueprint.link": "Open link",
+  "public.blueprint.new_tab": "(opens in a new tab)",
   "public.image.previous": "Previous image",
   "public.image.next": "Next image",
   "public.image.zoom": "Zoom",

@@ -1,0 +1,170 @@
+/**
+ * Pages, headers and footers of Blueprint's editor on the public sites
+ * (T-199e, D-634): drawn by core's own engine, the one the editor's canvas
+ * uses, from the checked elements. Links, records and pictures follow the
+ * same public rules as every other block (a link or picture that may not be
+ * shown isn't drawn), Oculus's own widgets are drawn by the block they stand
+ * for, and every style is in a stylesheet the site serves: nothing inline.
+ *
+ * Loaded with `import()` the first time a site needs it, so a site without
+ * such a page starts as fast as before.
+ */
+import {
+  BLUEPRINT_ASSETS,
+  blueprintBaseCss,
+  blueprintCss,
+  blueprintThemeCss,
+  drawBlueprint,
+  elementBlocks,
+  type BlueprintPage,
+  type CssSite,
+  type PageElement,
+  type PictureValue,
+  type Settings,
+  type WidgetElement,
+} from "@oculus/core/blueprint";
+import type { MenuLink, SitePage, ThemeFont } from "@oculus/core";
+import { fontStack } from "./public-fonts.js";
+import { pt } from "./public-words.js";
+import { blueprintMarkup, type SafeHtml } from "./pages.js";
+import { assetVersion } from "./static-cache.js";
+import type { Look, PageImage, PageMedia } from "./public-pages.js";
+
+export { elementBlocks };
+
+/** Where the widgets' masks and divider patterns are served. */
+export const BLUEPRINT_ASSET_PATH = "/site/blueprint/";
+/** Where the widgets' stylesheet, with the theme and the built header and footer, is served. */
+export const BLUEPRINT_CSS_PATH = "/site/blueprint.css";
+
+/** How wide a boxed section's content is: the other public pages' width. */
+const CONTENT_WIDTH = "62rem";
+
+const asset = (name: string): string => `${BLUEPRINT_ASSET_PATH}${name}.svg`;
+
+/** A mask's or pattern's drawing, by its file name; none for any other name. */
+export function blueprintAsset(file: string): string | undefined {
+  const name = file.endsWith(".svg") ? file.slice(0, -4) : "";
+  return Object.hasOwn(BLUEPRINT_ASSETS, name) ? BLUEPRINT_ASSETS[name] : undefined;
+}
+
+/** What a page may show now: the public rules' answers, read with the page. */
+export interface Shown {
+  readonly href: (link: MenuLink) => string | undefined;
+  readonly images: ReadonlyMap<string, PageImage>;
+  readonly media: ReadonlyMap<string, PageMedia>;
+  readonly records: ReadonlySet<string>;
+}
+
+function pictureOf(picture: PictureValue, shown: Shown) {
+  if (picture.recordId !== undefined) {
+    const image = shown.records.has(picture.recordId)
+      ? shown.images.get(picture.recordId)
+      : undefined;
+    return image === undefined
+      ? undefined
+      : { src: `/site/images/${image.recordId}/${image.fileId}` };
+  }
+  const own = shown.media.get(picture.mediaId);
+  return own === undefined
+    ? undefined
+    : {
+        src: `/site/media/${own.mediaId}?v=${String(own.version)}`,
+        width: own.width,
+        height: own.height,
+      };
+}
+
+export interface DrawOwn {
+  readonly richText: (
+    content: Parameters<Parameters<typeof drawBlueprint>[1]["richText"]>[0],
+  ) => SafeHtml;
+  readonly own: (element: WidgetElement, settings: Settings) => SafeHtml | undefined;
+}
+
+/** The elements' markup. */
+export function blueprintHtml(
+  page: BlueprintPage,
+  look: Look,
+  shown: Shown,
+  draw: DrawOwn,
+): SafeHtml {
+  return blueprintMarkup(drawBlueprint, page.elements, {
+    editor: false,
+    link: shown.href,
+    picture: (p) => pictureOf(p, shown),
+    richText: (content) => draw.richText(content).toString(),
+    search: { action: "/search", name: "q", value: "" },
+    own: (element, settings) => draw.own(element, settings)?.toString(),
+    words: {
+      newTab: pt(look.language, "public.blueprint.new_tab"),
+      search: pt(look.language, "public.search.submit"),
+      link: pt(look.language, "public.blueprint.link"),
+      addButtons: "",
+      widget: () => "",
+    },
+  });
+}
+
+const cssSite = (pictureUrl: CssSite["pictureUrl"]): CssSite => ({
+  fontStack: (font) => fontStack(font as ThemeFont),
+  pictureUrl,
+  asset,
+});
+
+/** A page's own rules (its background pictures only those it may show now). */
+export function blueprintPageCss(elements: readonly PageElement[], shown: Shown): string {
+  return blueprintCss(
+    elements,
+    cssSite((p) => pictureOf(p, shown)?.src),
+  );
+}
+
+/** The widgets' stylesheet for a site: its theme's colours and fonts, and its header's and footer's rules. */
+function siteSheet(look: Look): string {
+  const { heading, body, mono } = look.fonts;
+  const built = look.headerFooter?.built;
+  const parts = [built?.blueprint?.header, built?.blueprint?.footer];
+  return [
+    blueprintBaseCss({ asset }),
+    blueprintThemeCss({
+      colors: look.colors,
+      fonts: { heading: fontStack(heading), body: fontStack(body), mono: fontStack(mono) },
+      contentWidth: CONTENT_WIDTH,
+    }),
+    // A page's sections reach the window's edges; their boxed content, its title and a popup don't.
+    `main.blueprint-page{max-width:none;padding:0}`,
+    `.blueprint-page>:not(.bpb,.site-popup){max-width:${CONTENT_WIDTH};margin-left:auto;margin-right:auto;padding-left:1.25rem;padding-right:1.25rem;box-sizing:border-box}`,
+    `.blueprint-page>h1{padding-top:2rem}`,
+    `.site-header-bp{display:block;padding:0}.site-header-bp .bpb,.site-footer .bpb{width:100%}`,
+    // A header or footer has pictures only in its logo: no background pictures here.
+    ...parts.flatMap((p) =>
+      p === undefined
+        ? []
+        : [
+            blueprintCss(
+              p.elements,
+              cssSite(() => undefined),
+            ),
+          ],
+    ),
+  ].join("\n");
+}
+
+const sheets = new WeakMap<Look, { readonly css: string; readonly version: string }>();
+
+/** `siteSheet`, worked out once per look, with its version for the address. */
+export function blueprintSiteCss(look: Look): { readonly css: string; readonly version: string } {
+  let sheet = sheets.get(look);
+  if (sheet === undefined) {
+    const css = siteSheet(look);
+    sheet = { css, version: assetVersion(css) };
+    sheets.set(look, sheet);
+  }
+  return sheet;
+}
+
+/** Whether a page's own stylesheet changes with what is public: its version says so. */
+export function blueprintPageVersion(page: SitePage, shown: Shown): string {
+  return assetVersion(blueprintPageCss(page.blueprint?.elements ?? [], shown));
+}

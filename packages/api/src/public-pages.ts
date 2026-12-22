@@ -141,6 +141,7 @@ import {
   layoutCss,
   pageBlocks,
   type LayoutNode,
+  type BlueprintPage,
   type PageLayout,
   type RichBlock,
   type RichRun,
@@ -150,6 +151,7 @@ import {
   builderBlockMediaIds,
   builderBlockPictures,
   isBuilderBlockType,
+  isBuilderPage,
   videoEmbedUrl,
   type BuilderBlock,
   type Panel,
@@ -478,6 +480,8 @@ export interface Look {
     readonly built?: {
       readonly header?: PageLayout;
       readonly footer?: PageLayout;
+      /** Those made in Blueprint's editor (T-199e), in place of `header` or `footer`. */
+      readonly blueprint?: { readonly header?: BlueprintPage; readonly footer?: BlueprintPage };
       readonly records: ReadonlySet<string>;
       readonly addresses: Readonly<Record<string, string>>;
     };
@@ -685,6 +689,8 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const addresses = stored.pageAddresses ?? {};
   const header = checked.value.header.layout;
   const footer = checked.value.footer.layout;
+  const { blueprint: headerElements } = checked.value.header;
+  const { blueprint: footerElements } = checked.value.footer;
   return Object.freeze({
     header: Object.freeze(
       checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
@@ -692,12 +698,23 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
     footer: Object.freeze(
       checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
     ),
-    ...(header === undefined && footer === undefined
+    ...(header === undefined &&
+    footer === undefined &&
+    headerElements === undefined &&
+    footerElements === undefined
       ? {}
       : {
           built: Object.freeze({
             ...(header === undefined ? {} : { header }),
             ...(footer === undefined ? {} : { footer }),
+            ...(headerElements === undefined && footerElements === undefined
+              ? {}
+              : {
+                  blueprint: Object.freeze({
+                    ...(headerElements === undefined ? {} : { header: headerElements }),
+                    ...(footerElements === undefined ? {} : { footer: footerElements }),
+                  }),
+                }),
             records,
             addresses,
           }),
@@ -1064,6 +1081,11 @@ export function siteCss(look: Look): string {
     if (!Number.isInteger(value) || value < 100 || value > 900) throw new Error("not a weight");
     return String(value);
   };
+  // In a header or footer of Blueprint's editor, its own links keep their own look (T-199e).
+  const drawnHere = (part: "header" | "footer"): string =>
+    look.headerFooter?.built?.blueprint?.[part] === undefined
+      ? ""
+      : ':not(:where([class^="bpb-"],.bpb-heading a,.rich-text a))';
   return [
     ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
@@ -1079,13 +1101,13 @@ export function siteCss(look: Look): string {
     // its text is checked on `page` for that style only); `centered` centres
     // it; `sidebar` puts it beside the content on wide screens (below).
     `.site-header{background:${look.header.style === "plain" ? "transparent" : color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
-    `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
+    `.site-header a${drawnHere("header")}{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
     `.panel{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1.25)}}`,
     `.muted{color:${color(c.muted)}}`,
     `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
-    `.site-footer a{color:${color(c.footerText)}}`,
+    `.site-footer a${drawnHere("footer")}{color:${color(c.footerText)}}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
     // News and events lists (T-088j2).
@@ -1494,6 +1516,8 @@ export function layout(
     readonly banner?: boolean;
     /** A builder page's own stylesheet (T-131d): a path on the site, from 'self'. */
     readonly stylesheet?: string;
+    /** A page of Blueprint's editor (T-199e): its sections reach the window's edges. */
+    readonly blueprint?: true;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -1522,12 +1546,13 @@ export function layout(
   const built = look.headerFooter?.built;
   // The phone's Menu button (its ID is the page's one) belongs to the
   // header's first main menu; a header not built draws its own.
-  let mainMenuDrawn = built?.header === undefined;
-  const drawBuilt = (
-    widget: WidgetNode,
+  let mainMenuDrawn = built?.header === undefined && built?.blueprint?.header === undefined;
+  const drawBuilt = (widget: WidgetNode, part: "header" | "footer") =>
+    drawPart({ ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget, part);
+  const drawPart = (
+    block: HeaderFooterWidget,
     part: "header" | "footer",
   ): readonly (SafeHtml | string)[] => {
-    const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
     const records = built?.records ?? new Set<string>();
     const addresses = built?.addresses ?? {};
     switch (block.type) {
@@ -1574,6 +1599,36 @@ export function layout(
         return [builderBlockHtml(block, look.language, records, addresses, new Map(), new Map())];
     }
   };
+  /** A header or footer of Blueprint's editor (T-199e): its logo, menus and kept blocks drawn as above. */
+  const drawBlueprintPart = (page: BlueprintPage, part: "header" | "footer"): SafeHtml => {
+    const records = built?.records ?? new Set<string>();
+    const addresses = built?.addresses ?? {};
+    return html`<div class="bpb">
+      ${blueprintEngine().blueprintHtml(
+        page,
+        look,
+        {
+          href: (l) => hrefOf(l, records, addresses),
+          images: new Map(),
+          media: new Map(),
+          records,
+        },
+        {
+          richText: (content) => richTextHtml(content, records, addresses),
+          own: (element, s) => {
+            const block = (
+              element.widgetType === "site-logo"
+                ? { type: "logo" }
+                : element.widgetType === "nav-menu"
+                  ? { type: "menu", menu: s.menu === "footer" ? "footer" : "main" }
+                  : s.block
+            ) as HeaderFooterWidget | undefined;
+            return block === undefined ? undefined : html`${drawPart(block, part)}`;
+          },
+        },
+      )}
+    </div>`;
+  };
   const logo =
     look.logo === undefined
       ? ""
@@ -1597,6 +1652,14 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        ${
+          page.blueprint === true || built?.blueprint !== undefined
+            ? html`<link
+                rel="stylesheet"
+                href="/site/blueprint.css?v=${blueprintEngine().blueprintSiteCss(look).version}"
+              />`
+            : ""
+        }
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${iconLinks(search.favicon)}
       </head>
@@ -1619,33 +1682,44 @@ export function layout(
         }
         <div class="site-shell">
           ${
-            built?.header === undefined
-              ? html`<header class="site-header" role="banner">
-                  <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-                  >${
-                    // The phone menu (John, 2026-12-10, S-437): a "Menu" button
-                    // that opens the main menu. A checkbox and its label, so it
-                    // works with no script on every page.
-                    ""
-                  }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-                    for="menu-toggle"
-                    class="menu-button"
-                    >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-                  >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
-                  ${blocksHtml(look.headerFooter?.header)}
+            built?.blueprint?.header !== undefined
+              ? html`<header class="site-header site-header-bp" role="banner">
+                  ${drawBlueprintPart(built.blueprint.header, "header")}
                 </header>`
-              : html`<header class="site-header site-header-built" role="banner">
-                  ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
-                </header>`
+              : built?.header === undefined
+                ? html`<header class="site-header" role="banner">
+                    <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
+                    >${
+                      // The phone menu (John, 2026-12-10, S-437): a "Menu" button
+                      // that opens the main menu. A checkbox and its label, so it
+                      // works with no script on every page.
+                      ""
+                    }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+                      for="menu-toggle"
+                      class="menu-button"
+                      >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+                    >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
+                    ${blocksHtml(look.headerFooter?.header)}
+                  </header>`
+                : html`<header class="site-header site-header-built" role="banner">
+                    ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
+                  </header>`
           }
-          <main id="main" tabindex="-1">${page.main}</main>
+          ${
+            page.blueprint === true
+              ? html`<main id="main" class="blueprint-page" tabindex="-1">${page.main}</main>`
+              : html`<main id="main" tabindex="-1">${page.main}</main>`
+          }
           <footer class="site-footer" role="contentinfo">
             ${
-              built?.footer === undefined
-                ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
-                : html`<div class="site-footer-built">
-                    ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
-                  </div>`
+              built?.blueprint?.footer !== undefined
+                ? drawBlueprintPart(built.blueprint.footer, "footer")
+                : built?.footer === undefined
+                  ? html`${blocksHtml(look.headerFooter?.footer)}
+                    ${nav("Footer", look.menus?.footer)}`
+                  : html`<div class="site-footer-built">
+                      ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
+                    </div>`
             }
             ${nav("Legal", look.legal)} ${languageSwitchHtml(look)}
             <p>${look.siteName}</p>
@@ -2271,6 +2345,25 @@ export function popupBlocks(page: SitePage, found: PublicSitePage): readonly Pag
   return page.popup === undefined ? [] : globalBlocksOf(found)(page.popup.globalId);
 }
 
+/** The engine that draws Blueprint's elements, loaded the first time a site has some (T-199e). */
+let engine: typeof import("./public-blueprint.js") | undefined;
+export async function loadBlueprintEngine(): Promise<void> {
+  engine ??= await import("./public-blueprint.js");
+}
+function blueprintEngine(): typeof import("./public-blueprint.js") {
+  if (engine === undefined) throw new Error("the page builder's drawing engine isn't loaded");
+  return engine;
+}
+
+/** Whether a stored header or footer is one of Blueprint's editor. */
+function hasBlueprintPart(stored: PublicSiteLook): boolean {
+  const checked = checkedHeaderFooter(stored);
+  return (
+    checked?.ok === true &&
+    (checked.value.header.blueprint !== undefined || checked.value.footer.blueprint !== undefined)
+  );
+}
+
 export function sitePage(
   look: Look,
   page: SitePage,
@@ -2494,21 +2587,53 @@ export function sitePage(
         return builderBlockHtml(block, look.language, records, found.pageAddresses, images, media);
     }
   };
+  // A page of Blueprint's editor (T-199e): core's engine draws it, and each
+  // of Oculus's own widgets is the block it stands for, by the number it has
+  // among the page's blocks (`pageBlocksWithGlobals`), as its records were read.
+  const shownNow = {
+    href: (l: MenuItem["link"]) => hrefOf(l, records, found.pageAddresses),
+    images,
+    media,
+    records,
+  };
+  const drawElements = (elements: BlueprintPage): SafeHtml => {
+    const engine = blueprintEngine();
+    const own = new Map<string, (() => SafeHtml | string)[]>();
+    for (const { block, elementId, decoration } of engine.elementBlocks(elements.elements)) {
+      for (const b of block.type === "global" ? blocksOf(block.globalId) : [block]) {
+        const index = drawn++;
+        if (decoration !== true) {
+          own.set(elementId, [...(own.get(elementId) ?? []), () => draw(b, index)]);
+        }
+      }
+    }
+    return html`<div class="bpb bpb-doc">
+      ${engine.blueprintHtml(elements, look, shownNow, {
+        richText: (content) => richTextHtml(content, records, found.pageAddresses),
+        own: (element) => {
+          const blocks = own.get(element.id);
+          return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
+        },
+      })}
+    </div>`;
+  };
   // Each block drawn gets the next number (search boxes' IDs), in reading order.
   let drawn = 0;
   const drawNext = (block: PageBlock) => draw(block, drawn++);
   const blocksOf = globalBlocksOf(found);
   const blocks =
-    page.layout === undefined
-      ? pageBlocksWithGlobals(page, found).map(drawNext)
-      : [
-          builderLayoutHtml(page.layout, (w) =>
-            (w.widget === "global"
-              ? blocksOf(String(w.settings.globalId))
-              : [{ ...w.settings, type: w.widget } as unknown as PageBlock]
-            ).map(drawNext),
-          ),
-        ];
+    page.blueprint !== undefined
+      ? [drawElements(page.blueprint)]
+      : page.layout === undefined
+        ? pageBlocksWithGlobals(page, found).map(drawNext)
+        : [
+            builderLayoutHtml(page.layout, (w) =>
+              (w.widget === "global"
+                ? blocksOf(String(w.settings.globalId))
+                : [{ ...w.settings, type: w.widget } as unknown as PageBlock]
+              ).map(drawNext),
+            ),
+          ];
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
   // content, so it is read after it and covers nothing for screen readers.
   // Its Close button posts a plain form (no script) that sets one small
@@ -2543,16 +2668,21 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
-      ...(page.layout === undefined
-        ? {}
-        : {
-            stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${pageStyles(page.layout, look).version}`,
-          }),
+      ...(page.blueprint !== undefined
+        ? {
+            blueprint: true as const,
+            stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${blueprintEngine().blueprintPageVersion(page, shownNow)}`,
+          }
+        : page.layout === undefined
+          ? {}
+          : {
+              stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${pageStyles(page.layout, look).version}`,
+            }),
     }),
     {
       editPageId: page.id,
       // A builder page's Edit page opens the builder (T-131q).
-      ...(page.layout === undefined ? {} : { editInBuilder: true }),
+      ...(isBuilderPage(page) ? { editInBuilder: true } : {}),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
       ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
@@ -5838,6 +5968,7 @@ export function publicPages(options: PublicPageOptions): {
         .offered) {
         await loadPublicWords(language);
       }
+      if (hasBlueprintPart(look)) await loadBlueprintEngine();
     }
     return look;
   };
@@ -7409,13 +7540,18 @@ export function publicPages(options: PublicPageOptions): {
   ): Promise<PublicSitePage | undefined | "unavailable"> => {
     if (!slots.take()) return "unavailable";
     try {
-      return await readPublicSitePage(
+      const found = await readPublicSitePage(
         options.db,
         site.organizationId,
         site.siteId,
         address,
         timeLimit,
       );
+      const stored = found?.page;
+      if (typeof stored === "object" && stored !== null && Object.hasOwn(stored, "blueprint")) {
+        await loadBlueprintEngine();
+      }
+      return found;
     } catch (error) {
       log({
         event: "service_error",
@@ -8413,11 +8549,67 @@ export function publicPages(options: PublicPageOptions): {
           const found = await readPage(site, address);
           if (found === "unavailable") throw new Refusal(503, "unavailable");
           const checked = found === undefined ? undefined : validateSitePage(found.page);
+          if (
+            found !== undefined &&
+            checked?.ok === true &&
+            checked.value.id === pageId &&
+            checked.value.blueprint !== undefined
+          ) {
+            // Its background pictures only as the page itself may show them now.
+            const images = await pageImages(site, checked.value, found);
+            const media = await pageMedia(site, checked.value, found);
+            if (images === "unavailable" || media === "unavailable") {
+              throw new Refusal(503, "unavailable");
+            }
+            const records = new Set(found.publicRecords);
+            reply.type("text/css; charset=utf-8");
+            return blueprintEngine().blueprintPageCss(checked.value.blueprint.elements, {
+              href: (l) => hrefOf(l, records, found.pageAddresses),
+              images,
+              media,
+              records,
+            });
+          }
           const layoutOf =
             checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
           return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
+        },
+      },
+      {
+        // The page builder's widgets' stylesheet, with the theme and a built header and footer (T-199e).
+        method: "GET",
+        path: "/site/blueprint.css",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          await loadBlueprintEngine();
+          reply.type("text/css; charset=utf-8");
+          return blueprintEngine().blueprintSiteCss(siteLook(stored, logoServed(stored), now()))
+            .css;
+        },
+      },
+      {
+        // The widgets' shapes and divider patterns (T-199e): an exact name from core's list.
+        method: "GET",
+        path: "/site/blueprint/:file",
+        handler: async (request) => {
+          siteOf(request);
+          await loadBlueprintEngine();
+          const file = request.params.file ?? "";
+          const drawing = blueprintEngine().blueprintAsset(file);
+          if (drawing === undefined) throw new Refusal(404, "not_found");
+          const body = Buffer.from(drawing, "utf8");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "image/svg+xml",
+            fileName: file,
+            disposition: "inline",
+            ownAsset: true,
+          });
         },
       },
       {

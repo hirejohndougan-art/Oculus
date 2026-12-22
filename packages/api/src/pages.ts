@@ -46,6 +46,19 @@ export class SafeHtml {
   }
 }
 
+/**
+ * A page of Blueprint's editor as markup (D-634): core's `drawBlueprint`
+ * draws the checked elements, escaping every value itself. The only other
+ * maker of markup here, and it takes elements, never text.
+ */
+export function blueprintMarkup(
+  draw: typeof import("@oculus/core/blueprint").drawBlueprint,
+  elements: Parameters<typeof draw>[0],
+  site: Parameters<typeof draw>[1],
+): SafeHtml {
+  return make(draw(elements, site));
+}
+
 const ESCAPES: Readonly<Record<string, string>> = {
   "&": "&amp;",
   "<": "&lt;",
