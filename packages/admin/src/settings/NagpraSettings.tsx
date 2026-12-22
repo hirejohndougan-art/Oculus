@@ -7,7 +7,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
 
@@ -55,6 +55,11 @@ export function NagpraSettings() {
             </Note>
           </div>
           <p className={records.meta}>{t("nagpra.settings.marks_stay")}</p>
+          {view.enabled ? (
+            <p>
+              <TextLink href="/nagpra/documents">{t("nagpra.docs.title")}</TextLink>
+            </p>
+          ) : null}
           {view.canChange ? (
             <div className={records.actions}>
               <Button

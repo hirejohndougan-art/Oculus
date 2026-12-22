@@ -107,6 +107,7 @@ import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
 import { StatisticsLazy } from "./statistics/lazy";
 import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
+import { NagpraDocumentLazy, NagpraDocumentsLazy } from "./nagpra/lazy";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -327,6 +328,9 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/statistics", element: <StatisticsLazy /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
+          // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.
+          { path: "nagpra/documents", element: <NagpraDocumentsLazy /> },
+          { path: "nagpra/documents/:documentId", element: <NagpraDocumentLazy /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },

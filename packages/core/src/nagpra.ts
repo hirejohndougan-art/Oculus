@@ -783,3 +783,168 @@ export function validateNagpraExtension(value: unknown): Validated<NagpraExtensi
     }),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Reminders and drafted notices (T-171c2). Nothing is sent (D-004): staff see
+// the reminders in the admin and copy the drafts into their own notices.
+
+/** How near a deadline is, on the organization's day (D-103). */
+export type NagpraReminder = "overdue" | "within_30_days" | "within_90_days";
+
+/** The days ahead of a deadline the reminders start: 90 days, then 30. */
+export const NAGPRA_REMINDER_DAYS = Object.freeze([90, 30] as const);
+
+/** Whole days from `from` to `to` (negative when `to` is earlier). */
+export function daysFrom(from: string, to: string): number {
+  if (!isConsentDay(from) || !isConsentDay(to)) throw new TypeError("not a day");
+  const ms = (day: string) => {
+    const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+    return utc(y, m, d).getTime();
+  };
+  return Math.round((ms(to) - ms(from)) / 86_400_000);
+}
+
+/**
+ * The reminder for a deadline on `today`: overdue once the day has passed,
+ * then within 30 days, within 90 days, or none. A deadline met (`done`) has none.
+ */
+export function nagpraReminder(dueOn: string, today: string, done = false): NagpraReminder | null {
+  if (done) return null;
+  const left = daysFrom(today, dueOn);
+  if (left < 0) return "overdue";
+  if (left <= NAGPRA_REMINDER_DAYS[1]) return "within_30_days";
+  if (left <= NAGPRA_REMINDER_DAYS[0]) return "within_90_days";
+  return null;
+}
+
+/** What a drafted notice is made from: the document as the staff API shows it. */
+export interface NagpraNoticeSource {
+  readonly kind: NagpraDocumentKind;
+  readonly title: string;
+  readonly description: string;
+  readonly location: string;
+  readonly acquisition: string;
+  readonly hazards: string;
+  readonly entries: readonly {
+    readonly title: string | null;
+    readonly individuals: number | null;
+    readonly objects: number;
+    readonly determination: string | null;
+  }[];
+  /** The museum or institution's name. */
+  readonly institution: string;
+  /** Who to write to: a name, address, phone and email, as staff give it. */
+  readonly contact: string;
+}
+
+/** What staff still have to write is marked like this in a draft. */
+export const NAGPRA_DRAFT_GAP = "[to be completed by staff]";
+
+const DETERMINATION_WORDS: Readonly<Record<NagpraDetermination, string>> = {
+  lineal_descendant: "a lineal descendant has been identified",
+  clearly_identified: "cultural affiliation is clearly identified",
+  reasonably_identified: "cultural affiliation is reasonably identified",
+  none: "no lineal descendant or culturally affiliated group could be identified",
+};
+
+function filled(text: string): string {
+  const out = text.trim();
+  return out === "" ? NAGPRA_DRAFT_GAP : out;
+}
+
+function amount(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+function totalsOf(source: NagpraNoticeSource): { individuals: number; objects: number } {
+  let individuals = 0;
+  let objects = 0;
+  for (const e of source.entries) {
+    individuals += e.individuals ?? 0;
+    objects += e.objects;
+  }
+  return { individuals, objects };
+}
+
+function determinationLines(source: NagpraNoticeSource): string[] {
+  const lines: string[] = [];
+  for (const e of source.entries) {
+    const what =
+      e.determination !== null && e.determination in DETERMINATION_WORDS
+        ? DETERMINATION_WORDS[e.determination as NagpraDetermination]
+        : `no determination made yet ${NAGPRA_DRAFT_GAP}`;
+    const given = e.title?.trim() ?? "";
+    const name = given === "" ? "An item not shown here" : given;
+    const counts =
+      source.kind === "inventory"
+        ? `${amount(e.individuals ?? 0, "individual", "individuals")}, ${amount(e.objects, "associated funerary object", "associated funerary objects")}`
+        : amount(e.objects, "object", "objects");
+    lines.push(`- ${name} (${counts}): ${what}.`);
+  }
+  if (lines.length === 0) lines.push(`- ${NAGPRA_DRAFT_GAP}`);
+  return lines;
+}
+
+/**
+ * A draft of the notice of inventory completion (43 CFR 10.10(e)) for staff
+ * to edit: the abstract, the determinations, the totals and the contact.
+ * Plain text; not legal advice, and nothing is sent or published by Oculus.
+ */
+export function draftNoticeOfInventoryCompletion(source: NagpraNoticeSource): string {
+  const totals = totalsOf(source);
+  return [
+    `Notice of Inventory Completion: ${filled(source.institution)}`,
+    "",
+    "SUMMARY",
+    `${filled(source.institution)} has completed an inventory of human remains and associated funerary objects ("${filled(source.title)}") and has determined the cultural affiliation set out below.`,
+    "",
+    "ABSTRACT OF INFORMATION AVAILABLE",
+    `Where they were removed: ${filled(source.location)}`,
+    `How they were acquired: ${filled(source.acquisition)}`,
+    `Hazardous substances known to have been used to treat them: ${filled(source.hazards)}`,
+    "",
+    "DETERMINATIONS",
+    ...determinationLines(source),
+    "",
+    `In all: ${amount(totals.individuals, "individual", "individuals")} of Native American ancestry and ${amount(totals.objects, "associated funerary object", "associated funerary objects")}.`,
+    "",
+    "REQUESTS FOR REPATRIATION",
+    `Written requests for repatriation may be sent to the contact below. Repatriation may occur on or after ${NAGPRA_DRAFT_GAP} (30 days after this notice is published).`,
+    "",
+    "CONTACT",
+    filled(source.contact),
+  ].join("\n");
+}
+
+/**
+ * A draft of the notice of intended repatriation (43 CFR 10.9(e) for a
+ * summary's objects, 10.10 for an inventory's) for staff to edit, as above.
+ */
+export function draftNoticeOfIntendedRepatriation(source: NagpraNoticeSource): string {
+  const totals = totalsOf(source);
+  const what =
+    source.kind === "inventory"
+      ? `${amount(totals.individuals, "individual", "individuals")} of Native American ancestry and ${amount(totals.objects, "associated funerary object", "associated funerary objects")}`
+      : `${amount(totals.objects, "cultural item", "cultural items")} (unassociated funerary objects, sacred objects or objects of cultural patrimony)`;
+  return [
+    `Notice of Intended Repatriation: ${filled(source.institution)}`,
+    "",
+    "SUMMARY",
+    `${filled(source.institution)} intends to repatriate ${what} listed in "${filled(source.title)}" to ${NAGPRA_DRAFT_GAP}.`,
+    "",
+    "ABSTRACT OF INFORMATION AVAILABLE",
+    filled(source.description),
+    `Where they were removed: ${filled(source.location)}`,
+    `How they were acquired: ${filled(source.acquisition)}`,
+    `Hazardous substances known to have been used to treat them: ${filled(source.hazards)}`,
+    "",
+    "DETERMINATIONS",
+    ...determinationLines(source),
+    "",
+    "REQUESTS FOR REPATRIATION",
+    `Additional written requests may be sent to the contact below. Repatriation may occur on or after ${NAGPRA_DRAFT_GAP} (30 days after this notice is published).`,
+    "",
+    "CONTACT",
+    filled(source.contact),
+  ].join("\n");
+}
