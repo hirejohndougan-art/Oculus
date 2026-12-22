@@ -32,6 +32,10 @@ export const USE_STATUSES = ["requested", "booked", "done", "cancelled"] as cons
 export type UseStatus = (typeof USE_STATUSES)[number];
 
 export const MAX_USE_OBJECTS = 200;
+/** The most people or groups one use names (S-616). */
+export const MAX_USE_PEOPLE = 50;
+/** The most people one use counts (a festival day, not a typing slip). */
+export const MAX_USE_VISITORS = 100_000;
 export const MAX_USE_SUMMARY = 2000;
 
 export interface CollectionUse {
@@ -77,10 +81,14 @@ export function checkUse(use: CollectionUse): string[] {
   if (summary === "") problems.push("Say in a few words what was asked for or done.");
   if (summary.length > MAX_USE_SUMMARY) problems.push("The summary is too long.");
   if (use.peopleIds.length === 0) problems.push("Name at least one person or group.");
+  if (use.peopleIds.length > MAX_USE_PEOPLE)
+    problems.push(`No more than ${String(MAX_USE_PEOPLE)} people or groups in one use.`);
   if (use.objectIds.length > MAX_USE_OBJECTS)
     problems.push(`No more than ${String(MAX_USE_OBJECTS)} objects in one use.`);
   if (!Number.isInteger(use.visitors) || use.visitors < 1)
     problems.push("The number of people must be at least 1.");
+  else if (use.visitors > MAX_USE_VISITORS)
+    problems.push(`The number of people must be at most ${String(MAX_USE_VISITORS)}.`);
   if (use.kind === "research-visit" && use.status === "done" && use.rulesAccepted !== true) {
     problems.push("A research visit is done only once the reading-room rules were accepted.");
   }
@@ -107,6 +115,29 @@ export function visitFromRequest(request: {
     rulesAccepted: false,
     fromRequestId: request.id,
   };
+}
+
+/** The research request form's answers (T-088h) a booked visit's summary is made from. */
+export interface RequestAnswers {
+  readonly topic?: string | undefined;
+  readonly details?: string | undefined;
+  readonly records?: string | undefined;
+}
+
+/**
+ * A booked visit's summary from a research request (S-616): what is being
+ * researched, then what the person would like to know or see, then records
+ * they already know of; cut to `MAX_USE_SUMMARY` characters. Plain text.
+ */
+export function requestSummary(answers: RequestAnswers): string {
+  const parts = [answers.topic, answers.details, answers.records]
+    .map((p) => (typeof p === "string" ? p.trim() : ""))
+    .filter((p) => p !== "");
+  const text = parts.join("\n\n");
+  const chars = [...text];
+  return chars.length <= MAX_USE_SUMMARY
+    ? text
+    : `${chars.slice(0, MAX_USE_SUMMARY - 1).join("")}…`;
 }
 
 export interface CalendarDay {

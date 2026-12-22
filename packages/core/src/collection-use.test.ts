@@ -3,6 +3,8 @@ import {
   calendarOf,
   checkUse,
   isDay,
+  MAX_USE_SUMMARY,
+  requestSummary,
   visitFromRequest,
   yearlyCounts,
   type CollectionUse,
@@ -79,5 +81,22 @@ describe("collection use", () => {
       { year: 2024, kind: "group-visit", uses: 1, visitors: 20, objects: 0 },
       { year: 2025, kind: "research-visit", uses: 2, visitors: 4, objects: 3 },
     ]);
+  });
+
+  it("refuses too many people or groups and an unlikely number of visitors (S-616)", () => {
+    const many = Array.from({ length: 51 }, (_, i) => `p${String(i)}`);
+    expect(checkUse({ ...base, peopleIds: many })).toHaveLength(1);
+    expect(checkUse({ ...base, visitors: 100_001 })).toHaveLength(1);
+    expect(checkUse({ ...base, visitors: 100_000 })).toEqual([]);
+  });
+
+  it("makes a booked visit's summary from a research request's answers (S-616)", () => {
+    expect(
+      requestSummary({ topic: " Invented mill ", details: "The 1910 wages book.", records: "" }),
+    ).toBe("Invented mill\n\nThe 1910 wages book.");
+    expect(requestSummary({})).toBe("");
+    const long = requestSummary({ topic: "a".repeat(MAX_USE_SUMMARY + 10) });
+    expect([...long]).toHaveLength(MAX_USE_SUMMARY);
+    expect(long.endsWith("…")).toBe(true);
   });
 });

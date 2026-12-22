@@ -436,6 +436,17 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
+export const COLLECTION_USE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/collection-uses" },
+  { method: "GET", path: "/api/collection-uses/counts" },
+  { method: "POST", path: "/api/collection-uses/from-request" },
+  { method: "GET", path: "/api/collection-uses/from-request/:submissionId" },
+  { method: "GET", path: "/api/collection-uses/:id" },
+  { method: "POST", path: "/api/collection-uses" },
+  { method: "PUT", path: "/api/collection-uses/:id" },
+] as const);
+
 /** Visitor groups and cultural protocols' routes (T-172d, D-507), loaded on first use. */
 export const PROTOCOL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/visitor-groups" },
@@ -3926,6 +3937,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Uses of the collection (S-616, D-649).
+    ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
+      (await import("./collection-uses-api.js")).collectionUseApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
     ),
     // Visitor groups and cultural protocols (T-172d, D-507).
     ...lazyRoutes(PROTOCOL_ROUTES, async () =>
