@@ -153,7 +153,7 @@ import {
   type Refusal,
 } from "./access.js";
 import type { Runner } from "./admin.js";
-import type { ReturnableFile } from "@oculus/db/on-demand";
+import type { NagpraConsultationFile, ReturnableFile } from "@oculus/db/on-demand";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
@@ -849,6 +849,47 @@ export interface FileOperations {
     fileId: string,
     use: FileUse,
   ): Promise<ServiceResult<{ readonly file: DeedFormFile; readonly open: () => Readable }>>;
+  /**
+   * NAGPRA consultation letters and files (T-171d2, D-635): asked before an
+   * upload to a consultation is read. `nagpra.edit` for the document's site
+   * (nagpra-documents.ts's rule), the tools on, within the caps.
+   */
+  mayAttachNagpraConsultationFile(
+    context: ServiceContext,
+    documentId: string,
+    consultationId: string,
+    check: { readonly declaredBytes?: number },
+  ): Promise<ServiceResult<{ readonly maxFileBytes: number; readonly usedBytes: number }>>;
+  /**
+   * Keeps received bytes with a consultation (a letter, a proof of receipt,
+   * an answer): the same file lock, quota, virus scan and purge rules as
+   * `attachAccessionFile`; logged on the document. Always discards the
+   * temporary file.
+   */
+  attachNagpraConsultationFile(
+    context: ServiceContext,
+    documentId: string,
+    consultationId: string,
+    received: ReceivedFile,
+    options: { readonly name: string; readonly claimedType?: string },
+  ): Promise<ServiceResult<{ readonly file: NagpraConsultationFile; readonly created: boolean }>>;
+  /** Takes one file off a consultation (`nagpra.edit`); the copy stays for the purge. */
+  removeNagpraConsultationFile(
+    context: ServiceContext,
+    documentId: string,
+    consultationId: string,
+    fileId: string,
+  ): Promise<ServiceResult<{ readonly removed: true }>>;
+  /** STAFF ONLY: one consultation file's bytes, as `accessionFileContent` (`nagpra.view`). */
+  nagpraConsultationFileContent(
+    context: ServiceContext,
+    documentId: string,
+    consultationId: string,
+    fileId: string,
+    use: FileUse,
+  ): Promise<
+    ServiceResult<{ readonly file: NagpraConsultationFile; readonly open: () => Readable }>
+  >;
 }
 
 /** Which form, and which of its file blocks, a donor's file is sent to. */
@@ -1306,6 +1347,11 @@ export function fileOperations(
     refusal(["accessionId"], "unknown_accession", "There is no such accession here.");
   const unknownAccessionFile = (): ServiceRefusal =>
     refusal(["fileId"], "unknown_file", "The accession has no such file.");
+  // NAGPRA consultation letters and files (T-171d2).
+  const unknownConsultationFile = (): ServiceRefusal =>
+    refusal(["fileId"], "unknown_file", "The consultation has no such file.");
+  const tooManyConsultationFiles = (max: number): ServiceRefusal =>
+    refusal(["files"], "too_many_files", `A consultation keeps at most ${String(max)} files.`);
 
   /**
    * The person may work with this accession (`permission`, the donor
@@ -2913,6 +2959,323 @@ export function fileOperations(
           if (refused) return refused;
           const file = await accessionFileById(tx, who.organizationId, accessionId, fileId);
           if (file === undefined) return unknownAccessionFile();
+          // Only after the person may see the file: its scan (S-040, D-113).
+          const stored = await scanState(tx, who.organizationId, file.sha256);
+          const unscanned = scanRefusal(
+            shownScanState(
+              scanning,
+              stored,
+              scans === undefined ? undefined : { bytes: file.size, scanLimit: scans.maxBytes },
+            ),
+            scanStalled(scanning, stored),
+          );
+          if (unscanned !== undefined) return unscanned;
+          return { ok: true, value: { file, organizationId: who.organizationId } };
+        },
+      );
+      if (!found.ok) return found;
+      const { file, organizationId } = found.value;
+      if (use === "view") {
+        if (!VIEW_TYPES.has(file.mediaType)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const gif = file.mediaType === "image/gif";
+        if (gif && file.size > VIEW_GIF_BYTES) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const head = await store.readContent(
+          organizationId,
+          file.sha256,
+          file.size,
+          gif ? VIEW_GIF_BYTES : VIEW_HEADER_BYTES,
+        );
+        if (head === undefined) return missingCopy();
+        if (!withinLimits(viewDimensions(file.mediaType, head, file.size), VIEW_LIMITS)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+      }
+      const open = await store.openContent(organizationId, file.sha256, file.size);
+      if (open === undefined) return missingCopy();
+      return { ok: true, value: Object.freeze({ file, open }) };
+    },
+
+    async mayAttachNagpraConsultationFile(context, documentId, consultationId, check) {
+      const { reachNagpraConsultation } = await import("./nagpra-documents.js");
+      const { MAX_NAGPRA_CONSULTATION_FILES, countNagpraConsultationFiles } =
+        await import("@oculus/db/on-demand");
+      return run("mayAttachNagpraConsultationFile", context, async (tx, who) => {
+        if (store === undefined) return NO_STORE;
+        const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
+        if (!got.ok) return got;
+        if (
+          (await countNagpraConsultationFiles(tx, who.organizationId, got.consultation.id)) >=
+          MAX_NAGPRA_CONSULTATION_FILES
+        ) {
+          return tooManyConsultationFiles(MAX_NAGPRA_CONSULTATION_FILES);
+        }
+        const declared = check.declaredBytes;
+        const used = await organizationFileBytes(tx, who.organizationId);
+        if (declared !== undefined) {
+          if (declared > store.maxFileBytes) {
+            return refusal(
+              ["files"],
+              "file_too_large",
+              "The file is larger than the server takes.",
+            );
+          }
+          if (scanning && declared > scans.maxBytes) return tooLargeToScan();
+          if (used + declared > store.maxOrganizationBytes) return overQuota();
+        }
+        if (await store.lowOnSpace(declared ?? 0)) return diskFull();
+        return {
+          ok: true,
+          value: Object.freeze({
+            maxFileBytes: uploadLimit() ?? store.maxFileBytes,
+            usedBytes: used,
+          }),
+        };
+      });
+    },
+
+    async attachNagpraConsultationFile(context, documentId, consultationId, received, options) {
+      try {
+        const { reachNagpraConsultation } = await import("./nagpra-documents.js");
+        const db = await import("@oculus/db/on-demand");
+        const fileId = randomUUID();
+        if (scanning && received.size > scans.maxBytes) return tooLargeToScan();
+        const wrongOrganization = (): ServiceRefusal =>
+          refusal(
+            ["files"],
+            "wrong_organization",
+            "The file was received for another organization.",
+          );
+        // The intent, committed before any copy is placed, as attachFile's.
+        const intent = await run(
+          "nagpraConsultationAttachIntent",
+          context,
+          async (tx, who): Promise<ServiceResult<true>> => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) return wrongOrganization();
+            const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
+            if (!got.ok) return got;
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await db.insertNagpraConsultationFileEvent(
+              tx,
+              who.organizationId,
+              "placing",
+              {
+                id: fileId,
+                consultationId: got.consultation.id,
+                sha256: received.sha256,
+                size: received.size,
+              },
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: true };
+          },
+        );
+        if (!intent.ok) return intent;
+        const prior = await store?.inspect(received).catch(() => undefined);
+        const attached = await run(
+          "attachNagpraConsultationFile",
+          context,
+          async (
+            tx,
+            who,
+          ): Promise<
+            ServiceResult<{ readonly file: NagpraConsultationFile; readonly created: boolean }>
+          > => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) return wrongOrganization();
+            const name = cleanFileName(options.name);
+            if (name === undefined || !db.isNagpraConsultationFileName(name)) {
+              return refusal(
+                ["name"],
+                "invalid_file_name",
+                "The file name can't be kept as it is.",
+              );
+            }
+            const claimed =
+              options.claimedType === undefined ? null : options.claimedType.toLowerCase();
+            if (claimed !== null && !isClaimedMediaType(claimed)) {
+              return refusal(["claimedType"], "invalid_media_type", "Not a media type.");
+            }
+            const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
+            if (!got.ok) return got;
+            const consultation = got.consultation.id;
+            await lockOrganizationFiles(tx, who.organizationId);
+            const back = await store.restoreFromTrash(who.organizationId, received.sha256);
+            if (back !== "none") {
+              await insertSystemEvent(tx, {
+                actorId: userOf(who.actor),
+                kind: "files_restored",
+                files: 1,
+                bytes: received.size,
+              });
+            }
+            const existing = await db.findNagpraConsultationFile(
+              tx,
+              who.organizationId,
+              consultation,
+              received.sha256,
+            );
+            if (existing !== undefined) {
+              let touched = await store.touch(who.organizationId, received.sha256);
+              if (touched === "missing") {
+                await store.place(received, prior);
+                touched = await store.touch(who.organizationId, received.sha256);
+              }
+              if (untouchable(touched)) {
+                await db.insertNagpraConsultationFileEvent(
+                  tx,
+                  who.organizationId,
+                  "placing",
+                  {
+                    id: fileId,
+                    consultationId: consultation,
+                    sha256: received.sha256,
+                    size: received.size,
+                  },
+                  who.actor,
+                  undefined,
+                  true,
+                );
+              }
+              if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+              return { ok: true, value: Object.freeze({ file: existing, created: false }) };
+            }
+            // Counted again under the file lock: two uploads at once can't both pass.
+            if (
+              (await db.countNagpraConsultationFiles(tx, who.organizationId, consultation)) >=
+              db.MAX_NAGPRA_CONSULTATION_FILES
+            ) {
+              return tooManyConsultationFiles(db.MAX_NAGPRA_CONSULTATION_FILES);
+            }
+            if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
+              const used = await organizationFileBytes(tx, who.organizationId);
+              if (used + received.size > store.maxOrganizationBytes) return overQuota();
+            }
+            const file = await db.insertNagpraConsultationFile(
+              tx,
+              who.organizationId,
+              {
+                id: fileId,
+                consultationId: consultation,
+                sha256: received.sha256,
+                size: received.size,
+                mediaType: sniffMediaType(received.head),
+                claimedType: claimed,
+                name,
+              },
+              got.userId,
+            );
+            if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+            await store.place(received, prior);
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await db.insertNagpraConsultationFileEvent(
+              tx,
+              who.organizationId,
+              "attached",
+              file,
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            // The name is not logged (it can name people): the file's ID and size.
+            await db.logNagpraDocumentEvent(
+              tx,
+              who.organizationId,
+              got.doc.id,
+              "consultation_file_added",
+              { consultationId: consultation, fileId: file.id, size: file.size },
+              got.userId,
+            );
+            return { ok: true, value: Object.freeze({ file, created: true }) };
+          },
+        );
+        if (attached.ok) scans?.kick();
+        return attached;
+      } finally {
+        await store?.discard(received).catch(() => undefined);
+      }
+    },
+
+    async removeNagpraConsultationFile(context, documentId, consultationId, fileId) {
+      const { reachNagpraConsultation } = await import("./nagpra-documents.js");
+      const db = await import("@oculus/db/on-demand");
+      return run(
+        "removeNagpraConsultationFile",
+        context,
+        async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
+          const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
+          if (!got.ok) return got;
+          const consultation = got.consultation.id;
+          await lockOrganizationFiles(tx, who.organizationId);
+          const file = await db.readNagpraConsultationFile(
+            tx,
+            who.organizationId,
+            consultation,
+            fileId,
+          );
+          if (
+            file === undefined ||
+            !(await db.deleteNagpraConsultationFile(tx, who.organizationId, consultation, file.id))
+          ) {
+            return unknownConsultationFile();
+          }
+          const stamp = await store?.copyStamp(who.organizationId, file.sha256);
+          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+          await db.insertNagpraConsultationFileEvent(
+            tx,
+            who.organizationId,
+            "removed",
+            file,
+            who.actor,
+            mtime,
+          );
+          await db.logNagpraDocumentEvent(
+            tx,
+            who.organizationId,
+            got.doc.id,
+            "consultation_file_removed",
+            { consultationId: consultation, fileId: file.id, size: file.size },
+            got.userId,
+          );
+          return { ok: true, value: Object.freeze({ removed: true as const }) };
+        },
+      );
+    },
+
+    async nagpraConsultationFileContent(context, documentId, consultationId, fileId, use) {
+      if (store === undefined) return NO_STORE;
+      if (!(["download", "view"] as unknown[]).includes(use)) {
+        return refusal(["use"], "invalid_use", "A file is read to download or to view.");
+      }
+      const { reachNagpraConsultation } = await import("./nagpra-documents.js");
+      const { readNagpraConsultationFile } = await import("@oculus/db/on-demand");
+      const found = await run(
+        "nagpraConsultationFileContent",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{
+            readonly file: NagpraConsultationFile;
+            readonly organizationId: OrganizationId;
+          }>
+        > => {
+          const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "read");
+          if (!got.ok) return got;
+          const file = await readNagpraConsultationFile(
+            tx,
+            who.organizationId,
+            got.consultation.id,
+            fileId,
+          );
+          if (file === undefined) return unknownConsultationFile();
           // Only after the person may see the file: its scan (S-040, D-113).
           const stored = await scanState(tx, who.organizationId, file.sha256);
           const unscanned = scanRefusal(

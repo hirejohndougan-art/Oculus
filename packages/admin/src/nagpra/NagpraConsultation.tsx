@@ -6,21 +6,31 @@
  * day sent or held, how, who it went to, who was present, the proof of
  * receipt, the answer's due day (counted by the server past weekends and
  * Federal holidays, 43 CFR 10.1(f)) and the outcome. A consultation is
- * changed, never deleted. The server decides who may see and change them.
+ * changed, never deleted, and keeps its letters and other files (T-171d2).
+ * The server decides who may see and change them.
  *
  * STAFF ONLY. Not legal advice.
  */
 import { useState } from "react";
+import { FileTrigger } from "react-aria-components";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   NAGPRA_CONSULTATION_METHODS,
   NAGPRA_CONSULTATION_OUTCOMES,
   NAGPRA_PARTY_KINDS,
 } from "@oculus/core/nagpra";
+import { api, problemText, uploadFile } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
-import type { ConsultationEntry, DocumentView } from "./queries";
+import {
+  consultationFilesPath,
+  documentKey,
+  historyKey,
+  type ConsultationEntry,
+  type DocumentView,
+} from "./queries";
 import { Problem, useSave } from "./save";
 
 function Parties(props: { readonly doc: DocumentView }) {
@@ -112,6 +122,97 @@ function fieldsOf(c: ConsultationEntry) {
   };
 }
 
+/** A consultation's letters and other files (T-171d2): download, add, take off. */
+function ConsultationFiles(props: {
+  readonly doc: DocumentView;
+  readonly entry: ConsultationEntry;
+}) {
+  const { doc, entry } = props;
+  const queries = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [problem, setProblem] = useState<string | undefined>();
+  const base = consultationFilesPath(doc.id, entry.id);
+  const reload = async () => {
+    await queries.invalidateQueries({ queryKey: documentKey(doc.id) });
+    await queries.invalidateQueries({ queryKey: historyKey(doc.id) });
+  };
+  const run = async (work: () => Promise<string>, name: string) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      setStatus(await work());
+    } catch (error) {
+      setStatus("");
+      setProblem(t("nagpra.consult.file_not_added", { name, reason: problemText(error) }));
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <h4 className={styles.legend}>{t("nagpra.consult.files")}</h4>
+      {entry.files.length === 0 ? (
+        <p className={styles.meta}>{t("nagpra.consult.no_files")}</p>
+      ) : (
+        <ul>
+          {entry.files.map((f) => (
+            <li key={f.id}>
+              {/* A file's name is the uploader's text: shown as text only. */}
+              <a
+                className={styles.downloadLink}
+                href={`${base}/${encodeURIComponent(f.id)}/content`}
+                download
+              >
+                {t("nagpra.consult.file_download", { name: f.name })}
+              </a>{" "}
+              {doc.canChange ? (
+                <Button
+                  variant="secondary"
+                  isDisabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await api(`${base}/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+                      return t("nagpra.consult.file_removed", { name: f.name });
+                    }, f.name)
+                  }
+                >
+                  {t("nagpra.consult.file_remove", { name: f.name })}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {doc.canChange ? (
+        <>
+          <p className={styles.meta}>{t("nagpra.consult.file_help")}</p>
+          <FileTrigger
+            onSelect={(selected) => {
+              const file = selected?.[0];
+              if (file === undefined || busy) return;
+              setStatus(t("nagpra.consult.file_uploading", { name: file.name }));
+              void run(async () => {
+                await uploadFile(base, file, {});
+                return t("nagpra.consult.file_added", { name: file.name });
+              }, file.name);
+            }}
+          >
+            <Button variant="secondary" isDisabled={busy}>
+              {t("nagpra.consult.file_add")}
+            </Button>
+          </FileTrigger>
+        </>
+      ) : null}
+      <p role="status" className={styles.meta}>
+        {status}
+      </p>
+      <Problem text={problem} />
+    </div>
+  );
+}
+
 function ConsultationItem(props: {
   readonly doc: DocumentView;
   readonly entry: ConsultationEntry;
@@ -150,6 +251,7 @@ function ConsultationItem(props: {
         {t("nagpra.consult.outcome_is", { outcome: t(`nagpra.consult.outcome.${entry.outcome}`) })}
       </p>
       {entry.notes === "" ? null : <p className={styles.meta}>{entry.notes}</p>}
+      <ConsultationFiles doc={doc} entry={entry} />
       {doc.canChange ? (
         <div className={styles.actions}>
           <Choice

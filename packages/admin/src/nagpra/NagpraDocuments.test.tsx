@@ -220,6 +220,7 @@ describe("NAGPRA summaries and inventories", () => {
               responseOverdue: false,
               outcome: "pending",
               notes: "",
+              files: [],
             },
           ],
         }),
@@ -256,5 +257,56 @@ describe("NAGPRA summaries and inventories", () => {
         notes: "",
       },
     });
+  });
+
+  it("lists a consultation's letters to download and takes one off (T-171d2)", async () => {
+    const P1 = "c1111111-1111-4111-8111-111111111111";
+    const C1 = "f1111111-1111-4111-8111-111111111111";
+    const F1 = "e1111111-1111-4111-8111-111111111111";
+    const lettered = view({
+      parties: [
+        { recordId: P1, title: "Invented Nation", agentType: "organization", kind: "indian_tribe" },
+      ],
+      consultations: [
+        {
+          id: C1,
+          version: 1,
+          heldOn: "2026-12-01",
+          method: "certified_mail",
+          subject: "Invitation to consult",
+          parties: [P1],
+          present: "",
+          proof: "",
+          receivedOn: null,
+          responseDays: null,
+          responseDueOn: null,
+          responseOverdue: false,
+          outcome: "pending",
+          notes: "",
+          files: [
+            {
+              id: F1,
+              name: "Invented letter.pdf",
+              size: 120,
+              mediaType: "application/pdf",
+              createdAt: "2026-12-01T10:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
+    const files = `/api/nagpra/documents/${DOC}/consultations/${C1}/files`;
+    const sent = server({
+      [`GET /api/nagpra/documents/${DOC}`]: [200, lettered],
+      [`DELETE ${files}/${F1}`]: [200, { removed: true }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    const link = await screen.findByRole("link", { name: "Download Invented letter.pdf" });
+    expect(link.getAttribute("href")).toBe(`${files}/${F1}/content`);
+    expect(screen.getByRole("button", { name: "Add a letter or file" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Take off Invented letter.pdf" }));
+    await screen.findByText("Took off Invented letter.pdf.");
+    expect(sent.some((s) => s.method === "DELETE" && s.path === `${files}/${F1}`)).toBe(true);
   });
 });

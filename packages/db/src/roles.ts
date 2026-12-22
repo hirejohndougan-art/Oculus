@@ -109,6 +109,10 @@ export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>
   // consultations changed, never deleted (0625's guard).
   nagpra_document_parties: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   nagpra_consultations: Object.freeze(["INSERT", "UPDATE"]),
+  // Consultation letters and files (T-171d2, 0627): kept by INSERT, never
+  // changed, taken off by DELETE; their copies' log append-only.
+  nagpra_consultation_files: Object.freeze(["INSERT", "DELETE"]),
+  nagpra_consultation_file_events: Object.freeze(["INSERT"]),
 });
 
 /** The writer's grants on 0572's tables (T-173a): a record's TK and BC Labels. Here, so start-up never loads cultural-labels.ts. */

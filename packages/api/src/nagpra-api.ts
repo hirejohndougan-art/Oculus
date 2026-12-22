@@ -30,13 +30,59 @@
  * - Consultation (T-171d1, D-635): `PUT`/`DELETE …/parties/:recordId`
  *   (`PUT`: `{ kind }`); `POST …/consultations` `{ consultation }` (`201`);
  *   `PUT …/consultations/:consultationId` `{ expectedVersion, consultation }`.
+ * - Consultation letters and files (T-171d2): `POST
+ *   …/consultations/:consultationId/files` (an upload, the file's name in
+ *   `X-File-Name`; `201`, or `200` when the consultation already keeps that
+ *   content), `DELETE …/files/:fileId`, `GET …/files/:fileId/content` (an
+ *   attachment) and `…/view` (plain images inline). `nagpra.edit` to add and
+ *   take off, `nagpra.view` to read; only once scanned for viruses.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
-import type { RecordService } from "@oculus/service";
+import type { Readable } from "node:stream";
+import type { FullSession } from "@oculus/db";
+import type { FileStore, RecordService } from "@oculus/service";
+import { Refusal } from "./errors.js";
+import type { FileReply } from "./file-replies.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  claimedType,
+  fileRefusal,
+  objectBody,
+  onlyKeys,
+  refused,
+  uploadName,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
+
+/** A download kept to the session's limits (staff-api.ts `countedDownload`). */
+export type CountedDownload = (
+  request: OculusRequest,
+  session: FullSession,
+  lane: "download",
+  work: (
+    send: (file: {
+      readonly open: () => Readable;
+      readonly size: number;
+      readonly mediaType: string;
+      readonly fileName: string;
+      readonly disposition: "inline" | "attachment";
+    }) => FileReply,
+  ) => Promise<unknown>,
+) => Promise<unknown>;
+
+/** The consultation file routes (T-171d2), listed with the upload limit of this server's files store. */
+export function nagpraFileRoutes(uploadLimit: number) {
+  const base = "/api/nagpra/documents/:id/consultations/:consultationId/files";
+  return [
+    { method: "POST", path: base, upload: { maxBytes: uploadLimit } },
+    { method: "DELETE", path: `${base}/:fileId` },
+    { method: "GET", path: `${base}/:fileId/content` },
+    { method: "GET", path: `${base}/:fileId/view` },
+  ] as const;
+}
 
 interface Shared {
   readonly service: RecordService;
@@ -46,6 +92,10 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+  /** For consultation files (T-171d2): this server's files store, its upload limit and downloads. */
+  readonly files?: FileStore;
+  readonly uploadLimit?: number;
+  readonly countedDownload?: CountedDownload;
 }
 
 export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
@@ -334,6 +384,7 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    ...consultationFileRoutes(shared),
     {
       method: "GET",
       path: "/api/records/:id/nagpra/history",
@@ -343,5 +394,113 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         return { changes: result.value };
       }),
     },
+  ];
+}
+
+function consultationFileRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn, files, countedDownload } = shared;
+  const [add, remove, content, view] = nagpraFileRoutes(shared.uploadLimit ?? 1);
+  const ids = (request: OculusRequest): [string, string] => [
+    request.params.id ?? "",
+    request.params.consultationId ?? "",
+  ];
+  const read = (use: "download" | "view") =>
+    signedIn("read", false, async (request, reply, { session, context }) => {
+      if (countedDownload === undefined) throw new Refusal(503, "files_unavailable");
+      return countedDownload(request, session, "download", async (send) => {
+        const result = await service.nagpraConsultationFileContent(
+          context,
+          ...ids(request),
+          request.params.fileId ?? "",
+          use,
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const { file, open } = result.value;
+        return send({
+          open,
+          size: file.size,
+          mediaType: file.mediaType,
+          fileName: file.name,
+          disposition: use === "view" ? "inline" : "attachment",
+        });
+      });
+    });
+  return [
+    {
+      ...add,
+      upload: { maxBytes: add.upload.maxBytes },
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        const name = uploadName(request);
+        const claimed = claimedType(request, upload.contentType);
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        const declared = upload.declaredBytes;
+        if (declared === 0) throw new Refusal(400, "empty_file");
+        const check = await service.mayAttachNagpraConsultationFile(context, ...ids(request), {
+          ...(declared === undefined ? {} : { declaredBytes: declared }),
+        });
+        if (!check.ok) {
+          const fixed = fileRefusal(check);
+          if (fixed !== undefined) throw fixed;
+          return refused(check, reply, log);
+        }
+        const cap = check.value.maxFileBytes;
+        const received = await files.receive(context.organizationId, upload.chunks(), {
+          signal: request.signal,
+          usedBytes: check.value.usedBytes,
+          maxBytes: cap,
+        });
+        if (!received.ok) {
+          switch (received.code) {
+            case "empty_file":
+              throw new Refusal(400, "empty_file");
+            case "quota_exceeded":
+              throw new Refusal(413, "quota_exceeded");
+            case "disk_full":
+              throw new Refusal(507, "disk_full");
+            default:
+              throw cap < files.maxFileBytes
+                ? new Refusal(413, "too_large_to_scan")
+                : new Refusal(413, "payload_too_large");
+          }
+        }
+        const result = await service.attachNagpraConsultationFile(
+          context,
+          ...ids(request),
+          received.file,
+          { name, ...(claimed === undefined ? {} : { claimedType: claimed }) },
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        reply.status(result.value.created ? 201 : 200);
+        return { file: result.value.file, created: result.value.created };
+      }),
+    },
+    {
+      ...remove,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeNagpraConsultationFile(
+          context,
+          ...ids(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "unknown_file")) {
+          throw new Refusal(404, "not_found");
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    { ...content, handler: read("download") },
+    { ...view, handler: read("view") },
   ];
 }

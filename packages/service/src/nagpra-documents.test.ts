@@ -5,6 +5,9 @@
 // document's site; deadlines are worked out, set by hand, or moved by a
 // granted extension (asked for before the deadline, decided once); every
 // change is logged. Every name here is invented.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -33,6 +36,7 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import { openFileStore, type FileStore, type ReceivedFile } from "./file-store.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -899,5 +903,245 @@ describe("NAGPRA consulting parties and consultation (T-171d1)", () => {
     expect(codes(await service.removeNagpraParty(who(w.org, w.officer), inv.id, a.kin))).toEqual([
       "not_a_party",
     ]);
+  });
+});
+
+describe("NAGPRA consultation letters and files (T-171d2)", () => {
+  let filesDir: string | undefined;
+  let store: FileStore | undefined;
+  let filed: RecordService;
+
+  afterAll(() => {
+    if (filesDir !== undefined) rmSync(filesDir, { recursive: true, force: true });
+  });
+
+  async function* chunksOf(bytes: Uint8Array): AsyncIterable<Uint8Array> {
+    await Promise.resolve();
+    yield bytes;
+  }
+
+  async function received(org: OrganizationId, bytes: Uint8Array): Promise<ReceivedFile> {
+    if (store === undefined) throw new Error("no store");
+    const got = await store.receive(org, chunksOf(bytes));
+    if (!got.ok) throw new Error(got.code);
+    return got.file;
+  }
+
+  async function events(org: OrganizationId): Promise<string[]> {
+    const rows = await s.owner.rows<{ kind: string }>(sql`
+      SELECT kind FROM public.nagpra_consultation_file_events
+      WHERE organization_id = ${org}::uuid ORDER BY occurred_at, kind`);
+    return rows.map((r) => r.kind);
+  }
+
+  async function consulted(w: World) {
+    const tribe = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+        {
+          kind: "agent",
+          agentType: "organization",
+          title: "Invented Tribe of the Hills",
+          templateKey: "t-agent",
+          fields: {},
+        },
+      ),
+    ).record.id;
+    const inv = ok(
+      await service.createNagpraDocument(who(w.org, w.officer), {
+        siteId: w.site,
+        kind: "inventory",
+        document: INVENTORY,
+      }),
+    );
+    ok(
+      await service.saveNagpraParty(who(w.org, w.officer), inv.id, tribe, { kind: "indian_tribe" }),
+    );
+    const v = ok(
+      await service.recordNagpraConsultation(who(w.org, w.officer), inv.id, {
+        consultation: {
+          heldOn: "2026-12-01",
+          method: "certified_mail",
+          subject: "Invented letter of invitation",
+          parties: [tribe],
+        },
+      }),
+    );
+    const c = v.consultations[0];
+    if (c === undefined) throw new Error("no consultation");
+    return { inv, c };
+  }
+
+  it("keeps letters with a consultation for NAGPRA holders only, logged for the purge", async () => {
+    await ready();
+    filesDir ??= mkdtempSync(join(tmpdir(), "oculus-nagpra-files-"));
+    store ??= await openFileStore({ dir: filesDir, maxFileBytes: 30 * 1024 * 1024 });
+    filed = createService(s.writer, { files: store });
+    const w = await world();
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-agent",
+        organizationId: w.org,
+        label: "t-agent",
+        appliesTo: ["agent"],
+        fields: [
+          {
+            key: "description",
+            label: "description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public" as const,
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const { inv, c } = await consulted(w);
+    const letter = Buffer.from("%PDF-1.7\ninvented letter of invitation\n%%EOF\n");
+
+    // Asked first: the officer may; a reader, a site manager and an unknown consultation may not.
+    expect(
+      ok(
+        await filed.mayAttachNagpraConsultationFile(who(w.org, w.officer), inv.id, c.id, {
+          declaredBytes: letter.length,
+        }),
+      ).maxFileBytes,
+    ).toBeGreaterThan(0);
+    expect(
+      codes(await filed.mayAttachNagpraConsultationFile(who(w.org, w.reader), inv.id, c.id, {})),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await filed.mayAttachNagpraConsultationFile(who(w.org, w.manager), inv.id, c.id, {})),
+    ).toEqual(["unknown_document"]);
+    expect(
+      codes(
+        await filed.mayAttachNagpraConsultationFile(
+          who(w.org, w.officer),
+          inv.id,
+          newRecordId(),
+          {},
+        ),
+      ),
+    ).toEqual(["unknown_consultation"]);
+
+    const added = ok(
+      await filed.attachNagpraConsultationFile(
+        who(w.org, w.officer),
+        inv.id,
+        c.id,
+        await received(w.org, letter),
+        { name: "Invented invitation.pdf", claimedType: "application/pdf" },
+      ),
+    );
+    expect(added.created).toBe(true);
+    expect(added.file).toMatchObject({
+      consultationId: c.id,
+      size: letter.length,
+      mediaType: "application/pdf",
+      name: "Invented invitation.pdf",
+      addedBy: w.officer,
+    });
+    // The same content again is the same file.
+    const again = ok(
+      await filed.attachNagpraConsultationFile(
+        who(w.org, w.officer),
+        inv.id,
+        c.id,
+        await received(w.org, letter),
+        { name: "copy.pdf" },
+      ),
+    );
+    expect(again).toMatchObject({ created: false, file: { id: added.file.id } });
+    expect(await events(w.org)).toEqual(["placing", "attached", "placing"]);
+    // Counted with the organization's other contents (the quota and the purge read this).
+    const [held] = await s.owner.rows<{ kept: boolean }>(sql`
+      SELECT public.stored_content_kept(${w.org}::uuid, ${added.file.sha256}) AS kept`);
+    expect(held?.kept).toBe(true);
+
+    // Shown on the document, read by a reader, out of sight to anyone else.
+    const view = ok(await filed.readNagpraDocument(who(w.org, w.reader), inv.id));
+    expect(view.consultations[0]?.files.map((f) => f.id)).toEqual([added.file.id]);
+    const content = ok(
+      await filed.nagpraConsultationFileContent(
+        who(w.org, w.reader),
+        inv.id,
+        c.id,
+        added.file.id,
+        "download",
+      ),
+    );
+    const chunks: Buffer[] = [];
+    for await (const chunk of content.open()) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).equals(letter)).toBe(true);
+    expect(
+      codes(
+        await filed.nagpraConsultationFileContent(
+          who(w.org, w.manager),
+          inv.id,
+          c.id,
+          added.file.id,
+          "download",
+        ),
+      ),
+    ).toEqual(["unknown_document"]);
+    expect(
+      codes(
+        await filed.nagpraConsultationFileContent(
+          who(w.org, w.reader),
+          inv.id,
+          c.id,
+          added.file.id,
+          "view",
+        ),
+      ),
+    ).toEqual(["not_viewable"]);
+
+    // A file row never changes.
+    await expect(
+      s.owner.execute(sql`UPDATE public.nagpra_consultation_files SET original_name = 'x'
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow();
+    // Taken off by the officer only; the removal logged; the history names no file.
+    expect(
+      codes(
+        await filed.removeNagpraConsultationFile(who(w.org, w.reader), inv.id, c.id, added.file.id),
+      ),
+    ).toEqual(["not_permitted"]);
+    ok(
+      await filed.removeNagpraConsultationFile(who(w.org, w.officer), inv.id, c.id, added.file.id),
+    );
+    expect(
+      codes(
+        await filed.removeNagpraConsultationFile(
+          who(w.org, w.officer),
+          inv.id,
+          c.id,
+          added.file.id,
+        ),
+      ),
+    ).toEqual(["unknown_file"]);
+    expect(await events(w.org)).toEqual(["placing", "attached", "placing", "removed"]);
+    const after = ok(await filed.readNagpraDocument(who(w.org, w.officer), inv.id));
+    expect(after.consultations[0]?.files).toEqual([]);
+    const history = ok(await filed.nagpraDocumentHistory(who(w.org, w.officer), inv.id));
+    const actions = history.map((h) => h.action);
+    expect(actions).toContain("consultation_file_added");
+    expect(actions).toContain("consultation_file_removed");
+    expect(JSON.stringify(history)).not.toContain("invitation.pdf");
+
+    // With the tools off, nothing is added.
+    ok(await service.setNagpraSettings(who(w.org, w.root), { enabled: false }));
+    expect(
+      codes(
+        await filed.attachNagpraConsultationFile(
+          who(w.org, w.officer),
+          inv.id,
+          c.id,
+          await received(w.org, letter),
+          { name: "late.pdf" },
+        ),
+      ),
+    ).toEqual(["nagpra_off"]);
   });
 });

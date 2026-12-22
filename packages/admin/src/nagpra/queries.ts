@@ -80,11 +80,21 @@ export interface ConsultationFields {
   readonly notes: string;
 }
 
+/** A letter or other file kept with a consultation (T-171d2). */
+export interface ConsultationFile {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly createdAt: string;
+}
+
 export interface ConsultationEntry extends ConsultationFields {
   readonly id: string;
   readonly version: number;
   readonly responseDueOn: string | null;
   readonly responseOverdue: boolean;
+  readonly files: readonly ConsultationFile[];
 }
 
 export interface DocumentView extends DocumentSummary {
@@ -140,3 +150,7 @@ export function useHistory(id: string, enabled: boolean) {
     queryFn: () => api<HistoryEvent[]>(`${documentPath(id)}/history`),
   });
 }
+
+/** A consultation's files (T-171d2): upload here, `/:fileId` to take one off, `/:fileId/content` to download. */
+export const consultationFilesPath = (id: string, consultationId: string) =>
+  `${documentPath(id)}/consultations/${enc(consultationId)}/files`;

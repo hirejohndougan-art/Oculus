@@ -5233,6 +5233,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Counted from the day sent; a due day on a weekend or Federal holiday moves to the next business day. Leave empty when no answer is asked for.",
   "nagpra.consult.notes": "Notes",
   "nagpra.consult.record_save": "Record the consultation",
+  "nagpra.consult.files": "Letters and files",
+  "nagpra.consult.no_files": "No letters or files yet.",
+  "nagpra.consult.file_download": "Download {name}",
+  "nagpra.consult.file_remove": "Take off {name}",
+  "nagpra.consult.file_add": "Add a letter or file",
+  "nagpra.consult.file_help":
+    "A letter sent, its proof of receipt, an answer or meeting notes. Kept for staff with the NAGPRA permissions only, and scanned for viruses before anyone can download it.",
+  "nagpra.consult.file_uploading": "Uploading {name}…",
+  "nagpra.consult.file_added": "Added {name}.",
+  "nagpra.consult.file_not_added": "{name} wasn't added: {reason}",
+  "nagpra.consult.file_removed": "Took off {name}.",
   "nagpra.settings.tab": "NAGPRA tools",
   "nagpra.settings.title": "NAGPRA tools",
   "nagpra.settings.help":

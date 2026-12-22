@@ -531,7 +531,9 @@ export async function logNagpraDocumentEvent(
     | "party_changed"
     | "party_removed"
     | "consultation_recorded"
-    | "consultation_changed",
+    | "consultation_changed"
+    | "consultation_file_added"
+    | "consultation_file_removed",
   detail: Readonly<Record<string, unknown>>,
   actor: UserId,
 ): Promise<void> {

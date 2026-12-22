@@ -277,6 +277,9 @@ const COVERED = [
   // party and consultation changes, wider: every action the narrower check
   // let in passes.
   "0625_nagpra_consultations.sql",
+  // 0627 (T-171d2) rewrites it again with the consultation files' adding
+  // and taking off, wider: every action the narrower check let in passes.
+  "0627_nagpra_consultation_files.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
