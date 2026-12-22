@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 12:04 CT · Sched run 2026-12-22 12 CT (lean build run, merge held)
+
+- Held, not merged: S-493b part 1 (a linked place as a record's fallback on public maps; D-638, migration 0629; autopilot/S-493b1) and part 3 (positions from a spreadsheet's latitude and longitude columns; autopilot/S-493b3). The map picker needs John (may the staff screens load map pictures from the tile provider?). Both branches gated together on a throwaway branch: case, Prettier, ESLint (in parts for memory), typecheck, 11,959 tests, build, budgets, e2e, audit, licenses: pass. Next: S-494 (build on autopilot/S-493b1 for the fallback points; its map block needs a "use linked places" setting, off by default, D-638).
+
 ## 2026-12-22 · Merge T-171d2, S-493 part a and T-116's columns part (John: "Merge")
 
 - Combined on main and gated there: case, Prettier, ESLint (in parts for memory), typecheck, 11,952 tests, build, budgets (admin 545 of 570 KB; start-up 340 of 340, none to spare), e2e, audit, licenses. Baseline 11,932 to 11,952. Nothing is held now.

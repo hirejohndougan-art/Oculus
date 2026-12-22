@@ -4,7 +4,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-- S-493b part 1 · a linked place as a record's fallback on public maps · autopilot/S-493b1 · 5aee39322 · built on main 81cb3eb · tests passed 63 (record positions, migrate, fingerprints); D-638, migration 0629
+- S-493b part 1 · a linked place as a record's fallback on public maps · autopilot/S-493b1 · ac7d6499b · built on main 81cb3eb · tests passed 63 (record positions, migrate, fingerprints); D-638, migration 0629
 - S-493b part 3 · records' positions filled from a spreadsheet's latitude and longitude columns · autopilot/S-493b3 · 12bcd16f8 · built on main 81cb3eb · tests passed 46 (spreadsheet import core, API, screen); no migration
 
 ## Merged
