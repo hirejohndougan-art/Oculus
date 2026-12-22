@@ -314,6 +314,25 @@ export const BOOK_PLACE_KEYS = [
 export type BookPlaceKey = (typeof BOOK_PLACE_KEYS)[number];
 /** The longest value one of them gives, in characters; a longer one is cut. */
 export const MAX_BOOK_PLACE_CHARS = 200;
+/** The template whose records are dictionary entries (T-175a, D-556). */
+export const DICTIONARY_TEMPLATE_KEY = "dictionary-entry";
+/** The longest value a dictionary entry's part gives, in characters; a longer one is cut. */
+export const MAX_DICTIONARY_CHARS = 300;
+/** At most this many translations or other spellings of one entry are given. */
+export const MAX_DICTIONARY_VALUES = 20;
+
+/**
+ * A dictionary entry's parts the public dictionary shows (T-175b): its part
+ * of speech (the list's label), pronunciation, translations and other
+ * spellings. Each only when public, not hidden by the site and held.
+ */
+export interface PublicDictionaryEntry {
+  readonly partOfSpeech?: string;
+  readonly pronunciation?: string;
+  readonly translations?: readonly string[];
+  readonly variants?: readonly string[];
+}
+
 /**
  * The fields a holding institution's visiting details are read from (S-492):
  * the ISDIAH preset's address, contact line, opening times, access
@@ -369,6 +388,12 @@ export interface PublicOutput {
    * there are none (any record whose template lacks these fields).
    */
   readonly institution?: Readonly<Partial<Record<InstitutionKey, string>>>;
+  /**
+   * A dictionary entry's parts (T-175b): only for a record of the
+   * `DICTIONARY_TEMPLATE_KEY` template, from its public fields the site
+   * doesn't hide. Absent when it has none of them.
+   */
+  readonly dictionaryEntry?: PublicDictionaryEntry;
   /**
    * The public record links among `dublinCore`'s values that name a
    * relationship type (T-155b3b, D-524): the term, the value's place in that
@@ -818,6 +843,10 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   const jsonLdText = writeJson(jsonLd);
   const bookPlace = bookPlaceOf(entries, byKey, hiddenFields, budget);
   const institution = institutionOf(entries, byKey, hiddenFields, budget);
+  const dictionaryEntry =
+    template.key === DICTIONARY_TEMPLATE_KEY
+      ? dictionaryEntryOf(entries, byKey, hiddenFields, budget)
+      : undefined;
   return Object.freeze({
     id: recordUrl,
     dublinCore,
@@ -827,6 +856,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     staffWarnings,
     ...(bookPlace === undefined ? {} : { bookPlace }),
     ...(institution === undefined ? {} : { institution }),
+    ...(dictionaryEntry === undefined ? {} : { dictionaryEntry }),
     ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
   });
 }
@@ -1518,6 +1548,61 @@ function institutionOf(
     any = true;
   }
   return any ? Object.freeze(out) : undefined;
+}
+
+/**
+ * A dictionary entry's public parts (T-175b): part of speech (a list
+ * field: its option's label), pronunciation (text), translations and other
+ * spellings (text, one or many), each public, held and not hidden.
+ */
+function dictionaryEntryOf(
+  entries: ReadonlyMap<string, JsonValue>,
+  byKey: ReadonlyMap<string, FieldDefinition>,
+  hidden: ReadonlySet<string>,
+  budget: Budget,
+): PublicDictionaryEntry | undefined {
+  const shown = (key: string): FieldDefinition | undefined => {
+    const def = byKey.get(key);
+    return def?.visibility === "public" && !hidden.has(key) ? def : undefined;
+  };
+  const cut = (text: string, key: string): string | undefined => {
+    const one = oneLine(text).slice(0, MAX_DICTIONARY_CHARS).trim();
+    return one === "" ? undefined : safeText(one, ["fields", key], budget);
+  };
+  const texts = (key: string): readonly string[] | undefined => {
+    const def = shown(key);
+    if (def?.kind !== "text") return undefined;
+    const value = entries.get(key);
+    const list = Array.isArray(value) ? value : [value];
+    const out: string[] = [];
+    for (const v of list) {
+      if (typeof v !== "string") continue;
+      const text = cut(v, key);
+      if (text !== undefined) out.push(text);
+      if (out.length >= MAX_DICTIONARY_VALUES) break;
+    }
+    return out.length === 0 ? undefined : Object.freeze(out);
+  };
+  const out: {
+    partOfSpeech?: string;
+    pronunciation?: string;
+    translations?: readonly string[];
+    variants?: readonly string[];
+  } = {};
+  const pos = shown("part_of_speech");
+  const posValue = entries.get("part_of_speech");
+  if (pos?.kind === "list" && typeof posValue === "string") {
+    const label = pos.options?.find((o) => o.value === posValue)?.label;
+    const text = label === undefined ? undefined : cut(label, "part_of_speech");
+    if (text !== undefined) out.partOfSpeech = text;
+  }
+  const said = texts("pronunciation")?.[0];
+  if (said !== undefined) out.pronunciation = said;
+  const translations = texts("translations");
+  if (translations !== undefined) out.translations = translations;
+  const variants = texts("variants");
+  if (variants !== undefined) out.variants = variants;
+  return Object.keys(out).length === 0 ? undefined : Object.freeze(out);
 }
 
 /** An own data property, or undefined. A getter, hidden property or Proxy value fails. */

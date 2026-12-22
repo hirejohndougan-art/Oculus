@@ -505,6 +505,9 @@ export {
   MAX_BOOK_PLACE_CHARS,
   INSTITUTION_KEYS,
   MAX_INSTITUTION_CHARS,
+  DICTIONARY_TEMPLATE_KEY,
+  MAX_DICTIONARY_CHARS,
+  MAX_DICTIONARY_VALUES,
   MAX_OUTPUT_CHARS,
   publicOutput,
   publicTemplateIssues,
@@ -517,6 +520,7 @@ export type {
   PublicOutput,
   PublicLinkRelation,
   PublicCulturalLabel,
+  PublicDictionaryEntry,
   DublinCoreValues,
 } from "./public-output.js";
 

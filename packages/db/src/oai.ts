@@ -1044,6 +1044,118 @@ export async function countShownBooks(
   return Number(rows[0]?.n ?? "0");
 }
 
+/** The template a site's public dictionary lists (T-175a, D-556; core's `DICTIONARY_TEMPLATE_KEY`). */
+export const WORD_TEMPLATE_KEY = "dictionary-entry";
+
+/** A dictionary entry's first letter, as the public dictionary's A to Z sorts it. */
+const WORD_LETTER = sql`upper(left(btrim(r.title), 1))`;
+
+/** A letter asked of the dictionary: one character, not a space or control. */
+function wordLetter(letter: string | undefined): void {
+  if (letter === undefined) return;
+  // eslint-disable-next-line no-control-regex
+  if (Array.from(letter).length !== 1 || /[\s\u0000-\u001f\u007f]/u.test(letter)) bad();
+}
+
+/**
+ * The dictionary entries (T-175b) the site shows now, as the background
+ * pass last stamped them, by title (then ID), `offset` in, at most `limit`
+ * (1 to 100); with `letter`, only those whose title starts with it (upper
+ * case). Candidates only, as `listShownOnSite`'s: the caller reads each
+ * through the public reader.
+ */
+export async function listShownWords(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  options: { readonly offset?: number; readonly limit: number; readonly letter?: string },
+): Promise<{ readonly id: string }[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { limit, letter } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  const offset = options.offset ?? 0;
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_SHOWN_OFFSET) bad();
+  wordLetter(letter);
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id
+    FROM public.oai_datestamps d
+    JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY}
+      ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = ${letter.toUpperCase()}`}
+    ORDER BY lower(r.title), r.id
+    OFFSET ${offset} LIMIT ${limit}`);
+  return rows.map((row) => ({ id: row.id }));
+}
+
+/** How many dictionary entries the site shows now (with `letter`, starting with it), up to `MAX_SHOWN_OFFSET` and one more. */
+export async function countShownWords(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  letter?: string,
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  wordLetter(letter);
+  const rows = await db.rows<{ n: string }>(sql`
+    SELECT count(*)::text AS n FROM (
+      SELECT 1 FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY}
+        ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = ${letter.toUpperCase()}`}
+      LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
+  return Number(rows[0]?.n ?? "0");
+}
+
+/** The first letters of the dictionary entries the site shows now (T-175b), in order: the A to Z's links. */
+export async function shownWordLetters(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const rows = await db.rows<{ letter: string }>(sql`
+    SELECT DISTINCT ${WORD_LETTER} AS letter
+    FROM public.oai_datestamps d
+    JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY} AND btrim(r.title) <> ''
+    ORDER BY 1
+    LIMIT 200`);
+  return rows.map((row) => row.letter);
+}
+
+/**
+ * The word lists of the dictionary (T-175b): the units the site shows now
+ * that hold at least one dictionary entry it shows, by title, at most
+ * `limit` (1 to 100). Candidates only: the caller reads each through the
+ * public reader.
+ */
+export async function listShownWordLists(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  limit: number,
+): Promise<{ readonly id: string }[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT p.id::text AS id
+    FROM public.oai_datestamps pd
+    JOIN public.records p ON p.organization_id = pd.organization_id AND p.id = pd.record_id
+    WHERE pd.organization_id = ${organizationId}::uuid AND pd.site_id = ${siteId}::uuid
+      AND NOT pd.deleted AND p.template_key <> ${WORD_TEMPLATE_KEY}
+      AND EXISTS (
+        SELECT 1 FROM public.oai_datestamps d
+        JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+        WHERE d.organization_id = pd.organization_id AND d.site_id = pd.site_id
+          AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY} AND r.parent_id = p.id)
+    ORDER BY lower(p.title), p.id
+    LIMIT ${limit}`);
+  return rows.map((row) => ({ id: row.id }));
+}
+
 /** The furthest `listShownOnSite` skips (S-193): 10,000 records in. */
 export const MAX_SHOWN_OFFSET = 10_000;
 

@@ -201,6 +201,10 @@ import {
   countShownOnSite,
   listShownBooks,
   countShownBooks,
+  listShownWords,
+  countShownWords,
+  shownWordLetters,
+  listShownWordLists,
   MAX_BOOK_SEARCH,
   MAX_SHOWN_OFFSET,
   readPublicAccess,
@@ -269,6 +273,7 @@ import {
 import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { ShownBook } from "./public-books.js";
+import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
@@ -1281,6 +1286,8 @@ export function siteCss(look: Look): string {
     `.transcribe{display:grid;gap:${unit(1.25)}}@media (min-width:60rem){.transcribe{grid-template-columns:1fr 1fr;align-items:start}}`,
     `.transcribe-image img{max-width:100%;height:auto;border:1px solid ${color(c.border)}}.transcribe-form textarea{min-height:24rem}`,
     `.transcribe-table input{min-width:7rem;max-width:none}.transcribe-pages li{margin:${unit(0.25)} 0}`,
+    // A site's dictionary (T-175b): the A to Z, then the words by language.
+    `.dictionary-letters{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.dictionary-letters a[aria-current]{font-weight:700}.dictionary-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.dictionary-entry{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.dictionary-entry h3{margin:0 0 ${unit(0.25)}}`,
     // A site's Books page (T-149e2): the search box, then one card a book.
     `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
     `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
@@ -8623,6 +8630,132 @@ export function publicPages(options: PublicPageOptions): {
             pages,
             q,
             more,
+          });
+        },
+      },
+      {
+        // A site's dictionary (T-175b): its dictionary entries A to Z, by
+        // language, with a recording of their own played on the page, and
+        // the word lists that hold them. Drawn by its own module, loaded on
+        // first use.
+        method: "GET",
+        path: "/dictionary",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawPage = request.query.page;
+          const rawLetter = request.query.letter;
+          if (Array.isArray(rawPage) || Array.isArray(rawLetter)) {
+            throw new Refusal(404, "not_found");
+          }
+          const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
+          const letter =
+            typeof rawLetter === "string" ? rawLetter.normalize("NFC").toUpperCase() : undefined;
+          if (
+            page === "bad" ||
+            (letter !== undefined &&
+              // eslint-disable-next-line no-control-regex
+              (Array.from(letter).length !== 1 || /[\s\u0000-\u001f\u007f]/u.test(letter)))
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const { dictionaryPage } = await import("./public-dictionary.js");
+          const words: ShownWord[] = [];
+          const lists: ShownWordList[] = [];
+          let letters: string[] = [];
+          let pages = 1;
+          try {
+            // Candidates under the public read time limit, then each read
+            // through the public reader: only its public output is shown.
+            const found = await listDb.transaction(async (tx) => {
+              await tx.execute(
+                sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+              );
+              letters = await shownWordLetters(tx, site.organizationId, site.siteId);
+              const total = await countShownWords(tx, site.organizationId, site.siteId, letter);
+              pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
+              const listed =
+                page <= pages
+                  ? await listShownWords(tx, site.organizationId, site.siteId, {
+                      offset: (page - 1) * BROWSE_PAGE_SIZE,
+                      limit: BROWSE_PAGE_SIZE,
+                      ...(letter === undefined ? {} : { letter }),
+                    })
+                  : [];
+              const held = await listShownWordLists(tx, site.organizationId, site.siteId, 50);
+              return { listed, held };
+            });
+            const scanLimitBytes = options.files?.scanLimitBytes;
+            for (const candidate of found.listed) {
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const spoken = dc.language?.[0];
+              // Its own first recording a browser plays, as its page serves it.
+              const played =
+                options.files === undefined
+                  ? undefined
+                  : (
+                      await readPublicRecordFiles(
+                        options.db,
+                        site.organizationId,
+                        site.siteId,
+                        candidate.id,
+                        timeLimit,
+                      )
+                    ).find(
+                      (f) => PLAY_TYPES.has(f.mediaType) && publicFileServed(f, scanLimitBytes),
+                    );
+              words.push({
+                id: candidate.id,
+                title: dc.title?.[0] ?? "Untitled",
+                ...(spoken === undefined ? {} : { language: spoken }),
+                ...(result.value.dictionaryEntry === undefined
+                  ? {}
+                  : { entry: result.value.dictionaryEntry }),
+                ...(played === undefined
+                  ? {}
+                  : { recording: { fileId: played.id, mediaType: played.mediaType } }),
+              });
+            }
+            for (const candidate of found.held) {
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              lists.push({ id: candidate.id, title: dc.title?.[0] ?? "Untitled" });
+            }
+          } catch (error) {
+            throw failed("browse", error);
+          } finally {
+            slots.give();
+          }
+          if (page > pages) throw new Refusal(404, "not_found");
+          return dictionaryPage(siteLook(stored, logoServed(stored), now()), words, {
+            page,
+            pages,
+            letters,
+            lists,
+            ...(letter === undefined ? {} : { letter }),
           });
         },
       },
