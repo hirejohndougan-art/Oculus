@@ -13,3 +13,5 @@ Changed in the copied files:
 - `App.jsx`: the Site tab holds Header, Footer and the pages. `ribbon.jsx`: "Oculus" for "Blueprint". `controls.jsx`: `openMedia` asks Oculus's picker. `palette.jsx`: a found page opens at its own builder address.
 - `editor.css`: the button reset has no weight, so a button's own class sets its colour (a Blueprint bug, reported to its chat).
 - `canvas/` runs inside the page's frame, not here; T-199c serves it.
+
+The drawing engine is `packages/core/src/blueprint/` (T-199e). To take in a newer Blueprint: run `tools/blueprint-export/settings.mjs`, build core, run `golden.mjs`, then the tests. `golden.test.ts` compares every setting with what Blueprint's own PHP draws.

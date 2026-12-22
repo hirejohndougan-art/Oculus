@@ -1,0 +1,104 @@
+/**
+ * Oculus draws what Blueprint draws (T-199e): every setting of every widget,
+ * compared with the answers Blueprint's own PHP gave (golden.fixture.json,
+ * written by tools/blueprint-export/golden.mjs).
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { checkBlueprintPage } from "./check.js";
+import { blueprintCss, type CssSite } from "./css.js";
+import { drawBlueprint, type DrawSite } from "./draw.js";
+import { cssRules, tidyHtml } from "./golden.fixtures.js";
+import type { PageElement, Settings } from "./types.js";
+
+interface Golden {
+  readonly base: Readonly<Record<string, Settings>>;
+  readonly plain: Readonly<
+    Record<string, { readonly html: string; readonly css: readonly string[] }>
+  >;
+  readonly cases: readonly {
+    readonly w: string;
+    readonly s: Settings;
+    readonly html?: string;
+    readonly css: readonly string[];
+    readonly gone: readonly string[];
+  }[];
+  readonly pages: readonly {
+    readonly elements: readonly PageElement[];
+    readonly html: string;
+    readonly css: readonly string[];
+  }[];
+}
+const golden = JSON.parse(
+  readFileSync(new URL("./golden.fixture.json", import.meta.url), "utf8"),
+) as Golden;
+
+const css: CssSite = {
+  fontStack: () => "'Inter', sans-serif",
+  pictureUrl: () => "https://site.test/pier.jpg",
+  assets: "/",
+};
+const site: DrawSite = {
+  editor: false,
+  link: (l) => (l.type === "url" ? l.url : "https://site.test/"),
+  picture: () => ({ src: "https://site.test/pier.jpg" }),
+  richText: (blocks) =>
+    blocks
+      .map((b) => (b.type === "paragraph" ? `<p>${b.runs.map((r) => r.text).join("")}</p>` : ""))
+      .join(""),
+  search: { action: "/", name: "s", value: "" },
+  own: () => undefined,
+  words: { newTab: "", search: "Search", link: "Link", addButtons: "", widget: (n) => n },
+};
+
+function page(w: string, s: Settings): readonly PageElement[] {
+  const settings = { ...golden.base[w], ...s };
+  if (w === "section" || w === "container")
+    return [{ id: "e1", elType: w, settings, elements: [] }];
+  const holder = (elements: readonly PageElement[]) =>
+    [{ id: "p1", elType: "section", settings: {}, elements }] as unknown as readonly PageElement[];
+  if (w === "column") return holder([{ id: "e1", elType: "column", settings, elements: [] }]);
+  const el: PageElement =
+    w === "inner-section"
+      ? { id: "e1", elType: "section", isInner: true, settings, elements: [] }
+      : { id: "e1", elType: "widget", widgetType: w, settings };
+  return holder([{ id: "p2", elType: "column", settings: {}, elements: [el] }]);
+}
+
+function ours(elements: readonly PageElement[]) {
+  const checked = checkBlueprintPage({ v: 1, elements });
+  if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
+  return {
+    html: tidyHtml(drawBlueprint(elements, site)),
+    css: cssRules(blueprintCss(elements, css)),
+  };
+}
+
+describe("drawing like Blueprint (T-199e)", () => {
+  it.each(Object.keys(golden.plain))("%s, every setting", (w) => {
+    const plain = golden.plain[w];
+    expect(ours(page(w, {}))).toEqual(plain);
+    const wrong: unknown[] = [];
+    for (const c of golden.cases) {
+      if (c.w !== w || !plain) continue;
+      const drawn = ours(page(w, c.s));
+      const got = {
+        html: drawn.html,
+        css: drawn.css.filter((r) => !plain.css.includes(r)),
+        gone: plain.css.filter((r) => !drawn.css.includes(r)),
+      };
+      const want = { html: c.html ?? plain.html, css: c.css, gone: c.gone };
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push({ settings: c.s, got, want });
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("whole pages, in the same order", () => {
+    for (const p of golden.pages) expect(ours(p.elements)).toEqual({ html: p.html, css: p.css });
+  });
+
+  it("covers every widget with many settings", () => {
+    expect(Object.keys(golden.plain)).toHaveLength(12);
+    expect(golden.cases.length).toBeGreaterThan(1000);
+  });
+});
