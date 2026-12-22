@@ -12,7 +12,16 @@ import {
   SPREADSHEET_IMPORT_ROUTES,
   staffApiRoutes,
 } from "./staff-api.js";
-import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { insertTemplateVersion } from "@oculus/db";
+import {
+  actorOf,
+  field,
+  fullSession,
+  makeObject,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
 import { writeZip } from "./update-zip.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { spreadsheetImportApiRoutes } from "./spreadsheet-import-api.js";
@@ -281,5 +290,47 @@ describe("spreadsheet import routes (T-116)", () => {
     expect((broken.json.issues as { code: string }[]).map((i) => i.code)).toEqual([
       "xlsx_unreadable",
     ]);
+  });
+});
+
+describe("names in term and record-link columns (T-116 part)", () => {
+  it("links a row to the one record its name gives, keeps a new local term, and refuses an unknown name", async () => {
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-sheet-links",
+        organizationId: w.a,
+        label: "Linked",
+        appliesTo: ["object"],
+        fields: [
+          field("rights", "rights"),
+          field("related", "record_link", { recordKinds: ["object"] }),
+          field("topics", "controlled_term", { repeatable: true }),
+        ],
+      }),
+    );
+    const target = await makeObject(w, w.a, w.a1, "Invented sheet target");
+    const LQ = "template=t-sheet-links&kind=object";
+    const csv =
+      "Title,related,topics\nInvented linked row,invented SHEET target,Old | Older\nInvented bad row,Nobody Known,\n";
+    const p = await call("POST", `/api/spreadsheet-imports/plan?${LQ}`, "cataloger", csv);
+    expect(p.status).toBe(200);
+    expect(p.json).toMatchObject({ wouldCreate: 1, refused: 1 });
+    const rows = p.json.rows as { status: string; problems: string[] }[];
+    expect(rows[1]?.problems[0]).toMatch(/Nobody Known.*no record on this site/);
+    const saved = await call(
+      "POST",
+      `/api/spreadsheet-imports?${LQ}&skipRefused=1`,
+      "cataloger",
+      csv,
+    );
+    expect(saved.status).toBe(201);
+    const id = (saved.json.rows as { recordId?: string }[])[0]?.recordId as RecordId;
+    const read = ok(
+      await w.service.readRecord({ organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 }, id),
+    );
+    expect(read.record.fields).toMatchObject({
+      related: { recordId: target.id, label: "Invented sheet target" },
+      topics: [{ label: "Old" }, { label: "Older" }],
+    });
   });
 });

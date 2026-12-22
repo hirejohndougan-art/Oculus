@@ -94,12 +94,14 @@ function plan(csv: string) {
 }
 
 describe("spreadsheet cells of the newer kinds (D-497)", () => {
-  it("lists them among the kinds a spreadsheet fills, but not terms, rights, places or groups", () => {
+  it("lists them among the kinds a spreadsheet fills, but not rights or groups", () => {
     expect(SHEET_FIELD_KINDS).toContain("identifier");
-    expect(SHEET_FIELD_KINDS).not.toContain("controlled_term");
+    // Terms, places and record links are matched by name since T-116's matching part.
+    expect(SHEET_FIELD_KINDS).toContain("controlled_term");
+    expect(SHEET_FIELD_KINDS).not.toContain("rights");
     expect(SHEET_FIELD_KINDS).not.toContain("group");
     expect(templateSheetHeading(TEMPLATE)).toBe(
-      "Title,accession,other_ids (values between |),website,pages,on_loan,where,worth,size,contact,phone,runs\n",
+      "Title,accession,other_ids (values between |),website,pages,on_loan,where,worth,size,contact,phone,runs,subjects\n",
     );
   });
 
@@ -180,10 +182,11 @@ describe("spreadsheet cells of the newer kinds (D-497)", () => {
     expect(bad("Runs", "an hour")?.problems.join(" ")).toMatch(/PT1H30M/);
   });
 
-  it("still lists a column for a kind it can't read as not imported", () => {
+  it("reads a term column by name now, refusing a name no record uses in an LCSH-only field", () => {
     const p = plan("Title,Subjects\nA,Cats");
-    expect(p.skippedColumns[0]?.reason).toMatch(/controlled term/);
-    expect(p.rows[0]?.status).toBe("create");
+    expect(p.skippedColumns).toEqual([]);
+    expect(p.rows[0]?.status).toBe("refused");
+    expect(p.rows[0]?.problems[0]).toMatch(/lcsh only/);
   });
 });
 

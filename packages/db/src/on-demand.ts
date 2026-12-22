@@ -41,8 +41,11 @@ export {
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,
+  MAX_SHEET_LOOKUP_KEYS,
   MAX_USED_TERMS,
   lcTermsWithoutUri,
+  sheetRecordMatches,
+  sheetUsedValues,
   staleLinkLabels,
   termsUsedInField,
 } from "./data-cleaning.js";

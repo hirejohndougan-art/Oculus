@@ -26,11 +26,17 @@
  *   the site before is refused (`409 same_file`, with when and how many)
  *   unless `&again=1`; the plan says so too (`alreadySaved`).
  *
+ * Names in term, place and record-link columns (T-116 part) are looked up
+ * on the working site first (the service's `sheetMatches`) and the check
+ * uses what was found: a term or place already used in that field, or the
+ * one record a link's title, ID number or record ID names.
+ *
  * Nothing is evaluated: a cell is only ever text (core's parser). Counted in
  * the session's `import` bucket; at most two run at once in a process.
  */
 import { createHash } from "node:crypto";
 import type { RecordService, ServiceContext } from "@oculus/service";
+import type { SheetMatch } from "@oculus/core/spreadsheet-import";
 import { isTemplateKey, issue, type ArchivalLevel, type Issue } from "@oculus/core";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -171,6 +177,24 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
       return { reply: { error: "invalid", issues: table.issues } };
     }
     const mapping = asked ?? sheet.suggestSheetMapping(table.value.header, template);
+    // Names in term, place and record-link columns, looked up on the site first.
+    const needs = sheet.sheetMatchNeeds(table.value, template, mapping);
+    const matches: Record<string, ReadonlyMap<string, SheetMatch>> = Object.create(null) as Record<
+      string,
+      ReadonlyMap<string, SheetMatch>
+    >;
+    if (needs.length > 0) {
+      const found = await service.sheetMatches(context, needs);
+      if (!found.ok) return { reply: refused(found, reply, log) };
+      for (const [field, entries] of Object.entries(found.value)) {
+        matches[field] = new Map(
+          entries.map((e): [string, SheetMatch] => [
+            e.key,
+            e.ambiguous === true ? { ambiguous: true } : { value: e.value ?? {} },
+          ]),
+        );
+      }
+    }
     const planned = sheet.planSpreadsheetImport(table.value, {
       organizationId: template.organizationId,
       template,
@@ -178,6 +202,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
       ...(type === undefined ? {} : { recordTypeKey: type }),
       ...(level === undefined ? {} : { level: level as ArchivalLevel }),
       mapping,
+      matches,
     });
     if (!planned.ok) {
       reply.status(422);

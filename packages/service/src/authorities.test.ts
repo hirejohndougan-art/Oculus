@@ -975,3 +975,119 @@ describe("the name search in SQL (S-241)", () => {
     await expect(read(["x%"])).rejects.toThrow(TypeError);
   });
 });
+
+describe("sheetMatches (T-116 part: names in a spreadsheet's columns)", () => {
+  it("matches terms, places and record links on the working site, and never another site's", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    const got = ok(
+      await service.sheetMatches(c, [
+        {
+          field: "topics",
+          kind: "controlled_term",
+          vocabularies: ["lcsh"],
+          texts: ["LANTERNS", "railroads", "Ledgers", "Invented site-two heading", "Nothing"],
+        },
+        { field: "where", kind: "place", texts: ["the  depot", "Invented Depot", "Nowhere"] },
+        {
+          field: "creator",
+          kind: "record_link",
+          recordKinds: ["agent"],
+          texts: ["smith, john", w.smithAgain, "Invented Other-Site Person", "Invented lantern"],
+        },
+      ]),
+    );
+    expect(got.topics).toEqual([
+      {
+        key: "lanterns",
+        value: {
+          label: "Lanterns",
+          uri: "http://id.loc.gov/authorities/subjects/sh85074470",
+          vocabulary: "lcsh",
+        },
+      },
+      { key: "railroads", value: { label: "Railroads", vocabulary: "lcsh" } },
+    ]);
+    expect(got.where).toEqual([
+      { key: "the depot", value: { label: "The depot", recordId: w.depot } },
+      { key: "invented depot", value: { label: "Invented Depot", recordId: w.depot } },
+    ]);
+    expect(got.creator).toEqual([
+      { key: "smith, john", value: { recordId: w.smith, label: "Smith, John" } },
+      {
+        key: sheetKey(w.smithAgain),
+        value: { recordId: w.smithAgain, label: "Dr. John Smith" },
+      },
+    ]);
+  });
+
+  it("calls a name more than one record has ambiguous, and takes local terms where allowed", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    await service.createRecord(c, {
+      kind: "agent",
+      agentType: "person",
+      title: "Smith, John",
+      templateKey: "t-authority",
+      fields: {},
+    });
+    const got = ok(
+      await service.sheetMatches(c, [
+        { field: "creator", kind: "record_link", texts: ["Smith, John"] },
+        { field: "topics", kind: "controlled_term", vocabularies: ["local"], texts: ["ledgers"] },
+      ]),
+    );
+    expect(got.creator).toEqual([{ key: "smith, john", ambiguous: true }]);
+    expect(got.topics).toEqual([
+      { key: "ledgers", value: { label: "Ledgers", vocabulary: "local" } },
+    ]);
+  });
+
+  it("refuses bad needs, and needs a working site", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    expect(
+      codes(await service.sheetMatches(c, [{ field: "Bad key", kind: "place", texts: ["a"] }])),
+    ).toEqual(["invalid_needs"]);
+    expect(
+      codes(await service.sheetMatches(c, [{ field: "where", kind: "rights", texts: ["a"] }])),
+    ).toEqual(["invalid_needs"]);
+    expect(
+      codes(
+        await service.sheetMatches(c, [
+          { field: "creator", kind: "record_link", recordKinds: ["nonsense"], texts: ["a"] },
+        ]),
+      ),
+    ).toEqual(["invalid_needs"]);
+    const many = Array.from({ length: 1001 }, (_, i) => `n${String(i)}`);
+    expect(
+      codes(await service.sheetMatches(c, [{ field: "where", kind: "place", texts: many }])),
+    ).toEqual(["invalid_needs"]);
+    expect(codes(await service.sheetMatches(at(w.org, w.cataloger), []))).toEqual([
+      "site_required",
+    ]);
+    // A reader of site two sees nothing of site one.
+    const two = ok(
+      await service.sheetMatches(at(w.org, w.reader2, w.s2), [
+        {
+          field: "creator",
+          kind: "record_link",
+          texts: ["Smith, John", "Invented Other-Site Person"],
+        },
+      ]),
+    );
+    expect(two.creator).toEqual([
+      {
+        key: "invented other-site person",
+        value: { recordId: w.onOtherSite, label: "Invented Other-Site Person" },
+      },
+    ]);
+  });
+});
+
+function sheetKey(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
