@@ -83,6 +83,10 @@ describe("Import a spreadsheet", () => {
     expect(screen.getByText(/The title is empty\./)).toBeTruthy();
     expect(screen.getByText(/1 cell looks like a formula/)).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    // A column can fill the record's own position on a map (S-493b).
+    expect(
+      screen.getAllByRole("option", { name: "Position on a map: latitude", hidden: true }).length,
+    ).toBeGreaterThan(0);
     const plan = sent.find((s) => s.path.startsWith("/api/spreadsheet-imports/plan"));
     expect(plan?.headers["x-oculus-site"]).toBe(SITE_1);
     expect(sent.some((s) => s.path.startsWith("/api/spreadsheet-imports?"))).toBe(false);

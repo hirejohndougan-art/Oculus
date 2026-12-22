@@ -315,6 +315,27 @@ function isMatchedKind(kind: string): kind is SheetMatchedKind {
 /** The record kinds a spreadsheet may make in this part. */
 export const SHEET_RECORD_KINDS = ["object", "event", "archival_unit"] as const;
 
+/**
+ * Mapping targets that fill a record's own position on a map (S-493b,
+ * D-637) instead of a field: latitude and longitude together, and an
+ * optional precision (`exact`, the default, `blurred` or `hidden`). No
+ * field key has a colon, so these never clash with one.
+ */
+export const SHEET_POSITION_TARGETS = Object.freeze({
+  latitude: "position:latitude",
+  longitude: "position:longitude",
+  precision: "position:precision",
+} as const);
+const POSITION_TARGETS: ReadonlySet<string> = new Set(Object.values(SHEET_POSITION_TARGETS));
+const POSITION_PRECISIONS = ["exact", "blurred", "hidden"] as const;
+
+/** A row's position on a map, read from its position columns. */
+export interface SheetRowPosition {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly precision: (typeof POSITION_PRECISIONS)[number];
+}
+
 export interface SpreadsheetImportOptions {
   readonly organizationId: OrganizationId;
   readonly template: FieldTemplate;
@@ -340,6 +361,8 @@ export interface SpreadsheetRowPlan {
   readonly problems: readonly string[];
   /** The checked draft, present only when the row would be made. */
   readonly record?: CatalogRecord;
+  /** The record's own position, saved after it (S-493b), when its columns give one. */
+  readonly position?: SheetRowPosition;
 }
 
 export interface SpreadsheetImportPlan {
@@ -630,7 +653,7 @@ export function planSpreadsheetImport(
       );
       return;
     }
-    if (target !== "title") {
+    if (target !== "title" && !POSITION_TARGETS.has(target)) {
       const field = ownField(template, target);
       if (field === undefined) {
         issues.push(
@@ -656,6 +679,17 @@ export function planSpreadsheetImport(
   if (!targets.has("title")) {
     issues.push(issue(["mapping"], "title_required", "Map one column to the record's title."));
   }
+  const hasLat = targets.has(SHEET_POSITION_TARGETS.latitude);
+  const hasLng = targets.has(SHEET_POSITION_TARGETS.longitude);
+  if (hasLat !== hasLng || (targets.has(SHEET_POSITION_TARGETS.precision) && !hasLat)) {
+    issues.push(
+      issue(
+        ["mapping"],
+        "position_pair",
+        "Map one column to the latitude and one to the longitude, or neither.",
+      ),
+    );
+  }
   if (issues.length > 0) return { ok: false, issues };
 
   const stamp = options.now ?? new Date().toISOString();
@@ -667,11 +701,16 @@ export function planSpreadsheetImport(
     const rowNumber = table.rowNumbers[r] ?? r + 2;
     const problems: string[] = [];
     const fields: Record<string, unknown> = {};
+    const where: Record<string, string> = {};
     let title = "";
     for (const [i, target] of columns) {
       const text = cells[i] ?? "";
       if (target === "title") {
         title = text.replace(/\s+/g, " ").trim();
+        continue;
+      }
+      if (POSITION_TARGETS.has(target)) {
+        where[target] = text.trim();
         continue;
       }
       if (text.trim() === "") continue;
@@ -682,6 +721,7 @@ export function planSpreadsheetImport(
       else if (got.value !== undefined) fields[target] = got.value;
     }
     if (title === "") problems.push("The title is empty.");
+    const position = rowPosition(where, problems);
     let record: CatalogRecord | undefined;
     if (problems.length === 0) {
       const built = validateRecord({
@@ -726,6 +766,7 @@ export function planSpreadsheetImport(
         title,
         problems: Object.freeze(problems),
         ...(record === undefined ? {} : { record }),
+        ...(record === undefined || position === undefined ? {} : { position }),
       }),
     );
   });
@@ -740,6 +781,48 @@ export function planSpreadsheetImport(
       truncated,
     }),
   };
+}
+
+const DEGREES = /^[+-]?\d{1,3}(?:\.\d{1,12})?$/;
+
+/** A row's position from its position cells, or `undefined`; problems in plain words. */
+function rowPosition(
+  cells: Readonly<Record<string, string>>,
+  problems: string[],
+): SheetRowPosition | undefined {
+  const lat = cells[SHEET_POSITION_TARGETS.latitude] ?? "";
+  const lng = cells[SHEET_POSITION_TARGETS.longitude] ?? "";
+  const how = (cells[SHEET_POSITION_TARGETS.precision] ?? "").toLowerCase();
+  if (lat === "" && lng === "") {
+    if (how !== "") problems.push("The precision is given without a latitude and longitude.");
+    return undefined;
+  }
+  if (lat === "" || lng === "") {
+    problems.push("Give both the latitude and the longitude, or neither.");
+    return undefined;
+  }
+  const latitude = DEGREES.test(lat) ? Number(lat) : Number.NaN;
+  const longitude = DEGREES.test(lng) ? Number(lng) : Number.NaN;
+  let fine = true;
+  if (!(latitude >= -90 && latitude <= 90)) {
+    problems.push(`The latitude "${shown(lat)}" isn't a number from -90 to 90, such as 29.46.`);
+    fine = false;
+  }
+  if (!(longitude >= -180 && longitude <= 180)) {
+    problems.push(`The longitude "${shown(lng)}" isn't a number from -180 to 180, such as -95.05.`);
+    fine = false;
+  }
+  const precision = how === "" ? "exact" : how;
+  if (!(POSITION_PRECISIONS as readonly string[]).includes(precision)) {
+    problems.push(`The precision "${shown(how)}" isn't one of exact, blurred or hidden.`);
+    fine = false;
+  }
+  if (!fine) return undefined;
+  return Object.freeze({
+    latitude,
+    longitude,
+    precision: precision as SheetRowPosition["precision"],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -803,7 +886,8 @@ const REPEAT_NOTE = / \(values between \|\)$/;
 /**
  * A mapping to start from: each heading that is `title`, a field's key or a
  * field's label (case and surrounding space aside) of a field a spreadsheet
- * can fill, mapped to it; the first column wins a target. Staff change it
+ * can fill, mapped to it (and Latitude, Longitude and their short forms to
+ * the record's own position, S-493b); the first column wins a target. Staff change it
  * before anything is saved.
  */
 export function suggestSheetMapping(
@@ -816,6 +900,17 @@ export function suggestSheetMapping(
     const label = f.label.trim().toLowerCase();
     if (!targets.has(label)) targets.set(label, f.key);
   }
+  // A record's own position (S-493b), when no field took these headings.
+  for (const [heading, target] of [
+    ["latitude", SHEET_POSITION_TARGETS.latitude],
+    ["lat", SHEET_POSITION_TARGETS.latitude],
+    ["longitude", SHEET_POSITION_TARGETS.longitude],
+    ["long", SHEET_POSITION_TARGETS.longitude],
+    ["lng", SHEET_POSITION_TARGETS.longitude],
+    ["lon", SHEET_POSITION_TARGETS.longitude],
+  ] as const) {
+    if (!targets.has(heading)) targets.set(heading, target);
+  }
   const mapping: Record<string, string> = {};
   const taken = new Set<string>();
   for (const heading of header) {
@@ -823,6 +918,12 @@ export function suggestSheetMapping(
     if (target === undefined || taken.has(target)) continue;
     taken.add(target);
     mapping[heading] = target;
+  }
+  // Half a position would refuse the plan: suggest neither.
+  if (taken.has(SHEET_POSITION_TARGETS.latitude) !== taken.has(SHEET_POSITION_TARGETS.longitude)) {
+    return Object.freeze(
+      Object.fromEntries(Object.entries(mapping).filter(([, t]) => !POSITION_TARGETS.has(t))),
+    );
   }
   return Object.freeze(mapping);
 }
