@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 · Merge T-171d2, S-493 part a and T-116's columns part (John: "Merge")
+
+- Combined on main and gated there: case, Prettier, ESLint (in parts for memory), typecheck, 11,952 tests, build, budgets (admin 545 of 570 KB; start-up 340 of 340, none to spare), e2e, audit, licenses. Baseline 11,932 to 11,952. Nothing is held now.
+
 ## 2026-12-22 09:04 CT · Sched run 2026-12-22 09 CT (lean build run, merge held)
 
 - Built and held (not merged): T-116 part, spreadsheet term, place and record-link columns matched by name on the working site (autopilot/T-116-columns; no migration). See HELD.md.
