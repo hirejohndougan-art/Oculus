@@ -83,6 +83,23 @@ describe("labelsFromHubProject", () => {
     expect(found?.unmatched).toEqual(["TK Family"]);
   });
 
+  it("matches the Collections Care Notices by name, with or without Notice (S-610)", () => {
+    const found = labelsFromHubProject(
+      {
+        unique_id: ID,
+        title: "Invented Valley Archive",
+        notices: [{ name: "Leave Undisturbed" }, { name: "Viewing Notice" }, { name: "Safety" }],
+      },
+      ID,
+    );
+    expect(found?.labels.map((l) => [l.code, l.community])).toEqual([
+      ["notice_cc_leave_undisturbed", ""],
+      ["notice_cc_viewing", ""],
+      ["notice_cc_safety", ""],
+    ]);
+    expect(found?.unmatched).toEqual([]);
+  });
+
   it("refuses a reply for another project, or not a project", () => {
     expect(labelsFromHubProject({ unique_id: ID }, "not-an-id")).toBeUndefined();
     expect(

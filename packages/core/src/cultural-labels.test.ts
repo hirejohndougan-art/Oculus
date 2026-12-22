@@ -13,7 +13,7 @@ import {
 describe("cultural labels (T-173a)", () => {
   it("lists 20 TK Labels, 10 BC Labels and 4 Notices, each code once", () => {
     const by = (family: string) => CULTURAL_LABEL_KINDS.filter((k) => k.family === family).length;
-    expect([by("tk"), by("bc"), by("notice")]).toEqual([20, 10, 4]);
+    expect([by("tk"), by("bc"), by("notice")]).toEqual([20, 10, 12]);
     expect(new Set(CULTURAL_LABEL_CODES).size).toBe(CULTURAL_LABEL_CODES.length);
     for (const k of CULTURAL_LABEL_KINDS) {
       expect(k.code).toMatch(/^(tk|bc|notice)_[a-z_]+$/u);
@@ -28,15 +28,34 @@ describe("cultural labels (T-173a)", () => {
   it("keeps the migration's check in step with the codes", async () => {
     const { readFileSync, readdirSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
-    // Found by name, not number: the merge train may renumber it.
+    // Found by name, not number: the merge train may renumber them. The
+    // latest migration that sets the check holds the list (0572, then 0623).
     const dir = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
-    const file = readdirSync(dir).find((name) => /^\d{4}_cultural_labels\.sql$/u.test(name));
+    const file = readdirSync(dir)
+      .filter((name) => /^\d{4}_(cultural_labels|collections_care_notices)\.sql$/u.test(name))
+      .sort()
+      .at(-1);
     expect(file).toBeDefined();
     const text = readFileSync(`${dir}${file ?? ""}`, "utf8");
     const listed = [
       ...(/code IN \(([^)]*)\)/u.exec(text)?.[1] ?? "").matchAll(/'([a-z_]+)'/gu),
     ].map((m) => m[1]);
     expect(listed).toEqual([...CULTURAL_LABEL_CODES]);
+  });
+
+  it("has Local Contexts' eight Collections Care Notices, needing no community (S-610)", () => {
+    const care = CULTURAL_LABEL_CODES.filter((c) => c.startsWith("notice_cc_"));
+    expect(care.map((c) => culturalLabelKind(c)?.name)).toEqual([
+      "Authorization Notice",
+      "Belonging Notice",
+      "Caring Notice",
+      "Gender Aware Notice",
+      "Leave Undisturbed Notice",
+      "Safety Notice",
+      "Viewing Notice",
+      "Withholding Notice",
+    ]);
+    expect(validateRecordLabels([{ code: "notice_cc_viewing" }]).ok).toBe(true);
   });
 
   it("normalizes a list and keeps its order", () => {
