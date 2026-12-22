@@ -209,6 +209,27 @@ async function world(): Promise<World> {
 
 const who = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
 
+describe("Local Contexts' Collections Care Notices (S-610)", () => {
+  it("are kept on a record, with no community, and named", async () => {
+    await ready();
+    const w = await world();
+    const set = ok(
+      await service.setRecordLabels(who(w, w.cataloger), w.draft, {
+        labels: [{ code: "notice_cc_gender_aware" }, { code: "notice_cc_withholding" }],
+      }),
+    );
+    expect(set.labels.map((l) => [l.code, l.family, l.name, l.community])).toEqual([
+      ["notice_cc_gender_aware", "notice", "Gender Aware Notice", ""],
+      ["notice_cc_withholding", "notice", "Withholding Notice", ""],
+    ]);
+    // The database's own check takes them too, and still refuses an unknown code.
+    await expect(
+      s.owner.execute(sql`UPDATE public.record_cultural_labels SET code = 'notice_cc_nonsense'
+        WHERE record_id = ${w.draft}::uuid`),
+    ).rejects.toThrow(/record_cultural_labels_code_check/u);
+  });
+});
+
 describe("TK and BC Labels on records (T-173a)", () => {
   it("are set whole, read back in order with their names, and logged", async () => {
     await ready();
@@ -499,26 +520,5 @@ describe("TK and BC Labels on public pages and in exports (T-173b)", () => {
     await expect(
       s.reader.rows(sql`SELECT count(*) FROM public.record_cultural_labels`),
     ).rejects.toThrow();
-  });
-});
-
-describe("Local Contexts' Collections Care Notices (S-610)", () => {
-  it("are kept on a record, with no community, and named", async () => {
-    await ready();
-    const w = await world();
-    const set = ok(
-      await service.setRecordLabels(who(w, w.cataloger), w.draft, {
-        labels: [{ code: "notice_cc_gender_aware" }, { code: "notice_cc_withholding" }],
-      }),
-    );
-    expect(set.labels.map((l) => [l.code, l.family, l.name, l.community])).toEqual([
-      ["notice_cc_gender_aware", "notice", "Gender Aware Notice", ""],
-      ["notice_cc_withholding", "notice", "Withholding Notice", ""],
-    ]);
-    // The database's own check takes them too, and still refuses an unknown code.
-    await expect(
-      s.owner.execute(sql`UPDATE public.record_cultural_labels SET code = 'notice_cc_nonsense'
-        WHERE record_id = ${w.draft}::uuid`),
-    ).rejects.toThrow(/record_cultural_labels_code_check/u);
   });
 });
