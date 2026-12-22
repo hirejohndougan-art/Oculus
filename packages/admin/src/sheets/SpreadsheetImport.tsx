@@ -138,6 +138,10 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
     { id: "", label: t("sheet.skip_column") },
     { id: "title", label: t("sheet.title_target") },
     ...fields.map((f) => ({ id: f.key, label: f.label })),
+    // A record's own position on a map (S-493b), not a field.
+    { id: "position:latitude", label: t("sheet.position_latitude") },
+    { id: "position:longitude", label: t("sheet.position_longitude") },
+    { id: "position:precision", label: t("sheet.position_precision") },
   ];
 
   return (

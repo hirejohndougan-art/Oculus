@@ -182,6 +182,9 @@ export const ES: MessageCatalog = Object.freeze({
   "sheet.columns": "Columnas",
   "sheet.skip_column": "Omitir esta columna",
   "sheet.title_target": "Título",
+  "sheet.position_latitude": "Posición en un mapa: latitud",
+  "sheet.position_longitude": "Posición en un mapa: longitud",
+  "sheet.position_precision": "Posición en un mapa: precisión (exact, blurred o hidden)",
   "sheet.not_read": "Columnas no leídas",
   "sheet.formulas":
     "{count, plural, one {# celda parece una fórmula} other {# celdas parecen fórmulas}}. Se guardan como texto simple y nunca se ejecutan.",

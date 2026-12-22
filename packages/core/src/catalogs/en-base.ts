@@ -136,6 +136,9 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "sheet.columns": "Columns",
   "sheet.skip_column": "Skip this column",
   "sheet.title_target": "Title",
+  "sheet.position_latitude": "Position on a map: latitude",
+  "sheet.position_longitude": "Position on a map: longitude",
+  "sheet.position_precision": "Position on a map: precision (exact, blurred or hidden)",
   "sheet.not_read": "Columns not read",
   "sheet.formulas":
     "{count, plural, one {# cell looks like a formula} other {# cells look like formulas}}. They are kept as plain text and never run.",

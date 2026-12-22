@@ -94,6 +94,39 @@ const titles = async (): Promise<string[]> => {
 };
 
 describe("spreadsheet import routes (T-116)", () => {
+  it("sets each new draft's own position from latitude and longitude columns (S-493b)", async () => {
+    const csv =
+      "Title,Latitude,Longitude,Precision\nInvented buoy,29.46,-95.05,blurred\nInvented rope,,,\n";
+    const mapping = encodeURIComponent(
+      JSON.stringify({
+        Title: "title",
+        Latitude: "position:latitude",
+        Longitude: "position:longitude",
+        Precision: "position:precision",
+      }),
+    );
+    const done = await call(
+      "POST",
+      `/api/spreadsheet-imports?${Q}&mapping=${mapping}`,
+      "cataloger",
+      csv,
+    );
+    expect(done.status).toBe(201);
+    expect(done.json).toMatchObject({ created: 2 });
+    const rows = done.json.rows as { row: number; recordId: string; problems?: string[] }[];
+    expect(rows.map((r) => r.problems)).toEqual([undefined, undefined]);
+    const at = { organizationId: w.a, actor: actorOf(w.root) };
+    const [buoy, rope] = rows.map((r) => r.recordId as RecordId);
+    if (buoy === undefined || rope === undefined) throw new Error("two rows");
+    expect(ok(await w.service.recordPosition(at, buoy)).position).toMatchObject({
+      latitude: 29.46,
+      longitude: -95.05,
+      precision: "blurred",
+      setBy: w.cataloger,
+    });
+    expect(ok(await w.service.recordPosition(at, rope)).position).toBeNull();
+  });
+
   it("lists the same routes as its module", () => {
     const loaded = spreadsheetImportApiRoutes({
       service: w.service,

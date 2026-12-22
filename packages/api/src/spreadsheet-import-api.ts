@@ -306,7 +306,22 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
               fields: r.fields,
             });
             if (result.ok) {
-              saved.push({ row: row.row, recordId: result.value.record.id });
+              const recordId = result.value.record.id;
+              // Its own position on a map (S-493b), set on the new draft.
+              if (row.position !== undefined) {
+                const placed = await service.setRecordPosition(context, recordId, {
+                  position: row.position,
+                });
+                if (!placed.ok) {
+                  saved.push({
+                    row: row.row,
+                    recordId,
+                    problems: placed.issues.map((i) => i.message),
+                  });
+                  continue;
+                }
+              }
+              saved.push({ row: row.row, recordId });
               continue;
             }
             // Nobody may make records here: the plain refusal, nothing saved.
