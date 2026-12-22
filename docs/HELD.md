@@ -4,9 +4,6 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-- T-171d1 · NAGPRA consulting parties and the record of consultation · autopilot/T-171d · 8f1946951 · built on main 29dd5ce73 (rebased after T-171c2 and T-166 merged) · tests passed 181 (core consultation, NAGPRA service, API, admin screen, migrations, catalog fingerprints regenerated); build and budgets passed (admin 548 of 570 KB) · migration 0625, D-635
-- S-476 · Sorting records through a saved set or a collection; a new person from a typed name · autopilot/S-476 · e7f1e2ed6 · built on main da096faba · tests passed 16 (reconcile wizard, link typed names, catalogs); build and budgets passed (admin 548 of 570 KB) · no decision or migration number
-- T-116 parts .xlsx and same-file guard · Spreadsheet import reads Excel workbooks and refuses the same file twice unless meant · autopilot/T-116 · f1e9e590c · built on autopilot/T-171d (migration order: 0625 then 0626) · tests passed 110 (workbook reader, import routes, import screen, migrations, catalog fingerprints regenerated, catalogs); build and budgets passed (admin 548 of 570 KB; start-up 339 of 340) · D-636, migration 0626
 
 ## Phase 9: Blueprint's editor (John's page builder chat)
 
@@ -25,3 +22,4 @@ Not counted in the batches of 10. Merge back to back, in this order, when all ar
 - 2026-12-21 (John: "merge those 3"): S-636, S-611, S-610, gated together on main.
 - 2026-12-22 (John: "merge what is done"): T-175b, S-268 part b, T-171c2, gated together on main.
 - 2026-12-22 (John: "Merge"): T-166, rebased on main and fast-forwarded; its code is the same tree gated on main with T-175b, S-268 and T-171c2; baseline 11,782 to 11,791.
+- 2026-12-22 (John: "go ahead and merge"): S-476, T-171d1, T-116's .xlsx and same-file guard parts (up to f1e9e590c), gated together on main. Build T-116's other parts from main.
