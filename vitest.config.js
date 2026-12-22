@@ -30,6 +30,9 @@ export default defineConfig({
       "@oculus/core/starter-site": fileURLToPath(
         new URL("./packages/core/src/starter-site.ts", import.meta.url),
       ),
+      "@oculus/core/blueprint-move": fileURLToPath(
+        new URL("./packages/core/src/blueprint/move.ts", import.meta.url),
+      ),
       "@oculus/core/blueprint": fileURLToPath(
         new URL("./packages/core/src/blueprint/index.ts", import.meta.url),
       ),

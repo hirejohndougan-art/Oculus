@@ -15,6 +15,7 @@
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
       "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],
+      "@oculus/core/blueprint-move": ["../core/src/blueprint/move.ts"],
       "@oculus/core/blueprint": ["../core/src/blueprint/index.ts"],
       "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],

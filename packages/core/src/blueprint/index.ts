@@ -1,8 +1,9 @@
-/** Pages built with Blueprint's editor: their format, checks, styles and drawing (T-199, D-634). */
+/**
+ * Pages built with Blueprint's editor: their styles and drawing, safe in a browser (T-199, D-634).
+ * Checking one is `validateBlueprint` in `@oculus/core`: it runs on the server.
+ */
 export { elementBlocks, pictureBlock, type ElementBlock } from "./blocks.js";
-export * from "./check.js";
 export { convertLayout, type ConvertTheme } from "./convert.js";
-export { blueprintHeaderFooter, blueprintSitePages } from "./move.js";
 export { DEVICE_QUERIES, blueprintCss, wrapperOf, type CssSite } from "./css.js";
 export { customElementPaths, isThemeColor } from "./lock.js";
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
