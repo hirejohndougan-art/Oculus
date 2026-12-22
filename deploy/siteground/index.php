@@ -756,7 +756,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/in-person.css'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/blueprint.css', 'site/zoom.js', 'site/search.js', 'site/in-person.css'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
@@ -776,7 +776,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         $relative = $name . '/card/' . $rest;
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
-        if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
+        if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/(?:artifact-icons|blueprint)/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
         $relative = $name . '/' . $rest;
     } else {
         return;

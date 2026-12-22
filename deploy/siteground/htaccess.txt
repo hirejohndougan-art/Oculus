@@ -27,7 +27,7 @@ RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site\.css|site/zoom\.js|site/search\.js)$ oculus-cache/$1/v/%1/$2 [L]
 RewriteCond %{QUERY_STRING} ^$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/$2 -f
-RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site/fonts/[A-Za-z0-9][A-Za-z0-9._-]*\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]*\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$ oculus-cache/$1/$2 [L]
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site/fonts/[A-Za-z0-9][A-Za-z0-9._-]*\.woff2|site/(?:artifact-icons|blueprint)/[a-z0-9][a-z0-9-]*\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$ oculus-cache/$1/$2 [L]
 
 # Public cards' pictures (S-258): the 480-pixel JPEG of a Browse or home
 # page card, kept by index.php in oculus-cache/<site name>/card/ once Oculus

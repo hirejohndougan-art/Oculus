@@ -23,6 +23,7 @@ import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { isSharedStaticPath } from "./static-cache.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import {
   INC,
@@ -180,7 +181,7 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
                     [
                       widget("h1", "heading", {
                         title: "Hours <now>",
-                        title_color: "globals/accent",
+                        title_color: "globals/link",
                         link: { link: { type: "record", recordId: shown } },
                       }),
                       widget("t1", "text-editor", {
@@ -312,7 +313,7 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
     expect(css.statusCode).toBe(200);
     expect(css.headers["content-type"]).toContain("text/css");
     expect(css.body).toContain(".bpb-el-h1");
-    expect(css.body).toContain("var(--bpb-c-accent)");
+    expect(css.body).toContain("var(--bpb-c-link)");
     const shared = await get(others[0] ?? "");
     expect(shared.statusCode).toBe(200);
     expect(shared.body).toContain("--bpb-c-accent:#");
@@ -328,6 +329,9 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect(reply.headers["content-type"]).toContain("image/svg+xml");
     }
     expect((await get("/site/blueprint/constructor.svg")).statusCode).toBe(404);
+    // Kept by the web server and open on a locked site's own pages, as the site's other styles are.
+    expect(isSharedStaticPath("/site/blueprint.css")).toBe(true);
+    expect(files.every((file) => isSharedStaticPath(file))).toBe(true);
   });
 
   describe("the page builder's preview of Oculus's own widgets", () => {
