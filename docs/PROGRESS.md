@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 06:04 CT · Sched run 2026-12-22 06 CT (lean build run, merge held)
+
+- Built and held (not merged): T-171d2 (NAGPRA consultation letters and files; migration 0627), S-493 part a (a record's own position on a map, exact, blurred or hidden; migration 0628, D-637; S-493b filed). Both rebased on main after the page builder merge; S-493 sits on autopilot/T-171d2. See HELD.md.
+- Combined gate on a local throwaway branch: case, Prettier, ESLint (one folder at a time for memory), typecheck, 11,942 tests passing, build, budgets (admin 548 of 570 KB; start-up 339 of 340), e2e 16/16, audit (one low only), licenses, baseline. 2 of 10 held toward batch 1.
+
 ## 2026-12-22 · Merge T-199a to T-199h, the page builder (John: "When you finish, merge everything")
 
 - Blueprint's editor replaces the page builder. Pages keep their old look and open in it as they are; Design › Pages has a button that moves a whole site. The old builder and its own tests are removed.
