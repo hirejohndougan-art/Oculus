@@ -1,14 +1,16 @@
 /**
  * Saved reports over HTTP (T-143b, D-326):
  *
- * - `GET /api/reports/saved`: the person's own reports and those shared with
- *   sites they see whole here.
+ * - `GET /api/reports/saved`: the organization's reports (S-489), the
+ *   person's own and those shared with sites they see whole here, and whether
+ *   they may keep one for the whole organization.
  * - `GET /api/reports/saved/:id`: one, with its definition, to run with
  *   `POST /api/reports/run`.
- * - `PUT /api/reports/saved/:id` `{ name, definition, shared, expectedVersion }`:
- *   a new report (the client makes the ID, `expectedVersion` 0) or the
- *   owner's next version.
- * - `DELETE /api/reports/saved/:id?version=<n>`: the owner's own.
+ * - `PUT /api/reports/saved/:id` `{ name, definition, shared, organization?,
+ *   expectedVersion }`: a new report (the client makes the ID,
+ *   `expectedVersion` 0) or the owner's next version; `organization: true` for
+ *   the organization's own, by those who may change its definitions.
+ * - `DELETE /api/reports/saved/:id?version=<n>`: the owner's own, or the organization's.
  *
  * The service checks everything; a report someone may not see is 404.
  */
@@ -52,7 +54,7 @@ export function savedReportApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listSavedReports(context);
         if (!result.ok) return refused(result, reply, log);
-        return { reports: result.value };
+        return result.value;
       }),
     },
     {
@@ -72,7 +74,11 @@ export function savedReportApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/reports/saved/:id",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["name", "definition", "shared", "expectedVersion"], reply);
+        const extra = onlyKeys(
+          body,
+          ["name", "definition", "shared", "organization", "expectedVersion"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.saveReport(context, request.params.id ?? "", body);
         if (!result.ok) {

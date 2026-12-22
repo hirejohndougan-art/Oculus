@@ -280,6 +280,10 @@ const COVERED = [
   // 0627 (T-171d2) rewrites it again with the consultation files' adding
   // and taking off, wider: every action the narrower check let in passes.
   "0627_nagpra_consultation_files.sql",
+  // 0635 (S-489) lets saved_reports.owner_id be NULL (wider) and adds
+  // starter_key, NULL for every stored row, with checks a person's report
+  // passes. The table is 0327's, after the seed's schema: a test of its own below.
+  "0635_organization_reports.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2196,6 +2200,46 @@ describe("upgrading a database that holds data", () => {
       await q.execute(sql`ALTER TABLE public.second_step_passes
         ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
     });
+  });
+
+  it("keeps people's saved reports through 0635, which then takes the organization's own", async () => {
+    const { db, url } = await migratedTo("0628");
+    const org = randomUUID();
+    const person = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+    await db.execute(sql`
+      INSERT INTO public.saved_reports (organization_id, id, owner_id, name, definition, version)
+      VALUES (${org}::uuid, ${randomUUID()}::uuid, ${person}::uuid, 'Kept', '{}'::jsonb, 1)`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(r) - 'starter_key' AS row FROM public.saved_reports r ORDER BY 1`,
+      );
+    const before = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0635_organization_reports.sql");
+    expect(await rows()).toEqual(before);
+    const add = (owner: string | null, starter: string | null) =>
+      db.execute(sql`
+        INSERT INTO public.saved_reports
+          (organization_id, id, owner_id, starter_key, name, definition, version)
+        VALUES (${org}::uuid, ${randomUUID()}::uuid, ${owner}::uuid, ${starter}::text, 'New',
+                '{}'::jsonb, 1)`);
+    expect(await add(null, "objects-by-name")).toBe(1);
+    expect(await add(null, null)).toBe(1);
+    // One of each ready-made report, and never a person's.
+    await expect(add(null, "objects-by-name")).rejects.toMatchObject({ code: "23505" });
+    await expect(add(person, "books-by-author")).rejects.toMatchObject({ code: "23514" });
+    // An organization's report never becomes a person's.
+    await expect(
+      db.execute(sql`UPDATE public.saved_reports
+        SET owner_id = ${person}::uuid, starter_key = NULL, version = 2
+        WHERE starter_key = 'objects-by-name'`),
+    ).rejects.toMatchObject({ code: "23000" });
   });
 
   it("names every later migration that changes an existing table", () => {

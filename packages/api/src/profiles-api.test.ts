@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
-import { ageSession, fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { actorOf, ageSession, fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 let w: World;
@@ -38,7 +38,12 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "POST", url: string, as: string, body?: unknown) {
+async function call(
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  url: string,
+  as: string,
+  body?: unknown,
+) {
   const token = tokens[as] ?? "";
   const res = await app.inject({
     method,
@@ -51,7 +56,11 @@ async function call(method: "GET" | "POST", url: string, as: string, body?: unkn
     },
     ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
   });
-  return { status: res.statusCode, json: res.json<Record<string, unknown>>(), res };
+  return {
+    status: res.statusCode,
+    json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
+    res,
+  };
 }
 
 const codes = (r: { json: Record<string, unknown> }) =>
@@ -178,6 +187,75 @@ describe("ready-made profiles", () => {
     // Again: nothing more.
     const again = await call("POST", "/api/profiles", "root", { profiles: ["local-history"] });
     expect(again.json.createdStageSets).toEqual([]);
+  });
+
+  it("brings each profile's ready-made reports for all staff, once, and they run (S-489)", async () => {
+    interface Saved {
+      id: string;
+      name: string;
+      starterKey: string | null;
+      organization: boolean;
+      mayChange: boolean;
+      version: number;
+      definition: unknown;
+    }
+    const reports = async (as: string) =>
+      ((await call("GET", "/api/reports/saved", as)).json.reports as Saved[]).filter(
+        (r) => r.organization,
+      );
+    // Natural history, small library, language materials, fine art and local history came above.
+    const mine = await reports("cataloger");
+    expect(mine.map((r) => r.starterKey)).toEqual(
+      expect.arrayContaining([
+        "specimens-by-family",
+        "type-specimens",
+        "books-by-author",
+        "archival-collections",
+        "museum-objects-by-name",
+        "words-without-recordings",
+      ]),
+    );
+    expect(mine.every((r) => !r.mayChange)).toBe(true);
+    expect((await reports("root")).every((r) => r.mayChange)).toBe(true);
+    expect(await reports("stranger")).toEqual([]);
+    for (const r of mine) {
+      // As the cataloger, past the HTTP route's own limit on reports a minute.
+      const run = await w.service.runReport(
+        { organizationId: w.a, actor: actorOf(w.cataloger) },
+        r.definition,
+      );
+      expect([r.name, run.ok ? [] : run.issues]).toEqual([r.name, []]);
+    }
+    // Renamed, it is still the profile's: adding again adds nothing.
+    const family = mine.find((r) => r.starterKey === "specimens-by-family");
+    const renamed = await call("PUT", `/api/reports/saved/${family?.id ?? ""}`, "root", {
+      name: "Our specimens",
+      definition: family?.definition,
+      shared: false,
+      organization: true,
+      expectedVersion: 1,
+    });
+    expect(renamed.status).toBe(200);
+    const again = await call("POST", "/api/profiles", "root", { profiles: ["natural-history"] });
+    expect(again.json).toMatchObject({
+      createdReports: [],
+      keptReports: ["specimens-by-family", "type-specimens"],
+      unfitReports: [],
+    });
+    // Deleted, the profile offers it again and brings it back.
+    const gone = await call("DELETE", `/api/reports/saved/${family?.id ?? ""}?version=2`, "root");
+    expect(gone.status).toBe(204);
+    const row = (
+      (await call("GET", "/api/profiles", "cataloger")).json.profiles as (ProfileRow & {
+        reports: unknown[];
+      })[]
+    ).find((p) => p.key === "natural-history");
+    expect(row?.reports).toEqual([
+      { key: "specimens-by-family", name: "Specimens by family", has: false },
+      { key: "type-specimens", name: "Type specimens", has: true },
+    ]);
+    const back = await call("POST", "/api/profiles", "root", { profiles: ["natural-history"] });
+    expect(back.json.createdReports).toEqual(["specimens-by-family"]);
   });
 
   it("refuses no profiles, unknown ones, repeats and unknown body keys", async () => {

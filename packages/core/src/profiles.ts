@@ -21,13 +21,18 @@
  * sets it offers (`STARTER_STAGE_SETS`, T-193's stage sets as data), added
  * only for a record kind the organization has no stage set for yet.
  *
+ * Ready-made reports (S-489, D-643): a profile also names the reports it
+ * brings (`STARTER_REPORTS`), kept as the organization's own saved reports.
+ * One is added only when the form its record type uses has every field it
+ * names, so a report never arrives broken on an organization's own form.
+ *
  * Not in a profile: vocabularies (the controlled vocabularies are built in
- * and each template's term fields already name theirs), reports (saved
- * reports belong to the person who makes them), and the NAGPRA tools, which
- * the organization turns on itself (D-503).
+ * and each template's term fields already name theirs), and the NAGPRA
+ * tools, which the organization turns on itself (D-503).
  */
 import { standardPreset } from "./presets.js";
 import type { RecordKind } from "./records.js";
+import { REPORT_BUILT_IN_COLUMNS, type ReportDefinition } from "./report.js";
 import type { StageSetDefinition, WorkStage } from "./work-stages.js";
 
 /** A record type a profile makes; its default template is one of the profile's templates. */
@@ -49,6 +54,8 @@ export interface CollectionProfile {
   readonly recordTypes: readonly ProfileRecordType[];
   /** The starter stage sets (by key, `STARTER_STAGE_SETS`) it offers, in order (S-483). */
   readonly stageSets: readonly string[];
+  /** The ready-made reports (by key, `STARTER_REPORTS`) it brings, in order (S-489). */
+  readonly reports: readonly string[];
 }
 
 /** A starter stage set a profile offers (S-483): a key, and the set as T-193 keeps it. */
@@ -117,6 +124,174 @@ const PROFILE_STAGE_SETS: Readonly<Record<string, readonly string[]>> = {
   "anthropology-archaeology": ["small-museum-photography"],
   "natural-history": ["small-museum-photography"],
 };
+
+/** A ready-made report a profile brings (S-489): a key, its name, and the report. */
+export interface StarterReport {
+  readonly key: string;
+  readonly name: string;
+  readonly definition: ReportDefinition;
+}
+
+function report(
+  key: string,
+  name: string,
+  recordType: string,
+  columns: readonly string[],
+  more: Partial<Pick<ReportDefinition, "filters" | "sort" | "groupBy">> = {},
+): StarterReport {
+  return Object.freeze({
+    key,
+    name,
+    definition: Object.freeze({
+      recordType,
+      columns: Object.freeze([...columns]),
+      filters: Object.freeze([]),
+      ...more,
+    }),
+  });
+}
+
+/** Sorted by the column, and counted by each of its values. */
+const by = (column: string) => ({
+  sort: Object.freeze({ column, direction: "asc" as const }),
+  groupBy: column,
+});
+const sorted = (column: string) => ({
+  sort: Object.freeze({ column, direction: "asc" as const }),
+});
+
+/** The ready-made reports (S-489), each over a record type of the profile that names it. */
+export const STARTER_REPORTS: readonly StarterReport[] = Object.freeze([
+  report(
+    "archival-collections",
+    "Archival collections",
+    "archival-collection",
+    ["reference_code", "title", "date", "extent", "state"],
+    sorted("reference_code"),
+  ),
+  report(
+    "museum-objects-by-name",
+    "Museum objects by object name",
+    "object",
+    ["object_name", "object_number", "title", "production_date", "materials"],
+    by("object_name"),
+  ),
+  report(
+    "museum-objects-by-acquisition",
+    "Museum objects by how they were acquired",
+    "object",
+    ["acquisition_method", "object_number", "title", "acquisition_source", "acquisition_date"],
+    by("acquisition_method"),
+  ),
+  report(
+    "artworks-by-artist",
+    "Works of art by artist",
+    "artwork",
+    ["makers", "title", "production_date", "materials", "dimensions", "object_number"],
+    by("makers"),
+  ),
+  report(
+    "artworks-by-material",
+    "Works of art by material",
+    "artwork",
+    ["materials", "title", "makers", "production_date", "object_number"],
+    by("materials"),
+  ),
+  report(
+    "objects-by-culture",
+    "Objects by culture",
+    "anthropology-object",
+    ["culture", "object_number", "title", "object_name", "excavation_site"],
+    by("culture"),
+  ),
+  report(
+    "objects-without-nagpra-note",
+    "Objects with no NAGPRA review note",
+    "anthropology-object",
+    ["object_number", "title", "culture", "cultural_affiliation", "excavation_site"],
+    {
+      filters: Object.freeze([Object.freeze({ column: "nagpra_status", op: "empty" as const })]),
+      ...sorted("object_number"),
+    },
+  ),
+  report(
+    "specimens-by-family",
+    "Specimens by family",
+    "specimen",
+    ["family", "scientific_name", "common_name", "object_number", "collecting_date"],
+    by("family"),
+  ),
+  report(
+    "type-specimens",
+    "Type specimens",
+    "specimen",
+    ["type_status", "scientific_name", "family", "object_number", "identified_by"],
+    {
+      filters: Object.freeze([Object.freeze({ column: "type_status", op: "not_empty" as const })]),
+      ...sorted("scientific_name"),
+    },
+  ),
+  report(
+    "books-by-author",
+    "Books by author",
+    "book",
+    ["authors", "title", "publisher", "publication_date", "isbn"],
+    by("authors"),
+  ),
+  report(
+    "books-shelf-list",
+    "Books in shelf order",
+    "book",
+    ["local_call_number", "title", "authors", "copy_number", "shelf_location"],
+    sorted("local_call_number"),
+  ),
+  report(
+    "words-by-part-of-speech",
+    "Words by part of speech",
+    "dictionary-word",
+    ["part_of_speech", "title", "translations", "language"],
+    by("part_of_speech"),
+  ),
+  report(
+    "words-without-recordings",
+    "Words with no recording",
+    "dictionary-word",
+    ["title", "translations", "language", "speakers"],
+    {
+      filters: Object.freeze([Object.freeze({ column: "recordings", op: "empty" as const })]),
+      ...sorted("title"),
+    },
+  ),
+]);
+
+/** The ready-made report with this key, or undefined. */
+export function starterReport(key: unknown): StarterReport | undefined {
+  return STARTER_REPORTS.find((r) => r.key === key);
+}
+
+/** Which ready-made reports each profile brings (S-489). */
+const PROFILE_REPORTS: Readonly<Record<string, readonly string[]>> = {
+  "local-history": [
+    "archival-collections",
+    "museum-objects-by-name",
+    "museum-objects-by-acquisition",
+  ],
+  "fine-art": ["artworks-by-artist", "artworks-by-material"],
+  "anthropology-archaeology": ["objects-by-culture", "objects-without-nagpra-note"],
+  "natural-history": ["specimens-by-family", "type-specimens"],
+  "small-library": ["books-by-author", "books-shelf-list"],
+  "language-materials": ["words-by-part-of-speech", "words-without-recordings"],
+};
+
+/** Every field key a report's definition names. */
+function reportFields(definition: ReportDefinition): readonly string[] {
+  return [
+    ...definition.columns,
+    ...definition.filters.map((f) => f.column),
+    ...(definition.sort === undefined ? [] : [definition.sort.column]),
+    ...(definition.groupBy === undefined ? [] : [definition.groupBy]),
+  ].filter((c) => !(REPORT_BUILT_IN_COLUMNS as readonly string[]).includes(c));
+}
 
 /** The profile a historical society starts with. */
 export const DEFAULT_PROFILE_KEY = "local-history";
@@ -397,13 +572,14 @@ const FROZEN: readonly CollectionProfile[] = (
         SHARED.digital,
       ],
     },
-  ] as Omit<CollectionProfile, "stageSets">[]
+  ] as Omit<CollectionProfile, "stageSets" | "reports">[]
 ).map((p) =>
   Object.freeze({
     ...p,
     templates: Object.freeze([...p.templates]),
     recordTypes: Object.freeze([...p.recordTypes]),
     stageSets: Object.freeze([...(PROFILE_STAGE_SETS[p.key] ?? [])]),
+    reports: Object.freeze([...(PROFILE_REPORTS[p.key] ?? [])]),
   }),
 );
 
@@ -429,6 +605,13 @@ export interface ProfileHoldings {
   readonly recordTypes: ReadonlyMap<string, string>;
   /** The record kinds it has a stage set for already (S-483); none when left out. */
   readonly stageSetKinds?: ReadonlySet<string>;
+  /**
+   * The field keys each template it has holds now (S-489); a template left
+   * out is taken to have the built-in one's fields.
+   */
+  readonly templateFields?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The ready-made reports it has already, by key (S-489); none when left out. */
+  readonly starterReports?: ReadonlySet<string>;
 }
 
 /** What applying profiles would add and leave as it is. */
@@ -447,6 +630,12 @@ export interface ProfilePlan {
   readonly stageSets: readonly StarterStageSet[];
   /** Starter stage sets left out: the organization has a set for their kind already. */
   readonly keptStageSets: readonly string[];
+  /** Ready-made reports to add (S-489). */
+  readonly reports: readonly StarterReport[];
+  /** Ready-made reports the organization has already, left as they are. */
+  readonly keptReports: readonly string[];
+  /** Ready-made reports left out: the form their record type uses lacks a field they name. */
+  readonly unfitReports: readonly string[];
 }
 
 /**
@@ -485,6 +674,9 @@ export function planProfiles(
   const stageSets: StarterStageSet[] = [];
   const keptStageSets: string[] = [];
   const kinds = new Set<string>(holdings.stageSetKinds ?? []);
+  const reports: StarterReport[] = [];
+  const keptReports: string[] = [];
+  const unfitReports: string[] = [];
   for (const profile of chosen) {
     for (const key of profile.stageSets) {
       const set = starterStageSet(key);
@@ -509,6 +701,30 @@ export function planProfiles(
       else keptRecordTypes.push({ key: t.key, different: have !== t.templateKey });
     }
   }
+  // Ready-made reports (S-489), once every record type is settled: each reads
+  // the form its record type will have, the organization's own or the profile's.
+  for (const key of new Set(chosen.flatMap((p) => p.reports))) {
+    const starter = starterReport(key);
+    if (starter === undefined) continue;
+    if (holdings.starterReports?.has(key) === true) {
+      keptReports.push(key);
+      continue;
+    }
+    const { recordType } = starter.definition;
+    const templateKey =
+      holdings.recordTypes.get(recordType) ??
+      recordTypes.find((t) => t.key === recordType)?.templateKey;
+    const fields =
+      templateKey === undefined
+        ? undefined
+        : (holdings.templateFields?.get(templateKey) ??
+          new Set(standardPreset(templateKey)?.fields.map((f) => f.key)));
+    if (reportFields(starter.definition).every((f) => fields?.has(f) === true)) {
+      reports.push(starter);
+    } else {
+      unfitReports.push(key);
+    }
+  }
   return {
     ok: true,
     plan: Object.freeze({
@@ -518,6 +734,9 @@ export function planProfiles(
       keptRecordTypes: Object.freeze(keptRecordTypes),
       stageSets: Object.freeze(stageSets),
       keptStageSets: Object.freeze(keptStageSets),
+      reports: Object.freeze(reports),
+      keptReports: Object.freeze(keptReports),
+      unfitReports: Object.freeze(unfitReports),
     }),
   };
 }

@@ -14,6 +14,7 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import type { FieldKind } from "./templates.js";
 import { checkedKindText, isNewFieldKind } from "./field-kinds.js";
+import { isRecordTypeKey } from "./records.js";
 import { WORKFLOW_STATES, type WorkflowState } from "./workflow.js";
 
 /** Columns every report may use besides the template's fields. */
@@ -269,7 +270,7 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
     if (input.state !== undefined) {
       issues.push(issue(["state"], "invalid_state", "This source has no workflow state."));
     }
-  } else if (typeof recordType !== "string" || !KEY.test(recordType)) {
+  } else if (!isRecordTypeKey(recordType)) {
     issues.push(issue(["recordType"], "invalid_record_type", "Choose a record type."));
   }
   const columns = input.columns;

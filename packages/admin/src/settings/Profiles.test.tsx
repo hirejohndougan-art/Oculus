@@ -144,6 +144,43 @@ describe("Settings › Collection profiles", () => {
     expect(await screen.findByText(/1 set of working stages added\./)).toBeTruthy();
   });
 
+  it("shows the reports a profile brings, and says which were added or left out (S-489)", async () => {
+    const rows = [
+      {
+        ...ROWS[2],
+        reports: [
+          { key: "specimens-by-family", name: "Specimens by family", has: true },
+          { key: "type-specimens", name: "Type specimens", has: false },
+        ],
+      },
+    ];
+    server([200, { default: "local-history", profiles: rows }], {
+      "POST /api/profiles": [
+        201,
+        {
+          createdTemplates: [],
+          keptTemplates: [],
+          createdRecordTypes: [],
+          keptRecordTypes: [],
+          createdReports: ["type-specimens"],
+          unfitReports: ["specimens-by-family"],
+        },
+      ],
+    });
+    renderAt("/settings/profiles");
+    expect(
+      await screen.findByText(
+        "Reports for all staff: Specimens by family (you have it), Type specimens.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Natural history/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the chosen profiles" }));
+    expect(await screen.findByText(/1 report added to the Reports page\./)).toBeTruthy();
+    expect(
+      screen.getByText(/1 report was left out: your own form doesn't have every field it uses\./),
+    ).toBeTruthy();
+  });
+
   it("sends nothing until a profile is chosen", async () => {
     const sent = server([200, { default: "local-history", profiles: ROWS }]);
     renderAt("/settings/profiles");

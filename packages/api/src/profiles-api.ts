@@ -15,6 +15,11 @@
  * organization has no stage set for yet (`saveStageSet`, as the Working
  * stages screen saves one); a kind with one keeps it, and it is listed.
  *
+ * Ready-made reports (S-489, D-643): each profile lists the reports it
+ * brings, and applying it adds each as the organization's own saved report
+ * (`addStarterReport`): once, whatever it is called later, and only when the
+ * form its record type uses has the fields it names (`unfitReports` else).
+ *
  * Made of the ordinary operations (`createTemplateFromPreset`,
  * `saveRecordType` and `saveStageSet`), so every check they make still holds. Each is its own
  * save: a stop halfway leaves whole templates and types, and applying again
@@ -58,12 +63,27 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
     if (!types.ok) return types;
     // The kinds with a stage set (S-483): to apply, they must be read; to
     // list, a person who can't read them sees the sets as offered.
+    // The ready-made reports it has (S-489), to list only: adding one checks again.
+    const saved = needStages ? undefined : await service.listSavedReports(context);
     const sets = await service.listStageSets(context);
     if (!sets.ok && needStages) return sets;
     return {
       ok: true,
       value: {
         templateKeys: new Set(templates.value.map((t) => t.template.key)),
+        templateFields: new Map(
+          templates.value.map((t) => [
+            t.template.key,
+            new Set(t.template.fields.map((f) => f.key)),
+          ]),
+        ),
+        ...(saved?.ok === true
+          ? {
+              starterReports: new Set(
+                saved.value.reports.flatMap((r) => (r.starterKey === null ? [] : [r.starterKey])),
+              ),
+            }
+          : {}),
         recordTypes: new Map(types.value.map((t) => [t.key, t.defaultTemplateKey])),
         ...(sets.ok
           ? { stageSetKinds: new Set(sets.value.map((x) => x.definition.appliesTo.kind)) }
@@ -79,8 +99,13 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const have = await holdings(context);
         if (!have.ok) return refused(have, reply, log);
-        const { COLLECTION_PROFILES, DEFAULT_PROFILE_KEY, profileStatuses, starterStageSet } =
-          await import("@oculus/core/profiles");
+        const {
+          COLLECTION_PROFILES,
+          DEFAULT_PROFILE_KEY,
+          profileStatuses,
+          starterReport,
+          starterStageSet,
+        } = await import("@oculus/core/profiles");
         const kinds = have.value.stageSetKinds;
         const states = new Map(profileStatuses(have.value).map((s) => [s.key, s.state]));
         return {
@@ -96,6 +121,13 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
               label: t.label,
               kind: t.kind,
             })),
+            // The reports it brings, and whether the organization has each (S-489).
+            reports: p.reports.flatMap((key) => {
+              const starter = starterReport(key);
+              return starter === undefined
+                ? []
+                : [{ key, name: starter.name, has: have.value.starterReports?.has(key) === true }];
+            }),
             // The working stages it offers, and whether the kind has a set already.
             stageSets: p.stageSets.flatMap((key) => {
               const set = starterStageSet(key);
@@ -191,6 +223,14 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
             return refused(saved, reply, log);
           }
         }
+        // Ready-made reports (S-489), last: their record types exist now.
+        const createdReports: string[] = [];
+        const keptReports = [...plan.keptReports];
+        for (const starter of plan.reports) {
+          const saved = await service.addStarterReport(context, starter);
+          if (!saved.ok) return refused(saved, reply, log);
+          (saved.value.added ? createdReports : keptReports).push(starter.key);
+        }
         reply.status(201);
         return {
           createdTemplates,
@@ -199,6 +239,9 @@ export function profileApiRoutes(shared: Shared): OculusRoute[] {
           keptRecordTypes: keptTypes,
           createdStageSets,
           keptStageSets,
+          createdReports,
+          keptReports,
+          unfitReports: plan.unfitReports,
         };
       }),
     },

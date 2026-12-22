@@ -6283,3 +6283,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** `record_positions` (migration 0628) holds one point per record of any kind but a place, with D-484's precision (`exact`, `blurred`, `hidden`), who set it and when; a place keeps 0002's own coordinates, unchanged. Not in the record's definition, so versions, review and every record writer stay as they are.
 - **Who:** anyone who sees the record reads it; an editor or publisher changes it while a draft, only a publisher (and `mayChangePublicOutput`) once published, as TK Labels (D-600).
 - **Public:** `public_record_points(org, site)` (SECURITY DEFINER) returns published records' points with blurred ones already at their 0.01 degree cell's middle and hidden ones left out, at most 5,000, so a blurred record's true spot never reaches the public reader. *Left:* the map picker, a linked place's position as a fallback and bulk filling from a spreadsheet (S-493b), the map page (S-494).
+
+## D-643 — Reports that belong to the organization, and each profile's ready-made ones (S-489; 2026-12-22, S-489 chat; amends D-326 and D-481)
+
+- **What:** `saved_reports.owner_id` NULL (migration 0635) is the organization's own report, never shared with one site only; a report never moves between a person and the organization (save a copy instead). At most 200.
+- **Who:** everyone who may view records sees and runs them, reading only what they may read (D-296); those with `catalog.definitions` make, change and delete them, as templates.
+- **Profiles:** core's `STARTER_REPORTS`, two or three a profile, added with it under a `starter_key` unique in the organization: renamed it is still the same one, deleted it comes back only when the profile is added again. One whose record type's own form lacks a field it names is left out and counted. They don't count toward "all added", so organizations set up before this still say so and can add the profile again for them.
+- **Fixed on the way:** a report over a record type with a hyphen in its key (`archival-collection`) was refused; it now follows the record type key's own rule.

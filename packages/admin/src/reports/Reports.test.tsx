@@ -32,13 +32,13 @@ const SAVED = {
   sharedSiteId: null,
 };
 
-function server(saved: unknown[] = []) {
+function server(saved: unknown[] = [], mayKeepForOrganization = false) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
     "GET /api/record-types": [200, TYPES_REPLY],
     "GET /api/templates": [200, TEMPLATES_REPLY],
-    "GET /api/reports/saved": [200, { reports: saved }],
+    "GET /api/reports/saved": [200, { reports: saved, mayKeepForOrganization }],
     "POST /api/reports/run": [
       200,
       {
@@ -124,6 +124,37 @@ describe("Reports", () => {
       definition: { recordType: "lantern", columns: ["title"], filters: [] },
       title: "Invented lanterns",
     });
+  });
+
+  const OURS = { ...SAVED, mine: false, organization: true, mayChange: true };
+
+  it("lets those who manage templates change the organization's report (S-489)", async () => {
+    const sent = server([OURS], true);
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    expect(await screen.findByText(/for the whole organization/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open Lanterns in poor shape" }));
+    expect(screen.queryByRole("checkbox", { name: /Share with/ })).toBeNull();
+    // Kept for oneself instead, it is a new report, never the organization's taken over.
+    await user.click(screen.getByRole("checkbox", { name: /whole organization/ }));
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save the report" })).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: /whole organization/ }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Saved for the whole organization.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.path).toBe(`/api/reports/saved/${REPORT_ID}`);
+    expect(put?.body).toMatchObject({ organization: true, shared: false, expectedVersion: 2 });
+  });
+
+  it("gives other staff the organization's report to open and copy only (S-489)", async () => {
+    server([{ ...OURS, mayChange: false }]);
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    await user.click(await screen.findByRole("button", { name: "Open Lanterns in poor shape" }));
+    expect(screen.queryByRole("button", { name: "Delete Lanterns in poor shape" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /whole organization/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save the report" })).toBeTruthy();
   });
 
   it("opens, saves and deletes a saved report", async () => {

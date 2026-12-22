@@ -35,6 +35,7 @@ beforeAll(async () => {
   const make = async (name: string, user: UserId, org: OrganizationId) => {
     tokens[name] = (await fullSession(w.db, user, org)).token;
   };
+  await make("root", w.root, w.a);
   await make("cataloger", w.cataloger, w.a);
   await make("reader", w.reader, w.a);
   await make("other", w.other, w.a);
@@ -151,6 +152,66 @@ describe("saved reports", () => {
       204,
     );
     expect((await call("GET", `/api/reports/saved/${id}`, "cataloger")).status).toBe(404);
+  });
+
+  it("keeps the organization's own reports: all staff see them, those who manage templates change them (S-489)", async () => {
+    const id = randomUUID();
+    const url = `/api/reports/saved/${id}`;
+    const body = {
+      name: "Everyone's lanterns",
+      definition: DEFINITION,
+      shared: false,
+      organization: true,
+      expectedVersion: 0,
+    };
+    expect((await call("PUT", url, "cataloger", body)).status).toBe(403);
+    expect(codes(await call("PUT", url, "root", { ...body, shared: true }))).toEqual([
+      "cannot_share",
+    ]);
+    expect(codes(await call("PUT", url, "root", { ...body, organization: "yes" }))).toEqual([
+      "invalid_organization",
+    ]);
+    const made = await call("PUT", url, "root", body);
+    expect(made.status).toBe(201);
+    expect(made.json.report).toMatchObject({
+      ownerId: null,
+      mine: false,
+      organization: true,
+      mayChange: true,
+      starterKey: null,
+    });
+    // Every site's staff see it, listed first; another organization's don't.
+    const list = await call("GET", "/api/reports/saved", "other", undefined, w.a2);
+    expect(names(list)[0]).toBe("Everyone's lanterns");
+    expect(list.json.mayKeepForOrganization).toBe(false);
+    expect((await call("GET", "/api/reports/saved", "root")).json.mayKeepForOrganization).toBe(
+      true,
+    );
+    expect((await call("GET", url, "stranger", undefined, w.b1)).status).toBe(404);
+    // Staff who don't manage templates can't change or delete it.
+    const next = { ...body, name: "Mine now", expectedVersion: 1 };
+    expect(codes(await call("PUT", url, "cataloger", next))).toEqual(["not_owner"]);
+    expect(codes(await call("DELETE", `${url}?version=1`, "cataloger"))).toEqual(["not_owner"]);
+    // Nor does anyone take it over, or give theirs away, in place.
+    expect(codes(await call("PUT", url, "root", { ...next, organization: false }))).toEqual([
+      "owner_kept",
+    ]);
+    expect((await call("PUT", url, "root", next)).json.report).toMatchObject({
+      version: 2,
+      ownerId: null,
+    });
+    expect((await call("DELETE", `${url}?version=2`, "root")).status).toBe(204);
+    expect((await call("GET", url, "root")).status).toBe(404);
+  });
+
+  it("keeps a report over a record type whose key has a hyphen", async () => {
+    const made = await call("PUT", `/api/reports/saved/${randomUUID()}`, "cataloger", {
+      name: "Collections",
+      definition: { recordType: "archival-collection", columns: ["title"] },
+      shared: false,
+      expectedVersion: 0,
+    });
+    expect(made.status).toBe(201);
   });
 
   it("refuses bad names, definitions and keys, and an ID taken in another organization stays theirs", async () => {

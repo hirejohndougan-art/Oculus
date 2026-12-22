@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0628_record_positions.sql";
+export const CATALOG_DETAIL_MIGRATION = "0635_organization_reports.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -482,7 +482,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "cae2ee4278ad65a5",
     researchers: "995fce8942af868f",
     role_assignments: "2d7fd5db891eb823",
-    saved_reports: "29ad369d03a9f209",
+    saved_reports: "d84a14b2cc892997",
     second_copy_progress: "27f618bafe290b7a",
     second_factor_key_losses: "4eceddce0b638682",
     second_factors: "0ea0b0dc7e47d3d8",
@@ -766,7 +766,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "2998349f920f0151",
     researchers: "29d847d457d59dd4",
     role_assignments: "3afc87654b12904d",
-    saved_reports: "80cf4fd134bbd9ae",
+    saved_reports: "6ac5a143b7262aac",
     second_copy_progress: "010387bba7263cbe",
     second_factor_key_losses: "768ded89e49e0506",
     second_factors: "21b9f76937df67ad",
@@ -1048,7 +1048,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "2ef8a1b88f1572d7",
     researchers: "cc928560cbe96057",
     role_assignments: "7da4160c3f7596bd",
-    saved_reports: "e0c81f0e4bade545",
+    saved_reports: "4651b69cc846ac5a",
     second_copy_progress: "cb9a2370935119ed",
     second_factor_key_losses: "25a3cd1b3f7114d8",
     second_factors: "c244f08b8585bbe4",
@@ -1383,7 +1383,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "ed843a3d2116474b",
-    saved_reports_guard: "7292a558048d6793",
+    saved_reports_guard: "8cc94bf84a4b8cbb",
     search_fold: "eb3dc7d38a3c6564",
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
