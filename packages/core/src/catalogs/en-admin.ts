@@ -3851,8 +3851,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# page is} other {# pages are}} still kept the old way. Moving the whole site to the page builder keeps every page looking the same, and what each was is kept under its revisions.",
   "builder.pages.move": "Move the whole site to the page builder",
   "builder.pages.moved": "Every page is in the page builder now.",
-  "builder.pages.moved_but":
-    "Moved. These stayed as they were, and still show as before: {names}.",
+  "builder.pages.moved_but": "Moved. These stayed as they were, and still show as before: {names}.",
   "builder.pages.save_first": "Save pages first, then open it in the builder.",
   "builder.pages.fix_in_builder":
     "Something on this page needs fixing: open it in the builder, where each problem is shown on its element.",
