@@ -104,6 +104,11 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "the hash of a migration file, not of stored content",
     columns: "applied_at name sha256",
   },
+  spreadsheet_import_files: {
+    why: "the hash of a spreadsheet whose rows were saved as drafts, for the same-file guard (T-116 part, migration 0626); the file itself is never kept",
+    columns:
+      "created first_saved_at first_saved_by last_saved_at organization_id sha256 site_id times",
+  },
   packs: {
     why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
     columns: "installed_at installed_by key name pack revision sha256 version",
