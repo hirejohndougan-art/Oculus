@@ -330,6 +330,11 @@
   flex-direction: column;
   gap: 10px;
 }
+/* Design, on its own below the site selector (S-636). */
+.pinnedList {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(255 255 255 / 15%);
+}
 /* A shut group's links (the class's display would otherwise win over [hidden]). */
 .navList[hidden] {
   display: none;

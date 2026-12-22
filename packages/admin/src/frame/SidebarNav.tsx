@@ -6,7 +6,9 @@
  * above them filters every link the person may see as they type (arrows to
  * move through the results, Enter to open one). Which links there are is
  * decided where they are gathered (Frame, from what the server lets the
- * person do); this only arranges them.
+ * person do); this only arranges them. A pinned link (Design, S-636) sits
+ * on its own straight below the site selector, always in view, and Find a
+ * page still finds it.
  */
 import { useId, useRef, useState } from "react";
 import { NavLink, matchPath, useLocation, useNavigate } from "react-router";
@@ -55,10 +57,18 @@ export interface FoundLink extends NavEntry {
  * The links a search finds: every word typed must be in the link's name or
  * its group's, in the sidebar's order.
  */
-export function findLinks(groups: readonly NavGroup[], query: string): FoundLink[] {
+export function findLinks(
+  groups: readonly NavGroup[],
+  query: string,
+  pinned: readonly NavEntry[] = [],
+): FoundLink[] {
   const words = foldForSearch(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const found: FoundLink[] = [];
+  for (const link of pinned) {
+    if (words.every((w) => foldForSearch(link.label).includes(w)))
+      found.push({ ...link, group: "" });
+  }
   for (const group of groups) {
     const groupName = foldForSearch(group.label);
     for (const link of group.links) {
@@ -84,6 +94,31 @@ export function groupOfPath(groups: readonly NavGroup[], path: string): NavGroup
     }
   }
   return best?.id;
+}
+
+/** Whether the page at `path` is one of the pinned links' (S-636). */
+export function isPinnedPath(pinned: readonly NavEntry[], path: string): boolean {
+  return pinned.some((link) => matchPath({ path: link.to, end: link.end ?? false }, path) !== null);
+}
+
+/**
+ * The links kept out of the folding groups, straight below the site selector
+ * and always in view (S-636: Design). Nothing when there are none.
+ */
+export function PinnedLinks(props: { readonly links: readonly NavEntry[] }) {
+  if (props.links.length === 0) return null;
+  return (
+    <ul className={`${styles.navList} ${styles.pinnedList}`} data-pinned="">
+      {props.links.map((link) => (
+        <li key={link.to}>
+          <NavLink className={styles.navLink} to={link.to} end={link.end ?? false}>
+            <NavIcon id={link.icon} />
+            {link.label}
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const STORE_PREFIX = "oculus.sidebar.groups.";
@@ -122,16 +157,21 @@ export function SidebarNav(props: {
   readonly personId: string;
   /** Where a page with no link of its own belongs (a record's page: Collection). */
   readonly fallbackGroup?: NavGroupId;
+  /** Links shown by PinnedLinks above, which Find a page also finds (S-636). */
+  readonly pinned?: readonly NavEntry[];
 }) {
   const location = useLocation();
   const navigate = useNavigate();
   const baseId = useId();
   const groups = props.groups.filter((g) => g.links.length > 0);
-  const current =
-    groupOfPath(groups, location.pathname) ??
-    (props.fallbackGroup !== undefined && groups.some((g) => g.id === props.fallbackGroup)
-      ? props.fallbackGroup
-      : undefined);
+  const pinned = props.pinned ?? [];
+  // A pinned link's page belongs to no group, so none opens for it.
+  const current = isPinnedPath(pinned, location.pathname)
+    ? undefined
+    : (groupOfPath(groups, location.pathname) ??
+      (props.fallbackGroup !== undefined && groups.some((g) => g.id === props.fallbackGroup)
+        ? props.fallbackGroup
+        : undefined));
   const [open, setOpen] = useState<OpenState>(() => readOpen(props.personId));
   const [openFor, setOpenFor] = useState(props.personId);
   if (openFor !== props.personId) {
@@ -153,7 +193,7 @@ export function SidebarNav(props: {
   };
 
   const [query, setQuery] = useState("");
-  const found = findLinks(groups, query);
+  const found = findLinks(groups, query, pinned);
   const searching = query.trim() !== "";
   const resultsRef = useRef<HTMLUListElement>(null);
   // A new page clears the search, so the groups come back.
@@ -171,7 +211,7 @@ export function SidebarNav(props: {
   };
   const inputRef = useRef<HTMLInputElement>(null);
 
-  if (groups.length === 0) return null;
+  if (groups.length === 0 && pinned.length === 0) return null;
   return (
     <div className={styles.sideNav}>
       <div className={styles.findBox} role="search">
@@ -243,7 +283,9 @@ export function SidebarNav(props: {
                 <NavIcon id={link.icon} />
                 <span className={styles.foundText}>
                   {link.label}
-                  <span className={styles.foundGroup}>{link.group}</span>
+                  {link.group === "" ? null : (
+                    <span className={styles.foundGroup}>{link.group}</span>
+                  )}
                 </span>
               </NavLink>
             </li>
