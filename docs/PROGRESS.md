@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-21 21:04 CT · Sched run 2026-12-21 21 CT (lean build run, merge held)
+
+- Built and held (not merged): S-268 part b (always-running app in one file), T-171c2 (NAGPRA reminders, drafted notices, screens), T-166 (labels for a saved set, exhibit labels by the template's mapping, label scans; migration 0624). See HELD.md.
+- Combined gate on a local throwaway branch: case, Prettier, ESLint (one folder at a time for memory), typecheck, 11,794 tests (all passing after T-166's fingerprints were regenerated), build, budgets (admin 548 of 570 KB; start-up 339 of 340), e2e 14/14, audit, licenses.
+
 ## 2026-12-21 15:04 CT · Sched run 2026-12-21 15 CT (lean build run)
 
 - Merged: S-491b (staff MODS download of any record the person may view; MODS import into one new draft by the template's MODS citations, with notices); S-490 (ISDF functions as event records with a built-in `isdf-function` template, D-633; follow-up S-635 in ROADMAP-LATER.md). Both merged at 15:16 and 15:22 CT, before John's 15:58 CT hold on merging; nothing was built after the hold.
