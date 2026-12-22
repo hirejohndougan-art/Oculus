@@ -81,9 +81,19 @@ export const CULTURAL_LABEL_KINDS: readonly CulturalLabelKind[] = Object.freeze(
   kind("notice_bc", "notice", "Biocultural Notice"),
   kind("notice_attribution_incomplete", "notice", "Attribution Incomplete Notice"),
   kind("notice_open_to_collaboration", "notice", "Open to Collaborate Notice"),
+  // Local Contexts' eight Collections Care Notices (S-610; names checked on
+  // localcontexts.org/notices/cc-notices/, 2026-12-21).
+  kind("notice_cc_authorization", "notice", "Authorization Notice"),
+  kind("notice_cc_belonging", "notice", "Belonging Notice"),
+  kind("notice_cc_caring", "notice", "Caring Notice"),
+  kind("notice_cc_gender_aware", "notice", "Gender Aware Notice"),
+  kind("notice_cc_leave_undisturbed", "notice", "Leave Undisturbed Notice"),
+  kind("notice_cc_safety", "notice", "Safety Notice"),
+  kind("notice_cc_viewing", "notice", "Viewing Notice"),
+  kind("notice_cc_withholding", "notice", "Withholding Notice"),
 ]);
 
-/** The codes, as 0559's check on `record_cultural_labels.code` lists them. */
+/** The codes, as the latest check on `record_cultural_labels.code` lists them (0623). */
 export const CULTURAL_LABEL_CODES: readonly string[] = Object.freeze(
   CULTURAL_LABEL_KINDS.map((k) => k.code),
 );
