@@ -5397,6 +5397,29 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // A record's own position on a map (S-493, D-637): `{ position }` or
+    // `{ position: null }`; the service decides who may change it.
+    {
+      method: "GET",
+      path: "/api/records/:id/position",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordPosition(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/position",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["position"], reply);
+        if (extra) return extra;
+        const result = await service.setRecordPosition(context, recordId(request), {
+          position: body.position,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       method: "GET",
       path: "/api/sites/:id/showings",

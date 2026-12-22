@@ -6277,3 +6277,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **What:** an upload starting as a ZIP is read as .xlsx by `api/src/xlsx-read.ts` (node:zlib only, no new dependency): the first sheet's cells become CSV text and go through core's `parseCsv` and plan unchanged, so every limit and check of D-378 applies. Formulas are never evaluated (their cached value is taken); date-formatted numbers become `YYYY-MM-DD` (1900 or 1904 system).
 - **Hostile files:** central-directory reading, no ZIP64 or encryption, each part capped before inflating and CRC-checked, five parts read at most, a DOCTYPE refuses the file, only predefined entities decoded. *Rejected:* a workbook library (a large dependency for one screen, with formula engines and entity handling we don't want). **Left:** choosing a sheet other than the first; .xls and .ods.
+
+## D-637 — Records' own positions in their own table, blurred in the database (S-493 part a; 2026-12-22, Sched run 2026-12-22 06 CT)
+
+- **What:** `record_positions` (migration 0628) holds one point per record of any kind but a place, with D-484's precision (`exact`, `blurred`, `hidden`), who set it and when; a place keeps 0002's own coordinates, unchanged. Not in the record's definition, so versions, review and every record writer stay as they are.
+- **Who:** anyone who sees the record reads it; an editor or publisher changes it while a draft, only a publisher (and `mayChangePublicOutput`) once published, as TK Labels (D-600).
+- **Public:** `public_record_points(org, site)` (SECURITY DEFINER) returns published records' points with blurred ones already at their 0.01 degree cell's middle and hidden ones left out, at most 5,000, so a blurred record's true spot never reaches the public reader. *Left:* the map picker, a linked place's position as a fallback and bulk filling from a spreadsheet (S-493b), the map page (S-494).

@@ -650,6 +650,18 @@ export {
   readNagpraConsultationFiles,
   type NagpraConsultationFile,
 } from "./nagpra-consultation-files.js";
+// Records' own positions on a map (S-493, D-637; migration 0628).
+export {
+  RECORD_POSITION_PRECISIONS,
+  deleteRecordPosition,
+  isRecordPositionPrecision,
+  readPublicRecordPoints,
+  readRecordPosition,
+  saveRecordPosition,
+  type PublicRecordPoint,
+  type RecordPosition,
+  type RecordPositionPrecision,
+} from "./record-positions.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,

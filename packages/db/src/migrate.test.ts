@@ -183,6 +183,7 @@ const ALL_TABLES = [
   "record_nagpra_consents",
   "record_nagpra_events",
   "record_nagpra_marks",
+  "record_positions",
   "record_protocols",
   "record_sets",
   "record_shares",

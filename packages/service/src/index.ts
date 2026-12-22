@@ -453,3 +453,4 @@ export type {
 export { OMEKA_ID_TYPE_KEY } from "./omeka-details.js";
 export type { OmekaImportOperations } from "./omeka-details.js";
 export type { AssetHiddenView, HiddenAssetOperations } from "./hidden-assets.js";
+export type { RecordPositionOperations, RecordPositionView } from "./record-positions.js";
