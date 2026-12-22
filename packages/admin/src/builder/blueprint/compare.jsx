@@ -51,21 +51,30 @@ function esc( s ) {
 	return String( s || '' ).replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( /"/g, '&quot;' );
 }
 
-/** A complete document for one version (front-end styles, site settings, the rendered layout). */
+const FRAME_CSS = 'html,body{margin:0;background:#fff}body{min-height:100vh}.bpb-invisible{visibility:visible!important}a,button,input,select,textarea,iframe,video{pointer-events:none}' +
+	'[data-bpbv]{outline-offset:-3px!important;position:relative}' +
+	'[data-bpbv=added]{outline:3px solid #16a34a!important;box-shadow:inset 0 0 0 9999px rgba(22,163,74,.07)!important}' +
+	'[data-bpbv=removed]{outline:3px solid #dc2626!important;box-shadow:inset 0 0 0 9999px rgba(220,38,38,.07)!important}' +
+	'[data-bpbv=changed]{outline:3px dashed #d97706!important}' +
+	'.bpbv-focus{animation:bpbv-pulse 1.2s ease 2}@keyframes bpbv-pulse{50%{outline-width:7px}}';
+
+/** A complete document for one version. Its styles wait in a template for `dressFrame` (the security policy blocks style tags). */
 export function srcdoc( render ) {
-	const assets = config.previewAssets || { styles: [], css: '' };
-	const links = [ ...( assets.styles || [] ), ...( render.fonts ? [ render.fonts ] : [] ) ].map( ( href ) => '<link rel="stylesheet" href="' + esc( href ) + '">' ).join( '' );
-	const id = parseInt( ( config.post || {} ).id, 10 ) || 0;
-	return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">' + links +
-		'<style>' + String( assets.css || '' ).replace( /<\//g, '<\\/' ) + '</style>' +
-		'<style>' + String( render.css || '' ).replace( /<\//g, '<\\/' ) + '</style>' +
-		'<style>html,body{margin:0;background:#fff}body{min-height:100vh}:where(body){font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}.bpb-invisible{visibility:visible!important}a,button,input,select,textarea,iframe,video{pointer-events:none}' +
-		'[data-bpbv]{outline-offset:-3px!important;position:relative}' +
-		'[data-bpbv=added]{outline:3px solid #16a34a!important;box-shadow:inset 0 0 0 9999px rgba(22,163,74,.07)!important}' +
-		'[data-bpbv=removed]{outline:3px solid #dc2626!important;box-shadow:inset 0 0 0 9999px rgba(220,38,38,.07)!important}' +
-		'[data-bpbv=changed]{outline:3px dashed #d97706!important}' +
-		'.bpbv-focus{animation:bpbv-pulse 1.2s ease 2}@keyframes bpbv-pulse{50%{outline-width:7px}}' +
-		'</style></head><body><div class="bpb bpb-doc bpb-doc-' + id + '" data-bpb-doc="' + id + '">' + ( render.html || '' ) + '</div></body></html>';
+	return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+		'<template id="bpb-css">' + esc( render.css ) + '</template></head><body><div class="bpb bpb-doc">' + ( render.html || '' ) + '</div></body></html>';
+}
+
+/** Puts a drawn frame's styles on, once it has loaded. */
+export function dressFrame( frame ) {
+	const d = frame && frame.contentDocument;
+	const page = d && d.getElementById( 'bpb-css' );
+	if ( ! page ) {
+		return;
+	}
+	setSheet( d, 'base', config.baseCss || '' );
+	setSheet( d, 'theme', config.themeCss || '' );
+	setSheet( d, 'page', page.content.textContent );
+	setSheet( d, 'frame', FRAME_CSS );
 }
 
 /** One version, drawn at desktop width and shrunk to fit. */
@@ -114,6 +123,7 @@ function VersionFrame( { title, render, marks, frameRef, onScroll } ) {
 					tabIndex="-1"
 					style={ { width: W + 'px', height: Math.max( 200, Math.round( size.h / scale ) ) + 'px', transform: 'scale(' + scale + ')' } }
 					onLoad={ () => {
+						dressFrame( frameRef.current );
 						setLoaded( ( n ) => n + 1 );
 						const win = frameRef.current && frameRef.current.contentWindow;
 						if ( win ) {

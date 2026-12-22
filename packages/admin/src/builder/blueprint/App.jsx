@@ -1,6 +1,7 @@
 /**
  * Editor application shell.
  */
+import { setSheet } from './sheets';
 import { wp } from './wp';
 import { config, StoreContext, reducer, initialState, typeOf, titleOf, CONTENT_ONLY, isLocked, nestedInfo, settingsWithDefaults } from './store';
 import * as tree from './tree';
@@ -825,6 +826,7 @@ export default function App() {
 				}
 				doRender( stateRef.current.elements );
 				paster.watch( frameRef.current && frameRef.current.contentDocument );
+				setSheet( frameRef.current && frameRef.current.contentDocument, 'base', config.baseCss || '' );
 				applyKit( frameRef.current && frameRef.current.contentDocument, api, stateRef.current.kit );
 				applyEditorHidden( frameRef.current && frameRef.current.contentDocument );
 				if ( api.setNotes ) {
@@ -1003,7 +1005,7 @@ export default function App() {
 			}
 			// "Block errors": the server found problems and refused to publish.
 			if ( e && 'bpb_publish_blocked' === e.code && e.data && Array.isArray( e.data.issues ) ) {
-				return new Promise( ( resolve ) => setCheckDlg( { issues: e.data.issues, status, blocked: true, resolve } ) );
+				return new Promise( ( resolve ) => setCheckDlg( { issues: e.data.issues, status, blocked: false !== e.data.blocked, resolve } ) );
 			}
 			toast( ( e && e.message ) || __( 'Could not save. Check your connection and try again.', 'blueprint-builder' ), 'error' );
 			return false;
@@ -1620,7 +1622,7 @@ export default function App() {
 							changeCount={ deviceChanges.length }
 							panel={ <DeviceChangesPanel device={ state.device } onClose={ () => setChangesOn( false ) } toast={ toast } /> }
 						>
-							<iframe ref={ frameRef } title={ __( 'Page preview', 'blueprint-builder' ) } src={ p.canvasUrl } className="bpb-frame" />
+							<iframe key={ p.id } ref={ frameRef } title={ __( 'Page preview', 'blueprint-builder' ) } srcDoc={ config.canvasHtml } className="bpb-frame" />
 						</DeviceStage>
 					</main>
 					{ state.navigator && <Navigator actions={ actions } toast={ toast } /> }

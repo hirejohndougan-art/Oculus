@@ -231,7 +231,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
     const css = blueprintCss(blueprint.elements, {
       fontStack: () => "serif",
       pictureUrl: () => undefined,
-      assets: "/",
+      asset: (name) => `/${name}.svg`,
     });
     for (const rule of [
       ".bpb .bpb-el-sec001{--bpb-col-gap: 0.75rem;background-color: var(--bpb-c-surface);",

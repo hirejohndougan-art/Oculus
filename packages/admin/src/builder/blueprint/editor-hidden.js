@@ -5,6 +5,7 @@
  * that is what "Hide on the live site (draft)" and the per-device "Hide on"
  * settings are for.
  */
+import { setSheet } from './sheets';
 import { wp } from './wp';
 const { useState, useEffect } = wp.element;
 
@@ -28,13 +29,7 @@ export function applyEditorHidden( doc = frameDoc() ) {
 	if ( ! doc || ! doc.head ) {
 		return;
 	}
-	let st = doc.getElementById( STYLE_ID );
-	if ( ! st ) {
-		st = doc.createElement( 'style' );
-		st.id = STYLE_ID;
-		doc.head.appendChild( st );
-	}
-	st.textContent = hiddenCss( hidden );
+	setSheet( doc, STYLE_ID, hiddenCss( hidden ) );
 }
 
 function changed() {

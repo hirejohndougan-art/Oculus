@@ -150,7 +150,11 @@ describe("drawBlueprint (T-199e)", () => {
 
 describe("blueprintCss (T-199e)", () => {
   const css = (element: PageElement, url?: string) =>
-    blueprintCss([element], { fontStack: () => "serif", pictureUrl: () => url, assets: "/a/" });
+    blueprintCss([element], {
+      fontStack: () => "serif",
+      pictureUrl: () => url,
+      asset: (name) => `/a/${name}.svg`,
+    });
   const picture = widget("heading", { _background: { image: { recordId: RECORD } } });
 
   it("keeps a picture's address inside its quotes, and leaves out one that can't be shown", () => {
