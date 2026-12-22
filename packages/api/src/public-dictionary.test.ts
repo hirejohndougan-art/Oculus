@@ -208,8 +208,9 @@ describe("a site's dictionary (T-175b)", () => {
     );
     const stamps = new Map<string, string>();
     let n = 1;
-    for (const id of [ids.list, ids.abuela, ids.babicka, ids.brot]) {
-      stamps.set(id ?? "", (n++).toString(16).padStart(64, "0"));
+    for (const key of ["list", "abuela", "babicka", "brot"]) {
+      const id = ids[key];
+      if (id !== undefined) stamps.set(id, (n++).toString(16).padStart(64, "0"));
     }
     await writeOaiStamps(w.db, w.a, w.a1, stamps);
   });
