@@ -144,7 +144,11 @@ function NameRow(props: {
           <Button
             variant="link"
             aria-expanded={open}
-            aria-label={t("admin.sheet_wizard.names.find_for", { name: use.name })}
+            aria-label={
+              isTerm
+                ? t("admin.sheet_wizard.names.find_term_named", { name: use.name })
+                : t("admin.sheet_wizard.names.find_named", { name: use.name })
+            }
             onPress={() => {
               setOpen((o) => !o);
             }}

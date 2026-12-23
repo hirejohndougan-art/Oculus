@@ -411,7 +411,12 @@ try {
       organizationId,
       label: "Archival description",
       appliesTo: ["archival_unit"],
-      fields: [field("scope", "Scope and content", "long_text")],
+      fields: [
+        field("scope", "Scope and content", "long_text"),
+        // Names for the guided spreadsheet import to match (T-186).
+        field("creator", "Creator", "record_link", { recordKinds: ["agent"] }),
+        field("subjects", "Subjects", "controlled_term", { repeatable: true }),
+      ],
     }),
   );
   const collectionTitle = "Invented Depot Company records";
