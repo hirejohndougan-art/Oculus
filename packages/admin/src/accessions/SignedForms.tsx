@@ -167,7 +167,8 @@ function Review(props: {
 }) {
   const register = useAccessionRows();
   const queries = useQueryClient();
-  const [accessionId, setAccessionId] = useState("");
+  // The accession its link was made for, until another is chosen (S-617).
+  const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -189,6 +190,8 @@ function Review(props: {
   }
 
   const accessions = register.rows;
+  const asked = props.view.linkAccessionId ?? "";
+  const accessionId = chosen ?? (accessions.some((v) => v.accession.id === asked) ? asked : "");
   return (
     <section className={styles.panel} aria-labelledby="review-title">
       <h2 className={styles.panelTitle} id="review-title">
@@ -202,7 +205,7 @@ function Review(props: {
           name="accessionId"
           value={accessionId}
           onChange={(event) => {
-            setAccessionId(event.target.value);
+            setChosen(event.target.value);
           }}
         >
           <option value="">{t("admin.accessions.signed_forms.choose_an_accession")}</option>
@@ -213,6 +216,9 @@ function Review(props: {
           ))}
         </select>
       </label>
+      {asked !== "" && accessionId === asked ? (
+        <p className={styles.help}>{t("admin.accessions.signed_forms.from_its_link")}</p>
+      ) : null}
       {register.pages.error === null ? null : (
         <span className={styles.help}>
           {t("admin.accessions.signed_forms.the_accessions_can_t_be")}

@@ -3,8 +3,10 @@
  * D-160), on the admin's host, signed in:
  *
  * - `GET /api/deed-form-links`: the organization's links, newest first,
- *   never their secrets (`donors.view`).
- * - `POST /api/deed-form-links` `{ siteId, templateId, note?, days? }`: a new
+ *   never their secrets (`donors.view`); `?accessionId=` only those made for
+ *   one accession (S-617). Each says when it was first opened.
+ * - `POST /api/deed-form-links` `{ siteId, templateId, note?, days?,
+ *   accessionId? }`: a new
  *   link (`donors.edit`); 201 with the link and, this once, its address on
  *   the site's host (`path`, `/deed-of-gift/link?t=<secret>`: in the query
  *   string, which the server never logs), which only the person who made
@@ -68,8 +70,8 @@ export function deedFormLinkApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "GET",
       path: "/api/deed-form-links",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listDeedFormLinks(context);
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listDeedFormLinks(context, request.query.accessionId);
         return result.ok ? { links: result.value } : refusedHere(result, reply);
       }),
     },

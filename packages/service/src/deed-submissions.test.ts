@@ -837,6 +837,110 @@ describe("links that open the form for one donor (T-067d1, D-160)", () => {
   });
 });
 
+describe("a link made for an accession (S-617, D-692)", () => {
+  it("keeps its accession and donor, says when it was first opened, and gives the signed form its accession", async () => {
+    await ready();
+    const w = await world();
+    const donors = as_(w, w.donors);
+    const root = as_(w, folks.root);
+    const old = ok(
+      await service.createRecord(
+        { ...root, siteId: w.site },
+        {
+          kind: "agent",
+          agentType: "person",
+          title: "Invented Earlier Donor",
+          templateKey: "t-agent",
+          fields: {},
+        },
+      ),
+    ).record;
+    const fields = {
+      number: { type: "accession_number", value: "2026.617" },
+      receivedOn: "2026-11-30",
+      method: "gift",
+      materials: "Invented family letters",
+      deedStatus: "sent",
+      records: [],
+    };
+    const accession = ok(
+      await service.createAccession(root, {
+        ...fields,
+        sourceAgent: { recordId: old.id, label: "Invented Earlier Donor" },
+      }),
+    ).accession;
+    const make = (accessionId: unknown) =>
+      service.createDeedFormLink(donors, { siteId: w.site, templateId: w.templateId, accessionId });
+    for (const bad of [newRecordId(), "x", 3]) {
+      expect(codes(await make(bad))).toEqual(["unknown_accession"]);
+    }
+    const made = ok(await make(accession.id));
+    expect(made.link).toMatchObject({
+      accessionId: accession.id,
+      donorId: old.id,
+      openedAt: null,
+      note: null,
+    });
+    const plain = ok(
+      await service.createDeedFormLink(donors, { siteId: w.site, templateId: w.templateId }),
+    );
+    expect(plain.link).toMatchObject({ accessionId: null, donorId: null });
+    const mine = async () => ok(await service.listDeedFormLinks(donors, accession.id));
+    expect((await mine()).map((l) => l.id)).toEqual([made.link.id]);
+    expect(ok(await service.listDeedFormLinks(donors, "x"))).toEqual([]);
+    expect(ok(await service.listDeedFormLinks(donors))).toHaveLength(2);
+
+    // Asked for by someone else, on another site or with a bad token: not opened.
+    await service.deedFormForLink(form(w), w.otherSite, made.token);
+    await service.deedFormForLink(donors, w.site, made.token);
+    expect((await mine())[0]?.openedAt).toBeNull();
+    ok(await service.deedFormForLink(form(w), w.site, made.token));
+    const first = (await mine())[0]?.openedAt;
+    expect(first).toMatch(/^\d{4}-/);
+    ok(await service.deedFormForLink(form(w), w.site, made.token));
+    expect((await mine())[0]?.openedAt).toBe(first);
+
+    // The accession is renumbered and given another donor: the link stays its own.
+    ok(
+      await service.updateAccession(
+        root,
+        accession.id,
+        {
+          ...fields,
+          number: { type: "accession_number", value: "2026.618" },
+          sourceAgent: { recordId: w.agentId, label: "Invented Ada Example" },
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect((await mine())[0]).toMatchObject({ donorId: old.id });
+
+    const taken = ok(
+      await service.submitDeedForm(form(w), {
+        formKey: sealKey(),
+        siteId: w.site,
+        templateId: w.templateId,
+        answers: answers(),
+        link: made.token,
+      }),
+    );
+    const read = ok(await service.readDeedSubmission(donors, taken.id));
+    expect([read.linkAccessionId, read.accessionId]).toEqual([accession.id, null]);
+
+    // The earlier donor's record can still be deleted: the used link only forgets them.
+    ok(await service.deleteRecord(root, old.id, { expectedVersion: 1 }));
+    expect((await mine())[0]).toMatchObject({ donorId: null, submissionId: taken.id });
+    await expect(
+      s.writer.execute(sql`UPDATE public.deed_form_links SET accession_id = NULL
+        WHERE id = ${made.link.id}::uuid`),
+    ).rejects.toThrow(/never changes/);
+    await expect(
+      s.writer.execute(sql`UPDATE public.deed_form_links SET opened_at = clock_timestamp()
+        WHERE id = ${made.link.id}::uuid`),
+    ).rejects.toThrow(/never changes/);
+  });
+});
+
 describe("filing the signed PDF on the accession (T-067f1)", () => {
   it("files it once on review, scanned and in the change log, and again on asking only as the same file", async () => {
     await ready();

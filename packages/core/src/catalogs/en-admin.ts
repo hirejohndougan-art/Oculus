@@ -174,6 +174,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.donor_links.expires": "Expires",
   "admin.accessions.donor_links.state": "State",
   "admin.accessions.donor_links.action": "Action",
+  "admin.accessions.donor_links.its_accession": "Open its accession",
+  "admin.accessions.donor_links.opened_on": "Opened {day}",
   "admin.accessions.donor_links.withdraw": "Withdraw",
   "admin.accessions.donor_nav.donor_relations": "Donor relations",
   "admin.accessions.donor_nav.accessions": "Accessions",
@@ -418,6 +420,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.signed_forms.check_the_answers_and_the":
     "Check the answers and the signature, then choose the accession these materials came in with. A review is final.",
   "admin.accessions.signed_forms.accession": "Accession",
+  "admin.accessions.signed_forms.from_its_link":
+    "Chosen because the donor's link was made for it. Choose another if that is wrong.",
   "admin.accessions.signed_forms.choose_an_accession": "Choose an accession",
   "admin.accessions.signed_forms.the_accessions_can_t_be":
     "The accessions can't be listed right now.",
@@ -5147,10 +5151,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_gift.accession_failed": "The accession couldn't be loaded.",
   "admin.wizard.deed_gift.nothing_listed":
     "The accession lists nothing that arrived, so the deed would be empty. Fix the accession first.",
-  "admin.wizard.deed_gift.edit_list": "Fix the list on the accession",
+  "admin.wizard.deed_gift.list": "What the deed covers",
+  "admin.wizard.deed_gift.list_help": "One thing on each line.",
+  "admin.wizard.deed_gift.change_list": "Change the list",
+  "admin.wizard.deed_gift.save_list": "Save the list on the accession",
+  "admin.wizard.deed_gift.keep_list": "Keep it as it was",
+  "admin.wizard.deed_gift.list_saved": "Saved on the accession.",
+  "admin.wizard.deed_gift.list_stale":
+    "Someone else changed this accession since you opened it. Reload the page and make the change again.",
+  "admin.wizard.deed_gift.opened": "opened {day}",
+  "admin.wizard.deed_gift.email_needed":
+    "Add the donor's email address, or choose another way to sign.",
   "admin.wizard.deed_gift.how": "How will the donor sign?",
   "admin.wizard.deed_gift.site": "Site whose public pages open the form",
-  "admin.wizard.deed_gift.days": "Days the link stays open (1 to 60)",
+  "admin.wizard.deed_gift.days": "Days the link stays open (1 to 30)",
   "admin.wizard.deed_gift.email": "The donor's email address",
   "admin.wizard.deed_gift.standing": "Where the deed stands",
   "admin.wizard.deed_gift.not_marked_sent":

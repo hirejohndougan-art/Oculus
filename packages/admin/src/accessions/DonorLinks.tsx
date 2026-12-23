@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { Loading, Refused } from "./Refusal";
@@ -25,6 +25,10 @@ export interface DeedFormLink {
   readonly expiresAt: string;
   readonly usedAt: string | null;
   readonly revokedAt: string | null;
+  /** The accession it was made for (S-617); null for one made without. */
+  readonly accessionId?: string | null;
+  /** When it was first opened. */
+  readonly openedAt?: string | null;
 }
 
 export interface TemplateSummary {
@@ -230,7 +234,7 @@ export function DonorLinks() {
                   name="days"
                   type="number"
                   min={1}
-                  max={60}
+                  max={30}
                   value={days}
                   onChange={(event) => {
                     setDays(event.target.value);
@@ -362,7 +366,16 @@ export function DonorLinks() {
                   <td>{day(link.createdAt)}</td>
                   <td>{templateName(link.templateId)}</td>
                   <td>{siteName(link.siteId)}</td>
-                  <td>{link.note ?? ""}</td>
+                  <td>
+                    {link.note ?? ""}
+                    {typeof link.accessionId !== "string" ? null : (
+                      <div>
+                        <TextLink href={`/accessions/${link.accessionId}`}>
+                          {t("admin.accessions.donor_links.its_accession")}
+                        </TextLink>
+                      </div>
+                    )}
+                  </td>
                   <td>{day(link.expiresAt)}</td>
                   <td>
                     <span
@@ -370,6 +383,11 @@ export function DonorLinks() {
                     >
                       {STATE_LABELS[state]}
                     </span>
+                    {typeof link.openedAt === "string" ? (
+                      <div className={styles.muted}>
+                        {t("admin.accessions.donor_links.opened_on", { day: day(link.openedAt) })}
+                      </div>
+                    ) : null}
                   </td>
                   <td>
                     {state === "open" ? (

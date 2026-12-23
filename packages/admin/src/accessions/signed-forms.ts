@@ -63,6 +63,8 @@ export interface SubmissionView extends SubmissionSummary {
   readonly digest: string;
   readonly digestMatches: boolean;
   readonly linked: Readonly<Record<string, unknown>>;
+  /** The accession the donor's link was made for (S-617). */
+  readonly linkAccessionId?: string | null;
   /** Only in a review's reply. */
   readonly filing?: Filing;
 }

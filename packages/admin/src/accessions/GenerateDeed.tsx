@@ -184,6 +184,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
         days: Number(days),
         // For staff only: which accession the link is for (donors never see it).
         note: a.number.value,
+        accessionId: a.id,
         ...(emailTo.trim() === "" ? {} : { emailTo: emailTo.trim() }),
       };
       setMade(await api<Made>("/api/deed-form-links", { method: "POST", body }));

@@ -6412,3 +6412,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **`loanId` on an intake,** only when its reason is `loan_in`: a loan in the person can see, listing every catalogued record the intake names. A reader who can't see the loan isn't told, and saving keeps it (as an exit keeps its intake, D-354).
 - **Values and the policy** are a valuation on each record and a policy naming the loan (D-467 to D-469); without Finances the loan is saved and the person is told.
 - **Rejected:** making the intake inside the loan move (it would need donor permissions to receive a loan).
+
+## D-692 — A donor's deed link is tied to its accession in the table (S-617; 2026-12-23, chat L3; builds on D-160)
+
+- **Kept** (0701): `accession_id` and the `donor_id` the accession named when the link was made, both fixed (a donor's record deleted later leaves NULL), and `opened_at`, stamped the first time an open link shows its form. Links made before have none of them.
+- **Used for:** the accession's links whatever the note says or the number becomes, and the accession a signed form is reviewed with, unless staff choose another.
+- **"Opened" says the page was opened,** not that the donor read it: a mail scanner may open it too.
+- **Rejected:** a separate table (one row a link either way), and an address or browser with the opening (nothing more about donors than is needed).

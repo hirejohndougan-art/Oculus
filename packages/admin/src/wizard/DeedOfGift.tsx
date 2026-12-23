@@ -26,7 +26,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
-import { api, apiFile } from "../api";
+import { ApiError, api, apiFile } from "../api";
 import { QrCode } from "../components/QrCode";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
@@ -43,7 +43,7 @@ import {
 } from "../accessions/DonorLinks";
 import { paperFileName, paperFormUrl, paperProblem, saveFile } from "../accessions/GenerateDeed";
 import { markedInput } from "../accessions/MarkDeed";
-import { DEED_LABELS, type AccessionView } from "../accessions/model";
+import { DEED_LABELS, accessionInput, draftOf, type AccessionView } from "../accessions/model";
 import {
   ACCESSIONS_KEY,
   DONORS_KEY,
@@ -55,7 +55,7 @@ import {
   useAccession,
 } from "../accessions/queries";
 import { Wizard } from "./Wizard";
-import type { WizardStep } from "./model";
+import { WizardProblem, type WizardStep } from "./model";
 
 export const DEED_OF_GIFT = "deed-of-gift";
 
@@ -109,7 +109,7 @@ export const DEED_GIFT_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "items",
     question: "Does the deed cover the right things?",
-    why: "The deed lists what the accession says arrived. Fix the list on the accession first if it is wrong.",
+    why: "The deed lists what the accession says arrived. If something is wrong or missing, change it here: it is saved on the accession.",
     required: false,
     allowNotSure: true,
   },
@@ -140,7 +140,11 @@ export function decodeDeedGift(raw: unknown): DeedGiftAnswers | undefined {
   return out as unknown as DeedGiftAnswers;
 }
 
-/** `POST /api/deed-form-links`'s body: for staff only, the note is the accession's number. */
+/**
+ * `POST /api/deed-form-links`'s body: tied to its accession (S-617); for staff
+ * only, the note is the accession's number. The server keeps a link open 30
+ * days at most.
+ */
 export function linkBody(
   a: DeedGiftAnswers,
   accessionNumber: string,
@@ -150,8 +154,9 @@ export function linkBody(
   return {
     siteId: a.siteId === "" ? fallbackSiteId : a.siteId,
     templateId: a.templateId,
-    days: Number.isInteger(days) && days >= 1 && days <= 60 ? days : 14,
+    days: Number.isInteger(days) && days >= 1 && days <= 30 ? days : 14,
     note: accessionNumber,
+    accessionId: a.accessionId,
     ...(a.how === "email" ? { emailTo: a.emailTo.trim() } : {}),
   };
 }
@@ -284,28 +289,111 @@ function PickForm(props: {
   );
 }
 
+/**
+ * What the accession lists, one thing a line, and changing it here (S-617):
+ * the whole accession is saved again from the version read, with only its
+ * list changed.
+ */
 function Items(props: { readonly accessionId: string }) {
+  const queries = useQueryClient();
   const view = useAccession(props.accessionId === "" ? undefined : props.accessionId);
+  const [draft, setDraft] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [saved, setSaved] = useState(false);
   if (props.accessionId === "") return <p>{t("admin.wizard.deed_gift.pick_accession_first")}</p>;
   if (view.isPending) return <p role="status">{t("common.loading")}</p>;
   if (view.isError) return <Note tone="amber">{t("admin.wizard.deed_gift.accession_failed")}</Note>;
-  const lines = view.data.accession.materials.split("\n").filter((l) => l.trim() !== "");
+  const { data } = view;
+  const lines = data.accession.materials.split("\n").filter((l) => l.trim() !== "");
+
+  async function save(materials: string) {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await updateAccession(
+        props.accessionId,
+        accessionInput({ ...draftOf(data.accession), materials }),
+        data.version,
+      );
+      await queries.invalidateQueries({ queryKey: accessionKey(props.accessionId) });
+      await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
+      setDraft(undefined);
+      setSaved(true);
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError && error.status === 412
+          ? t("admin.wizard.deed_gift.list_stale")
+          : linkProblem(error),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
-      {lines.length === 0 ? (
-        <Note tone="amber">{t("admin.wizard.deed_gift.nothing_listed")}</Note>
-      ) : (
-        <ul>
-          {lines.map((l, i) => (
-            <li key={i}>{l}</li>
-          ))}
-        </ul>
+      {saved ? <Note tone="green">{t("admin.wizard.deed_gift.list_saved")}</Note> : null}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
       )}
-      <p>
-        <TextLink href={`/accessions/${props.accessionId}`}>
-          {t("admin.wizard.deed_gift.edit_list")}
-        </TextLink>
-      </p>
+      {draft !== undefined ? (
+        <>
+          <TextInput
+            label={t("admin.wizard.deed_gift.list")}
+            help={t("admin.wizard.deed_gift.list_help")}
+            value={draft}
+            multiline
+            autoFocus
+            onChange={setDraft}
+          />
+          <p>
+            <Button
+              variant="primary"
+              isDisabled={busy || draft.trim() === ""}
+              onPress={() => {
+                void save(draft);
+              }}
+            >
+              {t("admin.wizard.deed_gift.save_list")}
+            </Button>{" "}
+            <Button
+              variant="link"
+              onPress={() => {
+                setDraft(undefined);
+                setProblem(undefined);
+              }}
+            >
+              {t("admin.wizard.deed_gift.keep_list")}
+            </Button>
+          </p>
+        </>
+      ) : (
+        <>
+          {lines.length === 0 ? (
+            <Note tone="amber">{t("admin.wizard.deed_gift.nothing_listed")}</Note>
+          ) : (
+            <ul aria-label={t("admin.wizard.deed_gift.list")}>
+              {lines.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
+          <p>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setSaved(false);
+                setDraft(data.accession.materials);
+              }}
+            >
+              {t("admin.wizard.deed_gift.change_list")}
+            </Button>
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -380,11 +468,15 @@ export function DeedStanding(props: {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const accession = useAccession(props.accessionId);
+  // By the accession itself, so a changed note or number never loses one (S-617).
   const links = useQuery({
-    queryKey: LINKS_KEY,
-    queryFn: () => api<{ links: DeedFormLink[] }>("/api/deed-form-links"),
+    queryKey: [...LINKS_KEY, props.accessionId],
+    queryFn: () =>
+      api<{ links: DeedFormLink[] }>(
+        `/api/deed-form-links?accessionId=${encodeURIComponent(props.accessionId)}`,
+      ),
   });
-  const mine = (links.data?.links ?? []).filter((l) => l.note === props.accessionNumber);
+  const mine = links.data?.links ?? [];
 
   async function cancel(id: string) {
     setProblem(undefined);
@@ -520,8 +612,11 @@ export function DeedStanding(props: {
                 const state = linkState(l);
                 return (
                   <li key={l.id}>
-                    {l.createdAt.slice(0, 10)}: {stateWords[state]} (
-                    {t("admin.wizard.deed_gift.until")} {l.expiresAt.slice(0, 10)}){" "}
+                    {l.createdAt.slice(0, 10)}: {stateWords[state]}
+                    {typeof l.openedAt === "string"
+                      ? `, ${t("admin.wizard.deed_gift.opened", { day: l.openedAt.slice(0, 10) })}`
+                      : ""}{" "}
+                    ({t("admin.wizard.deed_gift.until")} {l.expiresAt.slice(0, 10)}){" "}
                     {state === "open" ? (
                       <Button
                         variant="link"
@@ -609,7 +704,7 @@ export function DeedOfGift(props: {
       }}
       save={async (a) => {
         if (a.how === "email" && a.emailTo.trim() === "") {
-          throw new Error("Add the donor's email address, or choose another way to sign.");
+          throw new WizardProblem(t("admin.wizard.deed_gift.email_needed"));
         }
         const view: AccessionView = await readAccession(a.accessionId);
         const number = view.accession.number.value;
@@ -621,7 +716,7 @@ export function DeedOfGift(props: {
             });
             saveFile(blob, paperFileName(number));
           } catch (error) {
-            throw new Error(paperProblem(error), { cause: error });
+            throw new WizardProblem(paperProblem(error), { cause: error });
           }
         } else {
           try {
@@ -630,7 +725,7 @@ export function DeedOfGift(props: {
               body: linkBody(a, number, fallbackSiteId),
             });
           } catch (error) {
-            throw new Error(linkProblem(error), { cause: error });
+            throw new WizardProblem(linkProblem(error), { cause: error });
           }
         }
         // The deed is now out: say so on the accession (never "signed").
