@@ -25,6 +25,24 @@ const OWN_RULES = [
   ".bpb-blockquote--boxed{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}",
   ".bpb-icon-wrap--stacked{--bpb-icon-secondary:var(--bpb-c-onAccent)}.bpb-icon-wrap--framed{--bpb-icon-secondary:var(--bpb-c-page)}",
   ".bpb-price-list{--bpb-pl-sep-color:var(--bpb-c-inputBorder);--bpb-pl-divider:var(--bpb-c-border)}",
+  ".bpb-dheading{--bpb-dh-accent:color-mix(in srgb,var(--bpb-c-highlight) 24%,var(--bpb-c-page))}.bpb-dheading--background{--bpb-dh-accent:var(--bpb-c-accent)}.bpb-dheading--underline,.bpb-dheading--circle,.bpb-dheading--box{--bpb-dh-accent:var(--bpb-c-accent)}",
+  ".bpb-dheading__hl{color:var(--bpb-c-link)}.bpb-dheading--marker .bpb-dheading__hl{color:var(--bpb-c-heading)}.bpb-dheading--background .bpb-dheading__hl{color:var(--bpb-c-onAccent)}",
+  ".bpb-social--custom.bpb-social--stacked .bpb-social__link{color:var(--bpb-social-fg,var(--bpb-c-onAccent))}",
+  // Light brand colours take a dark icon.
+  ".bpb-social--official.bpb-social--stacked :is(.bpb-social__link--whatsapp,.bpb-social__link--telegram,.bpb-social__link--vimeo,.bpb-social__link--spotify){color:var(--bpb-social-fg,#000)}",
+  ".bpb-price-table{background-color:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border)}.bpb-price-table--featured{border-color:var(--bpb-c-accent)}",
+  ".bpb-price-table :is(.bpb-price-table__desc,.bpb-price-table__original,.bpb-price-table__period,.bpb-price-table__info,.bpb-price-table__feature--excluded){opacity:1}",
+  ".bpb-price-table__original,.bpb-price-table__feature--excluded,.bpb-price-table__feature--excluded .bpb-price-table__feature-icon{color:var(--bpb-c-muted)}",
+  // A heading on a coloured panel takes the panel's words' colour, not the page's headings'.
+  ".bpb .bpb-cta__title,.bpb .bpb-hcard__title{color:inherit}.bpb .bpb-cta--classic .bpb-cta__title{color:var(--bpb-c-heading)}",
+  ".bpb-cta.bpb-cta--cover.bpb-cta--no-image,a.bpb-cta.bpb-cta--cover.bpb-cta--no-image:hover{color:var(--bpb-c-onAccent)}.bpb-cta--cover.bpb-cta--no-image .bpb-cta__bg{background-image:none}",
+  ".bpb-cta--classic{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb-cta__desc,.bpb-hcard__text{opacity:1}",
+  ".bpb-hcard__tag{font-size:12px;background:rgba(8,12,16,.6)}",
+  // How full each mark of a rating is, by tenths.
+  ...Array.from(
+    { length: 11 },
+    (_, i) => `.bpb-rating__icon--f${String(i * 10)}{--bpb-fill:${String(i * 10)}%}`,
+  ),
   // How many stars are filled, by halves: the pages take no inline style.
   ...Array.from(
     { length: 11 },

@@ -99,6 +99,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       email: t("builder.bp.email"),
       phone: t("builder.bp.phone"),
       website: t("builder.bp.website"),
+      originalPrice: t("builder.bp.original_price"),
+      salePrice: t("builder.bp.sale_price"),
+      notIncluded: t("builder.bp.not_included"),
       widget: (name) => name,
     },
   });

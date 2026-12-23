@@ -31,6 +31,9 @@ const site: DrawSite = {
     email: "Email",
     phone: "Phone",
     website: "Website",
+    originalPrice: "Original price:",
+    salePrice: "Sale price:",
+    notIncluded: "(not included)",
     widget: (name) => name,
   },
 };

@@ -21,14 +21,14 @@ import {
 } from "./draw-parts.js";
 import type { Settings } from "./types.js";
 
-const TITLE_TAGS = ["h2", "h3", "h4", "h5", "h6", "div", "span", "p"];
-const entries = (value: unknown): readonly Settings[] =>
+export const TITLE_TAGS = ["h2", "h3", "h4", "h5", "h6", "div", "span", "p"];
+export const entries = (value: unknown): readonly Settings[] =>
   Array.isArray(value) ? (value as readonly Settings[]) : [];
 
 /** A picture's link beside the same link in words: left out for keyboards and screen readers. */
 const AGAIN = { tabindex: "-1", "aria-hidden": "true" } as const;
 
-function iconMark(s: Settings, label = ""): string {
+export function iconMark(s: Settings, label = ""): string {
   const view = oneOf(s.view, ["default", "stacked", "framed"], "default");
   const shape = oneOf(s.shape, ["circle", "rounded", "square"], "circle");
   const hover = text(s.hover_animation);
@@ -122,7 +122,7 @@ function starsHtml(rating: number, site: DrawSite): string {
 }
 
 /** The networks' own names, the same in every language. */
-const NETWORKS: Readonly<Record<string, string>> = {
+export const NETWORKS: Readonly<Record<string, string>> = {
   facebook: "Facebook",
   instagram: "Instagram",
   "x-social": "X",
@@ -135,7 +135,7 @@ const NETWORKS: Readonly<Record<string, string>> = {
   rss: "RSS",
 };
 
-function networkName(icon: string, site: DrawSite): string {
+export function networkName(icon: string, site: DrawSite): string {
   if (icon === "mail") return site.words.email;
   if (icon === "phone") return site.words.phone;
   if (icon === "globe" || icon === "link") return site.words.website;

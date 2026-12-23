@@ -60,6 +60,9 @@ const site: DrawSite = {
     email: "Email",
     phone: "Phone",
     website: "Website",
+    originalPrice: "Original price:",
+    salePrice: "Sale price:",
+    notIncluded: "(not included)",
     widget: (n) => n,
   },
 };
@@ -111,7 +114,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(20);
+    expect(Object.keys(golden.plain)).toHaveLength(26);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

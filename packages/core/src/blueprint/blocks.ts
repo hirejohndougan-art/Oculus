@@ -7,7 +7,7 @@
 import type { MenuItem } from "../site-menus.js";
 import type { SitePageBlock } from "../site-pages.js";
 import { ownBlock } from "./oculus-widgets.js";
-import { filled } from "./settings.js";
+import { filled, widgetNameOf, widgetSettings } from "./settings.js";
 import type { LinkValue, PageElement, PictureValue, Settings, TextValue } from "./types.js";
 
 export interface ElementBlock {
@@ -26,23 +26,6 @@ export function pictureBlock(picture: PictureValue, description: string): SitePa
     ? { type: "media", mediaId: picture.mediaId, description }
     : { type: "image", recordId: picture.recordId, description };
 }
-
-const BACKGROUNDS = [
-  "background",
-  "background_hover",
-  "overlay",
-  "overlay_hover",
-  "_background",
-  "_background_hover",
-  "gradient_text",
-  "btn_bg",
-  "btn_hover_bg",
-  "box_bg",
-  "box_bg_hover",
-  "list_bg",
-  "item_bg",
-  "item_bg_hover",
-];
 
 export function elementBlocks(elements: readonly PageElement[]): readonly ElementBlock[] {
   const out: ElementBlock[] = [];
@@ -73,7 +56,8 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
       if (words(value) && /^h[2-6]$/.test(drawn))
         add({ type: "heading", level: drawn === "h2" ? 2 : 3, text: words(value) }, key);
     };
-    for (const key of BACKGROUNDS) {
+    const known = widgetSettings(widgetNameOf(element))?.list ?? [];
+    for (const key of known.filter((k) => k.type === "background").map((k) => k.name)) {
       const image = (s[key] as Settings | undefined)?.image as PictureValue | undefined;
       if (image) add(pictureBlock(image, ""), [key, "image"], true);
     }
@@ -158,6 +142,37 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
           link(e.link, words(e.title), ["items", i, "link"]);
         });
         return;
+      case "dual-heading": {
+        const all = [s.before, s.highlight, s.after].map(words).filter(Boolean).join(" ");
+        title(all, s.tag, "h2", ["highlight"]);
+        link(s.link, all, ["link"]);
+        return;
+      }
+      case "social-icons":
+        entries(s.items).forEach((e, i) => {
+          link(e.link, words(e.label) || words(e.network), ["items", i, "link"]);
+        });
+        return;
+      case "price-table":
+        title(s.title, s.title_tag, "h3", ["title"]);
+        link(s.link, words(s.button_text), ["link"]);
+        return;
+      case "call-to-action": {
+        const image = s.bg_image as PictureValue | undefined;
+        const graphic = s.graphic === "image" ? (s.graphic_image as PictureValue) : undefined;
+        if (image) add(pictureBlock(image, words(image.alt)), ["bg_image"], !words(image.alt));
+        if (graphic) add(pictureBlock(graphic, words(graphic.alt)), ["graphic_image"]);
+        title(s.title, s.title_tag, "h2", ["title"]);
+        link(s.link, words(s.button_text) || words(s.title), ["link"]);
+        return;
+      }
+      case "hover-card": {
+        const image = s.image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, ""), ["image"], true);
+        title(s.title, s.title_tag, "h3", ["title"]);
+        link(s.link, words(s.title) || words(s.link_text), ["link"]);
+        return;
+      }
       case "search-form":
         add({ type: "search" }, ["label"]);
         return;

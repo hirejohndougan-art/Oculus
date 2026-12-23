@@ -39,13 +39,15 @@ const DROP = [
   /^_(animation_(tablet|mobile|ms|delay|easing|repeat)|loop|scroll|sfx|mouse|mfx|motion|sticky)/,
   /^sticky_(bg|shadow|hide)$/,
   /^_(css_classes|element_id|item|preset|mask_image)$/,
-  /^(toggle_icon|post_type|image_size)$/,
+  /^(toggle_icon|post_type|image_size|bg_image_size|graphic_image_size)$/,
   /^_?tr_note$/,
 ];
 const DROP_FROM = {
   image: new Set(["size"]),
   "image-box": new Set(["size"]),
   "search-form": new Set(["skin"]),
+  // Drawing the highlight as it scrolls into view takes a script.
+  "dual-heading": new Set(["animate", "hl_duration"]),
   // A link that sends the quote to X.
   blockquote: new Set(["share", "share_label", "share_via", "share_url"]),
 };
@@ -72,7 +74,9 @@ function change(widget, c) {
     case "title_tag":
     case "name_tag":
     case "tag": // The page's title is its h1.
-      return { ...c, options: without(c.options, ["h1"]) };
+      return c.options ? { ...c, options: without(c.options, ["h1"]) } : c;
+    case "icon_source":
+      return { ...c, options: without(c.options, ["svg"]) };
     case "link_to":
       return { ...c, options: without(c.options, ["file"]) };
     case "caption_source":
@@ -156,7 +160,10 @@ function tidy(widget, c, names) {
   if (c.fields) {
     const list = Object.values(c.fields);
     const own = new Set(list.map((f) => f.name));
-    out.fields = list.map((f) => tidy(widget, f, own)).filter(Boolean);
+    out.fields = list
+      .filter((f) => f.name !== "svg")
+      .map((f) => tidy(widget, f, own))
+      .filter(Boolean);
   }
   return out;
 }

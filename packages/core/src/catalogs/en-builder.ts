@@ -45,6 +45,9 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.email": "Email",
   "builder.bp.phone": "Phone",
   "builder.bp.website": "Website",
+  "builder.bp.original_price": "Original price:",
+  "builder.bp.sale_price": "Sale price:",
+  "builder.bp.not_included": "(not included)",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
     "Publishing also puts other saved changes on the site, because pages are published together:",

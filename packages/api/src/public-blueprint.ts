@@ -113,6 +113,9 @@ export function blueprintHtml(
       email: pt(look.language, "public.blueprint.email"),
       phone: pt(look.language, "public.blueprint.phone"),
       website: pt(look.language, "public.blueprint.website"),
+      originalPrice: pt(look.language, "public.blueprint.original_price"),
+      salePrice: pt(look.language, "public.blueprint.sale_price"),
+      notIncluded: pt(look.language, "public.blueprint.not_included"),
       widget: () => "",
     },
   });

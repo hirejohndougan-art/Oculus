@@ -21,7 +21,9 @@ export function cssRules(css: string): string[] {
       const own = part.slice(7, -1).trim();
       query = QUERIES.find(([theirs]) => theirs === own)?.[1] ?? own;
     } else if (part === "}") query = "";
-    else out.push(`${query}|${part.replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`);
+    // A call to action's picture is in the page's stylesheet here, in the markup there.
+    else if (!part.includes(".bpb-cta__bg{background-image: url("))
+      out.push(`${query}|${part.replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`);
   }
   return out;
 }
@@ -32,9 +34,14 @@ export function tidyHtml(html: string): string {
     html
       .replace(/<br \/>\n?/g, "<br>")
       // A rating's share of its stars is a class here: the public pages take no inline style.
-      .replace(/ (?:style="width: [\d.]+%"|bpb-stars__row--w\d+)/g, "")
+      .replace(
+        / (?:style="(?:width: |--bpb-fill:)[\d.]+%"|bpb-stars__row--w\d+|bpb-rating__icon--f\d+|style="background-image: url\([^)]*\);"|bpb-dheading--animate)/g,
+        "",
+      )
       // Said by a word of the site's own, which the tests leave empty.
       .replace(/ \(opens in a new tab\)"/g, '"')
+      // Oculus calls it by its own name everywhere.
+      .replace(/="RSS feed"/g, '="RSS"')
       .replace(/&#039;/g, "&#39;")
       .replace(/&amp;/g, "&")
       .replace(

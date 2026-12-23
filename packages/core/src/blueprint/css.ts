@@ -379,6 +379,31 @@ class Sheet {
         "flex-direction: column; align-items: var(--bpb-team-align, center); --bpb-team-textalign: center; --bpb-team-justify: center;",
       );
     }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "price-table" &&
+      s.featured === "yes"
+    ) {
+      const own = s.featured_scale_mobile as { size?: unknown } | undefined;
+      if (!isNum(own?.size)) this.add("mobile", `${wrapper} .bpb-price-table`, "--bpb-pt-scale: 1");
+    }
+    if (element.elType === "widget" && element.widgetType === "call-to-action") {
+      const url = s.bg_image ? this.site.pictureUrl(s.bg_image as PictureValue) : undefined;
+      if (url)
+        this.add(
+          "desktop",
+          `${wrapper} .bpb-cta__bg`,
+          `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`,
+        );
+      const place = text(s.image_position_tablet) || text(s.image_position) || "left";
+      if (s.skin === "classic" && !text(s.image_position_mobile) && place !== "above")
+        // A picture at the side goes above the words on phones unless a place was chosen.
+        this.add(
+          "mobile",
+          `${wrapper} .bpb-cta--classic`,
+          "flex-direction: column; --bpb-cta-img-w: auto; --bpb-cta-img-h: var(--bpb-cta-img-height, 240px);",
+        );
+    }
     if (element.elType !== "container") return;
     const inner = `${wrapper} > .bpb-con__inner`;
     if (s.display === "grid") {

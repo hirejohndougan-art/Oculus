@@ -45,6 +45,10 @@ export interface DrawSite {
     readonly email: string;
     readonly phone: string;
     readonly website: string;
+    /** Read before a price that was crossed out, and before the one that holds now. */
+    readonly originalPrice: string;
+    readonly salePrice: string;
+    readonly notIncluded: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

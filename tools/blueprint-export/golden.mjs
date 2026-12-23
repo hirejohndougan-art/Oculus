@@ -148,6 +148,15 @@ const base = {
     social: [entry({ icon: "mail", url: { link: { type: "url", url: "https://example.org/a" } } })],
   },
   "process-steps": { steps: [entry({ title: "Bring it in", text: "One\nTwo", icon: "camera" })] },
+  "social-icons": {
+    items: [entry({ network: "facebook", link: { link: { type: "home" } } })],
+  },
+  "price-table": {
+    features: [entry({ text: "Copies", icon: "check" })],
+    link: { link: { type: "home" } },
+  },
+  "call-to-action": { link: { link: { type: "home" } } },
+  "hover-card": { link: { link: { type: "home" } } },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {

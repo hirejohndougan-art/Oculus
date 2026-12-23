@@ -29,10 +29,16 @@ const FILES = [
   "widgets/team-member",
   "widgets/process-steps",
   "widgets/price-list",
+  "widgets/dual-heading",
+  "widgets/rating",
+  "widgets/social-icons",
+  "widgets/price-table",
+  "widgets/call-to-action",
+  "widgets/hover-card",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
-const drawn = ["draw.ts", "draw-parts.ts", "draw-content.ts"]
+const drawn = ["draw.ts", "draw-parts.ts", "draw-content.ts", "draw-promotion.ts"]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");
 const whole = new Set(drawn.match(/bpb-[a-zA-Z0-9_-]+/g));
@@ -41,7 +47,18 @@ const HOVERS = ["grow", "shrink", "float", "sink"];
 const NEVER =
   /^(bpb-canvas|bpb-is-canvas|bpb-con--video|bpb-sticky-|bpb-button-wrap|bpb-search-overlay|bpb-search--live|bpb-search__(result|live))/;
 const kept = (name) => {
-  if (["screen-reader-text", "bpb", "is-done", "is-current", "is-upcoming"].includes(name))
+  if (
+    [
+      "screen-reader-text",
+      "bpb",
+      "is-done",
+      "is-current",
+      "is-upcoming",
+      "is-empty",
+      "is-full",
+      "is-partial",
+    ].includes(name)
+  )
     return true;
   if (NEVER.test(name) || !name.startsWith("bpb-")) return false;
   if (name.startsWith("bpb-hover-")) return HOVERS.includes(name.slice(10));

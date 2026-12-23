@@ -162,7 +162,37 @@ interface Words {
   /** What they stand on besides `faces`: a setting, or the theme's colour. */
   readonly on?: readonly [setting: string, usual: string];
   readonly when?: (s: Settings) => boolean;
+  /** Another setting for the same colour, used when its own is empty. */
+  readonly also?: string;
+  /** What they stand on when pointed at. */
+  readonly onHover?: string;
 }
+
+/** A panel's own colours, whatever is round it: its back and its words. */
+type Panel = readonly [back: string, words: string];
+
+const BUTTON: Words = {
+  what: "button's words",
+  said: "button_text",
+  color: "btn_text_color",
+  hover: "btn_hover_color",
+  type: "btn_text_typography",
+  size: BUTTON_PX,
+  always: "onAccent",
+  on: ["btn_bg", "accent"],
+  onHover: "btn_hover_bg",
+};
+const RIBBON: Words = {
+  what: "ribbon's words",
+  said: "ribbon_text",
+  color: "ribbon_color",
+  type: "ribbon_typography",
+  size: 12,
+  bold: true,
+  always: "onAccent",
+  on: ["ribbon_bg", "accent"],
+  when: (s) => s.ribbon_show === "yes",
+};
 
 /** The widgets of words and pictures (T-200). `faces` are their backgrounds, the outermost first. */
 const WORDS: Readonly<
@@ -171,6 +201,8 @@ const WORDS: Readonly<
     {
       readonly faces: readonly string[];
       readonly pointed?: string;
+      /** Its own panel, or "picture": words on a picture can't be measured. */
+      readonly panel?: (s: Settings) => Panel | "picture" | undefined;
       readonly words: readonly Words[];
     }
   >
@@ -179,6 +211,7 @@ const WORDS: Readonly<
   "image-box": { faces: ["box_bg"], pointed: "box_bg_hover", words: boxWords() },
   blockquote: {
     faces: ["box_bg"],
+    panel: (s) => (s.skin === "boxed" ? ["surface", "text"] : undefined),
     pointed: "box_bg_hover",
     words: [
       line("quote", "quote", 1.3, { hover: "quote_color_hover" }),
@@ -240,6 +273,118 @@ const WORDS: Readonly<
       ),
     ],
   },
+  "dual-heading": {
+    faces: [],
+    words: [
+      ...(["before", "after"] as const).map((part) =>
+        line(`words ${part}`, part, 40, {
+          bold: true,
+          also: "heading_color",
+          type: "heading_typography",
+          tag: ["tag", "h2"],
+          hover: `${part}_color_hover`,
+          on: [`${part}_bg`, ""],
+        }),
+      ),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "heading",
+        on: ["hl_accent", ""],
+        when: (s) => s.hl_style === "marker",
+      }),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "onAccent",
+        on: ["hl_accent", "accent"],
+        when: (s) => s.hl_style === "background",
+      }),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "link",
+        when: (s) => s.hl_style !== "background" && s.hl_style !== "marker",
+      }),
+    ],
+  },
+  rating: {
+    faces: [],
+    words: [line("title", "title", 1), line("number", "value", 0.95, { said: "show_value" })],
+  },
+  "price-table": {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    panel: () => ["page", "text"],
+    words: [
+      line("plan name", "title", 1.3, {
+        bold: true,
+        tag: ["title_tag", "h3"],
+        hover: "title_color_hover",
+        on: ["header_bg", ""],
+      }),
+      line("description", "desc", 0.95, {
+        said: "description",
+        hover: "desc_color_hover",
+        on: ["header_bg", ""],
+      }),
+      line("price", "price", 54, {
+        bold: true,
+        hover: "price_color_hover",
+        on: ["pricing_bg", ""],
+      }),
+      line("original price", "original", 20, {
+        said: "original_price",
+        always: "muted",
+        on: ["pricing_bg", ""],
+        when: (s) => s.sale === "yes",
+      }),
+      line("period", "period", 15, { on: ["pricing_bg", ""] }),
+      line("features", "feature", 1, {
+        said: "features",
+        hover: "feature_color_hover",
+        on: ["features_bg", ""],
+      }),
+      line("features left out", "excluded", 1, {
+        said: "features",
+        type: "feature_typography",
+        always: "muted",
+        on: ["features_bg", ""],
+        when: (s) =>
+          Array.isArray(s.features) && s.features.some((f: Settings) => f.excluded === "yes"),
+      }),
+      BUTTON,
+      line("note", "info", 13, { said: "footer_info", on: ["footer_bg", ""] }),
+      RIBBON,
+    ],
+  },
+  "call-to-action": {
+    faces: ["box_bg", "content_bg"],
+    pointed: "content_bg_hover",
+    panel: (s) =>
+      s.skin === "classic" ? ["surface", "text"] : s.bg_image ? "picture" : ["accent", "onAccent"],
+    words: [
+      line("title", "title", 24, {
+        bold: true,
+        hover: "title_color_hover",
+        tag: ["title_tag", "h2"],
+        when: (s) => s.skin === "classic",
+      }),
+      line("title", "title", 24, {
+        bold: true,
+        hover: "title_color_hover",
+        when: (s) => s.skin !== "classic",
+      }),
+      line("description", "desc", 1.05, { said: "description", hover: "desc_color_hover" }),
+      // On a cover the button is always dark on white unless both of its colours are set.
+      { ...BUTTON, when: (s) => s.skin === "classic" || Boolean(s.btn_text_color && s.btn_bg) },
+      RIBBON,
+    ],
+  },
+  "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],
     pointed: "item_bg_hover",
@@ -422,8 +567,13 @@ export function checkElementsAccessibility(
       const face = (value: unknown, on: Around): Around =>
         onBackground(typeof value === "string" ? { color: value } : value, on, colors);
       let here = around;
-      if (name === "blockquote" && s.skin === "boxed")
-        here = { ...here, behind: [over(role("surface"), over(page, [255, 255, 255]))] };
+      const flat = (color: string): readonly Rgb[] => [
+        over(role(color), over(page, [255, 255, 255])),
+      ];
+      const panel = spec.panel?.(s);
+      if (panel === "picture") return;
+      // A panel's back and words are a pair the theme already checks.
+      if (panel) here = { ...here, behind: flat(panel[0]), changed: false };
       for (const setting of spec.faces) here = face(s[setting], here);
       const pointedAt = spec.pointed === undefined ? here : face(s[spec.pointed], here);
       for (const w of spec.words) {
@@ -435,27 +585,33 @@ export function checkElementsAccessibility(
         const px = sizes(type, usual, baseSize);
         const bold = isBold(type, w.bold === true);
         const isHeading = w.tag !== undefined && (text(s[w.tag[0]]) || w.tag[1]) in HEADING_SIZES;
-        const usualRole = w.always ?? (isHeading ? ground.heading : ground.text);
-        const round = w.always !== undefined ? "" : isHeading ? around.headings : around.words;
+        const usualRole =
+          w.always ??
+          (panel ? (isHeading ? "heading" : panel[1]) : isHeading ? ground.heading : ground.text);
+        const round =
+          w.always !== undefined || panel ? "" : isHeading ? around.headings : around.words;
         const under = (on: Around): Around => {
           if (w.on === undefined) return on;
           const own = face(s[w.on[0]], on);
           if (own !== on || w.on[1] === "") return own;
-          return { ...on, behind: [over(role(w.on[1]), over(page, [255, 255, 255]))] };
+          return { ...on, behind: flat(w.on[1]) };
         };
         const at = under(here);
-        const words = color(usualRole, s[w.color], round);
+        const words = color(usualRole, s[w.color], w.also && s[w.also], round);
         // On the theme's own pair nothing has changed, whatever is round it.
-        const themed = w.on !== undefined && w.on[1] !== "" && text(s[w.on[0]]) === "";
-        if (text(s[w.color]) !== "" || (at.changed && !themed))
+        const themed = w.on !== undefined && w.on[1] !== "" && face(s[w.on[0]], here) === here;
+        const chosen = text(s[w.color]) !== "" || (w.also !== undefined && text(s[w.also]) !== "");
+        if (chosen || (at.changed && !themed))
           readable(w.what, w.color, words, at.behind, Math.min(...px), bold);
         const hover = w.hover === undefined ? "" : text(s[w.hover]);
-        if (hover !== "" || pointedAt !== here)
+        const pointedBack = under(pointedAt);
+        const pointedOn = w.onHover === undefined ? pointedBack : face(s[w.onHover], pointedBack);
+        if (hover !== "" || pointedOn !== pointedBack || (pointedAt !== here && !themed))
           readable(
             `${w.what} when pointed at`,
             hover === "" ? (spec.pointed ?? w.color) : (w.hover ?? w.color),
             hover === "" ? words : color(usualRole, hover),
-            under(pointedAt).behind,
+            pointedOn.behind,
             Math.min(...px),
             bold,
           );
