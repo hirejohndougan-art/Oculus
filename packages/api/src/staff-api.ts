@@ -95,6 +95,10 @@
  * contents waiting, and the contents at risk or not identified by name) and
  * ask for every content to be identified again with `POST
  * /api/system/preservation/formats/identify-again` (`{ asked }`); the
+ * format-risk registry (S-590, D-770) is `GET` and `POST
+ * /api/system/preservation/formats/registry` (`{ key, risk, reason }`, `risk`
+ * null to go back to Oculus's own class), and every file at risk, a page at a
+ * time, `GET /api/system/preservation/formats/files`; the
  * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
  * (counts of contents checked within the cycle, never checked, overdue and
  * failing, and the failing contents by name). A file's preservation history
@@ -1762,6 +1766,14 @@ const SYSTEM_SETTINGS_PATH = "/api/system-settings";
 const SESSION_PATH = "/api/session";
 
 /** The staff API's routes, for `buildServer({ routes })`. */
+/** Whether the server has a second storage location set (T-144b7, S-542b), whatever state it is in. */
+async function secondLocationSet(env: StaffApiOptions["secondLocationEnv"]): Promise<boolean> {
+  if (env === undefined) return false;
+  const { secondLocationDir } = await import("./second-location.js");
+  const { bucketSettings } = await import("./second-bucket.js");
+  return secondLocationDir(env) !== undefined || bucketSettings(env).state === "set";
+}
+
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const { db, service } = options;
   const log = options.log ?? defaultLog;
@@ -5080,6 +5092,30 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => ({ ...value, secondLocation }));
       }),
     },
+    // Storage health (S-595, D-782): the counts over every stored file, and
+    // the files behind each, for system managers.
+    {
+      method: "GET",
+      path: "/api/system/preservation/health",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const second = await secondLocationSet(options.secondLocationEnv);
+        const result = await service.storageHealth(context, second);
+        return answer(result, reply, (value) => ({ ...value, secondLocation: second }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/health/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.storageHealthFiles(
+          context,
+          await secondLocationSet(options.secondLocationEnv),
+          { list: queryText(request, "list"), ...(after === undefined ? {} : { after }) },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Usage statistics (T-151, D-631): a site's counts for its managers, or their CSV.
     {
       method: "GET",
@@ -5140,6 +5176,43 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, [], reply);
         if (extra) return extra;
         const result = await service.identifyFormatsAgain(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // The format-risk registry and the at-risk report (S-590, D-770): system
+    // managers only (the service refuses everyone else).
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats/registry",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.formatRegistry(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/formats/registry",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "risk", "reason"], reply);
+        if (extra) return extra;
+        const result = await service.setFormatRisk(context, {
+          key: body.key,
+          risk: body.risk,
+          reason: body.reason,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.filesAtRisk(context, {
+          risk: queryText(request, "risk"),
+          key: queryText(request, "key"),
+          after: queryText(request, "after"),
+        });
         return answer(result, reply, (value) => value);
       }),
     },

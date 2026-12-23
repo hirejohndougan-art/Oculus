@@ -50,9 +50,18 @@ The background job makes the bag within a few minutes. Download it from Settings
 
 This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR` or `OCULUS_SECOND_COPY_BUCKET`), which whoever runs the server sets for every organization on it, and which lets go of a file after it is purged here.
 
-## What is not built yet
+## Storage health
 
-Oculus does not yet re-read every stored file on a schedule and compare it with its checksum ("fixity checking"), identify formats or report formats at risk. Those are planned (roadmap T-144; a research report and eight questions for the project's owner are in `docs/reports/2026-12-08-digital-preservation.md`). Until then:
+**System settings › Preservation › Storage health** puts every stored file on one screen: how many good copies it has, whether its check failed or is late, whether its format is at risk, whether it is off-site, and whether it was ever scanned for viruses. Choose a number to see the files behind it, with their records.
+
+## Formats at risk, and checking copies
+
+**File formats at risk.** **System settings › File formats** counts your stored files by format and says which formats are at risk (few programs will open them in years to come). Below the counts:
+
+- **Files at risk or not identified** lists every such file with its record, and saves the whole list as a CSV, so you know what to convert or replace first.
+- **What each format counts as** holds Oculus's own starting list, with the reason for each class. A system manager can change a format's class and say why, and can go back to Oculus's at any time. It changes no file.
+
+Oculus also re-reads stored files in the background and compares them with their checksums (**System settings › Fixity**). As well as that:
 
 - Keep full backups, at least one away from the server, and test a restore ([Backups and restoring](backups-and-restoring.md)).
 - Once a year compare a copy of the files folder against the live one with your own tools (for example, a checksum listing of each folder, compared). Any difference in a file's content is a problem to look into before the next backup replaces the good copy.

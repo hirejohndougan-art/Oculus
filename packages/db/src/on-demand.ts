@@ -523,17 +523,27 @@ export {
 export {
   MAX_FORMAT_LIST,
   MAX_IDENTIFY_BATCH,
+  MAX_RISK_FILES,
   contentsAtRisk,
   contentsToIdentify,
+  filesOfRisk,
+  formatRiskMarks,
   formatSummary,
+  formatsHeld,
+  markFormatRisk,
   noteUnreadableContent,
   requestFormatIdentification,
   saveFileFormat,
+  unmarkFormatRisk,
 } from "./file-formats.js";
 export type {
   ContentAtRisk,
   ContentToIdentify,
+  FileOfRisk,
+  FileOfRiskCursor,
   FormatCount,
+  FormatHeld,
+  FormatRiskMark,
   FormatSummary,
   SavedFileFormat,
 } from "./file-formats.js";
@@ -1290,3 +1300,11 @@ export type {
   OffsiteState,
   OffsiteSummary,
 } from "./offsite.js";
+export {
+  HEALTH_LISTS,
+  HEALTH_PAGE,
+  isHealthList,
+  storageHealth,
+  storageHealthFiles,
+} from "./storage-health.js";
+export type { HealthCount, HealthFile, HealthList, StorageHealth } from "./storage-health.js";

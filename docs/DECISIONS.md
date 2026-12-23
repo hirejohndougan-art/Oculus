@@ -6612,3 +6612,14 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **A copy counts** only when the bytes read hash to the file and the storage answers the right size and, where it keeps one, SHA-256. Other bytes at a key are never replaced. A changed address is another storage, filled from the start.
 - **Public `https://` addresses only,** checked for the connection itself, since a person types them; `OCULUS_OFFSITE_PRIVATE=on` allows others. The secret is in the re-seal list (D-743).
 - **System settings has six categories now:** Files and preservation was full (D-540 allows seven pages), so Preservation is its own. Every page keeps its address.
+
+## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
+
+- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
+- **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
+- **A file that wasn't identified has no format to mark.**
+
+## D-782 — Storage health only reads what the other features saved (S-595; 2026-12-23, chat L12; builds on D-544, D-549, D-770, D-780, D-781)
+
+- **No table of its own.** One query joins the fixity queue with the checks, off-site copies, formats and scans; each count is the length of the list behind it, from the same condition.
+- **A good copy** is one not known to be wrong: here unless its last check failed, in the second location when last found right since the file was stored (and one is set now), off-site when the storage answered right. A file only just uploaded counts as good: its upload was its check.

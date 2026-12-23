@@ -240,6 +240,10 @@
       "types": "./dist/file-formats.d.ts",
       "import": "./dist/file-formats.js"
     },
+    "./format-registry": {
+      "types": "./dist/format-registry.d.ts",
+      "import": "./dist/format-registry.js"
+    },
     "./bagit": {
       "types": "./dist/bagit.d.ts",
       "import": "./dist/bagit.js"

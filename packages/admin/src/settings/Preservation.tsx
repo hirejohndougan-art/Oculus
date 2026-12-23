@@ -1,22 +1,23 @@
 /**
  * Settings › File formats (T-144b1, D-543; system managers): the format of
  * every stored file as the background job identified it, counted by format
- * and risk class, the files at risk or not identified by name, and "Identify
- * all again" (after Siegfried was installed, say). The server decides
+ * and risk class, and "Identify all again" (after Siegfried was installed,
+ * say); every file at risk and the list of formats' risk classes are
+ * FormatRisk.tsx's (S-590). The server decides
  * everything; this screen shows its answers. It never says a file is
  * "preserved" or "safe" (D-542): only what was identified, and when.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
-import { recordPath } from "../records/model";
 import styles from "../people/People.module.css";
+import { FormatRiskLazy } from "./FormatRiskLazy";
 
 export const FORMATS_KEY = ["system", "preservation", "formats"] as const;
 
-type Risk = "preferred" | "acceptable" | "at_risk" | "unidentified";
+export type Risk = "preferred" | "acceptable" | "at_risk" | "unidentified";
 
 interface FormatCount {
   readonly puid: string | null;
@@ -27,23 +28,10 @@ interface FormatCount {
   readonly bytes: number;
 }
 
-interface ContentAtRisk {
-  readonly sha256: string;
-  readonly puid: string | null;
-  readonly name: string;
-  readonly version: string | null;
-  readonly risk: Risk;
-  readonly recordId: string;
-  readonly siteId: string | null;
-  readonly fileName: string;
-  readonly files: number;
-}
-
 export interface FormatReport {
   readonly formats: readonly FormatCount[];
   readonly waiting: number;
   readonly lastIdentifiedAt: string | null;
-  readonly atRisk: readonly ContentAtRisk[];
   /** Preservation copies (T-144b4, D-546); absent from an older server. */
   readonly copies?: {
     readonly copies: number;
@@ -52,9 +40,6 @@ export interface FormatReport {
   };
 }
 
-/** The most files the server lists by name (MAX_FORMAT_LIST). */
-const LISTED = 200;
-
 const RISK_KEYS: Readonly<Record<Risk, string>> = {
   preferred: "preservation.formats.risk.preferred",
   acceptable: "preservation.formats.risk.acceptable",
@@ -62,15 +47,15 @@ const RISK_KEYS: Readonly<Record<Risk, string>> = {
   unidentified: "preservation.formats.risk.unidentified",
 };
 
-function riskText(risk: Risk): string {
+export function riskText(risk: Risk): string {
   return t(Object.hasOwn(RISK_KEYS, risk) ? RISK_KEYS[risk] : RISK_KEYS.unidentified);
 }
 
-function formatName(f: { readonly name: string; readonly version: string | null }): string {
+export function formatName(f: { readonly name: string; readonly version: string | null }): string {
   return f.version === null ? f.name : `${f.name} ${f.version}`;
 }
 
-function size(bytes: number): string {
+export function size(bytes: number): string {
   if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
@@ -185,31 +170,7 @@ export function PreservationFormats() {
           </tbody>
         </table>
       )}
-      <h3>{t("preservation.formats.at_risk_title")}</h3>
-      {r.atRisk.length === 0 ? (
-        <p>{t("preservation.formats.at_risk_none")}</p>
-      ) : (
-        <>
-          <ul>
-            {r.atRisk.map((c) => {
-              const href = c.siteId === null ? undefined : recordPath(c.siteId, c.recordId);
-              return (
-                <li key={c.sha256}>
-                  {href === undefined ? c.fileName : <TextLink href={href}>{c.fileName}</TextLink>}
-                  {": "}
-                  {formatName(c)} ({riskText(c.risk)}
-                  {c.files > 1 ? `, ${t("preservation.formats.held_by", { count: c.files })}` : ""})
-                </li>
-              );
-            })}
-          </ul>
-          {r.atRisk.length >= LISTED ? (
-            <p className={styles.muted}>
-              {t("preservation.formats.at_risk_more", { count: LISTED })}
-            </p>
-          ) : null}
-        </>
-      )}
+      <FormatRiskLazy />
       <p className={styles.muted}>{t("preservation.formats.again_help")}</p>
       <div aria-live="polite">
         {message === undefined ? null : <Note tone={message.tone}>{message.text}</Note>}

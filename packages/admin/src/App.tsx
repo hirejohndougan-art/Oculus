@@ -152,6 +152,7 @@ import { BagsLazy } from "./settings/BagsLazy";
 import { PrintedFontsLazy } from "./settings/PrintedFontsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { OffsiteLazy } from "./settings/OffsiteLazy";
+import { StorageHealthLazy } from "./settings/StorageHealthLazy";
 import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
 import { SiteSetupForSiteLazy, SiteSetupLazy } from "./settings/SiteSetupLazy";
@@ -532,6 +533,8 @@ export const ROUTES: RouteObject[] = [
               { path: "bags", element: <BagsLazy /> },
               // Two-way Archivematica (T-144b6, D-548).
               { path: "archivematica", element: <ArchivematicaLazy /> },
+              // Storage health: how many copies, checks, formats, scans (S-595, D-782).
+              { path: "storage-health", element: <StorageHealthLazy /> },
               // Off-site copies in the organization's own storage (S-594, D-781).
               { path: "offsite", element: <OffsiteLazy /> },
               // Ready-made profiles by kind of collection (T-177, D-481).

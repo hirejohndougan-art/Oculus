@@ -355,3 +355,135 @@ describe("the Formats report (T-144b1)", () => {
     ).rejects.toThrow(/stays with its content/);
   });
 });
+
+describe("the format-risk registry and the at-risk report (S-590)", () => {
+  interface Entry {
+    key: string;
+    name: string;
+    risk: string;
+    ownRisk: string;
+    ownReason: string;
+    mark: { reason: string; byName: string | null } | null;
+    files: number;
+  }
+  const REGISTRY = "/api/system/preservation/formats/registry";
+  const FILES = "/api/system/preservation/formats/files";
+  const registry = async (): Promise<Entry[]> => {
+    const res = await call("GET", REGISTRY, "root");
+    expect(res.status).toBe(200);
+    return res.json.formats as Entry[];
+  };
+  const entry = async (key: string) => (await registry()).find((f) => f.key === key);
+  const files = async (query = "") => {
+    const res = await call("GET", `${FILES}${query}`, "root");
+    expect(res.status).toBe(200);
+    return res.json as unknown as {
+      files: { fileName: string; key: string; recordTitle: string; siteId: string }[];
+      next: string | null;
+    };
+  };
+
+  it("lists Oculus's starting list with its reasons, how many files have each, and formats only Siegfried named", async () => {
+    // Every file holding a content counts, not the content once.
+    expect(await entry("fmt/13")).toMatchObject({
+      risk: "preferred",
+      ownReason: "open_standard",
+      mark: null,
+      files: 2,
+    });
+    expect(await entry("fmt/996")).toMatchObject({ files: 0, risk: "at_risk" });
+    // An operator's Siegfried found a format the starting list doesn't hold.
+    await w.db.execute(sql`
+      UPDATE public.file_formats SET puid = 'fmt/155', name = 'Invented GeoTIFF',
+        identifier = 'siegfried 1.11.2' WHERE sha256 = ${sha(TIFF)}`);
+    expect(await entry("fmt/155")).toMatchObject({
+      name: "Invented GeoTIFF",
+      ownReason: "same_kind",
+    });
+  });
+
+  it("lists every file in an at-risk format with its record", async () => {
+    await attach(HEIC, "same-photo-again.heic", other);
+    const found = await files();
+    expect(found.files.map((f) => [f.fileName, f.recordTitle]).sort()).toEqual([
+      ["invented.heic", "An invented scan"],
+      ["same-photo-again.heic", "Another one"],
+    ]);
+    expect(found.files[0]?.siteId).toBe(w.a1);
+    expect(found.next).toBeNull();
+    expect((await files("?risk=unidentified")).files.map((f) => f.fileName)).toEqual([
+      "invented.bin",
+    ]);
+    // The next page starts after the file named.
+    const first = found.files[0] as unknown as { key: string; fileId: string };
+    const after = await files(`?after=${encodeURIComponent(`${first.key}~${first.fileId}`)}`);
+    expect(after.files).toHaveLength(1);
+    expect(after.files[0]?.fileName).toBe(found.files[1]?.fileName);
+    for (const bad of ["?risk=preferred", "?after=nonsense", "?key=no", "?after=fmt/1~x"]) {
+      expect((await call("GET", `${FILES}${bad}`, "root")).status).toBe(422);
+    }
+  });
+
+  it("counts a format as the system manager marked it, everywhere, and as before once unmarked", async () => {
+    const marked = await call("POST", REGISTRY, "root", {
+      key: "fmt/4",
+      risk: "at_risk",
+      reason: "  Our scans of 1994 are all in it.  ",
+    });
+    expect(marked.status).toBe(200);
+    expect(await entry("fmt/4")).toMatchObject({
+      risk: "at_risk",
+      ownRisk: "acceptable",
+      mark: { reason: "Our scans of 1994 are all in it." },
+    });
+    expect((await files("?key=fmt/4")).files.map((f) => f.fileName)).toContain("odd.gif");
+    const report = await call("GET", "/api/system/preservation/formats", "root");
+    const gif = (report.json.formats as { puid: string; risk: string }[]).filter(
+      (f) => f.puid === "fmt/4",
+    );
+    expect(gif.map((f) => f.risk)).toEqual(["at_risk"]);
+    // The identification itself is untouched.
+    expect(await formatOf(Buffer.from("GIF89a siegfried breaks on this one"))).toMatchObject({
+      risk: "acceptable",
+    });
+    // The other way: an at-risk format the archive is content with leaves the report.
+    expect(
+      (
+        await call("POST", REGISTRY, "root", {
+          key: "fmt/1101",
+          risk: "acceptable",
+          reason: "Fine",
+        })
+      ).status,
+    ).toBe(200);
+    expect((await files("?key=fmt/1101")).files).toEqual([]);
+    for (const key of ["fmt/4", "fmt/1101"]) {
+      expect((await call("POST", REGISTRY, "root", { key, risk: null })).status).toBe(200);
+    }
+    expect(await entry("fmt/4")).toMatchObject({ risk: "acceptable", mark: null });
+    expect((await files("?key=fmt/1101")).files).toHaveLength(2);
+  });
+
+  it("refuses a mark with no reason, a class that isn't one, and a format nobody knows", async () => {
+    for (const body of [
+      { key: "fmt/4", risk: "at_risk" },
+      { key: "fmt/4", risk: "at_risk", reason: "   " },
+      { key: "fmt/4", risk: "at_risk", reason: "two\nlines" },
+      { key: "fmt/4", risk: "at_risk", reason: "x".repeat(501) },
+      { key: "fmt/4", risk: "unidentified", reason: "no" },
+      { key: "GIF", risk: "at_risk", reason: "no" },
+      { key: "fmt/99999", risk: "at_risk", reason: "no" },
+    ]) {
+      expect((await call("POST", REGISTRY, "root", body)).status).toBe(422);
+    }
+    expect(await entry("fmt/4")).toMatchObject({ mark: null });
+  });
+
+  it("is for system managers only", async () => {
+    expect((await call("GET", REGISTRY, "manager")).status).toBe(403);
+    expect((await call("GET", FILES, "manager")).status).toBe(403);
+    expect((await call("POST", REGISTRY, "manager", { key: "fmt/4", risk: null })).status).toBe(
+      403,
+    );
+  });
+});

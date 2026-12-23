@@ -270,6 +270,7 @@ import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
 import type { OffsiteOperations } from "./offsite.js";
+import type { StorageHealthOperations } from "./storage-health.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -1153,6 +1154,7 @@ export interface RecordService
     BagOperations,
     ArchivematicaOperations,
     OffsiteOperations,
+    StorageHealthOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -8110,7 +8112,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           (tx, who, recordId, rowLock, all, any) =>
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
-      ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+      [
+        "formatReport",
+        "identifyFormatsAgain",
+        "formatRegistry",
+        "setFormatRisk",
+        "filesAtRisk",
+        "fixityReport",
+        "fileHistory",
+        "fileHistoryPremis",
+      ],
     ),
     // Putting a damaged copy back from the other copy (S-542, D-623).
     ...onDemand<FixityRepairOperations>(
@@ -8175,6 +8186,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<OffsiteOperations>(
       async () => (await import("./offsite.js")).offsiteOperations(db, run),
       ["offsiteCopies", "saveOffsiteSettings", "offsiteConnection", "removeOffsiteCopies"],
+    ),
+    // The storage health screen (S-595, D-782).
+    ...onDemand<StorageHealthOperations>(
+      async () => (await import("./storage-health.js")).storageHealthOperations(db, run),
+      ["storageHealth", "storageHealthFiles"],
     ),
     // A public site's languages (T-139a4b, D-611): its settings screen only.
     ...onDemand<SiteLanguageOperations>(

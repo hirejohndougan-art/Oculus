@@ -493,6 +493,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Contents whose copy the format pass couldn't read, and when to try again:
   // dropped when the content is identified.
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
+  // The organization's own risk marks on formats (S-590, 0780).
+  format_risk_marks: ["INSERT", "UPDATE", "DELETE"],
   // Scheduled fixity checks (T-144b2, D-544): each content's last check
   // (its guard refuses removal and a key change), every failure (insert-only)
   // and a large copy's check in progress (dropped when it ends).
