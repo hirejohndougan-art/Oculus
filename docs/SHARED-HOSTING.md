@@ -38,13 +38,15 @@ John, 2026-12-04: "this whole program should be able to run on hosting like site
 - **What costs is starting, not the list.** Keeping the list in the database or as a file could save at most the 289 ms, and only when two sign-in screens open within the minute it may be kept, and it would show a withdrawn picture for that long. The numbers don't call for it (D-763).
 - **What the numbers did call for:** the screen asked for all twelve pictures at once, twelve starts of Node while the person was signing in. It now asks for the first, and for the next once that one is there and its turn is near. The list reads a site's files once, not a picture at a time, and never reads a record with no picture to show.
 
-## Budgets the gate checks (S-188b)
+## Budgets the gate checks (S-188b, S-550)
 
-| What | Today (2026-12-07) | Budget |
+| What | Today (2026-12-23) | Budget |
 |---|---|---|
-| The admin's JavaScript, gzipped | 430 KB | 480 KB |
-| The admin's CSS, gzipped | 8 KB | 12 KB |
-| Oculus's modules loaded at start-up in one-request mode | 297 | 330 |
-| Packages loaded only when used | pdf-lib, @pdf-lib/fontkit | never at start-up |
+| The admin's first load of JavaScript, gzipped | 551 KB | 570 KB |
+| The admin's first load of CSS, gzipped | 10 KB | 12 KB |
+| Time to load the one-file server (`cgi.bundle.js`), as a multiple of a yardstick's time on the same machine | 1.27 to 1.40 (320 to 350 ms on the build machine) | 1.7 |
+| Size of each one-file bundle | 15.5 MB | 18 MB |
+| Oculus's modules loaded at start-up when the bundle isn't used (the fallback) | 340 | 340 |
+| Packages loaded only when used | pdf-lib, @pdf-lib/fontkit, nodemailer, saxes, bidi-js, regenerator-runtime | never at start-up |
 
-The time to load `cgi.js` is printed (about 400 ms here) but not checked: it depends on the machine. A change that needs more raises the budget in `scripts/check-budgets.mjs`, with the reason in its commit.
+The load time is compared with a made-up module of a fixed size, timed on the same machine just before it (`scripts/load-time.mjs`, D-760), so a slow or busy computer doesn't fail the check and a fast one doesn't hide a slower server. The module count stays a budget while hosts can fall back to the unbundled files (S-560). The budgets are in `scripts/check-budgets.mjs`.

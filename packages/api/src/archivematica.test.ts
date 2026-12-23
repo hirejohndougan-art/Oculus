@@ -43,6 +43,8 @@ import {
 import { actorOf } from "../../service/src/people.fixtures.js";
 import {
   archivematicaFolder,
+  archivematicaFolderFor,
+  hasOwnArchivematicaFolder,
   archivematicaHostAllowed,
   archivematicaHosts,
   httpsArchivematicaClient,
@@ -341,8 +343,33 @@ async function saveSettings(extra: Record<string, unknown> = {}) {
   return saved.value;
 }
 
+/** Another organization's own Archivematica, on (S-540). */
+async function saveSettingsFor(org: World["a"]): Promise<string> {
+  const saved = await service.saveArchivematicaSettings(
+    { organizationId: org, actor: actorOf(w.root) },
+    {
+      enabled: true,
+      dashboardUrl: DASHBOARD,
+      dashboardUser: "archivist",
+      dashboardKey: DASHBOARD_KEY,
+      storageKey: STORAGE_KEY,
+      storageUrl: STORAGE,
+      storageUser: "storage-archivist",
+      locationUuid: LOCATION,
+      locationPath: "",
+      processingConfig: "automated",
+      version: 0,
+    },
+    keyring,
+    allowed,
+  );
+  if (!saved.ok) throw new Error(JSON.stringify(saved.issues));
+  return org;
+}
+
 async function send(): Promise<string> {
-  const sent = await service.sendBagToArchivematica(ctx(), bagId, true);
+  // The same bag each time: said again on purpose (S-540).
+  const sent = await service.sendBagToArchivematica(ctx(), bagId, true, { again: true });
   if (!sent.ok) throw new Error(JSON.stringify(sent.issues));
   return sent.value.id;
 }
@@ -851,6 +878,97 @@ describe("the operator's settings", () => {
   });
 });
 
+describe("an organization's own transfer folder (S-540)", () => {
+  it("is read from the setting, checked, and never overlaps another", () => {
+    const base = mkdtempSync(join(tmpdir(), "oculus-am-own-"));
+    temp.push(base);
+    const at = (name: string) => {
+      mkdirSync(join(base, name), { recursive: true });
+      return join(base, name);
+    };
+    const app = at("app");
+    const [one, two, shared] = [at("one"), at("two"), at("shared")];
+    const env = (dirs: string, dir = "") => ({
+      OCULUS_ARCHIVEMATICA_TRANSFER_DIRS: dirs,
+      OCULUS_ARCHIVEMATICA_TRANSFER_DIR: dir,
+      OCULUS_BACKUP_DIR: join(base, "backups"),
+    });
+    const of = (dirs: string, dir: string, org: string) =>
+      archivematicaFolderFor(env(dirs, dir), org, app);
+    const both = ` ${w.a}=${one} ;\n${w.b.toUpperCase()}=${two}`;
+    expect(of(both, "", w.a)).toEqual({ dir: one, own: true });
+    expect(of(both, "", w.b)).toEqual({ dir: two, own: true });
+    expect(hasOwnArchivematicaFolder(env(both))(w.b)).toBe(true);
+    // None of its own: the shared one, or none at all.
+    expect(of(`${w.a}=${one}`, shared, w.b)).toEqual({ dir: shared, own: false });
+    expect(of(`${w.a}=${one}`, "", w.b)).toBeUndefined();
+    // The same checks as the shared folder's.
+    expect(of(`${w.a}=${join(base, "missing")}`, shared, w.a)).toEqual({
+      problem: "folder_missing",
+      own: true,
+    });
+    expect(of(`${w.a}=${join(base, "files", "..", "app")}`, "", w.a)).toEqual({
+      problem: "folder_in_app",
+      own: true,
+    });
+    // The same folder, or one inside another: either could read the other's bags.
+    expect(of(`${w.a}=${one};${w.b}=${one}`, "", w.a)).toMatchObject({ problem: "folder_overlap" });
+    const inner = at("shared/inner");
+    for (const org of [w.a, w.b]) {
+      expect(of(`${w.a}=${inner}`, shared, org)).toMatchObject({ problem: "folder_overlap" });
+    }
+    // An entry that can't be read: whoever has none is refused, not given the shared one.
+    for (const bad of ["nonsense", `not-an-id=${one}`, `${w.a}=`, `${w.a}=${one};${w.a}=${two}`]) {
+      expect(of(bad, shared, w.b)).toEqual({ problem: "folders_unreadable", own: false });
+    }
+  });
+
+  it("holds the bag straight in it, and Archivematica is told its place there", async () => {
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers SET state = 'failed', failure = 'unreachable', finished_at = clock_timestamp()
+      WHERE organization_id = ${w.a}::uuid AND state NOT IN ('done', 'failed')`);
+    const own = mkdtempSync(join(tmpdir(), "oculus-am-mine-"));
+    temp.push(own);
+    const fake = new FakeArchivematica();
+    const asked = await service.sendBagToArchivematica(ctx(), bagId, true, {
+      again: true,
+      ownFolder: (id) => id === w.a,
+    });
+    if (!asked.ok) throw new Error(JSON.stringify(asked.issues));
+    const id = asked.value.id;
+    const run = async () => {
+      await due();
+      let clock = 0;
+      await service.runArchivematica({
+        dir: (t) => {
+          return t.ownFolder ? own : transferDir;
+        },
+        bagDir: () => bagDir,
+        client: fake,
+        keyring,
+        budgetMs: 60_000,
+        now: () => (clock += 250),
+      });
+    };
+    for (let i = 0; i < 40 && (await transferRow())?.state === "copying"; i++) await run();
+    const file = `${bagName}--${id}.zip`;
+    expect(readdirSync(own)).toEqual([file]);
+    expect(existsSync(join(transferDir, w.a, file))).toBe(false);
+    await run();
+    expect((await transferRow())?.state).toBe("transferring");
+    const post = fake.calls.find((c) => c.method === "POST");
+    const path = Buffer.from((post?.body as { path: string }).path, "base64").toString("utf8");
+    expect(path).toBe(`${LOCATION}:oculus/${file}`);
+    // Gone from its own folder when it is done with.
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers SET state = 'failed', failure = 'timed_out',
+        finished_at = clock_timestamp() - interval '15 days', send_tried_at = NULL
+      WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`);
+    await run();
+    expect(readdirSync(own)).toEqual([]);
+  }, 120_000);
+});
+
 describe("the Archivematica routes", () => {
   let app: FastifyInstance;
   const tokens: Record<string, { token: string; sessionId: string }> = {};
@@ -858,6 +976,7 @@ describe("the Archivematica routes", () => {
     OCULUS_ARCHIVEMATICA_HOSTS:
       "am.invented-society.example.org,ss.invented-society.example.org:8000",
     OCULUS_ARCHIVEMATICA_TRANSFER_DIR: "",
+    OCULUS_ARCHIVEMATICA_TRANSFER_DIRS: "",
     OCULUS_BACKUP_DIR: "/nonexistent-oculus-backups",
   };
 
@@ -957,6 +1076,39 @@ describe("the Archivematica routes", () => {
     expect(offHost.statusCode).toBe(422);
   });
 
+  it("send nothing through a folder another organization's Archivematica reads (S-540)", async () => {
+    const other = await saveSettingsFor(w.b);
+    const url = "/api/system/preservation/archivematica";
+    const look = async () =>
+      (await call("GET", url, "root")).json<{
+        folderProblem: string | null;
+        ownFolder: boolean;
+        organizationId: string;
+      }>();
+    expect(await look()).toMatchObject({
+      folderProblem: "folder_shared",
+      ownFolder: false,
+      organizationId: w.a,
+    });
+    const refused = await call("POST", `${url}/transfers`, "root", { bagId, again: true });
+    expect([refused.statusCode, refused.json<{ error: string }>().error]).toEqual([
+      409,
+      "folder_shared",
+    ]);
+    // The other one given a folder of its own, this one keeps the shared folder.
+    const theirs = mkdtempSync(join(tmpdir(), "oculus-am-theirs-"));
+    temp.push(theirs);
+    env.OCULUS_ARCHIVEMATICA_TRANSFER_DIRS = `${w.b}=${theirs}`;
+    expect((await look()).folderProblem).toBeNull();
+    // A setting that can't be read never falls back to the shared folder.
+    env.OCULUS_ARCHIVEMATICA_TRANSFER_DIRS = `${w.b}=${theirs};${w.a}`;
+    expect((await look()).folderProblem).toBe("folders_unreadable");
+    env.OCULUS_ARCHIVEMATICA_TRANSFER_DIRS = "";
+    await w.db.execute(sql`
+      UPDATE public.archivematica_settings SET enabled = false WHERE organization_id = ${other}::uuid`);
+    expect((await look()).folderProblem).toBeNull();
+  });
+
   it("send a finished bag with a recent sign-in", async () => {
     await w.db.execute(sql`
       UPDATE public.archivematica_transfers SET state = 'failed', failure = 'unreachable', finished_at = clock_timestamp()
@@ -968,8 +1120,27 @@ describe("the Archivematica routes", () => {
       (await call("POST", url, "root", { bagId: "00000000-0000-4000-8000-000000000000" }))
         .statusCode,
     ).toBe(404);
-    const sent = await call("POST", url, "root", { bagId });
+    // Sent before (S-540): refused until the person says to send it again.
+    const before = (await call("GET", "/api/system/preservation/archivematica", "root")).json<{
+      sentBefore: { bagId: string; state: string; aipUuid: string | null; sentAt: string }[];
+    }>().sentBefore;
+    expect(before).toEqual([
+      {
+        bagId,
+        state: "done",
+        aipUuid: "8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+        sentAt: expect.stringMatching(/^\d{4}-/) as string,
+      },
+    ]);
+    const unsaid = await call("POST", url, "root", { bagId });
+    expect([unsaid.statusCode, unsaid.json<{ error: string }>().error]).toEqual([
+      409,
+      "already_sent",
+    ]);
+    expect((await call("POST", url, "root", { bagId, again: "yes" })).statusCode).toBe(400);
+    const sent = await call("POST", url, "root", { bagId, again: true });
     expect(sent.statusCode).toBe(202);
-    expect((await call("POST", url, "root", { bagId })).statusCode).toBe(409);
+    const busy = await call("POST", url, "root", { bagId, again: true });
+    expect(busy.json<{ error: string }>().error).toBe("transfer_in_progress");
   });
 });

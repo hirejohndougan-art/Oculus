@@ -45,7 +45,9 @@ function failure(error: unknown) {
 function PrintBar(props: { readonly loanId: string; readonly label: string }) {
   return (
     <div className={print.screenOnly}>
-      <TextLink href={`/loans/${props.loanId}`}>{t("admin.loans.papers.back_to_loan")}</TextLink>
+      <div className={styles.tapLinks}>
+        <TextLink href={`/loans/${props.loanId}`}>{t("admin.loans.papers.back_to_loan")}</TextLink>
+      </div>
       <div className={styles.actions}>
         <Button
           variant="primary"
@@ -113,27 +115,34 @@ export function LoanAgreement() {
             </p>
           ))}
         </div>
-        <table className={print.register}>
-          <caption>{t("admin.loans.papers.items_lent")}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("admin.loans.papers.number")}</th>
-              <th scope="col">{t("admin.loans.papers.item")}</th>
-              {p.direction === "in" ? (
-                <th scope="col">{t("admin.loans.papers.lender_number")}</th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {p.items.map((item, i) => (
-              <tr key={item.recordId}>
-                <td>{String(i + 1)}</td>
-                <td>{item.title}</td>
-                {p.direction === "in" ? <td>{item.lenderNumber ?? ""}</td> : null}
+        <div
+          className={print.scroll}
+          role="region"
+          aria-label={t("admin.loans.papers.items_lent")}
+          tabIndex={0}
+        >
+          <table className={print.register}>
+            <caption>{t("admin.loans.papers.items_lent")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("admin.loans.papers.number")}</th>
+                <th scope="col">{t("admin.loans.papers.item")}</th>
+                {p.direction === "in" ? (
+                  <th scope="col">{t("admin.loans.papers.lender_number")}</th>
+                ) : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {p.items.map((item, i) => (
+                <tr key={item.recordId}>
+                  <td>{String(i + 1)}</td>
+                  <td>{item.title}</td>
+                  {p.direction === "in" ? <td>{item.lenderNumber ?? ""}</td> : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <Signatures names={[p.organizationName, p.otherParty]} />
       </div>
     </>
@@ -196,7 +205,7 @@ export function LoanReceipt() {
   );
   const moved = items
     .map((item, i) => ({ item, checks: checks.of(i) }))
-    .filter(({ item }) => item.started !== null);
+    .filter(({ item }) => item.started !== null || item.ended !== null);
   return (
     <>
       <PrintBar loanId={loanId} label={t("admin.loans.papers.print_receipt")} />
@@ -226,33 +235,44 @@ export function LoanReceipt() {
         {moved.length === 0 ? (
           <p>{t("admin.loans.papers.nothing_moved")}</p>
         ) : (
-          <table className={print.register}>
-            <caption>{t("admin.loans.papers.items_moved")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("admin.loans.papers.item")}</th>
-                <th scope="col">
-                  {p.direction === "out"
-                    ? t("admin.loans.papers.left")
-                    : t("admin.loans.papers.arrived")}
-                </th>
-                <th scope="col">{t("admin.loans.papers.condition_then")}</th>
-                <th scope="col">{t("admin.loans.papers.went_back")}</th>
-                <th scope="col">{t("admin.loans.papers.condition_back")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moved.map(({ item, checks: c }) => (
-                <tr key={item.recordId}>
-                  <td>{titles.get(item.recordId) ?? ""}</td>
-                  <td>{dayText(item.started?.movedOn)}</td>
-                  <td>{c.before}</td>
-                  <td>{dayText(item.ended?.movedOn)}</td>
-                  <td>{c.after}</td>
+          <div
+            className={print.scroll}
+            role="region"
+            aria-label={t("admin.loans.papers.items_moved")}
+            tabIndex={0}
+          >
+            <table className={print.register}>
+              <caption>{t("admin.loans.papers.items_moved")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("admin.loans.papers.item")}</th>
+                  <th scope="col">
+                    {p.direction === "out"
+                      ? t("admin.loans.papers.left")
+                      : t("admin.loans.papers.arrived")}
+                  </th>
+                  <th scope="col">{t("admin.loans.papers.condition_then")}</th>
+                  <th scope="col">{t("admin.loans.papers.went_back")}</th>
+                  <th scope="col">{t("admin.loans.papers.condition_back")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {moved.map(({ item, checks: c }) => (
+                  <tr key={item.recordId}>
+                    <td>{titles.get(item.recordId) ?? ""}</td>
+                    <td>
+                      {item.continues === null
+                        ? dayText(item.started?.movedOn)
+                        : t("admin.loans.papers.earlier_loan")}
+                    </td>
+                    <td>{c.before}</td>
+                    <td>{dayText(item.ended?.movedOn)}</td>
+                    <td>{c.after}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <Signatures names={[p.organizationName, p.otherParty]} />
       </div>

@@ -15,6 +15,12 @@
  * location. It is shared with Archivematica, so unlike the backup folder
  * it may be another user's; it must already exist, be a real folder (not
  * a link), and be outside the web folders, the files folder and the app.
+ *
+ * On a server with several organizations, each one's Archivematica must read
+ * only its own bags (S-540, D-752): `OCULUS_ARCHIVEMATICA_TRANSFER_DIRS` gives
+ * an organization a folder of its own, `<organization ID>=<folder>`, several
+ * separated by semicolons or new lines. Each passes the same checks and may
+ * not be, hold or be inside another's or the shared one.
  */
 import { lstatSync, realpathSync } from "node:fs";
 import { request as httpsRequest } from "node:https";
@@ -32,6 +38,8 @@ export const ARCHIVEMATICA_HOSTS_ENV = "OCULUS_ARCHIVEMATICA_HOSTS";
 export const ARCHIVEMATICA_PRIVATE_ENV = "OCULUS_ARCHIVEMATICA_PRIVATE";
 /** The folder Archivematica reads transfers from. */
 export const ARCHIVEMATICA_DIR_ENV = "OCULUS_ARCHIVEMATICA_TRANSFER_DIR";
+/** Organizations' own transfer folders: `<organization ID>=<folder>;…` (S-540). */
+export const ARCHIVEMATICA_DIRS_ENV = "OCULUS_ARCHIVEMATICA_TRANSFER_DIRS";
 /** The most a JSON reply may hold. */
 export const MAX_JSON_REPLY_BYTES = 4 * 1024 * 1024;
 /** The most a JSON request may send. */
@@ -84,13 +92,80 @@ function real(path: string): string | undefined {
   }
 }
 
-/** The transfer folder, or why it can't be used; `undefined` when none is set. */
+/** The shared transfer folder, or why it can't be used; `undefined` when none is set. */
 export function archivematicaFolder(
   env: Env,
   appDir: string = process.cwd(),
 ): { readonly dir: string } | { readonly problem: string } | undefined {
   const dir = env[ARCHIVEMATICA_DIR_ENV]?.trim() ?? "";
-  if (dir === "") return undefined;
+  return dir === "" ? undefined : checkedFolder(dir, env, appDir);
+}
+
+const ORGANIZATION = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The organizations' own folders as set; `malformed` when any entry can't be read. */
+export function archivematicaOwnFolders(env: Env): {
+  readonly folders: ReadonlyMap<string, string>;
+  readonly malformed: boolean;
+} {
+  const folders = new Map<string, string>();
+  let malformed = false;
+  for (const entry of (env[ARCHIVEMATICA_DIRS_ENV] ?? "").split(/[;\n]/)) {
+    const text = entry.trim();
+    if (text === "") continue;
+    const at = text.indexOf("=");
+    const id = text.slice(0, at).trim().toLowerCase();
+    const dir = text.slice(at + 1).trim();
+    if (at < 0 || !ORGANIZATION.test(id) || dir === "" || folders.has(id)) malformed = true;
+    else folders.set(id, dir);
+  }
+  return { folders, malformed };
+}
+
+/**
+ * The folder one organization's bags go in (S-540): its own when it has one,
+ * else the shared one. A setting that can't be read, or folders that overlap,
+ * is a problem, never quietly the shared folder.
+ */
+export function archivematicaFolderFor(
+  env: Env,
+  organizationId: string,
+  appDir: string = process.cwd(),
+):
+  | { readonly dir: string; readonly own: boolean }
+  | { readonly problem: string; readonly own: boolean }
+  | undefined {
+  const { folders, malformed } = archivematicaOwnFolders(env);
+  const mine = folders.get(organizationId);
+  const own = mine !== undefined;
+  if (!own && malformed) return { problem: "folders_unreadable", own };
+  const found = own ? checkedFolder(mine, env, appDir) : archivematicaFolder(env, appDir);
+  if (found === undefined) return undefined;
+  if ("problem" in found) return { ...found, own };
+  const shared = env[ARCHIVEMATICA_DIR_ENV]?.trim() ?? "";
+  const others = [...folders].filter(([id]) => id !== organizationId).map(([, dir]) => dir);
+  if (own && shared !== "") others.push(shared);
+  for (const other of others) {
+    const kept = real(other) ?? resolve(other);
+    if (inside(kept, found.dir) || inside(found.dir, kept)) {
+      return { problem: "folder_overlap", own };
+    }
+  }
+  return { ...found, own };
+}
+
+/** Whether an organization has a folder of its own set (whatever its state). */
+export function hasOwnArchivematicaFolder(env: Env): (organizationId: string) => boolean {
+  const { folders } = archivematicaOwnFolders(env);
+  return (organizationId) => folders.has(organizationId);
+}
+
+/** A folder the operator named, or why it can't be used. */
+function checkedFolder(
+  dir: string,
+  env: Env,
+  appDir: string,
+): { readonly dir: string } | { readonly problem: string } {
   if (!isAbsolute(dir)) return { problem: "folder_not_absolute" };
   let stat;
   try {

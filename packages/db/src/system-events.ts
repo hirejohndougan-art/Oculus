@@ -38,6 +38,10 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "backup_downloaded",
   // S-418 (D-563): a "Check my setup" test message, who asked and when (migration 0591).
   "setup_test_mail",
+  // S-599 (D-751): the database owner's sign-in kept on the server (migration 0838).
+  "owner_sign_in_saved",
+  "owner_sign_in_used",
+  "owner_sign_in_forgotten",
 ] as const);
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[number];
 
@@ -79,6 +83,47 @@ export interface NewAutomaticUpdateEvent {
 export interface NewAutomaticSettingEvent {
   readonly actorId: UserId;
   readonly kind: "automatic_updates_on" | "automatic_updates_off" | "setup_test_mail";
+}
+
+/**
+ * The database owner's sign-in saved on the server, used for an install, or
+ * forgotten (S-599, D-751), by a system manager; or forgotten by the update
+ * job because the database refused it (`automatic`, no person). Never the
+ * user name or the password.
+ */
+export type OwnerSignInEvent =
+  | {
+      readonly actorId: UserId;
+      readonly kind: "owner_sign_in_saved" | "owner_sign_in_used" | "owner_sign_in_forgotten";
+    }
+  | {
+      readonly actorId: null;
+      readonly kind: "owner_sign_in_forgotten";
+      readonly source: "automatic";
+    };
+
+/** Appends one row about the saved owner's sign-in. */
+export async function insertOwnerSignInEvent(
+  tx: Queryable,
+  event: OwnerSignInEvent,
+): Promise<void> {
+  const automatic = event.actorId === null;
+  if (
+    !["owner_sign_in_saved", "owner_sign_in_used", "owner_sign_in_forgotten"].includes(
+      event.kind,
+    ) ||
+    // Checked as data too: a caller in plain JavaScript could send anything.
+    (automatic
+      ? (event.kind as string) !== "owner_sign_in_forgotten" ||
+        (event.source as unknown) !== "automatic"
+      : !isUserId(event.actorId))
+  ) {
+    throw new TypeError("insertOwnerSignInEvent: a malformed event.");
+  }
+  await tx.execute(sql`
+    INSERT INTO public.system_events (id, actor_id, kind, source)
+    VALUES (${randomUUID()}::uuid, ${event.actorId}::uuid, ${event.kind},
+            ${automatic ? "automatic" : null}::text)`);
 }
 
 /** A purge run's change (S-052): no version, a count and a size. */

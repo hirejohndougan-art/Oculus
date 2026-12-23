@@ -189,6 +189,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.reauth.confirm_and_continue": "Confirmar y continuar",
   "admin.people.reauth.cancel": "Cancelar",
   "admin.people.reauth.email_me_a_code": "Enviarme un código por correo",
+  "admin.people.reauth.with_provider": "Confirmar con {label}",
+  "admin.people.reauth.provider_tab":
+    "Inicie sesión con {label} en la pestaña nueva. Luego vuelva aquí y escriba su código de Oculus.",
+  "admin.people.reauth.use_password": "Usar mi contraseña",
   "admin.people.roles.roles": "Roles",
   "admin.people.roles.only_system_managers_and_site":
     "Solo los administradores del sistema y de los sitios pueden ver los roles.",

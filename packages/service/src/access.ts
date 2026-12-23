@@ -218,6 +218,7 @@ export async function readAccess(
  */
 export class RecordAccess {
   private locked = false;
+  private readonly sites = new Set<SiteId>();
 
   constructor(
     private readonly tx: Queryable,
@@ -278,7 +279,11 @@ export class RecordAccess {
    */
   async worksOn(siteId: SiteId): Promise<boolean> {
     if (!worksOnSite(this.access, siteId)) return false;
-    return (await readSite(this.tx, this.organizationId, siteId)) !== undefined;
+    // Asked once for each site: a site is never deleted (S-122).
+    if (this.sites.has(siteId)) return true;
+    const found = (await readSite(this.tx, this.organizationId, siteId)) !== undefined;
+    if (found) this.sites.add(siteId);
+    return found;
   }
 
   /** Whether any of `permissions` is held at `target`. */

@@ -78,7 +78,7 @@ import {
   type RecordId,
   type Validated,
 } from "@oculus/core";
-import { readRecord, readTemplate } from "./catalog.js";
+import { allOrNothing, readRecordForTerms, readTemplate } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -216,6 +216,14 @@ async function inSavepoint<T>(
   db: Queryable,
   work: () => Promise<T>,
 ): Promise<{ done: true; value: T } | { done: false; error: unknown }> {
+  if (allOrNothing(db)) {
+    // Refused or failed, the caller rolls the whole transaction back.
+    try {
+      return { done: true, value: await work() };
+    } catch (error) {
+      return { done: false, error };
+    }
+  }
   try {
     await db.execute(sql`SAVEPOINT oculus_vocabularies`);
   } catch (error) {
@@ -498,10 +506,8 @@ export async function refreshRecordTerms(
   if (!isRecordId(recordId)) return refused(["recordId"], "invalid_id", BAD_RECORD);
   const org = organizationId;
   const result = await inSavepoint(db, async (): Promise<Validated<RecordTerms>> => {
-    const [locked] = await db.rows<{ digest: string }>(sql`
-      SELECT md5(fields::text) AS digest FROM public.records
-      WHERE organization_id = ${org}::uuid AND id = ${recordId}::uuid
-      FOR NO KEY UPDATE`);
+    // Locked, and the digest of the very fields read.
+    const locked = await readRecordForTerms(db, org, recordId);
     if (locked === undefined) {
       return refused(["recordId"], "unknown_record", "The organization has no such record.");
     }
@@ -512,13 +518,9 @@ export async function refreshRecordTerms(
       await db.execute(sql`DELETE FROM public.record_term_index WHERE ${where}`);
       return { ok: false, issues };
     };
-    // The row is locked, so this reads the same fields the digest was made of.
-    const record = await readRecord(db, org, recordId);
-    if (record === undefined) {
-      return refused(["recordId"], "unknown_record", "The organization has no such record.");
-    }
-    if (!record.ok) return unindexed(record.issues);
-    const templateKey = record.value.templateKey;
+    if (!locked.record.ok) return unindexed(locked.record.issues);
+    const record = locked.record.value.record;
+    const templateKey = record.templateKey;
     const stored = await readTemplate(db, org, templateKey);
     if (stored === undefined) {
       return unindexed([
@@ -531,7 +533,7 @@ export async function refreshRecordTerms(
     const usages: TermUsage[] = [];
     const skipped: Issue[] = [];
     const seen = new Set<string>();
-    const fields = record.value.fields;
+    const fields = record.fields;
     for (const field of template.fields) {
       if (field.kind !== "controlled_term" || !Object.hasOwn(fields, field.key)) continue;
       const value = fields[field.key];
@@ -563,8 +565,8 @@ export async function refreshRecordTerms(
       });
     }
 
-    await db.execute(sql`DELETE FROM public.record_terms WHERE ${where}`);
     await db.execute(sql`
+      WITH gone AS (DELETE FROM public.record_terms WHERE ${where})
       INSERT INTO public.record_term_index
         (organization_id, record_id, template_key, template_version, fields_digest)
       VALUES (${org}::uuid, ${recordId}::uuid, ${templateKey}, ${version}::integer,

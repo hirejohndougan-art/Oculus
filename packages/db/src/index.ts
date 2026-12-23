@@ -94,6 +94,7 @@ export type {
 } from "./record-versions.js";
 export { restoreVersion, restoreReason, MAX_DESCENDANTS_WALKED } from "./record-restore.js";
 export {
+  beginManyRecords,
   recordCheckIssues,
   fixedMessages,
   linkedIds,
@@ -548,6 +549,7 @@ export type {
 } from "./lost-code.js";
 export type {
   ListedSignInProvider,
+  ProviderAccount,
   OpenedSignInProvider,
   ProviderSignInRefused,
   ProviderWriteResult,
@@ -840,6 +842,7 @@ export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js"
 export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
+  insertOwnerSignInEvent,
   insertSystemEvent,
 } from "./system-events.js";
 export type {
@@ -971,8 +974,10 @@ export {
   listPendingChanges,
   pendingRequestTooLarge,
   readPendingChange,
+  SYNC_REPLACED,
+  syncCopyRejected,
 } from "./pending-changes.js";
-export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export type { PendingChange, PendingChangeState, PendingSyncCopy } from "./pending-changes.js";
 export {
   FILE_HOLD_TABLE_PRIVILEGES,
   MAX_FILE_HOLD_LIST,

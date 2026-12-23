@@ -71,8 +71,11 @@ function where(organizationId: OrganizationId, siteId?: SiteId): void {
   }
 }
 
-const secretContext = (organizationId: OrganizationId, provider: VisitorProvider): string =>
-  `oculus visitor provider secret ${organizationId}/${provider}`;
+/** What an organization's secret is sealed with: it opens only for that provider there. */
+export const visitorProviderSecretContext = (
+  organizationId: OrganizationId,
+  provider: VisitorProvider,
+): string => `oculus visitor provider secret ${organizationId}/${provider}`;
 const hashState = (state: string): string =>
   createHash("sha256").update(`visitor-provider-state:${state}`).digest("hex");
 
@@ -190,7 +193,7 @@ export async function writeVisitorProvider(
       : sealSecret(
           keyring,
           new TextEncoder().encode(secret),
-          secretContext(organizationId, provider),
+          visitorProviderSecretContext(organizationId, provider),
         );
   const hint = secret === undefined ? null : secret.slice(-4);
   if (before === undefined) {
@@ -303,7 +306,11 @@ export async function openVisitorProvider(
     SELECT client_id, client_secret_sealed AS sealed, version FROM public.visitor_providers
     WHERE organization_id = ${organizationId}::uuid AND provider = ${provider}`);
   if (row === undefined) return undefined;
-  const opened = openSecret(keyring, row.sealed, secretContext(organizationId, provider));
+  const opened = openSecret(
+    keyring,
+    row.sealed,
+    visitorProviderSecretContext(organizationId, provider),
+  );
   if (opened === undefined) return undefined;
   try {
     return Object.freeze({
