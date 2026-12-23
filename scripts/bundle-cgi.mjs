@@ -33,6 +33,9 @@ export const OUTFILE = join(root, "packages", "api", "dist", "cgi.bundle.js");
 export const ALWAYS_ON_ENTRY = join(root, "packages", "api", "dist", "always-on.js");
 export const ALWAYS_ON_OUTFILE = join(root, "packages", "api", "dist", "always-on.bundle.js");
 
+/** The longest line esbuild writes into a bundle, about (S-757). */
+export const LINE_LIMIT = 500;
+
 /**
  * `source` with every `import.meta.url` meaning the file at `path`, written
  * relative to the folder the bundle sits in (`bundleDir`), so the address is
@@ -75,6 +78,12 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
     format: "esm",
     target: "node22",
     sourcemap: true,
+    // S-757: without the spaces and indents the bundle is about a quarter
+    // smaller and loads about a tenth faster. Lines are kept short, so a
+    // problem report's place in the bundle (line and column, problems.ts)
+    // stays a few digits and reads back through the source map beside it.
+    minifyWhitespace: true,
+    lineLimit: LINE_LIMIT,
     legalComments: "none",
     logLevel: "warning",
     metafile: true,
