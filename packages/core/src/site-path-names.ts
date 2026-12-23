@@ -63,6 +63,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // public_html's copies of the sites' fixed files (S-186a, D-254).
   "oculus-cache",
   "manifest",
+  // System settings › Fonts for printed forms (S-127d, D-840).
+  "printed-fonts",
   "react-aria",
   "reset",
   "roles",
