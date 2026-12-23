@@ -446,8 +446,15 @@ export {
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
 // Installed widget and section packs (T-123b, D-283, D-518).
-export { deletePack, listPacks, readPack, writePack } from "./packs.js";
-export type { StoredPack } from "./packs.js";
+export {
+  deletePack,
+  listPacks,
+  listSitePacks,
+  readPack,
+  writePack,
+  writeSitePacks,
+} from "./packs.js";
+export type { StoredPack, StoredSitePack } from "./packs.js";
 export type { PolicyReminderBatch, StoredTreatment, StoredValuation } from "./treatments.js";
 // Syncs with other installs (T-162c3, D-488).
 export {

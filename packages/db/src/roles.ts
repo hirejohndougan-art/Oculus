@@ -628,6 +628,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Installed packs (T-123b, D-283): installed, installed again and removed
   // (S-519, 0741 logs each removal).
   packs: ["INSERT", "UPDATE", "DELETE"],
+  // Which of them a site's builder offers (S-520, 0742): chosen and unchosen.
+  site_packs: ["INSERT", "DELETE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,

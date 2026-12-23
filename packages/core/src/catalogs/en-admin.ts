@@ -4378,6 +4378,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "packs.update": "Update {name} (installed: {version})",
   "packs.installed": "{name} is installed.",
   "packs.reauth_reason": "To install or remove a pack or a theme",
+  "site_packs.title": "Ready-made sections for this site’s pages",
+  "site_packs.lead":
+    "Tick the packs to offer in this site’s page builder: they are in its Library, under Packs. Using a section copies it into the page, so changing this later never changes a page.",
+  "site_packs.unread": "The ready-made sections couldn’t be listed just now.",
+  "site_packs.save": "Save what the builder offers",
+  "site_packs.saved": "Saved. The page builder offers these packs.",
   "packs.remove": "Remove {name}",
   "packs.remove_title": "Remove the pack {name}?",
   "packs.remove_help":

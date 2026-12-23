@@ -14,7 +14,7 @@ Changed in the copied files:
 - `editor.css`: the button reset has no weight, so a button's own class sets its colour (a Blueprint bug, reported to its chat).
 - Styles written while it runs go through `sheets.js` (stylesheets the document makes), never a `<style>` tag or attribute, which the admin's security policy blocks: `canvas/canvas.js`, `editor-hidden.js`, `force-state.js`, `kit-live.js`, `note-pins.js`, `compare.jsx`, `template-preview.jsx`.
 - `App.jsx`: the canvas is a `srcDoc` frame, so it has the admin's own policy; "Publish anyway" when the server only warned; View page opens the live page with the edit bar; no Duplicate, Notes, Style book, components or presets. The Page tab opens the header and footer in place.
-- `controls.jsx`: formatted text has bold, italic, links and lists only, and a link no `nofollow` or attributes: that is all a page keeps. `panels.jsx`, `palette.jsx`: only the widgets that go in what is open (`fitsHere`). `library.jsx`: only the site's own saved sections and pages.
+- `controls.jsx`: formatted text has bold, italic, links and lists only, and a link no `nofollow` or attributes: that is all a page keeps. `panels.jsx`, `palette.jsx`: only the widgets that go in what is open (`fitsHere`). `library.jsx`: the site's own saved sections and pages, and the presets of the packs the site offers in the "blocks" tab, called Packs, each with a note (S-520).
 - `canvas/` runs inside the page's frame, not here: `adapter/config.ts` makes its document.
 
 The drawing engine is `packages/core/src/blueprint/` (T-199e). To take in a newer Blueprint: run `tools/blueprint-export/settings.mjs`, build core, run `golden.mjs`, then the tests. `golden.test.ts` compares every setting with what Blueprint's own PHP draws.

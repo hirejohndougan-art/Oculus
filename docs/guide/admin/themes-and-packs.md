@@ -8,7 +8,7 @@ For people who make a look or ready-made page parts to share: a **theme** (colou
 
 Only a **system manager** installs a theme or a pack, after entering their password again if they signed in a while ago. In the admin: **Site Design › Themes**. Themes come with **Install** buttons for the twenty designed ones and take a file through the API (`POST /api/themes`); packs are in **Packs of sections and widgets** with **Install a pack from a file**. Installing a file whose key is already installed installs it as that one's new version. Every install is in the audit trail with the file's name, version and (for a pack) its SHA-256.
 
-Installing changes no site. A site's managers choose its theme in the design draft and publish it; a pack's presets are copied into a page only when someone inserts one (coming with S-520), and removing or updating a pack later never changes a page. **Remove**, beside an installed pack, takes it off the install after asking; it needs the same recent sign-in and is in the audit trail too. A removed pack can be installed again from its file or the directory.
+Installing changes no site. A site's managers choose its theme in the design draft and publish it; a site's managers tick the packs their page builder offers (**Site Design › Themes › Ready-made sections for this site's pages**; none at first), a pack's presets are copied into a page only when someone inserts one from the builder's **Library › Packs**, and removing or updating a pack later never changes a page. **Remove**, beside an installed pack, takes it off the install after asking; it needs the same recent sign-in and is in the audit trail too. A removed pack can be installed again from its file or the directory.
 
 ## A theme file
 
@@ -70,6 +70,8 @@ What a preset may never hold, each refused with its own reason:
 - HTML, an HTML entity, CSS text, or a setting named like markup or script (`html`, `css`, `class`, `src`, `onclick`…).
 - **A web address of any kind**: no link, image, video or embed address. Every link is the placeholder `{ "type": "home" }`, and the site manager chooses where it goes after inserting the preset.
 - **An ID of anything in someone's catalog**: a record, an image, a page, a global block. An image's or a gallery picture's `recordId` or `mediaId`, and a video's `videoId`, are left empty (`""`) and chosen after inserting.
+
+What happens when a preset is inserted (S-520): the builder makes it from the widgets it can edit. A picture arrives empty, to be chosen. Accordions and tabs become headings with text, a gallery becomes pictures one after another, an icon list becomes a list, and a banner becomes a picture, a heading, text and a button. A preset holding a video, a film strip, a map of chosen places, an item grid, a finding-aid tree or visiting details is **left out of the Library**, because its video or record could not be chosen there. The pack still installs.
 
 Then each preset goes through the same checks a page does before it is saved (the builder's limits and every widget's settings), and through the **accessibility check** drawn with the default theme, Reading Room: words too low in contrast on the background a preset gives them refuse the pack, naming the preset and the element; smaller problems (such as very small text) are listed as warnings when it is installed.
 
