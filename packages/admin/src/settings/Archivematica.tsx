@@ -16,6 +16,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { ConfirmPanel } from "../records/controls";
 import { BAGS_KEY, type BagsView } from "./Bags";
 
 export const ARCHIVEMATICA_KEY = ["system", "preservation", "archivematica"] as const;
@@ -54,11 +55,23 @@ interface Settings {
   readonly folderSet: boolean;
 }
 
+interface SentBefore {
+  readonly bagId: string;
+  readonly sentAt: string;
+  readonly state: "done" | "failed";
+  readonly aipUuid: string | null;
+}
+
 export interface ArchivematicaView {
   readonly settings: Settings;
   readonly hosts: readonly string[];
   readonly privateAllowed: boolean;
   readonly folderProblem: string | null;
+  /** This organization's ID, for the operator's setting of a folder of its own (S-540). */
+  readonly organizationId?: string;
+  readonly ownFolder?: boolean;
+  /** Bags sent before, or that may have been: sending one again asks first (S-540). */
+  readonly sentBefore?: readonly SentBefore[];
   readonly transfers: readonly TransferRow[];
 }
 
@@ -96,6 +109,14 @@ const FIELDS: readonly { readonly name: Field; readonly label: string; readonly 
     { name: "processingConfig", label: "preservation.archivematica.processing_config" },
   ];
 
+/** The line of the server's settings that gives an organization its own folder (S-540). */
+const ownFolderSetting = (id: string): string =>
+  ["OCULUS_ARCHIVEMATICA_TRANSFER_DIRS", id, "/…"].join("=");
+
+function day(stamp: string | undefined): string {
+  return (stamp ?? "").slice(0, 10);
+}
+
 function unfinished(state: TransferState): boolean {
   return state !== "done" && state !== "failed";
 }
@@ -108,6 +129,8 @@ export function Archivematica() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<string>();
+  /** The bag sent before that is asked about (S-540). */
+  const [askingAgain, setAskingAgain] = useState<string>();
   const view = useQuery({
     queryKey: ARCHIVEMATICA_KEY,
     queryFn: () => api<ArchivematicaView>("/api/system/preservation/archivematica"),
@@ -176,7 +199,11 @@ export function Archivematica() {
                 ? t("preservation.archivematica.conflict")
                 : error instanceof ApiError && error.code === "transfer_in_progress"
                   ? t("preservation.archivematica.one_at_a_time")
-                  : problemText(error),
+                  : error instanceof ApiError && error.code === "already_sent"
+                    ? t("preservation.archivematica.already_sent")
+                    : error instanceof ApiError && error.code === "folder_shared"
+                      ? t("preservation.archivematica.folder_shared")
+                      : problemText(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: ARCHIVEMATICA_KEY });
@@ -203,9 +230,20 @@ export function Archivematica() {
     });
   }
 
-  function sendBag(bagId: string) {
+  const sentBefore = new Map((v.sentBefore ?? []).map((s) => [s.bagId, s]));
+  const earlier = askingAgain === undefined ? undefined : sentBefore.get(askingAgain);
+
+  /** Sends a bag; one sent before only once the person has said so again. */
+  function sendBag(bagId: string, again = false) {
+    if (!again && sentBefore.has(bagId)) {
+      setAskingAgain(bagId);
+      return;
+    }
+    setAskingAgain(undefined);
     void run(async () => {
-      await api("/api/system/preservation/archivematica/transfers", { body: { bagId } });
+      await api("/api/system/preservation/archivematica/transfers", {
+        body: { bagId, ...(again ? { again: true } : {}) },
+      });
       return t("preservation.archivematica.asked");
     });
   }
@@ -224,9 +262,21 @@ export function Archivematica() {
       )}
       {v.folderProblem === null ? null : (
         <Note tone="amber">
-          {t("preservation.archivematica.folder_problem", { code: v.folderProblem })}
+          {v.folderProblem === "folder_shared"
+            ? t("preservation.archivematica.folder_shared")
+            : t("preservation.archivematica.folder_problem", { code: v.folderProblem })}
+          {v.organizationId === undefined || v.folderProblem === "folder_not_set" ? null : (
+            <>
+              {" "}
+              {t("preservation.archivematica.own_folder_setting")}{" "}
+              <code>{ownFolderSetting(v.organizationId)}</code>
+            </>
+          )}
         </Note>
       )}
+      {v.ownFolder === true && v.folderProblem === null ? (
+        <p className={styles.muted}>{t("preservation.archivematica.own_folder")}</p>
+      ) : null}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
@@ -300,10 +350,47 @@ export function Archivematica() {
               >
                 {t("preservation.archivematica.send")}
               </Button>
+              {sentBefore.has(bag.id) ? (
+                <>
+                  {" "}
+                  <span className={styles.muted}>
+                    {t("preservation.archivematica.sent_before", {
+                      when: day(sentBefore.get(bag.id)?.sentAt),
+                    })}
+                  </span>
+                </>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
+      <ConfirmPanel
+        key={askingAgain ?? "closed"}
+        isOpen={earlier !== undefined}
+        title={t("preservation.archivematica.again.title")}
+        confirmLabel={t("preservation.archivematica.again.yes")}
+        busy={busy || sending}
+        onCancel={() => {
+          setAskingAgain(undefined);
+        }}
+        onConfirm={() => {
+          if (askingAgain !== undefined) sendBag(askingAgain, true);
+        }}
+      >
+        <p>
+          <code>{finishedBags.find((b) => b.id === askingAgain)?.name}</code>
+        </p>
+        <p>
+          {earlier === undefined
+            ? null
+            : earlier.state === "done" && earlier.aipUuid !== null
+              ? t("preservation.archivematica.again.done", {
+                  when: day(earlier.sentAt),
+                  aip: earlier.aipUuid,
+                })
+              : t("preservation.archivematica.again.maybe", { when: day(earlier.sentAt) })}
+        </p>
+      </ConfirmPanel>
       {sending ? (
         <p className={styles.muted}>{t("preservation.archivematica.one_at_a_time")}</p>
       ) : null}

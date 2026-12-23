@@ -28,7 +28,7 @@ The page builder lays out a site's own pages, and its header and footer. You wor
 - **Pictures** come from the site's own pictures, a new one you add, or a record. A record's picture shows only while the record is public.
 - **Links:** type a page's name to find it, or a web address. A link to a record or page shows only while visitors may see it.
 - **Phones and tablets:** choose the device first. A setting with a small screen beside it can be different on each; the rest are shared. **Advanced** can hide something on a device.
-- **Library** holds what this site has saved: right-click a section and choose **Save as template**, or save the whole page from the Page tab.
+- **Library** holds what this site has saved: right-click a section and choose **Save as template**, or save the whole page from the Page tab. Its **Packs** tab has the ready-made sections of the packs your site offers (**Site Design › Themes**, under **Ready-made sections for this site's pages**). Using one copies it into the page; then choose its pictures and where its links go.
 
 ## Undo, history and the keyboard
 

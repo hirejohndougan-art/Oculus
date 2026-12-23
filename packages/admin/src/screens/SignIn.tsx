@@ -4,7 +4,9 @@
  * two-step sign-in, D-052); every wrong answer reads the same (D-068).
  * Above it, a button for each single sign-on provider that is on (T-156b,
  * D-417): the provider's own page, then back to the code screen; a failed
- * one comes back as `/sign-in?provider=failed`, which says one thing.
+ * one comes back as `/sign-in?provider=failed`, which says one thing. The
+ * tab opened to confirm it's you there (S-442) also ends here, with only
+ * whether it worked: the page that asked is in the other tab.
  */
 import { useEffect, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -36,10 +38,13 @@ export function SignIn() {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const providerFailed = new URLSearchParams(location.search).get("provider") === "failed";
+  const from = new URLSearchParams(location.search).get("provider");
+  const providerFailed = from === "failed";
+  const confirming = from === "confirmed" || from === "not_confirmed";
   const [providers, setProviders] = useState<readonly { id: string; label: string }[]>([]);
   const [going, setGoing] = useState<string>();
   useEffect(() => {
+    if (confirming) return;
     let live = true;
     api<{ providers: readonly { id: string; label: string }[] }>("/api/sign-in/providers")
       .then((reply) => {
@@ -49,7 +54,7 @@ export function SignIn() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [confirming]);
 
   async function withProvider(provider: { id: string; label: string }) {
     if (going !== undefined) return;
@@ -104,6 +109,20 @@ export function SignIn() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (confirming) {
+    return (
+      <AuthLayout title={t("auth.signin.confirm_title")} intro={null}>
+        {from === "confirmed" ? (
+          <Note tone="blue">{t("auth.signin.confirmed")}</Note>
+        ) : (
+          <Note tone="amber" alert>
+            {t("auth.signin.not_confirmed")}
+          </Note>
+        )}
+      </AuthLayout>
+    );
   }
 
   return (

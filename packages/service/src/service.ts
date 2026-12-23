@@ -319,6 +319,9 @@ import {
   MAX_PENDING_LIST,
   MAX_PENDING_REQUEST_BYTES,
   pendingRequestTooLarge,
+  SYNC_REPLACED,
+  syncCopyRejected,
+  type PendingSyncCopy,
   readPendingChange as readPendingChangeIn,
   type PendingChange,
   checkWriterConnection,
@@ -387,6 +390,7 @@ import {
   heldAmong,
   organizationDay,
   recordsInState,
+  beginManyRecords,
   recordCheckIssues,
   withCalculatedFields,
   refreshRecordTerms,
@@ -3188,6 +3192,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
+    // No value in such a field, nothing to hold (S-122).
+    const shows = template.value.template.fields.some(
+      (f) => f.kind === "identifier" && Object.hasOwn(record.fields, f.key),
+    );
+    if (!shows) return [];
     const held = await readRecordIdentifiers(tx, record.organizationId, record.id);
     if (held === undefined) {
       return [issue(["recordId"], "unknown_record", "The organization has no such record.")];
@@ -3207,10 +3216,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     recordId: RecordId,
     input: unknown,
     confirmed: ReadonlySet<string>,
+    /** A record being made in this transaction, which holds none yet. */
+    fresh = false,
   ): Promise<ServiceResult<IdentifierSave>> {
     const draft = readIdentifierDraft(input, organizationId, recordId);
     if (!draft.ok) return draft;
-    const before = await readRecordIdentifiers(tx, organizationId, recordId);
+    const before = fresh
+      ? { ok: true as const, value: { organizationId, recordId, current: [], former: [] } }
+      : await readRecordIdentifiers(tx, organizationId, recordId);
     if (before === undefined) {
       return refusal(["recordId"], "unknown_record", "The organization has no such record.");
     }
@@ -4009,6 +4022,69 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return insertPendingChange(tx, change);
   }
 
+  /**
+   * Proposes a sync's copy the approval step held (S-497, D-750). The caller
+   * tried the save as the proposer and undid it, which let go of its locks:
+   * the row again, at the version tried, as `proposeRecordChange` does.
+   */
+  async function proposeSyncCopy(
+    tx: Queryable,
+    given: { readonly organizationId: OrganizationId; readonly actor: string },
+    recordId: RecordId,
+    copy: {
+      readonly draft: unknown;
+      readonly baseVersion: number;
+      readonly reason: string;
+      readonly sync: PendingSyncCopy;
+    },
+  ): Promise<ServiceResult<"waiting" | "rejected" | "busy">> {
+    const who: Who = { ...given, siteId: null, sessionId: null };
+    const org = who.organizationId;
+    const user = actorUser(who.actor);
+    if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+    const place = await lockedPlace(tx, org, recordId, "share");
+    if (place === undefined) return noSuchRecord();
+    if (place.version !== copy.baseVersion) {
+      return refusal(
+        ["copy", "version"],
+        "version_conflict",
+        "The record changed here since the plan was made: plan again.",
+      );
+    }
+    const [waiting] = await listPendingChangesIn(tx, org, { recordId });
+    const earlier = waiting?.request.sync;
+    if (waiting !== undefined && earlier !== undefined) {
+      const same = earlier.setId === copy.sync.setId && earlier.from === copy.sync.from;
+      if (same && earlier.hash === copy.sync.hash) return { ok: true, value: "waiting" };
+      // The other install's version moved on: its older copy is taken back.
+      if (same && waiting.proposedBy === user) {
+        await decidePendingChange(tx, org, waiting.id, {
+          state: "withdrawn",
+          decidedBy: user,
+          reason: SYNC_REPLACED,
+        });
+      }
+    }
+    if (await syncCopyRejected(tx, org, recordId, copy.baseVersion, copy.sync.hash)) {
+      return { ok: true, value: "rejected" };
+    }
+    if (await pendingRequestTooLarge(tx, copy.draft, {}, proposalByteLimit, undefined, copy.sync)) {
+      return proposalTooLarge(["copy", "content"]);
+    }
+    const saved = await storeProposal(tx, who, {
+      organizationId: org,
+      id: randomUUID(),
+      recordId,
+      baseVersion: copy.baseVersion,
+      draft: copy.draft,
+      options: {},
+      reason: copy.reason,
+      proposedBy: user,
+      sync: copy.sync,
+    });
+    return { ok: true, value: saved === undefined ? "busy" : "waiting" };
+  }
+
   /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
   function heldRun<T>(
     operation: string,
@@ -4288,7 +4364,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       },
       identifiers === undefined
         ? undefined
-        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set()),
+        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set(), true),
     );
     if (!inserted.ok) return inserted;
     const fieldProblems = await identifierFieldProblems(tx, record);
@@ -4401,6 +4477,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       }
       const plan = planned.value.plan;
       if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+      // From here on this transaction only makes units of this template, and
+      // any refusal rolls it back whole (S-122, D-841).
+      await beginManyRecords(tx, who.organizationId, planned.value.template.key);
       hooks.stage?.("making");
       hooks.progress?.(0, plan.units.length);
       const ids: RecordId[] = [];
@@ -5265,12 +5344,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // leaves.
           const from = await readRecordPlace(tx, org, recordId);
           if (from === undefined) return unknownChange();
+          // A sync's copy names the other install in the change log whatever
+          // the approver writes (S-497).
+          const why =
+            change.request.sync !== undefined &&
+            change.reason !== null &&
+            reason.value !== undefined
+              ? `${change.reason}. ${reason.value}`.slice(0, 2000)
+              : (reason.value ?? change.reason ?? undefined);
           const applied = {
             ...change.request.options,
             expectedVersion: change.baseVersion,
-            ...((reason.value ?? change.reason ?? undefined) === undefined
-              ? {}
-              : { reason: reason.value ?? change.reason ?? undefined }),
+            ...(why === undefined ? {} : { reason: why }),
           };
           // This write is the change's own (migration 0148): any other
           // write of the record would close its waiting change.
@@ -5299,6 +5384,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               : restored;
           }
           if (!saved.ok) return saved;
+          // The stored terms a sync's copy brought, as when one is saved (D-491).
+          if (change.request.sync !== undefined && change.request.sync.terms.length > 0) {
+            const { addProposedTerms } = await import("./sync.js");
+            await addProposedTerms(tx, org, recordId, change.request.sync.terms);
+          }
           // And again under the row lock the update took (a refusal here
           // rolls the update back).
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
@@ -7276,6 +7366,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (await import("./packs.js")).packOperations(run).listPacks(context),
     installPack: async (context, file, options) =>
       (await import("./packs.js")).packOperations(run).installPack(context, file, options),
+    sitePacks: async (context, siteId) =>
+      (await import("./packs.js")).packOperations(run).sitePacks(context, siteId),
+    offerSitePacks: async (context, siteId, keys) =>
+      (await import("./packs.js")).packOperations(run).offerSitePacks(context, siteId, keys),
+    removePack: async (context, packKey, options) =>
+      (await import("./packs.js")).packOperations(run).removePack(context, packKey, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
@@ -7545,7 +7641,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Single sign-on providers (T-156a, D-417).
     ...onDemand<SignInProviderOperations>(
       async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
-      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
+      [
+        "listSignInProviders",
+        "addSignInProvider",
+        "changeSignInProvider",
+        "removeSignInProvider",
+        "listPersonProviderAccounts",
+        "untiePersonProviderAccount",
+      ],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
@@ -7597,6 +7700,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           update: (tx, who, recordId, draft, options) =>
             updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
           heldForReview,
+          propose: proposeSyncCopy,
           // Carrying a restore across (S-583, D-590): the record put back
           // here as the Deleted list would, its terms rebuilt. Only for a
           // record of the key's set, whose maker `setOf` has checked is a
@@ -8061,6 +8165,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "saveArchivematicaSettings",
         "sendBagToArchivematica",
         "listArchivematicaTransfers",
+        "listBagsSentBefore",
         "runArchivematica",
       ],
     ),

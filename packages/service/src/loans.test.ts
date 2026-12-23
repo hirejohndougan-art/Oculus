@@ -1454,3 +1454,302 @@ describe("renewing a loan in, and the accessions an item may be kept by (T-076b2
     expect(ok(await choices(split))).toEqual([]);
   });
 });
+
+describe("extending and renewing a loan out (T-076b3, D-830)", () => {
+  /** A loan out of the lantern and the print, both housed here first; the lantern sent. */
+  async function lent(w: World, p: Places): Promise<string> {
+    for (const recordId of [w.lantern.id, w.print.id]) {
+      ok(
+        await service.recordMove(ctx(w, w.cataloger), {
+          recordId,
+          locationId: p.shelf,
+          movedOn: "2026-01-05",
+          reason: "placement",
+        }),
+      );
+    }
+    const saved = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanOut(w, {
+          purpose: "Invented exhibition",
+          insurance: "Invented Mutual 77",
+          items: [{ recordId: w.lantern.id }, { recordId: w.print.id }],
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        saved.loan.id,
+        { recordId: w.lantern.id, locationId: p.borrowerPlace, movedOn: "2026-06-03" },
+        { expectedVersion: 1 },
+      ),
+    );
+    return saved.loan.id;
+  }
+  const later = (over: Record<string, unknown> = {}) => ({
+    endOn: "2999-03-31",
+    agreedOn: "2026-10-20",
+    ...over,
+  });
+  const renewal = (over: Record<string, unknown> = {}) => ({
+    number: "LO-2027-001",
+    beginOn: "2026-11-01",
+    endOn: "2999-10-31",
+    agreedOn: "2026-10-20",
+    ...over,
+  });
+  const movesOf = async (w: World, id: string) =>
+    ok(await service.recordStorage(ctx(w, w.cataloger), id as never)).history;
+
+  it("extends the loan and each item away in one save", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const id = await lent(w, p);
+    expect(ok(await service.overdueLoans(ctx(w, w.reader))).map((s) => s.loan.id)).toEqual([id]);
+    const done = ok(
+      await service.extendLoan(ctx(w, w.cataloger), id, later({ note: "Asked by letter" }), {
+        expectedVersion: 2,
+      }),
+    );
+    // Only the lantern is away; the print is covered by the later end.
+    expect(done.moves).toHaveLength(1);
+    expect(done.moves[0]).toMatchObject({
+      recordId: w.lantern.id,
+      locationId: p.borrowerPlace,
+      movedOn: "2026-10-20",
+      reason: "loan_out",
+      expectedReturnOn: "2999-03-31",
+      note: "Asked by letter",
+    });
+    expect(done.loan.version).toBe(3);
+    expect(done.loan.loan.endOn).toBe("2999-03-31");
+    expect(done.loan.state.items[0]).toMatchObject({
+      out: true,
+      dueBack: "2999-03-31",
+      dueMatchesLoan: true,
+    });
+    expect(await movesOf(w, w.lantern.id)).toHaveLength(3);
+    expect(await movesOf(w, w.print.id)).toHaveLength(1);
+    expect(ok(await service.overdueLoans(ctx(w, w.reader)))).toEqual([]);
+    // The move is no stray: the loan explains it.
+    expect(ok(await service.unexplainedLoanMoves(ctx(w, w.root))).loanOutMoves).toEqual([]);
+    // It still comes home on the same loan.
+    const back = ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        id,
+        { recordId: w.lantern.id, locationId: p.shelf, movedOn: "2026-11-15" },
+        { expectedVersion: 3 },
+      ),
+    );
+    expect(back.move.reason).toBe("return");
+    expect(back.loan.state.items[0]?.settledBy).toBe("returned");
+  });
+
+  it("puts right an end date moved without the move log", async () => {
+    await ready();
+    const w = await world();
+    const id = await lent(w, await places(w));
+    const read = ok(await service.readLoan(ctx(w, w.cataloger), id));
+    const edited = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        id,
+        loanOut(w, { endOn: "2999-03-31", items: read.loan.items }),
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(edited.state.items[0]?.dueMatchesLoan).toBe(false);
+    const done = ok(
+      await service.extendLoan(ctx(w, w.cataloger), id, later(), { expectedVersion: 3 }),
+    );
+    expect(done.loan.state.items[0]?.dueMatchesLoan).toBe(true);
+    // Now nothing is behind: the same end again is no extension.
+    expect(
+      codes(await service.extendLoan(ctx(w, w.cataloger), id, later(), { expectedVersion: 4 })),
+    ).toEqual(["not_later"]);
+  });
+
+  it("refuses what isn't an extension, and then neither the loan nor a move is saved", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const p = await places(w);
+    const id = await lent(w, p);
+    const tryIt = async (e: unknown, expectedVersion = 2, who = w.cataloger) =>
+      codes(await service.extendLoan(ctx(w, who), id, e, { expectedVersion }));
+    expect(await tryIt(later(), 1)).toEqual(["version_conflict"]);
+    expect(await tryIt(later({ endOn: "2026-10-01" }))).toEqual(["not_later"]);
+    expect(await tryIt({ agreedOn: "2026-10-20" })).toEqual(["invalid_date"]);
+    expect(await tryIt({ endOn: "2999-03-31" })).toEqual(["invalid_date"]);
+    expect(await tryIt(later({ agreedOn: "2026-06-01" }))).toEqual(["before_last_move"]);
+    expect(await tryIt(later({ agreedOn: "2998-01-01" }))).toEqual(["future_move"]);
+    expect(await tryIt(later({ items: [] }))).toEqual(["invalid_request"]);
+    expect(await tryIt(later(), 2, w.reader)).toEqual(["not_permitted"]);
+    // Another organization's loan answers like a missing one, for both steps.
+    for (const step of [
+      service.extendLoan(ctx(other, other.root), id, later(), { expectedVersion: 2 }),
+      service.renewLoan(ctx(other, other.root), id, renewal(), { expectedVersion: 2 }),
+    ]) {
+      expect(await step).toEqual(
+        await service.extendLoan(ctx(other, other.root), newRecordId(), later(), {
+          expectedVersion: 2,
+        }),
+      );
+    }
+    expect(ok(await service.readLoan(ctx(w, w.cataloger), id)).version).toBe(2);
+    expect(await movesOf(w, w.lantern.id)).toHaveLength(2);
+    // A loan in is renewed, not extended here.
+    const borrowed = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanIn(w, { items: [{ recordId: w.print.id }] }),
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(
+      codes(
+        await service.extendLoan(ctx(w, w.cataloger), borrowed.loan.id, later(), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_a_loan_out"]);
+  });
+
+  it("never saves half an extension: an item sent on to a second place refuses it all", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const id = await lent(w, p);
+    const annex = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        { kind: "external", name: "Invented museum annex", agentId: w.borrower.id },
+        { expectedVersion: 0 },
+      ),
+    ).location.id;
+    ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        id,
+        { recordId: w.print.id, locationId: p.borrowerPlace, movedOn: "2026-06-04" },
+        { expectedVersion: 2 },
+      ),
+    );
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.print.id,
+        locationId: annex,
+        movedOn: "2026-07-01",
+        reason: "loan_out",
+        expectedReturnOn: "2026-10-31",
+      }),
+    );
+    const refused = await service.extendLoan(ctx(w, w.cataloger), id, later(), {
+      expectedVersion: 3,
+    });
+    expect(codes(refused)).toEqual(["due_unchanged"]);
+    // The lantern, which could have been dated, wasn't.
+    expect(await movesOf(w, w.lantern.id)).toHaveLength(2);
+    expect(ok(await service.readLoan(ctx(w, w.cataloger), id)).loan.endOn).toBe("2026-10-31");
+  });
+
+  it("renews it as a new loan to the same borrower, dated in the move log", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const id = await lent(w, p);
+    // The print never left, so it can't be renewed; left out, only the lantern goes on.
+    expect(
+      codes(
+        await service.renewLoan(ctx(w, w.cataloger), id, renewal({ recordIds: [w.print.id] }), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["not_open"]);
+    const made = ok(
+      await service.renewLoan(ctx(w, w.cataloger), id, renewal(), { expectedVersion: 2 }),
+    );
+    expect(made.loan).toMatchObject({
+      direction: "out",
+      agentId: w.borrower.id,
+      purpose: "Invented exhibition",
+      insurance: "Invented Mutual 77",
+      items: [{ recordId: w.lantern.id, continuesLoanId: id }],
+    });
+    expect(made.state.phase).toBe("on_loan");
+    expect(made.state.items[0]).toMatchObject({ dueBack: "2999-10-31", dueMatchesLoan: true });
+    const moves = await movesOf(w, w.lantern.id);
+    expect(moves.map((m) => m.reason)).toEqual(["placement", "loan_out", "loan_out"]);
+    const old = ok(await service.readLoan(ctx(w, w.cataloger), id));
+    expect(old.version).toBe(2);
+    expect(old.state.items.map((i) => i.settledBy)).toEqual(["renewed", null]);
+    expect(ok(await service.unexplainedLoanMoves(ctx(w, w.root))).loanOutMoves).toEqual([]);
+    // The renewed loan judges no fit to travel: nothing travels.
+    expect(ok(await service.readLoan(ctx(w, w.cataloger), made.loan.id)).fitWarnings).toEqual([]);
+    // Extended, then home, on the new loan.
+    const more = ok(
+      await service.extendLoan(
+        ctx(w, w.cataloger),
+        made.loan.id,
+        later({ endOn: "2999-12-31", agreedOn: "2026-11-05" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(more.loan.state.items[0]?.dueBack).toBe("2999-12-31");
+    expect(ok(await service.unexplainedLoanMoves(ctx(w, w.root))).loanOutMoves).toEqual([]);
+    const back = ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        made.loan.id,
+        { recordId: w.lantern.id, locationId: p.shelf, movedOn: "2026-11-15" },
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(back.loan.state.phase).toBe("returned");
+  });
+
+  it("an item marked possibly NAGPRA-related stays away longer only with a consent", async () => {
+    await ready();
+    const w = await world();
+    const id = await lent(w, await places(w));
+    ok(await service.setNagpraSettings(ctx(w, w.root), { enabled: true }));
+    ok(
+      await service.setNagpraMark(ctx(w, w.root), w.lantern.id, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    const extended = await service.extendLoan(ctx(w, w.cataloger), id, later(), {
+      expectedVersion: 2,
+    });
+    const renewed = await service.renewLoan(ctx(w, w.cataloger), id, renewal(), {
+      expectedVersion: 2,
+    });
+    expect([codes(extended), codes(renewed)]).toEqual([
+      ["nagpra_consent_needed"],
+      ["nagpra_consent_needed"],
+    ]);
+    expect(await movesOf(w, w.lantern.id)).toHaveLength(2);
+  });
+
+  it("a renewal refused for its number leaves no move behind", async () => {
+    await ready();
+    const w = await world();
+    const id = await lent(w, await places(w));
+    expect(
+      codes(
+        await service.renewLoan(ctx(w, w.cataloger), id, renewal({ number: "LO-2026-001" }), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["duplicate_number"]);
+    expect(await movesOf(w, w.lantern.id)).toHaveLength(2);
+  });
+});

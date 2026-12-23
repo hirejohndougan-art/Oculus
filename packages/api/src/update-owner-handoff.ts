@@ -884,8 +884,29 @@ export async function runHandoffCli(
     const { loadSecretKeyring } = await import("@oculus/db");
     return (await saved()).openSavedOwner(statusFile, loadSecretKeyring(siteEnv));
   };
-  const forgetSaved = async (savedAt?: string) =>
-    (await saved()).forgetOwnerSignIn(statusFile, savedAt);
+  const forgetSaved = async (savedAt?: string) => {
+    if (!(await (await saved()).forgetOwnerSignIn(statusFile, savedAt))) return;
+    // In the change log too (S-599, D-751), as the site's own database user:
+    // Oculus did it, since the database refused the sign-in. Never the user
+    // name or the password; a database that can't be written costs only the line.
+    const writer = siteEnv.OCULUS_DATABASE_URL;
+    if (writer === undefined || writer === "") return;
+    try {
+      const { insertOwnerSignInEvent, openDatabase } = await import("@oculus/db");
+      const db = openDatabase(writer, { max: 1 });
+      try {
+        await insertOwnerSignInEvent(db, {
+          actorId: null,
+          kind: "owner_sign_in_forgotten",
+          source: "automatic",
+        });
+      } finally {
+        await db.close();
+      }
+    } catch {
+      err("update: forgetting the saved sign-in couldn't be written in the change log.");
+    }
+  };
   const result = await receiveOwnerPassword({
     statusFile,
     siteEnv,

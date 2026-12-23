@@ -344,3 +344,170 @@ describe("renewing a loan in (T-076b2b)", () => {
     });
   });
 });
+
+describe("a loan out's extension and renewal (T-076b3)", () => {
+  const LOAN_OUT = {
+    ...LOAN_IN,
+    direction: "out",
+    number: "LO-1",
+    items: [{ recordId: LANTERN, loanOutMoveId: "m1" }, { recordId: PRINT }],
+  };
+  const away = (change: Record<string, unknown> = {}) =>
+    detail(LOAN_OUT, [state(LANTERN, { ...HERE, dueBack: "2026-12-31", ...change }), state(PRINT)]);
+
+  it("extends it from the version read", async () => {
+    const user = userEvent.setup();
+    const sent = server({
+      [`GET /api/loans/${LOAN}`]: () => [200, away()],
+      [`POST /api/loans/${LOAN}/extensions`]: () => [201, { loan: away(), moves: [] }],
+    });
+    renderAt(`/loans/${LOAN}`);
+    await user.click(await screen.findByRole("button", { name: "Extend this loan" }));
+    const save = screen.getByRole("button", { name: "Extend the loan" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("The loan now ends"), {
+      target: { value: "2027-03-31" },
+    });
+    fireEvent.change(screen.getByLabelText("Agreed on"), { target: { value: "2026-12-20" } });
+    await user.type(screen.getByRole("textbox", { name: "Why, and who asked" }), "By letter");
+    await user.click(save);
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Extend this loan" })).toBeNull();
+    });
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.headers["if-match"]).toBe('"v4"');
+    expect(post?.body).toEqual({
+      extension: { endOn: "2027-03-31", agreedOn: "2026-12-20", note: "By letter" },
+    });
+  });
+
+  it("offers the loan's own end when only the move log is behind, and says a refusal in words", async () => {
+    const user = userEvent.setup();
+    server({
+      [`GET /api/loans/${LOAN}`]: () => [200, away({ dueMatchesLoan: false })],
+      [`POST /api/loans/${LOAN}/extensions`]: () => [412, { error: "version_conflict" }],
+    });
+    renderAt(`/loans/${LOAN}`);
+    await user.click(await screen.findByRole("button", { name: "Extend this loan" }));
+    expect(screen.getByLabelText<HTMLInputElement>("The loan now ends").value).toBe("2026-12-31");
+    await user.click(screen.getByRole("button", { name: "Extend the loan" }));
+    expect(await screen.findByText(/Someone saved this loan since you opened it/)).toBeTruthy();
+  });
+
+  it("renews it to the same borrower, and a loan in or a settled loan can't be extended", async () => {
+    const user = userEvent.setup();
+    server({ [`GET /api/loans/${LOAN}`]: () => [200, away()] });
+    renderAt(`/loans/${LOAN}`);
+    await user.click(await screen.findByRole("button", { name: "Renew this loan" }));
+    expect(screen.getByText(/new agreed loan to the same borrower/)).toBeTruthy();
+    expect(screen.getByText(/No two loans out share a number/)).toBeTruthy();
+    cleanup();
+    server({});
+    renderAt(`/loans/${LOAN}`);
+    await screen.findByRole("button", { name: "Renew this loan" });
+    expect(screen.queryByRole("button", { name: "Extend this loan" })).toBeNull();
+    cleanup();
+    const over = away({ settledBy: "renewed", out: false });
+    server({
+      [`GET /api/loans/${LOAN}`]: () => [200, { ...over, state: { ...over.state, unsettled: [] } }],
+    });
+    renderAt(`/loans/${LOAN}`);
+    await screen.findByRole("button", { name: "Close the loan" });
+    expect(screen.queryByRole("button", { name: /Extend|Renew/ })).toBeNull();
+  });
+
+  it("puts a renewed item that came home on the receipt", async () => {
+    const back = {
+      id: "m9",
+      recordId: LANTERN,
+      locationId: "x",
+      movedOn: "2027-02-01",
+      reason: "return",
+    };
+    server({
+      [`GET /api/loans/${LOAN}`]: () => [
+        200,
+        detail(LOAN_OUT, [
+          state(LANTERN, { continues: NEXT, ended: back, settledBy: "returned" }),
+          state(PRINT),
+        ]),
+      ],
+      [`GET /api/loans/${LOAN}/agreement`]: () => [
+        200,
+        {
+          loanId: LOAN,
+          number: "LO-1",
+          direction: "out",
+          organizationName: "Invented Archive",
+          otherParty: "Invented Club",
+          wordingVersion: 0,
+          paragraphs: [],
+          items: [
+            { recordId: LANTERN, title: "Brass lantern" },
+            { recordId: PRINT, title: "Depot print" },
+          ],
+        },
+      ],
+      [`GET /api/records/${LANTERN}/condition-checks`]: () => [200, { checks: [] }],
+      [`GET /api/records/${PRINT}/condition-checks`]: () => [200, { checks: [] }],
+    });
+    renderAt(`/loans/${LOAN}/receipt`);
+    const row = (await screen.findByRole("cell", { name: "Brass lantern" })).closest("tr");
+    expect(row?.textContent).toContain("On an earlier loan");
+    expect(screen.queryByRole("cell", { name: "Depot print" })).toBeNull();
+  });
+});
+
+describe("the focus on a loan's page (S-129)", () => {
+  it("goes into a form as it opens, back to its button on Cancel, and to what was saved", async () => {
+    const user = userEvent.setup();
+    let version = 4;
+    const LOAN_OUT = { ...LOAN_IN, direction: "out", number: "LO-1" };
+    const now = () => ({
+      ...detail(LOAN_OUT, [state(LANTERN, { ...HERE, dueBack: "2026-12-31" }), state(PRINT)]),
+      version,
+    });
+    server({
+      [`GET /api/loans/${LOAN}`]: () => [200, now()],
+      [`POST /api/loans/${LOAN}/extensions`]: () => {
+        version = 5;
+        return [201, { loan: now(), moves: [] }];
+      },
+    });
+    renderAt(`/loans/${LOAN}`);
+    const status = () => document.activeElement?.getAttribute("role");
+    await user.click(await screen.findByRole("button", { name: "Extend this loan" }));
+    expect(document.activeElement?.textContent).toBe("Extend this loan");
+    expect(document.activeElement?.tagName).toBe("H3");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Extend this loan" }));
+    // Asking before a mark swaps its button for the answers.
+    await user.click(screen.getByRole("button", { name: "Mark Depot print as never sent" }));
+    expect(document.activeElement?.textContent).toBe("Yes, mark Depot print as never sent");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement?.textContent).toBe("Mark Depot print as never sent");
+    await user.click(screen.getByRole("button", { name: "Extend this loan" }));
+    fireEvent.change(screen.getByLabelText("The loan now ends"), {
+      target: { value: "2027-03-31" },
+    });
+    await user.click(screen.getByRole("button", { name: "Extend the loan" }));
+    expect(await screen.findByText(/^Saved: this loan now ends/)).toBeTruthy();
+    await waitFor(() => {
+      expect(status()).toBe("status");
+    });
+  });
+
+  it("goes into the list of accessions, and back when it is closed", async () => {
+    const user = userEvent.setup();
+    server({
+      [`GET /api/loans/${LOAN}/items/${LANTERN}/accessions`]: () => [200, { accessions: [] }],
+    });
+    renderAt(`/loans/${LOAN}`);
+    await user.click(await screen.findByRole("button", { name: "Keep Brass lantern for good" }));
+    expect(document.activeElement?.tagName).toBe("LEGEND");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Keep Brass lantern for good" }),
+    );
+  });
+});

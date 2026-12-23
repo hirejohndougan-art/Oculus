@@ -227,6 +227,12 @@ export type SecondStepRefusal =
     }
   | {
       readonly ok: false;
+      /** No fresh sign-in at the provider waits for this session (S-442). */
+      readonly code: "provider_not_confirmed";
+      readonly message: string;
+    }
+  | {
+      readonly ok: false;
       /** The secret can't be opened (key changed or wrong) or its chain is used up: use a recovery code. */
       readonly code: "second_step_unavailable";
       readonly message: string;
@@ -297,6 +303,13 @@ const ALREADY_ENROLLED: SecondStepRefusal = Object.freeze({
   ok: false,
   code: "already_enrolled",
   message: "Two-step sign-in is already set up for this account.",
+});
+
+/** S-442: nobody signed in again at the provider for this session just now. */
+const PROVIDER_NOT_CONFIRMED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "provider_not_confirmed",
+  message: "Sign in with your organization's account again first, then type your code.",
 });
 
 const REAUTHENTICATION_REQUIRED: SecondStepRefusal = Object.freeze({
@@ -2127,10 +2140,30 @@ function lockSessionRow(sessionId: SessionId): (tx: Queryable) => Promise<void> 
 
 /** What `reauthenticate` takes: the password, the client address, and the second step. */
 export interface ReauthenticationInput {
-  readonly password: string;
+  /** The password; left out only with `provider`. */
+  readonly password?: string;
+  /**
+   * Instead of the password (S-442, D-740): the person just signed in again
+   * with the provider this session signed in with (`confirmWithProvider`).
+   * Oculus's own code is always needed with it.
+   */
+  readonly provider?: true;
   readonly source: string;
   readonly code?: string;
   readonly recoveryCode?: string;
+}
+
+/** How long a fresh sign-in at the provider waits for Oculus's own code (S-442). */
+const PROVIDER_CONFIRMATION_SECONDS = 5 * 60;
+
+/** The unused, recent sign-in at its own provider, still on, of `sessionId` (0834). */
+function providerConfirmation(sessionId: SessionId) {
+  return sql`FROM public.sign_in_provider_reentries c
+    JOIN public.sessions cs ON cs.id = c.session_id AND cs.signed_in_with = c.provider_id
+    JOIN public.sign_in_providers cp ON cp.id = c.provider_id AND cp.enabled
+    WHERE c.session_id = ${sessionId}::uuid
+      AND c.confirmed_at > clock_timestamp()
+        - make_interval(secs => ${PROVIDER_CONFIRMATION_SECONDS})`;
 }
 
 /**
@@ -2143,7 +2176,10 @@ export interface ReauthenticationInput {
  * the code, with its own counters (the person's, the
  * session's: 5 wrong codes end it, the address's). The database records
  * the re-entry only with a pass for this session made in the same
- * transaction (0014). Afterwards `resolveSession` gives
+ * transaction (0014). In place of the password, a session that began with a
+ * provider may use the person's fresh sign-in there (`provider`, S-442),
+ * once, within 5 minutes, always with a code from their authenticator app
+ * or a recovery code. Afterwards `resolveSession` gives
  * `recentlyAuthenticated: true` for the window asked.
  */
 export async function reauthenticate(
@@ -2163,13 +2199,18 @@ export async function reauthenticate(
   const desktopAllowed = desktopAllowedBy(options);
   const hash = tokenHash(token);
   if (hash === undefined) return NO_SESSION;
-  if (!hasOnly(input, ["password", "source", "code", "recoveryCode"])) return NO_SESSION;
+  if (!hasOnly(input, ["password", "source", "code", "recoveryCode", "provider"])) {
+    return NO_SESSION;
+  }
+  const byProvider = own(input, "provider") === true;
+  if (byProvider && own(input, "password") !== undefined) return INVALID_REQUEST;
   const code = codeInput(input);
   const source = sourceOf(input);
   // No code at all: the desktop's password-only re-entry (T-105a), or the
   // password alone's while the sign-in rule allows it (S-309), checked below.
   const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
   if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
+  if (byProvider && noCode) return CODE_REQUIRED;
   const newToken = newSessionToken();
   try {
     // Neither, no code is a malformed request, as before T-105a.
@@ -2188,17 +2229,23 @@ export async function reauthenticate(
     const email = users[0]?.email;
     if (email === undefined) return NO_SESSION;
     const out: { verified?: VerifiedSignIn } = {};
-    const checkedPassword = await signInChecked(
-      db,
-      { email, password: own(input, "password") as string, source, organizationId },
-      out,
-      // Its own counter (S-018): strangers typing the address at sign-in
-      // can't keep a signed-in person from re-entering the password.
-      { reauthOf: userId },
-    );
-    if (!checkedPassword.ok) return checkedPassword;
+    if (byProvider) {
+      // Before the code, so a code isn't spent (or counted) without it.
+      const confirmed = await db.rows(sql`SELECT 1 ${providerConfirmation(sessionId)}`);
+      if (confirmed.length !== 1) return PROVIDER_NOT_CONFIRMED;
+    } else {
+      const checkedPassword = await signInChecked(
+        db,
+        { email, password: own(input, "password") as string, source, organizationId },
+        out,
+        // Its own counter (S-018): strangers typing the address at sign-in
+        // can't keep a signed-in person from re-entering the password.
+        { reauthOf: userId },
+      );
+      if (!checkedPassword.ok) return checkedPassword;
+      if (checkedPassword.userId !== userId || out.verified === undefined) return NO_SESSION;
+    }
     const verified = out.verified;
-    if (checkedPassword.userId !== userId || verified === undefined) return NO_SESSION;
     const factor = await liveFactor(db, userId);
     let checked: Checked | { readonly ok: true; readonly pass: NoCodePass };
     const who: Who = { userId, sessionId, source };
@@ -2208,6 +2255,8 @@ export async function reauthenticate(
       checked = { ok: true, pass };
     } else {
       if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+      // An emailed code could go to the mailbox the provider controls (D-417).
+      if (byProvider && factor.kind !== "totp") return PROVIDER_NOT_CONFIRMED;
       checked = await checkCode(db, keys, who, factor, code, "reauth");
       if (!checked.ok) return checked;
     }
@@ -2218,6 +2267,14 @@ export async function reauthenticate(
         checked,
         { sessionId, purpose: "reauth" },
         async (tx, passId) => {
+          // S-442: the sign-in at the provider is used up here, once.
+          if (byProvider) {
+            const used = await tx.execute(sql`
+              DELETE FROM public.sign_in_provider_reentries r
+              WHERE r.session_id = ${sessionId}::uuid
+                AND EXISTS (SELECT 1 ${providerConfirmation(sessionId)})`);
+            if (used !== 1) throw new RollBack(PROVIDER_NOT_CONFIRMED);
+          }
           // Stamped only if the password checked is still the account's and no
           // "end all" came in between (T-037's second review, R1).
           const rows = await tx.rows<FullRow>(sql`
@@ -2227,8 +2284,12 @@ export async function reauthenticate(
                 reauth_pass = ${passId}::uuid
             FROM public.users u
             WHERE s.token_hash = ${hash} AND s.id = ${sessionId}::uuid AND ${LIVE_FULL}
-              AND u.password_hash = ${verified.passwordHash}
-              AND u.sessions_valid_after = ${verified.sessionsValidAfter}::timestamptz
+              AND ${
+                verified === undefined
+                  ? sql`true`
+                  : sql`u.password_hash = ${verified.passwordHash}
+              AND u.sessions_valid_after = ${verified.sessionsValidAfter}::timestamptz`
+              }
             RETURNING ${fullColumns(RECENT_SECONDS)}`);
           const row = rows[0];
           if (row === undefined) throw new RollBack(undefined);
@@ -2238,6 +2299,7 @@ export async function reauthenticate(
       );
     } catch (error) {
       if (!(error instanceof RollBack)) throw error;
+      if (byProvider) return PROVIDER_NOT_CONFIRMED;
       // Either the session ended or the password changed under it.
       const alive = await db.rows(sql`
         SELECT 1 FROM public.sessions s JOIN public.users u ON u.id = s.user_id

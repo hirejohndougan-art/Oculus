@@ -2,7 +2,8 @@
  * What the bell says about updates (T-202d, D-820), read from what the
  * server already keeps: a newer signed release (T-106c's notice, so one a
  * system manager hid stays hidden for them), a finished install (S-330),
- * and the update job on shared hosting (T-127), whose stopping is urgent.
+ * and the update job on shared hosting (T-127), whose stopping is urgent and,
+ * on one-request hosting, also sends its daily email from here.
  * The service asks this for system managers only.
  */
 import type { NotificationFact, NotificationKind } from "@oculus/core/notifications";
@@ -10,7 +11,10 @@ import type { UpdateApiOptions } from "./update-api.js";
 import { readGitUpdateStatus } from "./update-git-status.js";
 import { stoppedJobReason } from "./update-job-notice.js";
 
-export type NotificationUpdates = Pick<UpdateApiOptions, "manager" | "checker" | "gitStatusFile">;
+export type NotificationUpdates = Pick<
+  UpdateApiOptions,
+  "manager" | "checker" | "gitStatusFile" | "emailJobStopped"
+>;
 
 export const UPDATE_KINDS: readonly NotificationKind[] = Object.freeze([
   "update_available",
@@ -67,6 +71,9 @@ export async function updateFacts(
       detail: reason,
       link: LINK,
     });
+    // The other system managers hear by email too, once a day (T-127), even
+    // when cron has stopped altogether; email that can't go never costs the bell.
+    await updates.emailJobStopped?.(file).catch(() => undefined);
   } else if (status.state === "held") {
     facts.push({
       kind: "update_waiting",
