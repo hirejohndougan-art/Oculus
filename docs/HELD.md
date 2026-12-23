@@ -40,6 +40,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-602 · the import folders kept out of the files folder, and one Omeka or newspaper import at a time across servers · autopilot/S-602 · 8e6ae219d · built on main 4237682f8 (no migration, D-722) · tests passed 126
 - S-539 · make a bag from a record's or collection's screen, with its finding aid, and shared records in a site's bag · autopilot/S-539 · c1fd030a3 · built on main 6b33c5bfd (no migration, D-723) · tests passed 127
 - S-501 (the oai_datestamps one) · each shown record's kind stored, for faster people and places pages · autopilot/S-501-kind · 00324822a · built on main 7d618639e (migration 0732, no decision) · tests passed 263
+- T-201 · archivists, volunteers, staff and board on the public site, each detail shown only when turned on · autopilot/T-201 · 6e0fa8ad7 · built on main 4237682f8 (migration 0740, D-730; run npm run db:fingerprints after merging) · tests passed 2228
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
