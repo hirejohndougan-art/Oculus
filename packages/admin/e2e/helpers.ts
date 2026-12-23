@@ -177,9 +177,28 @@ export function saveRootRecoveryCodes(codes: readonly string[]): void {
   writeFileSync(rootCodesFile(), JSON.stringify(codes));
 }
 
+/** The first admin's authenticator key, for when the ten recovery codes are used up. */
+export function saveRootKey(key: string): void {
+  writeFileSync(`${rootCodesFile()}.key`, key);
+}
+
+/** A code from the first admin's authenticator; each code is taken once, so the next one is waited for. */
+async function rootAuthenticatorCode(): Promise<string> {
+  const file = `${rootCodesFile()}.key`;
+  const secret = decodeBase32(readFileSync(file, "utf8").replace(/\s+/g, ""));
+  if (secret === undefined) throw new Error("the first admin's key isn't base32");
+  const used = `${file}.used`;
+  const last = existsSync(used) ? Number(readFileSync(used, "utf8")) : -1;
+  const step = () => Math.floor(Date.now() / 30_000);
+  while (step() <= last) await new Promise((resolve) => setTimeout(resolve, 500));
+  writeFileSync(used, String(step()));
+  return totpAt(secret, Math.floor(Date.now() / 1000));
+}
+
 /**
  * Signs in the first admin: with a saved recovery code if its two-step
- * sign-in is set up already, else by setting it up. Chooses the
+ * sign-in is set up already (its authenticator once those are used up), else
+ * by setting it up. Chooses the
  * organization when asked (a system manager with no membership).
  */
 export async function signInRoot(page: Page): Promise<void> {
@@ -187,7 +206,7 @@ export async function signInRoot(page: Page): Promise<void> {
   const file = rootCodesFile();
   const codes = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
   const code = codes.shift();
-  if (code === undefined) {
+  if (code === undefined && !existsSync(`${file}.key`)) {
     await signInAndSetUp(page, rootEmail, password, false, organizationName);
     return;
   }
@@ -197,8 +216,12 @@ export async function signInRoot(page: Page): Promise<void> {
   await page.getByLabel("Email").fill(rootEmail);
   await page.getByLabel("Password").fill(password);
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Use a recovery code instead" }).click();
-  await page.getByLabel("Recovery code").fill(code);
+  if (code === undefined) {
+    await page.getByLabel("6-digit code").fill(await rootAuthenticatorCode());
+  } else {
+    await page.getByRole("button", { name: "Use a recovery code instead" }).click();
+    await page.getByLabel("Recovery code").fill(code);
+  }
   await page.getByRole("button", { name: "Continue" }).click();
   const choice = page.getByRole("radio", { name: organizationName });
   await choice.waitFor();
