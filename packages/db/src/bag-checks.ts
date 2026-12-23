@@ -1,5 +1,5 @@
 /**
- * Checks of finished bags (S-593, D-773; migration 0783): asked for by a
+ * Checks of finished bags (S-593, D-773; migration 0855): asked for by a
  * system manager, done by the background job a piece at a time. Loaded
  * through `@oculus/db/on-demand`, never at start-up. STAFF ONLY.
  */

@@ -1,5 +1,5 @@
 -- Marks that a site's live pages, header and footer passed Oculus's checks
--- (S-551, D-761). Numbered 0770, chat L10's range (docs/BUILD-LEAN.md).
+-- (S-551, D-761). Built as 0770.
 --
 -- site_checks: one row per site and document (`pages`, `header_footer`),
 -- written by the service right after its full check of that document: the

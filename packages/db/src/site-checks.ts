@@ -1,6 +1,6 @@
 /**
  * Marks that a site's live pages, header and footer passed the full check
- * (S-551, D-761; migration 0770), written after a publish and by the
+ * (S-551, D-761; migration 0851), written after a publish and by the
  * background job for what was published before, or checked by older rules.
  * Loaded on demand (`@oculus/db/on-demand`, S-188's start-up budget); the
  * public host's reading side is public-look.ts.

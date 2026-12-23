@@ -493,14 +493,14 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Contents whose copy the format pass couldn't read, and when to try again:
   // dropped when the content is identified.
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
-  // The organization's own risk marks on formats (S-590, 0780).
+  // The organization's own risk marks on formats (S-590, 0852).
   format_risk_marks: ["INSERT", "UPDATE", "DELETE"],
-  // What JHOVE said of each preservation copy (S-538, 0784): checked again
+  // What JHOVE said of each preservation copy (S-538, 0856): checked again
   // when it gave no verdict, dropped with the copy.
   preservation_copy_validations: ["INSERT", "UPDATE", "DELETE"],
-  // What is made from each format (S-592, 0782).
+  // What is made from each format (S-592, 0854).
   normalization_rules: ["INSERT", "UPDATE", "DELETE"],
-  // Technical metadata (S-591, 0781): a result per content, read again and
+  // Technical metadata (S-591, 0853): a result per content, read again and
   // dropped with its content's last file; copies that couldn't be read.
   file_technical_metadata: ["INSERT", "UPDATE", "DELETE"],
   file_technical_waits: ["INSERT", "UPDATE", "DELETE"],
@@ -546,7 +546,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   bag_export_items: ["INSERT", "UPDATE", "DELETE"],
   bag_export_entries: ["INSERT", "DELETE"],
   bag_export_events: ["INSERT"],
-  // A finished bag's check (S-593, 0783): asked for, then moved on by the job.
+  // A finished bag's check (S-593, 0855): asked for, then moved on by the job.
   bag_checks: ["INSERT", "UPDATE"],
   // Two-way Archivematica (T-144b6, D-548): the settings saved; a transfer
   // asked for and moved on by the job; its file list deleted once it is

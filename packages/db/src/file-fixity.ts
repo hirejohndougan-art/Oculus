@@ -34,7 +34,7 @@
  * no longer held are removed by the copy pass (`secondCopiesToRemove`,
  * `markSecondCopyRemoved`): a deleted file doesn't live on there.
  *
- * **The queue** (S-537, D-780; migration 0790). When each copy is next due is
+ * **The queue** (S-537, D-780; migration 0857). When each copy is next due is
  * kept in `file_fixity_due`, indexed, so a batch is an index scan however
  * many contents there are. A finished check or copy writes its content's row
  * at once (`refreshFixityDue`); files attached, attached again or removed

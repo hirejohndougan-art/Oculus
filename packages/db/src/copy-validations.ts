@@ -1,6 +1,6 @@
 /**
  * What the operator's JHOVE said of each preservation copy (S-538, D-774;
- * migration 0784): the TIFFs still to be checked, and each verdict, kept
+ * migration 0856): the TIFFs still to be checked, and each verdict, kept
  * here and as a PREMIS `validation` event in the copy's history. Loaded
  * through `@oculus/db/on-demand`, never at start-up. STAFF ONLY.
  */

@@ -6536,20 +6536,20 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 ## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
 
-- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
+- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0852), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
 - **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
 - **A file that wasn't identified has no format to mark.**
 
 ## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
 
-- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
+- **One structured result a content** (`file_technical_metadata`, 0853): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
 - **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
 - **A row says which readers were tried,** so files are read again only when the server gains one.
 - The recording reader moved from the admin to core, so a browser and the server read a recording the same way.
 
 ## D-772 — Normalization rules: one rule a format, copies kept beside the original by role (S-592; 2026-12-23, chat L11; amends D-546)
 
-- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0782). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
+- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0854). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
 - **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
 - **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
 - **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
@@ -6558,14 +6558,14 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **METS points, it holds nothing:** `data/<id>/mets.xml` names the record's Dublin Core, JSON, finding aid, PREMIS and files with size and SHA-256; the bag's own `mets.xml` names every record's, and its `premis.xml` says what the bag is. The last two are tag files, so payloads and older bags read as before; the profile (now 1.1) allows them.
 - **Every record in a bag has Dublin Core.** In a full bag, one that isn't public gets a staff version from its template's mapping.
-- **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
+- **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0855) and `npm run bag:check` on any computer.
 - **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
 - Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.
 
 ## D-774 — JHOVE checks the preservation TIFFs when the operator has it (S-538; 2026-12-23, chat L11; builds on D-113, D-545, D-546)
 
 - **`OCULUS_JHOVE`, a full path,** turns it on; the background job gives each preservation TIFF to JHOVE's TIFF module from a private copy, new ones first, then those made before. TIFF only: Oculus wrote those bytes itself, so a fault is one Oculus can mend. A PDF/A comes from another program, and JHOVE's PDF module isn't a PDF/A check.
-- **The verdict is an event of the copy** (PREMIS `validation`, its status, profile and first errors), shown in the original's history too, naming the copy. `preservation_copy_validations` (0784) holds the latest, so nothing is checked twice.
+- **The verdict is an event of the copy** (PREMIS `validation`, its status, profile and first errors), shown in the original's history too, naming the copy. `preservation_copy_validations` (0856) holds the latest, so nothing is checked twice.
 - **Not valid goes on the Problems list,** by organization and never by file; the copy stays. No verdict (JHOVE failed) is no problem: it is tried again later.
 
 ## D-731 — A pack's preset is remade from widgets the builder can edit; a site offers no pack until its manager chooses it (S-520; 2026-12-23, chat L7; builds on D-283, D-518, D-634)
@@ -6636,7 +6636,7 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
 - **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
 
-## D-761: The public site trusts a stored page by a mark of the exact contents that passed the checks (S-551; 2026-12-23, chat L10; migration 0770)
+## D-761: The public site trusts a stored page by a mark of the exact contents that passed the checks (S-551; 2026-12-23, chat L10; migration 0851)
 - **Choice.** After a publish, `site_checks` keeps one SHA-256 per part (page, global block, exhibit, header and footer) of its exact contents, its kind and the checks' version. A visit hashes the very value it is about to draw; with its mark, it is drawn; without, `@oculus/core/site-checks` is loaded and the full check decides, as before. Everything drawn comes from a table only those two ways fill, so a part nobody checked reads as refused.
 - **The version** is a hash of the checks' own code (`npm run site-checks:version` writes it, a test fails while it is out of date), so a changed rule can't be forgotten. After an update the background job checks and marks what is live; until then visits check in full.
 - **A part is marked only if** the check gives it back exactly as stored, so a trusted page is always what the check would have given.
@@ -6646,42 +6646,15 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Rejected:** cutting the catalogs into files by hand (every new key would have to be put in the right one, and translators, the server and the checks want one catalog).
 - **If a key can't be seen being used,** `words.test.ts` fails; in the browser the key shows, the console says so, and the whole catalog is fetched once.
 
-## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
-
-- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
-- **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
-- **A file that wasn't identified has no format to mark.**
-
-## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
-
-- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
-- **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
-- **A row says which readers were tried,** so files are read again only when the server gains one.
-- The recording reader moved from the admin to core, so a browser and the server read a recording the same way.
-
-## D-772 — Normalization rules: one rule a format, copies kept beside the original by role (S-592; 2026-12-23, chat L11; amends D-546)
-
-- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0782). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
-- **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
-- **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
-- **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
-
-## D-773 — Bags: METS beside each record and for the whole bag, and a check that needs only the bag (S-593; 2026-12-23, chat L11; amends D-547)
-
-- **METS points, it holds nothing:** `data/<id>/mets.xml` names the record's Dublin Core, JSON, finding aid, PREMIS and files with size and SHA-256; the bag's own `mets.xml` names every record's, and its `premis.xml` says what the bag is. The last two are tag files, so payloads and older bags read as before; the profile (now 1.1) allows them.
-- **Every record in a bag has Dublin Core.** In a full bag, one that isn't public gets a staff version from its template's mapping.
-- **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
-- **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
-- Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.
 ## D-780 — The fixity queue is kept in its own indexed table, worked out by a sweep, never by triggers (S-537; 2026-12-23, chat L12; builds on D-544, D-549, D-619)
 
-- **`file_fixity_due`** (0790): one row a content and copy, with when it is next due and whether a second copy is to be made, each with an index, so a batch is an index scan (4 ms at 300,000 files). A finished check or copy writes its row in the same transaction.
+- **`file_fixity_due`** (0857): one row a content and copy, with when it is next due and whether a second copy is to be made, each with an index, so a batch is an index scan (4 ms at 300,000 files). A finished check or copy writes its row in the same transaction.
 - **Files attached, attached again and removed come in by a sweep** of `fixity_contents` by SHA-256: at most 2 seconds at the start of a pass, in short slices, going on where the last stopped (`file_fixity_sweeps`). A small install is swept whole each run; 300,000 files take about five.
 - **Rejected:** a trigger on every table that holds a file (ten today, and each new one would have to remember it). The table can be emptied at any time and fills itself again.
 
 ## D-781 — Off-site copies are each organization's own storage, and nothing there goes without a person (S-594; 2026-12-23, chat L12; builds on D-630, D-780)
 
-- **Apart from the second location.** D-549's and D-630's is the server's, set in its environment, one for every organization, and it lets go of what the purge deletes. This one is set by a system manager (recent sign-in, two-step), off until then, and only a person's choice deletes from it. The bucket requests are the same code; the pass and its table (`offsite_copies`, 0791: one row per object and storage) are their own.
+- **Apart from the second location.** D-549's and D-630's is the server's, set in its environment, one for every organization, and it lets go of what the purge deletes. This one is set by a system manager (recent sign-in, two-step), off until then, and only a person's choice deletes from it. The bucket requests are the same code; the pass and its table (`offsite_copies`, 0858: one row per object and storage) are their own.
 - **A copy counts** only when the bytes read hash to the file and the storage answers the right size and, where it keeps one, SHA-256. Other bytes at a key are never replaced. A changed address is another storage, filled from the start.
 - **Public `https://` addresses only,** checked for the connection itself, since a person types them; `OCULUS_OFFSITE_PRIVATE=on` allows others. The secret is in the re-seal list (D-743).
 - **System settings has six categories now:** Files and preservation was full (D-540 allows seven pages), so Preservation is its own. Every page keeps its address.

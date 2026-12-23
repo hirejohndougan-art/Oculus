@@ -4,7 +4,7 @@
  * its risk class. The key is the format's PRONOM identifier or, where it has
  * none, its media type. The class itself is the table's (`PUID_RISKS`, and
  * `UNNUMBERED_RISKS` here), so the two never disagree; an organization's
- * system managers put their own marks over it (migration 0780).
+ * system managers put their own marks over it (migration 0852).
  *
  * A reason is a code, put in words by the admin's catalog. The classes and
  * reasons are Oculus's own, guided by the Library of Congress Recommended

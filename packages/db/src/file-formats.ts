@@ -49,7 +49,7 @@ export const FORMAT_KEY = sql`coalesce(ff.puid, ff.media_type)`;
 
 /**
  * The risk class that counts for the result `ff`: the organization's own
- * mark on its format (0780), else the class it was identified with. A file
+ * mark on its format (0852), else the class it was identified with. A file
  * that wasn't identified has no format to mark.
  */
 export const COUNTED_RISK = sql`(CASE WHEN ff.risk = 'unidentified' THEN ff.risk ELSE coalesce(
@@ -376,7 +376,7 @@ export async function contentsAtRisk(
 /** A risk class a system manager can give a format. */
 type MarkedRisk = "preferred" | "acceptable" | "at_risk";
 
-/** The organization's own mark on a format (S-590, 0780). */
+/** The organization's own mark on a format (S-590, 0852). */
 export interface FormatRiskMark {
   readonly key: string;
   readonly name: string;

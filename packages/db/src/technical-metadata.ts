@@ -1,5 +1,5 @@
 /**
- * Stored files' technical metadata (S-591, D-771; migration 0781): one
+ * Stored files' technical metadata (S-591, D-771; migration 0853): one
  * structured result per content, filled by the background job's pass
  * (`contentsToDescribe`, `saveTechnicalMetadata`), read by a file's panel,
  * and dropped when no record file holds the content any more. Loaded

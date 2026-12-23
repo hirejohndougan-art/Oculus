@@ -1,6 +1,6 @@
 /**
  * Preservation and access copies' tables (T-144b4, D-546, migration 0574;
- * S-592, D-772, migration 0782): a copy made from a record file as its
+ * S-592, D-772, migration 0854): a copy made from a record file as its
  * format's rule says (Oculus's own: a baseline TIFF of an image whose format
  * is at risk), one per original content and role, kept in the files store
  * beside it. The background
@@ -471,7 +471,7 @@ export async function preservationCopySummary(
   });
 }
 
-/** What a system manager chose to make from a format (S-592, 0782). */
+/** What a system manager chose to make from a format (S-592, 0854). */
 export interface NormalizationRule {
   readonly key: string;
   readonly master: MasterKind;

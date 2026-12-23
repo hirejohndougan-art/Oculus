@@ -1,7 +1,7 @@
 -- Normalization rules, PDF/A masters and access copies (S-592, D-772).
 --
 -- 1. normalization_rules: what a system manager chose for a format, by the
---    registry's key (0780: a PRONOM identifier, else a media type): which
+--    registry's key (0852: a PRONOM identifier, else a media type): which
 --    preservation copy (`master`) and which access copy are made from it.
 --    A format with no row follows Oculus's own rule: a baseline TIFF from an
 --    image whose format counts as at risk (T-144b4, John's answer 5), no

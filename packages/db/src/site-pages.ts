@@ -17,12 +17,12 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0158's table (D-067 allow-list, roles.ts), and on 0770's. */
+/** The writer's grants on 0158's table (D-067 allow-list, roles.ts), and on 0851's. */
 export const SITE_PAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.
     site_pages: Object.freeze(["INSERT", "UPDATE"]),
-    // The marks of what passed the checks (S-551, 0770): replaced, never deleted.
+    // The marks of what passed the checks (S-551, 0851): replaced, never deleted.
     site_checks: Object.freeze(["INSERT", "UPDATE"]),
   });
 

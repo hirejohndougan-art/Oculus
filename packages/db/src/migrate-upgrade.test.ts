@@ -292,10 +292,6 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
-  // 0782 (S-592) adds a role to preservation_copies and their waits, and what
-  // a wait was tried as: `preservation` and `tiff` for every stored row. The
-  // tables are 0574's, after the seed's schema: a test of its own below.
-  "0782_normalization_rules.sql",
   "0811_visitor_providers.sql",
   // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.
@@ -334,6 +330,10 @@ const COVERED = [
   // folder) for every stored transfer. The table is 0581's, after the seed's
   // schema: a test of its own below.
   "0839_archivematica_own_folders.sql",
+  // 0854 (S-592) adds a role to preservation_copies and their waits, and what
+  // a wait was tried as: `preservation` and `tiff` for every stored row. The
+  // tables are 0574's, after the seed's schema: a test of its own below.
+  "0854_normalization_rules.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2443,8 +2443,8 @@ describe("upgrading a database that holds data", () => {
     expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
   });
 
-  it("keeps preservation copies and their waits through 0782, all as TIFF masters", async () => {
-    const { db, url } = await migratedTo("0782");
+  it("keeps preservation copies and their waits through 0854, all as TIFF masters", async () => {
+    const { db, url } = await migratedTo("0854");
     const org = randomUUID();
     await db.execute(
       sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
@@ -2465,7 +2465,9 @@ describe("upgrading a database that holds data", () => {
           VALUES (${org}::uuid, ${String(digit).repeat(64)}, ${reason}, 'Oculus TIFF copier 1',
                   clock_timestamp())`);
     });
-    interface Row { row: Record<string, unknown> }
+    interface Row {
+      row: Record<string, unknown>;
+    }
     const copies = () =>
       db.rows<Row>(sql`SELECT to_jsonb(c) AS row FROM public.preservation_copies c`);
     const waits = () =>
@@ -2475,7 +2477,7 @@ describe("upgrading a database that holds data", () => {
     const [copiesBefore, waitsBefore] = [await copies(), await waits()];
     expect([copiesBefore.length, waitsBefore.length]).toEqual([1, 3]);
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0782_normalization_rules.sql");
+    expect(result.applied).toContain("0854_normalization_rules.sql");
     expect(await copies()).toEqual(
       copiesBefore.map(({ row }) => ({ row: { ...row, role: "preservation" } })),
     );

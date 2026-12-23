@@ -1263,7 +1263,7 @@ export {
   type SiteWaiting,
   type StoredNotificationEvent,
 } from "./notifications.js";
-// Stored files' technical metadata (S-591, D-771; migration 0781).
+// Stored files' technical metadata (S-591, D-771; migration 0853).
 export {
   contentsToDescribe,
   dropGoneTechnicalMetadata,
@@ -1275,14 +1275,14 @@ export {
   type SavedTechnicalMetadata,
   type TechnicalSummary,
 } from "./technical-metadata.js";
-// What is made from each format (S-592, D-772; migration 0782).
+// What is made from each format (S-592, D-772; migration 0854).
 export {
   dropNormalizationRule,
   normalizationRules,
   setNormalizationRule,
   type NormalizationRule,
 } from "./preservation-copies.js";
-// Checks of finished bags (S-593, D-773; migration 0783).
+// Checks of finished bags (S-593, D-773; migration 0855).
 export {
   askForBagCheck,
   bagChecks,
@@ -1292,7 +1292,7 @@ export {
   type BagCheckProblem,
   type ClaimedBagCheck,
 } from "./bag-checks.js";
-// What the operator's JHOVE said of each preservation copy (S-538, D-774; migration 0784).
+// What the operator's JHOVE said of each preservation copy (S-538, D-774; migration 0856).
 export {
   copiesToValidate,
   dropGoneCopyVerdicts,

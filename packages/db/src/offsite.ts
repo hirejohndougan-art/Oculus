@@ -1,5 +1,5 @@
 /**
- * Off-site copies (S-594, D-781; migration 0791): each organization's own
+ * Off-site copies (S-594, D-781; migration 0858): each organization's own
  * S3-compatible storage. Its settings (the secret sealed), what the job last
  * found, one row per object sent, and who asked for what. Read and written
  * by the background pass (packages/api's offsite-pass.ts) and the settings
