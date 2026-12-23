@@ -17,8 +17,10 @@
  *   it; and two switches: on, and whether the provider's addresses are
  *   taken without its `email_verified` (Microsoft Entra ID sends none).
  */
-import { issue, permits, type UserId } from "@oculus/core";
+import { isUserId, issue, newRecordId, permits, type UserId } from "@oculus/core";
+import { insertPeopleEvent, readMember } from "@oculus/db";
 import type {
+  ProviderAccount,
   Queryable,
   SecretKeyring,
   SignInProviderFields,
@@ -27,7 +29,9 @@ import type {
 import {
   MAX_SIGN_IN_PROVIDERS,
   deleteSignInProvider,
+  listProviderAccounts,
   listSignInProviders,
+  untieProviderAccount,
   writeSignInProvider,
 } from "@oculus/db/on-demand";
 import { notPermitted, readAccess } from "./access.js";
@@ -59,6 +63,20 @@ export interface SignInProviderOperations {
     keyring: SecretKeyring,
   ): Promise<ServiceResult<StoredSignInProvider>>;
   removeSignInProvider(context: unknown, providerId: unknown): Promise<ServiceResult<null>>;
+  /** A member's accounts at the providers (S-444): system managers only, never the account's ID there. */
+  listPersonProviderAccounts(
+    context: unknown,
+    userId: unknown,
+  ): Promise<ServiceResult<{ readonly accounts: readonly ProviderAccount[] }>>;
+  /**
+   * Unties a member from their account at a provider and ends the sessions
+   * begun with it (S-444): system managers only, never Claude, in both change logs.
+   */
+  untiePersonProviderAccount(
+    context: unknown,
+    userId: unknown,
+    providerId: unknown,
+  ): Promise<ServiceResult<{ readonly ended: number }>>;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -67,6 +85,9 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 
 const UNKNOWN = (): ServiceRefusal =>
   refusal(["providerId"], "unknown_provider", "There is no such sign-in provider.");
+
+const UNKNOWN_PERSON = (): ServiceRefusal =>
+  refusal(["userId"], "unknown_person", "There is no such person in this organization.");
 
 /** Controls, format characters, lone surrogates and line separators. */
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
@@ -241,6 +262,16 @@ export function signInProviderOperations(run: Runner): SignInProviderOperations 
     return { ok: true, value: access.userId };
   }
 
+  /** A member of the organization, or `undefined`: nobody else's ties are told. */
+  async function member(
+    tx: Queryable,
+    organizationId: Parameters<typeof readMember>[1],
+    userId: unknown,
+  ): Promise<UserId | undefined> {
+    if (!isUserId(userId)) return undefined;
+    return (await readMember(tx, organizationId, userId))?.userId;
+  }
+
   return {
     listSignInProviders(context) {
       return run("listSignInProviders", context, async (tx, who) => {
@@ -313,6 +344,37 @@ export function signInProviderOperations(run: Runner): SignInProviderOperations 
         return (await deleteSignInProvider(tx, providerId, ok.value))
           ? { ok: true, value: null }
           : UNKNOWN();
+      });
+    },
+
+    listPersonProviderAccounts(context, userId) {
+      return run("listPersonProviderAccounts", context, async (tx, who) => {
+        const ok = await manager(tx, who, false);
+        if (!ok.ok) return ok;
+        const person = await member(tx, who.organizationId, userId);
+        if (person === undefined) return UNKNOWN_PERSON();
+        const accounts = Object.freeze(await listProviderAccounts(tx, person));
+        return { ok: true, value: Object.freeze({ accounts }) };
+      });
+    },
+
+    untiePersonProviderAccount(context, userId, providerId) {
+      return run("untiePersonProviderAccount", context, async (tx, who) => {
+        const ok = await manager(tx, who, true);
+        if (!ok.ok) return ok;
+        const person = await member(tx, who.organizationId, userId);
+        if (person === undefined) return UNKNOWN_PERSON();
+        if (typeof providerId !== "string" || !UUID.test(providerId)) return UNKNOWN();
+        const ended = await untieProviderAccount(tx, providerId, person, ok.value);
+        if (ended === undefined) return UNKNOWN();
+        await insertPeopleEvent(tx, {
+          id: newRecordId(),
+          organizationId: who.organizationId,
+          actorId: ok.value,
+          subjectId: person,
+          kind: "provider_account_untied",
+        });
+        return { ok: true, value: Object.freeze({ ended }) };
       });
     },
   };

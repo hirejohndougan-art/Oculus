@@ -19,6 +19,16 @@ afterEach(() => {
 const PROVIDER_ID = "0b7d3c1e-1111-4222-8333-444455556666";
 
 describe("the sign-in screen", () => {
+  it("says in the other tab whether confirming with the provider worked, with no sign-in form (S-442)", async () => {
+    fakeServer({});
+    renderAt("/sign-in?provider=confirmed");
+    expect(await screen.findByText(/That worked. Close this tab/)).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    cleanup();
+    renderAt("/sign-in?provider=not_confirmed");
+    expect(await screen.findByText(/didn't confirm it's you/)).toBeTruthy();
+  });
+
   it("offers each provider that is on and goes to its address", async () => {
     const assign = vi.fn();
     const here = new URL(window.location.href);

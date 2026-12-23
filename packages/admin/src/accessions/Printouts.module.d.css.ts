@@ -6,6 +6,7 @@ declare const styles: {
   readonly lines: string;
   readonly register: string;
   readonly screenOnly: string;
+  readonly scroll: string;
   readonly sheet: string;
   readonly sheetMeta: string;
   readonly sheetTitle: string;

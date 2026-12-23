@@ -4,8 +4,12 @@
  * The server answers a change made without a recent entry with
  * `reauthentication_required`; `useReauthenticated` keeps the change and
  * runs it again once the form succeeds.
+ *
+ * Someone who signed in with their organization's account may sign in there
+ * again, in a new tab so nothing typed here is lost, in place of the
+ * password (S-442, D-740); Oculus's own code is always typed here.
  */
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
 import { sendProblem } from "../screens/sendProblem";
 import { Button, Field, Note } from "../components/ui";
@@ -27,6 +31,40 @@ export function Reauth(props: {
   // S-309 (D-342): someone the sign-in rules let in with the password alone
   // re-enters only the password (the server decides again).
   const passwordOnly = useMe().data?.passwordOnly === true;
+  const [provider, setProvider] = useState<string>();
+  /** Whether the provider stands in for the password now. */
+  const [there, setThere] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api<{ provider: { label: string } | null }>("/api/reauthenticate/provider")
+      .then((reply) => {
+        if (live) setProvider(reply.provider?.label);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function withProvider() {
+    setProblem(undefined);
+    // Opened at once, while the press still allows it, then sent there.
+    const tab = window.open("about:blank", "_blank");
+    if (tab === null) {
+      setProblem(t("admin.people.reauth.tab_blocked"));
+      return;
+    }
+    tab.opener = null;
+    try {
+      const reply = await api<{ url: string }>("/api/reauthenticate/provider/start", { body: {} });
+      tab.location.replace(reply.url);
+      setPassword("");
+      setThere(true);
+    } catch (error) {
+      tab.close();
+      setProblem(problemText(error));
+    }
+  }
 
   // T-104c (D-215): for people on emailed codes, a code for this re-entry.
   async function emailCode() {
@@ -54,12 +92,13 @@ export function Reauth(props: {
     const typed = code.trim();
     // No code: the desktop version, for someone with no two-step set-up
     // (T-105b, D-216); the server asks for one otherwise.
+    const first = there ? { with: "provider" } : { password };
     const body =
       typed === ""
-        ? { password }
+        ? first
         : /^\d{6}$/.test(typed)
-          ? { password, code: typed }
-          : { password, recoveryCode: typed };
+          ? { ...first, code: typed }
+          : { ...first, recoveryCode: typed };
     try {
       await api("/api/reauthenticate", { body });
       setPassword("");
@@ -67,13 +106,15 @@ export function Reauth(props: {
       props.onDone();
     } catch (error) {
       setProblem(
-        error instanceof ApiError &&
-          (error.code === "invalid_credentials" || error.code === "invalid_code")
-          ? "That password or code isn't right."
+        error instanceof ApiError && error.code === "provider_not_confirmed"
+          ? t("admin.people.reauth.provider_not_confirmed", { label: provider ?? "" })
           : error instanceof ApiError &&
-              (error.code === "code_required" || error.code === "bad_body")
-            ? "Enter a code too: from your app or email, or a recovery code."
-            : problemText(error),
+              (error.code === "invalid_credentials" || error.code === "invalid_code")
+            ? "That password or code isn't right."
+            : error instanceof ApiError &&
+                (error.code === "code_required" || error.code === "bad_body")
+              ? "Enter a code too: from your app or email, or a recovery code."
+              : problemText(error),
       );
     } finally {
       setBusy(false);
@@ -93,15 +134,34 @@ export function Reauth(props: {
         {props.what ?? t("admin.people.reauth.for_changes_to_people")}, enter your password
         {passwordOnly ? "" : t("admin.people.reauth.and_a_code")} again.
       </p>
-      <Field
-        label={t("admin.people.reauth.your_password")}
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={setPassword}
-        autoFocus
-      />
+      {provider === undefined ? null : (
+        <Button variant="secondary" onPress={() => void withProvider()}>
+          {t("admin.people.reauth.with_provider", { label: provider })}
+        </Button>
+      )}
+      {there ? (
+        <Note tone="blue">
+          {t("admin.people.reauth.provider_tab", { label: provider ?? "" })}{" "}
+          <Button
+            variant="link"
+            onPress={() => {
+              setThere(false);
+            }}
+          >
+            {t("admin.people.reauth.use_password")}
+          </Button>
+        </Note>
+      ) : (
+        <Field
+          label={t("admin.people.reauth.your_password")}
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={setPassword}
+          autoFocus
+        />
+      )}
       {passwordOnly ? null : (
         <Field
           label={t("admin.people.reauth.code_from_your_app_or")}
@@ -118,7 +178,11 @@ export function Reauth(props: {
         </Note>
       )}
       <div className={styles.actions}>
-        <Button type="submit" variant="dark" isDisabled={busy || password === ""}>
+        <Button
+          type="submit"
+          variant="dark"
+          isDisabled={busy || (there ? code.trim() === "" : password === "")}
+        >
           {t("admin.people.reauth.confirm_and_continue")}
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>

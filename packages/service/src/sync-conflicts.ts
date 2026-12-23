@@ -21,6 +21,7 @@ import {
   readSyncLink,
   readSyncRecordFiles,
   readSyncResolutions,
+  readSyncReviews,
   retrySyncFailure,
   type StoredSyncConflict,
   type StoredSyncFailure,
@@ -36,6 +37,19 @@ export interface SyncConflictView extends StoredSyncConflict {
   readonly title: string | null;
   /** A choice waiting for the next run, if one was made. */
   readonly chosen: { readonly keep: "here" | "there"; readonly chosenAt: string } | null;
+  /** Where a reviewer rejected the other side's version (S-497), if one did. */
+  readonly rejected: "here" | "there" | null;
+}
+
+/** A copy waiting for the receiving organization's review (S-497, D-750). */
+export interface SyncReviewView {
+  readonly recordId: string;
+  readonly title: string | null;
+  /** Where it is reviewed. */
+  readonly side: "here" | "there";
+  /** `busy`: behind another change of the record waiting there. */
+  readonly state: "waiting" | "busy";
+  readonly firstAt: string;
 }
 
 /** One record whose copy keeps failing, with its title here. */
@@ -51,6 +65,7 @@ export interface SyncConflictList {
   readonly direction: SyncLinkDirection;
   readonly conflicts: readonly SyncConflictView[];
   readonly failures: readonly SyncFailureView[];
+  readonly reviews: readonly SyncReviewView[];
 }
 
 /** This install's side of one conflict: its version as it would travel. */
@@ -95,6 +110,9 @@ export interface SyncConflictOperations {
     recordId: unknown,
   ): Promise<ServiceResult<{ readonly recordId: string; readonly retried: true }>>;
 }
+
+/** The most copies waiting for review one list shows. */
+const MAX_REVIEWS_SHOWN = 1000;
 
 /** A copy that failed this many runs in a row is left out (the run's own constant, D-359). */
 const FAILURES_BEFORE_EXCLUDED = 3;
@@ -151,6 +169,11 @@ export function syncConflictOperations(run: Runner): SyncConflictOperations {
     const choices = new Map(
       (await readSyncResolutions(tx, org, linkId)).map((r) => [r.id as string, r]),
     );
+    const rejected = new Map(
+      (await readSyncReviews(tx, org, linkId))
+        .filter((r) => r.state === "rejected")
+        .map((r) => [r.id as string, r]),
+    );
     const titles = await titlesOf(
       tx,
       org,
@@ -161,9 +184,14 @@ export function syncConflictOperations(run: Runner): SyncConflictOperations {
         const choice = choices.get(c.recordId);
         // A choice made over other states than these is no longer this conflict's.
         const live = choice?.localHash === c.localHash && choice.remoteHash === c.remoteHash;
+        const review = rejected.get(c.recordId);
         return Object.freeze({
           ...c,
           title: titles.get(c.recordId) ?? null,
+          rejected:
+            review?.localHash === c.localHash && review.remoteHash === c.remoteHash
+              ? review.side
+              : null,
           chosen: live ? Object.freeze({ keep: choice.keep, chosenAt: choice.chosenAt }) : null,
         });
       }),
@@ -180,11 +208,14 @@ export function syncConflictOperations(run: Runner): SyncConflictOperations {
         if (link === undefined || !isRecordId(linkId)) return UNKNOWN_LINK();
         const conflicts = await views(tx, org, linkId);
         const failing = await listSyncFailures(tx, org, linkId);
-        const titles = await titlesOf(
-          tx,
-          org,
-          failing.map((f) => f.recordId),
-        );
+        const reviews = (await readSyncReviews(tx, org, linkId))
+          .filter((r) => r.state !== "rejected")
+          .sort((a, b) => a.firstAt.localeCompare(b.firstAt))
+          .slice(0, MAX_REVIEWS_SHOWN);
+        const titles = await titlesOf(tx, org, [
+          ...failing.map((f) => f.recordId),
+          ...reviews.map((r) => r.id),
+        ]);
         return {
           ok: true,
           value: Object.freeze({
@@ -198,6 +229,17 @@ export function syncConflictOperations(run: Runner): SyncConflictOperations {
                   ...f,
                   title: titles.get(f.recordId) ?? null,
                   excluded: f.failures >= FAILURES_BEFORE_EXCLUDED,
+                }),
+              ),
+            ),
+            reviews: Object.freeze(
+              reviews.map((r) =>
+                Object.freeze({
+                  recordId: r.id,
+                  title: titles.get(r.id) ?? null,
+                  side: r.side,
+                  state: r.state === "busy" ? ("busy" as const) : ("waiting" as const),
+                  firstAt: r.firstAt,
                 }),
               ),
             ),
@@ -296,6 +338,17 @@ export function syncConflictOperations(run: Runner): SyncConflictOperations {
             ["recordId"],
             "conflict_changed",
             "The record changed since you read it (a run found new versions). Read it again.",
+          );
+        }
+        // A reviewer rejected that version on the side it would go to (S-497):
+        // sent again it would only be rejected again.
+        if (conflict.rejected !== null && conflict.rejected !== keep) {
+          return refusal(
+            ["keep"],
+            "rejected_in_review",
+            conflict.rejected === "here"
+              ? "This version was rejected in review here. Edit the record here instead, or keep this install's version."
+              : `This version was rejected in review on ${link.name}. Keep the version there, or change the record here first.`,
           );
         }
         if (body.confirm !== true) {

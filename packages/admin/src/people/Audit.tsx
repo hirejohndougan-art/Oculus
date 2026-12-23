@@ -229,6 +229,9 @@ function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
 ): string {
+  if (entry.action === "deleted") {
+    return t("audit.pack_removed", { name: entry.name ?? entry.key ?? "" });
+  }
   const verb =
     entry.subject === "theme"
       ? entry.action === "created"
@@ -447,6 +450,18 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
     // "Check my setup" (S-418, D-563): who asked and when, never the address.
     if (entry.kind === "setup_test_mail") return "Sent a test message from Check my setup";
+    // The database owner's sign-in kept on the server (S-599, D-751).
+    if (
+      entry.kind === "owner_sign_in_saved" ||
+      entry.kind === "owner_sign_in_used" ||
+      entry.kind === "owner_sign_in_forgotten"
+    ) {
+      return t(
+        entry.kind === "owner_sign_in_forgotten" && entry.actor === "automatic"
+          ? "audit.owner_sign_in_forgotten_automatic"
+          : `audit.${entry.kind}`,
+      );
+    }
     // Scheduled backups (T-130, D-284).
     if (entry.kind === "backups_changed")
       return "Changed backups (the schedule, or a backup asked for)";
@@ -478,7 +493,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     entry.role === null
       ? ""
       : `: ${grantText({ role: entry.role, siteId: entry.siteId, scope: entry.scope }, sites)}`;
-  return `${EVENTS[entry.kind] ?? entry.kind} ${subject}${role}`;
+  const what =
+    entry.kind === "provider_account_untied"
+      ? t("admin.people.audit.provider_untied")
+      : (EVENTS[entry.kind] ?? entry.kind);
+  return `${what} ${subject}${role}`;
 }
 
 /** A line's own key: each kind's ID, with the step for shares and the version for records and accessions. */

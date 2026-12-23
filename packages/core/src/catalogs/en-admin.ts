@@ -1089,12 +1089,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only accessions that list this item are shown. It is then settled on this loan and no longer due back.",
   "admin.loans.item.keep_choice": "{number}, received {day}",
   "admin.loans.item.keep_save": "Mark {name} as kept",
+  "admin.loans.said.extended": "Saved: this loan now ends {day}.",
+  "admin.loans.said.renewed": "Saved: this loan carries on from loan {number}.",
+  "admin.loans.said.kept": "Saved: {name} is kept for good.",
+  "admin.loans.said.never_out": "Saved: {name} is marked as never sent.",
+  "admin.loans.said.never_in": "Saved: {name} is marked as never received.",
+  "admin.loans.said.agreed": "Saved: this loan is agreed.",
+  "admin.loans.said.closed": "Saved: this loan is closed.",
+  "admin.loans.extend.title": "Extend this loan",
+  "admin.loans.extend.lead":
+    "Gives this loan a later end date. Every item still away is due back on it, in the move log too.",
+  "admin.loans.extend.ends": "The loan now ends",
+  "admin.loans.extend.note": "Why, and who asked",
+  "admin.loans.extend.note_help": "Kept with each item's move.",
+  "admin.loans.extend.save": "Extend the loan",
   "admin.loans.renew.title": "Renew this loan",
-  "admin.loans.renew.lead":
+  "admin.loans.renew.lead_out":
+    "Makes a new agreed loan to the same borrower that continues this one. The items you tick stay with them, due back on the new end date, and are settled here.",
+  "admin.loans.renew.lead_in":
     "Makes a new agreed loan from the same lender that continues this one. The items you tick go on to it and are settled here.",
   "admin.loans.renew.items": "Which items are renewed?",
   "admin.loans.renew.number": "The new loan's number",
-  "admin.loans.renew.number_help": "This loan is {number}. No two loans in share a number.",
+  "admin.loans.renew.number_help_out": "This loan is {number}. No two loans out share a number.",
+  "admin.loans.renew.number_help_in": "This loan is {number}. No two loans in share a number.",
   "admin.loans.renew.begins": "The new loan begins",
   "admin.loans.renew.ends": "The new loan ends",
   "admin.loans.renew.agreed_on": "Agreed on",
@@ -1133,6 +1150,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.nothing_moved": "Nothing on this loan has moved yet.",
   "admin.loans.papers.items_moved": "What moved, and its condition",
   "admin.loans.papers.left": "Left on",
+  "admin.loans.papers.earlier_loan": "On an earlier loan",
   "admin.loans.papers.arrived": "Arrived on",
   "admin.loans.papers.condition_then": "Condition then",
   "admin.loans.papers.went_back": "Went back on",
@@ -1461,6 +1479,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.reauth.confirm_and_continue": "Confirm and continue",
   "admin.people.reauth.cancel": "Cancel",
   "admin.people.reauth.email_me_a_code": "Email me a code",
+  // A person's accounts at the sign-in providers (S-444, D-742).
+  "admin.people.audit.provider_untied": "Untied the organization account of",
+  "people.provider_accounts.title": "Organization accounts",
+  "people.provider_accounts.lead":
+    "The accounts they sign in to Oculus with, besides their password. Each was tied to them the first time they used it, and no other account there can sign in as them.",
+  "people.provider_accounts.tied": "Tied on {when}",
+  "people.provider_accounts.off": "Turned off in Sign-in rules",
+  "people.provider_accounts.untie": "Untie",
+  "people.provider_accounts.untie_title": "Untie their {label} account?",
+  "people.provider_accounts.untie_label": "Untie the account",
+  "people.provider_accounts.untie_body":
+    "They are signed out wherever they signed in with it. The next {label} account that signs in with their email address and their Oculus code is tied to them instead, so first make sure that address there belongs to the right person. Their password still works.",
+  "people.provider_accounts.untied":
+    "Untied. They can sign in with {label} again to tie the account they use now.",
+  // Confirming with the organization's own account (S-442, D-740).
+  "admin.people.reauth.with_provider": "Confirm with {label} instead",
+  "admin.people.reauth.provider_tab":
+    "Sign in with {label} in the new tab. Then come back here and type your Oculus code.",
+  "admin.people.reauth.use_password": "Use my password",
+  "admin.people.reauth.tab_blocked":
+    "Your browser blocked the new tab. Allow it for this site, or use your password.",
+  "admin.people.reauth.provider_not_confirmed":
+    "Oculus hasn't seen a new sign-in with {label} in the last 5 minutes. Try it again, or use your password.",
   "admin.people.roles.roles": "Roles",
   "admin.people.roles.only_system_managers_and_site":
     "Only system managers and site managers can see roles.",
@@ -3074,7 +3115,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.the_update_job_s_status":
     "The update job's status can't be read. Look at ~/oculus-update.log on the server.",
   "admin.settings.updates.the_update_job_hasn_t_2":
-    "The update job hasn't run since then. Check the host's scheduled jobs (cron).",
+    "The update job hasn't run since then, so this site has stopped updating itself. Check the host's scheduled jobs (on SiteGround: Site Tools, Devs, Cron Jobs) for update.sh --when-due every 5 minutes, and read ~/oculus-update.log on the server.",
   "admin.settings.updates.up_to_date_with_github": "Up to date with GitHub.",
   "admin.settings.updates.updated_to_the_latest_version":
     "Updated to the latest version from GitHub at the last check.",
@@ -4099,6 +4140,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "auth.signin.or": "Or with your email address and password",
   "auth.signin.provider_failed":
     "That sign-in didn't work. Only people who already have an Oculus account and an authenticator app can sign in this way. Try again, or sign in with your password.",
+  "auth.signin.confirm_title": "Confirm it's you",
+  "auth.signin.confirmed":
+    "That worked. Close this tab, go back to the page you were on, and type your Oculus code there.",
+  "auth.signin.not_confirmed":
+    "That didn't confirm it's you. Close this tab and enter your Oculus password on the page you were on instead. If this keeps happening, your organization's account may not tell Oculus when you last signed in there.",
   "settings.providers.title": "Sign in with your organization's accounts",
   "settings.providers.lead":
     "Let people sign in with their Google Workspace, Microsoft Entra ID or other OpenID Connect accounts instead of their Oculus password. Oculus's own code is still asked for after it, so only people with an authenticator app can sign in this way. Accounts are still made and invited here, and matched by their email address; roles don't change.",
@@ -4377,7 +4423,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "packs.install": "Install {name}",
   "packs.update": "Update {name} (installed: {version})",
   "packs.installed": "{name} is installed.",
-  "packs.reauth_reason": "To install a pack or a theme",
+  "packs.reauth_reason": "To install or remove a pack or a theme",
+  "site_packs.title": "Ready-made sections for this site’s pages",
+  "site_packs.lead":
+    "Tick the packs to offer in this site’s page builder: they are in its Library, under Packs. Using a section copies it into the page, so changing this later never changes a page.",
+  "site_packs.unread": "The ready-made sections couldn’t be listed just now.",
+  "site_packs.save": "Save what the builder offers",
+  "site_packs.saved": "Saved. The page builder offers these packs.",
+  "packs.remove": "Remove {name}",
+  "packs.remove_title": "Remove the pack {name}?",
+  "packs.remove_help":
+    "Pages that already use its sections keep them. Nobody can add them to a page from the pack any more, unless it is installed again.",
+  "packs.remove_confirm": "Remove the pack",
+  "packs.removed": "{name} is removed.",
+  "audit.pack_removed": "Removed the pack “{name}”",
   // A site's Advanced design for the page builder (T-131f, D-247).
   "advanced_design.title": "Advanced design",
   "advanced_design.help":
@@ -4763,6 +4822,131 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server has no files folder (OCULUS_FILES_DIR), so there is nowhere to keep the fonts.",
   "printed_fonts.reauth": "Downloading a font needs your password again.",
   "printed_fonts.source": "Fonts: Noto Sans CJK, SIL Open Font License 1.1, from {source}",
+  // System settings › Sync links (S-495).
+  "settings.tab.sync_links": "Sync links",
+  "sync.links.title": "Sync links",
+  "sync.links.lead":
+    "A sync keeps a set of records the same here and in another Oculus install. Each install makes a key for its own set and gives it to the other; a link here uses the other install's key, and runs in the background.",
+  "sync.links.load_failed": "This couldn't be loaded. {problem}",
+  "sync.links.reauth": "To change sync keys and links",
+  "sync.links.no_secret_key":
+    "This server has no secret key (OCULUS_SECRET_KEY), so it can't keep the other install's key safely. Set one first.",
+  "sync.links.changed_meanwhile":
+    "The link changed meanwhile (a run, or someone else). It is shown as it is now: try again.",
+  "sync.links.links": "Links to other installs",
+  "sync.links.no_hosts":
+    "No sync can run yet: this server's settings list no other install. Whoever runs the server adds the other install's host to OCULUS_SYNC_HOSTS.",
+  "sync.links.hosts": "This server may sync with: {hosts}.",
+  "sync.links.host_unlisted":
+    "This link can't run: its host isn't listed in the server's OCULUS_SYNC_HOSTS setting.",
+  "sync.links.new_host_unlisted":
+    "This host isn't listed in the server's OCULUS_SYNC_HOSTS setting. You can make the link now, but it won't run until it is listed.",
+  "sync.links.none": "No links yet.",
+  "sync.links.caption": "Links to other installs, by name",
+  "sync.links.column.install": "Other install",
+  "sync.links.column.what": "What it copies",
+  "sync.links.column.last_run": "Last run (UTC)",
+  "sync.links.column.state": "State",
+  "sync.links.column.actions": "Actions",
+  "sync.links.its_key": "Its key ends in …{hint}",
+  "sync.links.through_key": "The set {set}, through the key {key}",
+  "sync.links.direction": "Which way",
+  "sync.links.direction.both": "Both ways",
+  "sync.links.direction.pull": "Only from the other install to here",
+  "sync.links.direction.push": "Only from here to the other install",
+  "sync.links.interval": "How often",
+  "sync.links.every_minutes": "Every {count} minutes",
+  "sync.links.every_hours": "{count, plural, one {Every hour} other {Every # hours}}",
+  "sync.links.every_days": "{count, plural, one {Every day} other {Every # days}}",
+  "sync.links.never_run": "It hasn't run yet.",
+  "sync.links.run_done":
+    "{time}: finished. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
+  "sync.links.run_more":
+    "{time}: did one batch, and goes on at the next run. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
+  "sync.links.run_reviewing": "Waiting for review: {count}.",
+  "sync.links.run_stopped": "{time}: stopped. {reason}",
+  "sync.links.stopped.format_differs":
+    "The two installs run versions of Oculus that can't sync with each other. Update the older one.",
+  "sync.links.stopped.host_not_allowed":
+    "The other install's host isn't listed in the server's OCULUS_SYNC_HOSTS setting.",
+  "sync.links.stopped.key_unreadable":
+    "The other install's key can't be opened with this server's secret key. Remove the link and make it again.",
+  "sync.links.stopped.local_key_not_permitted":
+    "The person who made the link may no longer sync its set, or the set is gone.",
+  "sync.links.stopped.local_key_revoked":
+    "The key it uses here is revoked. Remove the link and make it again with another key.",
+  "sync.links.stopped.no_secret_key": "This server has no secret key (OCULUS_SECRET_KEY).",
+  "sync.links.stopped.not_public": "The other install's address isn't a public one.",
+  "sync.links.stopped.remote_key_refused":
+    "The other install refused its key. It may be revoked there: ask for a new one.",
+  "sync.links.stopped.timeout": "The other install took too long to answer.",
+  "sync.links.stopped.too_many_records": "The set holds more records than a sync can carry.",
+  "sync.links.stopped.unreachable": "The other install couldn't be reached.",
+  "sync.links.stopped.other": "The reason given: {code}.",
+  "sync.links.see_conflicts":
+    "{count, plural, one {# record needs your choice} other {# records need your choice}}",
+  "sync.links.on": "On. Next run after {time} UTC.",
+  "sync.links.off": "Off",
+  "sync.links.turn_on": "Turn on {name}",
+  "sync.links.turn_off": "Turn off {name}",
+  "sync.links.turned_on": "{name} is on.",
+  "sync.links.turned_off": "{name} is off. Nothing is copied until it is turned on.",
+  "sync.links.run_now": "Run {name} now",
+  "sync.links.run_asked":
+    "{name} runs next time the server's background job does, usually within a few minutes.",
+  "sync.links.change": "Change {name}",
+  "sync.links.save_change": "Save the change",
+  "sync.links.changed": "{name} is changed.",
+  "sync.links.remove": "Remove {name}",
+  "sync.links.removed": "{name} is removed.",
+  "sync.links.new_link": "Make a link",
+  "sync.links.key_first":
+    "Make a sync key of your own below first: a link copies the records of that key's set.",
+  "sync.links.name": "Name of the other install",
+  "sync.links.url": "Its address",
+  "sync.links.url_help": "Where Oculus is there, starting https://",
+  "sync.links.remote_key": "The key it gave you",
+  "sync.links.remote_key_help":
+    "Made on the other install, on this same screen. It starts os_ and is kept sealed here: nobody can read it again.",
+  "sync.links.local_key": "Your key and set here",
+  "sync.links.local_key_help": "Only the records in this set are copied.",
+  "sync.links.key_option": "{key} ({set})",
+  "sync.links.set_gone": "a set that isn't listed for you",
+  "sync.links.choose": "Choose one",
+  "sync.links.as_you":
+    "The link copies the set's records to and from the other install as you, for as long as you are a system manager here.",
+  "sync.links.make_link": "Make the link",
+  "sync.links.made": "The link to {name} is made and on.",
+  "sync.links.keys": "Keys for other installs",
+  "sync.links.keys_lead":
+    "A key lets one other install read and change the records of one of your saved sets, as you. Give it only to the person who runs that install.",
+  "sync.links.no_keys": "No keys yet.",
+  "sync.links.keys_caption": "Sync keys, newest first",
+  "sync.links.column.key_for": "For",
+  "sync.links.column.set": "Set of records",
+  "sync.links.column.ends_in": "Ends in",
+  "sync.links.column.made": "Made",
+  "sync.links.revoke": "Revoke the key for {name}",
+  "sync.links.revoked_on": "Revoked {date}",
+  "sync.links.key_revoked": "The key for {name} is revoked.",
+  "sync.links.new_key": "Make a key",
+  "sync.links.set_first":
+    "Save a set of records on the Sets page first: a key is for one of your own sets.",
+  "sync.links.key_name": "Which install it is for",
+  "sync.links.key_set": "Your set of records",
+  "sync.links.key_set_help": "The other install can read and change only these records.",
+  "sync.links.make_key": "Make the key",
+  "sync.links.secret": "The new key, shown this once. Copy it now and send it safely:",
+  "sync.links.secret_done": "I have copied it",
+  "sync.links.confirm.revoke_title": "Revoke this key?",
+  "sync.links.confirm.revoke":
+    "The install that uses the key for {name} can no longer read or change the set here. This can't be undone; you can make another key.",
+  "sync.links.confirm.revoke_used": "These links here use it too, and will stop: {links}.",
+  "sync.links.confirm.revoke_yes": "Revoke it",
+  "sync.links.confirm.remove_title": "Remove this link?",
+  "sync.links.confirm.remove":
+    "Nothing more is copied to or from {name}, and the other install's key is forgotten here. Records already copied stay on both installs.",
+  "sync.links.confirm.remove_yes": "Remove it",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",
@@ -4811,6 +4995,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "sync.conflicts.confirm.yes": "Keep it",
   "sync.conflicts.kept_here": "Chosen. This install's version goes to {other} at the next run.",
   "sync.conflicts.kept_there": "Chosen. {other}'s version comes here at the next run.",
+  "sync.conflicts.column.since": "Waiting since (UTC)",
+  "sync.conflicts.rejected_here":
+    "{other}'s version was rejected in review here: needs your choice",
+  "sync.conflicts.rejected_there":
+    "This install's version was rejected in review on {other}: needs your choice",
+  "sync.conflicts.why_not_there":
+    "{other}'s version was rejected in review here, so it can't be kept from this screen. To take some of it, edit the record here.",
+  "sync.conflicts.why_not_here":
+    "This install's version was rejected in review on {other}, so it can't be sent again. Change the record here, or keep {other}'s version.",
+  "sync.conflicts.reviews": "Copies waiting for review",
+  "sync.conflicts.no_reviews": "No copy is waiting for review.",
+  "sync.conflicts.reviews_caption":
+    "Copies of published records held for approval, since the install that receives them reviews such changes",
+  "sync.conflicts.review_here":
+    "In this install's review queue. It is saved here once someone approves it.",
+  "sync.conflicts.review_there":
+    "In {other}'s review queue. It is saved there once someone approves it.",
+  "sync.conflicts.review_busy":
+    "Another change of this record waits for review first. The copy is offered again after that.",
   "sync.conflicts.failing": "Copies that keep failing",
   "sync.conflicts.no_failures": "No copy is failing.",
   "sync.conflicts.failing_caption": "Records whose copy to or from {other} failed",
@@ -5192,6 +5395,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server can't reach any Archivematica yet: its operator lists the Dashboard's and Storage Service's hosts in OCULUS_ARCHIVEMATICA_HOSTS.",
   "preservation.archivematica.hosts": "Hosts this server may reach: {hosts}.",
   "preservation.archivematica.private_allowed": "Addresses on private networks are allowed.",
+  "preservation.archivematica.folder_shared":
+    "No bag can be sent: another organization's Archivematica reads the same transfer folder, so it could read this organization's bags. The server's operator gives each organization a folder of its own.",
+  "preservation.archivematica.own_folder_setting":
+    "To give this organization its own, the operator sets, with that folder's full path:",
+  "preservation.archivematica.own_folder":
+    "Bags go in this organization's own transfer folder, so the path in the location above is that folder's.",
+  "preservation.archivematica.already_sent":
+    "This bag was sent before. Look at the list again, and confirm to send it a second time.",
+  "preservation.archivematica.again.title": "Send this bag again?",
+  "preservation.archivematica.again.done":
+    "Archivematica already holds this bag, sent {when}, as the package {aip}. Sending it again makes a second package of the same files there; it replaces nothing.",
+  "preservation.archivematica.again.maybe":
+    "This bag was sent {when} and may have reached Archivematica: look at its dashboard first. Sending it again may make a second package of the same files there.",
+  "preservation.archivematica.again.yes": "Send it again",
+  "preservation.archivematica.sent_before": "Sent before, {when}",
   "preservation.archivematica.folder_problem":
     "The transfer folder can't be used ({code}): the server's operator sets OCULUS_ARCHIVEMATICA_TRANSFER_DIR to a folder Archivematica reads through a transfer source location.",
   "preservation.archivematica.settings_title": "Your Archivematica",

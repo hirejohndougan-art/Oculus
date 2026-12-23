@@ -45,7 +45,7 @@ import { join } from "node:path";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { openFileStore } from "./file-store.js";
 import type { FileScanner } from "./file-scans.js";
-import { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
+import { EAD_NUMBERED_UNIT_MS, EAD_UNIT_MS, MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -942,6 +942,11 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     // says a background import takes it.
     const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
     expect(dry.needsJob).toBe(true);
+    // S-121, S-122: about how long it holds up others, a little more for a numbered unit.
+    const numbered = dry.units.length - MAX_EAD_IMPORT_UNITS;
+    expect(dry.lockSeconds).toBe(
+      Math.ceil((MAX_EAD_IMPORT_UNITS * EAD_UNIT_MS + numbered * EAD_NUMBERED_UNIT_MS) / 1000),
+    );
     const done = await service.importEad(at(w, w.cataloger), input({ content }));
     expect(codes(done)).toEqual(["too_many_units"]);
     expect(JSON.stringify(done)).toContain("in the background");

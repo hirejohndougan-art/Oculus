@@ -6,7 +6,7 @@
  * Nothing here decides who may install or checks a pack: the service does
  * both before it writes.
  */
-import { issue, type UserId, type Validated } from "@oculus/core";
+import { issue, type OrganizationId, type SiteId, type UserId, type Validated } from "@oculus/core";
 import type { Pack } from "@oculus/core/packs";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -114,4 +114,65 @@ export async function writePack(
     };
   }
   return { ok: true, value: Object.freeze({ revision: row.revision }) };
+}
+
+/**
+ * Removes the installed pack `key` still at `revision` (0832 logs it, with
+ * the transaction's actor); false when it has been installed again since.
+ */
+export async function deletePack(db: Queryable, key: string, revision: number): Promise<boolean> {
+  if (!PACK_KEY.test(key)) return false;
+  const gone = await db.execute(
+    sql`DELETE FROM public.packs WHERE key = ${key} AND revision = ${revision}`,
+  );
+  return gone === 1;
+}
+
+/** An installed pack as one site sees it: its JSON only when the site offers it. */
+export interface StoredSitePack {
+  readonly key: string;
+  readonly name: string;
+  readonly version: string;
+  readonly description: string | null;
+  readonly presets: number;
+  readonly offered: boolean;
+  readonly pack: unknown;
+}
+
+/** Every installed pack, by name, and whether the site's builder offers it (S-520, 0833). */
+export async function listSitePacks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly StoredSitePack[]> {
+  const rows = await db.rows<StoredSitePack>(sql`
+    SELECT p.key, p.name, p.version, p.pack ->> 'description' AS description,
+      CASE WHEN jsonb_typeof(p.pack -> 'presets') = 'array'
+           THEN jsonb_array_length(p.pack -> 'presets') ELSE 0 END AS presets,
+      s.pack_key IS NOT NULL AS offered,
+      CASE WHEN s.pack_key IS NOT NULL THEN p.pack END AS pack
+    FROM public.packs p
+    LEFT JOIN public.site_packs s ON s.pack_key = p.key
+      AND s.organization_id = ${organizationId}::uuid AND s.site_id = ${siteId}::uuid
+    ORDER BY p.name, p.key LIMIT 1000`);
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/** Makes `keys` (installed packs) the ones the site's builder offers. */
+export async function writeSitePacks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  keys: readonly string[],
+  actor: UserId,
+): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM public.site_packs
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND pack_key <> ALL (${[...keys]}::text[])`);
+  await db.execute(sql`
+    INSERT INTO public.site_packs (organization_id, site_id, pack_key, offered_by)
+    SELECT ${organizationId}::uuid, ${siteId}::uuid, k, ${actor}::uuid
+    FROM unnest(${[...keys]}::text[]) AS k
+    ON CONFLICT DO NOTHING`);
 }

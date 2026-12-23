@@ -7,7 +7,9 @@
  * stays sealed with it, so the old key has to stay in
  * `OCULUS_SECRET_KEY_PREVIOUS`, and a leaked old key (with a copy of the
  * database) still opens those secrets. This command runs
- * `resealSecondFactorSecrets` (second-factor.ts) until nothing a given key
+ * `resealSecondFactorSecrets` (second-factor.ts), the same for the Claude
+ * keys, the sign-in providers' secrets (S-445), the sync links' keys and
+ * Archivematica's (S-496), until nothing a given key
  * opens is left under an old one, then counts what is still sealed with a
  * key that isn't the current one:
  *
@@ -37,6 +39,7 @@ import { openDatabase, type Database } from "./client.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import { secondFactorKeyUse } from "./second-factor-key-loss.js";
 import { resealSecondFactorSecrets } from "./second-factor.js";
+import type { ResealedKind } from "./reseal-more.js";
 import { assistantKeyUse, resealAssistantKeys } from "./assistant.js";
 import {
   loadSecretKeyring,
@@ -80,6 +83,8 @@ export interface ResealReport {
     readonly underOldKey: number;
     readonly unopenable: number;
   };
+  /** The other secrets system managers pasted (reseal-more.ts, S-445). */
+  readonly more: readonly ResealedKind[];
 }
 
 /** Re-seals until a pass moves nothing (at most `MAX_RESEAL_PASSES`), then counts what is left. */
@@ -107,6 +112,8 @@ export async function resealUntilDone(
     if (previous.has(id)) claudeOld += n;
     else claudeLost += n;
   }
+  const { resealMore } = await import("./reseal-more.js");
+  const more = await resealMore(db, keys, MAX_RESEAL_PASSES);
   let underOldKey = 0;
   let factors = 0;
   let people = 0;
@@ -128,6 +135,7 @@ export async function resealUntilDone(
       underOldKey: claudeOld,
       unopenable: claudeLost,
     }),
+    more,
   });
 }
 
@@ -215,6 +223,26 @@ export async function runReseal(options: ResealOptions): Promise<number> {
     out(
       `${plural(report.claudeKeys.unopenable, "organization's Claude API key opens", "organizations' Claude API keys open")} with none of the keys given here: a system manager pastes the key again in System settings › Claude.`,
     );
+  }
+  for (const kind of report.more) {
+    if (kind.resealed > 0) {
+      out(`Re-sealed ${plural(kind.resealed, kind.one, kind.many)} with the current key.`);
+    }
+    if (kind.unopenable.length > 0) {
+      const n = kind.unopenable.length;
+      out(
+        `${plural(n, `${kind.one} opens`, `${kind.many} open`)} with none of the keys given here (${kind.unopenable.join(", ")}): for each, a system manager ${kind.remedy}. If anyone still has the key ${n === 1 ? "it was" : "they were"} sealed with, add that to ${PREVIOUS_SECRET_KEYS_VARIABLE} and run "${rerun}" again first.`,
+      );
+    }
+  }
+  const stillOld = report.more.filter((kind) => kind.underOldKey > 0);
+  if (stillOld.length > 0) {
+    for (const kind of stillOld) {
+      err(
+        `${plural(kind.underOldKey, `${kind.one} is`, `${kind.many} are`)} still sealed with an old key: a system manager saved one while this ran, or a server still runs with the old key. Restart every server with the new key, then run "${rerun}" again. Keep ${PREVIOUS_SECRET_KEYS_VARIABLE} until it says the old key may be removed.`,
+      );
+    }
+    return 1;
   }
   if (report.underOldKey > 0) {
     err(
