@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0858_offsite_storage.sql";
+export const CATALOG_DETAIL_MIGRATION = "0860_preservation_schedule.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -116,6 +116,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_words: "322234a243240bb3",
     file_texts: "7f97a8fcaa7a382b",
     final_deletions: "1aa611f56dbc2859",
+    fixity_alerts: "1a8e6f761093a36b",
     fixity_contents: "e1959527d101fa54",
     format_risk_marks: "9b5e4c4381ca0e4d",
     former_identifiers: "7d24389393f504ae",
@@ -206,6 +207,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5702234202a04224",
     preservation_copy_validations: "3f492c7ef9cbe49f",
     preservation_copy_waits: "c9d5c50d75ee332f",
+    preservation_schedule: "85d1af8c03423611",
     public_search_documents: "b28a32d011d8f7d7",
     public_subject_counts: "b7de5f220275a09d",
     public_submissions: "7f373e0397987840",
@@ -483,6 +485,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_words: "d3911508abd542dc",
     file_texts: "a051663ba637709a",
     final_deletions: "5587ab5db3baa92d",
+    fixity_alerts: "cc262eac9d8298fb",
     fixity_contents: "eaaa662c1b90b0cb",
     format_risk_marks: "9451e2349301272d",
     former_identifiers: "d93e4c0e019afa0b",
@@ -571,6 +574,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "57a8bf6454bff27f",
     preservation_copy_validations: "2886b901b5727298",
     preservation_copy_waits: "69fdaaf017f0dd69",
+    preservation_schedule: "42f7ae450050b969",
     public_search_documents: "340a52b428c5466b",
     public_subject_counts: "30da9a38d277cd9c",
     public_submissions: "aa3b9d9a6b44b7e4",
@@ -846,6 +850,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_words: "84330083f6ba010e",
     file_texts: "5dc562d2c545b708",
     final_deletions: "957b1034f936a042",
+    fixity_alerts: "c5292e3f68ae2a6d",
     format_risk_marks: "59af13497ca536bb",
     former_identifiers: "18d354224e674cd7",
     gift_designations: "c9d5b5ca925da40c",
@@ -933,6 +938,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "b3e400dd60976550",
     preservation_copy_validations: "38419e667487d44f",
     preservation_copy_waits: "e5a6ef6a6fe64ecf",
+    preservation_schedule: "d8a239c656f6506c",
     public_search_documents: "c1575816e59f0b28",
     public_subject_counts: "2a54ddffaf4b8ad4",
     public_submissions: "011ee191c53d6d36",
@@ -1186,7 +1192,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exit_versions: "c2df8dbbd8f66ca8",
     exits: "6e7f3665bb291086",
     file_fixity: "87d9be0beae9394d",
-    file_fixity_due: "46fe4c4be4a49630",
+    file_fixity_due: "edf35fcf33366d26",
     file_fixity_failures: "0807d11a5932217c",
     file_fixity_progress: "9f780fee9c8b756d",
     file_fixity_sweeps: "91139ab00ab6bace",
@@ -1206,6 +1212,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_text_words: "9d69414d9c8af504",
     file_texts: "64e23a62e1721413",
     final_deletions: "1ee93029b8605a35",
+    fixity_alerts: "6239cb731ba9e945",
     format_risk_marks: "a920b6650c17f395",
     former_identifiers: "e9447b58853b246e",
     gift_designations: "5c8597ce307fcc7c",
@@ -1293,6 +1300,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     preservation_copy_events: "5965943f38d6fb65",
     preservation_copy_validations: "15cb58401b63aebf",
     preservation_copy_waits: "b352266074e4d8c6",
+    preservation_schedule: "8d7e52cb1df381ea",
     public_search_documents: "6834cc02229a0fd8",
     public_subject_counts: "9764555cc72b767e",
     public_submissions: "dcb8a04939729cd6",

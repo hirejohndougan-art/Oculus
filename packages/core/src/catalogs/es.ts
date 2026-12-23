@@ -1213,7 +1213,7 @@ export const ES: MessageCatalog = Object.freeze({
   "mail.fixity.outcome.missing": "falta",
   "mail.fixity.outcome.unreadable": "no se puede leer",
   "mail.fixity.unnamed": "Un archivo (véalo en Oculus)",
-  "mail.fixity.in_record": ' de «{title}»',
+  "mail.fixity.in_record": " de «{title}»",
   "mail.fixity.second_copy": ", su segunda copia,",
   "mail.fixity.good_at": " La última comprobación correcta fue a las {when}.",
   "mail.fixity.subject_one": "Un archivo guardado no pasó su comprobación",

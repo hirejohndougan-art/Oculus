@@ -993,11 +993,12 @@ export function renderFixityFailed(
   const lines = files.slice(0, MAX_FIXITY_LINES).map((f) => {
     if (!FIXITY_OUTCOMES.has(f.outcome)) throw new MailContentError("bad_value");
     const what = say(`mail.fixity.outcome.${f.outcome}`);
-    const name = f.fileName === null ? say("mail.fixity.unnamed") : `"${titleInMail(f.fileName)}"`;
+    const name =
+      f.fileName === null ? say("mail.fixity.unnamed") : `"${titleInMail(f.fileName, language)}"`;
     const record =
       f.recordTitle === null
         ? ""
-        : say("mail.fixity.in_record", { title: titleInMail(f.recordTitle) });
+        : say("mail.fixity.in_record", { title: titleInMail(f.recordTitle, language) });
     const where = f.location === "second" ? say("mail.fixity.second_copy") : "";
     const good =
       f.goodAt === null ? "" : say("mail.fixity.good_at", { when: when(checkExpiry(f.goodAt)) });
@@ -1009,7 +1010,9 @@ export function renderFixityFailed(
     to,
     count === 1 ? say("mail.fixity.subject_one") : say("mail.fixity.subject_many", { count }),
     [
-      { text: say(count === 1 ? "mail.fixity.lead_one" : "mail.fixity.lead_many", { organization }) },
+      {
+        text: say(count === 1 ? "mail.fixity.lead_one" : "mail.fixity.lead_many", { organization }),
+      },
       ...lines,
       ...(more > 0 ? [{ text: say("mail.fixity.more", { count: more }) }] : []),
       { text: say("mail.fixity.fix") },
