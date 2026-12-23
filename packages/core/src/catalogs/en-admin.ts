@@ -6451,4 +6451,53 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "rights.due.title":
     "{count, plural, one {# right or license} other {# rights or licenses}} ending soon, or ended.",
   "rights.due.link": "Open Rights and licenses",
+  // Terms and signatures at entry and exit, and returns due (S-631).
+  "signing.title": "Signatures",
+  "signing.none.intake": "Whoever left these things hasn't signed for them.",
+  "signing.none.exit": "Whoever receives these things hasn't signed for them.",
+  "signing.sign.intake": "Sign for what was left",
+  "signing.sign.exit": "Sign for what was received",
+  "signing.save_first":
+    "Save any changes above first. Then hand over this screen: they read it and sign.",
+  "signing.terms": "Terms",
+  "signing.terms_accepted": "The terms they accepted",
+  "signing.no_terms": "This site has no terms yet. Write them below the list of intakes.",
+  "signing.agree.intake": "By signing, you confirm that you left what is listed above.",
+  "signing.agree.exit": "By signing, you confirm that you received what is listed above.",
+  "signing.agree.terms":
+    "By signing, you confirm that you left what is listed above and accept these terms.",
+  "signing.name": "Name of who signs",
+  "signing.draw": "Sign in the box with a finger, a pen or the mouse.",
+  "signing.pad": "Signature box",
+  "signing.clear": "Clear",
+  "signing.type_instead": "Type my name instead",
+  "signing.draw_instead": "Draw my signature instead",
+  "signing.type_name": "Your name, as your signature",
+  "signing.typed": "Signed by typing: {name}",
+  "signing.image": "Signature of {name}",
+  "signing.needed": "Sign in the box, or type your name.",
+  "signing.save": "Keep the signature",
+  "signing.line": "Signed by {name} on {when}",
+  "signing.taken_by": "with {name}",
+  "signing.changed": "It was changed after they signed. Ask them to sign again.",
+  "entry_terms.title": "What people accept when they leave things",
+  "entry_terms.none":
+    "Nothing yet. Write what you are liable for, what stays at the owner's risk, and what happens at the return day.",
+  "entry_terms.write": "Write the terms",
+  "entry_terms.change": "Change the terms",
+  "entry_terms.text": "Terms",
+  "entry_terms.help":
+    "Oculus offers words to start from. They are not legal advice: have someone who gives you that read them first. A change is for the next signature, and earlier ones keep what they accepted.",
+  "entry_terms.save": "Save the terms",
+  "returns.title": "Due back",
+  "returns.count":
+    "{count, plural, one {# thing left with you or sent out is due back.} other {# things left with you or sent out are due back.}}",
+  "returns.open.intake": "Open Intakes",
+  "returns.open.exit": "Open Exits",
+  "returns.state.overdue": "Due back since {when}",
+  "returns.state.soon": "Due back on {when}",
+  "returns.remind.lead":
+    "Emails everyone who may change these. Each one again only after a week. The owner isn't emailed.",
+  "returns.remind.sent":
+    "{sent, plural, =0 {No one was emailed} one {# person emailed} other {# people emailed}} about {reminded, plural, =0 {nothing} one {# return} other {# returns}}; {skipped, plural, =0 {none left out} other {# left out}}.",
 });

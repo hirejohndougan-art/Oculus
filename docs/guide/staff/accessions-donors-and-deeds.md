@@ -92,6 +92,26 @@ On an accession's deed page (**Deeds of gift**, then the accession's number), wh
   - **Make a donor link**: choose the site the form opens on and how many days it stays open, and optionally the donor's email to send it to. The link's note for staff is the accession's number. Its address is shown **once**: copy it, or use **Open on this tablet** for a donor who is with you.
 - **Mark the deed.** **Mark as sent** once the donor has the form. **Mark as signed** records the day the donor signed (today unless you change it; leave it empty if you don't know; it can't be after today). Marking it signed lets the accession's records go public again; if a mark holds published records back, Oculus offers to withdraw them. Every mark is kept in the deed's history.
 
+## Things that come in and go out
+
+**Intakes** is for anything that arrives before it is accessioned, or never will be: something left for identification, a possible gift, a deposit. **Exits** is for anything that leaves other than on a loan. You need Donor relations, or to manage the site.
+
+### Terms and signatures
+
+1. Below the list of intakes, choose **Write the terms**: what you are liable for, what stays at the owner's risk, and what happens at the return day. Oculus offers words to start from. They are not legal advice, so have your adviser read them.
+2. Enter the intake and save it. Then choose **Sign for what was left** and hand over the screen. The person reads the terms, and signs in the box with a finger, a pen or the mouse, or types their name.
+3. For an exit, choose **Sign for what was received** when it is handed over.
+
+The signature, the day and the terms they accepted are kept for good, and print on the receipt. If you later change what was left, its condition or the return day, Oculus says so and asks for a new signature.
+
+### Before something goes out
+
+Fill in **Authorised by** before you mark an exit as having left, for a while or for good. Oculus won't let it leave without it.
+
+### When something is due back
+
+Give the return day on an intake, or on an exit for a while. Two weeks before, and until it is settled, it is listed under **Due back** at the top of the list and noted on the site's first page. **Email reminders** tells the staff who may change it. The owner isn't emailed: ring or write to them yourself.
+
 ## Coming, not in Oculus yet
 
 These are built or being built, and described in your install's notes, but **not available yet**. Don't promise them to donors.

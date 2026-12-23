@@ -6385,3 +6385,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** `rights_records` (migration 0720) holds one site's right someone has, permission received or license granted, each save a version, never deleted; the records and the holder's own record one ever named are kept. It is staff only, read and changed by the site's whole-catalog viewers and editors, and never touches the public rights statement (D-011) or what the public may see.
 - **A holder "not found"** needs at least one recorded search (due diligence); a holder who isn't known has no name.
 - **Reminders** go, when a person sends them, to everyone who may edit the site, from each one's own number of days before its end and after it (`care_reminders` keeps what was sent, D-670). They name only the site's own records. The same sender and `date_reminder` email serve later features with dates.
+
+## D-712 — Entry terms and signatures: a site's own terms as versions, signatures kept beside intakes and exits with a digest of what was signed (S-631, on S-629; 2026-12-23, chat L5)
+
+- **Terms** (`entry_terms`, migration 0722) are each site's own words, saved by those with `donors.edit`; Oculus offers words to start from, used by nothing until a site saves its own.
+- **A signature** (`movement_signatures`, insert only) is drawn or typed as on the online deed (D-147, D-150), in front of staff, at the version and terms shown. It keeps the terms and a SHA-256 of the receipt's lines and terms, so a later change of either says the signature was for something else. Signing an intake dates its receipt.
+- **Authorised first:** an exit for a while, like one for good, can't be marked as having left without who authorised it, nor authorised after it left. Asked when it first leaves, so exits stored before still read.
+- **Returns due** within two weeks, or late, are listed, and reminders go to those with `donors.edit` there: owners and receivers are donor data.
