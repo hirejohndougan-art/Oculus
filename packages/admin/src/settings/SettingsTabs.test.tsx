@@ -33,12 +33,13 @@ function settingsRoutes(routes: readonly RouteObject[]): RouteObject[] {
 }
 
 describe("the settings' categories", () => {
-  it("are five, each with four to seven pages, and every page in just one", () => {
+  it("are six, each with four to seven pages, and every page in just one", () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.label())).toEqual([
       "Sites and records",
       "People and access",
       "Public sites",
-      "Files and preservation",
+      "Files",
+      "Preservation",
       "System",
     ]);
     const paths = SETTINGS_CATEGORIES.flatMap((c) => c.pages.map((p) => p.path));
@@ -84,7 +85,8 @@ describe("System settings' tabs", () => {
       "Sites and records",
       "People and access",
       "Public sites",
-      "Files and preservation",
+      "Files",
+      "Preservation",
       "System",
     ]);
     const system = within(categories).getByRole("tab", { name: "System" });

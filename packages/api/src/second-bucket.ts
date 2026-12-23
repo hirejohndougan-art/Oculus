@@ -50,6 +50,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable, Transform } from "node:stream";
+import { publicAddress, publicLookup } from "./update-github.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -124,11 +125,28 @@ function loopback(host: string): boolean {
 export function bucketSettings(env: Env): BucketSettingsResult {
   const given = env[SECOND_COPY_BUCKET_ENV]?.trim() ?? "";
   if (given === "") return { state: "not_set" };
-  const problem = (p: BucketProblem): BucketSettingsResult => ({ state: "problem", problem: p });
-  if ((env[SECOND_COPY_DIR_ENV]?.trim() ?? "") !== "") return problem("bucket_both_set");
+  if ((env[SECOND_COPY_DIR_ENV]?.trim() ?? "") !== "") {
+    return { state: "problem", problem: "bucket_both_set" };
+  }
+  return parseBucket({
+    address: given,
+    region: env[SECOND_COPY_BUCKET_REGION_ENV]?.trim() ?? "",
+    keyId: env[SECOND_COPY_BUCKET_KEY_ID_ENV]?.trim() ?? "",
+    secret: env[SECOND_COPY_BUCKET_SECRET_ENV]?.trim() ?? "",
+  });
+}
+
+/** A bucket's address, region (`us-east-1` when empty) and keys, checked (no request made). */
+export function parseBucket(given: {
+  readonly address: string;
+  readonly region: string;
+  readonly keyId: string;
+  readonly secret: string;
+}): Exclude<BucketSettingsResult, { readonly state: "not_set" }> {
+  const problem = (p: BucketProblem) => ({ state: "problem" as const, problem: p });
   let url: URL;
   try {
-    url = new URL(given);
+    url = new URL(given.address);
   } catch {
     return problem("bucket_bad_address");
   }
@@ -156,10 +174,9 @@ export function bucketSettings(env: Env): BucketSettingsResult {
   if (prefixParts.some((p) => !PREFIX_PART.test(p) || p === "." || p === "..")) {
     return problem("bucket_bad_address");
   }
-  const region = (env[SECOND_COPY_BUCKET_REGION_ENV]?.trim() ?? "") || "us-east-1";
+  const region = given.region || "us-east-1";
   if (!REGION.test(region)) return problem("bucket_bad_region");
-  const keyId = env[SECOND_COPY_BUCKET_KEY_ID_ENV]?.trim() ?? "";
-  const secret = env[SECOND_COPY_BUCKET_SECRET_ENV]?.trim() ?? "";
+  const { keyId, secret } = given;
   if (!KEY_ID.test(keyId) || secret.length < 8 || secret.length > 256 || /\s/.test(secret)) {
     return problem("bucket_no_keys");
   }
@@ -257,7 +274,14 @@ const amzDateOf = (ms: number): string =>
 export class BucketError extends Error {
   constructor(
     readonly code:
-      "unreachable" | "stalled" | "refused" | "missing" | "wrong_region" | "status" | "bad_answer",
+      | "unreachable"
+      | "private"
+      | "stalled"
+      | "refused"
+      | "missing"
+      | "wrong_region"
+      | "status"
+      | "bad_answer",
     readonly status: number | undefined,
     /** S3's own error code (`NoSuchBucket`, `AccessDenied` …), when it sent one. */
     readonly s3Code: string | undefined,
@@ -291,6 +315,8 @@ export interface BucketClientOptions {
   readonly now?: () => number;
   /** Tests only: how long no bytes may move. */
   readonly stallMs?: number;
+  /** Only addresses on the public internet are connected to (S-594: an address a person typed). */
+  readonly publicOnly?: boolean;
 }
 
 export interface BucketObjectInfo {
@@ -306,6 +332,7 @@ export interface BucketObjectInfo {
 export class BucketClient {
   private readonly now: () => number;
   private readonly stallMs: number;
+  private readonly publicOnly: boolean;
 
   readonly settings: BucketSettings;
 
@@ -318,6 +345,7 @@ export class BucketClient {
     }) as BucketSettings;
     this.now = options.now ?? Date.now;
     this.stallMs = options.stallMs ?? BUCKET_STALL_MS;
+    this.publicOnly = options.publicOnly === true;
   }
 
   /** The key of a content, as in the files folder. */
@@ -336,6 +364,11 @@ export class BucketClient {
   /** Sends one signed request; the answer's body is the caller's to read or drop. */
   send(req: BucketRequest): Promise<BucketAnswer> {
     const s = this.settings;
+    // An address written as an IP is never looked up, so it is checked here.
+    const literal = s.host.replace(/^\[|\]$/g, "");
+    if (this.publicOnly && isIP(literal) !== 0 && !publicAddress(literal)) {
+      return Promise.reject(new BucketError("private", undefined, undefined));
+    }
     const path = this.path(req.key);
     const query = req.query ?? {};
     const small = Buffer.isBuffer(req.body) ? req.body : undefined;
@@ -397,6 +430,7 @@ export class BucketClient {
         headers: { ...headers, authorization },
         // A connection of its own; certificates checked (the default).
         agent: false,
+        ...(this.publicOnly ? { lookup: publicLookup } : {}),
       });
       let stall: NodeJS.Timeout | undefined;
       const bump = () => {
@@ -425,8 +459,9 @@ export class BucketClient {
       // The stall watches bytes moving: a body being sent, or the answer's.
       if (streamed !== undefined) bump();
       if (req.signal?.aborted === true) onAbort();
-      outgoing.on("error", () => {
-        fail(new BucketError("unreachable", undefined, undefined));
+      outgoing.on("error", (error: NodeJS.ErrnoException) => {
+        const refused = error.code === "EOCULUSPRIVATEADDRESS";
+        fail(new BucketError(refused ? "private" : "unreachable", undefined, undefined));
       });
       outgoing.on("response", (answer) => {
         if (over) {

@@ -11,6 +11,7 @@
 import type { OrganizationId } from "@oculus/core";
 import { archivematicaKeyContext } from "./archivematica.js";
 import type { Queryable } from "./client.js";
+import { offsiteSecretContext } from "./offsite.js";
 import { openSecret, sealSecret, sealedUnderOldKey, type SecretKeyring } from "./secret-key.js";
 import { providerSecretContext } from "./sign-in-providers.js";
 import { sql, type Sql } from "./sql.js";
@@ -148,6 +149,28 @@ const KINDS: readonly SealedKind[] = [
               AND storage_key_sealed = ${r.storage}`,
         },
       ]),
+  },
+  {
+    // The organization's own off-site storage (S-594, D-781).
+    table: "offsite_settings",
+    one: "off-site storage secret",
+    many: "off-site storage secrets",
+    remedy: "pastes it again in Settings › Off-site copies",
+    read: async (db) =>
+      (
+        await db.rows<{ organization_id: string; organization: string; sealed: Buffer }>(sql`
+          SELECT s.organization_id::text AS organization_id, o.name AS organization,
+                 s.secret_sealed AS sealed
+          FROM public.offsite_settings s JOIN public.organizations o ON o.id = s.organization_id
+          ORDER BY o.name, s.organization_id`)
+      ).map((r) => ({
+        sealed: r.sealed,
+        context: offsiteSecretContext(r.organization_id),
+        name: r.organization,
+        replace: (box) => sql`
+          UPDATE public.offsite_settings SET secret_sealed = ${box}
+          WHERE organization_id = ${r.organization_id}::uuid AND secret_sealed = ${r.sealed}`,
+      })),
   },
 ];
 

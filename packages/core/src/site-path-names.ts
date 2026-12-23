@@ -35,6 +35,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // A person's own public profile (T-201).
   "my-profile",
   // System settings › Text on pages (S-619) and Printed fonts (S-127d).
+  "offsite",
   "page-text",
   "printed-fonts",
   // System settings › Backups (T-130a).

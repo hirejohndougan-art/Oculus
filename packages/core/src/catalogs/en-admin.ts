@@ -4795,7 +4795,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.category.records": "Sites and records",
   "settings.category.people": "People and access",
   "settings.category.public": "Public sites",
-  "settings.category.files": "Files and preservation",
+  "settings.category.files": "Files",
+  "settings.category.preservation": "Preservation",
   "settings.category.system": "System",
   "printed_fonts.tab": "Fonts for printed forms",
   "printed_fonts.title": "Fonts for printed forms",
@@ -5379,6 +5380,80 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.finish_confirm_text":
     "{waiting} items not checked will be marked missing, and {elsewhere} found elsewhere will be reported. It can't be reopened.",
   "inventory.finish_confirm": "Finish the inventory",
+  // Off-site copies (S-594, D-781).
+  "offsite.tab": "Off-site copies",
+  "offsite.title": "Off-site copies",
+  "offsite.lead":
+    "Copies of your files in your organization's own storage somewhere else, so a fire, a flood or a lost server doesn't take the only ones. It works with any S3-compatible service, such as Backblaze B2, Wasabi or Amazon S3. You open the account and pay for it.",
+  "offsite.not_permitted": "Only system managers can set up off-site copies.",
+  "offsite.unreadable": "The off-site copies couldn't be read: {problem}",
+  "offsite.reauth": "To change off-site copies",
+  "offsite.off": "Off-site copies are off. Nothing is sent anywhere.",
+  "offsite.not_reached": "On. The background job starts within a few minutes.",
+  "offsite.reached": "On. The storage last answered {when, date, medium}.",
+  "offsite.problem_since": "Copies aren't being sent since {when, date, medium}: {problem}",
+  "offsite.problem":
+    "{problem, select, bad_address {the address isn't a bucket's.} not_https {the address must start with https://.} bad_region {the region is wrong for that bucket.} bad_keys {the access key isn't in the form a storage service gives.} secret_unreadable {the server's secret key has changed. Enter the storage's secret again.} private_address {the address is on a private network, which this server doesn't allow.} unreachable {the storage couldn't be reached.} stalled {the storage stopped answering.} refused {the storage refused the access key. Check that it may read, write, list and delete in that bucket.} missing {there is no bucket at that address.} other_organization {the storage belongs to another organization in Oculus.} other_install {the storage was filled by another copy of Oculus.} not_empty {that folder holds other files. Oculus only fills an empty one.} mark_lost {the storage no longer holds the file that marks it as yours. It may have been emptied.} other {the storage answered in a way Oculus doesn't understand.}}",
+  "offsite.now_title": "What is there",
+  "offsite.copied":
+    "{count, plural, =0 {No files copied yet} one {# file copied, {size}} other {# files copied, {size}}}",
+  "offsite.waiting":
+    "{count, plural, one {# file waiting to be sent, {size}} other {# files waiting to be sent, {size}}}",
+  "offsite.none_waiting": "No files waiting",
+  "offsite.held_back":
+    "{count, plural, one {# file held back: its copy here failed its check, or the virus scan found it infected} other {# files held back: their copies here failed their check, or the virus scan found them infected}}",
+  "offsite.failing_title": "Couldn't be sent",
+  "offsite.failing_line": "{name}: {why}",
+  "offsite.failure":
+    "{failure, select, source_gone {it isn't on this server.} source_changed {the copy on this server isn't what was uploaded. See Fixity checks.} occupied {a different file is already in its place off-site. Oculus leaves it alone.} not_right {it didn't arrive as it was sent. It is tried again.} too_large {it takes too long to send in one go. It is tried again.} missing {it is gone from the storage. It is sent again.} changed {the copy in the storage isn't what was sent.} other {the storage didn't take it. It is tried again.}}",
+  "offsite.no_name": "a file with no name kept",
+  "offsite.settings_title": "Your storage",
+  "offsite.enabled": "Copy every file to this storage",
+  "offsite.what_is_sent":
+    "Every original is sent: files on public records and private ones, accession and deed papers, and logos. Anyone who can open the storage can read them, so keep the bucket private.",
+  "offsite.address": "Address",
+  "offsite.address_help":
+    "The service's address, then your bucket's name, then a folder if you like: https://s3.us-west-002.backblazeb2.com/my-bucket/oculus. The folder must be empty.",
+  "offsite.region": "Region",
+  "offsite.region_help": "As the service names it, such as us-west-002.",
+  "offsite.key_id": "Access key ID",
+  "offsite.key_id_help": "A key that may read, write, list and delete in that bucket only.",
+  "offsite.secret": "Access key secret",
+  "offsite.secret_help":
+    "Kept encrypted and never shown again. Enter it again when you change the address or the key.",
+  "offsite.secret_saved": "Saved, ending {hint}; leave empty to keep it",
+  "offsite.bags": "Copy finished bags too",
+  "offsite.take_over":
+    "This Oculus was restored or moved, and the storage is its own now. Tick this only if the other copy of Oculus is no longer used.",
+  "offsite.save": "Save",
+  "offsite.saved_on": "Saved. Copying starts within a few minutes.",
+  "offsite.saved_off": "Saved. Off-site copies are off; what was sent stays there.",
+  "offsite.check": "Check the storage",
+  "offsite.check_ok": "The storage answered, and it is yours to use.",
+  "offsite.check_problem": "The storage can't be used: {problem}",
+  "offsite.conflict": "Someone else saved these settings meanwhile. Look at them again, then save.",
+  "offsite.two_step":
+    "These settings decide where every file is sent, so your account needs two-step sign-in. Set it up first.",
+  "offsite.only_title": "Kept only off-site",
+  "offsite.only_lead":
+    "When a record is withdrawn or a file is removed here, its off-site copy stays until someone deletes it here.",
+  "offsite.only_none": "Nothing is kept only off-site.",
+  "offsite.only_count":
+    "{count, plural, one {# file, {size}, is no longer in Oculus.} other {# files, {size}, are no longer in Oculus.}}",
+  "offsite.copy_line": "{name}, {size}, copied {when, date, medium}.",
+  "offsite.listed": "The {count} newest are listed.",
+  "offsite.bags_title": "Bags off-site",
+  "offsite.remove_one": "Delete",
+  "offsite.remove_one_label": "Delete {name} from the off-site storage",
+  "offsite.remove_all": "Delete them all",
+  "offsite.removal_waiting": "Being deleted within a few minutes.",
+  "offsite.removal_asked":
+    "{count, plural, =0 {Nothing was deleted: it is in use again, or was already asked for.} one {# copy will be deleted within a few minutes.} other {# copies will be deleted within a few minutes.}}",
+  "offsite.confirm_title": "Delete from the off-site storage?",
+  "offsite.confirm_label": "Delete for good",
+  "offsite.confirm_all":
+    "{count, plural, one {The # file kept only off-site is deleted for good. It may be the last copy.} other {All # files kept only off-site are deleted for good. They may be the last copies.}}",
+  "offsite.confirm_one": "{name} is deleted for good. It may be the last copy.",
   // Two-way Archivematica (T-144b6, D-548).
   "preservation.history.archivematica":
     "In the organization's Archivematica: AIP {aip}, its file {file}, linked {when, date, medium}.",

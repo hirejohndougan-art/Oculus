@@ -369,6 +369,7 @@ export type {
   ArchivematicaSettingsView,
   TransferView,
 } from "./archivematica.js";
+export type { OffsiteOperations, OffsiteSettingsInput, OffsiteView } from "./offsite.js";
 export type {
   CopyPassOptions,
   CopyPassResult,

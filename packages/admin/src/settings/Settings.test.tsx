@@ -1137,8 +1137,8 @@ describe("virus scanning off (S-040b)", () => {
     // John (2026-12-07): no warning on every page; only the Virus scanning tab says it.
     await screen.findByRole("heading", { level: 1, name: "System settings" });
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
-    // Its tab is under Files and preservation (S-562), whose tab opens it.
-    const files = screen.getAllByRole("tab", { name: "Files and preservation" });
+    // Its tab is under Files (S-562, S-594), whose tab opens it.
+    const files = screen.getAllByRole("tab", { name: "Files" });
     expect(files).toHaveLength(1);
     expect(files[0]?.getAttribute("href")).toBe("/settings/files");
   });

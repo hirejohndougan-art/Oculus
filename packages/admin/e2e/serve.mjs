@@ -51,7 +51,8 @@ const stop = async () => {
     rmSync(seedFile, { force: true });
     rmSync(filesDir, { recursive: true, force: true });
     rmSync(`${seedFile}.root-recovery.json`, { force: true });
-    rmSync(`${seedFile}.root-recovery.json.session`, { force: true });
+    rmSync(`${seedFile}.root-recovery.json.key`, { force: true });
+    rmSync(`${seedFile}.root-recovery.json.key.used`, { force: true });
     process.exit(0);
   }
 };

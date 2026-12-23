@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OrganizationId, UserId } from "@oculus/core";
 import { acceptInvitation, createInvitation, type InvitationMessage } from "./accounts.js";
 import { archivematicaKeyContext } from "./archivematica.js";
+import { offsiteSecretContext } from "./offsite.js";
 import { openDatabase, type Database } from "./client.js";
 import { migrate } from "./migrate.js";
 import { runReseal, runResealCli, resealUntilDone } from "./reseal-secrets-cli.js";
@@ -216,6 +217,7 @@ describe("npm run reseal-secrets", () => {
       "visitors' sign-in secrets",
       "sync links' keys",
       "Archivematica keys",
+      "off-site storage secrets",
     ]);
     // Back under the test key for anything after.
     await resealUntilDone(
@@ -400,6 +402,35 @@ describe("npm run reseal-secrets", () => {
       expect(text).not.toContain("may now be removed");
       expect(await opens(id, FAKE_TEST_SECRET_KEY)).toBe("an-invented-secret-of-Raced");
     });
+  });
+
+  it("reseals the off-site storage's secret (S-594)", async () => {
+    const context = offsiteSecretContext(organization);
+    const old = loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY });
+    await db.execute(sql`
+      INSERT INTO public.offsite_settings
+        (organization_id, enabled, address, region, key_id, secret_sealed, secret_hint, bags,
+         target_id, version, changed_by)
+      VALUES (${organization}::uuid, false, 'https://s3.example.org/invented', 'us-east-1',
+              'AKIDFAKE', ${sealSecret(old, Buffer.from("invented-secret"), context)}, 'cret',
+              false, ${randomUUID()}::uuid, 1, ${`user:${root}`})`);
+    const { done, lines } = run({
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2,
+      OCULUS_SECRET_KEY_PREVIOUS: FAKE_TEST_SECRET_KEY,
+    });
+    expect(await done).toBe(0);
+    expect(lines.join("\n")).toContain("Re-sealed 1 off-site storage secret with the current key.");
+    expect(lines.join("\n")).not.toContain("invented-secret");
+    const [row] = await db.rows<{ sealed: Buffer; version: number }>(
+      sql`SELECT secret_sealed AS sealed, version FROM public.offsite_settings`,
+    );
+    const now = loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2 });
+    expect(openSecret(now, row?.sealed ?? Buffer.alloc(0), context)?.toString()).toBe(
+      "invented-secret",
+    );
+    expect(row?.version).toBe(1);
+    expect(openSecret(old, row?.sealed ?? Buffer.alloc(0), context)).toBeUndefined();
+    await db.execute(sql`DELETE FROM public.offsite_settings`);
   });
 
   it("reseals sync links' and Archivematica's keys, naming those no given key opens (S-496)", async () => {

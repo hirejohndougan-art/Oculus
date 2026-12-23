@@ -269,6 +269,7 @@ import type { UsageStatisticsOperations } from "./usage-statistics.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
+import type { OffsiteOperations } from "./offsite.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -1151,6 +1152,7 @@ export interface RecordService
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
+    OffsiteOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -8189,6 +8191,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "listBagsSentBefore",
         "runArchivematica",
       ],
+    ),
+    // Off-site copies in the organization's own storage (S-594, D-781): its settings screen only.
+    ...onDemand<OffsiteOperations>(
+      async () => (await import("./offsite.js")).offsiteOperations(db, run),
+      ["offsiteCopies", "saveOffsiteSettings", "offsiteConnection", "removeOffsiteCopies"],
     ),
     // A public site's languages (T-139a4b, D-611): its settings screen only.
     ...onDemand<SiteLanguageOperations>(

@@ -1,6 +1,6 @@
 /**
- * System settings' tabs in five categories, each with its pages as a row of
- * smaller sub-tabs (S-562, John's option B, D-540). Every page keeps its own
+ * System settings' tabs in six categories, each with its pages as a row of
+ * smaller sub-tabs (S-562, John's option B, D-540; six since D-781). Every page keeps its own
  * address; a category's tab opens its first page. Both rows follow the ARIA
  * tab pattern: one tab of a row is in the Tab order, the arrow keys (and
  * Home and End) move along the row, Enter or Space opens the tab. The page
@@ -27,7 +27,7 @@ export interface SettingsCategory {
   readonly pages: readonly SettingsPage[];
 }
 
-/** The five categories and their pages, in order (S-562). */
+/** The six categories and their pages, in order (S-562, S-594). */
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: "records",
@@ -93,10 +93,18 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     pages: [
       { path: "files", label: () => t("admin.settings.settings.virus_scanning") },
       { path: "removed-files", label: () => t("admin.settings.settings.removed_files") },
-      { path: "preservation", label: () => t("preservation.formats.tab") },
-      { path: "fixity", label: () => t("preservation.fixity.tab") },
       { path: "page-text", label: () => t("settings.tab.page_text") },
       { path: "bags", label: () => t("preservation.bags.tab") },
+    ],
+  },
+  {
+    // Split from Files, which was full (S-594, D-781).
+    id: "preservation",
+    label: () => t("settings.category.preservation"),
+    pages: [
+      { path: "preservation", label: () => t("preservation.formats.tab") },
+      { path: "fixity", label: () => t("preservation.fixity.tab") },
+      { path: "offsite", label: () => t("offsite.tab") },
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
     ],
   },
