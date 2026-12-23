@@ -129,6 +129,7 @@ const ORGANIZATION_ROUTES = [
   "settings/fixity",
   "settings/bags",
   "settings/archivematica",
+  "settings/printed-fonts",
   "settings/setup",
   "settings/health",
   "settings/problems",
