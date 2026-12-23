@@ -72,6 +72,8 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 
 // Packs and the directory (T-123b, T-123c): system managers only, loaded when shown.
+// Which of them the site's page builder offers (S-520): its managers.
+const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
@@ -753,6 +755,9 @@ function ThemesTab(props: {
         ) : null}
         {save.data === undefined ? null : <Warnings view={save.data.settings} />}
       </section>
+      <Suspense fallback={null}>
+        <SitePacks siteId={props.siteId} />
+      </Suspense>
       {props.systemManager ? <StarterThemes /> : null}
       {props.systemManager ? (
         <Suspense fallback={null}>

@@ -16,10 +16,16 @@
  * item out, bringing it back, its arrival and its departure are each
  * written with the loan edit naming them, or neither is.
  *
- * **A renewal** (`renewLoan`, T-076b2b): the items of a loan in still here go
- * on a new agreed loan from the same lender that continues the old one, made
- * from the loan as stored, never from a copy the caller sends. The old loan
- * isn't edited: core settles its items by the new loan naming it.
+ * **A renewal** (`renewLoan`, T-076b2b): the items of a loan in still here,
+ * or of a loan out still away (T-076b3, D-830), go on a new agreed loan with
+ * the same lender or borrower that continues the old one, made from the loan
+ * as stored, never from a copy the caller sends. The old loan isn't edited:
+ * core settles its items by the new loan naming it.
+ *
+ * **A loan out's extension** (`extendLoan`, T-076b3) gives the same loan a
+ * later end. An extension and a renewal of a loan out both record another
+ * `loan_out` move for each item away, due back on the new end date, in the
+ * same save: the move log and the loan never give two dates.
  *
  * **Who.** Reading loans takes `records.view` from a whole-catalog grant on
  * any site, and shows only loans whose every record (items and the lender
@@ -54,6 +60,8 @@ import {
   loanOutMove,
   loanProblems,
   loanState,
+  logLocation,
+  moveHistory,
   newLoanId,
   overdueLoans,
   reindexLoans,
@@ -64,6 +72,7 @@ import {
   withConditionCheck,
   withLoan,
   withMove,
+  whereabouts,
   DEFAULT_STORAGE_LEVELS,
   type Access,
   type Accession,
@@ -212,9 +221,22 @@ export interface LoanOperations {
     }>
   >;
   /**
-   * Renews an agreed loan in as a new loan that continues it (T-076b2b): the
-   * same lender, and the chosen items still here (all of them when
-   * `recordIds` is left out). `renewal` is `{ number, beginOn, endOn,
+   * Gives an agreed loan out a later end date (T-076b3): `extension` is
+   * `{ endOn, agreedOn, note? }`. Each item still with the borrower gets
+   * another `loan_out` move on `agreedOn`, where it is now, due back on the
+   * new end date; items not sent yet are simply covered by it. The same end
+   * date is taken when only the move log's dates are behind.
+   */
+  extendLoan(
+    context: unknown,
+    loanId: unknown,
+    extension: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<{ readonly loan: LoanView; readonly moves: readonly StorageMove[] }>>;
+  /**
+   * Renews an agreed loan as a new loan that continues it (T-076b2b, loans
+   * out T-076b3): the same lender or borrower, and the chosen items still
+   * here (or still away; all of them when `recordIds` is left out). `renewal` is `{ number, beginOn, endOn,
    * agreedOn }` with, optionally, `authorisedBy`, `note` and `recordIds`, and
    * `purpose`, `terms`, `valuation` and `insurance`, each carried over from
    * the loan when left out and dropped when null.
@@ -290,6 +312,7 @@ const LOAN_INPUT_KEYS = [
   "note",
   "items",
 ];
+const EXTENSION_KEYS = ["endOn", "agreedOn", "note"];
 /** What a renewal carries over from the loan it continues unless given (null drops it). */
 const CARRIED_KEYS = ["purpose", "terms", "valuation", "insurance"] as const;
 const RENEWAL_KEYS = [
@@ -427,6 +450,23 @@ function logOf(org: OrganizationId, stored: StoredStorage): MoveLog | undefined 
   if (!index.ok) return undefined;
   const log = indexMoves(index.value, stored.moves);
   return log.ok ? log.value : undefined;
+}
+
+/**
+ * A refusal when the book after a move gives any loan but `loanId` a problem
+ * it didn't have before it (second review).
+ */
+function otherLoanTrouble(before: LoanBook, after: LoanBook, loanId: LoanId): Refusal | undefined {
+  const was = loanProblems(before);
+  const is = loanProblems(after);
+  if (!was.ok || !is.ok) return UNREADABLE();
+  const key = (id: LoanId, i: Issue): string => `${id} ${i.code} ${JSON.stringify(i.path)}`;
+  const had = new Set(was.value.flatMap((p) => p.problems.map((i) => key(p.loanId, i))));
+  return is.value.some(
+    (p) => p.loanId !== loanId && p.problems.some((i) => !had.has(key(p.loanId, i))),
+  )
+    ? refusal(["otherLoans"], "affects_other_loan", "This move would give another loan a problem.")
+    : undefined;
 }
 
 /** The organization's loans as stored, checked together against its move log. */
@@ -569,6 +609,104 @@ export function loanOperations(run: Runner): LoanOperations {
   ): Promise<ConditionLog | undefined> {
     const checks = indexConditionChecks(org, await readConditionChecks(tx, org));
     return checks.ok ? checks.value : undefined;
+  }
+
+  /**
+   * Another `loan_out` for each of `recordIds`, away with the borrower of
+   * `loan` (T-076b3), on `day`, where the item is now and due back on
+   * `loan`'s end date: the moves an extension or a renewal makes, and the
+   * book with them. An item the log already has due that day needs none. All
+   * or none: one that can't be dated refuses them all.
+   */
+  async function dueAgain(
+    tx: Queryable,
+    b: StoredLoanBook,
+    loan: Loan,
+    recordIds: readonly RecordId[],
+    day: unknown,
+    note: string,
+  ): Promise<{ ok: true; moves: readonly StorageMove[]; book: LoanBook; now: Date } | Refusal> {
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(day)) {
+      return refusal(["agreedOn"], "invalid_date", "agreedOn must be a day written YYYY-MM-DD.");
+    }
+    // As for going out (T-171b2, D-603): staying away longer needs a consent too.
+    const nagpra = await nagpraRefusal(tx, loan.organizationId, recordIds, day, (r) => [
+      "items",
+      loan.items.findIndex((i) => i.recordId === r),
+      "recordId",
+    ]);
+    if (nagpra !== undefined) return nagpra;
+    const now = new Date(await storageNow(tx));
+    let log = b.log;
+    const moves: StorageMove[] = [];
+    for (const recordId of recordIds) {
+      const j = loan.items.findIndex((i) => i.recordId === recordId);
+      const refused = (code: string, message: string): Refusal =>
+        refusal(["items", j, "recordId"], code, `Item ${String(j + 1)} on this loan: ${message}`);
+      const at = whereabouts(log, recordId);
+      const history = moveHistory(log, recordId);
+      const last = history.ok ? history.value.at(-1) : undefined;
+      if (!at.ok || at.value === null || last === undefined) return UNREADABLE();
+      if (at.value.expectedReturnOn === loan.endOn) continue;
+      const place = logLocation(log, last.locationId);
+      if (place?.kind !== "external" || place.agentId !== loan.agentId) {
+        return refused(
+          "not_with_borrower",
+          "the move log doesn't have it with the borrower now. Record where it is first.",
+        );
+      }
+      if (day < last.movedOn) {
+        return refused("before_last_move", `it moved on ${last.movedOn}, after that day.`);
+      }
+      const made = createStorageMove(
+        {
+          organizationId: loan.organizationId,
+          recordId,
+          locationId: last.locationId,
+          movedOn: day,
+          reason: "loan_out",
+          expectedReturnOn: loan.endOn,
+          note,
+        },
+        now,
+      );
+      if (!made.ok) return { ok: false, issues: made.issues };
+      const next = withMove(log, made.value, now);
+      if (!next.ok) {
+        return {
+          ok: false,
+          issues: next.issues.map((i) => issue(["items", j], i.code, i.message)),
+        };
+      }
+      // The log keeps the first date for an item that went on to a second
+      // place of the borrower's (storage.ts): never saved half extended.
+      const dated = whereabouts(next.value, recordId);
+      if (!dated.ok || dated.value?.expectedReturnOn !== loan.endOn) {
+        return refused(
+          "due_unchanged",
+          "it went on to a second place, so the move log keeps its first due date. Record its return, then lend it again.",
+        );
+      }
+      log = next.value;
+      moves.push(made.value);
+    }
+    const book = reindexLoans(b.book, log);
+    if (!book.ok) return UNREADABLE();
+    return { ok: true, moves, book: book.value, now };
+  }
+
+  /** Writes `moves` as `userId`, in the save's own transaction. */
+  async function writeMoves(
+    tx: Queryable,
+    org: OrganizationId,
+    moves: readonly StorageMove[],
+    userId: string,
+  ): Promise<Refusal | undefined> {
+    for (const m of moves) {
+      const written = await insertStorageMove(tx, org, m.id, m, userId, m.recordedAt);
+      if (!written.ok) return UNKNOWN_RECORD(["items"]);
+    }
+    return undefined;
   }
 
   /** Checks a candidate loan's records exist here, and the person may edit them all. */
@@ -760,6 +898,8 @@ export function loanOperations(run: Runner): LoanOperations {
           const day = await today(tx, who.organizationId);
           for (const item of view.state.items) {
             if (item.settledBy !== null && item.started === null) continue;
+            // Renewed: it was judged on the loan it went out on (T-076b3).
+            if (item.continues !== null) continue;
             const on = item.started?.movedOn ?? day;
             const fit = fitToMove(checks, item.recordId, { on });
             if (!fit.ok || fit.value.fit) continue;
@@ -1146,27 +1286,8 @@ export function loanOperations(run: Runner): LoanOperations {
         const next = { ...loan, items } as Loan;
         const moved = reindexLoans(b.book, log.value);
         if (!moved.ok) return UNREADABLE();
-        // The move itself may not give any other loan a problem (second review).
-        const before = loanProblems(b.book);
-        const after = loanProblems(moved.value);
-        if (!before.ok || !after.ok) return UNREADABLE();
-        const had = new Set(
-          before.value.flatMap((p) =>
-            p.problems.map((i) => `${p.loanId} ${i.code} ${JSON.stringify(i.path)}`),
-          ),
-        );
-        const caused = after.value.some(
-          (p) =>
-            p.loanId !== loan.id &&
-            p.problems.some((i) => !had.has(`${p.loanId} ${i.code} ${JSON.stringify(i.path)}`)),
-        );
-        if (caused) {
-          return refusal(
-            ["otherLoans"],
-            "affects_other_loan",
-            "This move would give another loan a problem.",
-          );
-        }
+        const trouble = otherLoanTrouble(b.book, moved.value, loan.id);
+        if (trouble !== undefined) return trouble;
         const book = withLoan(moved.value, next, new Date(now));
         if (!book.ok) return ownIssues(book.issues);
         const written = await insertStorageMove(
@@ -1223,9 +1344,6 @@ export function loanOperations(run: Runner): LoanOperations {
         if (!found.ok) return found;
         const earlier = found.loan;
         if (versionOf(b, earlier.id) !== expected) return CONFLICT();
-        if (earlier.direction !== "in") {
-          return refusal(["loanId"], "not_a_loan_in", "Only a loan in is renewed here.");
-        }
         if (earlier.status !== "agreed") {
           return refusal(["loanId"], "not_agreed", `A ${earlier.status} loan isn't renewed.`);
         }
@@ -1247,13 +1365,21 @@ export function loanOperations(run: Runner): LoanOperations {
             return refusal(
               ["renewal", "recordIds", at],
               "not_open",
-              "Only an item that is here on this loan and not settled is renewed.",
+              earlier.direction === "out"
+                ? "Only an item that is away on this loan and not settled is renewed."
+                : "Only an item that is here on this loan and not settled is renewed.",
             );
           }
           chosen = new Set(asked as string[]);
         }
         if (chosen.size === 0) {
-          return refusal(["loanId"], "nothing_to_renew", "Nothing on this loan is still here.");
+          return refusal(
+            ["loanId"],
+            "nothing_to_renew",
+            earlier.direction === "out"
+              ? "Nothing on this loan is still away."
+              : "Nothing on this loan is still here.",
+          );
         }
         const endOn = own(input, "endOn");
         if (typeof endOn === "string" && endOn <= earlier.endOn) {
@@ -1296,9 +1422,110 @@ export function loanOperations(run: Runner): LoanOperations {
         );
         const checked = validateLoan(candidate, b.now);
         if (!checked.ok) return { ok: false, issues: checked.issues };
-        const book = withLoan(b.book, checked.value, b.now);
+        const renewed = checked.value;
+        let base = b.book;
+        let moves: readonly StorageMove[] = [];
+        if (renewed.direction === "out") {
+          const dated = await dueAgain(
+            tx,
+            b,
+            renewed,
+            renewed.items.map((i) => i.recordId),
+            agreedOn,
+            `Loan ${renewed.number}, renewing loan ${earlier.number}`,
+          );
+          if (!dated.ok) return dated;
+          const trouble = otherLoanTrouble(b.book, dated.book, earlier.id);
+          if (trouble !== undefined) return trouble;
+          base = dated.book;
+          moves = dated.moves;
+        }
+        const book = withLoan(base, renewed, b.now);
         if (!book.ok) return ownIssues(book.issues);
-        return save(tx, book.value, checked.value, may.userId, 0);
+        const wrong = await writeMoves(tx, who.organizationId, moves, may.userId);
+        if (wrong !== undefined) return wrong;
+        return save(tx, book.value, renewed, may.userId, 0);
+      });
+    },
+
+    extendLoan(context, loanId, input, options) {
+      return run("extendLoan", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = expectedOf(own(options, "expectedVersion"));
+        if (expected === undefined || expected === 0) return BAD_VERSION();
+        if (!hasOnly(input, EXTENSION_KEYS)) {
+          return refusal(
+            ["extension"],
+            "invalid_request",
+            `An extension is given as ${EXTENSION_KEYS.join(", ")}.`,
+          );
+        }
+        const b = await readLoanBook(tx, who.organizationId, true);
+        if (b === undefined) return UNREADABLE();
+        const found = await visibleLoan(
+          tx,
+          who.organizationId,
+          may.access,
+          b,
+          loanId,
+          "records.edit",
+        );
+        if (!found.ok) return found;
+        const loan = found.loan;
+        if (versionOf(b, loan.id) !== expected) return CONFLICT();
+        if (loan.direction !== "out") {
+          return refusal(["loanId"], "not_a_loan_out", "Only a loan out is extended here.");
+        }
+        if (loan.status !== "agreed") {
+          return refusal(["loanId"], "not_agreed", `A ${loan.status} loan isn't extended.`);
+        }
+        const state = loanState(b.book, loan.id);
+        if (!state.ok) return UNREADABLE();
+        if (state.value.unsettled.length === 0) {
+          return refusal(["loanId"], "nothing_to_extend", "Everything on this loan is settled.");
+        }
+        const endOn = own(input, "endOn");
+        const away = state.value.items.filter((i) => i.out);
+        if (
+          typeof endOn === "string" &&
+          (endOn < loan.endOn || (endOn === loan.endOn && away.every((i) => i.dueMatchesLoan)))
+        ) {
+          return refusal(
+            ["extension", "endOn"],
+            "not_later",
+            "An extension ends later than the loan does now.",
+          );
+        }
+        const checked = validateLoan({ ...loan, endOn: endOn ?? null }, b.now);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const next = checked.value;
+        const said = own(input, "note");
+        const dated = await dueAgain(
+          tx,
+          b,
+          next,
+          away.map((i) => i.recordId),
+          own(input, "agreedOn"),
+          typeof said === "string" && said.trim() !== ""
+            ? said.trim()
+            : `Loan ${loan.number} extended to ${next.endOn}`,
+        );
+        if (!dated.ok) return dated;
+        const trouble = otherLoanTrouble(b.book, dated.book, loan.id);
+        if (trouble !== undefined) return trouble;
+        const book = withLoan(dated.book, next, dated.now);
+        if (!book.ok) return ownIssues(book.issues);
+        const wrong = await writeMoves(tx, who.organizationId, dated.moves, may.userId);
+        if (wrong !== undefined) return wrong;
+        const saved = await save(tx, book.value, next, may.userId, expected);
+        return saved.ok
+          ? {
+              ok: true,
+              value: Object.freeze({ loan: saved.value, moves: Object.freeze(dated.moves) }),
+            }
+          : saved;
       });
     },
 

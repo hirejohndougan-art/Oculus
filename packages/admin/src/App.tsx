@@ -108,6 +108,7 @@ import { NewspaperImportLazy } from "./settings/NewspaperImportLazy";
 import { OmekaImportLazy } from "./settings/OmekaImportLazy";
 import { Code } from "./screens/Code";
 import { SyncConflictsLazy } from "./settings/SyncConflictsLazy";
+import { SyncLinksLazy } from "./settings/SyncLinksLazy";
 import { BagsLazy } from "./settings/BagsLazy";
 import { PrintedFontsLazy } from "./settings/PrintedFontsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
@@ -609,6 +610,8 @@ export const ROUTES: RouteObject[] = [
               { path: "api-keys", element: <ApiKeys /> },
               // Which sites are in the install's portal (T-161b, D-489).
               { path: "portal", element: <PortalSettings /> },
+              // Sync keys and links to other installs (S-495).
+              { path: "sync-links", element: <SyncLinksLazy /> },
               // Sync conflicts shown and settled (T-162d, D-492).
               { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).

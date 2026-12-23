@@ -157,4 +157,55 @@ describe("Settings › Archivematica", () => {
     renderAt("/settings/archivematica");
     expect(await screen.findByText("Only system managers can set up Archivematica.")).toBeTruthy();
   });
+
+  it("asks before a bag sent before is sent again, saying what Archivematica holds (S-540)", async () => {
+    const sentBefore = [
+      { bagId: BAG, sentAt: "2026-12-15T10:35:00Z", state: "done", aipUuid: AIP },
+    ];
+    const sent = server([200, { ...VIEW, sentBefore, organizationId: ORG_A, ownFolder: true }], {
+      "POST /api/system/preservation/archivematica/transfers": [202, { id: "x" }],
+    });
+    renderAt("/settings/archivematica");
+    expect(await screen.findByText("Sent before, 2026-12-15")).toBeTruthy();
+    expect(screen.getByText(/this organization's own transfer folder/)).toBeTruthy();
+    const posts = () => sent.filter((s) => s.method === "POST");
+    fireEvent.click(screen.getByRole("button", { name: "Send to Archivematica" }));
+    const ask = await screen.findByRole("region", { name: "Send this bag again?" });
+    expect(ask.textContent).toContain(AIP);
+    expect(ask.textContent).toContain("second package");
+    expect(posts()).toEqual([]);
+    // Cancelled: nothing sent.
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("region", { name: "Send this bag again?" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send to Archivematica" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send it again" }));
+    await screen.findByText(/asked for/i).catch(() => undefined);
+    expect(posts().map((s) => s.body)).toEqual([{ bagId: BAG, again: true }]);
+  });
+
+  it("says a send that may have arrived is to be looked for first", async () => {
+    server([
+      200,
+      {
+        ...VIEW,
+        sentBefore: [
+          { bagId: BAG, sentAt: "2026-12-15T10:35:00Z", state: "failed", aipUuid: null },
+        ],
+      },
+    ]);
+    renderAt("/settings/archivematica");
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Archivematica" }));
+    expect(
+      await screen.findByText(/may have reached Archivematica: look at its dashboard/),
+    ).toBeTruthy();
+  });
+
+  it("says another organization reads the same folder, and what the operator sets", async () => {
+    server([200, { ...VIEW, folderProblem: "folder_shared", organizationId: ORG_A }]);
+    renderAt("/settings/archivematica");
+    expect(
+      await screen.findByText(/another organization's Archivematica reads the same/),
+    ).toBeTruthy();
+    expect(screen.getByText(`OCULUS_ARCHIVEMATICA_TRANSFER_DIRS=${ORG_A}=/…`)).toBeTruthy();
+  });
 });

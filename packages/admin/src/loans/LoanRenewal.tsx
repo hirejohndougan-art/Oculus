@@ -1,7 +1,7 @@
 /**
- * "Renew this loan" (T-076b2b), under a loan in's next steps: a new agreed
- * loan from the same lender that continues this one for the items still
- * here. The server makes it from the loan as stored (`POST
+ * "Renew this loan" (T-076b2b; loans out, T-076b3), under a loan's next
+ * steps: a new agreed loan with the same lender or borrower that continues
+ * this one for the items still here, or still away. The server makes it from the loan as stored (`POST
  * /api/loans/:id/renewals`), so only what changes is asked; what the
  * agreement says is shown filled in, to change or empty.
  */
@@ -14,7 +14,8 @@ import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DayInput, todayText } from "../wizard/AddLoan";
 import { t } from "../i18n";
-import type { LoanBody, LoanDetail } from "./model";
+import { FormTitle } from "./focus";
+import type { LoanBody, LoanDetail, OnSaid } from "./model";
 import { renewLoan, useRecordTitles, useRefreshLoans } from "./queries";
 
 export interface RenewalForm {
@@ -72,7 +73,11 @@ export function renewalBody(form: RenewalForm): Record<string, unknown> {
   };
 }
 
-export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClose: () => void }) {
+export function LoanRenewal(props: {
+  readonly detail: LoanDetail;
+  readonly onSaid: OnSaid;
+  readonly onClose: () => void;
+}) {
   const { loan, state, version } = props.detail;
   const open = state.items.filter((i) => i.out && i.settledBy === null).map((i) => i.recordId);
   const titles = useRecordTitles(open);
@@ -86,6 +91,7 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
     mutationFn: () => renewLoan(loan.id, renewalBody(form), version),
     onSuccess: async (made) => {
       await refresh(loan.id);
+      props.onSaid(made.loan.id, t("admin.loans.said.renewed", { number: loan.number }));
       await navigate(`/loans/${made.loan.id}`);
     },
   });
@@ -96,9 +102,9 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
     form.agreedOn !== "" &&
     form.recordIds.length > 0;
   return (
-    <section aria-labelledby="loan-renewal">
-      <h3 id="loan-renewal">{t("admin.loans.renew.title")}</h3>
-      <p className={styles.meta}>{t("admin.loans.renew.lead")}</p>
+    <section className={styles.stack} aria-labelledby="loan-renewal">
+      <FormTitle id="loan-renewal">{t("admin.loans.renew.title")}</FormTitle>
+      <p className={styles.meta}>{t(`admin.loans.renew.lead_${loan.direction}`)}</p>
       {save.error === null ? null : (
         <Note tone="amber" alert>
           {save.error instanceof ApiError && save.error.status === 412
@@ -128,7 +134,7 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
       </fieldset>
       <TextInput
         label={t("admin.loans.renew.number")}
-        help={t("admin.loans.renew.number_help", { number: loan.number })}
+        help={t(`admin.loans.renew.number_help_${loan.direction}`, { number: loan.number })}
         value={form.number}
         maxLength={100}
         onChange={(number) => {

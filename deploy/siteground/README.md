@@ -414,7 +414,8 @@ reaches the site within half an hour, without a review (D-003).
   the password with `OCULUS_SECRET_KEY` and keeps it in
   `.oculus-update-handoff/owner-saved.json` beside the update status file
   (the folder 0700, the file 0600), never in the database. **Forget the
-  saved sign-in** on the same tab removes it at any time. Said plainly:
+  saved sign-in** on the same tab removes it at any time. The change log
+  says who saved, used or forgot it, never the password. Said plainly:
   anyone who gets into your hosting account's files (including
   `~/oculus.env`) can open it and take full control of the database. If you
   change the owner's password in Site Tools, the next update says the saved

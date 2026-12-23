@@ -21,6 +21,7 @@ import {
   listSyncKeys,
   listSyncLinks,
   readSyncLink,
+  syncLinkKeyContext,
   updateSyncLink,
   type SyncLinkDirection,
   type SyncLinkRow,
@@ -39,7 +40,7 @@ export type SealSyncKey = (secret: string, context: string) => Buffer;
 
 /** What a link's sealed key is bound to (additional data): this organization and link only. */
 export function syncLinkSealContext(organizationId: string, linkId: string): string {
-  return `oculus sync link ${organizationId} ${linkId}`;
+  return syncLinkKeyContext(organizationId, linkId);
 }
 
 export interface SyncLinkOperations {

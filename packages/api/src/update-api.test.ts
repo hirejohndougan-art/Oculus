@@ -30,7 +30,7 @@ import { UPLOAD_PART_BYTES, UpdateManager, type RunScript } from "./update-manag
 import { tempDir, testKey, testPackage, writeTemp, type TestKey } from "./update.fixtures.js";
 import { Refusal } from "./errors.js";
 import { randomBytes } from "node:crypto";
-import { loadSecretKeyring } from "@oculus/db";
+import { loadSecretKeyring, readAuditTrail, sql } from "@oculus/db";
 import { openSavedOwner, forgetOwnerSignIn, savedOwnerPath } from "./update-owner-saved.js";
 
 let w: World;
@@ -868,6 +868,29 @@ describe("the status", () => {
     expect((await status()).saved).toBeNull();
     await expect(readFile(file)).rejects.toThrow();
     expect(logged.some((r) => r.operation === "owner_sign_in_forgotten")).toBe(true);
+    // The change log says who did what, and never the user name or password (S-599).
+    const events = await w.db.rows<{ kind: string; actor: string | null; whole: string }>(sql`
+      SELECT kind, actor_id::text AS actor, e::text AS whole FROM public.system_events e
+      WHERE kind LIKE 'owner_sign_in%' ORDER BY occurred_at, id`);
+    expect(events.map((e) => [e.kind, e.actor])).toEqual([
+      ["owner_sign_in_saved", w.root],
+      ["owner_sign_in_used", w.root],
+      ["owner_sign_in_used", w.root],
+      ["owner_sign_in_saved", w.root],
+      ["owner_sign_in_forgotten", events.at(-1)?.actor],
+    ]);
+    expect(events.at(-1)?.actor).not.toBeNull();
+    const trail = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: "all", people: "all", system: true },
+      {},
+    );
+    expect(JSON.stringify(trail)).toContain("owner_sign_in_forgotten");
+    for (const text of [JSON.stringify(events), JSON.stringify(trail)]) {
+      expect(text).not.toContain(SAVED_PASSWORD);
+      expect(text).not.toContain("oculus_owner");
+    }
     // Forgotten: an install can't ask to use it.
     const without = await call("POST", "/api/system/update/git-database", {
       as: "root",

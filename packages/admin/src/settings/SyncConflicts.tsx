@@ -30,6 +30,16 @@ interface ConflictView {
   readonly remoteHash: string;
   readonly foundAt: string;
   readonly chosen: { readonly keep: "here" | "there"; readonly chosenAt: string } | null;
+  /** Where a reviewer rejected the other side's version (S-497). */
+  readonly rejected?: "here" | "there" | null;
+}
+
+interface ReviewView {
+  readonly recordId: string;
+  readonly title: string | null;
+  readonly side: "here" | "there";
+  readonly state: "waiting" | "busy";
+  readonly firstAt: string;
 }
 
 interface FailureView {
@@ -45,6 +55,7 @@ interface ConflictList {
   readonly direction: "both" | "pull" | "push";
   readonly conflicts: readonly ConflictView[];
   readonly failures: readonly FailureView[];
+  readonly reviews?: readonly ReviewView[];
 }
 
 type Side =
@@ -224,7 +235,11 @@ export function SyncConflicts() {
                             <td>{c.foundAt.slice(0, 16).replace("T", " ")}</td>
                             <td>
                               {c.chosen === null
-                                ? t("sync.conflicts.needs_choice")
+                                ? c.rejected === "here"
+                                  ? t("sync.conflicts.rejected_here", { other })
+                                  : c.rejected === "there"
+                                    ? t("sync.conflicts.rejected_there", { other })
+                                    : t("sync.conflicts.needs_choice")
                                 : t(
                                     c.chosen.keep === "here"
                                       ? "sync.conflicts.waiting_here"
@@ -307,7 +322,7 @@ export function SyncConflicts() {
                   <p>
                     <Button
                       variant="secondary"
-                      isDisabled={busy || direction === "pull"}
+                      isDisabled={busy || direction === "pull" || d.conflict.rejected === "there"}
                       onPress={() => {
                         setAsking("here");
                       }}
@@ -316,7 +331,7 @@ export function SyncConflicts() {
                     </Button>{" "}
                     <Button
                       variant="secondary"
-                      isDisabled={busy || direction === "push"}
+                      isDisabled={busy || direction === "push" || d.conflict.rejected === "here"}
                       onPress={() => {
                         setAsking("there");
                       }}
@@ -324,6 +339,16 @@ export function SyncConflicts() {
                       {t("sync.conflicts.keep_there", { other })}
                     </Button>
                   </p>
+                  {d.conflict.rejected === "here" || d.conflict.rejected === "there" ? (
+                    <p>
+                      {t(
+                        d.conflict.rejected === "here"
+                          ? "sync.conflicts.why_not_there"
+                          : "sync.conflicts.why_not_here",
+                        { other },
+                      )}
+                    </p>
+                  ) : null}
                   {direction === "pull" || direction === "push" ? (
                     <p>
                       {t(
@@ -360,6 +385,41 @@ export function SyncConflicts() {
                       )}
                 </p>
               </ConfirmPanel>
+              <h3>{t("sync.conflicts.reviews")}</h3>
+              {(list.data.reviews ?? []).length === 0 ? (
+                <p>{t("sync.conflicts.no_reviews")}</p>
+              ) : (
+                <div className={records.tableWrap}>
+                  <table className={records.table}>
+                    <caption>{t("sync.conflicts.reviews_caption")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("sync.conflicts.column.record")}</th>
+                        <th scope="col">{t("sync.conflicts.column.since")}</th>
+                        <th scope="col">{t("sync.conflicts.column.state")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(list.data.reviews ?? []).map((r) => (
+                        <tr key={r.recordId}>
+                          <td>{r.title ?? t("sync.conflicts.no_title", { id: r.recordId })}</td>
+                          <td>{r.firstAt.slice(0, 16).replace("T", " ")}</td>
+                          <td>
+                            {t(
+                              r.state === "busy"
+                                ? "sync.conflicts.review_busy"
+                                : r.side === "here"
+                                  ? "sync.conflicts.review_here"
+                                  : "sync.conflicts.review_there",
+                              { other },
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <h3>{t("sync.conflicts.failing")}</h3>
               {list.data.failures.length === 0 ? (
                 <p>{t("sync.conflicts.no_failures")}</p>
