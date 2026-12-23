@@ -14,36 +14,7 @@ import { t } from "../i18n";
 import { recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
 import { callSizeOf, sendInCalls } from "../sets/batch-calls";
-import { sheetProblem, type BoxesPlanned, type Mapping, type SkippedColumn } from "./sheetApi";
-
-export interface UpdateRow {
-  readonly row: number;
-  readonly status: "update" | "unchanged" | "refused";
-  readonly recordId?: string;
-  readonly version?: number;
-  readonly title: string;
-  readonly changes: readonly {
-    readonly field: string;
-    readonly label: string;
-    readonly before: string;
-    readonly after: string;
-  }[];
-  readonly problems: readonly string[];
-  readonly files?: readonly string[];
-}
-
-/** One page of an update's plan. */
-export interface UpdatePage {
-  readonly header: readonly string[];
-  readonly mapping: Mapping;
-  readonly skippedColumns: readonly SkippedColumn[];
-  readonly formulaLike: readonly { readonly row: number; readonly column: string }[];
-  readonly rowCount: number;
-  readonly rows: readonly UpdateRow[];
-  readonly boxes?: BoxesPlanned;
-  readonly next?: number;
-  readonly limit: number;
-}
+import { sheetProblem, type UpdatePage, type UpdateRow } from "./sheetApi";
 
 export interface UpdateResult {
   readonly row: number;
@@ -74,19 +45,157 @@ const UPDATES = "/api/spreadsheet-imports/updates";
 /** How many rows' changes are shown at first, and with each "Show more". */
 const SHOWN = 100;
 
+/**
+ * Saves these rows' changes in calls as big as the server takes. Never
+ * throws: what was saved before a call failed stands, and can be undone.
+ */
+export async function saveUpdateRows(
+  rows: readonly UpdateRow[],
+  limit: number,
+  /** Sends one call of the save: `rows` and the update's `run`, as the query names them. */
+  send: (more: readonly string[]) => Promise<{ readonly results: readonly UpdateResult[] }>,
+  onProgress?: (results: readonly UpdateResult[]) => void,
+): Promise<{ readonly results: readonly UpdateResult[]; readonly problem?: string }> {
+  const run = crypto.randomUUID();
+  let all: readonly UpdateResult[] = [];
+  try {
+    await sendInCalls(
+      rows.map((r) => ({ id: String(r.row), version: r.version ?? 0 })),
+      callSizeOf(limit),
+      async (chunk) => {
+        const part = chunk.map((r) => `${r.id}.${String(r.version)}`).join(",");
+        const reply = await send([`rows=${part}&run=${run}`]);
+        return reply.results.map((r) => ({ ...r, id: String(r.row) }));
+      },
+      (done) => {
+        all = [...all, ...done];
+        onProgress?.(all);
+      },
+    );
+    return { results: all };
+  } catch (error) {
+    return { results: all, problem: sheetProblem(error) };
+  }
+}
+
+/** Every change of an update, each row with a tick to leave it out. */
+export function ChangeList(props: {
+  readonly rows: readonly UpdateRow[];
+  readonly leftOut: ReadonlySet<number>;
+  readonly onLeftOut: (rows: ReadonlySet<number>) => void;
+  readonly isDisabled?: boolean;
+}) {
+  const [shown, setShown] = useState(SHOWN);
+  const { rows, leftOut } = props;
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <ul aria-label={t("admin.sheets.update.changes")}>
+        {rows.slice(0, shown).map((r) => (
+          <li key={r.row}>
+            <label>
+              <input
+                type="checkbox"
+                checked={!leftOut.has(r.row)}
+                disabled={props.isDisabled === true}
+                onChange={(event) => {
+                  const next = new Set(leftOut);
+                  if (event.currentTarget.checked) next.delete(r.row);
+                  else next.add(r.row);
+                  props.onLeftOut(next);
+                }}
+              />{" "}
+              {t("sheet.row", { row: r.row })}: {r.title}
+            </label>
+            <ul>
+              {r.changes.map((c) => (
+                <li key={c.field}>
+                  <strong>{c.label}</strong>:{" "}
+                  <del>{c.before === "" ? t("admin.sheets.update.empty") : c.before}</del>{" "}
+                  {t("admin.sheets.update.becomes")} <ins>{c.after}</ins>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {rows.length > shown ? (
+        <Button
+          variant="link"
+          onPress={() => {
+            setShown((n) => n + SHOWN);
+          }}
+        >
+          {t("admin.sheets.update.more", { left: rows.length - shown })}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/** What a finished save did, and the records to look at. */
+export function UpdateOutcome(props: {
+  readonly siteId: string;
+  readonly results: readonly UpdateResult[];
+}) {
+  const { siteId, results } = props;
+  if (results.length === 0) return null;
+  const count = (outcome: UpdateResult["outcome"]) =>
+    results.filter((r) => r.outcome === outcome).length;
+  const troubled = results.filter((r) => (r.problems ?? []).length > 0);
+  return (
+    <>
+      <Note tone="green">
+        {t("admin.sheets.update.saved", {
+          saved: count("saved"),
+          proposed: count("proposed"),
+          refused: count("refused"),
+        })}
+      </Note>
+      {troubled.length === 0 ? null : (
+        <ul aria-label={t("admin.sheets.update.troubled")}>
+          {troubled.map((r) => (
+            <li key={r.row}>
+              {t("sheet.row", { row: r.row })}: {(r.problems ?? []).join(" ")}{" "}
+              <RecordLink siteId={siteId} recordId={r.recordId} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** How many rows would change a record, would change nothing, or can't be used. */
+export function UpdateSummary(props: { readonly page: UpdatePage }) {
+  const { rows, rowCount } = props.page;
+  const count = (status: UpdateRow["status"]) => rows.filter((r) => r.status === status).length;
+  return (
+    <p role="status">
+      {t("admin.sheets.update.summary", {
+        total: rowCount,
+        update: count("update"),
+        same: count("unchanged"),
+        refused: count("refused"),
+      })}
+    </p>
+  );
+}
+
 /** The rows of a plan with every change, a tick to leave each out, and the save. */
 export function UpdateChanges(props: {
   readonly siteId: string;
   readonly page: UpdatePage;
-  /** Sends one call of the save: `rows` and the update's `run`, as the query names them. */
-  readonly send: (query: string) => Promise<{ readonly results: readonly UpdateResult[] }>;
+  /** Sends one call of the save, with what it adds to the query. */
+  readonly send: (
+    more: readonly string[],
+  ) => Promise<{ readonly results: readonly UpdateResult[] }>;
   readonly isDisabled: boolean;
   readonly onSaved: (results: readonly UpdateResult[]) => void;
 }) {
   const { siteId, page } = props;
   const queries = useQueryClient();
   const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(new Set());
-  const [shown, setShown] = useState(SHOWN);
   const [results, setResults] = useState<readonly UpdateResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -98,47 +207,17 @@ export function UpdateChanges(props: {
   async function save() {
     setBusy(true);
     setProblem(undefined);
-    const run = crypto.randomUUID();
-    let all: readonly UpdateResult[] = [];
-    try {
-      await sendInCalls(
-        saving.map((r) => ({ id: String(r.row), version: r.version ?? 0 })),
-        callSizeOf(page.limit),
-        async (chunk) => {
-          const rows = chunk.map((r) => `${r.id}.${String(r.version)}`).join(",");
-          const reply = await props.send(`rows=${rows}&run=${run}`);
-          return reply.results.map((r) => ({ ...r, id: String(r.row) }));
-        },
-        (done) => {
-          all = [...all, ...done];
-          setResults(all);
-        },
-      );
-    } catch (error) {
-      setProblem(sheetProblem(error));
-    } finally {
-      // What was saved stands, and can be undone, even when a later call failed.
-      setFinished(true);
-      setBusy(false);
-      props.onSaved(all);
-      await queries.invalidateQueries({ queryKey: ["sheet-updates", siteId] });
-    }
+    const done = await saveUpdateRows(saving, page.limit, props.send, setResults);
+    setProblem(done.problem);
+    setFinished(true);
+    setBusy(false);
+    props.onSaved(done.results);
+    await queries.invalidateQueries({ queryKey: ["sheet-updates", siteId] });
   }
-
-  const count = (outcome: UpdateResult["outcome"]) =>
-    results.filter((r) => r.outcome === outcome).length;
-  const troubled = results.filter((r) => (r.problems ?? []).length > 0);
 
   return (
     <>
-      <p role="status">
-        {t("admin.sheets.update.summary", {
-          total: page.rowCount,
-          update: changed.length,
-          same: page.rows.length - changed.length - refused.length,
-          refused: refused.length,
-        })}
-      </p>
+      <UpdateSummary page={page} />
       {refused.length === 0 ? null : (
         <ul aria-label={t("admin.sheets.update.refused")}>
           {refused.slice(0, SHOWN).map((r) => (
@@ -148,50 +227,12 @@ export function UpdateChanges(props: {
           ))}
         </ul>
       )}
-      {changed.length === 0 ? null : (
-        <ul aria-label={t("admin.sheets.update.changes")}>
-          {changed.slice(0, shown).map((r) => (
-            <li key={r.row}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!leftOut.has(r.row)}
-                  disabled={busy || finished}
-                  onChange={(event) => {
-                    const keep = event.currentTarget.checked;
-                    setLeftOut((s) => {
-                      const next = new Set(s);
-                      if (keep) next.delete(r.row);
-                      else next.add(r.row);
-                      return next;
-                    });
-                  }}
-                />{" "}
-                {t("sheet.row", { row: r.row })}: {r.title}
-              </label>
-              <ul>
-                {r.changes.map((c) => (
-                  <li key={c.field}>
-                    <strong>{c.label}</strong>:{" "}
-                    <del>{c.before === "" ? t("admin.sheets.update.empty") : c.before}</del>{" "}
-                    {t("admin.sheets.update.becomes")} <ins>{c.after}</ins>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
-      {changed.length > shown ? (
-        <Button
-          variant="link"
-          onPress={() => {
-            setShown((n) => n + SHOWN);
-          }}
-        >
-          {t("admin.sheets.update.more", { left: changed.length - shown })}
-        </Button>
-      ) : null}
+      <ChangeList
+        rows={changed}
+        leftOut={leftOut}
+        onLeftOut={setLeftOut}
+        isDisabled={busy || finished}
+      />
       {finished || changed.length === 0 ? null : (
         <p>
           <Button
@@ -215,27 +256,7 @@ export function UpdateChanges(props: {
           {problem}
         </Note>
       )}
-      {finished && results.length > 0 ? (
-        <>
-          <Note tone="green">
-            {t("admin.sheets.update.saved", {
-              saved: count("saved"),
-              proposed: count("proposed"),
-              refused: count("refused"),
-            })}
-          </Note>
-          {troubled.length === 0 ? null : (
-            <ul aria-label={t("admin.sheets.update.troubled")}>
-              {troubled.map((r) => (
-                <li key={r.row}>
-                  {t("sheet.row", { row: r.row })}: {(r.problems ?? []).join(" ")}{" "}
-                  <RecordLink siteId={siteId} recordId={r.recordId} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : null}
+      {finished ? <UpdateOutcome siteId={siteId} results={results} /> : null}
     </>
   );
 }

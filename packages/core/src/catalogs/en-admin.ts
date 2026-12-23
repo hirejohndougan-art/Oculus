@@ -5142,6 +5142,145 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.move.some_refused":
     "These weren't moved. Nothing else needs doing for the ones that were: move these on their own once the problem is fixed.",
   "admin.wizard.move.refused_list": "Not moved",
+  "admin.accessions.catalog_picker.open": "Open {title} in a new tab",
+  // Import a spreadsheet, step by step (T-186).
+  "admin.sheet_wizard.offer": "Go step by step instead",
+  "admin.sheet_wizard.handed_over":
+    "Carried over from the step-by-step import, with {name}. Check it again before saving.",
+  "admin.sheet_wizard.handed_over_no_file":
+    "Carried over from the step-by-step import. Choose the spreadsheet to go on.",
+  "admin.sheet_wizard.lead":
+    "One question at a time, from a spreadsheet to records. Nothing is saved until you say so at the end.",
+  "admin.sheet_wizard.unnamed": "A spreadsheet",
+  "admin.sheet_wizard.save": "Import them",
+  "admin.sheet_wizard.step.mode": "Are these new records, or changes to records already here?",
+  "admin.sheet_wizard.why.mode":
+    "New records are made as drafts and never touch one already here. Changes find each record by its ID number, and you see every change before it is saved.",
+  "admin.sheet_wizard.step.template": "Which template describes them?",
+  "admin.sheet_wizard.why.template": "The template decides which fields the columns can fill.",
+  "admin.sheet_wizard.step.kind": "What is each row?",
+  "admin.sheet_wizard.why.kind": "Every row in one spreadsheet is the same kind of record.",
+  "admin.sheet_wizard.step.level": "At which level are they?",
+  "admin.sheet_wizard.why.level":
+    "An archival unit is a whole collection, a part of one, a folder or a single item.",
+  "admin.sheet_wizard.step.file": "Which spreadsheet?",
+  "admin.sheet_wizard.why.file":
+    "One row for each record, with headings in the first row. Only the first sheet of an Excel workbook is read, and formulas are never run.",
+  "admin.sheet_wizard.step.columns": "What does each column hold?",
+  "admin.sheet_wizard.why.columns":
+    "Columns whose heading names a field are matched already. Match the others, or leave them skipped.",
+  "admin.sheet_wizard.step.boxes": "Where are the boxes?",
+  "admin.sheet_wizard.why.boxes":
+    "A column names boxes or folders. Boxes that aren't in storage yet are made in this place.",
+  "admin.sheet_wizard.step.names": "Who and what do these names mean?",
+  "admin.sheet_wizard.why.names":
+    "Matching a name to the record or term you already have keeps everything about it together.",
+  "admin.sheet_wizard.step.preview": "Do the first records look right?",
+  "admin.sheet_wizard.why.preview":
+    "This is how they will look. If something is in the wrong place, go back and change its column.",
+  "admin.sheet_wizard.step.check": "Is the spreadsheet ready?",
+  "admin.sheet_wizard.why.check":
+    "Every row was checked as if it were typed by hand. A row with a problem isn't imported until it is fixed.",
+  "admin.sheet_wizard.step.changes": "Are these the right changes?",
+  "admin.sheet_wizard.why.changes":
+    "Clear the tick of any record you want left as it is. An empty cell changes nothing, and you can undo the import afterwards.",
+  "admin.sheet_wizard.file_first": "Choose the spreadsheet first.",
+  "admin.sheet_wizard.earlier_first":
+    "Answer the earlier questions first: whether the records are new, and which template describes them.",
+  "admin.sheet_wizard.choose_again":
+    "The spreadsheet itself isn't kept with an unfinished import. Choose {name} again to go on: your other answers are still here.",
+  "admin.sheet_wizard.using": "Using {name}.",
+  "admin.sheet_wizard.another_file": "Choose another file",
+  "admin.sheet_wizard.corrected_file": "Fixed it? Choose the corrected spreadsheet",
+  "admin.sheet_wizard.reading": "Reading the spreadsheet…",
+  "admin.sheet_wizard.rows_read":
+    "{count, plural, one {# row to import.} other {# rows to import.}}",
+  "admin.sheet_wizard.title_needed":
+    "Say which column holds the title: every new record needs one.",
+  "admin.sheet_wizard.number_needed":
+    "Say which column holds the ID number: it finds the record each row changes.",
+  "admin.sheet_wizard.samples": "Holds: {samples}",
+  "admin.sheet_wizard.column_empty": "This column is empty.",
+  "admin.sheet_wizard.guess": "This looks like {label}.",
+  "admin.sheet_wizard.guess_use": "Use it",
+  "admin.sheet_wizard.guess_use_named": "Use {label} for {heading}",
+  "admin.sheet_wizard.columns_used": "{filled, number} of {total, number} columns used",
+  "admin.sheet_wizard.checking": "Checking every row…",
+  "admin.sheet_wizard.check_again": "Check again",
+  "admin.sheet_wizard.preview_none":
+    "No row can be made into a record yet. The next step says why.",
+  "admin.sheet_wizard.preview_count": "The first {shown, number} of {total, number} new records.",
+  "admin.sheet_wizard.preview_files": "Files",
+  "admin.sheet_wizard.preview_position": "Position on a map",
+  "admin.sheet_wizard.no_problems": "No problems found.",
+  "admin.sheet_wizard.too_many":
+    "One import makes at most {most, number} records. Split the spreadsheet into smaller ones and import each.",
+  "admin.sheet_wizard.place_needed": "Say where the boxes are first: go back to that question.",
+  "admin.sheet_wizard.problems": "What to fix in the spreadsheet",
+  "admin.sheet_wizard.more_problems":
+    "{count, plural, one {And # more problem.} other {And # more problems.}}",
+  "admin.sheet_wizard.rows": "Rows {rows}",
+  "admin.sheet_wizard.rows_more": "Rows {rows} and {more, number} more",
+  "admin.sheet_wizard.where": "{rows}, column “{column}”",
+  "admin.sheet_wizard.skip_refused":
+    "{refused, plural, one {Leave out the row with a problem} other {Leave out the # rows with problems}} and import the other {create, number}",
+  "admin.sheet_wizard.fix.title": "Type a title in this row, or delete the row.",
+  "admin.sheet_wizard.fix.number": "Correct the ID number in this row.",
+  "admin.sheet_wizard.fix.files": "Correct the file names, with | between them.",
+  "admin.sheet_wizard.fix.position":
+    "Write the latitude and longitude as numbers, such as 29.46 and -95.05.",
+  "admin.sheet_wizard.fix.box": "Correct the box or folder, or skip that column.",
+  "admin.sheet_wizard.fix.no_column": "Add a column for {label}, or match one to it.",
+  "admin.sheet_wizard.fix.list": "Use one of: {choices}.",
+  "admin.sheet_wizard.fix.date":
+    "Write dates as 1923, 1923-05 or 1923-05-14, and an approximate year as 1923~.",
+  "admin.sheet_wizard.fix.name":
+    "Go back to the names question and say what it means, or correct the cell.",
+  "admin.sheet_wizard.fix.cell": "Correct the cell.",
+  "admin.sheet_wizard.check_done":
+    "{create, plural, one {# new draft} other {# new drafts}}{refused, plural, =0 {} one {, leaving out # row} other {, leaving out # rows}}",
+  "admin.sheet_wizard.changes_done":
+    "{count, plural, one {Changes to # record} other {Changes to # records}}",
+  "admin.sheet_wizard.new_records": "{count, plural, one {# new draft} other {# new drafts}}",
+  "admin.sheet_wizard.changed_records":
+    "{count, plural, one {changes to # record} other {changes to # records}}",
+  "admin.sheet_wizard.none_saved": "Nothing was saved. {problem}",
+  "admin.sheet_wizard.look_again":
+    "Something changed since the check. Look at the check again with Edit, then import.",
+  "admin.sheet_wizard.stopped":
+    "The import stopped part of the way. {problem} What was saved is listed here and can be undone; import the spreadsheet again for the rest.",
+  "admin.sheet_wizard.see_records": "See the records",
+  "admin.sheet_wizard.names.answer":
+    "{total, plural, one {# name} other {# names}}, {open, plural, =0 {all settled} one {# still to match} other {# still to match}}",
+  "admin.sheet_wizard.names.open_note": "Rows with a name still to match can't be imported.",
+  "admin.sheet_wizard.names.cut":
+    "This spreadsheet has more names than are matched at once. Split it into smaller ones to match them all.",
+  "admin.sheet_wizard.names.looking": "Looking the names up…",
+  "admin.sheet_wizard.names.look_again": "Look the names up again",
+  "admin.sheet_wizard.names.add_person":
+    "Add a person or organization who isn't in the catalog (opens a new tab)",
+  "admin.sheet_wizard.names.matched":
+    "{count, plural, one {# name matched} other {# names matched}}",
+  "admin.sheet_wizard.names.means": "means {label}.",
+  "admin.sheet_wizard.names.left_out": "left out of the records.",
+  "admin.sheet_wizard.names.new.controlled_term":
+    "not used here yet, so it becomes a term of your own.",
+  "admin.sheet_wizard.names.new.place": "not a place record, so only its name is kept.",
+  "admin.sheet_wizard.names.none.controlled_term":
+    "not a term used here, and this field needs one from its list.",
+  "admin.sheet_wizard.names.none.record_link": "no record here has this name.",
+  "admin.sheet_wizard.names.several.record_link": "more than one record has this name.",
+  "admin.sheet_wizard.names.use": "Use “{label}”",
+  "admin.sheet_wizard.names.use_for": "Use “{label}” for {name}",
+  "admin.sheet_wizard.names.find": "Find the record",
+  "admin.sheet_wizard.names.find_term": "Find a term",
+  "admin.sheet_wizard.names.find_for": "Find what {name} means",
+  "admin.sheet_wizard.names.search": "Find the record “{name}” means",
+  "admin.sheet_wizard.names.verb": "Choose",
+  "admin.sheet_wizard.names.leave_out": "Leave it out",
+  "admin.sheet_wizard.names.leave_out_named": "Leave out {name}",
+  "admin.sheet_wizard.names.take_back": "Change",
+  "admin.sheet_wizard.names.take_back_named": "Change what {name} means",
   "admin.wizard.deaccession.title": "Deaccession an item",
   "admin.wizard.deaccession.lead":
     "Take items out of the collection the way museum standards expect: what, why, the donor, the approval, how it leaves and when it is done. Nothing is deleted, and every step is kept.",

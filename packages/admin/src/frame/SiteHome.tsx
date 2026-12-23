@@ -29,6 +29,9 @@ const ObjectMovementEntry = lazy(() =>
 const ObjectMovementExit = lazy(() =>
   import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectExit })),
 );
+const ImportSheet = lazy(() =>
+  import("../wizard/ImportSheet").then((m) => ({ default: m.ImportSheet })),
+);
 const GuidedMove = lazy(() =>
   import("../wizard/GuidedMove").then((m) => ({ default: m.GuidedMove })),
 );
@@ -645,6 +648,25 @@ export function SiteAddObjectEntry() {
       render={(site) => (
         <WizardLoading>
           <ObjectMovementEntry
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/import-spreadsheet`: "Import a spreadsheet", step by step (T-186). */
+export function SiteImportSheet() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <ImportSheet
             key={`${site.siteId}/${draft ?? "new"}`}
             siteId={site.siteId}
             draftId={draft}
