@@ -6,6 +6,11 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 None (the eight held on 2026-12-22 are merged, below).
 
+**A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
+
+- T-116 (the rest) · autopilot/T-116-rest · finished and merged to main on 2026-12-22, so T-186 can build now, from main
+- T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
+
 ## Merged
 
 - 2026-12-21 (John: "merge those 3"): S-636, S-611, S-610, gated together on main.

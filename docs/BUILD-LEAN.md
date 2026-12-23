@@ -1,3 +1,5 @@
+**Merged on 2026-12-22 (John):** S-493b, S-489, S-475, S-616, T-116, T-171e, T-174 and T-172c are finished and on main. Treat them as held in both tables below, don't build or test them again, and build anything that says to use one of their branches from main instead. New work is still held.
+
 # FIVE TASKS PER CHAT: the build-later and future list (John, 2026-12-22 17:45 CT: "Schedule them all to be worked on by chats that take 5 items until the list is equally divided by chats and they all hold merging")
 
 The 65 tasks below are **build-now by John's request**, even though their roadmap lines say BUILD LATER or OPTIONAL and most are in `ROADMAP-LATER.md`. This overrides "never built by a run", "Skip BUILD LATER / OPTIONAL" and "one scheduled builder at a time" for these tasks only. DEFERRED, PAUSED and AFTER THE BUILD tasks stay out. Each chat starts once on December 23 (Central time). **The merge stays on hold.**
