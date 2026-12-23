@@ -71,6 +71,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "claude", label: () => t("admin.settings.settings.claude") },
       // Beside custom roles, which hold the NAGPRA permissions (T-171b3).
       { path: "nagpra", label: () => t("nagpra.settings.tab") },
+      // The language each person reads Oculus in (S-469); System has its seven pages.
+      { path: "languages", label: () => t("admin.settings.translations.tab") },
     ],
   },
   {

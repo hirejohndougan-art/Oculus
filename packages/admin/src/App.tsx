@@ -287,6 +287,9 @@ const ResetRequest = lazyScreen(() => import("./screens/ResetRequest").then((m) 
 const SetUp = lazyScreen(() => import("./screens/SetUp").then((m) => m.SetUp));
 const TwoStep = lazyScreen(() => import("./screens/TwoStep").then((m) => m.TwoStep));
 const LanguageScreen = lazyScreen(() => import("./frame/Language").then((m) => m.LanguageScreen));
+const Translations = lazyScreen(() =>
+  import("./settings/Translations").then((m) => m.Translations),
+);
 const SystemSetup = lazyScreen(() => import("./settings/SystemSetup").then((m) => m.SystemSetup));
 
 /**
@@ -616,6 +619,8 @@ export const ROUTES: RouteObject[] = [
               { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
+              // Files to translate Oculus's words with (S-469, D-793).
+              { path: "languages", element: <Translations /> },
               // Whether the organization offers the NAGPRA tools (T-171b3, D-602).
               { path: "nagpra", element: <NagpraSettingsLazy /> },
               // Virus scanning (S-040).

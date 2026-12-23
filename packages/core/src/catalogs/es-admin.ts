@@ -13532,4 +13532,46 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.translated_field.follows_its_original":
     "La traducción la escribe una persona; nada se traduce con una máquina. Los visitantes la ven cuando leen el sitio en este idioma. Quién la ve, y las reglas de cuándo se muestra, son las del original.",
   "admin.settings.translated_field.language": "Idioma",
+  "admin.settings.translations.tab": "Idiomas",
+  "admin.settings.translations.title": "Las palabras de Oculus en otros idiomas",
+  "admin.settings.translations.lead":
+    "Una persona que domine un idioma puede traducir las palabras de Oculus o corregirlas. Descargue el archivo, pídale que lo complete, compruébelo aquí y acepte cada texto con el que esté de acuerdo. Nada cambia en Oculus hasta que una actualización traiga los textos aceptados.",
+  "admin.settings.translations.words_not_fetched":
+    "No se pudieron leer las palabras en este momento. Compruebe su conexión e inténtelo de nuevo.",
+  "admin.settings.translations.get_a_file": "Obtener un archivo para completar",
+  "admin.settings.translations.language": "Idioma",
+  "admin.settings.translations.counting": "Contando lo que está hecho…",
+  "admin.settings.translations.done_so_far":
+    "{language}: {done, number} de {all, number} textos hasta ahora.",
+  "admin.settings.translations.how_to_fill_it_in":
+    "El archivo es de texto sin formato. En cada entrada, el traductor lee «english» y escribe la traducción en «text». Las palabras entre llaves, como '{'name'}', se dejan como están.",
+  "admin.settings.translations.download": "Descargar el archivo de {language}",
+  "admin.settings.translations.check_a_file": "Comprobar un archivo recibido",
+  "admin.settings.translations.check_lead":
+    "El archivo se lee solo en este navegador. No se envía a ninguna parte ni se guarda.",
+  "admin.settings.translations.file": "Archivo de traducciones (.json)",
+  "admin.settings.translations.working": "Trabajando…",
+  "admin.settings.translations.too_large": "El archivo es demasiado grande.",
+  "admin.settings.translations.result_of": "Lo que contiene {name}",
+  "admin.settings.translations.not_read": "Este archivo no se puede usar.",
+  "admin.settings.translations.summary":
+    "{language}: {changes, plural, =0 {ningún texto nuevo o cambiado} one {# texto nuevo o cambiado} other {# textos nuevos o cambiados}}, {refused, number} rechazados, {untranslated, number} sin completar.",
+  "admin.settings.translations.refused_texts":
+    "{count, plural, one {Por qué se rechazó # texto} other {Por qué se rechazaron # textos}}",
+  "admin.settings.translations.and_more": "Y {count, number} más.",
+  "admin.settings.translations.read_each":
+    "Lea cada texto junto al inglés y marque los que acepte.",
+  "admin.settings.translations.page_of": "Página {page, number} de {pages, number}",
+  "admin.settings.translations.accept_this_page": "Aceptar todos los de esta página",
+  "admin.settings.translations.english": "Inglés",
+  "admin.settings.translations.now": "Ahora",
+  "admin.settings.translations.proposed": "Propuesto",
+  "admin.settings.translations.accept_one": "Aceptar: {text}",
+  "admin.settings.translations.none_yet": "(todavía ninguno)",
+  "admin.settings.translations.previous": "Anterior",
+  "admin.settings.translations.next": "Siguiente",
+  "admin.settings.translations.not_kept":
+    "Sus marcas se conservan solo mientras esta página está abierta. Descargue los textos aceptados antes de salir; para continuar más tarde, compruebe de nuevo el mismo archivo.",
+  "admin.settings.translations.download_accepted":
+    "{count, plural, =0 {Descargar los textos aceptados} one {Descargar # texto aceptado} other {Descargar # textos aceptados}}",
 });

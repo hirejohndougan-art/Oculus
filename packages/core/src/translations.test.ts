@@ -143,4 +143,14 @@ describe("what a proposal would change (T-139d)", () => {
     ]);
     expect(translationChanges(english, current, {})).toEqual([]);
   });
+
+  it("holds the whole of Oculus in one file, whatever the language (S-469)", async () => {
+    const { ALL_ENGLISH, loadWholeCatalog } = await import("./all-words.js");
+    const spanish = (await loadWholeCatalog("es")) ?? {};
+    const file = exportTranslations("es", ALL_ENGLISH, spanish);
+    expect(file.length).toBeLessThan(TRANSLATION_LIMITS.fileChars / 2);
+    const back = importTranslations(file, ALL_ENGLISH);
+    expect(back.ok && [back.problems, back.untranslated]).toEqual([[], 0]);
+    expect(back.ok && translationChanges(ALL_ENGLISH, spanish, back.catalog)).toEqual([]);
+  });
 });

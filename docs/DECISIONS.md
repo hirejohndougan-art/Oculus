@@ -6621,3 +6621,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **It follows its original** in kind, audience, passing down, show-when rule and Dublin Core term, and is never shown where the original is held back. A person types it; nothing is translated by a machine.
 - **Public.** Pages show the visitor's language, else the site's, else what there is. JSON-LD (`@language`) and OAI-PMH (`xml:lang`) carry every value; the plain `dublinCore` list stays as it was; search finds a record in any of its languages.
 - **Rejected:** a value that is a set of languages (every reader, import and check of text values would change), and repeating fields (lists in two languages could differ in length).
+
+## D-793: Translation files are made and checked in the browser, with no server route (S-469; 2026-12-23, chat L13; builds on D-791)
+- **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
+- **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
+- **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
