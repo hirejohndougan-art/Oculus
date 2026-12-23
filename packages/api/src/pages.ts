@@ -158,6 +158,13 @@ export interface PageReply {
    * itself. Left out, the page can't be framed at all.
    */
   readonly frameAncestors?: readonly string[];
+  /**
+   * The other origins this page's forms may end at (S-655: a visitor's
+   * sign-in button answers with a redirect to Google or Microsoft, and
+   * browsers hold `form-action` against that too). https, checked by
+   * `pageReply`. Left out, only the site itself.
+   */
+  readonly formOrigins?: readonly string[];
 }
 
 /** Sent with a script of this server's own (T-067c2a). */
@@ -256,12 +263,23 @@ export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Recor
           ),
         })
       : played;
+  const forms = page?.formOrigins;
+  const posted: Readonly<Record<string, string>> =
+    forms !== undefined && forms.length > 0 && forms.every((o) => HTTPS_ORIGIN.test(o))
+      ? Object.freeze({
+          ...framed,
+          "content-security-policy": (framed["content-security-policy"] ?? "").replace(
+            "form-action 'self'",
+            `form-action 'self' ${forms.join(" ")}`,
+          ),
+        })
+      : framed;
   const origin = page?.imageOrigin;
-  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return framed;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return posted;
   return Object.freeze({
-    ...framed,
+    ...posted,
     "referrer-policy": "strict-origin",
-    "content-security-policy": (framed["content-security-policy"] ?? "").replace(
+    "content-security-policy": (posted["content-security-policy"] ?? "").replace(
       "img-src 'self'",
       `img-src 'self' ${origin}`,
     ),
@@ -295,6 +313,7 @@ export function pageReply(
     readonly videos?: boolean;
     readonly recordings?: boolean;
     readonly frameAncestors?: readonly string[];
+    readonly formOrigins?: readonly string[];
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
@@ -316,9 +335,16 @@ export function pageReply(
   ) {
     throw new TypeError(`Frame ancestors are 1 to ${String(MAX_FRAME_ANCESTORS)} https origins.`);
   }
+  const forms = options.formOrigins;
+  if (forms !== undefined && !forms.every((o) => typeof o === "string" && HTTPS_ORIGIN.test(o))) {
+    throw new TypeError("A form's other origins are https://host[:port].");
+  }
   const reply = Object.freeze({
     status,
     body,
+    ...(forms === undefined || forms.length === 0
+      ? {}
+      : { formOrigins: Object.freeze([...forms]) }),
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
     ...(options.editInBuilder === true ? { editInBuilder: true as const } : {}),
     ...(origin === undefined ? {} : { imageOrigin: origin }),

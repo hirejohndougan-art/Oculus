@@ -3825,6 +3825,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.item.labels_about":
     "Labels and Notices from Local Contexts: how the communities this comes from ask that it be seen, used and credited.",
   "public.item.label_by": "Applied by {community}",
+  // Visitors' sign-in with a Google or Microsoft account (S-655).
+  "visitor_providers.title": "Google and Microsoft accounts",
+  "visitor_providers.help":
+    "Visitors can also sign in with a Google or Microsoft account, beside the emailed code. They get in only with an email address that Google or Microsoft has checked is theirs, and never get any staff access.",
+  "visitor_providers.on": "{provider}: visitors can sign in with it.",
+  "visitor_providers.off": "{provider}: off.",
+  "visitor_providers.not_ready":
+    "{provider}: not set up. A system manager enters your organization's details for it first.",
+  "visitor_providers.turn_on": "Turn on {provider}",
+  "visitor_providers.turn_off": "Turn off {provider}",
+  "visitor_providers.site_off": "It counts only while visitors can sign in on this site.",
+  "visitor_providers.enter": "Enter the details for {provider}",
+  "visitor_providers.change": "Change the details for {provider}",
+  "visitor_providers.form": "Your organization's app at {provider}",
+  "visitor_providers.shared": "The same details serve every site of your organization.",
+  "visitor_providers.callback": "Address to register with {provider} for this site: {address}",
+  "visitor_providers.no_callback":
+    "This site has no public address yet, so it can't be registered.",
+  "visitor_providers.microsoft_claims":
+    "In the app's token settings at Microsoft, add the optional claims email and xms_edov. Without them every Microsoft sign-in is refused.",
+  "visitor_providers.client_id": "Client ID",
+  "visitor_providers.secret": "Client secret",
+  "visitor_providers.secret_help": "Kept sealed and never shown again.",
+  "visitor_providers.secret_kept":
+    "Leave it empty to keep the one that ends in {hint}. A new client ID needs its own.",
+  "visitor_providers.save": "Save the details",
+  "visitor_providers.cancel": "Cancel",
+  "visitor_providers.remove": "Remove the details for {provider}",
+  "visitor_providers.remove_confirm":
+    "Remove {provider} for every site, and sign out everyone who came by it",
+  "visitor_providers.reauth": "To change how visitors sign in",
   // Other people's descriptions of an item, and the form they write them in (T-174, D-661).
   "public.voices.title": "In their own words",
   "public.voices.about":

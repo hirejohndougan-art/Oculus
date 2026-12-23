@@ -144,15 +144,19 @@ async function fetchJson(
   }
 }
 
-/** The issuer's metadata, checked (§4.3: its `issuer` is exactly the saved one). */
+/**
+ * The issuer's metadata, checked (§4.3: its `issuer` is exactly the saved
+ * one, or `named`: Microsoft's address for every tenant names a pattern).
+ */
 export async function discoverProvider(
   fetcher: typeof fetch,
   issuer: string,
+  named = issuer,
 ): Promise<ProviderResult<ProviderMetadata>> {
   const url = `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;
   const doc = await fetchJson(fetcher, url);
   if (doc === undefined) return fail("discovery_failed");
-  if (doc.issuer !== issuer) return fail("discovery_mismatch");
+  if (doc.issuer !== named) return fail("discovery_mismatch");
   const { authorization_endpoint: auth, token_endpoint: token, jwks_uri: jwks } = doc;
   if (!httpsUrl(auth) || !httpsUrl(token) || !httpsUrl(jwks)) return fail("discovery_mismatch");
   const methods = doc.token_endpoint_auth_methods_supported;
@@ -269,7 +273,8 @@ const ALGORITHMS: Readonly<
   ES384: { hash: "sha384", kty: "EC", ec: true },
 });
 
-function decodePart(part: string | undefined): Record<string, unknown> | undefined {
+/** One part of a JWS as JSON; `undefined` when it isn't an object. */
+export function decodePart(part: string | undefined): Record<string, unknown> | undefined {
   if (part === undefined || !/^[A-Za-z0-9_-]+$/.test(part)) return undefined;
   try {
     const value: unknown = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
@@ -306,6 +311,8 @@ export function verifyIdToken(
     readonly trustUnverifiedEmail: boolean;
     /** The provider's email domains: Google's `hd` must be one of them. */
     readonly emailDomains?: readonly string[];
+    /** Any Google account, personal ones too (visitors, S-655): `hd` isn't asked for. */
+    readonly anyGoogleAccount?: true;
     /** Seconds since 1970 (tests). */
     readonly now?: number;
   },
@@ -387,7 +394,7 @@ export function verifyIdToken(
   }
   // Google: only a Workspace account of one of the provider's domains (a
   // personal Google account under a work address has no `hd`).
-  if (expected.issuer === GOOGLE_ISSUER) {
+  if (expected.issuer === GOOGLE_ISSUER && expected.anyGoogleAccount !== true) {
     const hd = claims.hd;
     if (typeof hd !== "string" || !(expected.emailDomains ?? []).includes(hd.toLowerCase())) {
       return fail("token_tenant");

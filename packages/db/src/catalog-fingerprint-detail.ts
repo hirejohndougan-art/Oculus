@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0665_community_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0811_visitor_providers.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -304,6 +304,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "d6f9088e0b2a6a81",
     visitor_group_members: "c9a6cd0a829904a1",
     visitor_groups: "dca0df5a052d5c8c",
+    visitor_provider_accounts: "024fa6d97cae5a1a",
+    visitor_provider_events: "2eb129a0fca2493e",
+    visitor_provider_sites: "fe89af1cd94b7fce",
+    visitor_provider_states: "5302489d619bdfcc",
+    visitor_providers: "71c9a45c097fb399",
     visitor_sessions: "013633133a4270d4",
     visitor_sign_in_codes: "eebe1ec8067e9161",
     visitor_sign_in_sites: "f8d8e58e877c6f06",
@@ -603,7 +608,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "7d465b6667da16c1",
     visitor_group_members: "f4bbde98691ec21a",
     visitor_groups: "371cd5118afc8e83",
-    visitor_sessions: "754f7c5cd781cfab",
+    visitor_provider_accounts: "755bca8a5f741ef8",
+    visitor_provider_events: "2bcf928c513174a8",
+    visitor_provider_sites: "9adcd59b2b368d79",
+    visitor_provider_states: "f3293131427da32c",
+    visitor_providers: "837d1df748798d6c",
+    visitor_sessions: "878ff203eeaa6dda",
     visitor_sign_in_codes: "37c813aa8ffe9200",
     visitor_sign_in_sites: "8c8b462b233da51e",
     volunteer_hours: "4cf7578a3a628fc2",
@@ -899,7 +909,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "38381237e2850f62",
     visitor_group_members: "44a193c5c2522afa",
     visitor_groups: "e962d63146d1a3bc",
-    visitor_sessions: "3868e2883534ea68",
+    visitor_provider_accounts: "56c97f1e435d3ae3",
+    visitor_provider_events: "34a0fa38000a3190",
+    visitor_provider_sites: "ba4b497bc2b7ec56",
+    visitor_provider_states: "92af9f0997919237",
+    visitor_providers: "ea3ff1f3c2da4b69",
+    visitor_sessions: "c0c9a5ba7a968a57",
     visitor_sign_in_codes: "bffd793abbcc197d",
     visitor_sign_in_sites: "a5db3d1e46074790",
     volunteer_hours: "16c3e63310657fb2",
@@ -1195,6 +1210,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "98ccfac1d5a8f053",
     visitor_group_members: "9b751aedad987c07",
     visitor_groups: "b6222e371ed23e6c",
+    visitor_provider_accounts: "2dd838f87cbc4f32",
+    visitor_provider_events: "5f68e21bb9c88c7d",
+    visitor_provider_sites: "9e6ac0ee0fcdfb08",
+    visitor_provider_states: "9d8cdf8d3006f334",
+    visitor_providers: "9e7c384a906524b2",
     visitor_sessions: "26a7209839620ab9",
     visitor_sign_in_codes: "30825d0bd4bc0464",
     visitor_sign_in_sites: "475a2634b3a30089",
@@ -1802,6 +1822,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "0794f4a8da1ad7f1",
     visitor_group_members: "8f5c859902166270",
     visitor_groups: "e4a33d51491d0f47",
+    visitor_provider_accounts: "2190da2c0e39fb94",
+    visitor_provider_events: "c929b56a1c7ca01c",
+    visitor_provider_states: "8b1ca6195b08c853",
     visitor_sessions: "552779539e79a3cb",
     visitor_sign_in_codes: "e9593b5d8c172ec6",
     volunteer_hours: "cc875f0f6279beb8",

@@ -605,6 +605,27 @@ export {
   type SignedInVisitor,
   type VisitorGroupMember,
 } from "./visitor-accounts.js";
+// Visitors' sign-in with a Google or Microsoft account (S-655, D-801; migration 0811).
+export {
+  VISITOR_PROVIDERS,
+  VISITOR_PROVIDER_SECONDS,
+  deleteVisitorProvider,
+  deleteVisitorTie,
+  finishVisitorProvider,
+  isVisitorProvider,
+  offeredVisitorProviders,
+  openVisitorProvider,
+  readSiteVisitorProviders,
+  readVisitorProviders,
+  readVisitorTies,
+  startVisitorProvider,
+  takeVisitorProvider,
+  writeSiteVisitorProvider,
+  writeVisitorProvider,
+  type StoredVisitorProvider,
+  type VisitorIdentity,
+  type VisitorProvider,
+} from "./visitor-providers.js";
 // TK and BC Labels and Notices on records (T-173a; migration 0572).
 export {
   CULTURAL_LABEL_TABLE_PRIVILEGES,

@@ -69,6 +69,14 @@ export const ES: MessageCatalog = Object.freeze({
     "Ese código no ha funcionado. Compruebe los números o pida un código nuevo.",
   "public.account.problem.too_many":
     "Ha habido demasiados intentos desde aquí. Inténtelo de nuevo más tarde.",
+  "public.account.problem.provider":
+    "No se ha podido iniciar sesión así. Google o Microsoft deben haber comprobado que el correo electrónico es suyo. También puede iniciar sesión con un código por correo.",
+  "public.account.provider_title": "O use una cuenta que ya tenga",
+  "public.account.provider_help":
+    "Google o Microsoft solo comunican a este sitio su correo electrónico, nunca su contraseña.",
+  "public.account.provider_with": "Iniciar sesión con {provider}",
+  "public.account.provider_tied": "Ha iniciado sesión aquí con su cuenta de {provider}.",
+  "public.account.provider_untie": "Desvincular su cuenta de {provider}",
   "public.account.problem.already": "Esa dirección ya está en el grupo.",
   "public.account.problem.full": "Este grupo ya tiene todos los miembros que puede tener.",
   "public.news.title": "Noticias",

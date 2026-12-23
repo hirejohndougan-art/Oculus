@@ -47,6 +47,9 @@ export const OCULUS_COOKIES = {
   // browser's half of an emailed code, for the 10 minutes it works.
   visitorSession: "__Host-oculus_visitor_session",
   visitorCode: "__Host-oculus_visitor_code",
+  // A visitor's sign-in with Google or Microsoft under way (S-655): the PKCE
+  // verifier of the one this browser started, for 10 minutes, on that site.
+  visitorProvider: "__Host-oculus_visitor_provider",
   /** The edit bar on a public host (T-087a, D-166): no authority, only the bar. */
   editor: "__Host-oculus_editor",
   // The popups a visitor has closed on a public site (T-088g2, D-203): a

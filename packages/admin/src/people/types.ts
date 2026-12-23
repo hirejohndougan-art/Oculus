@@ -385,7 +385,11 @@ export type AuditEntry =
         | "member_added"
         | "member_removed"
         | "steward_made"
-        | "steward_ended";
+        | "steward_ended"
+        | "provider_saved"
+        | "provider_removed"
+        | "provider_on"
+        | "provider_off";
       readonly name: string;
       readonly siteId: string | null;
       readonly recordId: string | null;

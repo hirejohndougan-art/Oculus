@@ -1010,7 +1010,12 @@ export type AuditEntry =
         | "member_added"
         | "member_removed"
         | "steward_made"
-        | "steward_ended";
+        | "steward_ended"
+        // Visitors' sign-in with Google or Microsoft (S-655, 0811's log).
+        | "provider_saved"
+        | "provider_removed"
+        | "provider_on"
+        | "provider_off";
       readonly name: string;
       readonly siteId: string | null;
       /** The record put under it or taken off, with its title now (null once deleted). */
@@ -1267,6 +1272,10 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "member_removed",
   "steward_made",
   "steward_ended",
+  "provider_saved",
+  "provider_removed",
+  "provider_on",
+  "provider_off",
 ] as const;
 
 const COMMUNITY_RECORD_EVENTS = [
@@ -2323,6 +2332,22 @@ export async function readAuditTrail(
                        AND (${filter.recordId ?? null}::uuid IS NULL
                             OR e.record_id = ${filter.recordId ?? null}::uuid)
              END)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Visitors' sign-in with Google or Microsoft (S-655, 0811): as the
+      -- lines below, the provider's name in the group's place.
+      SELECT 'cultural_protocol', e.occurred_at, 'vp' || e.id::text,
+             'user:' || e.actor_id::text,
+             NULL, NULL, NULL, initcap(e.provider), NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, NULL, e.site_id::text, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.visitor_provider_events e
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND e.organization_id = ${organizationId}::uuid
         AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)

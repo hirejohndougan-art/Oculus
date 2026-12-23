@@ -18,12 +18,15 @@
  * - **A code** works for 10 minutes and 5 tries, only in the browser that
  *   asked (its cookie), and once. Every reason one isn't taken is one
  *   answer. **A sign-in** lasts 7 days at most, with a new token each time.
+ * - **Google and Microsoft** (S-655): only where the site's manager turned
+ *   one on; visitor-provider-sign-in.ts does it, loaded only then. The
+ *   emailed code stays beside it.
  * - Every change is a form post, which the server takes only from this
  *   site's own pages (the Origin check), and answers with a redirect, so a
  *   page loaded again changes nothing.
  */
 import { normalizeEmail } from "@oculus/core";
-import type { Database } from "@oculus/db";
+import type { Database, SecretKeyring } from "@oculus/db";
 import {
   VISITOR_CODE_SECONDS,
   VISITOR_SESSION_SECONDS,
@@ -31,16 +34,20 @@ import {
   asGroupSteward,
   decoyVisitorToken,
   deleteOwnVisitorAccount,
+  deleteVisitorTie,
   endVisitorSession,
   finishVisitorCode,
   listGroupMembers,
+  offeredVisitorProviders,
   readSignedInVisitor,
   readVisitorSignIn,
+  readVisitorTies,
   removeGroupMember,
   startVisitorCode,
   visitorRecordCandidates,
   type SignedInVisitor,
   type VisitorGroupMember,
+  type VisitorProvider,
 } from "@oculus/db/on-demand";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
@@ -65,6 +72,10 @@ export const VISITOR_LIMITS = Object.freeze({
   triesPerAddressPerHour: 30,
   /** Changes to groups' members from one client address in an hour. */
   changesPerAddressPerHour: 200,
+  /** Sign-ins with Google or Microsoft one client address may start in an hour (S-655). */
+  providerStartsPerAddressPerHour: 30,
+  /** The same for a whole site in a day. */
+  providerStartsPerSitePerDay: 2_000,
   /** Records on a page of "Items shared with your groups". */
   recordsPerPage: 25,
 });
@@ -88,6 +99,20 @@ export interface VisitorPageRequest {
     id: string,
   ) => Promise<{ readonly title: string; readonly date?: string } | undefined>;
   readonly notFound: () => PageReply;
+  /** Signing in with Google or Microsoft (S-655); left out, this server offers neither. */
+  readonly providers?: VisitorProviderSetting;
+}
+
+/** What signing in with Google or Microsoft needs of this server. */
+export interface VisitorProviderSetting {
+  /** The keyring the organization's details are sealed with. */
+  readonly keyring: SecretKeyring;
+  /** The site's own address, as visitors reach it (no path of a request's). */
+  readonly address: string;
+  /** Logs why one failed: a fixed code, never a value from the provider. */
+  readonly failed: (code: string) => void;
+  /** Reaches the providers (tests give a made-up one); default the global `fetch`. */
+  readonly fetch?: typeof fetch;
 }
 
 /** The pages, by what the address names. */
@@ -102,7 +127,10 @@ export type VisitorPage =
   | "items"
   | "group"
   | "addMember"
-  | "removeMember";
+  | "removeMember"
+  | "providerStart"
+  | "providerCallback"
+  | "providerRemove";
 
 const ACCOUNT = "/site/account";
 
@@ -146,6 +174,7 @@ function page(
   title: string,
   main: SafeHtml,
   status: 200 | 422 | 429 = 200,
+  formOrigins: readonly string[] = [],
 ): PageReply {
   return pageReply(
     status,
@@ -154,6 +183,7 @@ function page(
       main: html`<h1>${title}</h1>
         ${main}`,
     }),
+    { formOrigins },
   );
 }
 
@@ -163,42 +193,71 @@ const problemHtml = (problem: string | undefined): SafeHtml | "" =>
 // ---------------------------------------------------------------------------
 // Signing in
 
-function emailForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429): PageReply {
+async function emailForm(
+  r: VisitorPageRequest,
+  problem?: string,
+  status?: 422 | 429,
+): Promise<PageReply> {
+  const { site } = r;
   const privacy = r.look.legal?.find((l) => l.href === "/privacy");
+  const offered =
+    r.providers === undefined
+      ? []
+      : await offeredVisitorProviders(r.db, site.organizationId, site.siteId);
+  const provider = offered.length === 0 ? undefined : await import("./visitor-provider-sign-in.js");
   return page(
     r,
     say(r, "sign_in"),
     html`<form class="site-form panel" method="post" action="/site/account/code">
-      <p>${say(r, "sign_in_help", { site: r.look.siteName })}</p>
-      ${problemHtml(problem)}
+        <p>${say(r, "sign_in_help", { site: r.look.siteName })}</p>
+        ${problemHtml(problem)}
+        ${
+          r.deliver === undefined
+            ? html`<p>${say(r, "no_email")}</p>`
+            : html`<div class="form-field">
+                  <label for="v-email">${say(r, "email")}</label>
+                  <input
+                    id="v-email"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    required
+                  />
+                </div>
+                <p class="muted">
+                  ${say(r, "email_kept")}
+                  ${
+                    privacy === undefined
+                      ? ""
+                      : html`<a href="${privacy.href}"
+                          >${pt(r.look.language, "public.message.privacy")}</a
+                        >`
+                  }
+                </p>
+                <p><button type="submit">${say(r, "send_code")}</button></p>`
+        }
+      </form>
       ${
-        r.deliver === undefined
-          ? html`<p>${say(r, "no_email")}</p>`
-          : html`<div class="form-field">
-                <label for="v-email">${say(r, "email")}</label>
-                <input
-                  id="v-email"
-                  name="email"
-                  type="email"
-                  autocomplete="email"
-                  maxlength="254"
-                  required
-                />
-              </div>
-              <p class="muted">
-                ${say(r, "email_kept")}
-                ${
-                  privacy === undefined
-                    ? ""
-                    : html`<a href="${privacy.href}"
-                        >${pt(r.look.language, "public.message.privacy")}</a
-                      >`
-                }
-              </p>
-              <p><button type="submit">${say(r, "send_code")}</button></p>`
-      }
-    </form>`,
+        provider === undefined
+          ? ""
+          : html`<section class="panel" aria-labelledby="v-providers">
+              <h2 id="v-providers">${say(r, "provider_title")}</h2>
+              <p>${say(r, "provider_help")}</p>
+              ${offered.map(
+                (p) =>
+                  html`<form method="post" action="/site/account/provider/${p}">
+                    <p>
+                      <button type="submit">
+                        ${say(r, "provider_with", { provider: provider.PROVIDER_FACTS[p].name })}
+                      </button>
+                    </p>
+                  </form>`,
+              )}
+            </section>`
+      }`,
     status ?? 200,
+    provider?.providerOrigins(offered),
   );
 }
 
@@ -271,25 +330,73 @@ async function signIn(r: VisitorPageRequest): Promise<PageReply | undefined> {
     field(r, "code"),
   );
   if (done === undefined) return codeForm(r, say(r, "problem.code"), 422);
-  // The browser's sign-in before this one, if any, ends with it.
+  r.reply.clearCookie(OCULUS_COOKIES.visitorCode);
+  return signedIn(r, done.token);
+}
+
+/** Gives the browser its new sign-in; the one it had before, if any, ends with it. */
+async function signedIn(r: VisitorPageRequest, token: string): Promise<undefined> {
   await endVisitorSession(
     r.db,
-    site.organizationId,
-    site.siteId,
+    r.site.organizationId,
+    r.site.siteId,
     r.request.cookies[OCULUS_COOKIES.visitorSession],
   );
-  r.reply.clearCookie(OCULUS_COOKIES.visitorCode);
-  r.reply.setCookie(OCULUS_COOKIES.visitorSession, done.token, {
+  r.reply.setCookie(OCULUS_COOKIES.visitorSession, token, {
     maxAgeSeconds: VISITOR_SESSION_SECONDS,
   });
-  return goTo(r, ACCOUNT);
+  goTo(r, ACCOUNT);
+  return undefined;
+}
+
+/** Signing in with Google or Microsoft (S-655): sent there, or back from there. */
+async function withProvider(
+  r: VisitorPageRequest,
+  which: "providerStart" | "providerCallback",
+): Promise<PageReply | undefined> {
+  const { askedProvider, finishProvider, startProvider } =
+    await import("./visitor-provider-sign-in.js");
+  const provider = askedProvider(r);
+  if (provider === undefined) return r.notFound();
+  const { client, site } = r;
+  if (which === "providerStart") {
+    if (
+      !(await within(
+        r,
+        "visitorProvider",
+        client,
+        VISITOR_LIMITS.providerStartsPerAddressPerHour,
+      )) ||
+      !(await within(
+        r,
+        "visitorProviderSite",
+        site.siteId,
+        VISITOR_LIMITS.providerStartsPerSitePerDay,
+        24 * HOUR,
+      ))
+    ) {
+      return emailForm(r, say(r, "problem.too_many"), 429);
+    }
+    const address = await startProvider(r, provider);
+    return address === undefined ? r.notFound() : goTo(r, address);
+  }
+  const token = await finishProvider(r, provider);
+  r.reply.clearCookie(OCULUS_COOKIES.visitorProvider);
+  return token === undefined ? goTo(r, `${ACCOUNT}?provider=failed`) : signedIn(r, token);
 }
 
 // ---------------------------------------------------------------------------
 // The visitor's own pages
 
-function accountPage(r: VisitorPageRequest, visitor: SignedInVisitor): PageReply {
+const PROVIDER_NAMES: Readonly<Record<VisitorProvider, string>> = Object.freeze({
+  google: "Google",
+  microsoft: "Microsoft",
+});
+
+async function accountPage(r: VisitorPageRequest, visitor: SignedInVisitor): Promise<PageReply> {
   const { groups } = visitor;
+  const { organizationId, siteId } = r.site;
+  const ties = await readVisitorTies(r.db, organizationId, siteId, visitor.id);
   return page(
     r,
     say(r, "title"),
@@ -316,6 +423,15 @@ function accountPage(r: VisitorPageRequest, visitor: SignedInVisitor): PageReply
               </ul>
               <p><a href="/site/account/items">${say(r, "items")}</a></p>`
       }
+      ${ties.map(
+        (p) =>
+          html`<form method="post" action="/site/account/provider/${p}/remove">
+            <p>${say(r, "provider_tied", { provider: PROVIDER_NAMES[p] })}</p>
+            <button type="submit">
+              ${say(r, "provider_untie", { provider: PROVIDER_NAMES[p] })}
+            </button>
+          </form>`,
+      )}
       <form method="post" action="/site/account/sign-out">
         <button type="submit">${say(r, "sign_out")}</button>
       </form>
@@ -518,6 +634,9 @@ export async function visitorPage(
       await deleteOwnVisitorAccount(db, site.organizationId, site.siteId, token);
       r.reply.clearCookie(OCULUS_COOKIES.visitorSession);
       return goTo(r, ACCOUNT);
+    case "providerStart":
+    case "providerCallback":
+      return withProvider(r, which);
     case "group":
       return stewardPage(r, token);
     case "addMember":
@@ -527,9 +646,22 @@ export async function visitorPage(
     default: {
       const visitor = await readSignedInVisitor(db, site.organizationId, site.siteId, token);
       if (which === "account") {
-        return visitor === undefined ? emailForm(r) : accountPage(r, visitor);
+        if (visitor !== undefined) return accountPage(r, visitor);
+        return emailForm(
+          r,
+          r.request.query.provider === "failed" ? say(r, "problem.provider") : undefined,
+        );
       }
       if (visitor === undefined) return goTo(r, ACCOUNT);
+      if (which === "providerRemove") {
+        const tied = (await readVisitorTies(db, site.organizationId, site.siteId, visitor.id)).find(
+          (p) => p === r.request.params.provider,
+        );
+        if (tied !== undefined) {
+          await deleteVisitorTie(db, site.organizationId, site.siteId, visitor.id, tied);
+        }
+        return goTo(r, ACCOUNT);
+      }
       return which === "items" ? itemsPage(r, visitor) : deleteForm(r);
     }
   }

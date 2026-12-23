@@ -14,7 +14,7 @@
  * protocol records are under so that it hides less takes permission to
  * publish on the site.
  */
-import { useState, type SubmitEvent } from "react";
+import { Suspense, lazy, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
@@ -23,6 +23,11 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "../settings/Settings.module.css";
 import { GroupMembers, VisitorSignInPanel, useVisitorSignIn } from "./VisitorMembers";
+
+/** Loaded with the section, not with Site settings (S-655). */
+const VisitorProvidersPanel = lazy(() =>
+  import("./VisitorProviders").then((m) => ({ default: m.VisitorProvidersPanel })),
+);
 
 export interface VisitorGroup {
   readonly id: string;
@@ -91,6 +96,9 @@ export function CulturalProtocolsSection(props: { readonly siteId: string }) {
   return (
     <>
       <VisitorSignInPanel siteId={props.siteId} />
+      <Suspense fallback={null}>
+        <VisitorProvidersPanel siteId={props.siteId} />
+      </Suspense>
       <GroupsPanel siteId={props.siteId} groups={groups.data} />
       <ProtocolsPanel siteId={props.siteId} groups={groups.data} protocols={protocols.data} />
     </>
