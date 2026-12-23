@@ -548,7 +548,23 @@ export function DeedStanding(props: {
   );
 }
 
-export function DeedOfGift(props: { readonly siteId: string; readonly draftId?: string | null }) {
+/** A new deed wizard's answers: blank, or with an accession already chosen (from "Log a donation", S-475). */
+export function startingAnswers(
+  accessionId?: string | null,
+  number?: string | null,
+): DeedGiftAnswers {
+  const id = accessionId?.trim() ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return EMPTY;
+  return { ...EMPTY, accessionId: id, accessionLabel: (number ?? "").trim().slice(0, 100) };
+}
+
+export function DeedOfGift(props: {
+  readonly siteId: string;
+  readonly draftId?: string | null;
+  /** An accession to start from, when one was just made (S-475). */
+  readonly accessionId?: string | null;
+  readonly accessionNumber?: string | null;
+}) {
   const { siteId } = props;
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -570,7 +586,7 @@ export function DeedOfGift(props: { readonly siteId: string; readonly draftId?: 
       title={t("admin.wizard.deed_gift.title")}
       lead={t("admin.wizard.deed_gift.lead")}
       steps={DEED_GIFT_STEPS}
-      initial={EMPTY}
+      initial={startingAnswers(props.accessionId, props.accessionNumber)}
       draftId={props.draftId ?? undefined}
       decode={decodeDeedGift}
       encode={(a) => ({ ...a })}

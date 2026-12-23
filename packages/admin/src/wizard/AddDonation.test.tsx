@@ -7,7 +7,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
+import { startingAnswers } from "./DeedOfGift";
 import {
+  deedWizardPath,
+  donationSteps,
   accessionBody,
   decodeDonation,
   donationAnswerText,
@@ -43,9 +46,43 @@ const answers = (extra: Record<string, unknown> = {}) => {
   return a;
 };
 
+/** Uploads, as `uploadFile` sends them: the paths, each answered as attached. */
+function fakeXhr() {
+  const sent: string[] = [];
+  class FakeXhr {
+    upload: { onprogress: ((e: object) => void) | null } = { onprogress: null };
+    status = 0;
+    responseText = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private url = "";
+    open(_method: string, url: string) {
+      this.url = url;
+    }
+    setRequestHeader() {
+      return undefined;
+    }
+    send() {
+      sent.push(this.url);
+      setTimeout(() => {
+        this.status = 201;
+        this.responseText = JSON.stringify({ created: true });
+        this.onload?.();
+      }, 0);
+    }
+    abort() {
+      return undefined;
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  return sent;
+}
+
 describe("Log a donation (T-182)", () => {
   it("walks from the donor to a saved accession for a gift", async () => {
     const user = userEvent.setup();
+    const uploads = fakeXhr();
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
       "GET /api/identifier-types": () => [
@@ -85,6 +122,15 @@ describe("Log a donation (T-182)", () => {
     await user.click(screen.getByRole("button", { name: /What is it\?/ }));
     await user.click(await screen.findByRole("option", { name: "A gift to the collection" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
+    // S-475: a photo taken on the phone, attached to the accession once it is saved.
+    await screen.findByRole("heading", { name: "Any photos of it?" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, [
+      new File([new Uint8Array(10)], "lantern.jpg", { type: "image/jpeg" }),
+    ]);
+    await screen.findByText(/lantern\.jpg/);
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "When did it arrive? (required)" });
     fireEvent.change(screen.getByLabelText("Arrived on"), { target: { value: "2026-12-01" } });
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -102,6 +148,11 @@ describe("Log a donation (T-182)", () => {
     await screen.findByRole("heading", { name: "Check your answers" });
     await user.click(await screen.findByRole("button", { name: "Log the donation" }));
     expect(await screen.findByText(/Saved accession 2026.014 as an accession/)).toBeTruthy();
+    expect(uploads).toEqual([`/api/accessions/${ACCESSION}/files`]);
+    // The deed is still to be signed: the deed wizard opens with this accession chosen.
+    expect(
+      screen.getByRole("link", { name: "Get the deed of gift signed now" }).getAttribute("href"),
+    ).toBe(`/sites/${SITE_1}/wizards/deed-of-gift?accession=${ACCESSION}&number=2026.014`);
     const post = sent.find((s) => s.method === "POST" && s.path === "/api/accessions");
     expect((post?.body as { accession: Record<string, unknown> }).accession).toMatchObject({
       number: { type: "accession_number", value: "2026.014" },
@@ -169,5 +220,23 @@ describe("Log a donation (T-182)", () => {
     expect(donationAnswerText(step("when"), a)).toBe("2026-12-01; goes back by 2027-03-01");
     expect(donationAnswerText(step("kind"), a)).toContain("loan for study");
     expect(donationAnswerText(step("deed"), a)).toBe("");
+  });
+});
+
+describe("what S-475 added to Log a donation", () => {
+  it("asks for photos only of a gift, and opens the deed wizard with the accession chosen", () => {
+    expect(donationSteps({ kind: "gift" }).some((s) => s.key === "photos")).toBe(true);
+    expect(donationSteps({ kind: "study" }).some((s) => s.key === "photos")).toBe(false);
+    expect(donationSteps({ kind: "" }).some((s) => s.key === "photos")).toBe(false);
+    expect(deedWizardPath(SITE_1, ACCESSION, "2026.014 A&B")).toBe(
+      `/sites/${SITE_1}/wizards/deed-of-gift?accession=${ACCESSION}&number=2026.014+A%26B`,
+    );
+    expect(startingAnswers(ACCESSION, " 2026.014 ")).toMatchObject({
+      accessionId: ACCESSION,
+      accessionLabel: "2026.014",
+    });
+    // Anything that isn't an ID starts blank.
+    expect(startingAnswers("../x", "1").accessionId).toBe("");
+    expect(startingAnswers(null, null).accessionId).toBe("");
   });
 });

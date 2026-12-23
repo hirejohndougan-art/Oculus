@@ -11,22 +11,30 @@
  * an intake (`POST /api/intakes`, T-168) with the day it came, the date it
  * goes back or is decided by, and a note, and the receipt is on the
  * intake's own page. Both go through the ordinary routes, so the server's
- * checks and the person's rights apply. Handing the accession on to the deed
- * (T-183) waits for the online deed form (T-067): until then the accession's
- * own page has the deed. The order follows Spectrum 5.1's object entry and
- * acquisition procedures (a reference only).
+ * checks and the person's rights apply. The order follows Spectrum 5.1's
+ * object entry and acquisition procedures (a reference only).
+ *
+ * S-475 added what T-182 left: photos of a gift taken on the phone (or
+ * chosen) and attached to the new accession through its files route (they
+ * wait in the browser until the save: an unfinished wizard keeps only their
+ * names); the intake's printable receipt from the done screen; and, for a
+ * gift whose deed is still to be signed, a way straight into "Get a deed of
+ * gift signed" (T-183) with the new accession already chosen.
  */
+import { useState } from "react";
+import { FileTrigger } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
-import { api } from "../api";
+import { api, uploadFile } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
-import { useIdentifierTypes } from "../accessions/queries";
+import { accessionFilesPath, useIdentifierTypes } from "../accessions/queries";
 import type { AccessionView } from "../accessions/model";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DayInput } from "./AddLoan";
+import { ReceiptLink } from "./ObjectMovement";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import type { WizardStep } from "./model";
 
@@ -50,6 +58,11 @@ export interface DonationAnswers {
   readonly number: string;
   /** "yes" when a deed of gift is still to be signed. */
   readonly deed: string;
+  /**
+   * The names of the photos chosen, one a line, so a wizard picked up later
+   * can say which to choose again: the photos themselves aren't kept.
+   */
+  readonly photoNames: string;
 }
 
 const EMPTY: DonationAnswers = Object.freeze({
@@ -62,6 +75,7 @@ const EMPTY: DonationAnswers = Object.freeze({
   restrictions: "",
   number: "",
   deed: "yes",
+  photoNames: "",
 });
 
 export const KIND_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
@@ -81,7 +95,7 @@ export const DONATION_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "things",
     question: "What did they bring?",
-    why: "A line for each thing or group, such as 2 tin lanterns or a box of letters. Photos can be added on the record afterwards.",
+    why: "A line for each thing or group, such as 2 tin lanterns or a box of letters. Photos of a gift come a step later.",
     required: true,
     allowNotSure: false,
   },
@@ -92,6 +106,13 @@ export const DONATION_STEPS: readonly WizardStep[] = Object.freeze([
     required: true,
     allowNotSure: false,
     standard: "Spectrum 5.1 object entry and acquisition",
+  },
+  {
+    key: "photos",
+    question: "Any photos of it?",
+    why: "Take them on this phone or choose them. They are attached to the accession, where only staff see them, so what came is on record before it is catalogued.",
+    required: false,
+    allowNotSure: true,
   },
   {
     key: "when",
@@ -124,6 +145,17 @@ export const DONATION_STEPS: readonly WizardStep[] = Object.freeze([
 ]);
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The steps for the answers so far: photos are asked only of a gift (an intake has no files). */
+export function donationSteps(a: Pick<DonationAnswers, "kind">): readonly WizardStep[] {
+  return a.kind === "gift" ? DONATION_STEPS : DONATION_STEPS.filter((s) => s.key !== "photos");
+}
+
+/** Where "Get a deed of gift signed" opens with this accession already chosen. */
+export function deedWizardPath(siteId: string, accessionId: string, number: string): string {
+  const query = new URLSearchParams({ accession: accessionId, number });
+  return `/sites/${siteId}/wizards/deed-of-gift?${query.toString()}`;
+}
 
 /** Stored answers read back, or undefined when they aren't this wizard's shape. */
 export function decodeDonation(raw: unknown): DonationAnswers | undefined {
@@ -242,15 +274,102 @@ export function donationAnswerText(step: WizardStep, a: DonationAnswers): string
       return a.number.trim();
     case "deed":
       return a.kind !== "gift" ? "" : a.deed === "no" ? "None needed" : "To be signed";
+    case "photos": {
+      const n = a.photoNames.split("\n").filter((x) => x !== "").length;
+      return n === 0 ? "" : `${String(n)} photo${n === 1 ? "" : "s"}`;
+    }
     default:
       return "";
   }
+}
+
+/** The photo step: take photos with the phone's camera, or choose them. */
+function PhotosStep(props: {
+  readonly answers: DonationAnswers;
+  readonly set: (a: DonationAnswers) => void;
+  readonly photos: readonly File[];
+  readonly setPhotos: (photos: readonly File[]) => void;
+}) {
+  const { answers: a, photos } = props;
+  const keep = (next: readonly File[]) => {
+    props.setPhotos(next);
+    props.set({ ...a, photoNames: next.map((f) => f.name.replaceAll("\n", " ")).join("\n") });
+  };
+  const choose = (list: FileList | null) => {
+    if (list === null) return;
+    keep([...photos, ...[...list].filter((f) => f.size > 0)].slice(0, 50));
+  };
+  const earlier = a.photoNames.split("\n").filter((x) => x !== "");
+  return (
+    <div className={styles.parts}>
+      {photos.length === 0 && earlier.length > 0 ? (
+        <Note tone="amber">
+          {t("admin.wizard.donation.photos_lost", {
+            count: earlier.length,
+            names: earlier.slice(0, 5).join(", "),
+          })}
+        </Note>
+      ) : null}
+      <div className={styles.actions}>
+        <FileTrigger acceptedFileTypes={["image/*"]} defaultCamera="environment" onSelect={choose}>
+          <Button variant="secondary">{t("admin.wizard.donation.take_photo")}</Button>
+        </FileTrigger>
+        <FileTrigger acceptedFileTypes={["image/*"]} allowsMultiple onSelect={choose}>
+          <Button variant="secondary">{t("admin.wizard.donation.choose_photos")}</Button>
+        </FileTrigger>
+      </div>
+      {photos.length === 0 ? null : (
+        <ul aria-label={t("admin.wizard.donation.photos")}>
+          {photos.map((f, i) => (
+            <li key={`${String(i)}-${f.name}`}>
+              {f.name}{" "}
+              <Button
+                variant="link"
+                aria-label={t("wizard.add_item.remove_file", { name: f.name })}
+                onPress={() => {
+                  keep(photos.filter((_, j) => j !== i));
+                }}
+              >
+                {t("wizard.term.remove_button")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** What the done screen offers after a gift: the deed wizard, and any photos that didn't go. */
+function GiftAfter(props: {
+  readonly deedHref: string | undefined;
+  readonly failed: readonly string[];
+}) {
+  return (
+    <>
+      {props.failed.length === 0 ? null : (
+        <Note tone="amber">
+          {t("admin.wizard.donation.photos_failed", {
+            count: props.failed.length,
+            names: props.failed.slice(0, 5).join(", "),
+          })}
+        </Note>
+      )}
+      {props.deedHref === undefined ? null : (
+        <p>
+          <TextLink href={props.deedHref}>{t("admin.wizard.donation.deed_now")}</TextLink>
+        </p>
+      )}
+    </>
+  );
 }
 
 export function AddDonation(props: { readonly siteId: string; readonly draftId?: string | null }) {
   const { siteId } = props;
   const navigate = useNavigate();
   const me = useMe();
+  // Photos can't be kept with an unfinished wizard: they wait here until the save.
+  const [photos, setPhotos] = useState<readonly File[]>([]);
   const types = useIdentifierTypes();
   if (me.isPending || types.isPending) return <p role="status">{t("common.loading")}</p>;
   const staffTypes = (types.data ?? []).filter((x) => x.public !== true);
@@ -272,6 +391,7 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
       title={t("admin.wizard.donation.title")}
       lead={t("admin.wizard.donation.lead")}
       steps={DONATION_STEPS}
+      stepsFor={donationSteps}
       initial={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeDonation}
@@ -387,6 +507,8 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
                 )}
               </>
             );
+          case "photos":
+            return <PhotosStep answers={a} set={set} photos={photos} setPhotos={setPhotos} />;
           case "restrictions":
             return (
               <TextInput
@@ -466,12 +588,34 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
             body: { accession: accessionBody(a, notSure, numberType) },
           });
           const unsigned = saved.accession.deedStatus === "missing";
+          // The accession is saved; a photo that fails now is said so, never
+          // retried by saving the accession again (it would be a second one).
+          const failed: string[] = [];
+          if (!notSure.includes("photos")) {
+            for (const photo of photos) {
+              try {
+                await uploadFile(accessionFilesPath(saved.accession.id), photo, {});
+              } catch {
+                failed.push(photo.name);
+              }
+            }
+          }
           return {
             title: `accession ${saved.accession.number.value}`,
             href: `/accessions/${saved.accession.id}`,
             madeWhat: unsigned
-              ? "an accession. Its deed of gift is still to be signed: open it to send or record the deed"
+              ? "an accession. Its deed of gift is still to be signed"
               : "an accession",
+            after: (
+              <GiftAfter
+                failed={failed}
+                deedHref={
+                  unsigned
+                    ? deedWizardPath(siteId, saved.accession.id, saved.accession.number.value)
+                    : undefined
+                }
+              />
+            ),
           };
         }
         const saved = await api<{ intake: { id: string; number: string } }>("/api/intakes", {
@@ -482,6 +626,7 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
           title: `intake ${saved.intake.number}`,
           href: `/intakes/${saved.intake.id}`,
           madeWhat: "an intake with a receipt to give the owner",
+          after: <ReceiptLink href={`/intakes/${saved.intake.id}/receipt`} />,
         };
       }}
       madeWhat="an accession"

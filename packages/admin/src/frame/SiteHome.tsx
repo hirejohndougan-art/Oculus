@@ -614,6 +614,8 @@ export function SiteDeedOfGift() {
             key={`${site.siteId}/${draft ?? "new"}`}
             siteId={site.siteId}
             draftId={draft}
+            accessionId={search.get("accession")}
+            accessionNumber={search.get("number")}
           />
         </WizardLoading>
       )}

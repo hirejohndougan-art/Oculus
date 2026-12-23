@@ -4698,6 +4698,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_form.disposal": "Include the question on items you don't keep",
   "admin.wizard.deed_form.ready":
     "Choose Next to check your answers, then save the form as a draft.",
+  "admin.wizard.donation.take_photo": "Take a photo",
+  "admin.wizard.donation.choose_photos": "Choose photos",
+  "admin.wizard.donation.photos": "Photos to attach",
+  "admin.wizard.donation.photos_lost":
+    "{count, plural, one {A photo was chosen before ({names}), but photos aren't kept with an unfinished wizard: take or choose it again.} other {# photos were chosen before ({names}), but photos aren't kept with an unfinished wizard: take or choose them again.}}",
+  "admin.wizard.donation.photos_failed":
+    "{count, plural, one {A photo wasn't attached ({names}): add it on the accession's page.} other {# photos weren't attached ({names}): add them on the accession's page.}}",
+  "admin.wizard.donation.deed_now": "Get the deed of gift signed now",
   "admin.wizard.donation.title": "Log a donation",
   "admin.wizard.donation.no_rights": "Your role on this site doesn't include logging donations.",
   "admin.wizard.donation.lead":
