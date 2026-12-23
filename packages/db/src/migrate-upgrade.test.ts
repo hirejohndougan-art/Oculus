@@ -292,6 +292,9 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0732 (S-501) adds oai_datestamps.kind, filled from each row's record: a
+  // test of its own below (the table is 0037's, after the seed's schema).
+  "0732_kind_of_each_shown_record.sql",
   "0811_visitor_providers.sql",
   // 0711 (S-626) rewrites usage_counts' kind check with `page`, wider: every
   // counter the narrower check let in passes.
@@ -1009,6 +1012,8 @@ describe("upgrading a database that holds data", () => {
           former_collection_id: null,
           // 0580 (S-298, renumbered from 0551) adds the type, empty until the next pass.
           record_type_key: null,
+          // 0732 (S-501) adds the kind; this mark's record is gone.
+          kind: null,
         },
       })),
     );
@@ -1041,10 +1046,56 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0580_oai_set_of_each_record_type.sql");
-    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, record_type_key: null } })));
+    expect(await rows()).toEqual(
+      // 0732 (S-501) adds the kind; no record stands behind this row.
+      before.map((r) => ({ row: { ...r.row, record_type_key: null, kind: null } })),
+    );
     await expect(
       db.execute(sql`UPDATE public.oai_datestamps SET record_type_key = 'Not A Key'
                      WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("gives stored OAI datestamps their record's kind in 0732, moving no datestamp (S-501)", async () => {
+    const { db, url } = await migratedTo("0732");
+    const org = randomUUID();
+    const site = randomUUID();
+    const gone = randomUUID();
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [id, deleted] of [
+        [record, false],
+        [gone, true],
+      ] as const) {
+        await q.execute(sql`
+          INSERT INTO public.oai_datestamps
+            (organization_id, site_id, record_id, stamp, fingerprint, deleted)
+          VALUES (${org}::uuid, ${site}::uuid, ${id}::uuid, '2026-12-01T10:00:00.123Z',
+                  ${"c".repeat(64)}, ${deleted})`);
+      }
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(d) AS row FROM public.oai_datestamps d ORDER BY deleted`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0732_kind_of_each_shown_record.sql");
+    expect(await rows()).toEqual([
+      { row: { ...before[0]?.row, kind: "object" } },
+      { row: { ...before[1]?.row, kind: null } },
+    ]);
+    await expect(
+      db.execute(sql`UPDATE public.oai_datestamps SET kind = 'chair'`),
     ).rejects.toThrow();
   });
 

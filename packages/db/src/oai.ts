@@ -371,12 +371,29 @@ export async function writeOaiStamps(
       prints.filter((_, i) => keep[i]),
       again.filter((id) => !hidden.has(id)),
     );
+    await placeKinds(tx, organizationId, siteId);
     return (
       moved +
       (await placeInSets(tx, organizationId, siteId)) +
       (await placeTypes(tx, organizationId, siteId))
     );
   });
+}
+
+/**
+ * Stores the kind of each shown record that has none yet (S-501): the rows
+ * this pass just made, and any another version of the server made without
+ * one. A record's kind never changes, so this is once a row; no datestamp
+ * moves for it, since nothing the public sees did.
+ */
+async function placeKinds(tx: Queryable, organizationId: string, siteId: string): Promise<void> {
+  await tx.execute(sql`
+    UPDATE public.oai_datestamps d
+    SET kind = r.kind
+    FROM public.records r
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND d.kind IS NULL
+      AND r.organization_id = d.organization_id AND r.id = d.record_id`);
 }
 
 /**
@@ -1021,14 +1038,18 @@ export async function listSitemapDays(
   });
 }
 
-/** The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g). */
+/**
+ * The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g): the
+ * kind stored with each datestamp (S-501), so `oai_datestamps_by_kind`
+ * answers it. One kind is asked as `=`, which that index also keeps in order.
+ */
 function kindsFilter(kinds: readonly string[] | undefined) {
   if (kinds === undefined) return sql``;
   if (kinds.length === 0 || kinds.some((k) => k !== "agent" && k !== "place")) bad();
-  return sql`AND EXISTS (
-    SELECT 1 FROM public.records k
-    WHERE k.organization_id = d.organization_id AND k.id = d.record_id
-      AND k.kind = ANY(${[...kinds]}::text[]))`;
+  const [only, ...others] = kinds;
+  return others.length === 0 && only !== undefined
+    ? sql`AND d.kind = ${only}`
+    : sql`AND d.kind = ANY(${[...kinds]}::text[])`;
 }
 
 /** The template a site's public "Books" page lists (T-149e2, D-472). */
