@@ -4020,6 +4020,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{other, select, ok {The other copy was last found unchanged {ok, date, medium}.} mismatch {The other copy has changed too.} missing {The other copy is missing too.} unreadable {The other copy couldn't be read either.} other {No other copy is known.}}",
   "preservation.fixity.repair_second":
     "When the other copy was last found unchanged, choose Put back from the other copy: Oculus reads that copy again first and writes it over the damaged one only if it is still unchanged. Oculus never does this by itself; a second copy found missing is copied there again by the background job. A file over 1 GB is put back by hand (the second location keeps the files folder's layout).",
+  "preservation.fixity.new": "New:",
+  "preservation.fixity.unseen":
+    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} A message stays at the top of every screen until someone has.",
+  "preservation.fixity.emailed": "System managers are emailed once about each.",
+  "preservation.fixity.no_email":
+    "Email isn't set up on this server, so nobody was emailed. Whoever runs the server can turn it on.",
+  "preservation.fixity.seen_button": "I've looked at these",
+  "preservation.fixity.seen_done": "Thank you. The files stay listed here until they check right.",
   "preservation.fixity.repair_button": "Put back from the other copy",
   "preservation.fixity.repair_confirm_title": "Put this copy back from the other one?",
   "preservation.fixity.repair_confirm":
@@ -7969,6 +7977,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{detail, select, missed {The last scheduled backup didn't run} other {The last backup failed}}. Until one works, new records have no fresh copy.",
   "notifications.kind.update_job_stopped":
     "{detail, select, never_run {The update job has never run} unreadable {The update job's status can't be read} other {The update job has stopped}}, so this site doesn't update itself.",
+  "notifications.kind.files_newly_failed":
+    "{count, plural, one {A stored file has} other {# stored files have}} changed, gone missing or can't be read, and nobody has looked yet{detail, select, no_email {. Email isn't set up, so nobody was emailed} other {}}",
   "notifications.kind.files_failed_check":
     "{count, plural, one {# stored file copy has} other {# stored file copies have}} failed its check",
   "notifications.kind.update_available": "Oculus {name} is available",

@@ -978,6 +978,7 @@ export interface ApiLogRecord {
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
     // The email to sites' managers about messages from the public (item-message-alerts.ts, T-196c3): emails handed over, as `code`.
+    | "fixity_alerts"
     | "item_message_alerts"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"
@@ -4454,6 +4455,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         ...(options.updates === undefined ? {} : { updates: options.updates }),
+        ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
       }),
     ),
     // Unfinished wizards (T-179, D-385).
@@ -5089,7 +5091,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
                 ? { state: "problem", problem: place.problem }
                 : { state: "not_set" };
         }
-        return answer(result, reply, (value) => ({ ...value, secondLocation }));
+        return answer(result, reply, (value) => ({
+          ...value,
+          secondLocation,
+          ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
+        }));
+      }),
+    },
+    // "I've looked at these" (S-596, D-783): takes the banner down for every
+    // system manager; the files stay listed until they check right.
+    {
+      method: "POST",
+      path: "/api/system/preservation/fixity/seen",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["until"], reply);
+        if (extra) return extra;
+        const result = await service.markFixityFailuresSeen(context, { until: body.until });
+        return answer(result, reply, (value) => value);
       }),
     },
     // Storage health (S-595, D-782): the counts over every stored file, and

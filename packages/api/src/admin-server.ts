@@ -123,6 +123,7 @@ import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
+import type { FixityAlertRunner } from "./fixity-alerts.js";
 import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { backupPlace, startBackupJob, type BackupJob } from "./scheduled-backups.js";
@@ -2223,6 +2224,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
+  let fixityAlerts: Promise<FixityAlertRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -2286,6 +2288,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           notices?.stop(),
           jobNotice?.then((job) => job.stop()),
           itemMessageAlerts?.then((job) => job.stop()),
+          fixityAlerts?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
       },
@@ -2432,6 +2435,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         startItemMessageAlerts({
           db: options.db,
           deliver: deliverItemMessages,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
+      // A fixity check found a file changed, missing or unreadable (S-596):
+      // system managers, once for each failure.
+      const deliverFixityFailed = mailer.deliverFixityFailed;
+      fixityAlerts = import("./fixity-alerts.js").then(({ startFixityAlerts }) =>
+        startFixityAlerts({
+          db: options.db,
+          recipients: () => systemManagerEmails(options.db),
+          deliver: deliverFixityFailed,
           log: jobLog,
           room: () => outbox.room("notice"),
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),

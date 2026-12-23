@@ -24,6 +24,7 @@ import {
   filesOfRisk,
   formatRiskMarks,
   formatsHeld,
+  markFixityFailuresSeen,
   markFormatRisk,
   unmarkFormatRisk,
   fixitySummary,
@@ -31,6 +32,7 @@ import {
   preservationCopySummary,
   requestFormatIdentification,
   secondCopySummary,
+  unseenFixityFailures,
   type ContentAtRisk,
   type FailingContent,
   type FileOfRisk,
@@ -56,6 +58,15 @@ export interface FixityReport extends FixitySummary {
   readonly failingFiles: readonly FailingContent[];
   /** The second location's copies (T-144b7, D-549): made, waiting and failing. */
   readonly second: SecondCopySummary;
+  /**
+   * The failures no system manager has looked at (S-596): how many, when the
+   * newest was found, and the first of them as `<sha256>:<location>`.
+   */
+  readonly unseen: {
+    readonly count: number;
+    readonly newest: string | null;
+    readonly keys: readonly string[];
+  };
 }
 
 /** One format of the registry (S-590, D-770). */
@@ -122,6 +133,14 @@ export interface PreservationOperations {
   ): Promise<ServiceResult<{ readonly xml: string; readonly fileName: string }>>;
   /** The organization's Fixity report (T-144b2). System managers only. */
   fixityReport(context: unknown): Promise<ServiceResult<FixityReport>>;
+  /**
+   * Says a system manager looked at the failures found up to `until` (the
+   * report's `unseen.newest`), which takes the banner down (S-596).
+   */
+  markFixityFailuresSeen(
+    context: unknown,
+    input: { readonly until: unknown },
+  ): Promise<ServiceResult<{ readonly seen: number }>>;
   /** The organization's Formats report (T-144b1). System managers only. */
   formatReport(context: unknown): Promise<ServiceResult<FormatReport>>;
   /**
@@ -373,7 +392,29 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
         const summary = await fixitySummary(tx, who.organizationId);
         const failing = await failingContents(tx, who.organizationId);
         const second = await secondCopySummary(tx, who.organizationId);
-        return { ok: true, value: Object.freeze({ ...summary, failingFiles: failing, second }) };
+        const unseen = await unseenFixityFailures(tx, who.organizationId);
+        return {
+          ok: true,
+          value: Object.freeze({ ...summary, failingFiles: failing, second, unseen }),
+        };
+      });
+    },
+
+    async markFixityFailuresSeen(context, input) {
+      return managers("markFixityFailuresSeen", context, async (tx, who) => {
+        const { until } = input;
+        if (
+          typeof until !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(until) ||
+          Number.isNaN(Date.parse(until))
+        ) {
+          return {
+            ok: false,
+            issues: [issue(["until"], "invalid", "until is when the newest one shown was found.")],
+          };
+        }
+        const seen = await markFixityFailuresSeen(tx, who.organizationId, until, who.actor);
+        return { ok: true, value: Object.freeze({ seen }) };
       });
     },
 

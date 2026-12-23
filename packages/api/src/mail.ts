@@ -98,7 +98,9 @@ import {
   type VisitorCodeMailInput,
   type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
+  renderFixityFailed,
   renderUpdateJobStopped,
+  type FixityFailedMailInput,
   type UpdateJobStoppedMailInput,
   type UpdateRolledBackMailInput,
   type MailKind,
@@ -403,6 +405,8 @@ export interface Mailer {
   readonly deliverSystemManagerNotice: (message: SystemManagerNoticeMailInput) => Promise<void>;
   /** To each system manager once a day while the update job has stopped (T-127b). */
   readonly deliverUpdateJobStopped: (message: UpdateJobStoppedMailInput) => Promise<void>;
+  /** To each system manager, once for each failed fixity check (S-596). */
+  readonly deliverFixityFailed: (message: FixityFailedMailInput) => Promise<void>;
   /** "Check my setup"'s test message, to the system manager who asked (T-189). */
   readonly deliverSetupTest: (message: SetupTestMailInput) => Promise<void>;
   /** To a site's managers when messages from the public arrive (T-196c3): no message text. */
@@ -522,6 +526,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("system_manager_notice", undefined, () => renderSystemManagerNotice(message, origin)),
     deliverUpdateJobStopped: (message) =>
       hand("update_job_stopped", undefined, () => renderUpdateJobStopped(message, origin)),
+    deliverFixityFailed: (message) =>
+      hand("fixity_failed", undefined, () => renderFixityFailed(message, origin)),
     deliverSetupTest: (message) =>
       hand("setup_test", undefined, () => renderSetupTest(message, origin)),
     deliverItemMessages: (message) =>

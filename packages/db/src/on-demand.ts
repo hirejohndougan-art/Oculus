@@ -1308,3 +1308,11 @@ export {
   storageHealthFiles,
 } from "./storage-health.js";
 export type { HealthCount, HealthFile, HealthList, StorageHealth } from "./storage-health.js";
+export {
+  FIXITY_ALERT_LINES,
+  claimFixityAlert,
+  fixityAlertsWaiting,
+  markFixityFailuresSeen,
+  unseenFixityFailures,
+} from "./fixity-alerts.js";
+export type { FixityAlert, FixityAlertLine } from "./fixity-alerts.js";

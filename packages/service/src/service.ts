@@ -8119,6 +8119,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "setFormatRisk",
         "filesAtRisk",
         "fixityReport",
+        "markFixityFailuresSeen",
         "fileHistory",
         "fileHistoryPremis",
       ],

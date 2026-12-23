@@ -54,6 +54,16 @@ This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR
 
 **System settings › Preservation › Storage health** puts every stored file on one screen: how many good copies it has, whether its check failed or is late, whether its format is at risk, whether it is off-site, and whether it was ever scanned for viruses. Choose a number to see the files behind it, with their records.
 
+## When a file fails its check
+
+Oculus reads every stored file again within 90 days. When it finds one changed, missing or unreadable:
+
+- **A message stands at the top of every admin screen** for system managers until one of them opens **System settings › Preservation › Fixity checks** and presses **I've looked at these**. The files stay listed there until they check right.
+- **Each system manager is emailed once about each failure,** with the file, its record and when it last checked good. Everything found at about the same time comes in one email. A record with a restricted title isn't named.
+- If email isn't set up on the server, the message says nobody was emailed.
+
+Oculus never repairs a file by itself. The Fixity checks screen can put a damaged copy back from the server's second storage location, when that copy is good. Otherwise use a backup from before the last good check, or the off-site copy.
+
 ## Formats at risk, and checking copies
 
 **File formats at risk.** **System settings › File formats** counts your stored files by format and says which formats are at risk (few programs will open them in years to come). Below the counts:

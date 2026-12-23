@@ -31,14 +31,18 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
   /** Where the updates and their job stand, for system managers. */
   readonly updates?: NotificationUpdates;
+  /** Whether this server sends email (S-596: a failure nobody was emailed about says so). */
+  readonly mailAvailable?: boolean;
 }
 
 export function notificationApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn, updates } = shared;
-  const options = (userId: string) =>
-    updates === undefined
+  const { service, log, signedIn, updates, mailAvailable } = shared;
+  const options = (userId: string) => ({
+    ...(mailAvailable === undefined ? {} : { mailAvailable }),
+    ...(updates === undefined
       ? {}
-      : { system: () => updateFacts(updates, userId), systemKinds: UPDATE_KINDS };
+      : { system: () => updateFacts(updates, userId), systemKinds: UPDATE_KINDS }),
+  });
   return [
     {
       method: "GET",

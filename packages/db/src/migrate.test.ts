@@ -124,6 +124,7 @@ const ALL_TABLES = [
   "file_text_words",
   "file_texts",
   "final_deletions",
+  "fixity_alerts",
   "fixity_contents",
   "format_risk_marks",
   "former_identifiers",

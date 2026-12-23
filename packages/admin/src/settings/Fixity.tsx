@@ -26,6 +26,7 @@ import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import { ConfirmPanel } from "../records/controls";
 import { recordPath } from "../records/model";
+import { readAgain } from "../notifications/data";
 import styles from "../people/People.module.css";
 
 export const FIXITY_KEY = ["system", "preservation", "fixity"] as const;
@@ -70,6 +71,14 @@ export interface FixityReport {
     | { readonly state: "not_set" }
     | { readonly state: "problem"; readonly problem: string }
     | { readonly state: "ready"; readonly sameDisk: boolean };
+  /** The failures nobody has looked at (S-596), as `<sha256>:<location>`. */
+  readonly unseen?: {
+    readonly count: number;
+    readonly newest: string | null;
+    readonly keys: readonly string[];
+  };
+  /** Whether this server sends email. */
+  readonly mailAvailable?: boolean;
 }
 
 /** The most files the server lists by name (MAX_FIXITY_LIST). */
@@ -163,6 +172,7 @@ export function PreservationFixity() {
       </p>
       <SecondLocation report={r} />
       <h3>{t("preservation.fixity.failing_title")}</h3>
+      <NewFailures report={r} />
       {r.failingFiles.length === 0 ? (
         <p>{t("preservation.fixity.failing_none")}</p>
       ) : (
@@ -178,6 +188,9 @@ export function PreservationFixity() {
                 t("preservation.fixity.other_file", { content: f.sha256.slice(0, 12) });
               return (
                 <li key={`${f.sha256}:${f.location ?? "primary"}`}>
+                  {r.unseen?.keys.includes(`${f.sha256}:${f.location ?? "primary"}`) === true ? (
+                    <strong>{t("preservation.fixity.new")} </strong>
+                  ) : null}
                   {r.secondLocation?.state === "ready" || f.location === "second"
                     ? `${t("preservation.fixity.where", { location: f.location ?? "primary" })} `
                     : ""}
@@ -282,6 +295,48 @@ export function PreservationFixity() {
       </ConfirmPanel>
       {reauth.form}
     </>
+  );
+}
+
+/** The failures nobody has looked at yet (S-596): saying so takes the banner down for everyone. */
+function NewFailures(props: { readonly report: FixityReport }) {
+  const { unseen, mailAvailable } = props.report;
+  const queries = useQueryClient();
+  const seen = useMutation({
+    mutationFn: (until: string) =>
+      api<{ seen: number }>("/api/system/preservation/fixity/seen", { body: { until } }),
+    onSuccess: async () => {
+      await queries.invalidateQueries({ queryKey: FIXITY_KEY });
+      await readAgain(queries);
+    },
+  });
+  const newest = unseen?.newest ?? null;
+  return (
+    <div aria-live="polite">
+      {unseen === undefined || newest === null ? (
+        seen.isSuccess ? (
+          <Note tone="green">{t("preservation.fixity.seen_done")}</Note>
+        ) : null
+      ) : (
+        <Note tone="amber">
+          <p>
+            {t("preservation.fixity.unseen", { count: unseen.count })}{" "}
+            {mailAvailable === false
+              ? t("preservation.fixity.no_email")
+              : t("preservation.fixity.emailed")}
+          </p>
+          <Button
+            isDisabled={seen.isPending}
+            onPress={() => {
+              seen.mutate(newest);
+            }}
+          >
+            {t("preservation.fixity.seen_button")}
+          </Button>
+          {seen.error === null ? null : <p>{problemText(seen.error)}</p>}
+        </Note>
+      )}
+    </div>
   );
 }
 

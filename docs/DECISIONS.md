@@ -6623,3 +6623,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **No table of its own.** One query joins the fixity queue with the checks, off-site copies, formats and scans; each count is the length of the list behind it, from the same condition.
 - **A good copy** is one not known to be wrong: here unless its last check failed, in the second location when last found right since the file was stored (and one is set now), off-site when the storage answered right. A file only just uploaded counts as good: its upload was its check.
+
+## D-783 — A failed fixity check is told once, and stands over every screen until somebody looks (S-596; 2026-12-23, chat L12; builds on D-544, D-780, D-820)
+
+- **One failure** is a copy last known right at one moment and wrong now, so the weekly check of the same copy tells nothing new, and one put right and wrong again does. `fixity_alerts` (0792) keeps only who was told and who looked; what is wrong now is read from the checks.
+- **Email:** at most once, marked before it is handed over; all a look finds in one email per organization, 20 files named. A title kept from notifications (NAGPRA, cultural protocols) isn't in it, nor its file's name.
+- **The banner** is a new urgent kind, `files_newly_failed`; one person's "I've looked at these" ends it for everyone, up to the newest failure they were shown. After that `files_failed_check` says it in the bell while it is true.
