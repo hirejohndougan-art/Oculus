@@ -61,8 +61,9 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-445 · changing the secret key also re-seals the sign-in providers' secrets, staff's and visitors' · autopilot/S-445 · 751451f9d · built on autopilot/S-444 (no migration, D-743) · tests passed 58
 - S-497 · a sync copy the other install reviews waits in its review queue instead of failing · autopilot/S-497 · 6a8672d15 · built on autopilot/S-495 (migration 0760, D-750; run npm run db:fingerprints after merging) · tests passed 197
 - S-129 · every loan screen checked for accessibility in a real browser, with what it found put right · autopilot/S-129 · dd9a8711d · built on autopilot/T-076b3, so this branch holds all three (no migration or decision) · tests passed 12,484 (the whole suite, once, on the three together) and 21 in the browser
-- T-127 · the stopped update job: a warning above every screen for system managers, and its daily email, which never went on shared hosting · autopilot/T-127 · c54a6ff85 · built on main cee45cc37 (no migration or decision) · tests passed 170
+- T-127 · the stopped update job: a warning above every screen for system managers, and its daily email, which never went on shared hosting · autopilot/T-127 · c54a6ff85 · built on main 6af912f85 (no migration or decision) · tests passed 170
 - S-496 · changing the secret key also re-seals the sync links' keys and Archivematica's · autopilot/S-496 · 95f9279fc · built on autopilot/S-445, so this branch holds all five of S-442 to S-445 and S-496 (no migration, D-743) · tests passed 631 (553 of them once on the five together)
+- S-599 · the change log says who saved, used or forgot the database owner's saved sign-in · autopilot/S-599 · 4752633f9 · built on main cf46e8943 (migration 0761, D-751; run npm run db:fingerprints after merging) · tests passed 526
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
