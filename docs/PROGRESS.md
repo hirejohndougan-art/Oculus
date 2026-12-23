@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 08:25 CT · Check run 2026-12-23 6 CT (end note)
+
+- Tested held lines 11 to 30 (batches 2 and 3, T-167c and T-200 left to the Blueprint chat) together from main: full gate on a throwaway, ESLint per package; 12,704 tests passing after fixes, build, budgets, e2e (one sign-in step flaky under load, passed alone), audit and licenses passed. Fixed on their branches: S-523's trigger-list test, S-554's stored-content sort, S-630's copy.* keys (also on S-614 and S-631), S-127d's reserved path name. Left failing: S-634's proposer rule against main's care tasks (needs John). No chat stopped.
+
 ## 2026-12-23, chat L7: four tasks built and held
 
 T-201 (people named on the public site), S-519 (removing a pack), S-520 (a site offers packs, and inserting a preset) and S-521 (signing the directory). Nothing merged. All four merged together in a throwaway branch: 6,266 tests of the parts they touch, types, build and budgets; the three failures it found were fixed on their branches and those tests run again. They clash only on neighbouring DECISIONS.md entries and the generated fingerprints. The audit log's paging, which stuck after a community-record, label, protocol or visitor-provider line, is fixed on T-201's branch. The full gate was not run: it is the check run's. T-200 was left to John's Blueprint chat. Filed: S-727.

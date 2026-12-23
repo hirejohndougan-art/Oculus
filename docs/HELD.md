@@ -21,21 +21,21 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-440c · sitemap past 50,000 addresses as an index of parts · autopilot/S-440c · e3b946c74 · built on main 9af6b0114 (no migration, D-700) · tests passed 197
 - S-626 · home page, browse and the site's own pages in the usage statistics · autopilot/S-626 · 76aead707 · built on main e154a7195 (migration 0711; run npm run db:fingerprints after merging) · tests passed 294
 - S-635 · functions in EAC-CPF files · autopilot/S-635 · 0abd15b2d · built on main bb6f5dc30 (migration 0693, D-683) · tests passed 306
-- S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508
+- S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508 · **clashes with main (needs John):** its 0703 rule (a treatment's proposer never approves it) refuses the finished treatment a care task writes (S-555, on main), so care-api.test.ts fails
 - S-629 · rights records: rights others hold, permissions received, licenses granted, searches for a holder, reminders before one ends · autopilot/S-629 · b4ca8c6e1 · built on main a81214cce (migration 0720, D-710) · tests passed 900
-- S-127d · Chinese, Japanese and Korean on the printed forms, the fonts as an optional download · autopilot/S-127d · 49e58d067 · built on main 1c7f5f101 (no migration, D-840) · tests passed 209
+- S-127d · Chinese, Japanese and Korean on the printed forms, the fonts as an optional download · autopilot/S-127d · 193577f26 · built on main 1c7f5f101 (no migration, D-840) · tests passed 209; check run reserved the printed-fonts path name, 193577f26
 - S-426 · code half only: a "How to read our records" page on every new site, added from the Pages tab on others, linked from the footer and each item · autopilot/S-426 · 339416b98 · built on main 99a6ee42d (no migration or decision; the record proposals are not code and wait for John) · tests passed 1,082
 - S-121 · the screen for importing large finding aids in the background · autopilot/S-121 · 735f78ba3 · built on main 461a37797 (no migration or decision) · tests passed 62
-- S-630 · requests for pictures and copies (asked, approved, fee, delivered), and how each copy was made · autopilot/S-630 · 5e10df319 · built on autopilot/S-629 (migration 0721, D-711) · tests passed 279
+- S-630 · requests for pictures and copies (asked, approved, fee, delivered), and how each copy was made · autopilot/S-630 · 7960b7193 · built on autopilot/S-629 (migration 0721, D-711) · tests passed 279; check run put its copy.* catalog keys in lower case, 7960b7193
 - T-202a · the notification bell: its store, rules and staff routes · autopilot/T-202 · 2fd305c4e · built on main a81214cce (migration 0830, D-820; run npm run db:fingerprints after merging) · tests passed 12,350 (the whole suite, once, on the four together)
 - T-202b · the bell beside the settings cog, and its panel · autopilot/T-202 · 38c1dfe3c · built on T-202a, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 - T-202c · the page of every notification, and each person's choices · autopilot/T-202 · 30d6c5443 · built on T-202b, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 - T-202d · everything that told staff something, moved into the bell · autopilot/T-202 · d7d6a4655 · built on T-202c, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
-- S-523 · caption changes on a published recording wait for approval · autopilot/S-523 · 5fe46a0e2 · built on main 67e88e14e (migration 0712, D-701; run npm run db:fingerprints after merging) · tests passed 306
-- S-631 · terms and signatures when things come in and go out, exits authorised first, reminders of what is due back · autopilot/S-631 · 5cc3a02e9 · built on autopilot/S-629, with autopilot/S-614 and S-630 merged in, so this branch holds all four (migration 0722, D-712) · tests passed 331, and 285 with the four together
-- S-614 · NAGPRA consent asked for in requests for copies and the use-of-collections log · autopilot/S-614 · e86d54bcb · built on autopilot/S-630 (no migration, D-713) · tests passed 68
+- S-523 · caption changes on a published recording wait for approval · autopilot/S-523 · 428aa245a · built on main 67e88e14e (migration 0712, D-701; run npm run db:fingerprints after merging) · tests passed 306; check run fixed its trigger-list test, 428aa245a
+- S-631 · terms and signatures when things come in and go out, exits authorised first, reminders of what is due back · autopilot/S-631 · ba4f6bfbb · built on autopilot/S-629, with autopilot/S-614 and S-630 merged in, so this branch holds all four (migration 0722, D-712) · tests passed 331, and 285 with the four together; check run: the same copy.* key fix, ba4f6bfbb
+- S-614 · NAGPRA consent asked for in requests for copies and the use-of-collections log · autopilot/S-614 · 729fb4dab · built on autopilot/S-630 (no migration, D-713) · tests passed 68; check run: the same copy.* key fix, 729fb4dab
 - S-484 · look a book up at the Library of Congress as well as Open Library · autopilot/S-484 · 71e6a6cac · built on main 9cf0a7732 (no migration, D-714) · tests passed 64
-- S-554 · moving a PastPerfect 5 database in: check first, people and records, then the registers, with an undo · autopilot/S-554 · 907670f64 · built on main 13252c26e (migration 0730, D-720; run npm run db:fingerprints after merging) · tests passed 386
+- S-554 · moving a PastPerfect 5 database in: check first, people and records, then the registers, with an undo · autopilot/S-554 · 371bfde1b · built on main 13252c26e (migration 0730, D-720; run npm run db:fingerprints after merging) · tests passed 386; check run sorted pastperfect_imports in stored-content-kinds.test.ts, 371bfde1b
 - S-619 · a button to read the text of every page image and PDF not read yet, with counts, time and why some stopped · autopilot/S-619 · a777a0d18 · built on main 9124588d3 (migration 0731, D-721; run npm run db:fingerprints after merging) · tests passed 636
 - S-602 · the import folders kept out of the files folder, and one Omeka or newspaper import at a time across servers · autopilot/S-602 · 8e6ae219d · built on main 4237682f8 (no migration, D-722) · tests passed 126
 - S-539 · make a bag from a record's or collection's screen, with its finding aid, and shared records in a site's bag · autopilot/S-539 · c1fd030a3 · built on main 6b33c5bfd (no migration, D-723) · tests passed 127
@@ -49,6 +49,12 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-521 · signing the directory of themes and packs, so servers can open it · autopilot/S-521 · c5037e902 · built on main 57a3a96e9 (no migration or decision; after merging, John runs the signing command once with his own key: docs/RELEASING.md, step 6) · tests passed 146
 - S-525 · Omeka S import from an uploaded offline export · autopilot/S-525 · e8c7b3091 · built on main 639e3cfce (no migration, D-842) · tests passed 76
 - S-442 · confirming it's you with the organization's own account, always with Oculus's own code · autopilot/S-442 · 29fb63371 · built on main 1169a6142 (migration 0750, D-740; run npm run db:fingerprints after merging) · tests passed 799
+
+**Batches tested (check run 2026-12-23 6 CT, one full gate on all 20 together from main 46164889b; T-167c and the T-200 parts are the Blueprint chat's, not in these):**
+
+- Batch 2: S-618, T-176c, S-440c, S-626, S-635, S-634, S-629, S-127d, S-426, S-121. Ready except S-634 (clash above).
+- Batch 3: S-630, T-202a, T-202b, T-202c, T-202d, S-523, S-631, S-614, S-484, S-554. Ready.
+- Merging them by hand: almost every branch clashes with today's main in DECISIONS.md, the catalogs, service.ts, staff-api.ts and the fingerprints (keep both sides; run npm run db:fingerprints after). Watch: pages.ts (T-176c's `posting` before main's `forms`), service.ts (T-176c's reply operations inside the report-share block; S-121's job start with T-202d's notice), migrate-upgrade.test.ts COVERED kept in file order (0692, 0701, 0711, 0712, 0811), and SidebarNav.test.tsx's "Loans and visitors" now 6 pages.
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
