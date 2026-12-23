@@ -1053,6 +1053,36 @@ const WORDS: Readonly<
       }),
     ],
   },
+  chart: {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 18, { bold: true }),
+      line("labels", "text", 12, { said: "type" }),
+      line("table's words", "table", 14, {
+        said: "type",
+        when: (s) => s.show_table === "yes",
+      }),
+    ],
+  },
+  "text-path": {
+    faces: [],
+    words: [line("words", "text", 20, { bold: true, type: "typography" })],
+  },
+  "back-to-top": {
+    faces: [],
+    words: [
+      line("words", "btt", 14, {
+        said: "content",
+        color: "color",
+        type: "typography",
+        bold: true,
+        always: "onAccent",
+        on: ["bg", "accent"],
+        hover: "color_hover",
+        onHover: "bg_hover",
+      }),
+    ],
+  },
   "site-title": {
     faces: [],
     words: [

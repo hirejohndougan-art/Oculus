@@ -2854,7 +2854,9 @@ export function sitePage(
       ...(isBuilderPage(page) ? { editInBuilder: true } : {}),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
-      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
+      ...([...blocks, popup].some((b) => b.toString().includes('class="page-video"'))
+        ? { videos: true }
+        : {}),
       // A recording (T-200d3) plays this host's own file, as on its item's page.
       ...([...blocks, popup].some((b) => b.toString().includes('class="item-recording"'))
         ? { recordings: true }

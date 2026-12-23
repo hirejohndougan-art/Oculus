@@ -186,6 +186,28 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     ),
     TITLE_OR_HEADING,
   ),
+  video: content(
+    "Video",
+    {
+      name: "address",
+      type: "text",
+      label: "The video's address",
+      description:
+        "On YouTube or Vimeo, copied from the browser or its Share button. It loads only when a visitor opens it.",
+    },
+    {
+      name: "title",
+      type: "text",
+      label: "Title",
+      description: "What it is called. Nothing shows until it has one.",
+    },
+    {
+      name: "transcript",
+      type: "url",
+      label: "Transcript",
+      description: "A page or address with its words, for people who can't hear it.",
+    },
+  ),
   "file-download": content(
     "File download",
     record("record", "Record", "Its public files show with their kind and size."),
@@ -290,6 +312,7 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
     ...["audio", "video", "oral history", "interview", "transcript", "captions"],
     ...["podcast", "playlist", "player", "film"],
   ]),
+  own("video", "Video", "video", ["youtube", "vimeo", "film", "movie", "embed"]),
   own("file-download", "File Download", "download", ["pdf", "document", "files", "folder"]),
   own("visiting-details", "Visiting Details", "clock", ["hours", "address", "contact"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
@@ -313,6 +336,34 @@ const recordOf = (value: unknown): string | undefined => {
   const link = (value as LinkValue | undefined)?.link;
   return link?.type === "record" ? link.recordId : undefined;
 };
+
+/** A video's provider and ID from any of the addresses they give out; undefined for anything else. */
+export function videoOf(
+  address: string,
+): { readonly provider: "youtube" | "vimeo"; readonly videoId: string } | undefined {
+  let url: URL;
+  try {
+    url = new URL(/^https?:/i.test(address) ? address : `https://${address}`);
+  } catch {
+    return undefined;
+  }
+  const host = url.hostname.replace(/^(www|m)\./, "");
+  const parts = url.pathname.split("/").filter((p) => p !== "");
+  if (host === "youtu.be" || host === "youtube.com" || host === "youtube-nocookie.com") {
+    const id =
+      host === "youtu.be"
+        ? parts[0]
+        : parts[0] === "watch"
+          ? url.searchParams.get("v")
+          : ["embed", "shorts", "live"].includes(parts[0] ?? "")
+            ? parts[1]
+            : undefined;
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { provider: "youtube", videoId: id } : undefined;
+  }
+  if (host !== "vimeo.com" && host !== "player.vimeo.com") return undefined;
+  const id = parts.find((p) => /^\d{1,12}$/.test(p));
+  return id === undefined ? undefined : { provider: "vimeo", videoId: id };
+}
 
 /** Each record a list names, once. */
 function recordsOf(value: unknown, field: string, max: number): { readonly recordId: string }[] {
@@ -368,6 +419,14 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
     case "collection-outline": {
       const recordId = recordOf(s.collection);
       return recordId === undefined ? undefined : { type: "tree", recordId };
+    }
+    case "video": {
+      const video = videoOf(text(s.address));
+      const title = text(s.title);
+      const transcript = (s.transcript as LinkValue | undefined)?.link;
+      return video === undefined || title === ""
+        ? undefined
+        : { type: "video", ...video, title, ...(transcript === undefined ? {} : { transcript }) };
     }
     case "recording":
     case "file-download": {
@@ -446,6 +505,7 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "social-icons",
   "copyright",
   "site-title",
+  "back-to-top",
   "spacer",
   "divider",
   "oculus-block",

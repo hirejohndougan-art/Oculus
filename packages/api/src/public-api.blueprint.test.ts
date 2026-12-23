@@ -181,6 +181,16 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
                   box("un", [
                     widget("bc", "breadcrumbs", {}),
                     widget("sm", "sitemap", { sections: [{ _id: "s1", title: "Pages" }] }),
+                    widget("vd", "video", {
+                      address: "https://youtu.be/dQw4w9WgXcQ",
+                      title: "The depot <1902>",
+                    }),
+                    widget("ch", "chart", {
+                      title: "Visitors",
+                      labels: "2025, 2026",
+                      datasets: [{ _id: "d1", label: "Visits", values: "1200, 1500" }],
+                    }),
+                    widget("up", "back-to-top", {}),
                     widget("gb", "oculus-block", { block: { type: "global", globalId: SHARED } }),
                   ]),
                 ],
@@ -323,6 +333,19 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
     expect(reply.body).toMatch(/aria-current="page">Parking &amp; buses</);
     expect(reply.body).toMatch(/bpb-sitemap__link" href="\/visit\/parking">Parking &amp; buses</);
     expect(reply.body).toContain("A shared note");
+  });
+
+  it("plays a video from its own player only, and draws a chart with no script (T-200e)", async () => {
+    const reply = await get("/visit/parking", BROWSER);
+    expect(reply.body).toContain("Play the video: The depot &lt;1902&gt;");
+    expect(reply.headers["content-security-policy"]).toContain("https://www.youtube-nocookie.com");
+    expect(reply.body).toContain('aria-label="Chart: Visitors"');
+    expect(reply.body).toContain('<th scope="row">2026</th><td>1,500</td>');
+    expect(reply.body).toContain('aria-label="Back to top"');
+    expect(reply.body).not.toMatch(/ style="|<style|<script(?! [^>]*src=)/);
+    // A page without one frames nothing.
+    const plain = await get("/visit", BROWSER);
+    expect(plain.headers["content-security-policy"]).not.toContain("youtube");
   });
 
   it("draws Oculus's own widgets as their blocks", () => {

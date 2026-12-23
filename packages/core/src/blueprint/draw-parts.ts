@@ -119,6 +119,13 @@ export interface DrawSite {
     readonly siteName: string;
     readonly thisPage: string;
     readonly noPages: string;
+    readonly noFigures: string;
+    /** Before what a chart shows, and the button that opens its table. */
+    readonly chart: (what: string) => string;
+    readonly figures: string;
+    /** A pie's smallest parts, together. */
+    readonly other: string;
+    readonly backToTop: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

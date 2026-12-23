@@ -33,6 +33,9 @@ export const OWN_FORMS: readonly string[] = [
   "menu-anchor",
   "breadcrumbs",
   "sitemap",
+  "chart",
+  "text-path",
+  "back-to-top",
 ];
 
 /**

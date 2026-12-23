@@ -162,6 +162,11 @@ export function blueprintHtml(
       siteName: "",
       thisPage: "",
       noPages: "",
+      noFigures: "",
+      chart: (what) => pt(look.language, "public.blueprint.chart", { what }),
+      figures: pt(look.language, "public.blueprint.figures"),
+      other: pt(look.language, "public.blueprint.other"),
+      backToTop: pt(look.language, "public.blueprint.back_to_top"),
       widget: () => "",
     },
   });

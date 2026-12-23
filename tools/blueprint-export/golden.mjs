@@ -240,6 +240,9 @@ const base = {
   "site-title": {},
   breadcrumbs: {},
   sitemap: { sections: [entry({ title: "Pages" })] },
+  chart: { labels: "A, B", datasets: [entry({ label: "One", values: "1, 2" })] },
+  "text-path": { text: "Round we go" },
+  "back-to-top": {},
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
@@ -276,6 +279,8 @@ for (const w of Object.keys(WIDGETS)) {
   }
   for (const s of known.list) {
     if (/^_(title|locked|draft|animation)/.test(s.name) || s.type === "structure") continue;
+    // Blueprint reads it in its script; here it is a rule of the page's own (tested by itself).
+    if (w === "back-to-top" && s.name === "show_after") continue;
     const mark = JSON.stringify([
       s,
       w === "section" || w === "container" || w === "column" ? w : "",
@@ -285,6 +290,8 @@ for (const w of Object.keys(WIDGETS)) {
     const needs = meets(known, s.condition);
     if (s.type === "repeater") {
       for (const f of s.fields) {
+        // The same: a set's colour goes to Blueprint's script, and to a rule here.
+        if (w === "chart" && f.name === "color") continue;
         const inner = { byName: new Map(s.fields.map((x) => [x.name, x])) };
         for (const v of samples(f))
           cases.push({
@@ -506,6 +513,7 @@ const pages = [
 /** What Blueprint is told besides, so it leaves out what Oculus has no setting for. */
 const TOLD = {
   tabs: { accordion_on: "none" },
+  chart: { height: { size: "", unit: "px" } },
   "business-hours": { highlight_today: "", show_status: "" },
   "data-table": { sortable: "" },
   "notification-bar": { dismissible: "", remember: "" },
