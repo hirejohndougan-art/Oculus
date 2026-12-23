@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+## D-830 — A loan out is renewed like a loan in, and a new due date is always another move (T-076b3; 2026-12-23, chat L17; builds on D-044, D-118)
+
+- **A loan out's item may name the loan it continues** (`continuesLoanId`), as a loan in's already may: the same borrower, one renewal per item, never with a `loan_out` of its own. That settles the earlier loan's item, a third way beside a return and `notSent` (D-118).
+- **Extending or renewing writes the move log too:** another `loan_out` for each item away, where it is now, due on the new end date, in the loan's own save, all or none. An item that went on to the borrower's second place is refused, because the log keeps its first due date.
+- **Staying away longer needs a NAGPRA consent** in force that day, as going out does (D-603).
+- **Rejected:** a renewal with only a new loan (the log's old date would leave it overdue), and changing the date of a saved move (moves are never edited).

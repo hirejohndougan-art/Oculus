@@ -196,7 +196,7 @@ export function LoanReceipt() {
   );
   const moved = items
     .map((item, i) => ({ item, checks: checks.of(i) }))
-    .filter(({ item }) => item.started !== null);
+    .filter(({ item }) => item.started !== null || item.ended !== null);
   return (
     <>
       <PrintBar loanId={loanId} label={t("admin.loans.papers.print_receipt")} />
@@ -245,7 +245,11 @@ export function LoanReceipt() {
               {moved.map(({ item, checks: c }) => (
                 <tr key={item.recordId}>
                   <td>{titles.get(item.recordId) ?? ""}</td>
-                  <td>{dayText(item.started?.movedOn)}</td>
+                  <td>
+                    {item.continues === null
+                      ? dayText(item.started?.movedOn)
+                      : t("admin.loans.papers.earlier_loan")}
+                  </td>
                   <td>{c.before}</td>
                   <td>{dayText(item.ended?.movedOn)}</td>
                   <td>{c.after}</td>

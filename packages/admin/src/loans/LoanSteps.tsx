@@ -1,8 +1,8 @@
 /**
  * What to do next with a loan (S-472), on its own page for people who may
  * change it: print the agreement and record that it was signed, send the
- * items out, record their return, print the receipt, renew a loan in for
- * what is still here (T-076b2b), and close the loan once everything is
+ * items out, record their return, print the receipt, extend a loan
+ * out (T-076b3), renew a loan for what is still here or away (T-076b2b), and close the loan once everything is
  * settled. Each change is the loan saved again from the
  * version read, so the server's checks apply (a loan can't be agreed with a
  * bad date, or closed while something is out).
@@ -20,6 +20,7 @@ import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave } from "./model";
 import type { LoanDetail } from "./model";
+import { LoanExtension } from "./LoanExtension";
 import { LoanRenewal } from "./LoanRenewal";
 import { LOANS_KEY, OVERDUE_KEY, loanHistoryKey, loanKey, saveLoan } from "./queries";
 
@@ -62,12 +63,12 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
   const receive =
     movableItems(props.detail, "receive").length > 0 ? wizard("loan-receive") : undefined;
   const back = movableItems(props.detail, "return").length > 0 ? wizard("loan-return") : undefined;
-  const moved = state.items.some((i) => i.started !== null);
-  const [renewing, setRenewing] = useState(false);
+  const moved = state.items.some((i) => i.started !== null || i.ended !== null);
+  const [form, setForm] = useState<"extend" | "renew" | null>(null);
+  const extendable =
+    loan.direction === "out" && loan.status === "agreed" && state.unsettled.length > 0;
   const renewable =
-    loan.direction === "in" &&
-    loan.status === "agreed" &&
-    state.items.some((i) => i.out && i.settledBy === null);
+    loan.status === "agreed" && state.items.some((i) => i.out && i.settledBy === null);
   const over = loan.status === "agreed" && state.unsettled.length === 0;
   return (
     <section className={styles.panel} aria-labelledby="loan-steps">
@@ -173,25 +174,44 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
           </Button>
         </div>
       )}
-      {!renewable ? null : renewing ? (
+      {form === "extend" && extendable ? (
+        <LoanExtension
+          detail={props.detail}
+          onClose={() => {
+            setForm(null);
+          }}
+        />
+      ) : form === "renew" && renewable ? (
         <LoanRenewal
           detail={props.detail}
           onClose={() => {
-            setRenewing(false);
+            setForm(null);
           }}
         />
-      ) : (
+      ) : extendable || renewable ? (
         <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              setRenewing(true);
-            }}
-          >
-            {t("admin.loans.renew.title")}
-          </Button>
+          {extendable ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setForm("extend");
+              }}
+            >
+              {t("admin.loans.extend.title")}
+            </Button>
+          ) : null}
+          {renewable ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setForm("renew");
+              }}
+            >
+              {t("admin.loans.renew.title")}
+            </Button>
+          ) : null}
         </div>
-      )}
+      ) : null}
       {over ? (
         <>
           <p className={styles.meta}>{t("admin.loans.steps.close_lead")}</p>

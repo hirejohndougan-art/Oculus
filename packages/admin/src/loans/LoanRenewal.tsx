@@ -1,7 +1,7 @@
 /**
- * "Renew this loan" (T-076b2b), under a loan in's next steps: a new agreed
- * loan from the same lender that continues this one for the items still
- * here. The server makes it from the loan as stored (`POST
+ * "Renew this loan" (T-076b2b; loans out, T-076b3), under a loan's next
+ * steps: a new agreed loan with the same lender or borrower that continues
+ * this one for the items still here, or still away. The server makes it from the loan as stored (`POST
  * /api/loans/:id/renewals`), so only what changes is asked; what the
  * agreement says is shown filled in, to change or empty.
  */
@@ -98,7 +98,7 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
   return (
     <section aria-labelledby="loan-renewal">
       <h3 id="loan-renewal">{t("admin.loans.renew.title")}</h3>
-      <p className={styles.meta}>{t("admin.loans.renew.lead")}</p>
+      <p className={styles.meta}>{t(`admin.loans.renew.lead_${loan.direction}`)}</p>
       {save.error === null ? null : (
         <Note tone="amber" alert>
           {save.error instanceof ApiError && save.error.status === 412
@@ -128,7 +128,7 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
       </fieldset>
       <TextInput
         label={t("admin.loans.renew.number")}
-        help={t("admin.loans.renew.number_help", { number: loan.number })}
+        help={t(`admin.loans.renew.number_help_${loan.direction}`, { number: loan.number })}
         value={form.number}
         maxLength={100}
         onChange={(number) => {
