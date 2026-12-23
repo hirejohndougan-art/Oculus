@@ -19,12 +19,13 @@ import { movableItems } from "../wizard/loanMoveRules";
 import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave } from "./model";
-import type { LoanDetail } from "./model";
+import { FormTitle, useReturnFocus } from "./focus";
+import type { LoanDetail, OnSaid } from "./model";
 import { LoanExtension } from "./LoanExtension";
 import { LoanRenewal } from "./LoanRenewal";
 import { LOANS_KEY, OVERDUE_KEY, loanHistoryKey, loanKey, saveLoan } from "./queries";
 
-export function LoanSteps(props: { readonly detail: LoanDetail }) {
+export function LoanSteps(props: { readonly detail: LoanDetail; readonly onSaid: OnSaid }) {
   const { loan, state, version } = props.detail;
   const me = useMe();
   const queries = useQueryClient();
@@ -35,12 +36,16 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
   const change = useMutation({
     mutationFn: (fields: Record<string, unknown>) =>
       saveLoan(loan.id, { ...loanForSave(loan, loan.items), ...fields }, version),
-    onSuccess: async () => {
-      setSigning(false);
+    onSuccess: async (_saved, fields) => {
       await Promise.all(
         [loanKey(loan.id), loanHistoryKey(loan.id), LOANS_KEY, OVERDUE_KEY].map((queryKey) =>
           queries.invalidateQueries({ queryKey }),
         ),
+      );
+      setSigning(false);
+      props.onSaid(
+        loan.id,
+        fields.status === "closed" ? t("admin.loans.said.closed") : t("admin.loans.said.agreed"),
       );
     },
   });
@@ -65,6 +70,9 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
   const back = movableItems(props.detail, "return").length > 0 ? wizard("loan-return") : undefined;
   const moved = state.items.some((i) => i.started !== null || i.ended !== null);
   const [form, setForm] = useState<"extend" | "renew" | null>(null);
+  useReturnFocus(signing, "loan-sign");
+  useReturnFocus(form === "extend", "loan-extend");
+  useReturnFocus(form === "renew", "loan-renew");
   const extendable =
     loan.direction === "out" && loan.status === "agreed" && state.unsettled.length > 0;
   const renewable =
@@ -82,7 +90,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
             : serverWords(change.error)}
         </Note>
       )}
-      <ul>
+      <ul className={styles.tapLinks}>
         <li>
           <TextLink href={`/loans/${loan.id}/agreement`}>
             {t("admin.loans.steps.agreement")}
@@ -117,7 +125,8 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
         ) : null}
       </ul>
       {loan.status !== "requested" ? null : signing ? (
-        <>
+        <section className={styles.stack} aria-labelledby="loan-signing">
+          <FormTitle id="loan-signing">{t("admin.loans.steps.signed")}</FormTitle>
           <DayInput
             label={t("admin.loans.steps.signed_on")}
             value={signedOn}
@@ -161,10 +170,11 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
               {t("admin.loans.loan_screen.cancel")}
             </Button>
           </div>
-        </>
+        </section>
       ) : (
         <div className={styles.actions}>
           <Button
+            id="loan-sign"
             variant="secondary"
             onPress={() => {
               setSigning(true);
@@ -177,6 +187,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
       {form === "extend" && extendable ? (
         <LoanExtension
           detail={props.detail}
+          onSaid={props.onSaid}
           onClose={() => {
             setForm(null);
           }}
@@ -184,6 +195,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
       ) : form === "renew" && renewable ? (
         <LoanRenewal
           detail={props.detail}
+          onSaid={props.onSaid}
           onClose={() => {
             setForm(null);
           }}
@@ -192,6 +204,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
         <div className={styles.actions}>
           {extendable ? (
             <Button
+              id="loan-extend"
               variant="secondary"
               onPress={() => {
                 setForm("extend");
@@ -202,6 +215,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
           ) : null}
           {renewable ? (
             <Button
+              id="loan-renew"
               variant="secondary"
               onPress={() => {
                 setForm("renew");

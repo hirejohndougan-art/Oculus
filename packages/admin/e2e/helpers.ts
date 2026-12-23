@@ -14,6 +14,7 @@ import {
   newSiteId,
   totpAt,
   type OrganizationId,
+  type SiteId,
   type UserId,
 } from "@oculus/core";
 import {
@@ -341,6 +342,99 @@ export async function openSidebarGroup(
     await page.keyboard.press("Enter");
   }
   await expect(heading).toHaveAttribute("aria-expanded", "true");
+}
+
+/**
+ * A new member of the seed's organization with one role on its site, made
+ * straight in the throwaway database as its owner, for a test that needs
+ * someone with fewer rights than the seed's people.
+ */
+export async function makeMember(input: {
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: "read_only" | "cataloger";
+}): Promise<void> {
+  const { databaseUrl, rootEmail, password, siteName } = seed();
+  const db = openDatabase(databaseUrl, { max: 2 });
+  const must = <T>(result: { ok: true; value: T } | { ok: false; issues: unknown }): T => {
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    return result.value;
+  };
+  try {
+    const [place] = await db.rows<{
+      organization_id: OrganizationId;
+      site_id: SiteId;
+      root: UserId;
+    }>(sql`
+      SELECT s.organization_id::text AS organization_id, s.id::text AS site_id, u.id::text AS root
+      FROM public.sites s, public.users u
+      WHERE u.email = ${rootEmail} AND s.name = ${siteName} LIMIT 1`);
+    if (place === undefined) throw new Error("the seed has no site or system manager");
+    const box: { token: string }[] = [];
+    must(
+      await createInvitation(
+        db,
+        { organizationId: place.organization_id, email: input.email, invitedBy: place.root },
+        (message) => {
+          box.push(message);
+          return Promise.resolve();
+        },
+      ),
+    );
+    const userId = must(
+      await acceptInvitation(db, {
+        token: box[0]?.token ?? "",
+        organizationId: place.organization_id,
+        email: input.email,
+        displayName: input.displayName,
+        password,
+      }),
+    ).userId;
+    must(
+      await insertRoleAssignment(db, {
+        id: crypto.randomUUID(),
+        organizationId: place.organization_id,
+        userId,
+        role: input.role,
+        siteId: place.site_id,
+        scope: null,
+        grantedBy: place.root,
+      }),
+    );
+  } finally {
+    await db.close();
+  }
+}
+
+/** Asks the staff API as the signed-in page does; throws on a refusal. */
+export async function ask(
+  page: Page,
+  siteId: string,
+  method: string,
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Record<string, unknown>> {
+  const answer = await page.evaluate(
+    async ({ siteId, method, path, body, headers }) => {
+      const me = (await (await fetch("/api/me")).json()) as { csrfToken: string };
+      const file = typeof body === "string";
+      const got = await fetch(path, {
+        method,
+        headers: {
+          "content-type": file ? "application/octet-stream" : "application/json",
+          "x-oculus-csrf": me.csrfToken,
+          "x-oculus-site": siteId,
+          ...headers,
+        },
+        body: file ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : JSON.stringify(body),
+      });
+      return { status: got.status, text: await got.text() };
+    },
+    { siteId, method, path, body, headers },
+  );
+  expect(answer.status, `${method} ${path}: ${answer.text.slice(0, 500)}`).toBeLessThan(300);
+  return answer.text === "" ? {} : (JSON.parse(answer.text) as Record<string, unknown>);
 }
 
 /** An invented PNG (a gradient) of a size, made here with zlib. */
