@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 04:45 CT · Chat L3 (five tasks, merge held)
+
+- Held: S-472, S-474 (on S-472), S-617, S-473, S-634 (on S-474). Migrations 0700 to 0703, D-690 to D-694; no follow-ups filed.
+- Fixed on the way (S-472, S-474): the "Lend an item" and "Borrow an item" wizards sent fields the server refuses, so their loans were never saved.
+- Each task: typecheck, lint, formatting, words check, its own tests; build and budgets pass (551 KB; 340 modules). S-634's run took all of core and admin. Full gate and combined run not done here: the check run does them. A trial merge of the five conflicts only in DECISIONS.md and the generated catalog fingerprints (keep both entries; run `npm run db:fingerprints`).
+
 ## 2026-12-23 04:29 CT · Chat L2 (five tasks, merge held)
 
 - Built and held: S-633 documentation plans, reviews and audits (0690), S-557 printed sheets, cards and lists, T-176b2 links to one report (0691), T-176c replies to a shared report (0692, on T-176b2), S-635 functions in EAC-CPF (0693). D-680 to D-683. Tests per task are in HELD.md; build and budgets passed on each.
