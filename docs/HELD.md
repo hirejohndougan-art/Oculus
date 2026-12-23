@@ -13,6 +13,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-617 · deed wizard leftovers: links tied to their accession, when opened, list changed in the wizard · autopilot/S-617 · 3771c83fe · built on main b032d1cc6 (migration 0701, D-692) · tests passed 266
 - T-176b2 · links that show one report outside Oculus · autopilot/T-176b2 · b1fe9b1aa · built on main ac9be8a04 (migration 0691, D-681) · tests passed 774
 - S-473 · add a team member: the role goes with the invitation · autopilot/S-473 · 3fa34b845 · built on main 3fdcd128f (migration 0702, D-693) · tests passed 335
+- S-625 · item page in five tabs, APA and MLA citations, larger picture overlay · autopilot/S-625 · b1911ec1b · built on main 3fdcd128f (no migration or decision) · tests passed 739
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
