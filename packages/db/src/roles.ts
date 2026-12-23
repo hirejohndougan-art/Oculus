@@ -282,6 +282,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // a `sub` means nothing under another issuer or (Entra ID) another client.
   sign_in_provider_accounts: ["INSERT", "DELETE"],
   sign_in_provider_events: ["INSERT"],
+  // S-442 (0750): made at the provider's answer, deleted when used.
+  sign_in_provider_reentries: ["INSERT", "DELETE"],
   // T-139a4b (0592, D-611): a site's languages, made at the first change,
   // then changed, never deleted; its change log, insert only. Written here,
   // not in site-languages.ts, so start-up loads nothing more (D-418).

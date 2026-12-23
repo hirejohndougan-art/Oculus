@@ -1479,6 +1479,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.reauth.confirm_and_continue": "Confirm and continue",
   "admin.people.reauth.cancel": "Cancel",
   "admin.people.reauth.email_me_a_code": "Email me a code",
+  // Confirming with the organization's own account (S-442, D-740).
+  "admin.people.reauth.with_provider": "Confirm with {label} instead",
+  "admin.people.reauth.provider_tab":
+    "Sign in with {label} in the new tab. Then come back here and type your Oculus code.",
+  "admin.people.reauth.use_password": "Use my password",
+  "admin.people.reauth.tab_blocked":
+    "Your browser blocked the new tab. Allow it for this site, or use your password.",
+  "admin.people.reauth.provider_not_confirmed":
+    "Oculus hasn't seen a new sign-in with {label} in the last 5 minutes. Try it again, or use your password.",
   "admin.people.roles.roles": "Roles",
   "admin.people.roles.only_system_managers_and_site":
     "Only system managers and site managers can see roles.",
@@ -4117,6 +4126,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "auth.signin.or": "Or with your email address and password",
   "auth.signin.provider_failed":
     "That sign-in didn't work. Only people who already have an Oculus account and an authenticator app can sign in this way. Try again, or sign in with your password.",
+  "auth.signin.confirm_title": "Confirm it's you",
+  "auth.signin.confirmed":
+    "That worked. Close this tab, go back to the page you were on, and type your Oculus code there.",
+  "auth.signin.not_confirmed":
+    "That didn't confirm it's you. Close this tab and enter your Oculus password on the page you were on instead. If this keeps happening, your organization's account may not tell Oculus when you last signed in there.",
   "settings.providers.title": "Sign in with your organization's accounts",
   "settings.providers.lead":
     "Let people sign in with their Google Workspace, Microsoft Entra ID or other OpenID Connect accounts instead of their Oculus password. Oculus's own code is still asked for after it, so only people with an authenticator app can sign in this way. Accounts are still made and invited here, and matched by their email address; roles don't change.",
