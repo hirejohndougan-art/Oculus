@@ -54,6 +54,7 @@ const ALL_TABLES = [
   "bag_settings",
   "collection_assessments",
   "collection_events",
+  "collection_uses",
   "condition_checks",
   "connector_clients",
   "connector_grants",

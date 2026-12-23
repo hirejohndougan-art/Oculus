@@ -8,7 +8,8 @@
  * marked read, archived or new again. Visitors' personal data: shown here
  * and nowhere else. A draft record is made from one on its card
  * (DraftRecordForm.tsx, T-165b), loaded when shown, outside the admin's
- * first load (S-508 on S-546).
+ * first load (S-508 on S-546). A research request can be booked as a visit
+ * in Use of collections (uses/BookVisit.tsx, S-616), loaded when opened.
  */
 import { Suspense, lazy, useState } from "react";
 import { useParams, useOutletContext } from "react-router";
@@ -27,6 +28,9 @@ import { t } from "../i18n";
 
 // A research request made into reading-room requests (T-198f): its own chunk, loaded when opened.
 const ResearchRequest = lazy(() => import("./ResearchRequest"));
+
+// A research request booked as a visit in Use of collections (S-616): its own chunk, loaded when opened.
+const BookVisit = lazy(() => import("../uses/BookVisit"));
 
 const DraftRecordForm = lazy(() =>
   import("./DraftRecordForm").then((m) => ({ default: m.DraftRecordForm })),
@@ -216,6 +220,7 @@ function SubmissionCard(props: {
   });
   const answers = submission.answers;
   const [toReadingRoom, setToReadingRoom] = useState(false);
+  const [booking, setBooking] = useState(false);
   const title = KIND_LABELS[submission.kind] ?? "Form";
   const titleId = `submission-${submission.id}`;
   return (
@@ -301,6 +306,17 @@ function SubmissionCard(props: {
             {t("research_request.open")}
           </Button>
         ) : null}
+        {submission.kind === "research_request" && answers !== undefined && !booking ? (
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setDone(undefined);
+              setBooking(true);
+            }}
+          >
+            {t("admin.uses.book.open")}
+          </Button>
+        ) : null}
       </div>
       <Problems error={mark.error} />
       {toReadingRoom && answers !== undefined ? (
@@ -312,6 +328,18 @@ function SubmissionCard(props: {
             answers={answers}
             onDone={(text) => {
               setToReadingRoom(false);
+              setDone(text);
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {booking ? (
+        <Suspense fallback={null}>
+          <BookVisit
+            siteId={siteId}
+            submissionId={submission.id}
+            onDone={(text) => {
+              setBooking(false);
               setDone(text);
             }}
           />

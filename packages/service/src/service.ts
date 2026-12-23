@@ -235,6 +235,7 @@ import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1085,6 +1086,7 @@ export interface RecordService
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
+    CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -5513,13 +5515,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
           // Nor can it move what other tables name by ID (S-341): a loan, an
           // accession's source, a membership, gift, pledge, volunteer log, a
-          // collection event, a storage place, an intake, an exit or a
-          // deaccession. Refused while any does, naming none of them (some
+          // collection event, a storage place, an intake, an exit, a
+          // deaccession or a use of the collection (S-616). Refused while any does, naming none of them (some
           // are donor or money records the person may not see).
           const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
             ["mergedId"],
             "named_by_id",
-            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit or deaccession names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession or use of the collection names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
             return namedElsewhere;
@@ -7571,6 +7573,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Uses of the collection (S-616, D-649).
+    ...onDemand<CollectionUseOperations>(
+      async () => (await import("./collection-uses.js")).collectionUseOperations(run),
+      [
+        "listCollectionUses",
+        "readCollectionUse",
+        "addCollectionUse",
+        "changeCollectionUse",
+        "bookVisitFromRequest",
+        "useOfRequest",
+        "collectionUseCounts",
+      ],
     ),
     // People tagged in a photo (T-195, D-471).
     ...onDemand<PhotoTagOperations>(

@@ -889,3 +889,14 @@ export {
   type UsageReport,
   type UsageUnit,
 } from "./usage-counts.js";
+// Uses of the collection (S-616, D-649; migration 0645).
+export {
+  MAX_USES_LISTED,
+  insertCollectionUse,
+  listCollectionUses,
+  readCollectionUse,
+  readDoneCollectionUses,
+  updateCollectionUse,
+  useOfRequest,
+} from "./collection-uses.js";
+export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
