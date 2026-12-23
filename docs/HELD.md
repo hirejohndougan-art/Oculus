@@ -56,6 +56,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - Batch 3: S-630, T-202a, T-202b, T-202c, T-202d, S-523, S-631, S-614, S-484, S-554. Ready.
 - Merging them by hand: almost every branch clashes with today's main in DECISIONS.md, the catalogs, service.ts, staff-api.ts and the fingerprints (keep both sides; run npm run db:fingerprints after). Watch: pages.ts (T-176c's `posting` before main's `forms`), service.ts (T-176c's reply operations inside the report-share block; S-121's job start with T-202d's notice), migrate-upgrade.test.ts COVERED kept in file order (0692, 0701, 0711, 0712, 0811), and SidebarNav.test.tsx's "Loans and visitors" now 6 pages.
 - S-443 · a sign-in provider's addresses and keys kept an hour, public addresses only, a limit on starts · autopilot/S-443 · 91920af4c · built on autopilot/S-442 (migration 0751, D-741; run npm run db:fingerprints after merging) · tests passed 219
+- S-495 · screens for sync keys and sync links, under People and access · autopilot/S-495 · 97547ca6a · built on main 27f63198c (no migration or decision) · tests passed 102
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
