@@ -292,6 +292,10 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0750 (S-442) adds sessions.signed_in_with and a started provider
+  // sign-in's session, NULL for every stored row, and rewrites a session's
+  // check of its times, wider. A test of its own below.
+  "0750_provider_reentry.sql",
   "0811_visitor_providers.sql",
 ];
 
@@ -2321,6 +2325,62 @@ describe("upgrading a database that holds data", () => {
     expect(await opened(open)).toBe(1);
     await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
     await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps sign-ins under way through 0750, as sign-ins with the password", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [person, session, provider] = Array.from({ length: 3 }, () => randomUUID());
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sessions
+          (id, token_hash, user_id, stage, signed_in_at, created_at, last_seen_at, rotated_at,
+           password_at, idle_seconds, absolute_seconds, expires_at)
+        SELECT ${session}::uuid, ${Buffer.alloc(32, 1)}, ${person}::uuid, 'second_step', t, t, t, t, t,
+               1800, 28800, t + interval '10 minutes'
+        FROM (SELECT clock_timestamp() AS t) c`);
+      await q.execute(sql`
+        INSERT INTO public.sign_in_providers
+          (id, label, issuer, client_id, client_secret_sealed, client_secret_hint, email_domains,
+           enabled, changed_by)
+        VALUES (${provider}::uuid, 'Workspace', 'https://idp.example.test', 'client',
+                ${Buffer.alloc(60, 2)}, 'WXYZ', '{example.test}', true, ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.sign_in_provider_states
+          (state_hash, provider_id, code_challenge, nonce, redirect_uri, expires_at)
+        VALUES (${Buffer.alloc(32, 3)}, ${provider}::uuid, ${"c".repeat(43)}, ${"n".repeat(43)},
+                'https://admin.example.test/api/sign-in/provider/callback',
+                clock_timestamp() + interval '9 minutes')`);
+    });
+    const rows = async () => ({
+      sessions: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.sessions s`,
+      ),
+      states: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.sign_in_provider_states s`,
+      ),
+    });
+    const before = await rows();
+    expect(before.sessions).toHaveLength(1);
+    expect(before.states).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0750_provider_reentry.sql");
+    expect(await rows()).toEqual({
+      sessions: before.sessions.map(({ row }) => ({ row: { ...row, signed_in_with: null } })),
+      states: before.states.map(({ row }) => ({ row: { ...row, session_id: null } })),
+    });
+    // The narrower rule still holds for a password's session.
+    await expect(
+      db.execute(sql`
+        INSERT INTO public.sessions
+          (id, token_hash, user_id, stage, signed_in_at, created_at, last_seen_at, rotated_at,
+           password_at, idle_seconds, absolute_seconds, expires_at)
+        SELECT gen_random_uuid(), ${Buffer.alloc(32, 9)}, ${person}::uuid, 'second_step', t, t, t, t,
+               t - interval '24 hours', 1800, 28800, t + interval '10 minutes'
+        FROM (SELECT clock_timestamp() AS t) c`),
+    ).rejects.toMatchObject({ constraint: "sessions_new_pending" });
   });
 
   it("names every later migration that changes an existing table", () => {
