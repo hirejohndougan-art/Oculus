@@ -16,6 +16,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-625 · item page in five tabs, APA and MLA citations, larger picture overlay · autopilot/S-625 · b1911ec1b · built on main 3fdcd128f (no migration or decision) · tests passed 739
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - T-200a · Blueprint's widgets, group 1: icon, icon box, image box, blockquote, testimonial, team member, process steps, price list · autopilot/T-200 · 926d7d012 · built on main b81abd797 (no migration or decision) · tests passed 5006
+- S-618 · words found on every picture of an item, not only its first files · autopilot/S-618 · e4f6efb29 · built on main 76c562a1b (migration 0710; run npm run db:fingerprints after merging) · tests passed 198
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
