@@ -6599,3 +6599,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
 - **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
 - **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
+
+## D-751 — The saved database owner's sign-in in the change log (S-599; 2026-12-23, chat L9; completes D-557)
+
+- **Kept** (0761): `owner_sign_in_saved`, `owner_sign_in_used` and `owner_sign_in_forgotten` in `system_events`, with the system manager; and `forgotten` with the source `automatic` and nobody, when the update job forgets one the database refused. Never the user name or the password.
+- **Written after the act, never undoing it:** a change log that can't be written costs only the line, and the server's log still has its own. The job writes as the site's own database user, since the owner's sign-in is what was refused.
