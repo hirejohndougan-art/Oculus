@@ -766,3 +766,8 @@ export async function addSyncTerms(
       ${rows.map((r) => r.key)}::text[]) AS e(id, vocabulary, uri, label, key)
     ON CONFLICT DO NOTHING`);
 }
+
+/** What a link's sealed key is bound to: it opens only for this organization's link. */
+export function syncLinkKeyContext(organizationId: string, linkId: string): string {
+  return `oculus sync link ${organizationId} ${linkId}`;
+}

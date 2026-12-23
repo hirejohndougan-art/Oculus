@@ -6455,5 +6455,5 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 ## D-743 — The key change re-seals every pasted secret from one list (S-445; 2026-12-23, chat L8; amends D-417 and D-801)
 
-- `npm run reseal-secrets` (and the desktop's) now seals the staff's single sign-on secrets again, and the visitors' Google and Microsoft ones, which had the same gap: it said the old key could go while they still needed it. Both come from one list (`reseal-more.ts`), so a new kind of secret is one entry there.
+- `npm run reseal-secrets` (and the desktop's) now seals the staff's single sign-on secrets again, and the visitors' Google and Microsoft ones, which had the same gap: it said the old key could go while they still needed it. Both come from one list (`reseal-more.ts`), so a new kind of secret is one entry there. S-496 added the sync links' keys and, with the same gap, the two Archivematica keys.
 - A secret counts as "still under the old key" only if a given key really opens it; any other is named for a system manager to paste again, and doesn't stop the old key going.

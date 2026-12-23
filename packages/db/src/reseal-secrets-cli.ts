@@ -8,7 +8,8 @@
  * `OCULUS_SECRET_KEY_PREVIOUS`, and a leaked old key (with a copy of the
  * database) still opens those secrets. This command runs
  * `resealSecondFactorSecrets` (second-factor.ts), the same for the Claude
- * keys and for the sign-in providers' secrets (S-445), until nothing a given key
+ * keys, the sign-in providers' secrets (S-445), the sync links' keys and
+ * Archivematica's (S-496), until nothing a given key
  * opens is left under an old one, then counts what is still sealed with a
  * key that isn't the current one:
  *
@@ -230,7 +231,7 @@ export async function runReseal(options: ResealOptions): Promise<number> {
     if (kind.unopenable.length > 0) {
       const n = kind.unopenable.length;
       out(
-        `${plural(n, `${kind.one} opens`, `${kind.many} open`)} with none of the keys given here (${kind.unopenable.join(", ")}): a system manager pastes ${n === 1 ? "it" : "each"} again in ${kind.pastedAt}. If anyone still has the key ${n === 1 ? "it was" : "they were"} sealed with, add that to ${PREVIOUS_SECRET_KEYS_VARIABLE} and run "${rerun}" again first.`,
+        `${plural(n, `${kind.one} opens`, `${kind.many} open`)} with none of the keys given here (${kind.unopenable.join(", ")}): for each, a system manager ${kind.remedy}. If anyone still has the key ${n === 1 ? "it was" : "they were"} sealed with, add that to ${PREVIOUS_SECRET_KEYS_VARIABLE} and run "${rerun}" again first.`,
       );
     }
   }

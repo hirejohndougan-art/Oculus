@@ -443,6 +443,7 @@ export {
   readSyncPartials,
   readSyncRecordFiles,
   readSyncRecordTerms,
+  syncLinkKeyContext,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
@@ -971,6 +972,7 @@ export {
 export {
   TRANSFER_FILE_PAGE,
   TRANSFER_LEASE_SECONDS,
+  archivematicaKeyContext,
   archivematicaLinksOf,
   askForTransfer,
   claimTransfer,

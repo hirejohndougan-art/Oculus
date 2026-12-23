@@ -798,3 +798,11 @@ export async function archivematicaLinksOf(
     }),
   );
 }
+
+/** What an organization's sealed Archivematica key is bound to: it, and which of the two it is. */
+export function archivematicaKeyContext(
+  organizationId: string,
+  which: "dashboard" | "storage",
+): string {
+  return `archivematica:${organizationId}:${which}`;
+}
