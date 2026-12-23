@@ -341,7 +341,7 @@ describe("an inventory on a phone (S-624)", () => {
 
 describe("an inventory's report (S-501)", () => {
   const words = {
-    columns: ["Title", "Record ID", "Found", "Expected", "Found at", "Note", "Written"],
+    columns: ["Title", "Record ID", "Found", "Expected", "Found at", "Note", "Written", "Owner"],
     outcome: {
       pending: "Not checked",
       in_place: "In place",
@@ -350,6 +350,7 @@ describe("an inventory's report (S-501)", () => {
     },
     deleted: "Deleted",
     yes: "Yes",
+    owner: (e: { owner?: { name: string | null } | null }) => e.owner?.name ?? "",
   };
 
   it("lists the missing and misplaced first, with every cell safe to open", () => {
@@ -358,7 +359,11 @@ describe("an inventory's report (S-501)", () => {
       finishedAt: "2026-12-15T11:00:00.000Z",
       entries: [
         entry(R1, "Invented jug", "in_place"),
-        { ...entry(R2, '=HYPERLINK("x")', "missing"), note: "Shelf, top" },
+        {
+          ...entry(R2, '=HYPERLINK("x")', "missing"),
+          note: "Shelf, top",
+          owner: { from: "loan", name: "=Lender" },
+        },
         {
           ...entry("b3333333-3333-4333-8333-333333333333", "", "elsewhere"),
           title: null,
@@ -369,10 +374,10 @@ describe("an inventory's report (S-501)", () => {
     }) as never;
     const csv = inventoryCsv(view, words);
     expect(csv.split("\r\n")).toEqual([
-      "Title,Record ID,Found,Expected,Found at,Note,Written",
-      `"'=HYPERLINK(""x"")",${R2},Missing,Invented Room A,,"Shelf, top",`,
-      "Deleted,b3333333-3333-4333-8333-333333333333,Elsewhere,Invented Room A,Invented Room B,,Yes",
-      `Invented jug,${R1},In place,Invented Room A,,,`,
+      "Title,Record ID,Found,Expected,Found at,Note,Written,Owner",
+      `"'=HYPERLINK(""x"")",${R2},Missing,Invented Room A,,"Shelf, top",,'=Lender`,
+      "Deleted,b3333333-3333-4333-8333-333333333333,Elsewhere,Invented Room A,Invented Room B,,Yes,",
+      `Invented jug,${R1},In place,Invented Room A,,,,`,
       "",
     ]);
     expect(inventoryFileName(view)).toBe("inventory-room-a-2026-12-15.csv");

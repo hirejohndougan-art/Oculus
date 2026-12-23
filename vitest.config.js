@@ -107,6 +107,9 @@ export default defineConfig({
       "@oculus/core/incidents": fileURLToPath(
         new URL("./packages/core/src/incidents.ts", import.meta.url),
       ),
+      "@oculus/core/documentation": fileURLToPath(
+        new URL("./packages/core/src/documentation.ts", import.meta.url),
+      ),
       "@oculus/core/collection-use": fileURLToPath(
         new URL("./packages/core/src/collection-use.ts", import.meta.url),
       ),

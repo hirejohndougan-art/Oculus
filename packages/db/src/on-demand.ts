@@ -1057,3 +1057,40 @@ export {
   readLoansInOf,
 } from "./incidents.js";
 export type { StoredIncident } from "./incidents.js";
+// Documentation plans, collections reviews and audits (S-633, D-680; migration 0690).
+export {
+  MAX_PLAN_PROJECTS,
+  auditedWorkBy,
+  countBacklog,
+  drawAuditSample,
+  finishCollectionAudit,
+  insertCollectionAudit,
+  insertCollectionReview,
+  insertDocumentationPlan,
+  insertDocumentationProject,
+  insertReviewResult,
+  listCollectionAudits,
+  listCollectionReviews,
+  listDocumentationPlans,
+  outsideOwners,
+  planOfProject,
+  readAuditChecks,
+  readCollectionAudit,
+  readCollectionReview,
+  readDocumentationPlan,
+  readReviewResults,
+  saveAuditCheck,
+  saveAuditFix,
+  updateCollectionReview,
+  updateDocumentationPlan,
+  updateDocumentationProject,
+} from "./documentation.js";
+export type {
+  OutsideOwner,
+  StoredAudit,
+  StoredAuditCheck,
+  StoredPlan,
+  StoredProject,
+  StoredReview,
+  StoredReviewResult,
+} from "./documentation.js";

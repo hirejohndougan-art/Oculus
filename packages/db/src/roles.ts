@@ -416,6 +416,14 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   incident_reports: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
+  // Documentation plans, collections reviews and audits (S-633, D-680, 0690): changed, never
+  // deleted (0690's guards); a review's results only ever added.
+  documentation_plans: ["INSERT", "UPDATE"],
+  documentation_projects: ["INSERT", "UPDATE"],
+  collection_reviews: ["INSERT", "UPDATE"],
+  collection_review_results: ["INSERT"],
+  collection_audits: ["INSERT", "UPDATE"],
+  collection_audit_checks: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
   // Object valuations (T-170b, D-467): only ever added.

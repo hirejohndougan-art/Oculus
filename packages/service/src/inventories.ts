@@ -61,6 +61,7 @@ import {
   listInventories,
   markEntriesApplied,
   markPendingMissing,
+  outsideOwners,
   readInventory,
   readInventoryEntries,
   readMissingRecords,
@@ -70,6 +71,7 @@ import {
   type InventoryOutcome,
   type InventoryScope,
   type MissingRecord,
+  type OutsideOwner,
   type StoredInventory,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
@@ -107,6 +109,17 @@ export interface InventoryEntryView {
   readonly note: string | null;
   /** Where it was found has been written down as a storage move. */
   readonly applied: boolean;
+  /**
+   * Whose it is when it isn't the organization's (S-633, D-680): the lender
+   * of a loan in, or the owner an open intake names. `name` is null for
+   * someone who may not read that loan (D-196) or intake (D-351).
+   */
+  readonly owner: InventoryOwner | null;
+}
+
+export interface InventoryOwner {
+  readonly from: "loan" | "intake";
+  readonly name: string | null;
 }
 
 export interface InventoryView extends InventorySummary {
@@ -212,6 +225,21 @@ async function viewableSites(
   return rows.map((r) => r.id as SiteId).filter((site) => mayView(access, site));
 }
 
+/** An outside owner as this person may see it: by name only when they may read the loan or intake. */
+function ownerOf(access: Access, owner: OutsideOwner): InventoryOwner {
+  const holds = (permission: "records.view" | "records.edit" | "donors.view", site: string) =>
+    access.systemManager ||
+    (site !== "" && holdsForWholeCatalog(access, permission, site as SiteId));
+  const loan = owner.from === "loan";
+  const reads = owner.siteIds.every((s) => holds(loan ? "records.edit" : "donors.view", s));
+  const agentSite = owner.agentSiteId ?? "";
+  const seesAgent = holds("records.view", agentSite) || (!loan && holds("donors.view", agentSite));
+  return Object.freeze({
+    from: owner.from,
+    name: !reads ? null : ((seesAgent ? owner.agentTitle : null) ?? owner.name),
+  });
+}
+
 /** The organization's places and moves as core reads them, or a refusal. */
 async function placesOf(
   tx: Queryable,
@@ -260,6 +288,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
     org: OrganizationId,
     inventory: StoredInventory,
     skipped: number,
+    access: Access,
   ): Promise<ServiceResult<InventoryView>> {
     const places = await placesOf(tx, org, { lock: false });
     const label = (id: string | null): string | null =>
@@ -267,6 +296,15 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         ? null
         : (locationLabel(places.index.value, id) ?? null);
     const entries = await readInventoryEntries(tx, org, inventory.id);
+    const owners = new Map(
+      (
+        await outsideOwners(
+          tx,
+          org,
+          entries.map((e) => e.recordId),
+        )
+      ).map((o) => [o.recordId, ownerOf(access, o)]),
+    );
     return {
       ok: true,
       value: Object.freeze({
@@ -283,6 +321,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               foundLabel: label(e.foundLocationId),
               note: e.note,
               applied: e.applied,
+              owner: owners.get(e.recordId) ?? null,
             }),
           ),
         ),
@@ -337,7 +376,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         if (typeof id !== "string") return MISSING();
         const found = await readInventory(tx, who.organizationId, id);
         if (found === undefined || !mayView(access.value, found.siteId as SiteId)) return MISSING();
-        return full(tx, who.organizationId, found, 0);
+        return full(tx, who.organizationId, found, 0, access.value);
       });
     },
 
@@ -474,7 +513,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         });
         const stored = await readInventory(tx, who.organizationId, id);
         if (stored === undefined) return MISSING();
-        return full(tx, who.organizationId, stored, skipped);
+        return full(tx, who.organizationId, stored, skipped, access.value);
       });
     },
 
@@ -567,7 +606,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         await touchInventory(tx, who.organizationId, id);
         const stored = await readInventory(tx, who.organizationId, id);
         if (stored === undefined) return MISSING();
-        return full(tx, who.organizationId, stored, 0);
+        return full(tx, who.organizationId, stored, 0, access.value);
       });
     },
 
@@ -690,7 +729,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         }
         const stored = await readInventory(tx, who.organizationId, id);
         if (stored === undefined) return MISSING();
-        return full(tx, who.organizationId, stored, 0);
+        return full(tx, who.organizationId, stored, 0, access.value);
       });
     },
 

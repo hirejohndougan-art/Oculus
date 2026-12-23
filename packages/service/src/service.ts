@@ -245,6 +245,7 @@ import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
+import type { DocumentationOperations } from "./documentation.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1105,6 +1106,7 @@ export interface RecordService
     EmergencyOperations,
     IncidentOperations,
     CollectionUseOperations,
+    DocumentationOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -7696,6 +7698,26 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "objectDescription",
         "objectDescriptionPdf",
         "incidentPdf",
+      ],
+    ),
+    // Documentation plans, collections reviews and audits (S-633, D-680).
+    ...onDemand<DocumentationOperations>(
+      async () => (await import("./documentation.js")).documentationOperations(run),
+      [
+        "documentationPlans",
+        "saveDocumentationPlan",
+        "saveDocumentationProject",
+        "documentationStaff",
+        "collectionReviews",
+        "readCollectionReview",
+        "saveCollectionReview",
+        "addReviewResult",
+        "collectionAudits",
+        "readCollectionAudit",
+        "startCollectionAudit",
+        "checkAuditRecord",
+        "fixAuditRecord",
+        "finishCollectionAudit",
       ],
     ),
     // Uses of the collection (S-616, D-649).
