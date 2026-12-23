@@ -53,7 +53,8 @@ export type MailKind =
   | "update_job_stopped"
   | "system_manager_notice"
   | "setup_test"
-  | "item_messages";
+  | "item_messages"
+  | "visitor_code";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -476,6 +477,51 @@ export function renderTwoStepCode(input: TwoStepCodeMailInput, origin: string): 
       { link: `${origin}/sign-in` },
     ],
     [code],
+    at,
+  );
+}
+
+/** What `renderVisitorCode` needs: `@oculus/db`'s `StartedVisitorCode` (T-172c, D-658). */
+export interface VisitorCodeMailInput {
+  /** The address a visitor typed on a public site: nothing says whether it has an account. */
+  readonly email: string;
+  /** The 8 digits. In this message only. */
+  readonly code: string;
+  readonly expiresAt: string;
+  /** The public site they are signing in to. */
+  readonly siteName: string;
+}
+
+const VISITOR_CODE = /^[0-9]{8}$/;
+
+/**
+ * A visitor's code for signing in to a public site (T-172c): the same
+ * message for every address, whoever asked. It holds no link, so no one
+ * learns to follow one, and never names the staff's side of Oculus.
+ */
+export function renderVisitorCode(input: VisitorCodeMailInput): RenderedMail {
+  const to = checkAddress(input.email);
+  if (typeof input.code !== "string" || !VISITOR_CODE.test(input.code)) {
+    throw new MailContentError("bad_token");
+  }
+  const at = checkExpiry(input.expiresAt);
+  const site = checkName(input.siteName);
+  const shown = `${input.code.slice(0, 4)} ${input.code.slice(4)}`;
+  return build(
+    "visitor_code",
+    to,
+    `Your code for ${site}`,
+    [
+      { text: `This is your code for signing in to ${site}:` },
+      { text: shown },
+      {
+        text: `Type it on the page that asked for it. It works once, only in the browser where you asked for it, and stops working at ${expiryText(at)} (10 minutes).`,
+      },
+      {
+        text: `Never give this code to anyone. If you didn't ask for it, ignore this email: nobody can sign in without the code.`,
+      },
+    ],
+    [input.code, shown],
     at,
   );
 }

@@ -7,9 +7,9 @@
  * with an optional time of year outside which no one sees it publicly.
  *
  * Only the site's managers see these sections (the server answers 404 to
- * anyone else, and the sections then show nothing). Until visitors can sign
- * in (T-172c) a record under a protocol that isn't open is shown to no one
- * publicly, and the page says so. A group a protocol names, or a protocol a
+ * anyone else, and the sections then show nothing). Until they let visitors
+ * sign in (T-172c, VisitorMembers.tsx) a record under a protocol that isn't
+ * open is shown to no one publicly, and the page says so. A group a protocol names, or a protocol a
  * record is under, can't be removed (the server says which). Changing a
  * protocol records are under so that it hides less takes permission to
  * publish on the site.
@@ -22,6 +22,7 @@ import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "../settings/Settings.module.css";
+import { GroupMembers, VisitorSignInPanel, useVisitorSignIn } from "./VisitorMembers";
 
 export interface VisitorGroup {
   readonly id: string;
@@ -89,6 +90,7 @@ export function CulturalProtocolsSection(props: { readonly siteId: string }) {
   }
   return (
     <>
+      <VisitorSignInPanel siteId={props.siteId} />
       <GroupsPanel siteId={props.siteId} groups={groups.data} />
       <ProtocolsPanel siteId={props.siteId} groups={groups.data} protocols={protocols.data} />
     </>
@@ -190,6 +192,7 @@ function GroupsPanel(props: { readonly siteId: string; readonly groups: readonly
                   {t("protocols.remove")}
                 </Button>
               </div>
+              <GroupMembers siteId={siteId} groupId={g.id} name={g.name} />
             </li>
           ))}
         </ul>
@@ -257,6 +260,7 @@ function ProtocolsPanel(props: {
   readonly protocols: readonly CulturalProtocol[];
 }) {
   const { siteId, groups, protocols } = props;
+  const visitors = useVisitorSignIn(siteId);
   const queries = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -330,7 +334,9 @@ function ProtocolsPanel(props: {
         {t("protocols.title")}
       </h2>
       <p className={records.meta}>{t("protocols.help")}</p>
-      <Note tone="blue">{t("protocols.no_visitors_yet")}</Note>
+      <Note tone="blue">
+        {t(visitors.data?.on === true ? "protocols.visitors_on" : "protocols.no_visitors_yet")}
+      </Note>
       {protocols.length === 0 ? (
         <p className={records.meta}>{t("protocols.none")}</p>
       ) : (

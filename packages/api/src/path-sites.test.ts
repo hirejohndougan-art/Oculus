@@ -179,6 +179,33 @@ describe("where a request goes", () => {
     expect(routePathSite(p, "/api/me", { cookie })).toEqual({ kind: "other" });
   });
 
+  it("keeps a visitor's sign-in to the one site too (T-172c, D-658)", () => {
+    const cookie = [
+      "__Host-oculus_visitor_session=planted",
+      "__Host-oculus_visitor_session-archives=mine",
+      "__Host-oculus_visitor_session-cemetery-walk=theirs",
+      "__Host-oculus_visitor_code-cemetery-walk=code",
+    ].join("; ");
+    expect(routePathSite(p, "/archives/site/account", { cookie })).toMatchObject({
+      headers: { cookie: "__Host-oculus_visitor_session=mine" },
+    });
+    const [archives] = p.sites;
+    const set = "=tok; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=Lax";
+    const answer = rewriteAnswer(p, archives, {
+      status: 303,
+      headers: {
+        location: "/site/account",
+        "set-cookie": [`__Host-oculus_visitor_session${set}`, `__Host-oculus_visitor_code${set}`],
+      },
+      body: Buffer.alloc(0),
+    });
+    expect(answer.headers["set-cookie"]).toEqual([
+      `__Host-oculus_visitor_session-archives${set}`,
+      `__Host-oculus_visitor_code-archives${set}`,
+    ]);
+    expect(answer.headers.location).toBe("/archives/site/account");
+  });
+
   it("names a site's cookies by the site in its answers, both setting and clearing (S-413)", () => {
     const [archives] = p.sites;
     const answer = rewriteAnswer(p, archives, {

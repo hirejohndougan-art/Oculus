@@ -6,6 +6,8 @@ import {
   MailContentError,
   renderMembershipReminder,
   renderPasswordChanged,
+  renderPasswordReset,
+  renderVisitorCode,
 } from "./mail-messages.js";
 import { MailRefusedError, createOutbox } from "./mail-outbox.js";
 
@@ -51,6 +53,61 @@ describe("renderMembershipReminder", () => {
     expect(() => renderMembershipReminder({ ...base, note: "x".repeat(2001) })).toThrow(
       MailContentError,
     );
+  });
+});
+
+describe("visitors' codes (T-172c)", () => {
+  const code = (email: string) =>
+    renderVisitorCode({
+      email,
+      code: "01234567",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      siteName: "The Invented Archive",
+    });
+
+  it("say what the code is for and hold no link", () => {
+    const mail = code("ada@example.org");
+    expect(mail.subject).toBe("Your code for The Invented Archive");
+    expect(mail.text).toContain("0123 4567");
+    expect(mail.text + mail.html).not.toContain("http");
+    // The development sender hides both ways it is written.
+    expect(mail.secrets).toEqual(["01234567", "0123 4567"]);
+    for (const wrong of ["1234", "12345678 ", "abcdefgh"]) {
+      expect(() =>
+        renderVisitorCode({
+          email: "ada@example.org",
+          code: wrong,
+          expiresAt: mail.text,
+          siteName: "x",
+        }),
+      ).toThrow();
+    }
+  });
+
+  it("have a lane of their own, so asking for many keeps no staff link from being sent", async () => {
+    const outbox = createOutbox({
+      transport: { send: () => Promise.resolve() },
+      log: () => undefined,
+    });
+    const links = outbox.room("link");
+    for (let n = 0; n < 10; n += 1) outbox.enqueue(code("staff@example.org"));
+    expect(() => {
+      outbox.enqueue(code("staff@example.org"));
+    }).toThrow(MailRefusedError);
+    expect(outbox.room("link")).toBe(links);
+    outbox.enqueue(
+      renderPasswordReset(
+        {
+          email: "staff@example.org",
+          token: "A".repeat(43),
+          requestedBy: "self",
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        },
+        "https://admin.example.org",
+      ),
+    );
+    await outbox.idle();
+    await outbox.close();
   });
 });
 

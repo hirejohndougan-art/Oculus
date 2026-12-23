@@ -42,6 +42,11 @@ export const OCULUS_COOKIES = {
   // A visitor's unlock of a site with a password (T-080f3, D-152): set only
   // on that site's own public host.
   visitor: "__Host-oculus_visitor",
+  // A signed-in visitor of a public site (T-172c, D-658): never a staff
+  // session, and read only by that site's own public pages. Beside it, the
+  // browser's half of an emailed code, for the 10 minutes it works.
+  visitorSession: "__Host-oculus_visitor_session",
+  visitorCode: "__Host-oculus_visitor_code",
   /** The edit bar on a public host (T-087a, D-166): no authority, only the bar. */
   editor: "__Host-oculus_editor",
   // The popups a visitor has closed on a public site (T-088g2, D-203): a

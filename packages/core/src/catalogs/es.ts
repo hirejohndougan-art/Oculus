@@ -21,6 +21,56 @@ export const ES: MessageCatalog = Object.freeze({
   "public.not_found.text":
     "No hay nada en esta dirección. Puede que esté mal escrita o que la página se haya movido.",
   "public.go_home": "Ir a la página de inicio de {site}",
+  "public.account.title": "Su cuenta",
+  "public.account.link": "Iniciar sesión o ver su cuenta",
+  "public.account.not_found":
+    "Algunos objetos de este sitio solo se muestran a los miembros de un grupo.",
+  "public.account.members_only":
+    "Se le muestra como miembro de un grupo. Los demás visitantes no pueden ver este objeto.",
+  "public.account.sign_in": "Iniciar sesión",
+  "public.account.sign_in_help":
+    "Los miembros de un grupo en {site} pueden iniciar sesión para ver lo que se comparte con él. Escriba su correo electrónico y le enviaremos un código.",
+  "public.account.no_email":
+    "Ahora no se puede iniciar sesión, porque este sitio no puede enviar correo electrónico.",
+  "public.account.email": "Correo electrónico",
+  "public.account.email_kept":
+    "Guardamos su dirección solo para que pueda iniciar sesión y para que su grupo sepa quiénes son sus miembros. Puede eliminar su cuenta en cualquier momento.",
+  "public.account.send_code": "Enviarme un código",
+  "public.account.code_title": "Escriba su código",
+  "public.account.code_sent":
+    "Si el correo puede llegar a esa dirección, un código de 8 números está en camino. Funciona durante 10 minutos y solo en este navegador. Si no llega, mire en la carpeta de correo no deseado.",
+  "public.account.code": "Código",
+  "public.account.new_code": "Pedir un código nuevo",
+  "public.account.signed_in_as": "Ha iniciado sesión como {email}.",
+  "public.account.groups": "Sus grupos",
+  "public.account.no_groups":
+    "Todavía no está en ningún grupo de {site}. El personal del sitio, o el encargado de un grupo, puede añadirle con su correo electrónico.",
+  "public.account.manage_members": "Gestionar los miembros de {group}",
+  "public.account.items": "Objetos compartidos con sus grupos",
+  "public.account.items_help":
+    "Objetos que solo se muestran a sus grupos, los más recientes primero. Lo que está archivado dentro de uno aparece en su propia página.",
+  "public.account.no_items": "Ahora no hay nada compartido con sus grupos.",
+  "public.account.previous": "Página anterior",
+  "public.account.next": "Página siguiente",
+  "public.account.sign_out": "Cerrar sesión",
+  "public.account.delete": "Eliminar su cuenta",
+  "public.account.delete_help":
+    "Esto elimina su correo electrónico de {site}, le quita de todos los grupos y cierra su sesión en todas partes. No se puede deshacer.",
+  "public.account.back": "Volver a su cuenta",
+  "public.account.group_help":
+    "Usted es encargado de este grupo: puede añadir y quitar miembros. Los miembros ven lo que se comparte con el grupo. Solo el personal del sitio puede añadir o quitar a un encargado.",
+  "public.account.steward": "Encargado",
+  "public.account.remove": "Quitar a {email}",
+  "public.account.member_email": "Correo electrónico del nuevo miembro",
+  "public.account.add": "Añadir miembro",
+  "public.account.problem.email":
+    "Escriba una dirección de correo completa, como nombre@example.org.",
+  "public.account.problem.code":
+    "Ese código no ha funcionado. Compruebe los números o pida un código nuevo.",
+  "public.account.problem.too_many":
+    "Ha habido demasiados intentos desde aquí. Inténtelo de nuevo más tarde.",
+  "public.account.problem.already": "Esa dirección ya está en el grupo.",
+  "public.account.problem.full": "Este grupo ya tiene todos los miembros que puede tener.",
   "public.news.title": "Noticias",
   "public.news.none": "Todavía no hay noticias.",
   "public.news.all": "Todas las noticias",

@@ -89,6 +89,21 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
     cultural_protocol_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0660's tables (T-172c, D-658): visitors' accounts, sign-ins and groups. Here, so start-up never loads visitor-accounts.ts. */
+export const VISITOR_ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // A site's setting: made once, then changed; never deleted.
+    visitor_sign_in_sites: Object.freeze(["INSERT", "UPDATE"]),
+    visitor_accounts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // UPDATE: only a code's tries, only up (0660's guard).
+    visitor_sign_in_codes: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    visitor_sessions: Object.freeze(["INSERT", "DELETE"]),
+    // UPDATE: only whether a member is a steward (0660's guard).
+    visitor_group_members: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0660's guard).
+    visitor_group_events: Object.freeze(["INSERT"]),
+  });
+
 /** The writer's grants on 0595's, 0602's and 0619's tables (T-171b1, T-171b2, T-171c1): the NAGPRA switch, mark, consents, summaries and inventories. Here, so start-up never loads nagpra.ts. */
 export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // The organization's switch: set and changed, never deleted.
@@ -488,6 +503,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // protocols made, changed and removed, a record put under one or taken
   // off; the log insert only.
   ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
+  // Visitor accounts and group membership (T-172c, D-658).
+  ...VISITOR_ACCOUNT_TABLE_PRIVILEGES,
   // Volunteer transcription (T-140a, D-504): records opened and closed,
   // what volunteers send (only the review set, once), pages' states.
   ...TRANSCRIPTION_TABLE_PRIVILEGES,
@@ -1244,6 +1261,10 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_community_records(uuid, uuid, uuid)",
   // S-493 (D-637): the public points of a site's records, blurred and hidden applied.
   "public.public_record_points(uuid, uuid)",
+  // T-172c (D-658): whether a site lets the public sign in, and whether the
+  // visitor whose session this transaction names may see a protocol's records.
+  "public.public_visitor_sign_in(uuid, uuid)",
+  "public.visitor_sees_protocol(uuid, uuid)",
 ]);
 
 /**

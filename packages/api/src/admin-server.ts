@@ -89,6 +89,7 @@ import {
   sealKeyFor,
   readHostChecks,
   restoreUnfinished,
+  visitorReads,
   saveHostChecks,
   sql,
   type Database,
@@ -657,7 +658,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       `refusing to start: OCULUS_PUBLIC_SITES lists public sites but ${PUBLIC_DATABASE_URL_ENV} gives no public reader connection (D-080).`,
     );
   }
-  const publicDb = options.publicDb;
+  // The pages of a signed-in visitor (T-172c, D-658) read as that visitor;
+  // every other read is as anyone's, the pool as it was.
+  const publicDb = options.publicDb === undefined ? undefined : visitorReads(options.publicDb);
   const publicSites =
     publicDb === undefined
       ? []
@@ -1478,6 +1481,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           deedForms: service,
           // The donor's emailed copy (T-067f4b), when mail is set up (D-085).
           ...(mailer === undefined ? {} : { deliverDeedCopy: mailer.deliverDeedCopy }),
+          // Visitors' sign-in codes (T-172c), when mail is set up. Outside
+          // production the development sender takes them, as it does links.
+          ...(mailer === undefined || (production && !realMail)
+            ? {}
+            : { deliverVisitorCode: mailer.deliverVisitorCode }),
           // T-089: read a translation's draft on a test install before John approves it.
           deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
           // T-139a4b: offer draft languages to visitors on a test install, for their reviewer.

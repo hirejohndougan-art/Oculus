@@ -1004,6 +1004,24 @@ describe("a restore signs everyone out (S-060c)", () => {
         () => Promise.resolve(),
       ),
     );
+    // A visitor of a public site signed in, and one with a code waiting (T-172c).
+    const [site] = await db.rows<{ id: string }>(sql`
+      INSERT INTO public.sites (id, organization_id, name)
+      VALUES (gen_random_uuid(), ${org}::uuid, 'An invented site') RETURNING id::text AS id`);
+    await db.execute(sql`
+      INSERT INTO public.visitor_accounts (organization_id, site_id, id, email)
+      VALUES (${org}::uuid, ${site?.id ?? ""}::uuid, gen_random_uuid(), 'visitor@example.org')`);
+    await db.execute(sql`
+      INSERT INTO public.visitor_sessions
+        (token_hash, organization_id, site_id, visitor_id, created_at, expires_at)
+      SELECT repeat('a', 64), organization_id, site_id, id, now(), now() + interval '1 day'
+      FROM public.visitor_accounts`);
+    await db.execute(sql`
+      INSERT INTO public.visitor_sign_in_codes
+        (token_hash, organization_id, site_id, email, code_hash, created_at, expires_at)
+      SELECT repeat('b', 64), organization_id, site_id, email, repeat('c', 64), now(),
+             now() + interval '10 minutes'
+      FROM public.visitor_accounts`);
     const dir = await directory();
     const file = join(dir, "signed-in.oculus-backup");
     await backup({ connectionString: testDb.url, file, tempDir: await directory() });
@@ -1024,6 +1042,12 @@ describe("a restore signs everyone out (S-060c)", () => {
     });
     const restored = pool(target.url);
     expect(await restored.rows(sql`SELECT id FROM public.sessions`)).toEqual([]);
+    // Visitors too: their accounts stay, no sign-in and no code does.
+    expect(await restored.rows(sql`SELECT token_hash FROM public.visitor_sessions`)).toEqual([]);
+    expect(await restored.rows(sql`SELECT token_hash FROM public.visitor_sign_in_codes`)).toEqual(
+      [],
+    );
+    expect(await restored.rows(sql`SELECT email FROM public.visitor_accounts`)).toHaveLength(1);
     const resets = await restored.rows<{ used: boolean }>(
       sql`SELECT used_at IS NOT NULL AS used FROM public.password_resets`,
     );

@@ -18,8 +18,11 @@
 export { sql, joinSql, isSql, Sql, MAX_PARAMETERS } from "./sql.js";
 export type { SqlScalar, SqlValue } from "./sql.js";
 export {
+  asAnyone,
+  asVisitor,
   openDatabase,
   typeParsers,
+  visitorReads,
   ConnectionLostError,
   IdleLimitError,
   isDatabaseFailure,

@@ -831,6 +831,53 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.not_found.text":
     "There is nothing at this address. It may have been mistyped, or the page may have moved.",
   "public.go_home": "Go to the home page of {site}",
+  "public.account.title": "Your account",
+  "public.account.link": "Sign in or see your account",
+  "public.account.not_found": "Some items here are shown only to members of a group.",
+  "public.account.members_only":
+    "Shown to you as a member of a group. Other visitors can't see this item.",
+  "public.account.sign_in": "Sign in",
+  "public.account.sign_in_help":
+    "Members of a group on {site} can sign in to see what is shared with it. Type your email address, and we'll email you a code.",
+  "public.account.no_email":
+    "Signing in isn't available right now, because this site can't send email.",
+  "public.account.email": "Email address",
+  "public.account.email_kept":
+    "We keep your address only so you can sign in and so your group knows who its members are. You can delete your account at any time.",
+  "public.account.send_code": "Email me a code",
+  "public.account.code_title": "Type your code",
+  "public.account.code_sent":
+    "If email can reach that address, a code of 8 numbers is on its way. It works for 10 minutes, only in this browser. If it doesn't come, look in your spam folder.",
+  "public.account.code": "Code",
+  "public.account.new_code": "Ask for a new code",
+  "public.account.signed_in_as": "You are signed in as {email}.",
+  "public.account.groups": "Your groups",
+  "public.account.no_groups":
+    "You aren't in a group on {site} yet. The site's staff, or a group's steward, can add you by your email address.",
+  "public.account.manage_members": "Manage the members of {group}",
+  "public.account.items": "Items shared with your groups",
+  "public.account.items_help":
+    "Items shown only to your groups, newest first. Anything filed under one is on its own page.",
+  "public.account.no_items": "Nothing is shared with your groups right now.",
+  "public.account.previous": "Previous page",
+  "public.account.next": "Next page",
+  "public.account.sign_out": "Sign out",
+  "public.account.delete": "Delete your account",
+  "public.account.delete_help":
+    "This deletes your email address from {site}, takes you out of every group and signs you out everywhere. It can't be undone.",
+  "public.account.back": "Back to your account",
+  "public.account.group_help":
+    "You are a steward of this group: you can add and remove its members. Members see what is shared with the group. Only the site's staff can add or remove a steward.",
+  "public.account.steward": "Steward",
+  "public.account.remove": "Remove {email}",
+  "public.account.member_email": "Email address of a new member",
+  "public.account.add": "Add member",
+  "public.account.problem.email": "Type a whole email address, such as name@example.org.",
+  "public.account.problem.code": "That code didn't work. Check the numbers, or ask for a new code.",
+  "public.account.problem.too_many":
+    "There have been too many tries from here. Please try again later.",
+  "public.account.problem.already": "That address is in the group already.",
+  "public.account.problem.full": "This group has as many members as it can have.",
   "public.news.title": "News",
   "public.news.none": "There is no news yet.",
   "public.news.all": "All news",
@@ -1429,6 +1476,40 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "Its site has no cultural protocols. A site manager makes them in Site settings.",
   "protocols.record.done": "Saved. The public site follows at once.",
   "protocols.record.unreadable": "Its cultural protocol couldn't be loaded. {problem}",
+  "protocols.visitors_on":
+    'Signed-in visitors in the right groups see a record under a protocol that isn\'t open, on its own page and in their list of shared items. To everyone else it is "page not found", and it is left out of search, OAI-PMH and the sitemap.',
+  "visitors.title": "Visitors' sign-in",
+  "visitors.help":
+    "Let members of this site's visitor groups sign in on the public site with their email address and an emailed code, to see what is shared with their groups. Visitors never get any staff access.",
+  "visitors.on": "Visitors can sign in.",
+  "visitors.off": "Visitors can't sign in.",
+  "visitors.turn_on": "Let visitors sign in",
+  "visitors.turn_off": "Stop visitors signing in",
+  "visitors.turn_off_help": "Stopping signs every visitor out. Groups and their members are kept.",
+  "visitors.no_email":
+    "This server can't send email yet, so no visitor can get a code. A system manager sets email up.",
+  "visitors.members": "Members",
+  "visitors.members_of": "Members of {name}",
+  "visitors.hide_members": "Hide the members of {name}",
+  "visitors.none": "This group has no members yet.",
+  "visitors.steward": "Steward",
+  "visitors.make_steward": "Make {email} a steward",
+  "visitors.end_steward": "Stop {email} being a steward",
+  "visitors.remove": "Remove {email}",
+  "visitors.email": "Email address of a new member",
+  "visitors.email_help":
+    "They sign in on the public site with this address. A steward can add and remove members there.",
+  "visitors.add": "Add member",
+  "visitors.saved": "Saved. It counts from the member's next page.",
+  "audit.cultural_protocol.sign_in_on": "Let visitors sign in on {site}",
+  "audit.cultural_protocol.sign_in_off": "Stopped visitors signing in on {site}",
+  "audit.cultural_protocol.member_added": "Added a member to the visitor group “{name}” on {site}",
+  "audit.cultural_protocol.member_removed":
+    "Took a member out of the visitor group “{name}” on {site}",
+  "audit.cultural_protocol.steward_made":
+    "Made a member a steward of the visitor group “{name}” on {site}",
+  "audit.cultural_protocol.steward_ended":
+    "Stopped a member being a steward of the visitor group “{name}” on {site}",
   "audit.a_site": "a site",
   "audit.cultural_protocol.group_made": "Made the visitor group “{name}” on {site}",
   "audit.cultural_protocol.group_changed": "Changed the visitor group “{name}” on {site}",

@@ -1351,6 +1351,9 @@ export async function runCleanup(
   // here only, so one-request start-up never loads transcriptions.ts.
   const { deleteOldRejectedTranscriptions } = await import("./transcriptions.js");
   await deleteOldRejectedTranscriptions(db, sizes);
+  // T-172c: visitors' sessions that are over and their old codes, loaded as above.
+  const { deleteEndedVisitorSignIns } = await import("./visitor-accounts.js");
+  await deleteEndedVisitorSignIns(db, sizes);
   // core's SECOND_STEP_THROTTLE forgets a counter after a day without a
   // failure; a waiting session's counter is useless once the session is gone.
   // A person's unexplained wrong codes (`wrong:`, S-045) an hour old can't

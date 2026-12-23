@@ -379,7 +379,13 @@ export type AuditEntry =
         | "protocol_changed"
         | "protocol_removed"
         | "record_set"
-        | "record_cleared";
+        | "record_cleared"
+        | "sign_in_on"
+        | "sign_in_off"
+        | "member_added"
+        | "member_removed"
+        | "steward_made"
+        | "steward_ended";
       readonly name: string;
       readonly siteId: string | null;
       readonly recordId: string | null;

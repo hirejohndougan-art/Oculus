@@ -193,6 +193,8 @@ import {
   readPublicRecordFiles,
   readPublicRecordsFiles,
   MAX_FILES_BATCH,
+  asAnyone,
+  asVisitor,
   readPublicSiteLook,
   isDatabaseTimeout,
   listRandomShownOnSite,
@@ -277,6 +279,7 @@ import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { CommunityRecordRequest } from "./community-record-page.js";
 import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
+import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
@@ -344,7 +347,7 @@ import {
 } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
-import type { DeedCopyMailInput } from "./mail-messages.js";
+import type { DeedCopyMailInput, VisitorCodeMailInput } from "./mail-messages.js";
 import { assetVersion, isSharedStaticPath } from "./static-cache.js";
 import { searchAndItemCss } from "./public-search-css.js";
 import {
@@ -467,6 +470,8 @@ export interface Look {
   };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
+  /** Visitors may sign in on the site (T-172c): its footer links to their page. */
+  readonly visitorSignIn?: true;
   /**
    * The site's search and sharing settings (T-088c2, D-169): asked not to
    * be indexed, and its description. Absent: the defaults.
@@ -1008,6 +1013,7 @@ export function lookOf(
     ...(notice === undefined ? {} : { notice }),
     ...(itemTabs === undefined ? {} : { itemTabs }),
     ...(legal.length === 0 ? {} : { legal }),
+    ...(stored.visitorSignIn === true ? { visitorSignIn: true as const } : {}),
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
     poweredBy: stored.footerCredit !== false,
@@ -1727,7 +1733,15 @@ export function layout(
                       ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                     </div>`
             }
-            ${nav("Legal", look.legal)} ${languageSwitchHtml(look)}
+            ${nav("Legal", look.legal)}
+            ${
+              look.visitorSignIn === true
+                ? nav(pt(look.language, "public.account.title"), [
+                    { label: pt(look.language, "public.account.link"), href: "/site/account" },
+                  ])
+                : ""
+            }
+            ${languageSwitchHtml(look)}
             <p>${look.siteName}</p>
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
           </footer>
@@ -3332,6 +3346,15 @@ export function notFoundPage(look: Look): PageReply {
       main: html`<h1>${pt(look.language, "public.not_found.title")}</h1>
         <div class="panel">
           <p>${pt(look.language, "public.not_found.text")}</p>
+          ${
+            // On every missing page alike (D-133): it says nothing about this address.
+            look.visitorSignIn === true
+              ? html`<p>
+                  ${pt(look.language, "public.account.not_found")}
+                  <a href="/site/account">${pt(look.language, "public.account.link")}</a>
+                </p>`
+              : ""
+          }
           <p>
             <a href="/">${pt(look.language, "public.go_home", { site: look.siteName })}</a>
           </p>
@@ -4098,7 +4121,8 @@ export function itemPage(
       kind: kindText(f.mediaType),
       size: sizeText(f.size),
     })),
-    manifest: images,
+    manifest: images && view.membersOnly !== true,
+    ...(view.membersOnly === true ? { membersOnly: true as const } : {}),
     // Only an archival unit's page has contents; only units have an EAD,
     // and a MARC record beside it (S-237, T-135a's route).
     ead: contents !== undefined,
@@ -4130,6 +4154,11 @@ export function itemPage(
                 : html`<p class="muted">
                     ${pt(look.language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
                   </p>`
+            }
+            ${
+              view.membersOnly === true
+                ? html`<p class="muted">${pt(look.language, "public.account.members_only")}</p>`
+                : ""
             }
             ${
               view.partOf === undefined
@@ -5803,6 +5832,12 @@ export interface PublicPageOptions {
     readonly clock?: () => number;
   };
   /**
+   * Emails a visitor their code for signing in (T-172c, D-658): the
+   * mailer's `deliverVisitorCode` when mail is set up. Left out, no one can
+   * ask for one. The pages need `accessDb` too, and the site's setting on.
+   */
+  readonly deliverVisitorCode?: (message: VisitorCodeMailInput) => Promise<void>;
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -5831,6 +5866,21 @@ export interface PublicPageOptions {
    */
   readonly deedFormDraftWording?: boolean;
 }
+
+/** The visitors' own pages (visitor-pages.ts, T-172c): 8 KiB form posts, answered with a redirect. */
+const VISITOR_ROUTES: readonly (readonly ["GET" | "POST", string, VisitorPage])[] = [
+  ["GET", "/site/account", "account"],
+  ["POST", "/site/account/code", "askCode"],
+  ["GET", "/site/account/code", "codeForm"],
+  ["POST", "/site/account/sign-in", "signIn"],
+  ["POST", "/site/account/sign-out", "signOut"],
+  ["GET", "/site/account/delete", "deleteForm"],
+  ["POST", "/site/account/delete", "delete"],
+  ["GET", "/site/account/items", "items"],
+  ["GET", "/site/account/groups/:groupId", "group"],
+  ["POST", "/site/account/groups/:groupId/add", "addMember"],
+  ["POST", "/site/account/groups/:groupId/remove", "removeMember"],
+];
 
 /** The header carrying the form page's seal on a file upload or removal (T-067c2c2). */
 export const FORM_SEAL_HEADER = "x-oculus-form-seal";
@@ -6077,6 +6127,8 @@ export function publicPages(options: PublicPageOptions): {
   // The transcription form's own counts (T-140c), kept apart from the others.
   const transcribeClock = options.transcriptions?.clock ?? Date.now;
   const transcribeCounts = new FormCounter(transcribeClock);
+  // The visitors' sign-in's own counts (T-172c), kept apart from the forms'.
+  const visitorCounts = new FormCounter(options.clock ?? Date.now);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -6135,11 +6187,9 @@ export function publicPages(options: PublicPageOptions): {
     // A read slot or none at all: requests never queue behind slow reads (S-037).
     if (!slots.take()) return undefined;
     try {
-      const look = await readPublicSiteLook(
-        options.db,
-        site.organizationId,
-        site.siteId,
-        timeLimit,
+      // Kept for the visitors that follow, so never read as the one asking (T-172c).
+      const look = await asAnyone(() =>
+        readPublicSiteLook(options.db, site.organizationId, site.siteId, timeLimit),
       );
       // Timed from when the answer came, so a slow read isn't served longer for it.
       if (lookCacheMs > 0 && look !== undefined) {
@@ -8389,6 +8439,46 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /** One of the visitors' own pages (T-172c, D-658), by its own module, loaded on first use. */
+  const visitorRoute =
+    (which: VisitorPage) =>
+    async (request: OculusRequest, reply: OculusReply): Promise<PageReply | undefined> => {
+      const site = siteOf(request);
+      const stored = await read(site);
+      if (stored === undefined) throw new Refusal(503, "unavailable");
+      const look = siteLook(stored, logoServed(stored), now());
+      const accessDb = options.accessDb;
+      if (accessDb === undefined || stored.visitorSignIn !== true) return notFoundPage(look);
+      const token = request.cookies[OCULUS_COOKIES.visitorSession];
+      return (await import("./visitor-pages.js")).visitorPage(
+        {
+          site,
+          look,
+          db: accessDb,
+          request,
+          reply,
+          client: clientKey(request.ip),
+          ...(options.deliverVisitorCode === undefined
+            ? {}
+            : { deliver: options.deliverVisitorCode }),
+          counts: visitorCounts,
+          ...(options.sharedCounts === undefined ? {} : { shared: options.sharedCounts }),
+          recordText: async (id) => {
+            if (!slots.take()) throw new Refusal(503, "busy");
+            try {
+              return await asVisitor(token, () => partText(site, id));
+            } catch (error) {
+              throw failed("visitorItems", error);
+            } finally {
+              slots.give();
+            }
+          },
+          notFound: () => notFoundPage(look),
+        },
+        which,
+      );
+    };
+
   const takeForm = async (request: OculusRequest): Promise<PageReply> => {
     const site = siteOf(request);
     const stored = await read(site);
@@ -8816,6 +8906,13 @@ export function publicPages(options: PublicPageOptions): {
           return (await import("./community-record-page.js")).takeCommunityRecord(r);
         },
       },
+      // Visitors' sign-in, their groups and what those let them see (T-172c, D-658).
+      ...VISITOR_ROUTES.map(([method, path, which]): OculusRoute => ({
+        method,
+        path,
+        ...(method === "POST" ? { form: true, credentials: true } : {}),
+        handler: visitorRoute(which),
+      })),
       // Volunteer transcription (T-140c, D-606): an open record's pages and
       // the form, drawn and taken by their own module, loaded on first use.
       {
@@ -10122,13 +10219,22 @@ export function publicPages(options: PublicPageOptions): {
           const fileId = request.params.fileId ?? "";
           if (!isRecordId(recordId) || !FILE_ID.test(fileId)) throw new Refusal(404, "not_found");
           const release = holdImageStream(request);
+          // Shown only to this signed-in visitor (T-172c): nothing keeps a copy.
+          let membersOnly = false;
           try {
             if (!slots.take()) throw new Refusal(503, "busy");
             let file: PublicFile | undefined;
             try {
-              file = (await publicImages(site, recordId, files.scanLimitBytes)).find(
-                (f) => f.id === fileId,
-              );
+              const found = async () =>
+                (await publicImages(site, recordId, files.scanLimitBytes)).find(
+                  (f) => f.id === fileId,
+                );
+              file = await found();
+              const token = request.cookies[OCULUS_COOKIES.visitorSession];
+              if (file === undefined && token !== undefined) {
+                file = await asVisitor(token, found);
+                membersOnly = file !== undefined;
+              }
             } catch (error) {
               log({
                 event: "service_error",
@@ -10173,6 +10279,7 @@ export function publicPages(options: PublicPageOptions): {
                 // verdict takes the copies away, S-258's onInfected).
                 if (
                   options.cardCopies === true &&
+                  !membersOnly &&
                   (files.scanLimitBytes === undefined || file.scan?.state === "clean")
                 ) {
                   copy =
@@ -10192,7 +10299,7 @@ export function publicPages(options: PublicPageOptions): {
                   // S-188d: the visitor's browser keeps it five minutes (paging
                   // back, the next visit to the same cards); a withdrawal
                   // reaches it within them, as IIIF's images (S-089b2).
-                  browserCache: "short",
+                  ...(membersOnly ? {} : { browserCache: "short" as const }),
                 });
               }
             }
@@ -10218,7 +10325,7 @@ export function publicPages(options: PublicPageOptions): {
               mediaType: file.mediaType,
               fileName: "image",
               disposition: "inline",
-              browserCache: "short",
+              ...(membersOnly ? {} : { browserCache: "short" as const }),
               ended: release,
             });
           } catch (error) {
@@ -10422,7 +10529,11 @@ export function publicPages(options: PublicPageOptions): {
         // Open for volunteer transcription here (T-140c): a shared item's belongs to its home site.
         // A failure leaves the link out, never the item page (review).
         let transcribe = false;
-        if (options.transcriptions !== undefined && view.sharedFrom === undefined) {
+        if (
+          options.transcriptions !== undefined &&
+          view.sharedFrom === undefined &&
+          view.membersOnly !== true
+        ) {
           try {
             const open = await options.transcriptions.openHere(
               { organizationId: site.organizationId, actor: "system:public-transcription" },
@@ -10445,7 +10556,12 @@ export function publicPages(options: PublicPageOptions): {
           recordings,
           {
             // A shared item's messages belong to its home site (T-196a).
-            messages: options.itemMessages !== undefined && view.sharedFrom === undefined,
+            // The form is for a record everyone may see: one shown to a
+            // visitor's groups only has none (T-172c).
+            messages:
+              options.itemMessages !== undefined &&
+              view.sharedFrom === undefined &&
+              view.membersOnly !== true,
             transcribe,
             ...(newspaper === undefined ? {} : { newspaper }),
           },

@@ -2,9 +2,10 @@
  * The outbox (T-040, D-085): messages are handed over here and sent later,
  * off the request path, by a small in-process worker.
  *
- * - **Three lanes** (`laneOf`): links (reset links, set-up codes, invitations),
- *   notices (the two-step alert, the password-changed notice) and bulk
- *   (renewal reminders to members, T-142g2), each with its own capacity,
+ * - **Four lanes** (`laneOf`): links (reset links, set-up codes, invitations),
+ *   notices (the two-step alert, the password-changed notice), visitors'
+ *   codes for the public sites (T-172c) and bulk (renewal reminders to
+ *   members, T-142g2), each with its own capacity,
  *   per-recipient limit and retry policy, so notices can never keep a link
  *   from being queued (review M1), nor a batch of reminders a notice; and a
  *   bulk message is sent only when no link or notice waits.
@@ -166,7 +167,7 @@ export function classifyMailError(error: unknown): MailErrorClass {
  * own per-recipient hourly limit, so a flood of notices can never keep a
  * person's reset link, or an admin's own, from being queued.
  */
-export type MailLane = "link" | "notice" | "bulk";
+export type MailLane = "link" | "notice" | "bulk" | "visitor";
 
 export function laneOf(kind: MailKind): MailLane {
   return kind === "two_step_alert" ||
@@ -181,7 +182,9 @@ export function laneOf(kind: MailKind): MailLane {
     ? "notice"
     : kind === "membership_reminder" || kind === "policy_reminder" || kind === "setup_test"
       ? "bulk"
-      : "link";
+      : kind === "visitor_code"
+        ? "visitor"
+        : "link";
 }
 
 /** One lane's settings. */
@@ -308,6 +311,18 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
       maxQueued: 200,
       perRecipientPerHour: 1,
     }),
+    // Visitors' codes (T-172c): anyone may ask for one, so they have a lane
+    // of their own and never keep a staff link from being queued or sent.
+    visitor: lane(
+      {},
+      {
+        maxAttempts: 5,
+        baseDelayMs: 10_000,
+        maxDelayMs: 120_000,
+        maxQueued: 200,
+        perRecipientPerHour: 10,
+      },
+    ),
   };
   const sendTimeoutMs = bounded(options.sendTimeoutMs, 30_000, 1, 300_000);
   const concurrency = bounded(options.concurrency, 2, 1, 16);
@@ -331,7 +346,8 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
     }
   };
 
-  const size = (): number => lanes.link.count + lanes.notice.count + lanes.bulk.count;
+  const size = (): number =>
+    lanes.link.count + lanes.notice.count + lanes.bulk.count + lanes.visitor.count;
 
   const settle = (): void => {
     if (size() !== 0) return;
@@ -367,8 +383,10 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
 
   const pump = (): void => {
     while (!closed && sending.size < concurrency && ready.length > 0) {
-      // Links and notices first: a bulk message waits while anything else does.
-      const first = ready.findIndex((e) => e.lane !== "bulk");
+      // Links and notices first, then visitors' codes: a bulk message waits
+      // while anything else does.
+      const staff = ready.findIndex((e) => e.lane !== "bulk" && e.lane !== "visitor");
+      const first = staff === -1 ? ready.findIndex((e) => e.lane !== "bulk") : staff;
       const [entry] = ready.splice(first === -1 ? 0 : first, 1);
       if (entry === undefined) break;
       const run = attempt(entry).finally(() => {

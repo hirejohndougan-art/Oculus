@@ -415,7 +415,14 @@ describe("the site's stylesheet and logo", () => {
       const route = routesWith(perClient).find((r) => r.path === path);
       try {
         await route?.handler(
-          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9", params, query: {} } as never,
+          {
+            protocol: "http",
+            host: "127.0.0.1",
+            ip: "203.0.113.9",
+            params,
+            query: {},
+            cookies: {},
+          } as never,
           {} as never,
         );
         return "sent";

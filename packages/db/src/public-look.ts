@@ -53,6 +53,8 @@ export interface PublicSiteLook {
    * `null` for a site that never changed them (English alone).
    */
   readonly languages?: { readonly offered: readonly string[]; readonly default: string } | null;
+  /** Whether visitors may sign in on the site (T-172c, 0660): off until a site manager turns it on. */
+  readonly visitorSignIn?: boolean;
 }
 
 function languagesOf(
@@ -208,6 +210,9 @@ export async function readPublicSiteLook(
     // Its languages (T-139a4b, D-611): NULL until a site manager changes them.
     const languages = await tx.rows<{ languages: unknown }>(sql`
       SELECT public.public_site_languages(${organizationId}::uuid, ${siteId}::uuid) AS languages`);
+    // Whether visitors may sign in here (T-172c, 0660): off until a site manager turns it on.
+    const visitors = await tx.rows<{ on: boolean | null }>(sql`
+      SELECT public.public_visitor_sign_in(${organizationId}::uuid, ${siteId}::uuid) AS on`);
     return Object.freeze({
       siteName: look.siteName,
       theme: look.theme ?? null,
@@ -220,6 +225,7 @@ export async function readPublicSiteLook(
       search: search[0]?.search ?? null,
       footerCredit: credit[0]?.credit !== false,
       languages: languagesOf(languages[0]?.languages),
+      visitorSignIn: visitors[0]?.on === true,
     });
   });
 }

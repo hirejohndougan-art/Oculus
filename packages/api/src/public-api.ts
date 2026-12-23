@@ -114,6 +114,8 @@ import {
   writeEacCpf,
 } from "@oculus/core";
 import {
+  asAnyone,
+  asVisitor,
   isDatabaseTimeout,
   MAX_PUBLIC_READ_BUDGET_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
@@ -174,6 +176,7 @@ import {
 import { createHash } from "node:crypto";
 import type { DiskPdfCache } from "./pdf-cache.js";
 import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
+import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import {
   fileReply,
@@ -305,6 +308,12 @@ export interface PublicItemView {
     readonly index: number;
     readonly label: string;
   }[];
+  /**
+   * Shown to this signed-in visitor for their groups (T-172c, D-658), and to
+   * no one else: the page says so, and offers nothing a record must be
+   * public for.
+   */
+  readonly membersOnly?: true;
   /** Its TK and BC Labels and Notices (T-173b, D-600), from its public output. */
   readonly culturalLabels?: readonly PublicCulturalLabel[];
   /** Other people's descriptions of it (T-174, D-661): the site's own items only. */
@@ -1831,6 +1840,30 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return { file, owner, origin };
   };
 
+  /**
+   * `publicFile` for whoever asks (T-172c, D-658): as anyone first; a file
+   * no one else may have, for a signed-in visitor, as that visitor
+   * (`membersOnly`: then nothing may keep a copy of the answer, and it
+   * isn't counted). Everyone else gets the same 404.
+   */
+  const askedFile = async (
+    request: OculusRequest,
+    site: PublicSite,
+    id: RecordId,
+    fileId: string,
+  ): Promise<Awaited<ReturnType<typeof publicFile>> & { readonly membersOnly: boolean }> => {
+    try {
+      return { ...(await publicFile(site, id, fileId)), membersOnly: false };
+    } catch (error) {
+      const token = request.cookies[OCULUS_COOKIES.visitorSession];
+      if (token === undefined || !(error instanceof Refusal) || error.statusCode !== 404) {
+        throw error;
+      }
+      const found = await asVisitor(token, () => publicFile(site, id, fileId));
+      return { ...found, membersOnly: true };
+    }
+  };
+
   /** A IIIF answer's refusal as the reply: the spec's 400/501, a 404 for no image service. */
   const iiifRefusal = (
     result: Exclude<IiifResult<unknown>, { ok: true }>,
@@ -1873,14 +1906,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     site: PublicSite,
     id: RecordId,
     fileId: string,
-  ): ReturnType<typeof publicFile> => {
+  ): ReturnType<typeof askedFile> => {
     const client = `client:${clientKey(request.ip)}`;
     if (iiifReads.count(client) >= iiifReadsPerClient) {
       throw new Refusal(429, "too_many_downloads");
     }
     const release = iiifReads.hold([client]);
     try {
-      return await publicFile(site, id, fileId);
+      return await askedFile(request, site, id, fileId);
     } finally {
       release();
     }
@@ -1921,7 +1954,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             handler: async (request, reply) => {
               const { site, id, fileId } = fileRequest(request, "iiif");
               if (!(await imageServiceHere())) throw NOT_FOUND();
-              const { file, owner, origin } = await iiifFile(request, site, id, fileId);
+              const { file, owner, origin, membersOnly } = await iiifFile(
+                request,
+                site,
+                id,
+                fileId,
+              );
               const info = await iiifInformation(
                 files.store,
                 {
@@ -1936,6 +1974,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
               if (!info.ok) return iiifRefusal(info, reply);
+              // For this visitor only (T-172c): plain JSON, kept by no one, for this site's page.
+              if (membersOnly) return info.value;
               return iiifInfoReply(info.value as unknown as Readonly<Record<string, unknown>>);
             },
           },
@@ -1961,7 +2001,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               }
               const release = renderings.hold([client]);
               try {
-                const { file, owner } = await iiifFile(request, site, id, fileId);
+                const { file, owner, membersOnly } = await iiifFile(request, site, id, fileId);
                 const mark = await markOf(site, file, owner);
                 const answer = await iiifImage(
                   files.store,
@@ -1995,6 +2035,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   request.signal,
                 );
                 if (!answer.ok) return iiifRefusal(answer, reply);
+                // For this visitor only (T-172c): kept by no one, for this site's page.
+                if (membersOnly) {
+                  return fileReply({
+                    body: answer.value.jpeg,
+                    size: answer.value.jpeg.byteLength,
+                    mediaType: "image/jpeg",
+                    fileName: "image",
+                    disposition: "inline",
+                  });
+                }
                 return iiifImageReply(answer.value.jpeg);
               } finally {
                 release();
@@ -2494,6 +2544,28 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     }
   };
 
+  /** Whether anyone at all may read the record on the site now (T-172c). */
+  const readAsAnyone = async (
+    site: PublicSite,
+    id: RecordId,
+    limit: ReturnType<typeof readLimit>,
+  ): Promise<boolean> => {
+    if (!slots.take()) return false;
+    try {
+      const read = await asAnyone(() =>
+        readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+          baseUrl: `${site.origin}/records/`,
+          ...limit,
+        }),
+      );
+      return read.ok;
+    } catch {
+      return false;
+    } finally {
+      slots.give();
+    }
+  };
+
   const servePublicFile = async (
     request: OculusRequest,
     use: "download" | "play",
@@ -2518,10 +2590,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const lookedUp = releaseWhenAbandoned(request.signal, release);
     let stillChecking: Promise<unknown> | undefined;
     try {
-      let found: Awaited<ReturnType<typeof publicFile>>;
+      let found: Awaited<ReturnType<typeof askedFile>>;
       let open: Awaited<ReturnType<FileStore["openContent"]>>;
       try {
-        found = await publicFile(site, id, fileId);
+        found = await askedFile(request, site, id, fileId);
         // The client has gone meanwhile: nothing more is started for it
         // (the answer goes nowhere).
         if (request.signal.aborted) throw new Refusal(503, "busy");
@@ -2535,7 +2607,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         lookedUp();
         throw error;
       }
-      const { file, owner } = found;
+      const { file, owner, membersOnly } = found;
       if (play && !PLAY_TYPES.has(file.mediaType)) {
         lookedUp();
         throw NOT_FOUND();
@@ -2555,7 +2627,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           lookedUp();
         }
         if (!(copy instanceof Uint8Array)) throw NOT_FOUND();
-        counted(request, site, "download", id);
+        if (!membersOnly) counted(request, site, "download", id);
         return fileReply({
           body: copy,
           size: copy.byteLength,
@@ -2601,7 +2673,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       const deadlineMs = streams.deadlineMs(file.size);
       const opener = open;
       // A download (not a recording played on its page) counted (T-151).
-      if (!play) counted(request, site, "download", id);
+      if (!play && !membersOnly) counted(request, site, "download", id);
       return fileReply({
         // Kept to the minimum rate; the count is `release`'s.
         body: streams.wrap([], () => opener()),
@@ -2630,6 +2702,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       throw error;
     }
   };
+
+  /**
+   * Reads the whole answer as the visitor signed in on this site (T-172c,
+   * D-658), when one asks: the record and everything its page draws from
+   * it. Nothing read inside is kept for anyone else.
+   */
+  const asAsked =
+    (handler: (request: OculusRequest) => Promise<unknown>) =>
+    (request: OculusRequest): Promise<unknown> =>
+      asVisitor(request.cookies[OCULUS_COOKIES.visitorSession], () => handler(request));
 
   const pageOr404 =
     (handler: (request: OculusRequest, reply: OculusReply) => Promise<unknown>) =>
@@ -2711,538 +2793,550 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     {
       method: "GET",
       path: "/records/:id",
-      handler: pageOr404(async (request) => {
-        // Not a public host (the admin's or an unlisted one): an unknown path.
-        const site = siteFor(request);
-        const id = request.params.id ?? "";
-        if (!isRecordId(id)) throw NOT_FOUND();
-        if (!slots.take()) throw new Refusal(503, "busy");
-        let result: Awaited<ReturnType<typeof readPublicRecord>>;
-        let shared: Awaited<ReturnType<typeof readSharedPublicRecord>> | undefined;
-        let listed: readonly PublicFile[] | undefined;
-        let operation = "readPublicRecord";
-        // A record whose read ran out of time before gets the larger limit (S-043b).
-        const key = slowKey(site, id);
-        const slow = slowReads.isSlow(key);
-        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
-        // Both reads below share one budget, so the request ends inside the server's reply time.
-        const started = Date.now();
-        const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
-        let filesMs = 0;
-        try {
-          result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-            baseUrl: `${site.origin}/records/`,
-            ...limit,
-          });
-          // A digital asset's files (T-058a), only once its output reads.
-          if (result.ok && files !== undefined) {
-            operation = "readPublicRecordFiles";
-            const listing = Date.now();
-            listed = await servedFiles(site, id);
-            filesMs += Date.now() - listing;
-          }
-          if (!result.ok) {
-            // Not the site's own: maybe an item shared into it (T-041f).
-            operation = "readSharedPublicRecord";
-            shared = await readSharedPublicRecord(
-              options.db,
-              site.organizationId,
-              site.siteId,
-              id,
-              {
-                baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
-                timeLimitMs: limit.timeLimitMs,
-                budgetMs: leftOf(limit.budgetMs, started),
-                idleLimitMs: limit.idleLimitMs,
-              },
-            );
-            // A shared item's files, as its home site serves them (T-058e).
-            if (shared.ok && files !== undefined) {
+      handler: pageOr404(
+        asAsked(async (request) => {
+          // Not a public host (the admin's or an unlisted one): an unknown path.
+          const site = siteFor(request);
+          const id = request.params.id ?? "";
+          if (!isRecordId(id)) throw NOT_FOUND();
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let result: Awaited<ReturnType<typeof readPublicRecord>>;
+          let shared: Awaited<ReturnType<typeof readSharedPublicRecord>> | undefined;
+          let listed: readonly PublicFile[] | undefined;
+          let operation = "readPublicRecord";
+          // A record whose read ran out of time before gets the larger limit (S-043b).
+          const key = slowKey(site, id);
+          const slow = slowReads.isSlow(key);
+          const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
+          // Both reads below share one budget, so the request ends inside the server's reply time.
+          const started = Date.now();
+          const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
+          let filesMs = 0;
+          try {
+            result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+              baseUrl: `${site.origin}/records/`,
+              ...limit,
+            });
+            // A digital asset's files (T-058a), only once its output reads.
+            if (result.ok && files !== undefined) {
               operation = "readPublicRecordFiles";
               const listing = Date.now();
-              listed = await servedFiles(shared.value.home, id);
+              listed = await servedFiles(site, id);
               filesMs += Date.now() - listing;
             }
-          }
-          // The output's own time: the files' list isn't the record's slowness.
-          // (A shared item's or an unknown ID's answer vouches for nothing, S-105.)
-          slowReads.answered(key, Date.now() - started - filesMs <= quickMs, result.ok);
-        } catch (error) {
-          // A time limit that ran out (S-037) is busy, as when every slot is
-          // taken, and the record is read with the larger limit next time
-          // (S-043b; not when it was the files' list that ran out, which has
-          // its own limit); anything else is unavailable (`fault` logs both).
-          if (
-            isDatabaseTimeout(error) &&
-            operation !== "readPublicRecordFiles" &&
-            ownTimeout(error)
-          ) {
-            slowReads.timedOut(key);
-          }
-          throw fault(operation, error);
-        } finally {
-          slots.give();
-        }
-        // `?format=json` (S-204's "JSON-LD and Dublin Core" link): the
-        // record's public JSON, as for a request that doesn't ask for a page.
-        const asJson = request.query.format === "json";
-        const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
-        const tab = request.query.tab === "details" ? ("details" as const) : undefined;
-        const book = bookOf(request);
-        if (result.ok) {
-          const out = result.value;
-          // Other people's descriptions of it (T-174, D-661), by their own
-          // read: never part of the record's output, and one that can't be
-          // read leaves the record's page as it is.
-          let communityRecords: readonly PublicCommunityRecord[] = [];
-          try {
-            communityRecords = await readPublicCommunityRecords(
-              options.db,
-              site.organizationId,
-              site.siteId,
-              id,
-              limit,
-            );
+            if (!result.ok) {
+              // Not the site's own: maybe an item shared into it (T-041f).
+              operation = "readSharedPublicRecord";
+              shared = await readSharedPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                {
+                  baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
+                  timeLimitMs: limit.timeLimitMs,
+                  budgetMs: leftOf(limit.budgetMs, started),
+                  idleLimitMs: limit.idleLimitMs,
+                },
+              );
+              // A shared item's files, as its home site serves them (T-058e).
+              if (shared.ok && files !== undefined) {
+                operation = "readPublicRecordFiles";
+                const listing = Date.now();
+                listed = await servedFiles(shared.value.home, id);
+                filesMs += Date.now() - listing;
+              }
+            }
+            // The output's own time: the files' list isn't the record's slowness.
+            // (A shared item's or an unknown ID's answer vouches for nothing, S-105.)
+            slowReads.answered(key, Date.now() - started - filesMs <= quickMs, result.ok);
           } catch (error) {
-            log({
-              event: "service_error",
-              operation: "readPublicCommunityRecords",
-              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-            });
+            // A time limit that ran out (S-037) is busy, as when every slot is
+            // taken, and the record is read with the larger limit next time
+            // (S-043b; not when it was the files' list that ran out, which has
+            // its own limit); anything else is unavailable (`fault` logs both).
+            if (
+              isDatabaseTimeout(error) &&
+              operation !== "readPublicRecordFiles" &&
+              ownTimeout(error)
+            ) {
+              slowReads.timedOut(key);
+            }
+            throw fault(operation, error);
+          } finally {
+            slots.give();
           }
-          if (pages !== undefined) {
-            // The first images' services (T-058d), for the picture and its zoom.
-            const shownFiles = [];
-            // Pictures with a recipe (S-437): words aren't marked on them yet (S-453).
-            const adjustedIds = new Set<string>();
-            let images = 0;
-            for (const f of listed ?? []) {
-              let image: PublicImageService | undefined;
-              if (images < MAX_PAGE_IMAGES) {
-                try {
-                  image = await imageServiceOf(site, id, f);
-                } catch (error) {
-                  // Unreadable now: the page still lists it to download.
-                  log({
-                    event: "service_error",
-                    operation: "iiifInformation",
-                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                  });
-                  image = undefined;
-                }
-                if (image !== undefined) images++;
-              }
-              if (f.adjust !== undefined) adjustedIds.add(f.id);
-              shownFiles.push({
-                id: f.id,
-                url: `${site.origin}/records/${id}/files/${f.id}`,
-                size: f.size,
-                mediaType: f.mediaType,
-                ...(image === undefined ? {} : { image }),
-              });
-            }
-            // The item's own scans (S-182, T-119): an object's or unit's page
-            // shows its published scans' pictures and files. The staff
-            // connection only lists candidates; each scan's files are read
-            // through the public reader, which answers none for a scan that
-            // isn't public on this site. And a scan's page names its item.
-            let partOf: PublicItemView["partOf"];
-            // A read slot for the scans' reads (S-412), as the record's own
-            // read held one: none free, the page shows the record without them.
-            const scanSlot = staffDb !== undefined && slots.take();
-            if (staffDb !== undefined && scanSlot) {
-              try {
-                const scanIds = await listScanCandidates(
-                  staffDb,
-                  site.organizationId,
-                  site.siteId,
-                  id,
-                );
-                for (const scanId of scanIds) {
-                  // The page's pictures are all found (S-412): no more reads.
-                  if (images >= MAX_PAGE_IMAGES) break;
-                  // S-177: the scan's own output first, as every other path
-                  // does (publicImages, publicFile, sharedScanFiles): the
-                  // files' reader checks only that it is published on the
-                  // site, not its deed, restriction or rights, so a held
-                  // scan's files, sizes and picture would otherwise show.
-                  // Each scan by its own limit within what is left of the
-                  // request's budget, and one that fails leaves the others
-                  // (S-270); nothing left of the budget ends the list.
-                  let scanFiles: readonly PublicFile[];
-                  try {
-                    const scanRead = scanLimits(site, scanId, {
-                      budgetMs: limit.budgetMs,
-                      started,
-                    });
-                    let scan: Awaited<ReturnType<typeof readPublicRecord>>;
-                    try {
-                      scan = await readPublicRecord(
-                        options.db,
-                        site.organizationId,
-                        site.siteId,
-                        scanId,
-                        { baseUrl: `${site.origin}/records/`, ...scanRead.limit },
-                      );
-                    } catch (error) {
-                      scanRead.timedOut("readPublicRecord", error);
-                      throw error;
-                    }
-                    scanRead.answered();
-                    if (!scan.ok) continue;
-                    scanFiles = await servedFiles(site, scanId);
-                  } catch (error) {
-                    if (spentBudget(error)) break;
-                    log({
-                      event: "service_error",
-                      operation: "itemScan",
-                      name:
-                        error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                    });
-                    continue;
-                  }
-                  for (const f of scanFiles) {
-                    let image: PublicImageService | undefined;
-                    if (images < MAX_PAGE_IMAGES) {
-                      image = await imageServiceOf(site, scanId, f).catch(() => undefined);
-                      if (image !== undefined) images++;
-                    }
-                    if (f.adjust !== undefined) adjustedIds.add(f.id);
-                    shownFiles.push({
-                      id: f.id,
-                      url: `${site.origin}/records/${scanId}/files/${f.id}`,
-                      size: f.size,
-                      mediaType: f.mediaType,
-                      ...(image === undefined ? {} : { image }),
-                    });
-                  }
-                }
-                const itemId = await representedCandidate(
-                  staffDb,
-                  site.organizationId,
-                  site.siteId,
-                  id,
-                );
-                if (itemId !== undefined) {
-                  // Within what is left of the request's budget (S-412).
-                  const item = await readPublicRecord(
-                    options.db,
-                    site.organizationId,
-                    site.siteId,
-                    itemId,
-                    {
-                      baseUrl: `${site.origin}/records/`,
-                      ...scanLimits(site, itemId, { budgetMs: limit.budgetMs, started }).limit,
-                    },
-                  );
-                  if (item.ok) {
-                    partOf = {
-                      url: `${site.origin}/records/${itemId}`,
-                      title: item.value.dublinCore.title?.[0] ?? "Untitled",
-                    };
-                  }
-                }
-              } catch (error) {
-                // The page still shows the record itself.
-                log({
-                  event: "service_error",
-                  operation: "itemScans",
-                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                });
-              } finally {
-                slots.give();
-              }
-            }
-            // The text of its pages staff published (T-117e, D-402), of the
-            // files the page shows: read through the public reader, by the
-            // record each file belongs to (itself, or one of its scans).
-            const pageTexts: PublicPageText[] = [];
-            const shownIds = new Set(shownFiles.map((f) => f.id));
-            // Each file's record is in the address this code just made for it
-            // (`<origin>/records/<record>/files/<file>`).
-            const owners = [
-              ...new Set(
-                shownFiles.map((f) => /\/records\/([^/]+)\/files\//.exec(f.url)?.[1] ?? ""),
-              ),
-            ].filter((r) => isRecordId(r));
+          // `?format=json` (S-204's "JSON-LD and Dublin Core" link): the
+          // record's public JSON, as for a request that doesn't ask for a page.
+          const asJson = request.query.format === "json";
+          const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
+          const tab = request.query.tab === "details" ? ("details" as const) : undefined;
+          const book = bookOf(request);
+          if (result.ok) {
+            const out = result.value;
+            // Other people's descriptions of it (T-174, D-661), by their own
+            // read: never part of the record's output, and one that can't be
+            // read leaves the record's page as it is.
+            let communityRecords: readonly PublicCommunityRecord[] = [];
             try {
-              let left = MAX_ITEM_PAGE_TEXT;
-              for (const owner of owners) {
-                if (left < 1) break;
-                for (const t of await readPublicPageTexts(
-                  options.db,
-                  site.organizationId,
-                  site.siteId,
-                  owner,
-                  { maxChars: left, timeLimitMs: limit.timeLimitMs },
-                )) {
-                  if (!shownIds.has(t.fileId) || pageTexts.length >= MAX_ITEM_TEXT_PAGES) continue;
-                  pageTexts.push(t);
-                  left -= t.text.length;
-                }
-              }
+              communityRecords = await readPublicCommunityRecords(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                limit,
+              );
             } catch (error) {
-              // The page still shows the record and its files.
               log({
                 event: "service_error",
-                operation: "readPublicPageTexts",
+                operation: "readPublicCommunityRecords",
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
-            // `?q=` (T-157c): where those words are on the shown pictures,
-            // from the boxes OCR kept (T-157a), by the same read as the IIIF
-            // search; only asked when the page has text to look in.
-            const askedWords =
-              typeof request.query.q === "string"
-                ? request.query.q.slice(0, MAX_CONTENT_SEARCH_QUERY).trim()
-                : "";
-            let wordHits: PublicItemView["wordHits"];
-            if (askedWords !== "" && pageTexts.length > 0) {
+            if (pages !== undefined) {
+              // Only for this visitor's groups (T-172c)? Whether anyone else
+              // may read it, asked as anyone; one that can't be asked is
+              // taken as theirs only, which offers less, never more.
+              const membersOnly =
+                request.cookies[OCULUS_COOKIES.visitorSession] !== undefined &&
+                !(await readAsAnyone(site, id, limit));
+              // The first images' services (T-058d), for the picture and its zoom.
+              const shownFiles = [];
+              // Pictures with a recipe (S-437): words aren't marked on them yet (S-453).
+              const adjustedIds = new Set<string>();
+              let images = 0;
+              for (const f of listed ?? []) {
+                let image: PublicImageService | undefined;
+                if (images < MAX_PAGE_IMAGES) {
+                  try {
+                    image = await imageServiceOf(site, id, f);
+                  } catch (error) {
+                    // Unreadable now: the page still lists it to download.
+                    log({
+                      event: "service_error",
+                      operation: "iiifInformation",
+                      name:
+                        error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                    });
+                    image = undefined;
+                  }
+                  if (image !== undefined) images++;
+                }
+                if (f.adjust !== undefined) adjustedIds.add(f.id);
+                shownFiles.push({
+                  id: f.id,
+                  url: `${site.origin}/records/${id}/files/${f.id}`,
+                  size: f.size,
+                  mediaType: f.mediaType,
+                  ...(image === undefined ? {} : { image }),
+                });
+              }
+              // The item's own scans (S-182, T-119): an object's or unit's page
+              // shows its published scans' pictures and files. The staff
+              // connection only lists candidates; each scan's files are read
+              // through the public reader, which answers none for a scan that
+              // isn't public on this site. And a scan's page names its item.
+              let partOf: PublicItemView["partOf"];
+              // A read slot for the scans' reads (S-412), as the record's own
+              // read held one: none free, the page shows the record without them.
+              const scanSlot = staffDb !== undefined && slots.take();
+              if (staffDb !== undefined && scanSlot) {
+                try {
+                  const scanIds = await listScanCandidates(
+                    staffDb,
+                    site.organizationId,
+                    site.siteId,
+                    id,
+                  );
+                  for (const scanId of scanIds) {
+                    // The page's pictures are all found (S-412): no more reads.
+                    if (images >= MAX_PAGE_IMAGES) break;
+                    // S-177: the scan's own output first, as every other path
+                    // does (publicImages, publicFile, sharedScanFiles): the
+                    // files' reader checks only that it is published on the
+                    // site, not its deed, restriction or rights, so a held
+                    // scan's files, sizes and picture would otherwise show.
+                    // Each scan by its own limit within what is left of the
+                    // request's budget, and one that fails leaves the others
+                    // (S-270); nothing left of the budget ends the list.
+                    let scanFiles: readonly PublicFile[];
+                    try {
+                      const scanRead = scanLimits(site, scanId, {
+                        budgetMs: limit.budgetMs,
+                        started,
+                      });
+                      let scan: Awaited<ReturnType<typeof readPublicRecord>>;
+                      try {
+                        scan = await readPublicRecord(
+                          options.db,
+                          site.organizationId,
+                          site.siteId,
+                          scanId,
+                          { baseUrl: `${site.origin}/records/`, ...scanRead.limit },
+                        );
+                      } catch (error) {
+                        scanRead.timedOut("readPublicRecord", error);
+                        throw error;
+                      }
+                      scanRead.answered();
+                      if (!scan.ok) continue;
+                      scanFiles = await servedFiles(site, scanId);
+                    } catch (error) {
+                      if (spentBudget(error)) break;
+                      log({
+                        event: "service_error",
+                        operation: "itemScan",
+                        name:
+                          error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                      });
+                      continue;
+                    }
+                    for (const f of scanFiles) {
+                      let image: PublicImageService | undefined;
+                      if (images < MAX_PAGE_IMAGES) {
+                        image = await imageServiceOf(site, scanId, f).catch(() => undefined);
+                        if (image !== undefined) images++;
+                      }
+                      if (f.adjust !== undefined) adjustedIds.add(f.id);
+                      shownFiles.push({
+                        id: f.id,
+                        url: `${site.origin}/records/${scanId}/files/${f.id}`,
+                        size: f.size,
+                        mediaType: f.mediaType,
+                        ...(image === undefined ? {} : { image }),
+                      });
+                    }
+                  }
+                  const itemId = await representedCandidate(
+                    staffDb,
+                    site.organizationId,
+                    site.siteId,
+                    id,
+                  );
+                  if (itemId !== undefined) {
+                    // Within what is left of the request's budget (S-412).
+                    const item = await readPublicRecord(
+                      options.db,
+                      site.organizationId,
+                      site.siteId,
+                      itemId,
+                      {
+                        baseUrl: `${site.origin}/records/`,
+                        ...scanLimits(site, itemId, { budgetMs: limit.budgetMs, started }).limit,
+                      },
+                    );
+                    if (item.ok) {
+                      partOf = {
+                        url: `${site.origin}/records/${itemId}`,
+                        title: item.value.dublinCore.title?.[0] ?? "Untitled",
+                      };
+                    }
+                  }
+                } catch (error) {
+                  // The page still shows the record itself.
+                  log({
+                    event: "service_error",
+                    operation: "itemScans",
+                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                  });
+                } finally {
+                  slots.give();
+                }
+              }
+              // The text of its pages staff published (T-117e, D-402), of the
+              // files the page shows: read through the public reader, by the
+              // record each file belongs to (itself, or one of its scans).
+              const pageTexts: PublicPageText[] = [];
+              const shownIds = new Set(shownFiles.map((f) => f.id));
+              // Each file's record is in the address this code just made for it
+              // (`<origin>/records/<record>/files/<file>`).
+              const owners = [
+                ...new Set(
+                  shownFiles.map((f) => /\/records\/([^/]+)\/files\//.exec(f.url)?.[1] ?? ""),
+                ),
+              ].filter((r) => isRecordId(r));
               try {
-                const { readPublicWordHits } = await import("@oculus/db/on-demand");
-                const pictured = new Set(
-                  shownFiles.filter((f) => f.image !== undefined).map((f) => f.id),
-                );
-                const hits: NonNullable<PublicItemView["wordHits"]>["hits"][number][] = [];
+                let left = MAX_ITEM_PAGE_TEXT;
                 for (const owner of owners) {
-                  for (const hit of await readPublicWordHits(
+                  if (left < 1) break;
+                  for (const t of await readPublicPageTexts(
                     options.db,
                     site.organizationId,
                     site.siteId,
                     owner,
-                    askedWords,
-                    { maxHits: MAX_ITEM_WORD_HITS, timeLimitMs: limit.timeLimitMs },
+                    { maxChars: left, timeLimitMs: limit.timeLimitMs },
                   )) {
-                    if (hits.length >= MAX_ITEM_WORD_HITS) break;
-                    if (
-                      hit.page !== 1 ||
-                      !pictured.has(hit.fileId) ||
-                      adjustedIds.has(hit.fileId)
-                    ) {
+                    if (!shownIds.has(t.fileId) || pageTexts.length >= MAX_ITEM_TEXT_PAGES)
                       continue;
-                    }
-                    hits.push({
-                      fileId: hit.fileId,
-                      box: [
-                        hit.x / hit.width,
-                        hit.y / hit.height,
-                        hit.w / hit.width,
-                        hit.h / hit.height,
-                      ],
-                      word: hit.word,
-                    });
+                    pageTexts.push(t);
+                    left -= t.text.length;
                   }
                 }
-                wordHits = { query: askedWords, hits };
               } catch (error) {
-                // The page still shows the record, its files and its text.
+                // The page still shows the record and its files.
                 log({
                   event: "service_error",
-                  operation: "readPublicWordHits",
+                  operation: "readPublicPageTexts",
                   name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
                 });
               }
-            }
-            // No picture to show: "Available to view in person" when a
-            // published asset standing for it is hidden (T-132c, D-404),
-            // that asset's own public output read first (a held scan is
-            // never hinted at).
-            let inPerson = false;
-            if (!shownFiles.some((f) => f.image !== undefined)) {
-              try {
-                const assetId = await readPublicHiddenAsset(
-                  options.db,
-                  site.organizationId,
-                  site.siteId,
-                  id,
-                  limit,
-                );
-                inPerson =
-                  assetId !== undefined &&
-                  (assetId === id ||
-                    (
-                      await readPublicRecord(
-                        options.db,
-                        site.organizationId,
-                        site.siteId,
-                        assetId,
-                        {
-                          baseUrl: `${site.origin}/records/`,
-                          ...limit,
-                        },
-                      )
-                    ).ok);
-              } catch (error) {
-                // The page still shows the record itself.
-                log({
-                  event: "service_error",
-                  operation: "itemInPerson",
-                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                });
-              }
-            }
-            // Its links' relationship labels (T-155b3b), only for the
-            // relations its public output names; none when they can't be read.
-            const relations = await relationLabelsOf(site, out.relations, limit);
-            const shown = await pages.item(site, {
-              id: out.id,
-              recordId: id,
-              contentsPage: contentsPageOf(request),
-              dublinCore: out.dublinCore,
-              files: shownFiles,
-              ...(tab === undefined ? {} : { tab }),
-              ...(book === undefined ? {} : { book }),
-              ...(partOf === undefined ? {} : { partOf }),
-              ...(pageTexts.length === 0 ? {} : { pageTexts }),
-              ...(wordHits === undefined ? {} : { wordHits }),
-              ...(inPerson ? { inPerson } : {}),
-              ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
-              ...(relations.length === 0 ? {} : { relations }),
-              ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
-              ...(communityRecords.length === 0 ? {} : { communityRecords }),
-            });
-            if (shown !== undefined) {
-              // A page shown to a visitor: counted (T-151), never who.
-              counted(request, site, "view", id);
-              return shown;
-            }
-          }
-          return {
-            id: out.id,
-            dublinCore: out.dublinCore,
-            jsonLd: out.jsonLd,
-            // Beside the record's own description, never inside it (T-174).
-            ...(communityRecords.length === 0 ? {} : { communityRecords }),
-            // Only a digital asset has files (0076 answers none for the rest).
-            ...(listed === undefined || listed.length === 0
-              ? {}
-              : {
-                  files: listed.map((f) => ({
-                    id: f.id,
-                    url: `${site.origin}/records/${id}/files/${f.id}`,
-                    size: f.size,
-                    mediaType: f.mediaType,
-                  })),
-                }),
-          };
-        }
-        if (shared?.ok === true) {
-          const out = shared.value.output;
-          const home = shared.value.home;
-          // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
-          const base = homeOrigin(home) ?? site.origin;
-          if (pages !== undefined) {
-            const shownFiles: PublicItemView["files"][number][] = (listed ?? []).map((f) => ({
-              id: f.id,
-              url: `${base}/records/${id}/files/${f.id}`,
-              size: f.size,
-              mediaType: f.mediaType,
-            }));
-            // Its scans (S-190, D-314), as its home site's page shows them
-            // (S-182): the staff connection lists its home site's published
-            // scans of it as candidates only; each is read again through the
-            // public reader by the rule the file routes use here
-            // (`shared_scan_home`), so the page shows only what this host
-            // then serves. Named under this host: it sends them (and a
-            // picture from another host would meet its same-origin header).
-            // A read slot for the scans' reads (S-412); none free, none shown.
-            if (staffDb !== undefined && files !== undefined && slots.take()) {
-              try {
-                let images = 0;
-                const scanIds = await listScanCandidates(
-                  staffDb,
-                  home.organizationId,
-                  home.siteId,
-                  id,
-                  // Two reads a scan here (S-270): fewer than at home.
-                  MAX_SHARED_PAGE_SCANS,
-                );
-                for (const scanId of scanIds) {
-                  if (images >= MAX_PAGE_IMAGES) break;
-                  // One scan that fails or runs out of time leaves the others
-                  // (S-270); nothing left of the budget ends the list.
-                  let scan: Awaited<ReturnType<typeof sharedScanFiles>>;
-                  try {
-                    scan = await sharedScanFiles(
-                      site,
-                      scanId,
-                      { item: false },
-                      { budgetMs: limit.budgetMs, started },
-                    );
-                  } catch (error) {
-                    if (spentBudget(error)) break;
-                    log({
-                      event: "service_error",
-                      operation: "sharedItemScan",
-                      name:
-                        error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                    });
-                    continue;
-                  }
-                  if (scan?.home.itemId !== id) continue;
-                  const store = { ...site, organizationId: scan.home.organizationId };
-                  for (const f of scan.files) {
-                    let image: PublicImageService | undefined;
-                    if (images < MAX_PAGE_IMAGES) {
-                      image = await imageServiceOf(store, scanId, f).catch(() => undefined);
-                      if (image !== undefined) images++;
+              // `?q=` (T-157c): where those words are on the shown pictures,
+              // from the boxes OCR kept (T-157a), by the same read as the IIIF
+              // search; only asked when the page has text to look in.
+              const askedWords =
+                typeof request.query.q === "string"
+                  ? request.query.q.slice(0, MAX_CONTENT_SEARCH_QUERY).trim()
+                  : "";
+              let wordHits: PublicItemView["wordHits"];
+              if (askedWords !== "" && pageTexts.length > 0) {
+                try {
+                  const { readPublicWordHits } = await import("@oculus/db/on-demand");
+                  const pictured = new Set(
+                    shownFiles.filter((f) => f.image !== undefined).map((f) => f.id),
+                  );
+                  const hits: NonNullable<PublicItemView["wordHits"]>["hits"][number][] = [];
+                  for (const owner of owners) {
+                    for (const hit of await readPublicWordHits(
+                      options.db,
+                      site.organizationId,
+                      site.siteId,
+                      owner,
+                      askedWords,
+                      { maxHits: MAX_ITEM_WORD_HITS, timeLimitMs: limit.timeLimitMs },
+                    )) {
+                      if (hits.length >= MAX_ITEM_WORD_HITS) break;
+                      if (
+                        hit.page !== 1 ||
+                        !pictured.has(hit.fileId) ||
+                        adjustedIds.has(hit.fileId)
+                      ) {
+                        continue;
+                      }
+                      hits.push({
+                        fileId: hit.fileId,
+                        box: [
+                          hit.x / hit.width,
+                          hit.y / hit.height,
+                          hit.w / hit.width,
+                          hit.h / hit.height,
+                        ],
+                        word: hit.word,
+                      });
                     }
-                    shownFiles.push({
+                  }
+                  wordHits = { query: askedWords, hits };
+                } catch (error) {
+                  // The page still shows the record, its files and its text.
+                  log({
+                    event: "service_error",
+                    operation: "readPublicWordHits",
+                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                  });
+                }
+              }
+              // No picture to show: "Available to view in person" when a
+              // published asset standing for it is hidden (T-132c, D-404),
+              // that asset's own public output read first (a held scan is
+              // never hinted at).
+              let inPerson = false;
+              if (!shownFiles.some((f) => f.image !== undefined)) {
+                try {
+                  const assetId = await readPublicHiddenAsset(
+                    options.db,
+                    site.organizationId,
+                    site.siteId,
+                    id,
+                    limit,
+                  );
+                  inPerson =
+                    assetId !== undefined &&
+                    (assetId === id ||
+                      (
+                        await readPublicRecord(
+                          options.db,
+                          site.organizationId,
+                          site.siteId,
+                          assetId,
+                          {
+                            baseUrl: `${site.origin}/records/`,
+                            ...limit,
+                          },
+                        )
+                      ).ok);
+                } catch (error) {
+                  // The page still shows the record itself.
+                  log({
+                    event: "service_error",
+                    operation: "itemInPerson",
+                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                  });
+                }
+              }
+              // Its links' relationship labels (T-155b3b), only for the
+              // relations its public output names; none when they can't be read.
+              const relations = await relationLabelsOf(site, out.relations, limit);
+              const shown = await pages.item(site, {
+                id: out.id,
+                recordId: id,
+                contentsPage: contentsPageOf(request),
+                dublinCore: out.dublinCore,
+                files: shownFiles,
+                ...(tab === undefined ? {} : { tab }),
+                ...(book === undefined ? {} : { book }),
+                ...(partOf === undefined ? {} : { partOf }),
+                ...(pageTexts.length === 0 ? {} : { pageTexts }),
+                ...(wordHits === undefined ? {} : { wordHits }),
+                ...(inPerson ? { inPerson } : {}),
+                ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
+                ...(relations.length === 0 ? {} : { relations }),
+                ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
+                ...(membersOnly ? { membersOnly: true as const } : {}),
+              });
+              if (shown !== undefined) {
+                // A page shown to a visitor: counted (T-151), never who. One
+                // its protocols keep from everyone else isn't (T-172c).
+                if (!membersOnly) counted(request, site, "view", id);
+                return shown;
+              }
+            }
+            return {
+              id: out.id,
+              dublinCore: out.dublinCore,
+              jsonLd: out.jsonLd,
+              // Beside the record's own description, never inside it (T-174).
+              ...(communityRecords.length === 0 ? {} : { communityRecords }),
+              // Only a digital asset has files (0076 answers none for the rest).
+              ...(listed === undefined || listed.length === 0
+                ? {}
+                : {
+                    files: listed.map((f) => ({
                       id: f.id,
-                      url: `${site.origin}/records/${scanId}/files/${f.id}`,
+                      url: `${site.origin}/records/${id}/files/${f.id}`,
                       size: f.size,
                       mediaType: f.mediaType,
-                      ...(image === undefined ? {} : { image }),
-                    });
+                    })),
+                  }),
+            };
+          }
+          if (shared?.ok === true) {
+            const out = shared.value.output;
+            const home = shared.value.home;
+            // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
+            const base = homeOrigin(home) ?? site.origin;
+            if (pages !== undefined) {
+              const shownFiles: PublicItemView["files"][number][] = (listed ?? []).map((f) => ({
+                id: f.id,
+                url: `${base}/records/${id}/files/${f.id}`,
+                size: f.size,
+                mediaType: f.mediaType,
+              }));
+              // Its scans (S-190, D-314), as its home site's page shows them
+              // (S-182): the staff connection lists its home site's published
+              // scans of it as candidates only; each is read again through the
+              // public reader by the rule the file routes use here
+              // (`shared_scan_home`), so the page shows only what this host
+              // then serves. Named under this host: it sends them (and a
+              // picture from another host would meet its same-origin header).
+              // A read slot for the scans' reads (S-412); none free, none shown.
+              if (staffDb !== undefined && files !== undefined && slots.take()) {
+                try {
+                  let images = 0;
+                  const scanIds = await listScanCandidates(
+                    staffDb,
+                    home.organizationId,
+                    home.siteId,
+                    id,
+                    // Two reads a scan here (S-270): fewer than at home.
+                    MAX_SHARED_PAGE_SCANS,
+                  );
+                  for (const scanId of scanIds) {
+                    if (images >= MAX_PAGE_IMAGES) break;
+                    // One scan that fails or runs out of time leaves the others
+                    // (S-270); nothing left of the budget ends the list.
+                    let scan: Awaited<ReturnType<typeof sharedScanFiles>>;
+                    try {
+                      scan = await sharedScanFiles(
+                        site,
+                        scanId,
+                        { item: false },
+                        { budgetMs: limit.budgetMs, started },
+                      );
+                    } catch (error) {
+                      if (spentBudget(error)) break;
+                      log({
+                        event: "service_error",
+                        operation: "sharedItemScan",
+                        name:
+                          error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                      });
+                      continue;
+                    }
+                    if (scan?.home.itemId !== id) continue;
+                    const store = { ...site, organizationId: scan.home.organizationId };
+                    for (const f of scan.files) {
+                      let image: PublicImageService | undefined;
+                      if (images < MAX_PAGE_IMAGES) {
+                        image = await imageServiceOf(store, scanId, f).catch(() => undefined);
+                        if (image !== undefined) images++;
+                      }
+                      shownFiles.push({
+                        id: f.id,
+                        url: `${site.origin}/records/${scanId}/files/${f.id}`,
+                        size: f.size,
+                        mediaType: f.mediaType,
+                        ...(image === undefined ? {} : { image }),
+                      });
+                    }
                   }
+                } catch (error) {
+                  // The page still shows the item itself.
+                  log({
+                    event: "service_error",
+                    operation: "sharedItemScans",
+                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                  });
+                } finally {
+                  slots.give();
                 }
-              } catch (error) {
-                // The page still shows the item itself.
-                log({
-                  event: "service_error",
-                  operation: "sharedItemScans",
-                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-                });
-              } finally {
-                slots.give();
+              }
+              const shown = await pages.item(site, {
+                id: out.id,
+                recordId: id,
+                dublinCore: out.dublinCore,
+                files: shownFiles,
+                sharedFrom: { site: home.siteName, organization: home.organizationName },
+                ...(tab === undefined ? {} : { tab }),
+                // A shared item's Labels are its home site's, carried with its output.
+                ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
+                ...(communityRecords.length === 0 ? {} : { communityRecords }),
+              });
+              if (shown !== undefined) {
+                // A page shown to a visitor: counted (T-151), never who.
+                counted(request, site, "view", id);
+                return shown;
               }
             }
-            const shown = await pages.item(site, {
+            return {
               id: out.id,
-              recordId: id,
               dublinCore: out.dublinCore,
-              files: shownFiles,
+              jsonLd: out.jsonLd,
               sharedFrom: { site: home.siteName, organization: home.organizationName },
-              ...(tab === undefined ? {} : { tab }),
-              // A shared item's Labels are its home site's, carried with its output.
-              ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
-            });
-            if (shown !== undefined) {
-              // A page shown to a visitor: counted (T-151), never who.
-              counted(request, site, "view", id);
-              return shown;
-            }
+              ...(listed === undefined || listed.length === 0
+                ? {}
+                : {
+                    files: listed.map((f) => ({
+                      id: f.id,
+                      url: `${base}/records/${id}/files/${f.id}`,
+                      size: f.size,
+                      mediaType: f.mediaType,
+                    })),
+                  }),
+            };
           }
-          return {
-            id: out.id,
-            dublinCore: out.dublinCore,
-            jsonLd: out.jsonLd,
-            sharedFrom: { site: home.siteName, organization: home.organizationName },
-            ...(listed === undefined || listed.length === 0
-              ? {}
-              : {
-                  files: listed.map((f) => ({
-                    id: f.id,
-                    url: `${base}/records/${id}/files/${f.id}`,
-                    size: f.size,
-                    mediaType: f.mediaType,
-                  })),
-                }),
-          };
-        }
-        // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
-        throw NOT_FOUND();
-      }),
+          // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
+          throw NOT_FOUND();
+        }),
+      ),
     },
     {
       // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
@@ -3452,7 +3546,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         const trackId = request.params.trackId ?? "";
         const staffDb = options.staffDb;
         if (staffDb === undefined || !FILE_ID.test(trackId)) throw NOT_FOUND();
-        const { file, owner } = await publicFile(site, id, fileId);
+        const { file, owner } = await askedFile(request, site, id, fileId);
         // The site's own items only, as the item page plays them (a shared
         // item's recordings stay on its home site's page).
         if (!PLAY_TYPES.has(file.mediaType) || owner !== site.organizationId) throw NOT_FOUND();
