@@ -989,3 +989,11 @@ export {
   updateCareTask,
 } from "./care-tasks.js";
 export type { StoredCareDone, StoredCareTask } from "./care-tasks.js";
+// What records need, and their planned condition checks (S-632, D-671; migration 0681).
+export {
+  insertCareNeeds,
+  lastConditionCheckOn,
+  listPlannedChecks,
+  readCareNeeds,
+} from "./care-needs.js";
+export type { PlannedCheck, StoredCareNeeds } from "./care-needs.js";

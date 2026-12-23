@@ -4,6 +4,7 @@ import { t } from "../i18n";
 
 const Schedule = lazy(() => import("./CareSchedule"));
 const Panel = lazy(() => import("./CarePanel"));
+const Condition = lazy(() => import("./ConditionPanel"));
 const Due = lazy(() => import("./CareDue"));
 
 /** `/sites/:siteId/care`. */
@@ -31,6 +32,15 @@ export function CareDueLazy(props: { readonly siteId?: string }) {
   return (
     <Suspense fallback={null}>
       <Due {...props} />
+    </Suspense>
+  );
+}
+
+/** A record's condition, what it needs and its checks (S-632). */
+export function ConditionPanelLazy(props: { readonly recordId: string }) {
+  return (
+    <Suspense fallback={null}>
+      <Condition {...props} />
     </Suspense>
   );
 }

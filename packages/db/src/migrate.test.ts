@@ -186,6 +186,7 @@ const ALL_TABLES = [
   "reading_room_copies",
   "reading_room_retention",
   "reading_room_tallies",
+  "record_care_needs",
   "record_cultural_labels",
   "record_identifiers",
   "record_label_events",

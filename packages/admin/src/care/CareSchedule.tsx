@@ -9,24 +9,32 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
+import { recordPath } from "../records/model";
 import { useStorage } from "../storage/queries";
 import { AddCareTask, CareTasks, MoreNote } from "./CareTasks";
-import { CARE_KEY, MAX_REMIND, carePath, type CareList, type CareTask } from "./care-words";
+import {
+  CARE_KEY,
+  MAX_REMIND,
+  carePath,
+  plannedPath,
+  type CareList,
+  type PlannedCheck,
+} from "./care-words";
 import { placeChoices } from "./places";
 import { problemOf } from "./parts";
 
 /** Emails the people who do what is due. */
-function Remind(props: { readonly tasks: readonly CareTask[] }) {
+function Remind(props: { readonly itemIds: readonly string[] }) {
   const queries = useQueryClient();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
-  const itemIds = props.tasks.slice(0, MAX_REMIND).map((task) => task.id);
+  const itemIds = props.itemIds.slice(0, MAX_REMIND);
 
   async function send() {
     setBusy(true);
@@ -77,6 +85,37 @@ function Remind(props: { readonly tasks: readonly CareTask[] }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Records whose planned condition check hasn't been made (S-632). */
+function PlannedChecks(props: {
+  readonly checks: readonly PlannedCheck[];
+  readonly label: string;
+}) {
+  if (props.checks.length === 0) return null;
+  return (
+    <>
+      <h3 className={styles.sectionTitle}>{props.label}</h3>
+      <ul aria-label={props.label}>
+        {props.checks.map((c) => {
+          const href = recordPath(c.siteId, c.recordId);
+          return (
+            <li key={c.recordId}>
+              {href === undefined ? c.title : <TextLink href={href}>{c.title}</TextLink>}
+              {" · "}
+              {t(`care.state.${c.state}`, { when: c.nextCheckOn })}
+              {c.lastCheckOn === null
+                ? ""
+                : ` · ${t("condition.last_check", { when: c.lastCheckOn })}`}
+              {c.remindedAt === null
+                ? ""
+                : ` · ${t("care.reminded", { when: c.remindedAt.slice(0, 10) })}`}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -155,6 +194,10 @@ export default function CareSchedule() {
     queryKey: [...CARE_KEY, query],
     queryFn: () => api<CareList>(carePath(query)),
   });
+  const planned = useQuery({
+    queryKey: [...CARE_KEY, "checks", query],
+    queryFn: async () => (await api<{ checks: PlannedCheck[] }>(plannedPath(query))).checks,
+  });
   const heading = (
     <div>
       <h1 className={styles.pageTitle}>{t("care.title")}</h1>
@@ -179,6 +222,12 @@ export default function CareSchedule() {
     );
   }
   const due = data.tasks.filter((task) => task.state === "overdue" || task.state === "soon");
+  const checks = planned.data ?? [];
+  const checksDue = checks.filter((c) => c.state !== "later");
+  const remind = [
+    ...due.filter((task) => task.mayEdit).map((task) => task.id),
+    ...checksDue.filter((c) => c.mayEdit).map((c) => c.recordId),
+  ];
   const others = data.tasks.filter((task) => !due.includes(task));
   return (
     <>
@@ -217,7 +266,8 @@ export default function CareSchedule() {
           none={t("care.nothing_due")}
           showTarget
         />
-        {due.some((task) => task.mayEdit) ? <Remind tasks={due} /> : null}
+        <PlannedChecks checks={checksDue} label={t("condition.checks_due")} />
+        {remind.length === 0 ? null : <Remind itemIds={remind} />}
       </section>
       <section className={styles.panel} aria-labelledby="care-later">
         <h2 id="care-later" className={styles.sectionTitle}>
@@ -229,6 +279,10 @@ export default function CareSchedule() {
           today={data.today}
           none={t("care.none_later")}
           showTarget
+        />
+        <PlannedChecks
+          checks={checks.filter((c) => c.state === "later")}
+          label={t("condition.checks_later")}
         />
       </section>
     </>

@@ -2,6 +2,19 @@
 
 For staff who care for objects, boxes and rooms. Everything here is staff only: nothing on this page is ever public.
 
+## Condition: what it is like, and what it needs
+
+An object's or unit's own page has a **Condition** panel:
+
+- **Hazards**, such as arsenic in feathers or a sharp blade, shown first so nobody misses them.
+- Whether its latest check says it is **fit to move** today. A check over a year old, or none, says to check it first.
+- What it needs for **handling, packing, storage and display**. Choose **Change what it needs** to write them; every save is kept.
+- Every **condition check**: when, by whom, why, and what was found. Choose **Add a condition check** to record one. Checks are never changed; if one was wrong, add another.
+
+### Planning the next check
+
+Under **Change what it needs**, give the **Next condition check** a day. It shows as due from two weeks before, on the Care schedule, the site's item records and the Storage screen, and **Email reminders** covers it. Any check made from then on counts, wherever it is recorded. Then give the next day. For checks that repeat at a steady pace, set up recurring care instead (below).
+
 ## Care that repeats
 
 Some care is done again and again: oiling the leather, changing the silica gel, checking the frames. Oculus keeps what it is, how often, when it is next due and who does it.

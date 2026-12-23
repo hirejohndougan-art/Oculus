@@ -2,7 +2,16 @@
 // (short months, leap years), what is overdue and due soon, and a task's
 // fields checked with every problem named.
 import { describe, expect, it } from "vitest";
-import { careState, checkCareTask, daysAfter, isCareDay, nextDueAfter } from "./care-tasks.js";
+import {
+  NO_CARE_NEEDS,
+  careState,
+  checkCareNeeds,
+  checkCareTask,
+  daysAfter,
+  isCareDay,
+  nextDueAfter,
+  plannedCheckState,
+} from "./care-tasks.js";
 
 const GOOD = {
   what: "Oil the leather",
@@ -78,5 +87,42 @@ describe("a task's fields", () => {
     [{ stopped: "yes" }, "stopped:invalid_choice"],
   ])("%j is refused", (patch, code) => {
     expect(codes(checkCareTask({ ...GOOD, ...patch }))).toContain(code);
+  });
+});
+
+describe("what a record needs (S-632)", () => {
+  it("is plain text, with an optional next check", () => {
+    expect(
+      checkCareNeeds({ hazards: " Arsenic in the feathers ", nextCheckOn: "2027-03-01" }),
+    ).toEqual({
+      ok: true,
+      value: { ...NO_CARE_NEEDS, hazards: "Arsenic in the feathers", nextCheckOn: "2027-03-01" },
+    });
+    expect(checkCareNeeds({})).toEqual({ ok: true, value: NO_CARE_NEEDS });
+  });
+
+  it("names every problem", () => {
+    const r = checkCareNeeds({
+      hazards: 7,
+      handling: "x".repeat(2_001),
+      packing: "a\u202eb",
+      nextCheckOn: "soon",
+    });
+    expect(r.ok ? [] : r.issues.map((i) => `${i.path.join(".")}:${i.code}`)).toEqual([
+      "hazards:invalid_text",
+      "handling:too_long",
+      "packing:invalid_text",
+      "nextCheckOn:invalid_date",
+    ]);
+  });
+
+  it("counts a check as the planned one only once it was due", () => {
+    const state = (last: string | null) => plannedCheckState("2027-01-10", last, "2027-01-20");
+    expect(state(null)).toBe("overdue");
+    expect(state("2026-12-26")).toBe("overdue");
+    expect(state("2026-12-27")).toBeNull();
+    expect(state("2027-01-15")).toBeNull();
+    expect(plannedCheckState(null, null, "2027-01-20")).toBeNull();
+    expect(plannedCheckState("2027-06-01", null, "2027-01-20")).toBe("later");
   });
 });

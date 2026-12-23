@@ -128,3 +128,99 @@ export function doneBody(form: {
         : { condition: form.entry }),
   };
 }
+
+// ---------------------------------------------------------------------------
+// What a record needs, and its condition checks (S-632, D-671)
+
+export const NEED_KEYS = ["hazards", "handling", "packing", "storage", "display"] as const;
+export type NeedKey = (typeof NEED_KEYS)[number];
+
+export interface CareNeeds extends Readonly<Record<NeedKey, string>> {
+  readonly nextCheckOn: string | null;
+}
+
+export interface CareNeedsView {
+  readonly needs: CareNeeds;
+  readonly version: number;
+  readonly checkState: "overdue" | "soon" | "later" | null;
+  readonly mayEdit: boolean;
+  readonly history: readonly (CareNeeds & {
+    readonly version: number;
+    readonly savedBy: string;
+    readonly savedAt: string;
+  })[];
+}
+
+export interface PlannedCheck {
+  readonly recordId: string;
+  readonly title: string;
+  readonly siteId: string;
+  readonly nextCheckOn: string;
+  readonly lastCheckOn: string | null;
+  readonly state: "overdue" | "soon" | "later";
+  readonly mayEdit: boolean;
+  readonly remindedAt: string | null;
+}
+
+/** Why a check was made (core's `CONDITION_CHECK_REASONS`). */
+export const CHECK_REASONS = [
+  "routine",
+  "entry",
+  "audit",
+  "loan_out",
+  "loan_in",
+  "loan_return",
+  "exhibition",
+  "move",
+  "conservation",
+  "damage",
+  "other",
+] as const;
+
+export interface ConditionCheck {
+  readonly id: string;
+  readonly checkedOn: string;
+  readonly checkedBy: string;
+  readonly condition: (typeof CONDITIONS)[number];
+  readonly reason: (typeof CHECK_REASONS)[number];
+  readonly fitToMove?: boolean;
+  readonly loanId?: string;
+  readonly note?: string;
+}
+
+export interface ConditionReply {
+  readonly checks: readonly ConditionCheck[];
+  readonly fitToday: {
+    readonly fit: boolean;
+    readonly because: "fit" | "unfit" | "stale" | "unchecked";
+  };
+}
+
+export const needsKey = (recordId: string) => [...CARE_KEY, "needs", recordId] as const;
+export const checksKey = (recordId: string) => ["condition-checks", recordId] as const;
+
+export function plannedPath(query: {
+  readonly siteId?: string | undefined;
+  readonly due?: boolean;
+}) {
+  return carePath(query).replace("/api/care-tasks", "/api/planned-checks");
+}
+
+/** A condition check as the server takes it; "" for fit to move follows the condition. */
+export function checkBody(form: {
+  readonly checkedOn: string;
+  readonly checkedBy: string;
+  readonly condition: string;
+  readonly reason: string;
+  readonly fit: string;
+  readonly note: string;
+}): Record<string, unknown> {
+  return {
+    checkedOn: form.checkedOn.trim(),
+    checkedBy: form.checkedBy.trim(),
+    condition: form.condition,
+    reason: form.reason,
+    ...(form.fit === "" ? {} : { fitToMove: form.fit === "yes" }),
+    ...(form.note.trim() === "" ? {} : { note: form.note.trim() }),
+  };
+}

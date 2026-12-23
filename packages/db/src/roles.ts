@@ -390,6 +390,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   care_tasks: ["INSERT", "UPDATE"],
   care_done: ["INSERT"],
   care_reminders: ["INSERT"],
+  // What a record needs (S-632, D-671, 0681): each save a new version, only ever added.
+  record_care_needs: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.

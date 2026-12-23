@@ -263,6 +263,7 @@ describe("care on other pages", () => {
     const sent = fakeServer({
       "GET /api/me": ME,
       [`GET /api/care-tasks?siteId=${SITE_1}&due=true`]: [200, list([])],
+      [`GET /api/planned-checks?siteId=${SITE_1}&due=true`]: [200, { checks: [] }],
     });
     show(
       <main>
@@ -279,9 +280,27 @@ describe("care on other pages", () => {
   it("names what is due on every site for the Storage screen", async () => {
     fakeServer({
       "GET /api/care-tasks?due=true": [200, list([task(), { ...later, state: "soon" }])],
+      "GET /api/planned-checks?due=true": [
+        200,
+        {
+          checks: [
+            {
+              recordId: SADDLE,
+              title: "Invented plough",
+              siteId: SITE_1,
+              nextCheckOn: "2026-12-22",
+              lastCheckOn: null,
+              state: "overdue",
+              mayEdit: true,
+              remindedAt: null,
+            },
+          ],
+        },
+      ],
     });
     show(<CareDue />);
-    expect(await screen.findByText("2 care tasks are due, 1 overdue")).toBeTruthy();
+    expect(await screen.findByText("3 care tasks are due, 2 overdue")).toBeTruthy();
+    expect(screen.getByText("Condition check: Invented plough (2026-12-22)")).toBeTruthy();
     expect(screen.getByText("Change the gel: Vault › Box 7 (2027-06-01)")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Open the care schedule" })).toHaveLength(1);
   });

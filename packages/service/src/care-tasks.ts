@@ -19,7 +19,8 @@
  *
  * **Reminders** go to the person a task names, or to everyone who may do it
  * when it names nobody, as policies' do (D-469): a person sends them, and
- * the same task again only a week later.
+ * the same task again only a week later. A record's planned condition check
+ * (S-632) is reminded of the same way, by its record, naming nobody.
  *
  * STAFF ONLY: nothing here is ever public.
  */
@@ -70,6 +71,7 @@ import {
   insertTreatmentVersion,
   lastCareReminders,
   listCareTasks,
+  listPlannedChecks,
   readCareDone,
   readCareTask,
   updateCareTask,
@@ -246,22 +248,22 @@ export async function careRecordSite(
   return { ok: true, recordId, siteId: place.siteId };
 }
 
+/** Every site of the organization whose care the person may read. */
+export async function readableSites(
+  tx: Queryable,
+  org: OrganizationId,
+  access: Access,
+): Promise<"all" | string[]> {
+  if (access.systemManager) return "all";
+  const rows = await tx.rows<{ id: string }>(
+    sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
+  );
+  return rows.map((r) => r.id).filter((id) => mayViewSite(access, id));
+}
+
 const DONE_KEYS = ["doneOn", "note", "condition", "treatment"];
 
 export function careTaskOperations(run: SiteRunner): CareTaskOperations {
-  /** Every site of the organization whose tasks the person may read. */
-  async function readableSites(
-    tx: Queryable,
-    org: OrganizationId,
-    access: Access,
-  ): Promise<"all" | string[]> {
-    if (access.systemManager) return "all";
-    const rows = await tx.rows<{ id: string }>(
-      sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
-    );
-    return rows.map((r) => r.id).filter((id) => mayViewSite(access, id));
-  }
-
   async function viewsOf(
     tx: Queryable,
     org: OrganizationId,
@@ -801,7 +803,40 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         const skipped: { itemId: string; why: CareReminderSkip }[] = [];
         const due: { line: CareReminderLine; site: string; assigneeId: string | null }[] = [];
         const stored = [];
+        // Planned condition checks are named by their record (S-632).
+        const checks = new Map(
+          (await listPlannedChecks(tx, org, { sites: "all", recordIds: ids })).map((c) => [
+            c.recordId,
+            c,
+          ]),
+        );
+        const wait = (itemId: string, state: CareState | null): boolean => {
+          const at = reminded.get(itemId);
+          if (state !== "overdue" && state !== "soon") {
+            skipped.push({ itemId, why: "not_due" });
+          } else if (at !== undefined && at > since) {
+            skipped.push({ itemId, why: "recently_reminded" });
+          } else {
+            return false;
+          }
+          return true;
+        };
         for (const id of ids) {
+          const check = checks.get(id);
+          if (check !== undefined && mayEditSite(access.value, check.siteId)) {
+            if (wait(id, careState(check.nextCheckOn, today))) continue;
+            due.push({
+              line: Object.freeze({
+                itemId: id,
+                what: "Condition check",
+                target: check.title,
+                dueOn: check.nextCheckOn,
+              }),
+              site: check.siteId ?? "",
+              assigneeId: null,
+            });
+            continue;
+          }
           const task = await readCareTask(tx, org, id);
           if (task === undefined || !mayEditSite(access.value, task.siteId)) {
             skipped.push({ itemId: id, why: "not_found" });
@@ -816,23 +851,17 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
           stored,
           today,
         )) {
-          const at = reminded.get(v.id);
-          if (v.state !== "overdue" && v.state !== "soon") {
-            skipped.push({ itemId: v.id, why: "not_due" });
-          } else if (at !== undefined && at > since) {
-            skipped.push({ itemId: v.id, why: "recently_reminded" });
-          } else {
-            due.push({
-              line: Object.freeze({
-                itemId: v.id,
-                what: v.what,
-                target: v.targetLabel,
-                dueOn: v.nextDue,
-              }),
-              site: v.siteId,
-              assigneeId: v.assigneeId,
-            });
-          }
+          if (wait(v.id, v.state)) continue;
+          due.push({
+            line: Object.freeze({
+              itemId: v.id,
+              what: v.what,
+              target: v.targetLabel,
+              dueOn: v.nextDue,
+            }),
+            site: v.siteId,
+            assigneeId: v.assigneeId,
+          });
         }
         const byEmail = new Map<string, CareReminderLine[]>();
         const reached = new Set<string>();
@@ -888,9 +917,12 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         ) {
           return refusal(["recipients"], "invalid_count", "Give how many people, 1 to 2,000.");
         }
+        const checks = await listPlannedChecks(tx, org, { sites: "all", recordIds: ids });
         for (const id of ids) {
-          const task = await readCareTask(tx, org, id);
-          if (task === undefined || !mayEditSite(access.value, task.siteId)) return UNKNOWN_TASK();
+          const found = checks.find((c) => c.recordId === id) ?? (await readCareTask(tx, org, id));
+          if (found === undefined || !mayEditSite(access.value, found.siteId)) {
+            return UNKNOWN_TASK();
+          }
         }
         await insertCareReminders(tx, org, newRecordId(), access.userId, ids, recipients);
         return { ok: true, value: true as const };

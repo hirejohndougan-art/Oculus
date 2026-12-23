@@ -461,6 +461,9 @@ export const CARE_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/care-tasks/:id" },
   { method: "POST", path: "/api/care-tasks/:id/done" },
   { method: "GET", path: "/api/care-staff" },
+  { method: "GET", path: "/api/planned-checks" },
+  { method: "GET", path: "/api/records/:id/care-needs" },
+  { method: "PUT", path: "/api/records/:id/care-needs" },
   { method: "POST", path: "/api/care-reminders" },
 ] as const);
 

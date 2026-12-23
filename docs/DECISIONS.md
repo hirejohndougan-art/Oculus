@@ -6352,3 +6352,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Whose:** a task on an object or unit is its home site's (wherever the record goes); one on a place or container, which every site shares (D-115), names the site that looks after it. Read with `records.view`, made and done with `records.edit`, for the site's whole catalog, as condition checks (D-118).
 - **Done** (migration 0680, `care_done`, insert only) counts the next date from the day it was done, not the day it was due. It can write a routine condition check, or a finished treatment through its three steps, which takes `records.publish` as approving any treatment does (D-466). Tasks are stopped, never deleted, so a record with one is kept.
 - **Reminders** are sent by a person, as policies' are (D-469), to who a task names or, for nobody, everyone who may do it. `care_reminders.item_ids` also takes S-632's records.
+
+## D-671 — What a record needs, and its planned condition check, kept as versions beside its checks (S-632, with T-076b4; 2026-12-23, chat L1)
+
+- **Not catalogue fields:** hazards, handling, packing, storage and display requirements and the next-check day are `record_care_needs` (migration 0681), one row a save, staff-only by construction as condition checks are (D-044), with their readers and editors (D-118). They go with a deleted record.
+- **A planned check is done by any condition check** made from two weeks before its day on (when it began to show as due), from any screen; an earlier one (before a loan, say) leaves it planned. Nobody marks it, and the next day is given by hand. *Rejected:* a repeating period of its own: a care task that writes a condition check (D-670) is that.
+- **Reminders** go with recurring care's (`care_reminders`), named by the record.

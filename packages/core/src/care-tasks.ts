@@ -172,3 +172,76 @@ export function checkCareTask(input: Readonly<Record<string, unknown>>): Validat
     }),
   };
 }
+
+// ---------------------------------------------------------------------------
+// What a record needs, and its next condition check (S-632, D-671)
+
+/** What staff say a record needs, each plain text, "" when nothing is said. */
+export const CARE_NEED_KEYS = ["hazards", "handling", "packing", "storage", "display"] as const;
+export type CareNeedKey = (typeof CARE_NEED_KEYS)[number];
+
+export interface CareNeeds extends Readonly<Record<CareNeedKey, string>> {
+  /** The day its condition is next to be checked, `YYYY-MM-DD`, or null. */
+  readonly nextCheckOn: string | null;
+}
+
+export const NO_CARE_NEEDS: CareNeeds = Object.freeze({
+  hazards: "",
+  handling: "",
+  packing: "",
+  storage: "",
+  display: "",
+  nextCheckOn: null,
+});
+
+const NEED_WORDS: Readonly<Record<CareNeedKey, string>> = Object.freeze({
+  hazards: "hazards",
+  handling: "handling requirements",
+  packing: "packing requirements",
+  storage: "storage requirements",
+  display: "display requirements",
+});
+
+/** Checks what a person says a record needs; every problem found. */
+export function checkCareNeeds(input: Readonly<Record<string, unknown>>): Validated<CareNeeds> {
+  const issues: Issue[] = [];
+  const texts = Object.fromEntries(
+    CARE_NEED_KEYS.map((key) => [
+      key,
+      careText(input[key], key, NEED_WORDS[key], MAX_CARE_TEXT, issues),
+    ]),
+  ) as Record<CareNeedKey, string>;
+  const nextCheckOn = input.nextCheckOn ?? null;
+  if (nextCheckOn !== null && !isCareDay(nextCheckOn)) {
+    issues.push(
+      issue(["nextCheckOn"], "invalid_date", "The next check is a day, YYYY-MM-DD, or left out."),
+    );
+  }
+  if (issues.length > 0) return { ok: false, issues };
+  return {
+    ok: true,
+    value: Object.freeze({ ...texts, nextCheckOn: nextCheckOn as string | null }),
+  };
+}
+
+/**
+ * The first day a condition check counts as the one planned for
+ * `nextCheckOn`: once it was due soon. An earlier check (before a loan, say)
+ * leaves the planned one to be made.
+ */
+export const checkCountsFrom = (nextCheckOn: string): string =>
+  daysAfter(nextCheckOn, -CARE_SOON_DAYS);
+
+/**
+ * Where a record's planned condition check stands on `today`: null when none
+ * is planned, or one has been made since it fell due.
+ */
+export function plannedCheckState(
+  nextCheckOn: string | null,
+  lastCheckOn: string | null,
+  today: string,
+): CareState | null {
+  if (nextCheckOn === null) return null;
+  if (lastCheckOn !== null && lastCheckOn >= checkCountsFrom(nextCheckOn)) return null;
+  return careState(nextCheckOn, today);
+}

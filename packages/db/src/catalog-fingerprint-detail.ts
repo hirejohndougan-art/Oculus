@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0680_care_tasks.sql";
+export const CATALOG_DETAIL_MIGRATION = "0681_record_care_needs.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -174,6 +174,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "08aabef1dff34026",
     reading_room_retention: "02409a56d6fdabd9",
     reading_room_tallies: "b1fe33360907704b",
+    record_care_needs: "734d97d86c9e1552",
     record_cultural_labels: "47111cc537d65243",
     record_identifiers: "d5d562efcafb5eaa",
     record_label_events: "ba2a9e1648eebba6",
@@ -478,6 +479,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "273631addf6005b4",
     reading_room_retention: "9edf9199b5c24d64",
     reading_room_tallies: "34208af6a4bb4b33",
+    record_care_needs: "e0dfcb4e40072b76",
     record_cultural_labels: "0d4b319099791188",
     record_identifiers: "b4daecbc4a616fa7",
     record_label_events: "c7588e4939d07173",
@@ -779,6 +781,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "844b5c16b0ecde31",
     reading_room_retention: "88f0aff1efc05b4e",
     reading_room_tallies: "24d9fedd661b03c2",
+    record_care_needs: "4010b3df2a77dcc4",
     record_cultural_labels: "543b6d11f0e2fff0",
     record_identifiers: "dfe41849ed5b4a2e",
     record_label_events: "90b38e726f611753",
@@ -1078,6 +1081,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies: "b9f106c4232510f4",
     reading_room_retention: "20f47905e6ee665b",
     reading_room_tallies: "a9cfa6749dc9642e",
+    record_care_needs: "f15f475b4f0fb0da",
     record_cultural_labels: "45aee72bc323f2e5",
     record_identifiers: "ae9d164f62428dce",
     record_label_events: "f79951ab5c68d28c",
@@ -1404,6 +1408,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_checkouts_guard: "f6d3df2f6d5d2dc6",
     reading_room_copies_guard: "1925b3f6a429c94a",
     rebuild_search_documents: "0e61c3c7227c17a4",
+    record_care_needs_guard: "70a198667e033b49",
     record_identifier_snapshot: "a8b9c67dc122e37c",
     record_identifier_type_snapshot: "46e707dc78cea6c1",
     record_identifiers_require_version: "f0711b696a555fd5",
@@ -1720,6 +1725,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_submissions: "1f3dc680ea956a5f",
     reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",
+    record_care_needs: "3aab80a37e5e5a63",
     record_identifiers: "8a59a875936dced9",
     record_label_events: "7b59ca6140783f63",
     record_nagpra_consents: "aa089b8577fbadbc",

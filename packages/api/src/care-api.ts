@@ -14,8 +14,13 @@
  * - `POST /api/care-tasks/:id/done` `{ done, expectedVersion }`: `done` is
  *   `{ doneOn, note?, condition? | treatment? }`; the next date is set.
  * - `GET /api/care-staff?siteId=`: `{ people }`, who a task can name.
+ * - `GET /api/planned-checks` (S-632, D-671), optionally `?siteId=` and
+ *   `?due=true`: `{ checks }`, planned condition checks not made yet.
+ * - `GET /api/records/:id/care-needs`: `{ needs, version, checkState,
+ *   mayEdit, history }`; `PUT` with `{ needs, expectedVersion }` saves the
+ *   next version (0 for the first).
  * - `POST /api/care-reminders` `{ itemIds, note? }`: emails who the due
- *   tasks name, or everyone who may do them, one email a person, through the
+ *   tasks (or records whose planned check is due) name, or everyone who may do them, one email a person, through the
  *   outbox's bulk lane: `{ sent, reminded, skipped }`. Without mail set up,
  *   `409 mail_not_set_up`.
  *
@@ -149,6 +154,45 @@ export function careApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.careStaff(context, request.query.siteId);
         return result.ok ? { people: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/planned-checks",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { siteId, due } = request.query;
+        if (due !== undefined && due !== "true" && due !== "false") {
+          throw new Refusal(400, "invalid_query");
+        }
+        const result = await service.plannedChecks(context, {
+          ...(siteId === undefined ? {} : { siteId }),
+          due: due === "true",
+        });
+        return result.ok ? { checks: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/care-needs",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.careNeeds(context, request.params.id ?? "");
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/care-needs",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["needs", "expectedVersion"], reply);
+        if (extra) return extra;
+        const result = await service.saveCareNeeds(
+          context,
+          request.params.id ?? "",
+          { ...part(body, "needs") },
+          body.expectedVersion,
+        );
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {
