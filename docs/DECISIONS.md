@@ -6606,3 +6606,7 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The version** is a hash of the checks' own code (`npm run site-checks:version` writes it, a test fails while it is out of date), so a changed rule can't be forgotten. After an update the background job checks and marks what is live; until then visits check in full.
 - **A part is marked only if** the check gives it back exactly as stored, so a trusted page is always what the check would have given.
 - **Rejected:** a mark on the site_pages row itself (a re-mark would be a new version and clash with an edit in progress); a keyed mark (whoever can write these tables can publish).
+## D-762: The admin's words are split by screen when it is built, from one whole catalog (S-553; 2026-12-23, chat L10; replaces D-450's one chunk of words)
+- **Choice.** `en-admin.ts` and `en-base.ts` stay whole, each key once. A build step of ours (`packages/admin/words-plugin.ts`) reads which file shows which key, gives every key to one part (the first load's, or the beginning a screen's keys share), and has each file import its parts. Other languages follow the same parts, fetched only for their readers.
+- **Rejected:** cutting the catalogs into files by hand (every new key would have to be put in the right one, and translators, the server and the checks want one catalog).
+- **If a key can't be seen being used,** `words.test.ts` fails; in the browser the key shows, the console says so, and the whole catalog is fetched once.

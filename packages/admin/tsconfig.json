@@ -98,5 +98,5 @@
       "@oculus/api": ["../api/src/index.ts"]
     }
   },
-  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "vite.config.ts", "words-plugin.ts", "playwright.config.ts"]
 }

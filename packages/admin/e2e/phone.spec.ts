@@ -255,6 +255,11 @@ test("every main admin screen fits a phone", async ({ page }) => {
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: WIDTH, height: 780 });
   const { siteName, pageId } = seed();
+  // Every screen is opened here, so each must have its own words with it (S-553).
+  const noWords: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().startsWith("No words for ")) noWords.push(message.text());
+  });
 
   // The sign-in screen, before signing in.
   await page.goto("/");
@@ -314,6 +319,8 @@ test("every main admin screen fits a phone", async ({ page }) => {
   if (siteId !== undefined && only.test(`/sites/${siteId}/inventories`)) {
     await inventoryOnPhone(page, siteId);
   }
+
+  expect(noWords).toEqual([]);
 
   const report = findings.map((f) => `${f.route}: ${f.problem}`).join("\n");
   if (REPORT) {

@@ -18,28 +18,40 @@ import {
   type MessageValues,
 } from "@oculus/core/i18n";
 
-/**
- * The catalogs the admin has, by language: English always; others are
- * loaded with `loadAdminCatalog` (T-139b), so they stay out of the main chunk.
- */
-const CATALOGS: Record<string, MessageCatalog> = { en: EN_BASE };
+/** Set to true when the admin is built (words-plugin.ts, S-553); not there in the dev server and the tests. */
+declare const __OCULUS_WORDS_BY_SCREEN__: boolean | undefined;
 
 /**
- * English, which every other language falls back to: the words many places
- * share at first, with the admin screens' words added by `loadAdminEnglish`
- * (a chunk of its own, D-450, so it stays out of the first load) and any a
- * lazily loaded screen adds (`addEnglishWords`).
+ * Whether each screen brings its own words (S-553): in the built admin the
+ * first load has only what it shows, and every file fetched later adds its
+ * own (`addScreenWords`). In the dev server and the tests the words many
+ * places share are here from the start and `loadAdminEnglish` adds the rest.
  */
-let english: MessageCatalog = EN_BASE;
-let adminEnglishLoaded = false;
+const BY_SCREEN = typeof __OCULUS_WORDS_BY_SCREEN__ !== "undefined";
 
-/** Fetches the admin screens' English words; the admin does this before its first screen. */
+/** English, which every other language falls back to. Added to, never changed: the first text for a key stays. */
+const ENGLISH: Record<string, string> = BY_SCREEN ? {} : { ...EN_BASE };
+
+/** The catalogs the admin has, by language: English always; others once `loadAdminCatalog` asked for them. */
+const CATALOGS: Record<string, Record<string, string>> = { en: ENGLISH };
+
+function addTo(catalog: Record<string, string>, words: MessageCatalog): void {
+  for (const [key, text] of Object.entries(words)) {
+    if (!Object.hasOwn(catalog, key)) catalog[key] = text;
+  }
+}
+
+/**
+ * Has the English words before the first screen: in the built admin they
+ * came with it; elsewhere the admin screens' words are fetched (D-450).
+ */
+let wholeEnglish: Promise<void> | undefined;
 export async function loadAdminEnglish(): Promise<void> {
-  if (adminEnglishLoaded) return;
-  const words = await loadEnglishAdmin();
-  adminEnglishLoaded = true;
-  english = Object.freeze({ ...words, ...english });
-  CATALOGS.en = english;
+  if (BY_SCREEN) return;
+  wholeEnglish ??= loadEnglishAdmin().then((words) => {
+    addTo(ENGLISH, words);
+  });
+  await wholeEnglish;
 }
 
 /**
@@ -48,20 +60,87 @@ export async function loadAdminEnglish(): Promise<void> {
  * English word. Keys already there are kept.
  */
 export function addEnglishWords(words: MessageCatalog): void {
-  english = Object.freeze({ ...words, ...english });
-  CATALOGS.en = english;
+  addTo(ENGLISH, words);
+}
+
+/** Other languages' parts of the words that came so far, by language, not fetched yet. */
+const waiting = new Map<string, (() => Promise<MessageCatalog>)[]>();
+/** Parts being fetched now. */
+const coming = new Set<Promise<void>>();
+
+function fetchPart(language: string, load: () => Promise<MessageCatalog>): void {
+  const part: Promise<void> = load()
+    .then((words) => {
+      addTo((CATALOGS[language] ??= {}), words);
+    })
+    // Not to be had now: those words show in English.
+    .catch(() => undefined)
+    .finally(() => coming.delete(part));
+  coming.add(part);
 }
 
 /**
- * Loads the catalog of a language other than English (a separate chunk),
- * so `t()` can show it. Languages whose catalog is still a draft aren't
- * offered to people yet (`CATALOG_LANGUAGES` lists only reviewed ones).
+ * The words of one part of the admin, called by the part itself as it loads
+ * (words-plugin.ts writes it): English now, and for each other language how
+ * to fetch the same words, which happens at once when that language is the
+ * one shown and otherwise only if it is chosen later.
+ */
+export function addScreenWords(
+  english: MessageCatalog,
+  others: Readonly<Record<string, () => Promise<MessageCatalog>>> = {},
+): void {
+  addTo(ENGLISH, english);
+  for (const [language, load] of Object.entries(others)) {
+    if (Object.hasOwn(CATALOGS, language)) fetchPart(language, load);
+    else waiting.set(language, [...(waiting.get(language) ?? []), load]);
+  }
+}
+
+/** Resolves once the words asked for so far have come, so a screen is first drawn in its language. */
+export async function screenWordsReady(): Promise<void> {
+  while (coming.size > 0) await Promise.all(coming);
+}
+
+/**
+ * Loads the words of a language other than English, so `t()` can show it: in
+ * the built admin those of the screens fetched so far (the rest come with
+ * their screens), elsewhere the whole catalog. Languages whose catalog is
+ * still a draft aren't offered to people yet (`CATALOG_LANGUAGES` lists only
+ * reviewed ones).
  */
 export async function loadAdminCatalog(language: string): Promise<void> {
   const primary = language.toLowerCase().split("-")[0] ?? "en";
-  if (primary === "en" || Object.hasOwn(CATALOGS, primary)) return;
+  if (primary === "en") return;
+  if (BY_SCREEN) {
+    const parts = waiting.get(primary);
+    if (parts !== undefined) {
+      waiting.delete(primary);
+      CATALOGS[primary] = {};
+      for (const load of parts) fetchPart(primary, load);
+    }
+    await screenWordsReady();
+    return;
+  }
+  if (Object.hasOwn(CATALOGS, primary)) return;
   const catalog = await loadCatalog(primary);
-  if (catalog !== undefined) CATALOGS[primary] = catalog;
+  if (catalog !== undefined) CATALOGS[primary] = { ...catalog };
+}
+
+/**
+ * A key the built admin has no words for (one words-plugin.ts couldn't see
+ * being used): it shows as itself, is said in the console (the browser tests
+ * fail on it), and the whole catalog is fetched once, so the words are there
+ * the next time anything is drawn.
+ */
+let everything: Promise<void> | undefined;
+function missing(key: string): void {
+  if (!BY_SCREEN || everything !== undefined) return;
+  console.error(`No words for ${key} came with this screen.`);
+  everything = import("./allWords")
+    .then(({ ALL_WORDS }) => {
+      addTo(ENGLISH, ALL_WORDS);
+    })
+    .catch(() => undefined);
 }
 
 /** The language the admin shows now. */
@@ -73,8 +152,9 @@ export function adminLanguage(): string {
 export function t(key: string, values?: MessageValues): string {
   const language = adminLanguage();
   const own = (tag: string) => (Object.hasOwn(CATALOGS, tag) ? CATALOGS[tag] : undefined);
-  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? english;
-  return translate(key, language, catalog, english, values);
+  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? ENGLISH;
+  if (!Object.hasOwn(ENGLISH, key)) missing(key);
+  return translate(key, language, catalog, ENGLISH, values);
 }
 
 /** The languages a person may choose for the admin (those with a catalog). */

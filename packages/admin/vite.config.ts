@@ -9,6 +9,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { wordsByScreen } from "./words-plugin";
 
 /**
  * The Oculus icon (T-109, D-219): copied from design/icon/ into the build,
@@ -81,7 +83,26 @@ function versionedPublicStyles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), oculusIcons(), versionedPublicStyles()],
+  plugins: [
+    // Each screen's words come with it (S-553); before React's, which compiles the files.
+    wordsByScreen({
+      src: fileURLToPath(new URL("src", import.meta.url)),
+      catalogs: async () => {
+        const { EN_BASE, TRANSLATED_LANGUAGES, loadCatalog, loadEnglishAdmin } =
+          await import("@oculus/core/i18n");
+        const others = await Promise.all(
+          TRANSLATED_LANGUAGES.map(async (tag) => [tag, (await loadCatalog(tag)) ?? {}] as const),
+        );
+        return {
+          english: { ...(await loadEnglishAdmin()), ...EN_BASE },
+          others: Object.fromEntries(others),
+        };
+      },
+    }),
+    react(),
+    oculusIcons(),
+    versionedPublicStyles(),
+  ],
   build: {
     outDir: "dist",
     emptyOutDir: true,
