@@ -43,6 +43,10 @@ let ownerNamed: FastifyInstance;
 let ownerBad: FastifyInstance;
 /** The same, with a stand-in courier (S-330) in a folder of its own. */
 let offCourier: FastifyInstance;
+let offStopped: FastifyInstance;
+let stoppedStatusFile = "";
+/** What the route asked to be emailed (T-127). */
+const stoppedEmails: string[] = [];
 let offGitNow: FastifyInstance;
 /** With the option to save the owner's sign-in (S-598), in a folder of its own. */
 let offSaved: FastifyInstance;
@@ -109,6 +113,7 @@ beforeAll(async () => {
       message: { ticket: string; by: string; owner: string; password: string },
     ) => Promise<{ state: string; reason: string | null; startedAt: string } | null>;
     startJobNow?: (file: string) => Promise<boolean>;
+    emailJobStopped?: (file: string) => Promise<unknown>;
     keyring?: typeof SAVED_KEYRING;
     writerUrl?: string;
     checkOwner?: (url: string) => Promise<"ok" | "wrong_password" | "not_owner" | "unreachable">;
@@ -147,6 +152,20 @@ beforeAll(async () => {
   });
   await mkdir(join(scratch, "courier"));
   courierStatusFile = join(scratch, "courier", "oculus-update-status.json");
+  await mkdir(join(scratch, "stopped"));
+  stoppedStatusFile = join(scratch, "stopped", "oculus-update-status.json");
+  offStopped = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile: stoppedStatusFile,
+      emailJobStopped: (file) => {
+        stoppedEmails.push(file);
+        return Promise.reject(new Error("mail server away"));
+      },
+    }),
+  });
   offCourier = await buildServer({
     env: TEST_ENV,
     routes: routes({
@@ -234,6 +253,7 @@ afterAll(async () => {
   await ownerNamed.close();
   await ownerBad.close();
   await offCourier.close();
+  await offStopped.close();
   await offGitNow.close();
   await offSaved.close();
   await w.db.close();
@@ -1226,3 +1246,39 @@ function isSocket(path: string): boolean {
     return false;
   }
 }
+
+describe("the update job stopped, above every screen (T-127)", () => {
+  const status = (checkedAt: string) =>
+    JSON.stringify({
+      version: 1,
+      checkedAt,
+      state: "up_to_date",
+      branch: "main",
+      running: "a".repeat(40),
+      latest: "a".repeat(40),
+      migrations: 0,
+    });
+  const notice = (as: string) =>
+    call("GET", "/api/system/update/notice", { as, server: offStopped });
+
+  it("tells system managers why and since when, and nobody else, until it runs again", async () => {
+    // Email that can't go never costs the warning.
+    expect((await notice("root")).json).toEqual({
+      notice: null,
+      jobStopped: { reason: "never_run", lastRun: null },
+    });
+    await writeFile(stoppedStatusFile, status("2026-12-02T05:00:00Z"));
+    expect((await notice("root")).json.jobStopped).toEqual({
+      reason: "stale",
+      lastRun: "2026-12-02T05:00:00Z",
+    });
+    await writeFile(stoppedStatusFile, "{");
+    expect((await notice("root")).json.jobStopped).toEqual({ reason: "unreadable", lastRun: null });
+    expect(stoppedEmails).toEqual([stoppedStatusFile, stoppedStatusFile, stoppedStatusFile]);
+    expect((await notice("cataloger")).status).toBe(403);
+    expect(stoppedEmails).toHaveLength(3);
+    await writeFile(stoppedStatusFile, status(new Date().toISOString().replace(/\.\d{3}Z$/, "Z")));
+    expect((await notice("root")).json).toEqual({ notice: null });
+    expect(stoppedEmails).toHaveLength(3);
+  });
+});

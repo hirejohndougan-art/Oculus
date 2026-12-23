@@ -937,6 +937,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.site_lock.open_site": "Open site",
   "admin.frame.site_selector.choose_a_site": "Choose a site",
   "admin.frame.site_selector.site": "Site",
+  // The update job has stopped (T-127).
+  "update_job.stopped.title": "Oculus has stopped updating itself",
+  "update_job.stopped.stale": "The update job hasn't run since {when}.",
+  "update_job.stopped.never_run": "The update job has never run on this server.",
+  "update_job.stopped.unreadable": "The update job's status file can't be read.",
+  "update_job.stopped.fix":
+    "Check the host's scheduled jobs (on SiteGround: Site Tools, Devs, Cron Jobs) for this one, every 5 minutes:",
+  "update_job.stopped.log":
+    "If it is there, read ~/oculus-update.log on the server. Only system managers see this; it goes once the job runs again.",
+  "update_job.stopped.go_to_problems": "Go to Problems",
   "admin.frame.update_notice.go_to_updates": "Go to Updates",
   "admin.frame.update_notice.close_this_notice": "Close this notice",
   "admin.frame.update_notice.it_changes_the_database_it":

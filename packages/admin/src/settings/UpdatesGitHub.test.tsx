@@ -122,6 +122,32 @@ describe("the update notice", () => {
     expect(screen.queryByText(/is available/)).toBeNull();
   });
 
+  it("says above every screen that the update job has stopped, with the fix (T-127)", async () => {
+    let stopped = true;
+    server(true, {
+      "GET /api/system/update/notice": () => [
+        200,
+        {
+          notice: null,
+          ...(stopped ? { jobStopped: { reason: "stale", lastRun: "2026-12-02T05:00:00Z" } } : {}),
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const alert = await screen.findByRole("alert", { name: "Oculus has stopped updating itself" });
+    expect(alert.textContent).toContain("hasn't run since");
+    expect(alert.textContent).toContain("Cron Jobs");
+    expect(alert.textContent).toContain("oculus-update.log");
+    expect(alert.querySelector('a[href="/settings/problems"]')).toBeTruthy();
+    // It can't be hidden: it goes when the job runs again.
+    expect(alert.querySelector("button")).toBeNull();
+    cleanup();
+    stopped = false;
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("main");
+    expect(screen.queryByText("Oculus has stopped updating itself")).toBeNull();
+  });
+
   it("tells a system manager the next time they sign in how an update from the tab ended, until they close it (S-330)", async () => {
     const user = userEvent.setup();
     let seen = false;

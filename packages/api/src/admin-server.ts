@@ -1805,6 +1805,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                     startJobNow: async (file: string) =>
                       (await import("./update-start-now.js")).startUpdateJobNow(file),
                   }),
+              // The stopped update job's daily email from a system manager's
+              // visit too, where cron may have stopped altogether (T-127).
+              ...(options.servingMode !== "one-request" || mailer === undefined || !realMail
+                ? {}
+                : {
+                    emailJobStopped: async (statusFile: string) =>
+                      (await import("./update-job-notice.js")).sendUpdateJobNotice({
+                        statusFile,
+                        recipients: () => systemManagerEmails(options.db),
+                        deliver: mailer.deliverUpdateJobStopped,
+                        log,
+                      }),
+                  }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
               // Saving the owner's sign-in, an option (S-598, D-557): sealed

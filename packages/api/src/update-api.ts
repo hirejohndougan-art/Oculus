@@ -39,6 +39,8 @@
  *   release is downloaded and checked as an upload is (poll the status).
  * - `GET /api/system/update/notice`: `{ notice }`, the newer signed release
  *   for this system manager, or `null`. Nobody else may read it.
+ *   With `jobStopped: { reason, lastRun }` while shared hosting's update job
+ *   has stopped (T-127): shown above every screen until it runs again.
  * - `POST /api/system/update/notice/dismiss` `{ version }`: hides that
  *   version's notice for this person.
  *
@@ -87,7 +89,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  redactedError,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 import {
   RUNNING_ROOT,
   UPDATE_BACKUP_ENV,
@@ -137,6 +146,12 @@ export interface UpdateApiOptions {
    * (`OCULUS_GIT_UPDATES_STATUS`, D-229); shown when there's no manager.
    */
   readonly gitStatusFile?: string;
+  /**
+   * Sends the day's email about a stopped update job, if it is due (T-127):
+   * given on one-request hosting, where the background job that sends it is
+   * the host's cron too and may have stopped with it.
+   */
+  readonly emailJobStopped?: (statusFile: string) => Promise<unknown>;
   /**
    * Where "Check now" asks GitHub (T-125a): the update source's repository
    * (`OCULUS_UPDATE_SOURCE`, and its token for a private fork); absent when
@@ -749,7 +764,23 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           options.gitStatusFile === undefined || manager !== undefined
             ? null
             : await installNotice(options.gitStatusFile, who.userId);
-        const extra = install === null ? {} : { install };
+        const stopped =
+          options.gitStatusFile === undefined || manager !== undefined
+            ? null
+            : await (await import("./update-job-notice.js")).stoppedJob(options.gitStatusFile);
+        if (stopped !== null && options.gitStatusFile !== undefined) {
+          await options.emailJobStopped?.(options.gitStatusFile).catch((error: unknown) => {
+            log({
+              event: "service_error",
+              operation: "updateJobNotice",
+              ...redactedError(error),
+            });
+          });
+        }
+        const extra = {
+          ...(install === null ? {} : { install }),
+          ...(stopped === null ? {} : { jobStopped: stopped }),
+        };
         if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {
           const notice = await checker.notice(who.userId);

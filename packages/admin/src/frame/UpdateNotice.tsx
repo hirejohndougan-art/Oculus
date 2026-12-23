@@ -9,6 +9,9 @@
  * S-330: on shared hosting, an update asked for in the Updates tab that has
  * finished (installed or failed) is announced here too, to each system
  * manager the next time they use the admin, until they close it.
+ *
+ * T-127: while the update job itself has stopped, that is said above every
+ * screen, with the fix, and can't be hidden: it goes when the job runs.
  */
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,6 +45,42 @@ export interface InstallNotice {
   readonly step: string | null;
   readonly backup: string | null;
   readonly version: string | null;
+}
+
+/** The update job has stopped (T-127). */
+export interface StoppedJob {
+  readonly reason: "never_run" | "unreadable" | "stale";
+  readonly lastRun: string | null;
+}
+
+/** The job as the host's scheduled jobs list it (deploy/siteground/README.md). */
+const UPDATE_JOB = "bash ~/oculus-app/deploy/siteground/update.sh --when-due";
+
+function JobStopped(props: { readonly job: StoppedJob }) {
+  const { reason, lastRun } = props.job;
+  return (
+    <section className={styles.updateNotice} aria-labelledby="job-stopped-title" role="alert">
+      <h2 id="job-stopped-title" className={styles.updateTitle}>
+        {t("update_job.stopped.title")}
+      </h2>
+      <p>
+        {reason === "stale" && lastRun !== null
+          ? t("update_job.stopped.stale", { when: when(lastRun) })
+          : reason === "unreadable"
+            ? t("update_job.stopped.unreadable")
+            : t("update_job.stopped.never_run")}{" "}
+        {t("update_job.stopped.fix")}
+      </p>
+      <p>
+        <code>{UPDATE_JOB}</code>
+      </p>
+      <p>{t("update_job.stopped.log")}</p>
+      <div className={styles.updateActions}>
+        <Link to="/settings/problems">{t("update_job.stopped.go_to_problems")}</Link>
+        <Link to="/settings/updates">{t("admin.frame.update_notice.go_to_updates")}</Link>
+      </div>
+    </section>
+  );
 }
 
 const FAILED_STEP: Readonly<Record<string, string>> = {
@@ -99,17 +138,25 @@ export function UpdateNotice() {
   const notice = useQuery({
     queryKey: UPDATE_NOTICE_KEY,
     queryFn: () =>
-      api<{ notice: UpdateNoticeData | null; install?: InstallNotice | null }>(
-        "/api/system/update/notice",
-        { background: true },
-      ),
+      api<{
+        notice: UpdateNoticeData | null;
+        install?: InstallNotice | null;
+        jobStopped?: StoppedJob | null;
+      }>("/api/system/update/notice", { background: true }),
     // The server checks GitHub about once a day; an hour is often enough here.
     refetchInterval: 60 * 60 * 1000,
     retry: false,
   });
   const n = notice.data?.notice ?? null;
   const install = notice.data?.install ?? null;
-  if (n === null) return install === null ? null : <InstallResult install={install} />;
+  const stopped = notice.data?.jobStopped ?? null;
+  const above = (
+    <>
+      {stopped === null ? null : <JobStopped job={stopped} />}
+      {install === null ? null : <InstallResult install={install} />}
+    </>
+  );
+  if (n === null) return above;
 
   async function hide(version: string) {
     try {
@@ -126,7 +173,7 @@ export function UpdateNotice() {
   const ready = n.downloaded || n.automatic?.outcome === "waiting_for_command";
   return (
     <>
-      {install === null ? null : <InstallResult install={install} />}
+      {above}
       <section className={styles.updateNotice} aria-labelledby="update-notice-title">
         <h2 id="update-notice-title" className={styles.updateTitle}>
           Oculus {n.version} is available.
