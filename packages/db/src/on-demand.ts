@@ -1039,3 +1039,12 @@ export type { StoredIncident } from "./incidents.js";
 // Rights records (S-629, D-710; migration 0720).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";
+// Reproduction requests and copies' own details (S-630, D-711; migration 0721).
+export {
+  insertReproduction,
+  insertReproductionRequest,
+  listReproductionRequests,
+  readReproduction,
+  readRequestVersions,
+} from "./reproductions.js";
+export type { StoredReproduction, StoredRequest } from "./reproductions.js";

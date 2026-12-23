@@ -52,6 +52,10 @@
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"
     },
+    "./reproductions": {
+      "types": "./dist/reproductions.d.ts",
+      "import": "./dist/reproductions.js"
+    },
     "./rights-records": {
       "types": "./dist/rights-records.d.ts",
       "import": "./dist/rights-records.js"

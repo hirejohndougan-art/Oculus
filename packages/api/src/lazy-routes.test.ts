@@ -25,6 +25,7 @@ import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
 import { incidentApiRoutes } from "./incidents-api.js";
 import { rightsApiRoutes } from "./rights-records-api.js";
+import { reproductionApiRoutes } from "./reproductions-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
@@ -37,6 +38,7 @@ import {
   EMERGENCY_ROUTES,
   INCIDENT_ROUTES,
   RIGHTS_ROUTES,
+  REPRODUCTION_ROUTES,
   COLLECTION_USE_ROUTES,
   COMMUNITY_RECORD_ROUTES,
   PROTOCOL_ROUTES,
@@ -97,6 +99,7 @@ describe("lazy routes", () => {
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
       [INCIDENT_ROUTES, incidentApiRoutes(shared)],
       [RIGHTS_ROUTES, rightsApiRoutes(shared)],
+      [REPRODUCTION_ROUTES, reproductionApiRoutes(shared)],
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],

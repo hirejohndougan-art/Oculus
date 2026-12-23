@@ -410,6 +410,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Rights records (S-629, D-710, 0720): each save a new version, only ever added.
   rights_records: ["INSERT"],
   rights_record_objects: ["INSERT"],
+  // Reproductions (S-630, D-711, 0721): each save a new version, only ever added.
+  reproduction_requests: ["INSERT"],
+  reproduction_request_records: ["INSERT"],
+  reproduction_details: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.

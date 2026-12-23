@@ -489,6 +489,16 @@ export const RIGHTS_ROUTES = Object.freeze([
   { method: "POST", path: "/api/rights-reminders" },
 ] as const);
 
+/** Reproductions' routes (S-630, D-711), their module loaded on first use. */
+export const REPRODUCTION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/reproduction-requests" },
+  { method: "POST", path: "/api/reproduction-requests" },
+  { method: "GET", path: "/api/reproduction-requests/:id" },
+  { method: "PUT", path: "/api/reproduction-requests/:id" },
+  { method: "GET", path: "/api/records/:id/reproduction" },
+  { method: "PUT", path: "/api/records/:id/reproduction" },
+] as const);
+
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
 export const EMERGENCY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/emergency-plan" },
@@ -4069,6 +4079,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         remind: options.dates?.remind,
       }),
+    ),
+    // Reproductions (S-630, D-711).
+    ...lazyRoutes(REPRODUCTION_ROUTES, async () =>
+      (await import("./reproductions-api.js")).reproductionApiRoutes({ service, log, signedIn }),
     ),
     // Emergency planning (S-627, D-672).
     ...lazyRoutes(EMERGENCY_ROUTES, async () =>

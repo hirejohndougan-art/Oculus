@@ -244,6 +244,7 @@ import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { RightsRecordOperations } from "./rights-records.js";
+import type { ReproductionOperations } from "./reproductions.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -1104,6 +1105,7 @@ export interface RecordService
     EmergencyOperations,
     IncidentOperations,
     RightsRecordOperations,
+    ReproductionOperations,
     CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -7698,6 +7700,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "changeRightsRecord",
         "rightsReminderPlan",
         "recordRightsReminders",
+      ],
+    ),
+    // Reproductions (S-630, D-711).
+    ...onDemand<ReproductionOperations>(
+      async () => (await import("./reproductions.js")).reproductionOperations(run),
+      [
+        "listReproductionRequests",
+        "readReproductionRequest",
+        "addReproductionRequest",
+        "changeReproductionRequest",
+        "reproduction",
+        "saveReproduction",
       ],
     ),
     // Uses of the collection (S-616, D-649).
