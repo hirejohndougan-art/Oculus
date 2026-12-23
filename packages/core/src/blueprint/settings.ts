@@ -2,6 +2,11 @@
 import { ALL_WIDGETS, settingBlock } from "./oculus-widgets.js";
 import type { Condition, PageElement, Setting, Settings } from "./types.js";
 
+/** The most entries a list setting takes. */
+export const MAX_LIST_ENTRIES = 50;
+/** The longest name an anchor has. */
+export const MAX_SPOT = 60;
+
 /** Blueprint's devices, at Oculus's own widths (D-247, D-634). */
 export const DEVICES = Object.freeze(["desktop", "tablet", "mobile"] as const);
 export type BlueprintDevice = (typeof DEVICES)[number];

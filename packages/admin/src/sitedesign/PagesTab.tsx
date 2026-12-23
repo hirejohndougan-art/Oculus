@@ -35,10 +35,12 @@ import { useSearchParams } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
+import { readingPage } from "@oculus/core/reading-page";
+import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
 import { api, problemText } from "../api";
-import { t } from "../i18n";
+import { addEnglishWords, t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
@@ -85,6 +87,8 @@ import {
   type SitePages,
   type SitePagesView,
 } from "./types";
+
+addEnglishWords(EN_READING);
 
 export type BlockType = SitePageBlock["type"];
 
@@ -146,6 +150,7 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "collections", label: "Collections" },
   { id: "random", label: t("pages.block.random") },
   { id: "institution", label: t("pages.block.institution") },
+  { id: "personnel", label: t("pages.block.personnel") },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
@@ -194,6 +199,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   map: "Map",
   recordmap: t("pages.block.recordmap"),
   institution: t("pages.block.institution"),
+  personnel: t("pages.block.personnel"),
   global: "Global block",
   form: "Form",
 };
@@ -294,6 +300,9 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, recordId: block.recordId };
     case "institution":
       return { ...row, recordId: block.recordId, text: textOf(block.heading) };
+    case "personnel":
+      // The group is edited in the caption's place.
+      return { ...row, text: textOf(block.heading), caption: textOf(block.group) };
     case "featured":
       return {
         ...row,
@@ -387,6 +396,12 @@ export function blockOf(row: BlockRow): PageBlock {
         type: "institution",
         recordId: row.recordId.trim(),
         ...optional("heading", row.text),
+      };
+    case "personnel":
+      return {
+        type: "personnel",
+        ...optional("heading", row.text),
+        ...optional("group", row.caption),
       };
     case "featured":
       return {
@@ -799,6 +814,26 @@ function PagesForm(props: {
     ]);
     setEditing(id);
   }
+  /** "How to read our records" (S-426), from its wording in the person's language. */
+  const reading = readingPage(t);
+  const readingThere = pages.some((p) => p.address.trim() === reading.address);
+  function addReading() {
+    const id = crypto.randomUUID();
+    setSaved(false);
+    setPages((old) => [
+      ...old,
+      {
+        id,
+        title: reading.title,
+        address: reading.address,
+        blocks: [],
+        popupGlobalId: "",
+        popupTitle: "",
+        blueprint: builtFromBlocks(reading.blocks),
+      },
+    ]);
+    setEditing(id);
+  }
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
   const atGlobal = (...rest: (string | number)[]) =>
     reasonsAt(save.error, ["pages", "globals", ...rest]);
@@ -911,6 +946,21 @@ function PagesForm(props: {
       >
         {t("admin.sitedesign.pages_tab.add_a_page")}
       </Button>
+      <section className={styles.legal} aria-labelledby="reading-page-title">
+        <h3 id="reading-page-title" className={records.sectionTitle}>
+          {reading.title}
+        </h3>
+        <p className={records.meta}>
+          {t(readingThere ? "reading_admin.there" : "reading_admin.lead", {
+            address: reading.address,
+          })}
+        </p>
+        {readingThere ? null : (
+          <Button variant="secondary" isDisabled={pages.length >= MAX_PAGES} onPress={addReading}>
+            {t("reading_admin.add")}
+          </Button>
+        )}
+      </section>
       <section className={styles.legal} aria-labelledby="legal-pages-title">
         <h3 id="legal-pages-title" className={records.sectionTitle}>
           {t("admin.sitedesign.pages_tab.legal_pages")}
@@ -1636,6 +1686,29 @@ export function BlockFields(props: {
               onChange({ ...block, text });
             }}
           />
+        </>
+      );
+    case "personnel":
+      return (
+        <>
+          <TextInput
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <TextInput
+            label={t("pages.personnel.group")}
+            help={t("pages.personnel.group_help")}
+            value={block.caption}
+            maxLength={60}
+            onChange={(caption) => {
+              onChange({ ...block, caption });
+            }}
+          />
+          <p className={records.meta}>{t("pages.personnel.help")}</p>
         </>
       );
     case "featured":

@@ -234,6 +234,52 @@ describe("An authority's page", () => {
     ]);
   });
 
+  it("offers records for the functions a file describes, and says what was left (S-635)", async () => {
+    const NEW = "55555555-5555-4555-8555-555555555555";
+    const TEMPLATE = { key: "t-agent", label: "People", appliesTo: ["agent"], fields: [] };
+    const sent = server({
+      "GET /api/templates": [
+        200,
+        { templates: [{ key: "t-agent", version: 1, template: TEMPLATE }] },
+      ],
+      "POST /api/eac-cpf/plan?template=t-agent": [
+        200,
+        {
+          version: "2",
+          title: "Invented Board",
+          agentType: "organization",
+          fields: {},
+          notices: [{ code: "function_details", message: "Kept by name only." }],
+          duplicates: [],
+          functions: [
+            { title: "Schools <b>", recordId: null },
+            { title: "Ferries", recordId: AGENT_ID },
+          ],
+          functionTemplate: { key: "isdf-function", label: "Function" },
+        },
+      ],
+      "POST /api/eac-cpf?template=t-agent&functions=isdf-function": [
+        201,
+        { recordId: NEW, version: 1, notices: [], duplicates: [], functionProblems: ["Ferries!"] },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/authorities`);
+    await userEvent.click(await screen.findByRole("button", { name: "Import an EAC-CPF file" }));
+    await userEvent.upload(screen.getByLabelText(/^File/), new File(["<eac/>"], "b.xml"));
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    const list = await screen.findByRole("list", { name: "Functions it describes" });
+    expect(list.textContent).toBe("Schools <b>Ferries (already here, so not made again)");
+    expect(screen.getByText("Kept by name only.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: /draft record for each function/ }));
+    expect(screen.queryByText("Kept by name only.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Import as a draft" }));
+    expect(await screen.findByText("Ferries!")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the draft" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${NEW}`,
+    );
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(2);
+  });
+
   it("merges a duplicate found by name into this one, then undoes it (T-138d2)", async () => {
     const DUP = "66666666-6666-4666-8666-666666666666";
     let reads = 0;

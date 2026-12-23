@@ -16,6 +16,11 @@
  * item out, bringing it back, its arrival and its departure are each
  * written with the loan edit naming them, or neither is.
  *
+ * **A renewal** (`renewLoan`, T-076b2b): the items of a loan in still here go
+ * on a new agreed loan from the same lender that continues the old one, made
+ * from the loan as stored, never from a copy the caller sends. The old loan
+ * isn't edited: core settles its items by the new loan naming it.
+ *
  * **Who.** Reading loans takes `records.view` from a whole-catalog grant on
  * any site, and shows only loans whose every record (items and the lender
  * or borrower) the person may view on its home site; another loan answers
@@ -61,6 +66,7 @@ import {
   withMove,
   DEFAULT_STORAGE_LEVELS,
   type Access,
+  type Accession,
   type ConditionCheck,
   type ConditionLog,
   type FitToMove,
@@ -83,6 +89,7 @@ import {
   insertStorageMove,
   lockStorage,
   readAccessionRecordsMap,
+  readAccessionsNaming,
   readConditionChecks,
   readLoanHistory,
   readLoans,
@@ -159,6 +166,13 @@ export interface LoanVersion {
   readonly savedAt: string;
 }
 
+/** An accession a borrowed record may be kept by: its number and day, never its donor. */
+export interface KeepChoice {
+  readonly accessionId: string;
+  readonly number: string;
+  readonly receivedOn: string;
+}
+
 /** Moves no loan explains: borrowed records gone and records sent out with no loan on file. */
 export interface UnexplainedLoanMoves {
   readonly departures: readonly StorageMove[];
@@ -197,6 +211,30 @@ export interface LoanOperations {
       readonly fitWarning: FitToMove | null;
     }>
   >;
+  /**
+   * Renews an agreed loan in as a new loan that continues it (T-076b2b): the
+   * same lender, and the chosen items still here (all of them when
+   * `recordIds` is left out). `renewal` is `{ number, beginOn, endOn,
+   * agreedOn }` with, optionally, `authorisedBy`, `note` and `recordIds`, and
+   * `purpose`, `terms`, `valuation` and `insurance`, each carried over from
+   * the loan when left out and dropped when null.
+   */
+  renewLoan(
+    context: unknown,
+    loanId: unknown,
+    renewal: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<LoanView>>;
+  /**
+   * The accessions naming one item of a loan in, for marking it kept
+   * (`keptByAccessionId`): for someone who may edit the loan and holds Donor
+   * relations, only the accessions connected to their donor sites (D-148).
+   */
+  loanKeepChoices(
+    context: unknown,
+    loanId: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<readonly KeepChoice[]>>;
   overdueLoans(
     context: unknown,
   ): Promise<ServiceResult<readonly (LoanState | RestrictedLoanState)[]>>;
@@ -252,6 +290,18 @@ const LOAN_INPUT_KEYS = [
   "note",
   "items",
 ];
+/** What a renewal carries over from the loan it continues unless given (null drops it). */
+const CARRIED_KEYS = ["purpose", "terms", "valuation", "insurance"] as const;
+const RENEWAL_KEYS = [
+  "number",
+  "beginOn",
+  "endOn",
+  "agreedOn",
+  "authorisedBy",
+  "note",
+  "recordIds",
+  ...CARRIED_KEYS,
+];
 const LOAN_MOVE_KEYS = ["recordId", "locationId", "movedOn", "note"];
 const CHECK_KEYS = [
   "recordId",
@@ -306,8 +356,11 @@ function withoutLoan(check: ConditionCheck): ConditionCheck {
   return Object.freeze(kept) as unknown as ConditionCheck;
 }
 
-/** `loan` without what only its managers read. */
-function restrictLoan(loan: Loan): RestrictedLoan {
+/**
+ * `loan` without what only its managers read, nor any earlier loan of
+ * `unseen` it continues (T-076b2b).
+ */
+function restrictLoan(loan: Loan, unseen: ReadonlySet<string>): RestrictedLoan {
   const hidden: ReadonlySet<string> = new Set(LOAN_FIELDS_FOR_MANAGERS);
   const kept: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(loan)) {
@@ -318,9 +371,15 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   if (Array.isArray(kept.items)) {
     kept.items = Object.freeze(
       (kept.items as readonly unknown[]).map((item) =>
-        typeof item === "object" && item !== null && Object.hasOwn(item, "lenderNumber")
+        typeof item === "object" && item !== null
           ? Object.freeze(
-              Object.fromEntries(Object.entries(item).filter(([key]) => key !== "lenderNumber")),
+              Object.fromEntries(
+                Object.entries(item).filter(
+                  ([key, value]) =>
+                    key !== "lenderNumber" &&
+                    !(key === "continuesLoanId" && unseen.has(String(value))),
+                ),
+              ),
             )
           : item,
       ),
@@ -329,12 +388,29 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   return Object.freeze({ ...kept, restricted: true }) as unknown as RestrictedLoan;
 }
 
-function restrictView(view: LoanView & { readonly loan: Loan }): LoanView {
-  const state = view.state as LoanState;
+/** A loan's state with the loan restricted. */
+function restrictState(state: LoanState, unseen: ReadonlySet<string>): RestrictedLoanState {
   return Object.freeze({
-    loan: restrictLoan(view.loan),
+    ...state,
+    loan: restrictLoan(state.loan, unseen),
+    items: Object.freeze(
+      state.items.map((i) =>
+        i.continues !== null && unseen.has(i.continues)
+          ? Object.freeze({ ...i, continues: null })
+          : i,
+      ),
+    ),
+  });
+}
+
+function restrictView(
+  view: LoanView & { readonly loan: Loan },
+  unseen: ReadonlySet<string>,
+): LoanView {
+  return Object.freeze({
+    loan: restrictLoan(view.loan, unseen),
     version: view.version,
-    state: Object.freeze({ ...state, loan: restrictLoan(state.loan) }),
+    state: restrictState(view.state as LoanState, unseen),
     restricted: true,
   });
 }
@@ -551,6 +627,35 @@ export function loanOperations(run: Runner): LoanOperations {
     return { ok: true, loan };
   }
 
+  /**
+   * The earlier loans `loan`'s items continue that the person may not see
+   * (one may also name another site's records): a reader isn't told their
+   * IDs, as for a condition check's loan (D-196).
+   */
+  async function unseenEarlier(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId },
+    access: Access,
+    b: StoredLoanBook,
+    loan: Loan,
+  ): Promise<ReadonlySet<string>> {
+    const unseen = new Set<string>();
+    const named = new Set(
+      loan.items.map((i) => (i as { readonly continuesLoanId?: unknown }).continuesLoanId),
+    );
+    for (const id of named) {
+      if (typeof id !== "string") continue;
+      const earlier = isLoanId(id) ? loanById(b.book, id) : undefined;
+      if (
+        earlier === undefined ||
+        !(await mayAll(tx, who.organizationId, access, recordsOf(earlier), "records.view"))
+      ) {
+        unseen.add(id);
+      }
+    }
+    return unseen;
+  }
+
   function viewOf(book: LoanBook, loan: Loan, version: number): LoanView | undefined {
     const state = loanState(book, loan.id);
     return state.ok
@@ -607,7 +712,7 @@ export function loanOperations(run: Runner): LoanOperations {
           out.push(
             (await mayAll(tx, who.organizationId, may.access, recordsOf(loan), "records.edit"))
               ? view
-              : restrictView({ ...view, loan }),
+              : restrictView({ ...view, loan }, await unseenEarlier(tx, who, may.access, b, loan)),
           );
         }
         return { ok: true, value: Object.freeze(out) };
@@ -642,7 +747,10 @@ export function loanOperations(run: Runner): LoanOperations {
           "records.edit",
         ))
           ? whole
-          : restrictView({ ...whole, loan: found.loan });
+          : restrictView(
+              { ...whole, loan: found.loan },
+              await unseenEarlier(tx, who, may.access, b, found.loan),
+            );
         const warnings: FitToMove[] = [];
         if (found.loan.direction === "out") {
           const checks = await conditionLogOf(tx, who.organizationId);
@@ -729,13 +837,21 @@ export function loanOperations(run: Runner): LoanOperations {
           "records.edit",
           true,
         );
+        const unseen = new Set<string>();
+        if (!manages) {
+          for (const v of versions) {
+            for (const id of await unseenEarlier(tx, who, may.access, b, v.definition as Loan)) {
+              unseen.add(id);
+            }
+          }
+        }
         return {
           ok: true,
           value: Object.freeze(
             versions.map((v) =>
               Object.freeze({
                 version: v.version,
-                loan: manages ? (v.definition as Loan) : restrictLoan(v.definition as Loan),
+                loan: manages ? (v.definition as Loan) : restrictLoan(v.definition as Loan, unseen),
                 savedBy: v.savedBy,
                 savedAt: v.savedAt,
               }),
@@ -1080,6 +1196,149 @@ export function loanOperations(run: Runner): LoanOperations {
       });
     },
 
+    renewLoan(context, loanId, input, options) {
+      return run("renewLoan", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = expectedOf(own(options, "expectedVersion"));
+        if (expected === undefined || expected === 0) return BAD_VERSION();
+        if (!hasOnly(input, RENEWAL_KEYS)) {
+          return refusal(
+            ["renewal"],
+            "invalid_request",
+            `A renewal is given as ${RENEWAL_KEYS.join(", ")}.`,
+          );
+        }
+        const b = await readLoanBook(tx, who.organizationId, true);
+        if (b === undefined) return UNREADABLE();
+        const found = await visibleLoan(
+          tx,
+          who.organizationId,
+          may.access,
+          b,
+          loanId,
+          "records.edit",
+        );
+        if (!found.ok) return found;
+        const earlier = found.loan;
+        if (versionOf(b, earlier.id) !== expected) return CONFLICT();
+        if (earlier.direction !== "in") {
+          return refusal(["loanId"], "not_a_loan_in", "Only a loan in is renewed here.");
+        }
+        if (earlier.status !== "agreed") {
+          return refusal(["loanId"], "not_agreed", `A ${earlier.status} loan isn't renewed.`);
+        }
+        const state = loanState(b.book, earlier.id);
+        if (!state.ok) return UNREADABLE();
+        const open = new Set<string>(state.value.items.filter((i) => i.out).map((i) => i.recordId));
+        const asked = own(input, "recordIds");
+        let chosen = open;
+        if (asked !== undefined) {
+          if (!Array.isArray(asked) || asked.length === 0) {
+            return refusal(
+              ["renewal", "recordIds"],
+              "required",
+              "Choose at least one item to renew.",
+            );
+          }
+          const at = (asked as unknown[]).findIndex((r) => typeof r !== "string" || !open.has(r));
+          if (at !== -1) {
+            return refusal(
+              ["renewal", "recordIds", at],
+              "not_open",
+              "Only an item that is here on this loan and not settled is renewed.",
+            );
+          }
+          chosen = new Set(asked as string[]);
+        }
+        if (chosen.size === 0) {
+          return refusal(["loanId"], "nothing_to_renew", "Nothing on this loan is still here.");
+        }
+        const endOn = own(input, "endOn");
+        if (typeof endOn === "string" && endOn <= earlier.endOn) {
+          return refusal(
+            ["renewal", "endOn"],
+            "not_later",
+            "A renewal ends later than the loan it continues.",
+          );
+        }
+        // The rest of the agreement goes on as it was, whatever else a loan
+        // holds, unless the renewal says otherwise (null drops it). What it
+        // must give and doesn't is missing, never the earlier loan's.
+        const agreedOn = own(input, "agreedOn");
+        const authorisedBy = own(input, "authorisedBy");
+        const fields: Record<string, unknown> = {
+          ...earlier,
+          id: newLoanId(),
+          number: own(input, "number"),
+          beginOn: own(input, "beginOn"),
+          endOn,
+          status: "agreed",
+          statusOn: agreedOn,
+          authorisedBy,
+          authorisedOn: authorisedBy === undefined ? undefined : agreedOn,
+          note: own(input, "note"),
+          items: earlier.items
+            .filter((i) => chosen.has(i.recordId))
+            .map((i) => ({
+              recordId: i.recordId,
+              continuesLoanId: earlier.id,
+              ...("lenderNumber" in i ? { lenderNumber: i.lenderNumber } : {}),
+            })),
+        };
+        for (const key of CARRIED_KEYS) {
+          const value = own(input, key);
+          if (value !== undefined) fields[key] = value ?? undefined;
+        }
+        const candidate = Object.fromEntries(
+          Object.entries(fields).filter(([, value]) => value !== undefined),
+        );
+        const checked = validateLoan(candidate, b.now);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const book = withLoan(b.book, checked.value, b.now);
+        if (!book.ok) return ownIssues(book.issues);
+        return save(tx, book.value, checked.value, may.userId, 0);
+      });
+    },
+
+    loanKeepChoices(context, loanId, recordId) {
+      return run("loanKeepChoices", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const b = await readLoanBook(tx, org, false);
+        if (b === undefined) return UNREADABLE();
+        const found = await visibleLoan(tx, org, may.access, b, loanId, "records.edit");
+        if (!found.ok) return found;
+        // Which accessions name a record is the donor register's (D-036).
+        if (!holdsSomewhere(may.access, "donors.view")) return NOT_PERMITTED();
+        if (
+          found.loan.direction !== "in" ||
+          !isRecordId(recordId) ||
+          !found.loan.items.some((i) => i.recordId === recordId)
+        ) {
+          return UNKNOWN_RECORD();
+        }
+        const { accessionConnected, donorSites } = await import("./accessions.js");
+        const sites = donorSites(may.access, "donors.view");
+        const out: KeepChoice[] = [];
+        for (const definition of await readAccessionsNaming(tx, org, recordId)) {
+          if (!(await accessionConnected(tx, org, sites, definition))) continue;
+          const a = definition as Accession;
+          out.push(
+            Object.freeze({
+              accessionId: a.id,
+              number: a.number.value,
+              receivedOn: a.receivedOn,
+            }),
+          );
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+
     overdueLoans(context) {
       return run("overdueLoans", context, async (tx, who) => {
         const may = await accessOf(tx, who);
@@ -1105,7 +1364,7 @@ export function loanOperations(run: Runner): LoanOperations {
                 "records.edit",
               ))
                 ? state
-                : Object.freeze({ ...state, loan: restrictLoan(state.loan) }),
+                : restrictState(state, await unseenEarlier(tx, who, may.access, b, state.loan)),
             );
           }
         }

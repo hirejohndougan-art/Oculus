@@ -45,6 +45,10 @@ RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/images/([0-9a-f]{8}-[0-9a-f]{4}-4[0
 RewriteCond %{QUERY_STRING} ^$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/sitemap.$2 -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/sitemap\.(txt|xml)$ oculus-cache/$1/card/sitemap.$2 [L]
+# A part of a big site's sitemap (S-440c): /<site>/sitemap.xml?part=2.
+RewriteCond %{QUERY_STRING} ^part=([1-9][0-9]{0,3})$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/sitemap-%1.xml -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/sitemap\.xml$ oculus-cache/$1/card/sitemap-%1.xml? [L]
 
 # The admin's built files (scripts, styles, fonts, icons) are copied here
 # by update.sh (OCULUS_WEB_DIR, README.md) and served as they are. Each

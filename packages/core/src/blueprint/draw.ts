@@ -5,99 +5,34 @@
  * stored, no inline style and no script here. draw.test.ts compares it with
  * Blueprint's own answers.
  */
-import type { MenuLink } from "../site-menus.js";
-import { ICONS, SHAPES } from "./art.js";
+import { SHAPES } from "./art.js";
 import { colorCss, text } from "./css.js";
+import { CHOSEN_DRAWS } from "./draw-chosen.js";
+import { CONTENT_DRAWS } from "./draw-content.js";
+import { PROMOTION_DRAWS } from "./draw-promotion.js";
+import { PRESSED_DRAWS } from "./draw-pressed.js";
+import { SCROLL_DRAWS, headingId, pageHeadings } from "./draw-scroll.js";
+import { SHOWN_DRAWS } from "./draw-shown.js";
+import { SITE_DRAWS } from "./draw-site.js";
+import { STILL_DRAWS } from "./draw-still.js";
+import { TABLE_DRAWS } from "./draw-tables.js";
+import {
+  attributes,
+  escapeText,
+  iconSvg,
+  linkAttributes,
+  linked,
+  newTab,
+  oneOf,
+  yes,
+  type Attributes,
+  type Draw,
+  type DrawSite,
+} from "./draw-parts.js";
 import { filled, widgetNameOf } from "./settings.js";
-import type {
-  LinkValue,
-  PageElement,
-  PictureValue,
-  Settings,
-  TextValue,
-  WidgetElement,
-} from "./types.js";
+import type { PageElement, PictureValue, Settings, TextValue, WidgetElement } from "./types.js";
 
-/** A picture as it can be shown now. */
-export interface DrawnPicture {
-  readonly src: string;
-  readonly srcset?: string;
-  readonly sizes?: string;
-  readonly width?: number;
-  readonly height?: number;
-  /** Its own description, used when the page gives none. */
-  readonly alt?: string;
-  /** What it's a picture of, to name a link round it. */
-  readonly title?: string;
-}
-
-/** What drawing needs to know about the site: the public site and the canvas each give their own. */
-export interface DrawSite {
-  /** In the editor's canvas: every element is marked, and empty or hidden ones show. */
-  readonly editor: boolean;
-  /** A link's address, or undefined when it can't be followed (its page or record isn't public). */
-  readonly link: (link: MenuLink) => string | undefined;
-  readonly picture: (picture: PictureValue) => DrawnPicture | undefined;
-  readonly richText: (content: TextValue) => string;
-  readonly search: { readonly action: string; readonly name: string; readonly value: string };
-  /** Oculus's own widgets (recently added, forms, the menu …), as markup. */
-  readonly own: (element: WidgetElement, settings: Settings) => string | undefined;
-  readonly words: {
-    readonly newTab: string;
-    readonly search: string;
-    readonly link: string;
-    readonly addButtons: string;
-    /** A widget's name, for one with nothing in it yet. */
-    readonly widget: (name: string) => string;
-  };
-}
-
-type Attributes = Readonly<Record<string, string | number | undefined>>;
-
-export function escapeText(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
-  );
-}
-
-/** Attributes, leaving out empty ones (`alt` stays: an empty one says a picture is decoration). */
-function attributes(all: Attributes): string {
-  return Object.entries(all)
-    .filter(([k, v]) => v !== undefined && (v !== "" || k === "alt"))
-    .map(([k, v]) => ` ${k}="${escapeText(String(v))}"`)
-    .join("");
-}
-
-const yes = (s: Settings, key: string): boolean => s[key] === "yes";
-const oneOf = (value: unknown, choices: readonly string[], otherwise: string): string =>
-  typeof value === "string" && choices.includes(value) ? value : otherwise;
-
-export function iconSvg(name: string, className = "bpb-icon"): string {
-  const drawing = Object.hasOwn(ICONS, name) ? ICONS[name] : undefined;
-  if (drawing === undefined) return "";
-  const fill = name === "play" || name === "star-filled" ? "currentColor" : "none";
-  return `<svg class="${className}" viewBox="0 0 24 24" width="24" height="24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${drawing}</svg>`;
-}
-
-function linkAttributes(value: unknown, site: DrawSite): Attributes | undefined {
-  const v = value as LinkValue | undefined;
-  const href = v?.link && site.link(v.link);
-  if (!href) return undefined;
-  return v.external ? { href, target: "_blank", rel: "noopener" } : { href };
-}
-
-/** Says a link opens a new tab, to people who can't see that it did. */
-function newTab(link: Attributes, site: DrawSite): string {
-  return link.target && site.words.newTab
-    ? `<span class="screen-reader-text"> ${escapeText(site.words.newTab)}</span>`
-    : "";
-}
-
-function linked(html: string, value: unknown, site: DrawSite, extra: Attributes = {}): string {
-  const link = linkAttributes(value, site);
-  return link ? `<a${attributes({ ...extra, ...link })}>${html}${newTab(link, site)}</a>` : html;
-}
+export { escapeText, iconSvg, type DrawnPicture, type DrawSite } from "./draw-parts.js";
 
 const TRANSFORMS = ["rotate", "scale", "x", "y", "skew_x", "skew_y"].flatMap((k) =>
   ["_tr_", "_tr_hover_"].flatMap((p) => ["", "_tablet", "_mobile"].map((d) => `${p}${k}${d}`)),
@@ -232,17 +167,29 @@ function drawWidget(element: WidgetElement, s: Settings, site: DrawSite): string
   return `<div${attributes(wrapper(element, s, classes, site))}><div class="bpb-widget__inner">${inner}</div></div>`;
 }
 
-type Draw = (s: Settings, site: DrawSite, element: WidgetElement) => string;
-
 const DRAWS: Readonly<Record<string, Draw>> = {
-  heading(s, site) {
+  ...CONTENT_DRAWS,
+  ...PROMOTION_DRAWS,
+  ...TABLE_DRAWS,
+  ...STILL_DRAWS,
+  ...PRESSED_DRAWS,
+  ...CHOSEN_DRAWS,
+  ...SCROLL_DRAWS,
+  ...SHOWN_DRAWS,
+  ...SITE_DRAWS,
+
+  heading(s, site, element) {
     const title = text(s.title);
     if (!title.trim()) return "";
     const tag = oneOf(s.tag, ["h2", "h3", "h4", "h5", "h6", "div", "span", "p"], "h2");
     const fill = s.gradient_text as Settings | undefined;
     const filledIn = fill && (fill.type === "gradient" || fill.image);
     const words = escapeText(title).replace(/\n/g, "<br>");
-    return `<${tag} class="bpb-heading${filledIn ? " bpb-heading--fill" : ""}">${linked(words, s.link, site)}</${tag}>`;
+    // A table of contents on the page links to it.
+    const id = site.headings?.some((h) => h.id === element.id)
+      ? ` id="${headingId(element.id)}"`
+      : "";
+    return `<${tag}${id} class="bpb-heading${filledIn ? " bpb-heading--fill" : ""}">${linked(words, s.link, site)}</${tag}>`;
   },
 
   "text-editor"(s, site) {
@@ -402,5 +349,6 @@ const DRAWS: Readonly<Record<string, Draw>> = {
 
 /** These elements' markup, in order. */
 export function drawBlueprint(elements: readonly PageElement[], site: DrawSite): string {
-  return elements.map((element) => drawElement(element, site)).join("");
+  const known = site.headings ? site : { ...site, headings: pageHeadings(elements) };
+  return elements.map((element) => drawElement(element, known)).join("");
 }

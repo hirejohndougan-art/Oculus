@@ -48,6 +48,22 @@ describe("Import newspaper batches", () => {
     expect(await screen.findByText(/sets OCULUS_NEWSPAPER_DIR/)).toBeTruthy();
   });
 
+  it("says when its folder is in the files folder, and when another server is importing (S-602)", async () => {
+    server([200, { configured: false, folderProblem: "in_files", batches: [], job: null }]);
+    renderAt("/settings/newspaper-import");
+    expect(await screen.findByText(/a folder inside the files folder/)).toBeTruthy();
+    cleanup();
+    server(
+      [200, { configured: true, batches: [{ name: "batch_one", reportKept: false }], job: null }],
+      { "POST /api/newspaper-import/run": [409, { error: "running_elsewhere" }] },
+    );
+    renderAt("/settings/newspaper-import");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Import batch_one into this site" }),
+    );
+    expect(await screen.findByText(/running on another of this install's servers/)).toBeTruthy();
+  });
+
   it("imports a batch with its languages, and shows the progress with a stop", async () => {
     const user = userEvent.setup();
     const running = {

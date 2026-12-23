@@ -119,6 +119,8 @@ export interface PublicSitePage {
   /** The marks of what passed today's checks on the site (S-551); none before any. */
   readonly passed?: ReadonlySet<string>;
   readonly pageAddresses: Readonly<Record<string, string>>;
+  /** Every live page's title and address, in the site's order (T-200d2, 0831). */
+  readonly pages?: readonly PublicPageName[];
   /** Which records the page uses are public on the site. */
   readonly publicRecords: readonly string[];
   /**
@@ -127,6 +129,22 @@ export interface PublicSitePage {
    * with core), and its live pages in order, the cover first.
    */
   readonly exhibit?: { readonly exhibit: unknown; readonly parts: readonly ExhibitPart[] };
+}
+
+/** One of the site's live pages, as breadcrumbs and a sitemap name it. */
+export interface PublicPageName {
+  readonly title: string;
+  readonly address: string;
+}
+
+function pageNamesOf(value: unknown): readonly PublicPageName[] {
+  const out: PublicPageName[] = [];
+  for (const page of Array.isArray(value) ? (value as unknown[]) : []) {
+    const { title, address } = (page ?? {}) as Record<string, unknown>;
+    if (typeof title === "string" && typeof address === "string")
+      out.push(Object.freeze({ title, address }));
+  }
+  return Object.freeze(out);
 }
 
 /** One page of an exhibit as the public pages need it: where it is and what it's called. */
@@ -318,6 +336,7 @@ export async function readPublicSitePage(
       globals: Object.freeze(globals),
       passed: passedOf(rows[0]?.checks, "pages"),
       pageAddresses: addressesOf(found.pageAddresses),
+      pages: pageNamesOf(found.pages),
       publicRecords: idsOf(found.publicRecords),
       ...exhibitEntry(found.exhibit),
     });

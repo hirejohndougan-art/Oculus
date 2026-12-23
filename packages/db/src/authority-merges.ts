@@ -140,6 +140,12 @@ export async function namedOutsideFields(
                    AND definition #>> '{disposal,recipientId}' = ${id}::text)
       OR EXISTS (SELECT 1 FROM public.collection_uses
                  WHERE organization_id = ${org}::uuid AND ${id}::uuid = ANY (people))
+      OR EXISTS (SELECT 1 FROM public.rights_records
+                 WHERE organization_id = ${org}::uuid AND party_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.reproduction_request_records
+                 WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.reproduction_details
+                 WHERE organization_id = ${org}::uuid AND definition ->> 'makerId' = ${id}::text)
     ) AS named`);
   return rows[0]?.named === true;
 }

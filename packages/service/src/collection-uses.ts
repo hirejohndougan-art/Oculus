@@ -24,6 +24,12 @@
  * becomes one use at most (looked for under the request's row lock), and a
  * new request is marked read.
  *
+ * **NAGPRA** (S-614, D-713). An object marked possibly NAGPRA-related, or a
+ * scan of one, is refused without a consent in force on the use's day that
+ * allows it: `photography` for photography, filming and copies, `research`
+ * for every other kind. Asked when an object is named, and again of all of
+ * them when the use is booked or done or its day or kind changes.
+ *
  * Uses are changed (each change checked against the version the screen
  * read) but never deleted: a use that didn't happen is cancelled, so the
  * yearly counts for grant reports (T-143) never lose one. STAFF ONLY.
@@ -71,6 +77,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
+import { nagpraUseRefusal } from "./nagpra-consent.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A use as staff see it. */
@@ -133,6 +140,8 @@ const INPUT_KEYS = [
 ];
 const REQUEST_KEYS = ["submissionId", "date", "personId", "objectIds"];
 const OBJECT_KINDS = new Set(["object", "archival_unit", "digital_asset"]);
+/** The kinds of use that make pictures or copies (S-614). */
+const IMAGE_KINDS = new Set<string>(["photography-filming", "reproduction-request"]);
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -307,11 +316,35 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     });
   }
 
+  /** A refusal when an object newly used needs a NAGPRA consent it doesn't have (S-614). */
+  async function consentRefusal(
+    tx: Queryable,
+    org: OrganizationId,
+    next: CollectionUseFields,
+    before: StoredCollectionUse | undefined,
+  ): Promise<ServiceRefusal | undefined> {
+    if (next.status === "cancelled") return undefined;
+    // The same use on the same day, no further along: only what it newly names.
+    const same =
+      before?.kind === next.kind && before.date === next.date && before.status === next.status;
+    const had = new Set(same ? before.objectIds : []);
+    return nagpraUseRefusal(
+      tx,
+      org,
+      IMAGE_KINDS.has(next.kind) ? "photography" : "research",
+      next.date,
+      next.objectIds.flatMap((id, i) => (had.has(id) ? [] : [{ id, path: ["objectIds", i] }])),
+    );
+  }
+
   /** Core's and the service's checks of an input; the fields to store, or why not. */
   async function fieldsOf(
+    tx: Queryable,
+    org: OrganizationId,
     checker: RecordAccess,
     id: string,
     input: unknown,
+    before?: StoredCollectionUse,
   ): Promise<{ ok: true; value: CollectionUseFields } | ServiceRefusal> {
     if (!hasOnly(input, INPUT_KEYS)) {
       return refusal(["use"], "invalid_request", `A use is given as ${INPUT_KEYS.join(", ")}.`);
@@ -375,19 +408,17 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     }
     const links = await checkLinks(checker, peopleIds, objectIds);
     if (links !== undefined) return links;
-    return {
-      ok: true,
-      value: Object.freeze({
-        kind: use.kind,
-        status: use.status,
-        date: use.date,
-        summary: use.summary,
-        peopleIds,
-        objectIds,
-        visitors: use.visitors,
-        rulesAccepted: use.rulesAccepted === true,
-      }),
-    };
+    const value: CollectionUseFields = Object.freeze({
+      kind: use.kind,
+      status: use.status,
+      date: use.date,
+      summary: use.summary,
+      peopleIds,
+      objectIds,
+      visitors: use.visitors,
+      rulesAccepted: use.rulesAccepted === true,
+    });
+    return (await consentRefusal(tx, org, value, before)) ?? { ok: true, value };
   }
 
   async function oneView(
@@ -462,7 +493,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
         const h = await here(tx, who, "edit");
         if (!h.ok) return h;
         const id = newRecordId();
-        const fields = await fieldsOf(h.checker, id, input);
+        const fields = await fieldsOf(tx, who.organizationId, h.checker, id, input);
         if (!fields.ok) return fields;
         const stored = await insertCollectionUse(
           tx,
@@ -491,7 +522,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
         }
         const before = await readCollectionUse(tx, who.organizationId, h.site, useId);
         if (before === undefined) return UNKNOWN_USE();
-        const fields = await fieldsOf(h.checker, useId, input);
+        const fields = await fieldsOf(tx, who.organizationId, h.checker, useId, input, before);
         if (!fields.ok) return fields;
         const stored = await updateCollectionUse(
           tx,
@@ -571,7 +602,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
           date: typeof date === "string" ? date : "",
         });
         const id = newRecordId();
-        const fields = await fieldsOf(h.checker, id, {
+        const fields = await fieldsOf(tx, who.organizationId, h.checker, id, {
           kind: visit.kind,
           status: visit.status,
           date: visit.date,

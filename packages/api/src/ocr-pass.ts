@@ -115,6 +115,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     fileHasText,
     holdWantedFileText,
     markWantedFileText,
+    tellTextRead,
     readFileText,
     releaseWantedFileTexts,
     saveFileText,
@@ -258,6 +259,8 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         if (page.words !== undefined) await keepWords(tx, want, page.page, page.words);
       }
       await dropWantedFileText(tx, want);
+      // Whoever asked for it hears it is there (T-202d).
+      await tellTextRead(tx, want);
       return true;
     });
     return saved ? "read" : mark("failed");

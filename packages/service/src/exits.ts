@@ -53,6 +53,7 @@ import {
 } from "@oculus/core";
 // Its own entry point, so one-request start-up never loads it (D-273).
 import {
+  exitLeaveIssues,
   exitMove,
   exitNumberKey,
   exitOverdue,
@@ -220,7 +221,24 @@ function movesKey(moves: unknown): string {
   );
 }
 
-function readStored(stored: StoredExit): ObjectExit | undefined {
+/** Whether the person holds `permission` for the site's whole catalog. */
+const may = (access: Access, permission: "donors.view" | "donors.edit", siteId: string): boolean =>
+  access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
+
+/** `may` for one exit: a repatriation also takes the NAGPRA permission (T-171e). */
+export const mayExit = (
+  access: Access,
+  permission: "donors.view" | "donors.edit",
+  exit: ObjectExit,
+): boolean =>
+  may(access, permission, exit.siteId) &&
+  (exit.reason !== "repatriation" ||
+    access.systemManager ||
+    (holdsForWholeCatalog(access, "nagpra.view", exit.siteId) &&
+      (permission === "donors.view" || holdsForWholeCatalog(access, "nagpra.edit", exit.siteId))));
+
+/** An exit as stored now, read back through core. */
+export function readStoredExit(stored: StoredExit): ObjectExit | undefined {
   const valid = validateExit(stored.definition);
   return valid.ok ? valid.value : undefined;
 }
@@ -234,25 +252,6 @@ export function exitOperations(run: Runner): ExitOperations {
     if (!access.ok) return access;
     return { ok: true, access: access.value, userId: access.userId };
   }
-
-  const may = (
-    access: Access,
-    permission: "donors.view" | "donors.edit",
-    siteId: string,
-  ): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
-
-  /** `may` for one exit: a repatriation also takes the NAGPRA permission (T-171e). */
-  const mayExit = (
-    access: Access,
-    permission: "donors.view" | "donors.edit",
-    exit: ObjectExit,
-  ): boolean =>
-    may(access, permission, exit.siteId) &&
-    (exit.reason !== "repatriation" ||
-      access.systemManager ||
-      (holdsForWholeCatalog(access, "nagpra.view", exit.siteId) &&
-        (permission === "donors.view" ||
-          holdsForWholeCatalog(access, "nagpra.edit", exit.siteId))));
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
     const [row] = await tx.rows<{ today: string | null }>(
@@ -429,7 +428,7 @@ export function exitOperations(run: Runner): ExitOperations {
         const day = await today(tx, who.organizationId);
         const out: ExitView[] = [];
         for (const stored of await readExits(tx, who.organizationId, sites)) {
-          const exit = readStored(stored);
+          const exit = readStoredExit(stored);
           if (exit !== undefined && mayExit(got.access, "donors.view", exit)) {
             out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
           }
@@ -444,7 +443,7 @@ export function exitOperations(run: Runner): ExitOperations {
         if (!got.ok) return got;
         if (!isExitId(exitId)) return UNKNOWN();
         const stored = await readExit(tx, who.organizationId, exitId);
-        const exit = stored === undefined ? undefined : readStored(stored);
+        const exit = stored === undefined ? undefined : readStoredExit(stored);
         if (stored === undefined || exit === undefined) return UNKNOWN();
         if (!mayExit(got.access, "donors.view", exit)) return UNKNOWN();
         return {
@@ -481,7 +480,7 @@ export function exitOperations(run: Runner): ExitOperations {
         let before: ObjectExit | undefined;
         if (!isNew) {
           const stored = await readExit(tx, org, exitId);
-          before = stored === undefined ? undefined : readStored(stored);
+          before = stored === undefined ? undefined : readStoredExit(stored);
           if (stored === undefined || before === undefined) return UNKNOWN();
           if (!mayExit(got.access, "donors.view", before)) return UNKNOWN();
           if (!mayExit(got.access, "donors.edit", before)) return NOT_PERMITTED();
@@ -591,6 +590,9 @@ export function exitOperations(run: Runner): ExitOperations {
             );
           }
         }
+        // Authorised before it leaves (S-631, D-712).
+        const early = exitLeaveIssues(next, before);
+        if (early.length > 0) return prefixed(early);
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
         // S-342: the intake it returns, marked returned on the day it left,
@@ -707,7 +709,7 @@ export function exitOperations(run: Runner): ExitOperations {
         if (!got.ok) return got;
         if (!isExitId(exitId)) return UNKNOWN();
         const stored = await readExit(tx, org, exitId);
-        const now = stored === undefined ? undefined : readStored(stored);
+        const now = stored === undefined ? undefined : readStoredExit(stored);
         if (now === undefined) return UNKNOWN();
         const versions: ExitVersion[] = [];
         for (const v of await readExitHistory(tx, org, exitId)) {
@@ -751,7 +753,7 @@ export function exitOperations(run: Runner): ExitOperations {
         const day = await today(tx, org);
         const out: ExitView[] = [];
         for (const stored of await exitsOfRecord(tx, org, recordId)) {
-          const exit = readStored(stored);
+          const exit = readStoredExit(stored);
           if (exit !== undefined && mayExit(got.access, "donors.view", exit)) {
             out.push(await viewOf(tx, org, got.access, exit, stored, day));
           }
@@ -787,7 +789,7 @@ export function exitOperations(run: Runner): ExitOperations {
         // The storage lock first, as every move (D-115), then the exit.
         await lockStorage(tx, org);
         const stored = await readExit(tx, org, exitId);
-        const exit = stored === undefined ? undefined : readStored(stored);
+        const exit = stored === undefined ? undefined : readStoredExit(stored);
         if (stored === undefined || exit === undefined) return UNKNOWN();
         if (!mayExit(got.access, "donors.view", exit)) return UNKNOWN();
         if (!mayExit(got.access, "donors.edit", exit)) return NOT_PERMITTED();
