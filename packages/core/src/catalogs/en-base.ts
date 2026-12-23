@@ -838,12 +838,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "Shown to you as a member of a group. Other visitors can't see this item.",
   "public.account.sign_in": "Sign in",
   "public.account.sign_in_help":
-    "Members of a group on {site} can sign in to see what is shared with it. Type your email address, and we'll email you a code.",
+    "Sign in to save items on {site} to lists of your own, and to see what is shared with your groups. Type your email address, and we'll email you a code.",
   "public.account.no_email":
     "Signing in isn't available right now, because this site can't send email.",
   "public.account.email": "Email address",
   "public.account.email_kept":
-    "We keep your address only so you can sign in and so your group knows who its members are. You can delete your account at any time.",
+    "We keep your address only so you can sign in and so your group knows who its members are. Only you can see the lists you save. You can delete your account at any time.",
   "public.account.send_code": "Email me a code",
   "public.account.code_title": "Type your code",
   "public.account.code_sent":
@@ -864,7 +864,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.account.sign_out": "Sign out",
   "public.account.delete": "Delete your account",
   "public.account.delete_help":
-    "This deletes your email address from {site}, takes you out of every group and signs you out everywhere. It can't be undone.",
+    "This deletes your email address from {site}, deletes your favourites and lists, takes you out of every group and signs you out everywhere. It can't be undone.",
   "public.account.back": "Back to your account",
   "public.account.group_help":
     "You are a steward of this group: you can add and remove its members. Members see what is shared with the group. Only the site's staff can add or remove a steward.",
@@ -878,6 +878,33 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "There have been too many tries from here. Please try again later.",
   "public.account.problem.already": "That address is in the group already.",
   "public.account.problem.full": "This group has as many members as it can have.",
+  "public.lists.title": "Your favourites and lists",
+  "public.lists.favourites": "Favourites",
+  "public.lists.help":
+    "Items you save on {site}. Only you can see your lists. An item you can no longer see on the site isn't shown in them.",
+  "public.lists.save_link": "Save to your lists",
+  "public.lists.save_title": "Save this item",
+  "public.lists.add": "Add to {list}",
+  "public.lists.added": "In {list}",
+  "public.lists.remove_from": "Remove from {list}",
+  "public.lists.name": "Name of a new list",
+  "public.lists.make": "Make list",
+  "public.lists.make_and_add": "Make list and add this item",
+  "public.lists.empty":
+    "Nothing to show in this list yet. Open an item and choose “Save to your lists”.",
+  "public.lists.remove": "Remove {title}",
+  "public.lists.rename": "New name",
+  "public.lists.save_name": "Save name",
+  "public.lists.delete": "Delete this list",
+  "public.lists.delete_help":
+    "This deletes your list “{list}”. The items themselves stay on the site. It can't be undone.",
+  "public.lists.back": "Back to your lists",
+  "public.lists.back_to_list": "Back to {list}",
+  "public.lists.first": "First page",
+  "public.lists.problem.name": "Type a name for the list, up to {max} characters.",
+  "public.lists.problem.taken": "You already have a list with that name.",
+  "public.lists.problem.full": "You have {max} lists, which is as many as you can have.",
+  "public.lists.problem.list_full": "{list} has {max} items, which is as many as it can have.",
   "public.news.title": "News",
   "public.news.none": "There is no news yet.",
   "public.news.all": "All news",
@@ -1480,7 +1507,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     'Signed-in visitors in the right groups see a record under a protocol that isn\'t open, on its own page and in their list of shared items. To everyone else it is "page not found", and it is left out of search, OAI-PMH and the sitemap.',
   "visitors.title": "Visitors' sign-in",
   "visitors.help":
-    "Let members of this site's visitor groups sign in on the public site with their email address and an emailed code, to see what is shared with their groups. Visitors never get any staff access.",
+    "Let members of this site's visitor groups sign in on the public site with their email address and an emailed code, to see what is shared with their groups. Anyone else can sign in too, to keep favourites and lists of their own, which staff can't see. Visitors never get any staff access.",
   "visitors.on": "Visitors can sign in.",
   "visitors.off": "Visitors can't sign in.",
   "visitors.turn_on": "Let visitors sign in",

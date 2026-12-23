@@ -1085,3 +1085,329 @@ describe("with visitors' sign-in on", () => {
     );
   });
 });
+
+// Visitors' favourites and saved lists (T-172e, D-667). Sign-in is on here
+// (the tests above end with it on). The rules, each with its attack: a list
+// shows only what its visitor may see now; no one else can read or change it.
+describe("a visitor's favourites and saved lists", () => {
+  const LISTS = "/site/account/lists";
+  const asked = (token: string) => ({ cookies: { [SESSION]: token } });
+  const saveAt = (id: string | undefined) => `/site/account/save/${id ?? ""}`;
+  const add = (id: string | undefined, list: string, token: string) =>
+    post(saveAt(id), { list, do: "add" }, asked(token));
+
+  async function makeList(name: string, token: string): Promise<string> {
+    const r = await post(LISTS, { name }, asked(token));
+    expect(r.statusCode, r.body).toBe(303);
+    const at = String(r.headers.location);
+    expect(at).toMatch(/^\/site\/account\/lists\/[0-9a-f-]{36}$/);
+    return at.slice(LISTS.length + 1);
+  }
+
+  const shown = async (list: string, token: string): Promise<string> => {
+    const r = await get(`${LISTS}/${list}`, asked(token));
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["cache-control"]).toContain("no-store");
+    return r.body;
+  };
+
+  /** Everything kept of every visitor's lists. */
+  const kept = () =>
+    w.db.rows(sql`
+      SELECT v.email, l.name, x.record_id::text AS record
+      FROM public.visitor_lists l
+      JOIN public.visitor_accounts v ON v.id = l.visitor_id
+      LEFT JOIN public.visitor_list_records x ON x.list_id = l.id
+      ORDER BY v.email, l.name NULLS FIRST, x.record_id`);
+
+  it("keeps favourites and named lists, from the item's page and back", async () => {
+    const token = await signIn("keeper@invented.example");
+    const item = await get(`/records/${ids.open ?? ""}`, asked(token));
+    expect(item.body).toContain(`href="${saveAt(ids.open)}"`);
+    // The link is the same for someone not signed in: the page says nothing of who asks.
+    expect((await get(`/records/${ids.open ?? ""}`)).body).toBe(item.body);
+
+    const before = await get(saveAt(ids.open), asked(token));
+    expect(before.body).toContain("An invented open lantern");
+    expect(before.body).toContain("Add to Favourites");
+    const saved = await add(ids.open, "favourites", token);
+    expect([saved.statusCode, saved.headers.location]).toEqual([303, saveAt(ids.open)]);
+    // Sent twice, or at once: there once.
+    await Promise.all([1, 2, 3].map(() => add(ids.open, "favourites", token)));
+    expect((await get(saveAt(ids.open), asked(token))).body).toContain("Remove from Favourites");
+    expect((await shown("favourites", token)).split("/records/")).toHaveLength(2);
+
+    // A new list made while saving has the item; its name is only ever text.
+    const made = await post(saveAt(ids.open), { name: "  Boats <b>&  nets " }, asked(token));
+    expect(made.statusCode).toBe(303);
+    const page = (await get(LISTS, asked(token))).body;
+    expect(page).toContain("Boats &lt;b&gt;&amp; nets");
+    expect(page).not.toContain("<b>");
+    const key = /lists\/([0-9a-f-]{36})"/.exec(page)?.[1] ?? "";
+    expect(await shown(key, token)).toContain("An invented open lantern");
+
+    // Renamed, one item taken out, then deleted; the favourites stay.
+    expect((await post(`${LISTS}/${key}/rename`, { name: "Nets" }, asked(token))).statusCode).toBe(
+      303,
+    );
+    expect(await shown(key, token)).toContain("<h1>Nets</h1>");
+    await post(`${LISTS}/${key}/remove`, { record: ids.open ?? "" }, asked(token));
+    expect(await shown(key, token)).not.toContain("lantern");
+    expect(await shown("favourites", token)).toContain("lantern");
+    expect((await get(`${LISTS}/${key}/delete`, asked(token))).body).toContain("Nets");
+    expect((await post(`${LISTS}/${key}/delete`, {}, asked(token))).headers.location).toBe(LISTS);
+    expect((await get(`${LISTS}/${key}`, asked(token))).statusCode).toBe(404);
+    expect(await shown("favourites", token)).toContain("lantern");
+    // The favourites are never renamed or deleted.
+    for (const what of ["rename", "delete"]) {
+      const r = await post(`${LISTS}/favourites/${what}`, { name: "Mine" }, asked(token));
+      expect(r.statusCode).toBe(404);
+    }
+    await post(saveAt(ids.open), { list: "favourites", do: "remove" }, asked(token));
+    expect(await shown("favourites", token)).not.toContain("lantern");
+  });
+
+  it("drops a record from a visitor's lists the moment it is hidden from them", async () => {
+    const email = "hidden@invented.example";
+    await addMember(ids.clanGroup ?? "", email);
+    const token = await signIn(email);
+    const list = await makeList("Family things", token);
+    const passing = (await makeObject(w, w.a, w.a1, "An invented passing kite")).id;
+    await publishAs(w, w.a, passing);
+    for (const id of [ids.open, ids.group, ids.clan, passing]) {
+      for (const at of ["favourites", list])
+        expect((await add(id, at, token)).statusCode).toBe(303);
+    }
+    const titles = {
+      open: "An invented open lantern",
+      group: "An invented shared basket",
+      clan: "An invented clan mask",
+      passing: "An invented passing kite",
+    };
+    const see = async () => {
+      const pages = [await shown("favourites", token), await shown(list, token)];
+      const seen = pages.map((body) =>
+        Object.entries(titles).flatMap(([key, title]) => (body.includes(title) ? [key] : [])),
+      );
+      expect(seen[0]).toEqual(seen[1]);
+      // Nor is a hidden one there by its address, or by any words about it.
+      for (const [key, id] of Object.entries({ ...ids, passing })) {
+        if (!(key in titles) || seen[0]?.includes(key) === true) continue;
+        for (const body of pages) expect(body).not.toContain(id);
+      }
+      return seen[0];
+    };
+    expect(await see()).toEqual(["open", "group", "clan", "passing"]);
+
+    // Put under a protocol of a group they aren't in.
+    const friendsOnly = await makeProtocol({
+      name: "Friends only",
+      access: "strict",
+      groupIds: [ids.friends],
+    });
+    await putUnder(passing, friendsOnly);
+    expect(await see()).toEqual(["open", "group", "clan"]);
+    // One they can't see can't be saved, seen or taken out: the missing page, as for no record.
+    const missing = (await get("/no-such-page")).body;
+    for (const id of [passing, ids.season, newSiteId(), "nonsense"]) {
+      for (const r of [
+        await get(saveAt(id), asked(token)),
+        await add(id, "favourites", token),
+        await post(saveAt(id), { name: "Sneaky" }, asked(token)),
+      ]) {
+        expect([id, r.statusCode, r.body]).toEqual([id, 404, missing]);
+      }
+    }
+    expect((await get(LISTS, asked(token))).body).not.toContain("Sneaky");
+
+    // Taken out of the group: everything the group showed them goes, at once.
+    await removeMember(ids.clanGroup ?? "", email);
+    expect(await see()).toEqual(["open"]);
+    // Back in: what they saved is there again.
+    await addMember(ids.clanGroup ?? "", email);
+    expect(await see()).toEqual(["open", "group", "clan"]);
+    await removeMember(ids.clanGroup ?? "", email);
+  }, 60_000);
+
+  it("lets no other visitor, and no one not signed in, read or change a list", async () => {
+    const mine = await signIn("mine@invented.example");
+    const list = await makeList("Private plans", mine);
+    await add(ids.open, list, mine);
+    await add(ids.open, "favourites", mine);
+    const before = await kept();
+    const missing = (await get("/no-such-page")).body;
+
+    // Another visitor, who has the list's own address: as if it never was.
+    const theirs = await signIn("theirs@invented.example");
+    const attempts = (ask: Ask) => [
+      () => get(`${LISTS}/${list}`, ask),
+      () => get(`${LISTS}/${list}/delete`, ask),
+      () => post(`${LISTS}/${list}/delete`, {}, ask),
+      () => post(`${LISTS}/${list}/rename`, { name: "Taken over" }, ask),
+      () => post(`${LISTS}/${list}/remove`, { record: ids.open ?? "" }, ask),
+      () => post(saveAt(ids.open), { list, do: "add" }, ask),
+      () => post(saveAt(ids.open), { list, do: "remove" }, ask),
+    ];
+    for (const attempt of attempts(asked(theirs))) {
+      const r = await attempt();
+      expect([r.statusCode, r.body]).toEqual([404, missing]);
+    }
+    for (const url of [LISTS, `${LISTS}/favourites`, saveAt(ids.open), "/site/account"]) {
+      const r = await get(url, asked(theirs));
+      expect(r.statusCode).toBe(200);
+      expect(r.body).not.toContain("Private plans");
+      expect(r.body).not.toContain(list);
+    }
+    expect(await shown("favourites", theirs)).not.toContain("lantern");
+    // Taking the same record out of their own favourites leaves the other's.
+    await post(`${LISTS}/favourites/remove`, { record: ids.open ?? "" }, asked(theirs));
+
+    // Not signed in, a made-up token, or a member of the staff: asked to sign in.
+    for (const ask of [
+      {},
+      asked("C".repeat(43)),
+      asked(staff.root ?? ""),
+      { cookies: { [OCULUS_COOKIES.session]: staff.root } },
+    ]) {
+      for (const attempt of attempts(ask)) {
+        const r = await attempt();
+        expect(r.statusCode).toBe(303);
+        expect(String(r.headers.location)).toMatch(/^\/site\/account(\?save=[0-9a-f-]{36})?$/);
+      }
+    }
+    // The same visitor's address signed in on the other site has none of them.
+    const second = await signIn("mine@invented.example", SECOND);
+    const other = { host: SECOND, cookies: { [SESSION]: second } };
+    expect((await get(`${LISTS}/${list}`, other)).statusCode).toBe(404);
+    expect((await get(LISTS, other)).body).not.toContain("Private plans");
+    // A form sent from another website changes nothing.
+    const forged = await post(
+      `${LISTS}/${list}/delete`,
+      {},
+      { ...asked(mine), origin: "https://elsewhere.example" },
+    );
+    expect(forged.statusCode).toBe(403);
+
+    expect(await kept()).toEqual(before);
+    expect(await shown(list, mine)).toContain("An invented open lantern");
+    // The database itself hands no list to anyone else, and the public reader reads none.
+    await expect(
+      w.db.execute(sql`
+        UPDATE public.visitor_lists SET visitor_id =
+          (SELECT id FROM public.visitor_accounts WHERE email = 'theirs@invented.example')
+        WHERE id = ${list}::uuid`),
+    ).rejects.toMatchObject({ constraint: "visitor_lists_fixed" });
+    for (const query of [
+      sql`SELECT 1 FROM public.visitor_lists`,
+      sql`SELECT 1 FROM public.visitor_list_records`,
+    ]) {
+      await expect(reader.rows(query)).rejects.toMatchObject({ code: "42501" });
+    }
+  }, 60_000);
+
+  it("carries the item someone chose to save through the sign-in, and nothing else", async () => {
+    const email = "carried@invented.example";
+    const id = ids.open ?? "";
+    // The same answer for an item that is hidden, or was never there.
+    for (const any of [id, ids.clan ?? "", newSiteId()]) {
+      const r = await get(saveAt(any));
+      expect([r.statusCode, r.headers.location]).toEqual([303, `/site/account?save=${any}`]);
+    }
+    expect((await get(`/site/account?save=${id}`)).body).toContain(`name="save" value="${id}"`);
+    const sentTo = await post("/site/account/code", { email, save: id });
+    expect(sentTo.headers.location).toBe(`/site/account/code?save=${id}`);
+    expect((await get(`/site/account/code?save=${id}`)).body).toContain(`value="${id}"`);
+    const done = await post(
+      "/site/account/sign-in",
+      { code: await codeFor(email), save: id },
+      { cookies: { [CODE]: cookieOf(sentTo, CODE) } },
+    );
+    expect(done.headers.location).toBe(saveAt(id));
+    // Only ever an item's ID: no address of anyone's choosing.
+    for (const bad of ["//elsewhere.example", "https://elsewhere.example", "../x", `${id}/..`]) {
+      const url = `/site/account?save=${encodeURIComponent(bad)}`;
+      expect((await get(url)).body).not.toContain('name="save"');
+      const r = await post("/site/account/code", { email, save: bad });
+      expect(r.headers.location).toBe("/site/account/code");
+    }
+  });
+
+  it("checks names and keeps to its limits", async () => {
+    const email = "limits@invented.example";
+    const token = await signIn(email);
+    for (const name of ["", "   ", "x".repeat(101), "a\u0000b"]) {
+      expect((await post(LISTS, { name }, asked(token))).statusCode).toBe(422);
+    }
+    const list = await makeList("Boats", token);
+    const again = await post(LISTS, { name: "boats" }, asked(token));
+    expect(again.statusCode).toBe(422);
+    expect(again.body).toContain("You already have a list with that name.");
+    // Its own name, in other capitals, isn't taken by another.
+    const own = await post(`${LISTS}/${list}/rename`, { name: "BOATS" }, asked(token));
+    expect(own.statusCode).toBe(303);
+    await makeList("Second", token);
+    expect(
+      (await post(`${LISTS}/${list}/rename`, { name: "second" }, asked(token))).statusCode,
+    ).toBe(422);
+
+    // As many lists as there may be, asked for at once: never one more.
+    const [who] = await w.db.rows<{ id: string }>(
+      sql`SELECT id::text AS id FROM public.visitor_accounts WHERE email = ${email}`,
+    );
+    await w.db.execute(sql`
+      INSERT INTO public.visitor_lists (organization_id, site_id, id, visitor_id, name)
+      SELECT ${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${who?.id ?? ""}::uuid, 'n' || n
+      FROM generate_series(1, 47) n`);
+    const last = await Promise.all(
+      ["one", "two", "three"].map((name) => post(LISTS, { name }, asked(token))),
+    );
+    expect(last.map((r) => r.statusCode).sort()).toEqual([303, 422, 422]);
+    // The favourites aren't counted among them.
+    expect((await add(ids.open, "favourites", token)).statusCode).toBe(303);
+  });
+
+  it("fills each page with what the visitor may see, past what they may not", async () => {
+    const email = "pages@invented.example";
+    const token = await signIn(email);
+    const list = await makeList("Many", token);
+    const made: string[] = [];
+    for (let n = 0; n < 27; n += 1) {
+      const { id } = await makeObject(w, w.a, w.a1, `Invented item ${String(n)}.`);
+      await publishAs(w, w.a, id);
+      made.push(id);
+    }
+    // Newest first, with one hidden from them before, among and after the others.
+    const order = [ids.clan, ...made.slice(0, 10), ids.season, ...made.slice(10), ids.group];
+    for (const [n, id] of order.entries()) {
+      await w.db.execute(sql`
+        INSERT INTO public.visitor_list_records (organization_id, list_id, record_id, added_at)
+        VALUES (${w.a}::uuid, ${list}::uuid, ${id ?? ""}::uuid, now() - make_interval(mins => ${n}))`);
+    }
+    const items = (body: string) =>
+      [...body.matchAll(/Invented item (\d+)\.<\/a>/g)].map((m) => m[1]);
+    const first = await shown(list, token);
+    expect(items(first)).toEqual(Array.from({ length: 25 }, (_, n) => String(n)));
+    const next = /href="([^"]+\?from=\d+)"/.exec(first)?.[1] ?? "";
+    const second = (await get(next, asked(token))).body;
+    expect(items(second)).toEqual(["25", "26"]);
+    // The last one is hidden: no page after says there is more.
+    expect(second).not.toContain("?from=");
+  }, 60_000);
+
+  it("deletes a visitor's lists with their account", async () => {
+    const email = "gone@invented.example";
+    const token = await signIn(email);
+    await add(ids.open, await makeList("Last things", token), token);
+    await add(ids.open, "favourites", token);
+    expect(JSON.stringify(await kept())).toContain(email);
+    const orphans = () =>
+      w.db.rows(sql`
+        SELECT 1 FROM public.visitor_list_records x
+        WHERE NOT EXISTS (SELECT 1 FROM public.visitor_lists l WHERE l.id = x.list_id)`);
+    await post("/site/account/delete", {}, asked(token));
+    expect(JSON.stringify(await kept())).not.toContain(email);
+    expect(await orphans()).toEqual([]);
+    // The same address signed in again starts with none.
+    expect((await get(LISTS, asked(await signIn(email)))).body).not.toContain("Last things");
+  });
+});

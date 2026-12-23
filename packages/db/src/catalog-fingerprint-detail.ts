@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0665_community_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -304,6 +304,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "d6f9088e0b2a6a81",
     visitor_group_members: "c9a6cd0a829904a1",
     visitor_groups: "dca0df5a052d5c8c",
+    visitor_list_records: "0ac108e2b4947364",
+    visitor_lists: "6b050074e61ff0f5",
     visitor_sessions: "013633133a4270d4",
     visitor_sign_in_codes: "eebe1ec8067e9161",
     visitor_sign_in_sites: "f8d8e58e877c6f06",
@@ -603,6 +605,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "7d465b6667da16c1",
     visitor_group_members: "f4bbde98691ec21a",
     visitor_groups: "371cd5118afc8e83",
+    visitor_list_records: "492a616aa943c0ff",
+    visitor_lists: "3c0dacc19099c403",
     visitor_sessions: "754f7c5cd781cfab",
     visitor_sign_in_codes: "37c813aa8ffe9200",
     visitor_sign_in_sites: "8c8b462b233da51e",
@@ -899,6 +903,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "38381237e2850f62",
     visitor_group_members: "44a193c5c2522afa",
     visitor_groups: "e962d63146d1a3bc",
+    visitor_list_records: "9a2d3584e8be1fd3",
+    visitor_lists: "7c304f51eec71906",
     visitor_sessions: "3868e2883534ea68",
     visitor_sign_in_codes: "bffd793abbcc197d",
     visitor_sign_in_sites: "a5db3d1e46074790",
@@ -1195,6 +1201,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "98ccfac1d5a8f053",
     visitor_group_members: "9b751aedad987c07",
     visitor_groups: "b6222e371ed23e6c",
+    visitor_list_records: "1a885ebcd8ec08b8",
+    visitor_lists: "0f3fb917082a7e5c",
     visitor_sessions: "26a7209839620ab9",
     visitor_sign_in_codes: "30825d0bd4bc0464",
     visitor_sign_in_sites: "475a2634b3a30089",
@@ -1593,6 +1601,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_accounts_fixed: "4f35843db356f6d4",
     visitor_group_events_append_only: "cf88cede7e03799c",
     visitor_group_events_check_new: "1c9bcde96d0d9954",
+    visitor_lists_fixed: "7c72a7a480c91a6b",
     visitor_sees_protocol: "069785f397e4be40",
     volunteer_hours_after: "c1564e87f7623ce7",
     volunteer_hours_guard: "538680d58320cc78",
@@ -1802,6 +1811,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events: "0794f4a8da1ad7f1",
     visitor_group_members: "8f5c859902166270",
     visitor_groups: "e4a33d51491d0f47",
+    visitor_lists: "e226c207a238f517",
     visitor_sessions: "552779539e79a3cb",
     visitor_sign_in_codes: "e9593b5d8c172ec6",
     volunteer_hours: "cc875f0f6279beb8",

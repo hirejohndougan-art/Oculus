@@ -314,6 +314,8 @@ const ALL_TABLES = [
   "visitor_group_events",
   "visitor_group_members",
   "visitor_groups",
+  "visitor_list_records",
+  "visitor_lists",
   "visitor_sessions",
   "visitor_sign_in_codes",
   "visitor_sign_in_sites",
