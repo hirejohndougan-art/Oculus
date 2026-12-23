@@ -122,6 +122,12 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       table: t("builder.bp.table"),
       announcement: t("builder.bp.announcement"),
       moreInformation: t("builder.bp.more_information"),
+      timeline: t("builder.bp.timeline"),
+      choose: t("builder.bp.choose"),
+      readMore: t("builder.bp.read_more"),
+      readLess: t("builder.bp.read_less"),
+      compare: t("builder.bp.compare"),
+      beforeShown: (percent) => t("builder.bp.before_shown", { percent }),
       widget: (name) => name,
     },
   });

@@ -108,6 +108,34 @@ const OWN_RULES = [
   "@supports not (animation-timeline:scroll(root)){.bpb-ptrack:not(.bpb-ptrack--editor){display:none}}",
   "@supports (animation-timeline:scroll(root)){.bpb-ptrack:not(.bpb-ptrack--editor){animation:bpb-ptrack linear both;animation-timeline:scroll(root)}}",
   ".bpb-nbar{color:var(--bpb-c-onAccent)}.bpb-nbar__button--button,.bpb-nbar__button--button:hover,.bpb-nbar__button--button:focus-visible{background:var(--bpb-c-onAccent);color:var(--bpb-c-accent)}",
+  ".bpb-timeline{--bpb-tl-marker-fg:var(--bpb-c-onAccent);--bpb-tl-marker-border:var(--bpb-c-page);--bpb-tl-line:var(--bpb-c-border);--bpb-tl-card-bg:var(--bpb-c-page)}.bpb-timeline__card{border-color:var(--bpb-c-border);color:var(--bpb-c-text)}.bpb .bpb-timeline__card .bpb-timeline__title{color:var(--bpb-c-heading)}.bpb-timeline__date{color:var(--bpb-c-link)}",
+  // Two panels and the choice between them. The switch is drawn from the choice: pressing it makes the other.
+  ".bpb-ctoggle__label{opacity:1;position:relative}.bpb-ctoggle__label:has(:checked){text-decoration:underline;text-underline-offset:.3em}.bpb-ctoggle__period,.bpb-ctoggle__note{opacity:1}.bpb-ctoggle__badge{background-color:var(--bpb-c-surface);color:var(--bpb-c-text);font-size:12px}",
+  ".bpb-ctoggle{--bpb-ct-track:var(--bpb-c-inputBorder);--bpb-ct-knob:var(--bpb-c-page)}.bpb-ctoggle--buttons .bpb-ctoggle__controls{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb-ctoggle__button{position:relative}.bpb-ctoggle__button:hover{background-color:transparent;text-decoration:underline}.bpb-ctoggle__button:has(:checked){background-color:var(--bpb-c-accent);color:var(--bpb-c-onAccent)}",
+  ":is(.bpb-ctoggle__label,.bpb-ctoggle__button):has(:focus-visible){outline:2px solid currentColor;outline-offset:3px}",
+  ".bpb-ctoggle__controls:not(:has(>:last-child>:checked))>.bpb-ctoggle__switch--on,.bpb-ctoggle__controls:has(>:last-child>:checked)>.bpb-ctoggle__switch:not(.bpb-ctoggle__switch--on){display:none}",
+  "@media screen{.bpb-ctoggle:has(>.bpb-ctoggle__controls>:first-child>:checked)>.bpb-ctoggle__panels>:last-child,.bpb-ctoggle:has(>.bpb-ctoggle__controls>:last-child>:checked)>.bpb-ctoggle__panels>:first-child{display:none}}",
+  // The rest of some words, behind a tick. A link reached with the keyboard is never left hidden.
+  ".bpb-reveal{--bpb-reveal-fade:var(--bpb-c-page)}.bpb-reveal .bpb-reveal__content:has(:focus-visible){max-height:none}.bpb-reveal__button{position:relative}.bpb-reveal__button--link{color:var(--bpb-c-link)}.bpb-reveal__button:has(:focus-visible){outline:2px solid currentColor;outline-offset:3px}",
+  ".bpb-reveal__label--less,.bpb-reveal__button:has(:checked) .bpb-reveal__label--more{display:none}.bpb-reveal__button:has(:checked) .bpb-reveal__label--less{display:inline}",
+  "@supports not selector(:has(a)){.bpb-reveal__actions{display:none}}@media print{.bpb-reveal .bpb-reveal__content.bpb-reveal__content{max-height:none}.bpb-reveal__actions{display:none}}",
+  // Pictures side by side, one of them open. A picture's words stand on a dark band of their own.
+  ".bpb .bpb-iacc__title{color:inherit}.bpb-iacc__desc{opacity:1}.bpb-iacc__toggle:has(:focus-visible){outline:3px solid #fff;outline-offset:-6px}.bpb-iacc__overlay,.bpb-iacc__item:not(:has(> .bpb-iacc__toggle > :checked)):hover .bpb-iacc__overlay{background-color:rgba(10,14,13,.55)}.bpb-iacc__label{text-shadow:0 1px 3px #000}",
+  "@supports not selector(:has(a)){.bpb-iacc{flex-direction:column;height:auto}.bpb-iacc>.bpb-iacc__item{flex:none;height:auto;min-height:320px}.bpb-iacc .bpb-iacc__content{position:relative;visibility:visible;opacity:1;transform:none}.bpb-iacc .bpb-iacc__label{display:none}}",
+  // Two pictures and a line between them, which goes where one of eleven strips across them is pressed.
+  ".bpb-ba{cursor:pointer}.bpb-ba__stops{position:absolute;inset:0;z-index:2;display:flex}.bpb-ba--vertical .bpb-ba__stops{flex-direction:column}.bpb-ba__stop{flex:1 1 0;min-width:0;min-height:0;margin:0;appearance:none;opacity:0;cursor:inherit}",
+  ".bpb-ba:has(:focus-visible) .bpb-ba__knob{outline:3px solid var(--bpb-c-accent);outline-offset:3px;box-shadow:0 0 0 3px #fff}",
+  ...Array.from(
+    { length: 11 },
+    (_, i) =>
+      `.bpb-ba:has(>.bpb-ba__stops>:nth-child(${String(i + 1)}):checked){--bpb-ba-pos:${String(i * 10)}%}`,
+  ),
+  "@media (prefers-reduced-motion:no-preference){.bpb-ba__before{transition:clip-path .3s ease}.bpb-ba__handle{transition:left .3s ease,top .3s ease}}",
+  // Marks on a picture, each opening its words over the page, as a tooltip does.
+  ".bpb-hotspot{--bpb-pin-color:var(--bpb-c-onAccent);--bpb-tip-bg:var(--bpb-c-page)}.bpb-hotspot__tip{position:fixed;inset:0;margin:auto;height:fit-content;border:0;color:var(--bpb-c-text)}.bpb-hotspot__tip-link{color:var(--bpb-c-link)}.bpb-hotspot__list-item{background:var(--bpb-c-surface);color:var(--bpb-c-text)}",
+  `@supports (position-area:top) and (anchor-scope:all){.bpb-hotspot__spot{anchor-scope:--bpb-pin}.bpb-hotspot__pin{anchor-name:--bpb-pin}.bpb-hotspot__tip{position-anchor:--bpb-pin;inset:auto;margin:var(--bpb-tip-gap);position-area:top;position-try-fallbacks:flip-block,flip-inline,bottom,top}${["bottom", "left", "right"].map((place) => `.bpb-hotspot__spot--${place} .bpb-hotspot__tip{position-area:${place}}`).join("")}}`,
+  // It draws the eye twice, then stops (WCAG 2.2.2).
+  "@keyframes bpb-hotspot-pulse{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2);opacity:0}}@media (prefers-reduced-motion:no-preference){.bpb-hotspot--pulse .bpb-hotspot__spot::before{animation-iteration-count:2}}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

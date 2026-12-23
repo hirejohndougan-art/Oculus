@@ -210,6 +210,24 @@ const base = {
     csv_text: 'Name,Year\n"Ruiz, Ana",1910\n"He said ""yes""",1912',
   },
   "notification-bar": { link: { link: { type: "home" } } },
+  timeline: {
+    items: [
+      entry({ date: "May 4, 1912", title: "Depot opens", content: answer.content, icon: "star" }),
+      { _id: "bb2", date: "1899", title: "A town" },
+      { _id: "bb3", date: "long ago", title: "", content: answer.content },
+    ],
+  },
+  "content-toggle": { content_a: answer.content, content_b: answer.content },
+  "content-reveal": { content: answer.content },
+  "image-accordion": { items: [entry({ title: "Pier", image: { recordId: RECORD } })] },
+  "before-after": {
+    before_image: { recordId: RECORD, alt: "Then" },
+    after_image: { recordId: RECORD, alt: "Now" },
+  },
+  hotspot: {
+    image: { recordId: RECORD, alt: "A map" },
+    pins: [entry({ title: "Depot", content: answer.content })],
+  },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
@@ -479,6 +497,7 @@ const TOLD = {
   "business-hours": { highlight_today: "", show_status: "" },
   "data-table": { sortable: "" },
   "notification-bar": { dismissible: "", remember: "" },
+  timeline: { scroll_buttons: "" },
 };
 const told = (value) =>
   value.widgetType in TOLD

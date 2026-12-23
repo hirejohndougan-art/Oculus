@@ -13,7 +13,41 @@ const QUERIES: readonly (readonly [string, string])[] = [
 ];
 
 /** Drawn in a form of Oculus's own, as Blueprint's needs a script: only their styles are compared. */
-export const OWN_FORMS: readonly string[] = ["tabs", "tooltip", "progress-tracker"];
+export const OWN_FORMS: readonly string[] = [
+  "tabs",
+  "tooltip",
+  "progress-tracker",
+  "content-toggle",
+  "content-reveal",
+  "image-accordion",
+  "before-after",
+  "hotspot",
+];
+
+/**
+ * A selector (or JSON with some in it) with the marks Blueprint's scripts put
+ * on what is chosen or open as what says so here: a choice or a tick inside
+ * it, or the browser's own popover right after its button.
+ */
+export function stillSelector(selector: string): string {
+  const is = (attribute: string) => String.raw`\[${attribute}=\\?"true\\?"\]`;
+  return selector
+    .replace(new RegExp(is("aria-selected"), "g"), ":has(:checked)")
+    .replace(new RegExp(`(__switch)${is("aria-checked")}`, "g"), "$1--on")
+    .replace(/(\.bpb-ctoggle__label)\.is-active/g, "$1:has(:checked)")
+    .replace(/(\.bpb-iacc__item)\.is-active/g, "$1:has(> .bpb-iacc__toggle > :checked)")
+    .replace(
+      /(\.bpb-iacc__item):not\(\.is-active\)/g,
+      "$1:not(:has(> .bpb-iacc__toggle > :checked))",
+    )
+    .replace(new RegExp(`(\\.bpb-reveal__button)${is("aria-expanded")}`, "g"), "$1:has(:checked)")
+    .replace(/(\.bpb-reveal)\.is-open/g, "$1:has(.bpb-reveal__button :checked)")
+    .replace(
+      /(\.bpb-reveal--[a-z]+)\.is-collapsed(?::not\(\.is-short\))?/g,
+      "$1:not(:has(.bpb-reveal__button :checked))",
+    )
+    .replace(new RegExp(is("aria-expanded"), "g"), ":has(+ :popover-open)");
+}
 
 /** A stylesheet as `query|selector{…}` lines, in order. A mask is a file here and written into the CSS there. */
 export function cssRules(css: string): string[] {
@@ -25,12 +59,9 @@ export function cssRules(css: string): string[] {
       query = QUERIES.find(([theirs]) => theirs === own)?.[1] ?? own;
     } else if (part === "}") query = "";
     // A call to action's picture is in the page's stylesheet here, in the markup there.
-    else if (!part.includes(".bpb-cta__bg{background-image: url("))
+    else if (!part.includes("__bg{background-image: url("))
       out.push(
-        `${query}|${part
-          .replace(/\[aria-selected="true"\]/g, ":has(:checked)")
-          .replace(/\[aria-expanded="true"\]/g, ":popover-open")
-          .replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`,
+        `${query}|${stillSelector(part).replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`,
       );
   }
   return out;

@@ -75,6 +75,14 @@ export interface DrawSite {
     readonly table: string;
     readonly announcement: string;
     readonly moreInformation: string;
+    readonly timeline: string;
+    /** What a choice between two panels, and between open pictures, is called. */
+    readonly choose: string;
+    readonly readMore: string;
+    readonly readLess: string;
+    readonly compare: string;
+    /** Where the line between two pictures is: "30% of the before image shown". */
+    readonly beforeShown: (percent: string) => string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

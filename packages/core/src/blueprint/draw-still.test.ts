@@ -48,6 +48,12 @@ const site: DrawSite = {
     table: "Table",
     announcement: "Announcement",
     moreInformation: "More information",
+    timeline: "Timeline",
+    choose: "Choose what to show",
+    readMore: "Read more",
+    readLess: "Read less",
+    compare: "Compare before and after images",
+    beforeShown: (percent) => `${percent}% of the before image shown`,
     widget: (name) => name,
   },
 };

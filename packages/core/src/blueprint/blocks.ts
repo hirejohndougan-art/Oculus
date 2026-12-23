@@ -228,6 +228,49 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         link(s.link, words(s.button_text) || words(s.back_title), ["link"]);
         return;
       }
+      case "timeline":
+        entries(s.items).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          const content = (Array.isArray(e.content) ? e.content : []) as TextValue;
+          if (image) add(pictureBlock(image, words(image.alt)), ["items", i, "image"]);
+          title(e.title, s.title_tag, "h3", ["items", i, "title"]);
+          if (content.length > 0) add({ type: "richtext", content }, ["items", i, "content"]);
+          link(e.link, words(e.button_text) || words(e.title), ["items", i, "link"]);
+        });
+        return;
+      case "content-toggle":
+        for (const name of ["content_a", "content_b"]) {
+          const content = (Array.isArray(s[name]) ? s[name] : []) as TextValue;
+          if (s.mode === "content" && content.length > 0)
+            add({ type: "richtext", content }, [name]);
+        }
+        return;
+      case "image-accordion":
+        // Its pictures are backgrounds: the words on them say what they are.
+        entries(s.items).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, ""), ["items", i, "image"], true);
+          title(e.title, s.title_tag, "h3", ["items", i, "title"]);
+          link(e.link, words(e.button_text), ["items", i, "link"]);
+        });
+        return;
+      case "before-after":
+        for (const name of ["before_image", "after_image"]) {
+          const image = s[name] as PictureValue | undefined;
+          if (image) add(pictureBlock(image, words(image.alt)), [name]);
+        }
+        return;
+      case "hotspot": {
+        const image = s.image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, words(s.alt) || words(image.alt)), ["image"]);
+        entries(s.pins).forEach((e, i) => {
+          const content = (Array.isArray(e.content) ? e.content : []) as TextValue;
+          if (content.length > 0) add({ type: "richtext", content }, ["pins", i, "content"]);
+          link(e.link, words(e.link_text) || words(e.title), ["pins", i, "link"]);
+        });
+        return;
+      }
+      case "content-reveal":
       case "tooltip": {
         const content = (Array.isArray(s.content) ? s.content : []) as TextValue;
         if (content.length > 0) add({ type: "richtext", content }, ["content"]);

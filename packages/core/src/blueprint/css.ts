@@ -432,6 +432,37 @@ class Sheet {
         "flex: 0 0 auto; white-space: nowrap; margin-bottom: 0; margin-top: 0; outline-offset: -2px",
       );
     }
+    if (element.elType === "widget" && element.widgetType === "image-accordion") {
+      const root = `${wrapper} .bpb-iacc`;
+      const device = s.stack_on === "tablet" || s.stack_on === "mobile" ? s.stack_on : undefined;
+      if (device) {
+        this.add(device, root, "flex-direction: column; height: auto");
+        this.add(
+          device,
+          `${root} > .bpb-iacc__item`,
+          "flex: none; height: var(--bpb-iacc-stack-h, 88px); transition-property: height",
+        );
+        this.add(
+          device,
+          `${root} > .bpb-iacc__item:has(> .bpb-iacc__toggle > :checked)`,
+          "height: var(--bpb-iacc-stack-open, 320px)",
+        );
+        this.add(
+          device,
+          `${root} .bpb-iacc__label`,
+          "writing-mode: horizontal-tb; transform: none; top: 50%; bottom: auto; left: 20px; right: 20px; translate: 0 -50%",
+        );
+      }
+      for (const item of Array.isArray(s.items) ? (s.items as readonly Settings[]) : []) {
+        const url = item.image ? this.site.pictureUrl(item.image as PictureValue) : undefined;
+        if (url)
+          this.add(
+            "desktop",
+            `${wrapper} .bpb-item-${text(item._id)} .bpb-iacc__bg`,
+            `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`,
+          );
+      }
+    }
     if (element.elType === "widget" && element.widgetType === "stats-grid") {
       // Two columns on tablets and phones unless another number was chosen.
       const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 4;

@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { stillSelector } from "../../packages/core/src/blueprint/golden.fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const blueprint = process.argv[2];
@@ -77,10 +78,23 @@ const DROP_STARTS = {
     /^(csv_file|csv_url|cache_hours|search|sort|pagination|per_page|pages_|info_|export|responsive|stack_on|card_|head_(bg_hover|color_active))/,
   "progress-tracker": /^(relative|selector|show_percent|percent_|label|hide_top|z_index)/,
   "notification-bar": /^(dismissible|close_|z_index)/,
+  // Typed events only, all of them shown; the story layout is a slide show.
+  timeline:
+    /^(source|q_|ev_|date_(from|f)|(title|text|image|link)_(from|field)|text_words|link_(to|new_tab)|feed_|nothing_|scroll_buttons|reveal|story|tls|eras|group|undated_label|filter|nav_)/,
+  "content-toggle": /^group$/,
+  "content-reveal": /^(scroll_back|editor_open)/,
+  // Its pictures open when pressed, by touch and keyboard as well.
+  "image-accordion": /^(trigger|image_size)/,
+  "before-after": /^hover$/,
+  hotspot: /^trigger$/,
 };
 /** Parts of a list's entries left out, and of its samples. */
 const DROP_FIELDS = {
   "business-hours": ["weekday", "open", "close"],
+  timeline: [
+    ...["end_date", "video", "caption", "credit", "group"],
+    ...["bg_image", "now_image", "now_label"],
+  ],
 };
 const less = (o, ...keys) =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
@@ -107,6 +121,8 @@ function change(widget, c) {
       return { ...c, options: without(c.options, ["fixed"]) };
     case "html_tag":
       return { ...c, options: pick(c.options, ["section", "div", "article", "aside"]) };
+    case "layout":
+      return widget === "timeline" ? { ...c, options: without(c.options, ["story"]) } : c;
     case "title_tag":
     case "name_tag":
     case "label_tag":
@@ -137,11 +153,13 @@ function change(widget, c) {
   }
 }
 
-/** Blueprint's sample text, one paragraph of HTML, as Oculus keeps formatted text. */
+/** Blueprint's sample text, paragraphs of HTML, as Oculus keeps formatted text. */
 function paragraph(html) {
-  const words = /^<p>([^<]*)<\/p>$/.exec(html)?.[1];
-  if (words === undefined) throw new Error(`Sample text that isn't one paragraph: ${html}`);
-  return [{ type: "paragraph", runs: [{ text: words }] }];
+  if (!/^(<p>[^<]+<\/p>)+$/.test(html)) throw new Error(`Sample text that isn't plain: ${html}`);
+  return [...html.matchAll(/<p>([^<]+)<\/p>/g)].map(([, words]) => ({
+    type: "paragraph",
+    runs: [{ text: words }],
+  }));
 }
 
 const KEEP = [
@@ -189,7 +207,8 @@ function tidy(widget, c, names) {
   if (widget === "copyright" && c.name === "text")
     out.description =
       "{copy} is the © sign, {year} this year and {site} the site's name. The rest is shown as typed.";
-  if (widget === "tooltip" && c.name === "content") out.default = paragraph(c.default);
+  if (["tooltip", "content-toggle", "content-reveal"].includes(widget) && c.type === "wysiwyg")
+    out.default = paragraph(c.default);
   // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
   if (["url", "media"].includes(c.type)) delete out.default;
   if (Array.isArray(out.default) && c.type === "repeater") {
@@ -272,10 +291,8 @@ for (const [name, w] of Object.entries(all)) {
         ...rest,
         controls: controls.map((c) => less(c, "tab", "section")),
       };
-      // A chosen tab has its choice in it: no script marks it.
-      const text = JSON.stringify(block)
-        .replaceAll(String.raw`[aria-selected=\"true\"]`, ":has(:checked)")
-        .replaceAll(String.raw`[aria-expanded=\"true\"]`, ":popover-open");
+      // What is chosen or open says so itself: no script marks it.
+      const text = stillSelector(JSON.stringify(block));
       let key = known.get(text);
       if (!key) {
         const plain = g.id.replace(/^_?section_?/, "") || "hidden";

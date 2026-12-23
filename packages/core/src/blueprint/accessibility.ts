@@ -823,6 +823,141 @@ const WORDS: Readonly<
       { ...BUTTON, always: "onAccent", on: ["btn_bg", ""], when: (s) => s.button_style === "link" },
     ],
   },
+  timeline: {
+    faces: [],
+    words: [
+      line("dates", "date", 1, {
+        said: "items",
+        bold: true,
+        always: "link",
+        on: ["date_bg", ""],
+        when: (s) => s.date_position !== "inside",
+      }),
+      line("dates", "date", 1, {
+        said: "items",
+        bold: true,
+        always: "link",
+        on: ["card_bg", "page"],
+        when: (s) => s.date_position === "inside" && !s.date_bg,
+      }),
+      line("titles", "title", 1.2, {
+        said: "items",
+        bold: true,
+        always: "heading",
+        hover: "title_color_hover",
+        on: ["card_bg", "page"],
+        onHover: "card_bg_hover",
+      }),
+      line("text", "content", 1, {
+        said: "items",
+        always: "text",
+        on: ["card_bg", "page"],
+        onHover: "card_bg_hover",
+      }),
+      { ...BUTTON, said: "items" },
+      line("numbers", "marker", 20, {
+        said: "items",
+        bold: true,
+        color: "marker_fg",
+        always: "onAccent",
+        on: ["marker_bg", "accent"],
+        when: (s) => s.marker === "number",
+      }),
+    ],
+  },
+  "content-toggle": {
+    faces: ["panel_bg"],
+    words: [
+      line("price", "price", 48, { said: "price_a", bold: true, when: priced }),
+      line("period", "period", 16, { said: "period_a", when: priced }),
+      line("note", "note", 14, { said: "note_a", when: priced }),
+      line("text", "panel", 1, { said: "mode", when: (s) => s.mode === "content" }),
+      line("badge", "badge", 12, {
+        said: "badge",
+        bold: true,
+        always: "text",
+        on: ["badge_bg", "surface"],
+      }),
+      ...(["btn_bg", "controls_bg"] as const).map((own) =>
+        line("choices", "btn", 1, {
+          said: "mode",
+          always: "text",
+          on: [own, "surface"],
+          when: (s) => s.toggle_style === "buttons" && Boolean(s.btn_bg) === (own === "btn_bg"),
+        }),
+      ),
+      line("choice made", "btn", 1, {
+        said: "mode",
+        color: "btn_color_active",
+        always: "onAccent",
+        on: ["btn_bg_active", "accent"],
+        when: (s) => s.toggle_style === "buttons",
+      }),
+    ],
+  },
+  "content-reveal": {
+    faces: ["content_box_bg"],
+    words: [
+      line("text", "content", 1, { said: "collapse_by" }),
+      line("links", "link", 1, {
+        said: "collapse_by",
+        type: "content_typography",
+        always: "link",
+        when: (s) => JSON.stringify(s.content ?? "").includes('"link"'),
+      }),
+      { ...BUTTON, said: "collapse_by", when: (s) => s.button_style === "button" },
+      {
+        ...BUTTON,
+        said: "collapse_by",
+        size: 1,
+        always: "link",
+        on: ["btn_bg", ""],
+        when: (s) => s.button_style !== "button",
+      },
+    ],
+  },
+  "image-accordion": { faces: [], panel: () => "picture", words: [] },
+  "before-after": {
+    faces: [],
+    words: [
+      line("labels", "label", 13, {
+        said: "labels",
+        always: "#ffffff",
+        on: ["label_bg", "#000000"],
+      }),
+    ],
+  },
+  hotspot: {
+    faces: [],
+    words: [
+      line("marks", "pin", 14, {
+        said: "pins",
+        bold: true,
+        always: "onAccent",
+        hover: "pin_color_hover",
+        on: ["pin_bg", "accent"],
+        onHover: "pin_bg_hover",
+        each: ["pins", "text_color", "color"],
+      }),
+      line("explanations", "tip", 14, { said: "pins", always: "text", on: ["tip_bg", "page"] }),
+      line("explanations' titles", "tip_title", 15, {
+        said: "pins",
+        bold: true,
+        also: "tip_color",
+        always: "text",
+        on: ["tip_bg", "page"],
+      }),
+      line("links", "tip_link", 14, { said: "pins", always: "link", on: ["tip_bg", "page"] }),
+      ...(["list_title", "list_text"] as const).map((part) =>
+        line(part === "list_title" ? "list's titles" : "list's text", part, 14, {
+          said: "pins",
+          always: "text",
+          on: ["list_item_bg", "surface"],
+          when: (s) => s.mobile === "list",
+        }),
+      ),
+    ],
+  },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],
@@ -882,6 +1017,9 @@ function accented(
 }
 function hasFeatured(s: Settings): boolean {
   return Array.isArray(s.plans) && s.plans.some((p: Settings) => p.featured === "yes");
+}
+function priced(s: Settings): boolean {
+  return s.mode !== "content";
 }
 function tracked(s: Settings): boolean {
   return typeof s.current === "number" && s.current > 0;

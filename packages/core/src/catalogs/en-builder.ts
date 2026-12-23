@@ -64,6 +64,12 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.table": "Table",
   "builder.bp.announcement": "Announcement",
   "builder.bp.more_information": "More information",
+  "builder.bp.timeline": "Timeline",
+  "builder.bp.choose": "Choose what to show",
+  "builder.bp.read_more": "Read more",
+  "builder.bp.read_less": "Read less",
+  "builder.bp.compare": "Compare before and after images",
+  "builder.bp.before_shown": "{percent}% of the before image shown",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
     "Publishing also puts other saved changes on the site, because pages are published together:",

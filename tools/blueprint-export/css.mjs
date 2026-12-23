@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { stillSelector } from "../../packages/core/src/blueprint/golden.fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(process.argv[2] ?? "", "src/css/frontend");
@@ -54,6 +55,12 @@ const FILES = [
   "widgets/data-table",
   "widgets/progress-tracker",
   "widgets/notification-bar",
+  "widgets/timeline",
+  "widgets/content-toggle",
+  "widgets/content-reveal",
+  "widgets/image-accordion",
+  "widgets/before-after",
+  "widgets/hotspot",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
@@ -65,6 +72,7 @@ const drawn = [
   "draw-tables.ts",
   "draw-still.ts",
   "draw-pressed.ts",
+  "draw-chosen.ts",
 ]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");
@@ -85,6 +93,8 @@ const kept = (name) => {
       "is-full",
       "is-partial",
       "is-featured",
+      "is-odd",
+      "is-even",
     ].includes(name)
   )
     return true;
@@ -94,8 +104,13 @@ const kept = (name) => {
 };
 const wanted = (selector) => {
   // Oculus puts what a tooltip says beside it in its own way (site-css.ts).
-  if (/bpb-tooltip--(top|bottom|left|right|arrow)|\.is-stacked/.test(selector)) return false;
-  const classes = selector.match(/\.[a-zA-Z_][\w-]*/g) ?? [];
+  if (
+    /bpb-tooltip--(top|bottom|left|right|arrow)|\.is-stacked|bpb-hotspot__(spot--|tip::)|mobile-list .bpb-hotspot__tip/.test(
+      selector,
+    )
+  )
+    return false;
+  const classes = stillSelector(selector).match(/\.[a-zA-Z_][\w-]*/g) ?? [];
   if (/^html|leaflet|\[class\*=/.test(selector)) return /^\[class\*="bpb-hover-"/.test(selector);
   // A rule for "has a menu in it" only matters once a menu of Blueprint's own is drawn.
   return (
@@ -154,7 +169,7 @@ function rules(css) {
       if (inner.length > 0) out.push(`${squash(query)}{${inner.join("")}}`);
     } else if (!head.startsWith("@")) {
       const selectors = splitList(head).map(squash);
-      const own = selectors.filter(wanted);
+      const own = selectors.filter(wanted).map(stillSelector);
       if (own.length > 0) out.push(`${own.join(",")}{${squash(patterns(body, head))}}`);
     }
   }
@@ -165,8 +180,6 @@ const list = FILES.flatMap((f) =>
   rules(
     readFileSync(join(source, `${f}.css`), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
-      // A chosen tab has its choice in it: no script marks it.
-      .replace(/(\.bpb-tabs__tab)\[aria-selected="true"\]/g, "$1::chosen")
       // The theme's accent, and the colour the theme pairs with it.
       .replace(/var\(--bpb-c-primary, ?#[0-9a-f]+\)/gi, "var(--bpb-c-accent)")
       .replace(
@@ -197,7 +210,7 @@ writeFileSync(
  * (c) 2026 John Dougan): change the tool, never this file.
  */
 export const BASE_RULES: readonly string[] = [
-${list.map((r) => `  ${JSON.stringify(r.replaceAll("::chosen", ":has(:checked)"))},`).join("\n")}
+${list.map((r) => `  ${JSON.stringify(r)},`).join("\n")}
 ];
 
 /** The divider patterns' pictures, by file name. */

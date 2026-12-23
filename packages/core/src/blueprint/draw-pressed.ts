@@ -21,7 +21,7 @@ import {
 import { buttonHtml } from "./draw-promotion.js";
 import type { Settings, TextValue } from "./types.js";
 
-const richText = (value: unknown, site: DrawSite): string =>
+export const richText = (value: unknown, site: DrawSite): string =>
   site.richText((Array.isArray(value) ? value : []) as TextValue);
 
 function tabLabel(item: Settings, title: string, after: boolean): string {

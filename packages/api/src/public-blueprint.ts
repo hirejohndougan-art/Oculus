@@ -135,6 +135,12 @@ export function blueprintHtml(
       table: pt(look.language, "public.blueprint.table"),
       announcement: pt(look.language, "public.blueprint.announcement"),
       moreInformation: pt(look.language, "public.blueprint.more_information"),
+      timeline: pt(look.language, "public.blueprint.timeline"),
+      choose: pt(look.language, "public.blueprint.choose"),
+      readMore: pt(look.language, "public.blueprint.read_more"),
+      readLess: pt(look.language, "public.blueprint.read_less"),
+      compare: pt(look.language, "public.blueprint.compare"),
+      beforeShown: (percent) => pt(look.language, "public.blueprint.before_shown", { percent }),
       widget: () => "",
     },
   });
