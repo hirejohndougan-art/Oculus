@@ -65,6 +65,7 @@ import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
+import { withTranslations } from "../languageNames";
 import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
@@ -106,7 +107,14 @@ import {
   type RecordTypeSummary,
   type WorkflowMove,
 } from "./model";
-import { calculated, hiddenKeys, ruleText, smartRecord } from "./smartFields";
+import {
+  calculated,
+  hiddenKeys,
+  ruleOf,
+  ruleText,
+  smartRecord,
+  translatedField,
+} from "./smartFields";
 import {
   approvalStepKey,
   mappingFits,
@@ -1650,20 +1658,19 @@ function Editor(props: EditorProps) {
                   }}
                 />
               ) : null}
-              {fieldsShown(
-                template?.fields ?? [],
-                screen,
-                allFields,
-                new Set([...revealed, ...withProblems]),
+              {withTranslations(
+                fieldsShown(
+                  template?.fields ?? [],
+                  screen,
+                  allFields,
+                  new Set([...revealed, ...withProblems]),
+                ),
               ).map((field) => {
                 // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
-                if (
-                  template !== undefined &&
-                  field.showWhen !== undefined &&
-                  hiddenNow.has(field.key)
-                ) {
+                const rule = ruleOf(field, template);
+                if (template !== undefined && rule !== undefined && hiddenNow.has(field.key)) {
                   if (reply?.record.fields[field.key] === undefined) return null;
-                  const why = ruleText(field.showWhen, template);
+                  const why = ruleText(rule, template);
                   return (
                     <Note key={field.key} tone="blue">
                       {t("smart.hidden_kept", { field: field.label })} {t(why.key, why.params)}
@@ -1690,7 +1697,7 @@ function Editor(props: EditorProps) {
                 return (
                   <FieldInput
                     key={field.key}
-                    field={field}
+                    field={translatedField(field, template)}
                     siteId={siteId}
                     value={draft.fields[field.key] ?? ""}
                     isReadOnly={readOnly}

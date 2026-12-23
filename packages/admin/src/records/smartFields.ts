@@ -7,6 +7,7 @@
  * enforces every rule on save whatever the editor sends.
  */
 import { t } from "../i18n";
+import { languageName } from "../languageNames";
 import type { FieldDefinition, FieldTemplate } from "./model";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -55,9 +56,14 @@ export function hiddenKeys(
   const isHidden = (key: string, depth: number): boolean => {
     const known = memo.get(key);
     if (known !== undefined) return known;
-    const rule = byKey.get(key)?.showWhen;
+    const field = byKey.get(key);
+    const rule = field?.showWhen;
     let result = false;
-    if (rule !== undefined && depth <= byKey.size) {
+    // A translation is hidden with its original (S-468).
+    const original = field?.translationOf?.field;
+    if (original !== undefined && depth <= byKey.size) {
+      result = byKey.has(original) && isHidden(original, depth + 1);
+    } else if (rule !== undefined && depth <= byKey.size) {
       const sourceHidden = isHidden(rule.field, depth + 1);
       result = !passes(rule, sourceHidden ? undefined : values[rule.field]);
     }
@@ -175,6 +181,31 @@ export function smartRecord(
     }
   }
   return { ...record, fields };
+}
+
+/** The show-when rule that shows or hides a field: a translation's is its original's (S-468). */
+export function ruleOf(
+  field: FieldDefinition,
+  template: FieldTemplate | undefined,
+): Rule | undefined {
+  const of = field.translationOf?.field;
+  return of === undefined ? field.showWhen : template?.fields.find((f) => f.key === of)?.showWhen;
+}
+
+/** A field as the form shows it: a translation's help says what it translates, into what (S-468). */
+export function translatedField(
+  field: FieldDefinition,
+  template: FieldTemplate | undefined,
+): FieldDefinition {
+  const of = field.translationOf;
+  if (of === undefined) return field;
+  const original = template?.fields.find((f) => f.key === of.field)?.label;
+  const language = languageName(of.language);
+  const what =
+    original === undefined
+      ? t("admin.records.translated_field.title_in", { language })
+      : t("admin.records.translated_field.field_in", { field: original, language });
+  return { ...field, help: field.help === undefined ? what : `${what} ${field.help}` };
 }
 
 /** Words for why a field is hidden, from its rule and the other field's label. */

@@ -159,6 +159,7 @@ import {
   type SiteHeaderFooter,
   type SitePageBlock,
   type SitePartKind,
+  publicOutputIn,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
@@ -6505,6 +6506,29 @@ export function publicPages(options: PublicPageOptions): {
     return look;
   };
 
+  /**
+   * What a record shows this visitor (S-468): each value in their language
+   * where it holds one, else in the site's, else as it is.
+   */
+  const inTheirLanguage = async <T extends Parameters<typeof publicOutputIn>[0]>(
+    site: PublicSite,
+    output: T,
+  ): Promise<T> => {
+    if (output.translations === undefined) return output;
+    const languages = (await read(site))?.languages;
+    const { language } = visitorLanguageOf(languages, options.draftLanguages === true);
+    return publicOutputIn(output, [language, languages?.default ?? "en"]);
+  };
+
+  /** A public record as this visitor reads it. */
+  const readShown = async (site: PublicSite, id: RecordId): ReturnType<typeof readPublicRecord> => {
+    const read = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    return read.ok ? { ok: true, value: await inTheirLanguage(site, read.value) } : read;
+  };
+
   const readLook = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
     // The words the pages show (T-139a3), loaded when the first page is made.
     await loadPublicWords();
@@ -6559,10 +6583,7 @@ export function publicPages(options: PublicPageOptions): {
     | undefined
   > => {
     if (!isRecordId(id)) return undefined;
-    const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-      baseUrl: `${site.origin}/records/`,
-      ...timeLimit,
-    });
+    const out = await readShown(site, id);
     if (!out.ok) return undefined;
     const dc = out.value.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
@@ -7088,10 +7109,7 @@ export function publicPages(options: PublicPageOptions): {
 
   const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
-    const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-      baseUrl: `${site.origin}/records/`,
-      ...timeLimit,
-    });
+    const result = await readShown(site, id);
     if (!result.ok) return undefined;
     const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
@@ -7355,10 +7373,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       for (const id of institutionIds) {
         if (!isRecordId(id)) continue;
-        const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-          baseUrl: `${site.origin}/records/`,
-          ...timeLimit,
-        });
+        const result = await readShown(site, id);
         if (!result.ok || result.value.institution === undefined) continue;
         const title = (result.value.dublinCore as Readonly<Record<string, readonly string[]>>)
           .title?.[0];
@@ -7501,10 +7516,7 @@ export function publicPages(options: PublicPageOptions): {
             : onDemand.mapDocumentsOfSite(listDb, site.organizationId, site.siteId, ids, timeLimit),
         record: async (id: string, linksTo?: string) => {
           if (!isRecordId(id)) return undefined;
-          const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-            baseUrl: `${site.origin}/records/`,
-            ...timeLimit,
-          });
+          const out = await readShown(site, id);
           if (!out.ok) return undefined;
           const title = out.value.dublinCore.title?.[0] ?? "Untitled";
           if (linksTo === undefined) return { title, links: false };
@@ -7552,10 +7564,7 @@ export function publicPages(options: PublicPageOptions): {
     // 60 collections each trying three was over two thousand reads a visit).
     let belowTries = 0;
     for (const id of await listTopCollectionCandidates(listDb, site.organizationId, site.siteId)) {
-      const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-        baseUrl: `${site.origin}/records/`,
-        ...timeLimit,
-      });
+      const result = await readShown(site, id);
       if (!result.ok) continue;
       const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
       const title = dc.title?.[0] ?? "Untitled";
@@ -7638,10 +7647,7 @@ export function publicPages(options: PublicPageOptions): {
       const link = `${site.origin}/records/${recordId}`;
       const records: { id: string; title: string; keys: string[] }[] = [];
       for (const id of naming.records) {
-        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-          baseUrl: `${site.origin}/records/`,
-          ...timeLimit,
-        });
+        const out = await readShown(site, id);
         if (!out.ok) continue;
         const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
         if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
@@ -7852,13 +7858,7 @@ export function publicPages(options: PublicPageOptions): {
   ): Promise<readonly PublicFile[]> => {
     if (!isRecordId(recordId)) return [];
     if (!readAlready) {
-      const output = await readPublicRecord(
-        options.db,
-        site.organizationId,
-        site.siteId,
-        recordId,
-        { baseUrl: `${site.origin}/records/`, ...timeLimit },
-      );
+      const output = await readShown(site, recordId);
       if (!output.ok) return [];
     }
     const listed = await readPublicRecordFiles(
@@ -9828,13 +9828,7 @@ export function publicPages(options: PublicPageOptions): {
             });
             for (const candidate of found) {
               if (!isRecordId(candidate.id)) continue;
-              const result = await readPublicRecord(
-                options.db,
-                site.organizationId,
-                site.siteId,
-                candidate.id,
-                { baseUrl: `${site.origin}/records/`, ...timeLimit },
-              );
+              const result = await readShown(site, candidate.id);
               if (!result.ok) continue;
               const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
               const creator = dc.creator?.[0];
@@ -9928,13 +9922,7 @@ export function publicPages(options: PublicPageOptions): {
             const scanLimitBytes = options.files?.scanLimitBytes;
             for (const candidate of found.listed) {
               if (!isRecordId(candidate.id)) continue;
-              const result = await readPublicRecord(
-                options.db,
-                site.organizationId,
-                site.siteId,
-                candidate.id,
-                { baseUrl: `${site.origin}/records/`, ...timeLimit },
-              );
+              const result = await readShown(site, candidate.id);
               if (!result.ok) continue;
               const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
               const spoken = dc.language?.[0];
@@ -9967,13 +9955,7 @@ export function publicPages(options: PublicPageOptions): {
             }
             for (const candidate of found.held) {
               if (!isRecordId(candidate.id)) continue;
-              const result = await readPublicRecord(
-                options.db,
-                site.organizationId,
-                site.siteId,
-                candidate.id,
-                { baseUrl: `${site.origin}/records/`, ...timeLimit },
-              );
+              const result = await readShown(site, candidate.id);
               if (!result.ok) continue;
               const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
               lists.push({ id: candidate.id, title: dc.title?.[0] ?? "Untitled" });
@@ -10024,13 +10006,7 @@ export function publicPages(options: PublicPageOptions): {
           try {
             // The title through the public reader: only a title public on
             // the site now has a page, and only its public title is shown.
-            const title = await readPublicRecord(
-              options.db,
-              site.organizationId,
-              site.siteId,
-              titleId,
-              { baseUrl: `${site.origin}/records/`, ...timeLimit },
-            );
+            const title = await readShown(site, titleId);
             if (title.ok) {
               const dc = title.value.dublinCore as Readonly<Record<string, readonly string[]>>;
               const name = dc.title?.[0] ?? "Untitled";
@@ -10183,13 +10159,7 @@ export function publicPages(options: PublicPageOptions): {
           let card: HomeCard;
           let description: string | undefined;
           try {
-            const result = await readPublicRecord(
-              options.db,
-              site.organizationId,
-              site.siteId,
-              id,
-              { baseUrl: `${site.origin}/records/`, ...timeLimit },
-            );
+            const result = await readShown(site, id);
             if (!result.ok) throw new Refusal(404, "not_found");
             const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
             description = dc.description?.[0] ?? dc.abstract?.[0];
@@ -11101,9 +11071,10 @@ export function publicPages(options: PublicPageOptions): {
       },
     ]),
     hooks: {
-      async item(site, view) {
+      async item(site, shown) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
+        const view = await inTheirLanguage(site, shown);
         const look = siteLook(stored, logoServed(stored), now());
         // A shared item's parts stay with its home site.
         const contents =

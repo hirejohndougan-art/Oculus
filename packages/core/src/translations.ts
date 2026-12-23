@@ -8,8 +8,8 @@
  * English (`catalogProblems`' rules) and returns the messages that pass and
  * the problems of those that don't. What passes is a proposal: a reviewer
  * reads it, and only a change made in the repository ships it (the
- * "reviewed before it ships" of T-139d). A translations screen for system
- * managers is the later part.
+ * "reviewed before it ships" of T-139d). System settings › Languages is the
+ * screen for both (S-469).
  */
 import { languageTag } from "./languages.js";
 import { catalogProblems, type MessageCatalog } from "./messages.js";
@@ -19,7 +19,8 @@ export const TRANSLATION_FORMAT = "oculus-translations-1";
 
 /** What a file may hold: a hostile file stops at these. */
 export const TRANSLATION_LIMITS = Object.freeze({
-  fileChars: 2_000_000,
+  // Every word of Oculus with its translation is about 2.2 million (S-469).
+  fileChars: 6_000_000,
   entries: 20_000,
   textChars: 5_000,
 });

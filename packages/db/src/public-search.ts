@@ -21,7 +21,7 @@
  * types (quotes for a phrase, `or`, `-` to leave a word out). An empty query
  * with a facet chosen lists everything with that value.
  */
-import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
+import { isOrganizationId, isRecordId, isSiteId, type PublicOutput } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
 import { visitorSessionHash } from "./client.js";
 import { sql, type Sql } from "./sql.js";
@@ -348,6 +348,11 @@ export function publicSearchDocument(
      * own `isPartOf`.
      */
     readonly ancestors?: readonly string[];
+    /**
+     * S-468: the output's values in other languages, so a search finds the
+     * record in any of them. Words only: never a facet or a sort key.
+     */
+    readonly translations?: PublicOutput["translations"] | undefined;
   } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
@@ -360,10 +365,15 @@ export function publicSearchDocument(
     if (decades.size >= MAX_FACET_VALUES) break;
     decades.add(Math.floor(year / 10) * 10);
   }
+  const others = (options.translations ?? []).filter((t) => "term" in t);
+  const inAnyLanguage = (term: string): readonly string[] => [
+    ...of(term),
+    ...others.filter((t) => t.term === term).map((t) => t.text),
+  ];
   const parts = Object.fromEntries(
     SEARCH_PARTS.map((part) => [
       part,
-      PART_TERMS[part].flatMap(of).join("\n").slice(0, MAX_PART_TEXT),
+      PART_TERMS[part].flatMap(inAnyLanguage).join("\n").slice(0, MAX_PART_TEXT),
     ]),
   ) as Record<SearchPart, string>;
   const sortTitle = sortKey(of("title")[0]);
@@ -371,7 +381,9 @@ export function publicSearchDocument(
   const sortIdentifier = sortKey(of("identifier").find((v) => !/^https?:\/\//i.test(v)));
   return Object.freeze({
     text:
-      Object.values(dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT) +
+      [...Object.values(dublinCore).flat(), ...others.map((t) => t.text)]
+        .join("\n")
+        .slice(0, MAX_PUBLIC_SEARCH_TEXT) +
       (options.pageText === undefined || options.pageText === ""
         ? ""
         : `\n${options.pageText.slice(0, MAX_PUBLIC_PAGE_TEXT)}`),

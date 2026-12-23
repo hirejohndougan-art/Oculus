@@ -198,6 +198,7 @@ import { RECORD_KINDS, type CatalogRecord, type FieldValue, type RecordKind } fr
 import {
   MAX_REPEATS,
   MAX_URL_LENGTH,
+  RECORD_TITLE,
   checkRecordAgainstTemplate,
   isTemplateRegistry,
   storedTemplateKey,
@@ -404,6 +405,14 @@ export interface PublicOutput {
    */
   readonly relations?: readonly PublicLinkRelation[];
   /**
+   * The values the record holds in other languages (S-468, D-792): each says
+   * which of the values above it is, in which language. The JSON-LD and the
+   * OAI-PMH record hold them too, each marked with its language;
+   * `dublinCoreIn` gives the Dublin Core in one language. Absent when there
+   * are none.
+   */
+  readonly translations?: readonly PublicTranslation[];
+  /**
    * Its TK and BC Labels and Notices from Local Contexts (T-173b, D-600),
    * in the order the record shows them, for the public item page. Their
    * text lines are in `dublinCore.rights` and the JSON-LD's `dcterms:rights`
@@ -411,6 +420,16 @@ export interface PublicOutput {
    */
   readonly culturalLabels?: readonly PublicCulturalLabel[];
 }
+
+/** A public value in another language (S-468): of a Dublin Core term's list, or of the details named. */
+export type PublicTranslation = {
+  /** The language tag, lower case (`es`, `es-mx`). */
+  readonly language: string;
+  readonly text: string;
+} & (
+  | { readonly term: DublinCoreTerm; readonly index: number }
+  | { readonly of: "bookPlace" | "institution"; readonly key: string }
+);
 
 /** One of a public record's Labels or Notices (T-173b): see `PublicOutput.culturalLabels`. */
 export interface PublicCulturalLabel {
@@ -575,6 +594,15 @@ interface OutValue {
   readonly dcmiType: string | undefined;
   /** A public record link's relationship type key (T-155b3b), for the item page only. */
   readonly relation: string | undefined;
+  /** Set when the original is empty and this is a translation standing in for it (S-468). */
+  readonly language: string | undefined;
+  /** The same value in other languages (S-468). */
+  readonly translations: readonly InLanguage[];
+}
+
+interface InLanguage {
+  readonly language: string;
+  readonly text: string;
 }
 
 function outValue(
@@ -590,13 +618,36 @@ function outValue(
     labelled: boolean;
     dcmiType: string | undefined;
     relation: string | undefined;
+    language: string | undefined;
+    translations: readonly InLanguage[];
   };
   value.text = text;
   value.iri = iri;
   value.labelled = labelled;
   value.dcmiType = dcmiType;
   value.relation = relation;
+  value.language = undefined;
+  value.translations = [];
   return Object.freeze(value);
+}
+
+/**
+ * A text with its translations (S-468). With no original the first stands in
+ * for it, and says which language it is in.
+ */
+function outText(
+  original: OutValue | undefined,
+  translations: readonly InLanguage[],
+): OutValue | undefined {
+  if (translations.length === 0) return original;
+  const [first] = translations;
+  const base = original ?? outValue(first?.text ?? "");
+  return Object.freeze(
+    Object.assign(Object.create(null) as object, base, {
+      language: original === undefined ? first?.language : undefined,
+      translations: Object.freeze([...translations]),
+    }),
+  );
 }
 
 /**
@@ -783,7 +834,10 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   const budget: Budget = { chars: 0 };
   const recordUrl = safeText(baseUrl + view.id, ["id"], budget);
   const terms = new Map<DublinCoreTerm, OutValue[]>();
-  terms.set("title", [outValue(safeText(view.title, ["title"], budget))]);
+  // What the view holds in other languages, by the field it translates (S-468).
+  const inLanguages = translationsIn(template, entries, hiddenFields, budget);
+  const title = outValue(safeText(view.title, ["title"], budget));
+  terms.set("title", [outText(title, inLanguages.get(RECORD_TITLE) ?? []) ?? title]);
   // Links are deed-checked against the records as they are now (D-043).
   const deedClears = linkDeedCheck(accessions, index, organizationId);
   const linkable = (def: FieldDefinition, id: RecordId): boolean => {
@@ -803,10 +857,17 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   const placeShows = (place: JsonValue): boolean =>
     placeNameMayShow(place, linkCheckers.get("place"), organizationId, view.id);
   for (const { field, term } of checked.value.entries) {
-    const shownValue = entries.get(field) ?? (linkKeys.has(field) ? full[field] : undefined);
-    // Not in the view: empty, staff only along the way, or not inherited.
-    if (shownValue === undefined) continue;
     const def = byKey.get(field);
+    // A translation goes out with its original, whatever the mapping says of it (S-468).
+    if (def?.translationOf !== undefined) continue;
+    const shownValue = entries.get(field) ?? (linkKeys.has(field) ? full[field] : undefined);
+    const others = inLanguages.get(field) ?? [];
+    // Not in the view: empty, staff only along the way, or not inherited.
+    if (shownValue === undefined) {
+      const instead = def?.visibility === "public" ? outText(undefined, others) : undefined;
+      if (instead !== undefined) terms.set(term, [...(terms.get(term) ?? []), instead]);
+      continue;
+    }
     // The mapping check refuses staff fields; checked again here, at the boundary.
     if (def?.visibility !== "public") {
       fail(["fields", field], "staff_field", "Only public template fields can be published.");
@@ -830,6 +891,9 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     });
     // Every record link that may not be named was left out (D-045).
     if (values.length === 0) continue;
+    const [only] = values;
+    const translated = others.length > 0 ? outText(only, others) : undefined;
+    if (translated !== undefined) values[0] = translated;
     const list = terms.get(term);
     if (list === undefined) terms.set(term, values);
     else list.push(...values);
@@ -838,11 +902,27 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   // After the type checks, so a staff type is reported as such first.
   stillHeld(identifiers, view, effective, template);
   const types = typesFor(view.kind, origin, terms.get("type") ?? []);
-  const { dublinCore, relations } = dublinCoreValues(terms, recordUrl, types);
+  const { dublinCore, relations, translations } = dublinCoreValues(terms, recordUrl, types);
   const jsonLd = jsonLdDocument(recordUrl, types, terms);
   const jsonLdText = writeJson(jsonLd);
   const bookPlace = bookPlaceOf(entries, byKey, hiddenFields, budget);
   const institution = institutionOf(entries, byKey, hiddenFields, budget);
+  const detail = (of: "bookPlace" | "institution", held: object | undefined, max: number): void => {
+    for (const key of Object.keys(held ?? {})) {
+      for (const t of inLanguages.get(key) ?? []) {
+        translations.push(
+          Object.freeze({
+            language: t.language,
+            text: t.text.trim().slice(0, max).trim(),
+            of,
+            key,
+          }),
+        );
+      }
+    }
+  };
+  detail("bookPlace", bookPlace, MAX_BOOK_PLACE_CHARS);
+  detail("institution", institution, MAX_INSTITUTION_CHARS);
   const dictionaryEntry =
     template.key === DICTIONARY_TEMPLATE_KEY
       ? dictionaryEntryOf(entries, byKey, hiddenFields, budget)
@@ -852,13 +932,72 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     dublinCore,
     jsonLd,
     jsonLdText,
-    oaiDcXml: oaiDc(dublinCore),
+    oaiDcXml: oaiDc(dublinCore, translations),
     staffWarnings,
     ...(bookPlace === undefined ? {} : { bookPlace }),
     ...(institution === undefined ? {} : { institution }),
     ...(dictionaryEntry === undefined ? {} : { dictionaryEntry }),
     ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
+    ...(translations.length === 0 ? {} : { translations: Object.freeze(translations) }),
   });
+}
+
+/** The translations a view holds, by the key of what they translate (S-468), less those the site hides. */
+function translationsIn(
+  template: FieldTemplate,
+  entries: ReadonlyMap<string, JsonValue>,
+  hidden: ReadonlySet<string>,
+  budget: Budget,
+): ReadonlyMap<string, readonly InLanguage[]> {
+  const found = new Map<string, InLanguage[]>();
+  for (const def of template.fields) {
+    const of = def.translationOf;
+    if (of === undefined || def.visibility !== "public") continue;
+    // An original the site hides takes its translations with it.
+    if (hidden.has(def.key) || hidden.has(of.field)) continue;
+    const value = entries.get(def.key);
+    if (typeof value !== "string" || value.trim() === "") continue;
+    const list = found.get(of.field) ?? [];
+    list.push(
+      Object.freeze({ language: of.language, text: safeText(value, ["fields", def.key], budget) }),
+    );
+    found.set(of.field, list);
+  }
+  return found;
+}
+
+/**
+ * What `output` shows a reader of `languages`, best first (S-468): each value
+ * in the first of them it is held in, else as it is. `es-mx` also takes an
+ * `es` value. The same output when it holds no translation.
+ */
+export function publicOutputIn<
+  T extends Pick<PublicOutput, "dublinCore" | "bookPlace" | "institution" | "translations">,
+>(output: T, languages: readonly string[]): T {
+  const { translations } = output;
+  if (translations === undefined) return output;
+  const wanted = [
+    ...new Set(languages.map((l) => l.toLowerCase()).flatMap((l) => [l, l.split("-")[0] ?? l])),
+  ];
+  const lists: Record<string, string[]> = {};
+  const details = {
+    bookPlace: { ...output.bookPlace } as Record<string, string>,
+    institution: { ...output.institution } as Record<string, string>,
+  };
+  // The least wanted first, so the best is what stays.
+  for (const language of wanted.reverse()) {
+    for (const t of translations) {
+      if (t.language !== language) continue;
+      if ("of" in t) details[t.of][t.key] = t.text;
+      else (lists[t.term] ??= [...(output.dublinCore[t.term] ?? [])])[t.index] = t.text;
+    }
+  }
+  return {
+    ...output,
+    dublinCore: Object.freeze({ ...output.dublinCore, ...lists }),
+    ...(output.bookPlace === undefined ? {} : { bookPlace: details.bookPlace }),
+    ...(output.institution === undefined ? {} : { institution: details.institution }),
+  };
 }
 
 /** Text with every control character (C0, DEL, C1) turned into a space, then trimmed. */
@@ -923,7 +1062,7 @@ export function withCulturalLabels(
         dublinCore,
         jsonLd,
         jsonLdText: writeJson(jsonLd),
-        oaiDcXml: oaiDc(dublinCore),
+        oaiDcXml: oaiDc(dublinCore, output.translations),
         ...(shown.length === 0 ? {} : { culturalLabels: Object.freeze(shown) }),
       }),
     };
@@ -1964,9 +2103,17 @@ function dublinCoreValues(
   terms: ReadonlyMap<DublinCoreTerm, readonly OutValue[]>,
   recordUrl: string,
   types: readonly string[],
-): { dublinCore: DublinCoreValues; relations: PublicLinkRelation[] } {
+): {
+  dublinCore: DublinCoreValues;
+  relations: PublicLinkRelation[];
+  translations: PublicTranslation[];
+} {
   const lists = new Map<DublinCoreTerm, string[]>();
   const relations: PublicLinkRelation[] = [];
+  const translations: PublicTranslation[] = [];
+  const addTranslated = (term: DublinCoreTerm, index: number, v: OutValue): void => {
+    for (const t of v.translations) translations.push(Object.freeze({ ...t, term, index }));
+  };
   /** Adds the text and gives its place in its term's list. */
   const add = (term: DublinCoreTerm, text: string): number => {
     const list = lists.get(term);
@@ -1977,7 +2124,7 @@ function dublinCoreValues(
     list.push(text);
     return list.length - 1;
   };
-  for (const v of terms.get("title") ?? []) add("title", v.text);
+  for (const v of terms.get("title") ?? []) addTranslated("title", add("title", v.text), v);
   add("identifier", recordUrl);
   // The DCMI Type Vocabulary types only; Agent and Location are classes, not types.
   for (const type of types) {
@@ -1990,16 +2137,19 @@ function dublinCoreValues(
     if (term === "title") continue;
     for (const v of values) {
       const index = add(term, v.text);
+      addTranslated(term, index, v);
       if (v.relation !== undefined && v.iri !== undefined) {
         relations.push(Object.freeze({ term, index, relation: v.relation, url: v.iri }));
       }
     }
   }
   for (const list of lists.values()) for (const text of list) chars += text.length;
+  for (const t of translations) chars += t.text.length;
   capped(chars, "dublinCore");
   return {
     dublinCore: nullObject([...lists].map(([term, list]) => [term, Object.freeze(list)])),
     relations,
+    translations,
   };
 }
 
@@ -2034,7 +2184,11 @@ function jsonLdDocument(
   else if (types.length > 1) pairs.push(["@type", Object.freeze([...types])]);
   for (const [term, values] of terms) {
     const range = RANGE.get(term) ?? "literal";
-    const items = values.map((v) => jsonLdValue(range, v));
+    // A value in several languages is several values: JSON-LD has no list in a list (S-468).
+    const items = values.flatMap((v) => {
+      const made = jsonLdValue(range, v);
+      return Array.isArray(made) ? (made as readonly JsonValue[]) : [made];
+    });
     const [only] = items;
     pairs.push([
       `dcterms:${term}`,
@@ -2046,6 +2200,19 @@ function jsonLdDocument(
 }
 
 function jsonLdValue(range: Range, value: OutValue): JsonValue {
+  if (value.translations.length > 0) {
+    const inLanguage = (t: InLanguage): JsonValue =>
+      nullObject([
+        ["@value", t.text],
+        ["@language", t.language],
+      ]);
+    // Standing in for an empty original, the first is one of the translations.
+    const all = Object.freeze([
+      ...(value.language === undefined ? [value.text] : []),
+      ...value.translations.map(inLanguage),
+    ]);
+    return range === "class" ? nullObject([["rdfs:label", all]]) : all;
+  }
   if (range === "literal") return value.text;
   const iri = value.iri;
   if (iri === undefined) {
@@ -2113,7 +2280,10 @@ function scriptSafe(json: string): string {
   );
 }
 
-function oaiDc(dublinCore: DublinCoreValues): string {
+function oaiDc(
+  dublinCore: DublinCoreValues,
+  translations: readonly PublicTranslation[] = [],
+): string {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<oai_dc:dc xmlns:oai_dc="${OAI_DC_NAMESPACE}" xmlns:dc="${DC_ELEMENTS_NAMESPACE}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="${OAI_DC_NAMESPACE} ${OAI_DC_SCHEMA}">`,
@@ -2126,12 +2296,20 @@ function oaiDc(dublinCore: DublinCoreValues): string {
   ][]) {
     const element = OAI_DC_ELEMENT.get(term);
     if (element === undefined) continue;
-    for (const value of values) {
-      const line = `  <dc:${element}>${xmlText(value)}</dc:${element}>`;
+    const write = (value: string, language?: string): void => {
+      const lang = language === undefined ? "" : ` xml:lang="${language}"`;
+      const line = `  <dc:${element}${lang}>${xmlText(value)}</dc:${element}>`;
       length += line.length + 1;
       capped(length, "oaiDcXml");
       lines.push(line);
-    }
+    };
+    values.forEach((value, i) => {
+      // The same value in each language it is held in, marked with it (S-468).
+      const others = translations.filter((t) => "term" in t && t.term === term && t.index === i);
+      // One standing in for an empty original is written once, as the translation it is.
+      if (!others.some((t) => t.text === value)) write(value);
+      for (const t of others) write(t.text, t.language);
+    });
   }
   lines.push("</oai_dc:dc>", "");
   return lines.join("\n");

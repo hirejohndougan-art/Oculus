@@ -106,6 +106,7 @@ import {
   type MarcFileFormat,
   withEadSettings,
   type BookPlaceKey,
+  type PublicTranslation,
   type DublinCoreValues,
   type PublicCulturalLabel,
   type PublicLinkRelation,
@@ -298,6 +299,8 @@ export interface PublicItemView {
    * shelf, from the public output (minus the fields the site hides).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /** Its values in other languages (S-468): the page shows the visitor's. */
+  readonly translations?: readonly PublicTranslation[];
   /**
    * Its public record links' relationship labels (T-155b3b, D-524): the
    * Dublin Core term, the value's place in that term's list, and the label
@@ -3206,6 +3209,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 recordId: id,
                 contentsPage: contentsPageOf(request),
                 dublinCore: out.dublinCore,
+                ...(out.translations === undefined ? {} : { translations: out.translations }),
                 files: shownFiles,
                 ...(tab === undefined ? {} : { tab }),
                 ...(book === undefined ? {} : { book }),
@@ -3330,6 +3334,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 id: out.id,
                 recordId: id,
                 dublinCore: out.dublinCore,
+                ...(out.translations === undefined ? {} : { translations: out.translations }),
                 files: shownFiles,
                 sharedFrom: { site: home.siteName, organization: home.organizationName },
                 ...(tab === undefined ? {} : { tab }),

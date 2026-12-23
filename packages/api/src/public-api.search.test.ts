@@ -419,6 +419,18 @@ describe("the public search index's functions (T-080d2)", () => {
   });
 
   it("take facet values from the public Dublin Core given, within their limits", () => {
+    // Found in every language it is held in, sorted by its own title (S-468).
+    const both = publicSearchDocument(
+      { title: ["Depot"], subject: ["Railroads"] },
+      {
+        translations: [
+          { language: "es", text: "Estación", term: "title", index: 0 },
+          { language: "es", text: "Lunes", of: "institution", key: "opening_hours" },
+        ],
+      },
+    );
+    expect(both.text).toBe("Depot\nRailroads\nEstación");
+    expect([both.parts.title, both.sortTitle]).toEqual(["Depot\nEstación", "depot"]);
     const doc = publicSearchDocument({
       title: ["An invented title"],
       type: ["Image"],

@@ -297,6 +297,7 @@ describe("failed fixity checks, told (S-596)", () => {
         log: () => undefined,
         mailer: {
           deliverReset: nothing,
+          writeIn: () => undefined,
           deliverInvitation: nothing,
           deliverEnrolment: nothing,
           deliverPasswordChanged: nothing,

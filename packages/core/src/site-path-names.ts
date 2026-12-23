@@ -38,6 +38,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "offsite",
   "page-text",
   "printed-fonts",
+  // System settings › Languages (S-469).
+  "languages",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",

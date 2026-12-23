@@ -112,6 +112,14 @@ Staff emails (invitations to someone who already has an account, password resets
 
 **Spanish is written but not yet offered.** Claude wrote it, and a fluent speaker has to read it first. To read it on screen, set `OCULUS_PUBLIC_DRAFT_LANGUAGES=on` on a **test install** (never a live one): each person can then choose Español for themselves, and public sites can offer it.
 
+**To have someone translate or correct Oculus's words:** open System settings, People and access, **Languages**.
+
+1. Choose the language and **Download** its file. Each entry has the English and a place for the translation. Send it to the person who knows the language.
+2. When it comes back, choose it under **Check a file that came back**. The page shows each new or changed text beside the English, and why any was refused.
+3. Tick the texts you accept and **Download** them. Send that file to whoever builds Oculus: the texts arrive with a later update.
+
+The file is read only in your browser. Nothing is sent, kept or changed by checking it.
+
 ## Uploaded files
 
 | Setting | Default | What it is |

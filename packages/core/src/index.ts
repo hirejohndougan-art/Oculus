@@ -142,6 +142,7 @@ export type {
 } from "./identifiers.js";
 
 export {
+  RECORD_TITLE,
   FIELD_KINDS,
   GROUP_SUBFIELD_KINDS,
   MAX_SUBFIELDS,
@@ -193,6 +194,7 @@ export type {
   GroupSubfieldKind,
   FieldTemplate,
   TemplateScreen,
+  TranslationOf,
   FieldProblem,
   FieldValueChecker,
   TemplateCheckOptions,
@@ -510,6 +512,7 @@ export {
   MAX_DICTIONARY_VALUES,
   MAX_OUTPUT_CHARS,
   publicOutput,
+  publicOutputIn,
   publicTemplateIssues,
   withCulturalLabels,
 } from "./public-output.js";
@@ -519,6 +522,7 @@ export type {
   PublishOptions,
   PublicOutput,
   PublicLinkRelation,
+  PublicTranslation,
   PublicCulturalLabel,
   PublicDictionaryEntry,
   DublinCoreValues,

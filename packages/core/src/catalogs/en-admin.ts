@@ -12124,4 +12124,56 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.root.api.about_n_minutes":
     "{minutes, plural, one {about a minute} other {about # minutes}}",
   "admin.nagpra.nagpra_requests.43_cfr_rule": "43 CFR {rule}",
+  "admin.records.translated_field.title_in": "The title in {language}.",
+  "admin.records.translated_field.field_in": "{field}, in {language}.",
+  "admin.settings.translated_field.this_field_translates": "This field translates",
+  "admin.settings.translated_field.nothing": "Nothing: it has a text of its own",
+  "admin.settings.translated_field.the_title": "The title",
+  "admin.settings.translated_field.what_it_is_for":
+    "Choose the title or another text field to keep the same text here in another language.",
+  "admin.settings.translated_field.follows_its_original":
+    "Someone types the translation; nothing is translated by a machine. Visitors see it when they read the site in this language. Who sees it, and the rules for when it shows, are its original's.",
+  "admin.settings.translated_field.language": "Language",
+  "admin.settings.translations.tab": "Languages",
+  "admin.settings.translations.title": "The words of Oculus in other languages",
+  "admin.settings.translations.lead":
+    "Someone who knows a language can put Oculus's own words into it, or correct them. Download the file, have them fill it in, then check it here and accept each text you agree with. Nothing changes in Oculus until an update brings the accepted texts.",
+  "admin.settings.translations.words_not_fetched":
+    "The words couldn't be read just now. Check your connection and try again.",
+  "admin.settings.translations.get_a_file": "Get a file to fill in",
+  "admin.settings.translations.language": "Language",
+  "admin.settings.translations.counting": "Counting what is done…",
+  "admin.settings.translations.done_so_far":
+    "{language}: {done, number} of {all, number} texts so far.",
+  "admin.settings.translations.how_to_fill_it_in":
+    "The file is plain text. For each entry, the translator reads “english” and writes the translation in “text”. Words inside curly brackets, such as '{'name'}', stay as they are.",
+  "admin.settings.translations.download": "Download the {language} file",
+  "admin.settings.translations.check_a_file": "Check a file that came back",
+  "admin.settings.translations.check_lead":
+    "The file is read only in this browser. It isn't sent anywhere or kept.",
+  "admin.settings.translations.file": "Translations file (.json)",
+  "admin.settings.translations.working": "Working…",
+  "admin.settings.translations.too_large": "The file is too large.",
+  "admin.settings.translations.result_of": "What {name} holds",
+  "admin.settings.translations.not_read": "This file can't be used.",
+  "admin.settings.translations.summary":
+    "{language}: {changes, plural, =0 {no new or changed texts} one {# new or changed text} other {# new or changed texts}}, {refused, number} refused, {untranslated, number} left empty.",
+  "admin.settings.translations.refused_texts":
+    "{count, plural, one {Why # text was refused} other {Why # texts were refused}}",
+  "admin.settings.translations.and_more": "And {count, number} more.",
+  "admin.settings.translations.read_each":
+    "Read each text beside the English and tick the ones you accept.",
+  "admin.settings.translations.page_of": "Page {page, number} of {pages, number}",
+  "admin.settings.translations.accept_this_page": "Accept all on this page",
+  "admin.settings.translations.english": "English",
+  "admin.settings.translations.now": "Now",
+  "admin.settings.translations.proposed": "Proposed",
+  "admin.settings.translations.accept_one": "Accept: {text}",
+  "admin.settings.translations.none_yet": "(none yet)",
+  "admin.settings.translations.previous": "Previous",
+  "admin.settings.translations.next": "Next",
+  "admin.settings.translations.not_kept":
+    "Your ticks are kept only while this page is open. Download the accepted texts before you leave; to carry on later, check the same file again.",
+  "admin.settings.translations.download_accepted":
+    "{count, plural, =0 {Download the accepted texts} one {Download # accepted text} other {Download # accepted texts}}",
 });

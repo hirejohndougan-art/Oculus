@@ -820,6 +820,14 @@ function compose(
     });
   }
 
+  // A translation goes with the value it was written for (S-468): one taken
+  // from another level than its original translates some other text.
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const of = own.byKey.get(candidates[i]?.key ?? "")?.translationOf;
+    const original = of && candidates.find((c) => c.key === of.field);
+    if (original !== undefined && original.from !== candidates[i]?.from) candidates.splice(i, 1);
+  }
+
   // Smart forms (T-194, D-612): a value kept in a field its show-when rule
   // hides is staff only, never published, while the rule hides it.
   if (hasSmartRules(own.template)) {
@@ -836,7 +844,15 @@ function compose(
   const fitting = dropUnfit(target, own.template, candidates, up, notes, checkers);
   const shaped = withholdMisfits(fitting, own.byKey, notes);
   const typed = withholdIdentifiers(shaped, own.byKey, notes, checkers, target.organizationId);
-  const kept = withholdUnheld(typed, own.byKey, notes, up, identifiers);
+  const checked = withholdUnheld(typed, own.byKey, notes, up, identifiers);
+  // A translation is never shown where its original is held back (S-468).
+  const kept = checked.flatMap((c) => {
+    const of = own.byKey.get(c.key)?.translationOf?.field;
+    if (of === undefined || !candidates.some((o) => o.key === of)) return [c];
+    const original = checked.find((o) => o.key === of);
+    if (original === undefined) return c.from === 0 ? [{ ...c, visibility: "staff" as const }] : [];
+    return [{ ...c, visibility: strictest(c.visibility, original.visibility) }];
+  });
 
   const chainUp = up.map(step);
   const entries = kept.map((c) => {
@@ -1370,6 +1386,13 @@ function deedIssues(
   return Object.freeze(found.map((f) => Object.freeze(f)));
 }
 
+function withoutTranslation(field: FieldDefinition): FieldDefinition {
+  if (field.translationOf === undefined) return field;
+  return Object.fromEntries(
+    Object.entries(field).filter(([key]) => key !== "translationOf"),
+  ) as unknown as FieldDefinition;
+}
+
 /** The value the nearest ancestor gives for `field`, or undefined. */
 function inherit(
   field: FieldDefinition,
@@ -1447,11 +1470,14 @@ function dropUnfit(
   const check = (): { unfit: Map<string, Issue[]>; unsure: boolean } => {
     const loose: FieldTemplate = {
       ...template,
-      fields: template.fields.map((f) =>
-        staffHere.has(f.key) && f.kind !== "rights"
-          ? { ...f, required: false, visibility: "staff" as const }
-          : { ...f, required: false },
-      ),
+      // Without what each translates (S-468): one made staff here alone would no longer match.
+      fields: template.fields
+        .map(withoutTranslation)
+        .map((f) =>
+          staffHere.has(f.key) && f.kind !== "rights"
+            ? { ...f, required: false, visibility: "staff" as const }
+            : { ...f, required: false },
+        ),
     };
     // Inherited values only: the smart rules (T-194) read every field, and
     // were checked when each record was saved.
