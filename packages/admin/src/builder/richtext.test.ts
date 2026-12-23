@@ -1,5 +1,5 @@
 // Formatted text typed with a few marks (T-131m, D-512).
-import { checkRichText } from "@oculus/core";
+import { checkRichText } from "@oculus/core/site-checks";
 import { describe, expect, it } from "vitest";
 import type { SitePage } from "../sitedesign/types";
 import { readRuns, richToText, textToRich, type RichBlock } from "./richtext";

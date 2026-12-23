@@ -2,7 +2,7 @@
 // phone's Menu button is drawn once, in the header; a menu with no button of
 // its own stays shown on phones.
 import { describe, expect, it } from "vitest";
-import { validateSiteHeaderFooter } from "@oculus/core";
+import { validateSiteHeaderFooter } from "@oculus/core/site-checks";
 import { html } from "./pages.js";
 import { DEFAULT_LOOK, layout, siteCss, type Look } from "./public-pages.js";
 

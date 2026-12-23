@@ -24,10 +24,8 @@ import {
   isSiteId,
   issue,
   newRecordId,
-  pageForm,
   permits,
   validateFormAnswers,
-  validateSitePages,
   type Access,
   type FormAnswers,
   type FormKind,
@@ -180,6 +178,8 @@ export function submissionOperations(run: Runner, clock: () => Date): Submission
         }
         if (!isRecordId(pageId)) return UNKNOWN_FORM();
         const stored = await readSitePages(tx, who.organizationId, siteId);
+        // Loaded on demand: only a sent form needs them (S-551).
+        const { pageForm, validateSitePages } = await import("@oculus/core/site-checks");
         const pages = stored.version === 0 ? undefined : validateSitePages(stored.pages);
         const page =
           pages?.ok === true ? pages.value.pages.find((p) => p.id === pageId) : undefined;

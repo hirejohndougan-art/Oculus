@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "@oculus/core/blueprint";
-import { validateBlueprint } from "@oculus/core";
+import { validateBlueprint } from "@oculus/core/site-checks";
 import type { SitePage } from "../../../sitedesign/types";
 import {
   LinkProblem,

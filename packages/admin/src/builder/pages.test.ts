@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateBlueprint, validateSiteHeaderFooter } from "@oculus/core";
+import { validateBlueprint, validateSiteHeaderFooter } from "@oculus/core/site-checks";
 import { EMPTY_BUILT, asBuilt, builtFromBlocks } from "./pages";
 
 const kinds = (page: unknown) =>

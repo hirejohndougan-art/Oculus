@@ -2,7 +2,8 @@
 // builder pages, their records, pictures and links counted by the pages'
 // rules, and the accessibility check's findings.
 import { describe, expect, it } from "vitest";
-import { checkBuilderBlock, videoEmbedUrl } from "./builder-blocks.js";
+import { checkBuilderBlock } from "./builder-block-check.js";
+import { videoEmbedUrl } from "./builder-blocks.js";
 import type { Issue } from "./issues.js";
 import { newRecordId } from "./record-id.js";
 import { checkDesignAccessibility } from "./site-accessibility.js";

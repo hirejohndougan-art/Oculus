@@ -9,7 +9,7 @@
  * and the stored names) and the admin's form all check the same thing.
  */
 import { issue, type Issue } from "./issues.js";
-import { RESERVED_PAGE_SEGMENTS } from "./site-pages.js";
+import { RESERVED_PAGE_SEGMENTS } from "./site-page-parts.js";
 
 /** Lower-case letters and digits, joined by single hyphens. */
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

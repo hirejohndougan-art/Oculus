@@ -3,7 +3,8 @@
 // simple editor's block is, with its own stylesheet from 'self' and no
 // inline styles. Every name here is invented.
 import { describe, expect, it } from "vitest";
-import { newRecordId, validateSitePage, type SitePage } from "@oculus/core";
+import { newRecordId, type SitePage } from "@oculus/core";
+import { validateSitePage } from "@oculus/core/site-checks";
 import { DEFAULT_LOOK, PAGE_STYLES_PATH, pageStyles, sitePage, type Look } from "./public-pages.js";
 
 const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined };

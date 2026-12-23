@@ -15,14 +15,13 @@ import {
   isSiteId,
   issue,
   permits,
-  validateBlueprint,
-  validatePageLayout,
   type BlueprintPage,
   type OrganizationId,
   type PageLayout,
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { validateBlueprint, validatePageLayout } from "@oculus/core/site-checks";
 import { isBlueprintStored } from "@oculus/core/builder-revisions";
 import { siteOfOrganization, type Queryable } from "@oculus/db";
 // Loaded on demand with this module (T-131t, S-188's budget).

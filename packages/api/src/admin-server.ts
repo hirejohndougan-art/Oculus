@@ -1302,6 +1302,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // The marks public pages are trusted by (S-551, D-761): once when a server
+  // that stays up starts, and each cron run, any site page, header or footer
+  // not yet marked with today's checks (after an update) is checked and
+  // marked, so its visitors' pages load no checks. Loaded only when it runs.
+  const siteCheckPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? import("@oculus/db/on-demand")
+          .then(({ markUncheckedSites }) => markUncheckedSites(options.db))
+          .catch((error: unknown) => {
+            log({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
+          })
+      : undefined;
   // Scheduled fixity checks (T-144b2, D-544): each stored content read
   // again and its SHA-256 compared, the contents due first, at most 20
   // seconds a cron run (John's answer 4), in the background job only. A
@@ -2131,6 +2143,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await ocrPass?.stop();
         await syncPass?.stop();
         await formatPass?.stop();
+        await siteCheckPass;
         await fixityPass?.stop();
         await secondCopyPass?.stop();
         await copyPass?.stop();

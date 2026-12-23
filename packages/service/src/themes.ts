@@ -26,7 +26,6 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
-  customValuePaths,
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
   contrastReport,
@@ -37,21 +36,15 @@ import {
   EMPTY_HEADER_FOOTER,
   EMPTY_PAGES,
   fieldDisplayIssues,
-  headerFooterLinks,
   isSiteId,
   issue,
   menuPageIds,
   menuRecordIds,
-  pageMediaIds,
-  pageRecordIds,
   permits,
   RIGHTS_FIELD_KEY,
   validateSiteFieldDisplay,
-  validateSiteHeaderFooter,
   validateSiteMenus,
   menuItemLinks,
-  validateSitePages,
-  formsInGlobals,
   grantPermissions,
   validateTheme,
   validateThemeAdjustments,
@@ -104,6 +97,10 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** The full checks of pages, headers and footers, loaded only when one is read or saved (S-551). */
+type SiteChecks = typeof import("@oculus/core/site-checks");
+const siteChecks = (): Promise<SiteChecks> => import("@oculus/core/site-checks");
 
 /** An installed theme, as checked by core. */
 export interface InstalledTheme {
@@ -448,7 +445,7 @@ async function outsideTheme(built: {
   }
   return built.layout === undefined
     ? []
-    : customValuePaths(built.layout).map((p) => ["layout", ...p]);
+    : (await siteChecks()).customValuePaths(built.layout).map((p) => ["layout", ...p]);
 }
 
 function draftTagMatches(expected: unknown, drafts: Parameters<typeof designDraftTag>[0]): boolean {
@@ -591,6 +588,7 @@ async function checkLiveAccessibility(
   if (menus?.ok === false) return UNREADABLE_MENUS();
   if (hf?.ok === false) return UNREADABLE_HEADER_FOOTER();
   const storedPages = await readStoredPages(tx, organizationId, siteId);
+  const { validateSitePages } = await siteChecks();
   const pages = storedPages.version > 0 ? validateSitePages(storedPages.pages) : undefined;
   if (pages?.ok === false) return UNREADABLE_PAGES();
   const logo = await readSiteLogo(tx, organizationId, siteId);
@@ -796,6 +794,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     site: SiteId,
     pages: unknown,
   ): Promise<{ ok: true; pages: SitePages } | Refusal> {
+    const { formsInGlobals, pageMediaIds, pageRecordIds, validateSitePages } = await siteChecks();
     const result = validateSitePages(pages);
     if (!result.ok) {
       return {
@@ -927,6 +926,7 @@ export function themeOperations(run: Runner): ThemeOperations {
       if (live.version === 0) return new Set();
       document = live.pages;
     }
+    const { validateSitePages } = await siteChecks();
     const pages = validateSitePages(document);
     return new Set(pages.ok ? pages.value.pages.map((p) => p.id) : []);
   }
@@ -959,6 +959,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     org: OrganizationId,
     document: unknown,
   ): Promise<{ ok: true; headerFooter: SiteHeaderFooter } | Refusal> {
+    const { headerFooterLinks, validateSiteHeaderFooter } = await siteChecks();
     const result = validateSiteHeaderFooter(document);
     if (!result.ok) {
       return {
@@ -985,10 +986,11 @@ export function themeOperations(run: Runner): ThemeOperations {
   }
 
   /** `unknown_page` for every header or footer link to a page not in `pageIds`. */
-  function headerFooterLinksToMissing(
+  async function headerFooterLinksToMissing(
     value: SiteHeaderFooter,
     pageIds: ReadonlySet<string>,
-  ): Issue[] {
+  ): Promise<Issue[]> {
+    const { headerFooterLinks } = await siteChecks();
     return headerFooterLinks(value).flatMap((l) =>
       l.link.type === "page" && !pageIds.has(l.link.pageId)
         ? [
@@ -1244,7 +1246,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           const storedPages = drafts.find((d) => d.part === "pages");
           let pages: PagesDraftView | null = null;
           if (storedPages !== undefined) {
-            const checkedPages = validateSitePages(storedPages.document);
+            const checkedPages = (await siteChecks()).validateSitePages(storedPages.document);
             if (!checkedPages.ok) return UNREADABLE_PAGES();
             pages = Object.freeze({
               pages: checkedPages.value,
@@ -1256,7 +1258,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           const storedHf = drafts.find((d) => d.part === "header_footer");
           let headerFooter: HeaderFooterDraftView | null = null;
           if (storedHf !== undefined) {
-            const checkedHf = validateSiteHeaderFooter(storedHf.document);
+            const checkedHf = (await siteChecks()).validateSiteHeaderFooter(storedHf.document);
             if (!checkedHf.ok) return UNREADABLE_HEADER_FOOTER();
             headerFooter = Object.freeze({
               headerFooter: checkedHf.value,
@@ -1453,7 +1455,11 @@ export function themeOperations(run: Runner): ThemeOperations {
                 issues: written.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
               };
             }
+            // The marks the public host trusts these pages by (S-551, D-761).
+            const { markSiteDocument } = await import("@oculus/db/on-demand");
+            await markSiteDocument(tx, who.organizationId, site.siteId, "pages", result.pages);
             // A revision of each builder page this publish changes (T-131c2, D-247).
+            const { validateSitePages } = await siteChecks();
             const before = live.version > 0 ? validateSitePages(live.pages) : undefined;
             // Loaded on demand: only a publish needs it (T-131t, S-188's budget).
             const { insertPageRevisions } = await import("@oculus/db/on-demand");
@@ -1521,6 +1527,15 @@ export function themeOperations(run: Runner): ThemeOperations {
                 ),
               };
             }
+            // The mark the public host trusts it by (S-551, D-761).
+            const { markSiteDocument } = await import("@oculus/db/on-demand");
+            await markSiteDocument(
+              tx,
+              who.organizationId,
+              site.siteId,
+              "header_footer",
+              result.headerFooter,
+            );
             continue;
           }
           if (draft.part === "page_templates") {
@@ -1590,6 +1605,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         const liveMenus = await readStoredMenus(tx, who.organizationId, site.siteId);
         const liveHf = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
         const menus = liveMenus.version > 0 ? validateSiteMenus(liveMenus.menus) : undefined;
+        const { headerFooterLinks, validateSiteHeaderFooter } = await siteChecks();
         const hf = liveHf.version > 0 ? validateSiteHeaderFooter(liveHf.document) : undefined;
         const linksPages =
           (menus?.ok === true && menuPageIds(menus.value).length > 0) ||
@@ -1598,7 +1614,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, false);
           const missing = [
             ...(menus?.ok === true ? menuLinksToMissing(menus.value, pageIds) : []),
-            ...(hf?.ok === true ? headerFooterLinksToMissing(hf.value, pageIds) : []),
+            ...(hf?.ok === true ? await headerFooterLinksToMissing(hf.value, pageIds) : []),
           ];
           if (missing.length > 0) return { ok: false, issues: missing };
         }
@@ -1701,7 +1717,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (stored.version === 0) {
             return { ok: true, value: Object.freeze({ pages: EMPTY_PAGES, version: 0 }) };
           }
-          const pages = validateSitePages(stored.pages);
+          const pages = (await siteChecks()).validateSitePages(stored.pages);
           if (!pages.ok) return UNREADABLE_PAGES();
           return {
             ok: true,
@@ -1765,7 +1781,7 @@ export function themeOperations(run: Runner): ThemeOperations {
               value: Object.freeze({ headerFooter: EMPTY_HEADER_FOOTER, version: 0 }),
             };
           }
-          const checked = validateSiteHeaderFooter(stored.document);
+          const checked = (await siteChecks()).validateSiteHeaderFooter(stored.document);
           if (!checked.ok) return UNREADABLE_HEADER_FOOTER();
           return {
             ok: true,
@@ -1786,7 +1802,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         const result = await checkHeaderFooter(tx, who.organizationId, document);
         if (!result.ok) return result;
         const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, true);
-        const missingPages = headerFooterLinksToMissing(result.headerFooter, pageIds);
+        const missingPages = await headerFooterLinksToMissing(result.headerFooter, pageIds);
         if (missingPages.length > 0) return { ok: false, issues: missingPages };
         const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
         const written = await writeDesignDraft(

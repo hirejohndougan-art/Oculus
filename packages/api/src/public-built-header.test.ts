@@ -4,7 +4,8 @@
 // the server's own markup with every word escaped, styled by the site's
 // stylesheet; a site without one keeps its header as it was.
 import { describe, expect, it } from "vitest";
-import { newRecordId, validateSiteHeaderFooter } from "@oculus/core";
+import { newRecordId } from "@oculus/core";
+import { validateSiteHeaderFooter } from "@oculus/core/site-checks";
 import { html } from "./pages.js";
 import { DEFAULT_LOOK, layout, siteCss, type Look } from "./public-pages.js";
 

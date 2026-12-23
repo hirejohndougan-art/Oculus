@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isBuilderPage, type PageLayout, type SitePageBlock, type SitePages } from "../index.js";
 import {
   WIDGET_TYPES,
   layoutFromBlocks,
@@ -12,11 +13,7 @@ import {
   pageRecordIds,
   placedGlobalIds,
   headerFooterLinks,
-  isBuilderPage,
-  type PageLayout,
-  type SitePageBlock,
-  type SitePages,
-} from "../index.js";
+} from "../site-checks.js";
 import { blueprintHeaderFooter, blueprintSitePages } from "./move.js";
 import { checkDesignAccessibility } from "../site-accessibility.js";
 import { customElementPaths } from "./lock.js";

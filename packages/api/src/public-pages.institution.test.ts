@@ -3,7 +3,8 @@
 // their labels in a fixed order, escaped, line breaks kept; nothing when the
 // record isn't public on the site or has no details. Every name is invented.
 import { describe, expect, it } from "vitest";
-import { newRecordId, validateSitePage, type SitePage } from "@oculus/core";
+import { newRecordId, type SitePage } from "@oculus/core";
+import { validateSitePage } from "@oculus/core/site-checks";
 import { DEFAULT_LOOK, sitePage, type Look, type PageCollections } from "./public-pages.js";
 
 const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined };
