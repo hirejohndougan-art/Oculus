@@ -45,6 +45,10 @@ const DROP = [
 const DROP_FROM = {
   image: new Set(["size"]),
   "image-box": new Set(["size"]),
+  "image-swap": new Set(["size"]),
+  // Facts for search engines go in a script.
+  "review-box": new Set(["schema", "author", "item_type"]),
+  "how-to": new Set(["schema"]),
   "search-form": new Set(["skin"]),
   // Drawing the highlight as it scrolls into view takes a script.
   "dual-heading": new Set(["animate", "hl_duration"]),
@@ -100,6 +104,13 @@ function change(widget, c) {
   }
 }
 
+/** Blueprint's sample text, one paragraph of HTML, as Oculus keeps formatted text. */
+function paragraph(html) {
+  const words = /^<p>([^<]*)<\/p>$/.exec(html)?.[1];
+  if (words === undefined) throw new Error(`Sample text that isn't one paragraph: ${html}`);
+  return [{ type: "paragraph", runs: [{ text: words }] }];
+}
+
 const KEEP = [
   "name",
   "type",
@@ -140,11 +151,23 @@ function tidy(widget, c, names) {
   for (const key of ["options", "selectors", "condition", "selectors_dictionary"]) {
     if (Array.isArray(out[key]) && out[key].length === 0) delete out[key];
   }
+  if (widget === "copyright" && c.name === "text")
+    out.description =
+      "{copy} is the © sign, {year} this year and {site} the site's name. The rest is shown as typed.";
   // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
   if (["url", "media"].includes(c.type)) delete out.default;
   if (Array.isArray(out.default) && c.type === "repeater") {
-    const links = Object.values(c.fields).filter((f) => ["url", "media"].includes(f.type));
-    out.default = out.default.map((item) => less(item, ...links.map((f) => f.name)));
+    const all = Object.values(c.fields);
+    const named = (...types) => all.filter((f) => types.includes(f.type)).map((f) => f.name);
+    const rich = named("wysiwyg");
+    out.default = out.default.map((item) =>
+      Object.fromEntries(
+        Object.entries(less(item, ...named("url", "media"))).map(([k, v]) => [
+          k,
+          rich.includes(k) ? paragraph(v) : v,
+        ]),
+      ),
+    );
   }
   for (const key of ["condition", "ui_condition"]) {
     if (!out[key]) continue;

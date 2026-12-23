@@ -47,6 +47,8 @@ interface Finding {
 
 export interface HostOptions {
   readonly site: EditedSite;
+  /** The site's name, for a copyright line. */
+  readonly siteName?: string;
   readonly pictures: Pictures;
   readonly media: BlueprintHost["media"];
   /** Oculus's own widgets as the server draws them, once known. */
@@ -83,6 +85,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       return src === undefined ? undefined : { src };
     },
     richText: (content) => richHtml(content, site.pages),
+    name: options.siteName ?? "",
+    year: new Date().getFullYear(),
     search: { action: "#", name: "q", value: "" },
     own: (element) =>
       options.own?.html(element, id) ??
@@ -102,6 +106,14 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       originalPrice: t("builder.bp.original_price"),
       salePrice: t("builder.bp.sale_price"),
       notIncluded: t("builder.bp.not_included"),
+      included: t("builder.bp.included"),
+      leftOut: t("builder.bp.left_out"),
+      comparison: t("builder.bp.comparison"),
+      outOf: (score, most) => t("builder.bp.out_of", { score, most }),
+      time: t("builder.bp.time"),
+      cost: t("builder.bp.cost"),
+      hours: (count) => t("builder.bp.hours", { count }),
+      minutes: (count) => t("builder.bp.minutes", { count }),
       widget: (name) => name,
     },
   });

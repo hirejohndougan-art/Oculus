@@ -381,6 +381,16 @@ class Sheet {
     }
     if (
       element.elType === "widget" &&
+      element.widgetType === "copyright" &&
+      s.link_decoration === "hover"
+    )
+      this.add(
+        "desktop",
+        `${wrapper} .bpb-copyright a:hover, ${wrapper} .bpb-copyright a:focus-visible`,
+        "text-decoration: underline;",
+      );
+    if (
+      element.elType === "widget" &&
       element.widgetType === "price-table" &&
       s.featured === "yes"
     ) {

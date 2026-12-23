@@ -173,6 +173,38 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         link(s.link, words(s.title) || words(s.link_text), ["link"]);
         return;
       }
+      case "review-box": {
+        const image = s.image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, ""), ["image"], true);
+        title(s.title, s.title_tag, "h3", ["title"]);
+        link(s.link, words(s.button_text), ["link"]);
+        return;
+      }
+      case "comparison-table":
+        entries(s.plans).forEach((e, i) => {
+          link(e.link, words(e.button_text), ["plans", i, "link"]);
+        });
+        return;
+      case "how-to": {
+        const image = s.image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, ""), ["image"], true);
+        title(s.title, s.title_tag, "h2", ["title"]);
+        entries(s.steps).forEach((e, i) => {
+          const picture = e.image as PictureValue | undefined;
+          const content = (Array.isArray(e.text) ? e.text : []) as TextValue;
+          if (picture) add(pictureBlock(picture, ""), ["steps", i, "image"], true);
+          if (content.length > 0) add({ type: "richtext", content }, ["steps", i, "text"]);
+        });
+        return;
+      }
+      case "image-swap": {
+        const image = s.image as PictureValue | undefined;
+        const other = s.hover_image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, words(image.alt)), ["image"]);
+        if (other) add(pictureBlock(other, ""), ["hover_image"], true);
+        link(s.link, words(image?.alt) || words(s.caption), ["link"]);
+        return;
+      }
       case "search-form":
         add({ type: "search" }, ["label"]);
         return;

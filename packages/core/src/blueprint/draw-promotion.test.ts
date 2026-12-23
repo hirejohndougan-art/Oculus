@@ -18,6 +18,8 @@ const site: DrawSite = {
   link: (l) => (l.type === "home" ? "/" : l.type === "url" ? l.url : undefined),
   picture: () => ({ src: "/p.jpg", alt: "Its own words" }),
   richText: () => "",
+  name: "Site",
+  year: 2026,
   search: { action: "/search", name: "q", value: "" },
   own: () => undefined,
   words: {
@@ -35,6 +37,14 @@ const site: DrawSite = {
     originalPrice: "Original price:",
     salePrice: "Sale price:",
     notIncluded: "(not included)",
+    included: "Included",
+    leftOut: "Not included",
+    comparison: "Comparison table",
+    outOf: (score, most) => `${score} out of ${most}`,
+    time: "Time",
+    cost: "Cost",
+    hours: (count) => `${count} hr`,
+    minutes: (count) => `${count} min`,
     widget: (name) => name,
   },
 };

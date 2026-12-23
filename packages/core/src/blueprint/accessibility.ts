@@ -182,6 +182,16 @@ const BUTTON: Words = {
   on: ["btn_bg", "accent"],
   onHover: "btn_hover_bg",
 };
+/** Button words when pointed at, on Blueprint's round buttons: the theme's pair unless changed. */
+const POINTED: Words = {
+  what: "button's words when pointed at",
+  said: "button_text",
+  color: "btn_hover_color",
+  type: "btn_text_typography",
+  size: 1,
+  always: "onAccent",
+  on: ["btn_hover_bg", "accent"],
+};
 const RIBBON: Words = {
   what: "ribbon's words",
   said: "ribbon_text",
@@ -384,6 +394,143 @@ const WORDS: Readonly<
       RIBBON,
     ],
   },
+  "review-box": {
+    faces: ["box_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("heading", "title", 1.35, { bold: true, tag: ["title_tag", "h3"] }),
+      line("name", "item", 0.82, { said: "item_name", bold: true, always: "link" }),
+      line("summary", "summary", 1),
+      line("score", "score", 27, {
+        said: "score_style",
+        bold: true,
+        on: ["score_bg", ""],
+        when: (s) => s.score_style !== "box",
+      }),
+      ...accented("score", "score", 27, "score_bg", {
+        said: "score_style",
+        bold: true,
+        when: (s) => s.score_style === "box",
+      }),
+      line("score's label", "score_label", 0.78, {
+        said: "total_label",
+        bold: true,
+        always: "link",
+      }),
+      line("criteria", "crit", 0.92, { said: "criteria" }),
+      line("pros and cons headings", "pc_title", 1, {
+        said: "pros",
+        bold: true,
+        always: "text",
+        on: ["pc_bg", "surface"],
+      }),
+      line("pros and cons", "pc_text", 1, {
+        said: "pros",
+        always: "text",
+        on: ["pc_bg", "surface"],
+      }),
+      line("verdict", "verdict", 1, { always: "text", on: ["verdict_bg", "surface"] }),
+      ...accented("button's words", "btn_text", 1, "btn_bg", { said: "button_text" }),
+      POINTED,
+    ],
+  },
+  "comparison-table": {
+    faces: ["table_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("column names", "plan", 1.1, { said: "plans", bold: true, on: ["head_bg", ""] }),
+      line("prices", "price", 1.7, { said: "plans", bold: true, on: ["head_bg", ""] }),
+      line("periods", "period", 0.85, {
+        said: "plans",
+        type: "price_typography",
+        on: ["head_bg", ""],
+      }),
+      line("descriptions", "desc", 0.85, { said: "plans", on: ["head_bg", ""] }),
+      line("highlighted column's name", "plan", 1.1, {
+        said: "plans",
+        bold: true,
+        color: "feat_head_color",
+        also: "plan_color",
+        on: ["feat_head_bg", ""],
+        when: hasFeatured,
+      }),
+      line("badge", "badge", 12, {
+        said: "plans",
+        bold: true,
+        always: "onAccent",
+        on: ["badge_bg", "accent"],
+        when: hasFeatured,
+      }),
+      line("features", "feature", 1, { said: "rows" }),
+      line("features on striped rows", "feature", 1, {
+        said: "rows",
+        on: ["stripe_bg", "surface"],
+        when: (s) => s.stripes === "yes",
+      }),
+      line("notes", "note", 0.82, { said: "rows", type: "feature_typography" }),
+      line("group headings", "group", 0.78, { said: "rows", bold: true, on: ["group_bg", ""] }),
+      line("values", "value", 1, { said: "rows" }),
+      line("values in the highlighted column", "value", 1, {
+        said: "rows",
+        on: ["feat_bg", ""],
+        when: hasFeatured,
+      }),
+      line("buttons' words", "btn_text", 1, { said: "plans", always: "link", on: ["btn_bg", ""] }),
+      { ...POINTED, said: "plans" },
+      line("highlighted button's words", "btn_text", 1, {
+        said: "plans",
+        color: "btn_feat_color",
+        always: "onAccent",
+        on: ["btn_feat_bg", "accent"],
+        when: hasFeatured,
+      }),
+    ],
+  },
+  "how-to": {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 1.5, { bold: true, tag: ["title_tag", "h2"] }),
+      line("description", "desc", 1.05, { said: "description" }),
+      line("time and cost", "meta", 0.9, {
+        said: "cost",
+        always: "text",
+        on: ["meta_bg", "surface"],
+      }),
+      line("list headings", "list_title", 0.78, {
+        said: "supplies",
+        bold: true,
+        always: "link",
+        on: ["list_bg", "surface"],
+      }),
+      line("lists", "list", 1, { said: "supplies", always: "text", on: ["list_bg", "surface"] }),
+      ...accented("numbers", "num", 1, "num_bg", { said: "steps", bold: true }),
+      line("step names", "step_title", 1.08, { said: "steps", bold: true }),
+      line("steps", "step_text", 1, { said: "steps" }),
+    ],
+  },
+  copyright: {
+    faces: [],
+    words: [
+      line("words", "text", 14, { said: "text" }),
+      line("link", "text", 14, {
+        said: "link_site",
+        color: "link_color",
+        also: "text_color",
+        hover: "link_color_hover",
+      }),
+    ],
+  },
+  "image-swap": {
+    faces: ["caption_bg"],
+    panel: (s) => (s.caption_position === "overlay" ? "picture" : undefined),
+    words: [
+      line("caption", "caption", 15, { always: "text", hover: "caption_color_hover" }),
+      line("caption when pointed at", "caption", 15, {
+        always: "text",
+        on: ["caption_bg_hover", ""],
+      }),
+    ],
+  },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],
@@ -425,6 +572,24 @@ function boxWords(): readonly Words[] {
     }),
     line("description", "desc", 1, { said: "description", hover: "desc_color_hover" }),
   ];
+}
+/** Words on the widget's accent, unless they have a background (`back`) of their own. */
+function accented(
+  what: string,
+  name: string,
+  size: number,
+  back: string,
+  more: Partial<Words>,
+): readonly Words[] {
+  const base = line(what, name, size, { ...more, always: "onAccent" });
+  const wanted = (s: Settings) => more.when?.(s) !== false;
+  return [
+    { ...base, on: [back, "accent"], when: (s) => wanted(s) && (Boolean(s[back]) || !s.accent) },
+    { ...base, on: ["accent", "accent"], when: (s) => wanted(s) && !s[back] && Boolean(s.accent) },
+  ];
+}
+function hasFeatured(s: Settings): boolean {
+  return Array.isArray(s.plans) && s.plans.some((p: Settings) => p.featured === "yes");
 }
 function tracked(s: Settings): boolean {
   return typeof s.current === "number" && s.current > 0;

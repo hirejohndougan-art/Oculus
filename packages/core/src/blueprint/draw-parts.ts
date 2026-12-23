@@ -27,6 +27,9 @@ export interface DrawSite {
   readonly link: (link: MenuLink) => string | undefined;
   readonly picture: (picture: PictureValue) => DrawnPicture | undefined;
   readonly richText: (content: TextValue) => string;
+  readonly name: string;
+  /** This year, for a copyright line. */
+  readonly year: number;
   readonly search: { readonly action: string; readonly name: string; readonly value: string };
   /** Oculus's own widgets (recently added, forms, the menu …), as markup. */
   readonly own: (element: WidgetElement, settings: Settings) => string | undefined;
@@ -49,6 +52,16 @@ export interface DrawSite {
     readonly originalPrice: string;
     readonly salePrice: string;
     readonly notIncluded: string;
+    /** The same two in a table's cells. */
+    readonly included: string;
+    readonly leftOut: string;
+    readonly comparison: string;
+    /** A score in words: "8.5 out of 10". */
+    readonly outOf: (score: string, most: string) => string;
+    readonly time: string;
+    readonly cost: string;
+    readonly hours: (count: string) => string;
+    readonly minutes: (count: string) => string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

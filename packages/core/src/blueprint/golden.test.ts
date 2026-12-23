@@ -46,6 +46,8 @@ const site: DrawSite = {
     blocks
       .map((b) => (b.type === "paragraph" ? `<p>${b.runs.map((r) => r.text).join("")}</p>` : ""))
       .join(""),
+  name: "Site",
+  year: 2026,
   search: { action: "/", name: "s", value: "" },
   own: () => undefined,
   words: {
@@ -63,6 +65,14 @@ const site: DrawSite = {
     originalPrice: "Original price:",
     salePrice: "Sale price:",
     notIncluded: "(not included)",
+    included: "Included",
+    leftOut: "Not included",
+    comparison: "Comparison table",
+    outOf: (score, most) => `${score} out of ${most}`,
+    time: "Time",
+    cost: "Cost",
+    hours: (count) => `${count} hr`,
+    minutes: (count) => `${count} min`,
     widget: (n) => n,
   },
 };
@@ -114,7 +124,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(26);
+    expect(Object.keys(golden.plain)).toHaveLength(31);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

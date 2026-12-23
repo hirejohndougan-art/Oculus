@@ -38,6 +38,23 @@ const OWN_RULES = [
   ".bpb-cta.bpb-cta--cover.bpb-cta--no-image,a.bpb-cta.bpb-cta--cover.bpb-cta--no-image:hover{color:var(--bpb-c-onAccent)}.bpb-cta--cover.bpb-cta--no-image .bpb-cta__bg{background-image:none}",
   ".bpb-cta--classic{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb-cta__desc,.bpb-hcard__text{opacity:1}",
   ".bpb-hcard__tag{font-size:12px;background:rgba(8,12,16,.6)}",
+  ".bpb-review{background:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border);--bpb-review-track:var(--bpb-c-border)}",
+  ".bpb-review__item,.bpb-review__score-label,.bpb-howto__list-title{color:var(--bpb-c-link)}",
+  ".bpb-review__score--box .bpb-review__score-num,.bpb-review__btn,.bpb-review__btn:hover,.bpb-howto__num,.bpb-cmp__badge,.bpb-cmp__btn:hover,.bpb-cmp .is-featured .bpb-cmp__btn{color:var(--bpb-c-onAccent)}",
+  ".bpb-review__pc,.bpb-review__footer,.bpb-howto__needs,.bpb-howto__meta-item{background:var(--bpb-c-surface);color:var(--bpb-c-text)}",
+  ":is(.bpb-review__summary,.bpb-review__crit-num,.bpb-howto__desc,.bpb-howto__meta-label,.bpb-cmp__note,.bpb-cmp__period,.bpb-cmp__desc,.bpb-cmp__group th,.bpb-cmp__list .bpb-cmp__list-group){opacity:1}",
+  ".bpb-howto{--bpb-howto-line:var(--bpb-c-border)}",
+  ".bpb-cmp{--bpb-cmp-line:var(--bpb-c-border);--bpb-cmp-stripe:var(--bpb-c-surface);--bpb-cmp-feat-bg:color-mix(in srgb,var(--bpb-c-accent) 6%,transparent);color:var(--bpb-c-text)}",
+  ".bpb-cmp__scroll,.bpb-cmp__table tbody th,.bpb-cmp__corner,.bpb-cmp__group th,.bpb-cmp__card{background:var(--bpb-c-page)}",
+  ".bpb-cmp__badge{font-size:12px}.bpb-cmp__btn{color:var(--bpb-c-link)}.bpb-cmp__no{color:var(--bpb-c-muted)}.bpb-cmp__yes{color:var(--bpb-c-link);background:color-mix(in srgb,var(--bpb-c-link) 12%,transparent)}",
+  ".bpb-iswap__caption:not(.bpb-iswap__caption--overlay){color:var(--bpb-c-text)}",
+  // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
+  ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
+  ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",
+  ...Array.from(
+    { length: 12 },
+    (_, i) => `.bpb-cmp--cols-${String(i + 1)}{--bpb-cmp-cols:${String(i + 1)}}`,
+  ),
   // How full each mark of a rating is, by tenths.
   ...Array.from(
     { length: 11 },

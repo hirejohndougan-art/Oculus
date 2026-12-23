@@ -157,6 +157,28 @@ const base = {
   },
   "call-to-action": { link: { link: { type: "home" } } },
   "hover-card": { link: { link: { type: "home" } } },
+  "review-box": {
+    link: { link: { type: "home" } },
+    criteria: [entry({ label: "Guide", score: 9 })],
+  },
+  "comparison-table": {
+    plans: [
+      entry({ title: "Friend", price: "$25", link: { link: { type: "home" } } }),
+      { _id: "bb2", title: "Family", featured: "yes", badge: "Popular" },
+    ],
+    rows: [
+      entry({ label: "Visits", values: "yes | Up to 4" }),
+      { _id: "bb2", label: "Events", heading: "yes" },
+      { _id: "bb3", label: "Talks", note: "Six a year", values: "no" },
+    ],
+  },
+  "how-to": {
+    steps: [entry({ title: "Gloves", text: [{ type: "paragraph", runs: [{ text: "First" }] }] })],
+  },
+  "image-swap": {
+    image: { recordId: RECORD, alt: "A pier" },
+    hover_image: { recordId: RECORD, alt: "Later" },
+  },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {

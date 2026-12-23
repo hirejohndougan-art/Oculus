@@ -195,6 +195,8 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "text-editor",
   "button-group",
   "icon-list",
+  "social-icons",
+  "copyright",
   "spacer",
   "divider",
   "oculus-block",

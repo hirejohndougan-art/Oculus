@@ -17,6 +17,7 @@ import {
   fontStack,
   settingBlock,
   type Setting,
+  type TextValue,
   type ThemeFont,
 } from "@oculus/core/blueprint";
 import { t } from "../../../i18n";
@@ -26,6 +27,7 @@ import canvasCssUrl from "../canvas/canvas.css?url";
 import canvasUrl from "../canvas/canvas.js?url";
 import type { BlueprintConfig } from "../open";
 import { isPart, type EditedSite, type Target } from "./site";
+import { richHtml } from "./values";
 
 /** How wide a boxed section's content is: the public pages' own width. */
 const CONTENT_WIDTH = "62rem";
@@ -143,8 +145,19 @@ const editorControl = (control: Setting): object =>
   control.type === "block" ? { type: "hidden" } : {};
 
 /** Defaults are stored values; only formatted text looks different in the editor. */
-const editorDefault = (control: Setting): unknown =>
-  control.type === "wysiwyg" && Array.isArray(control.default) ? "" : control.default;
+function editorDefault(control: Setting): unknown {
+  if (control.type === "wysiwyg" && Array.isArray(control.default)) return "";
+  const rich = control.fields?.filter((f) => f.type === "wysiwyg").map((f) => f.name) ?? [];
+  if (rich.length === 0 || !Array.isArray(control.default)) return control.default;
+  return (control.default as readonly Record<string, unknown>[]).map((entry) => ({
+    ...entry,
+    ...Object.fromEntries(
+      rich.flatMap((k) =>
+        Array.isArray(entry[k]) ? [[k, richHtml(entry[k] as TextValue, [])]] : [],
+      ),
+    ),
+  }));
+}
 
 export interface OpenWith {
   readonly site: EditedSite;

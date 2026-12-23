@@ -98,6 +98,8 @@ export function blueprintHtml(
     link: shown.href,
     picture: (p) => pictureOf(p, shown),
     richText: (content) => draw.richText(content).toString(),
+    name: look.siteName,
+    year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),
     words: {
@@ -116,6 +118,14 @@ export function blueprintHtml(
       originalPrice: pt(look.language, "public.blueprint.original_price"),
       salePrice: pt(look.language, "public.blueprint.sale_price"),
       notIncluded: pt(look.language, "public.blueprint.not_included"),
+      included: pt(look.language, "public.blueprint.included"),
+      leftOut: pt(look.language, "public.blueprint.left_out"),
+      comparison: pt(look.language, "public.blueprint.comparison"),
+      outOf: (score, most) => pt(look.language, "public.blueprint.out_of", { score, most }),
+      time: pt(look.language, "public.blueprint.time"),
+      cost: pt(look.language, "public.blueprint.cost"),
+      hours: (count) => pt(look.language, "public.blueprint.hours", { count }),
+      minutes: (count) => pt(look.language, "public.blueprint.minutes", { count }),
       widget: () => "",
     },
   });

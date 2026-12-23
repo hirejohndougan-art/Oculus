@@ -32,7 +32,9 @@ export function cssRules(css: string): string[] {
 export function tidyHtml(html: string): string {
   return (
     html
-      .replace(/<br \/>\n?/g, "<br>")
+      .replace(/<br ?\/?>\n?/g, "<br>")
+      // Facts for search engines, in a script: the public pages run none.
+      .replace(/<script type="application\/ld\+json">.*?<\/script>/gs, "")
       // A rating's share of its stars is a class here: the public pages take no inline style.
       .replace(
         / (?:style="(?:width: |--bpb-fill:)[\d.]+%"|bpb-stars__row--w\d+|bpb-rating__icon--f\d+|style="background-image: url\([^)]*\);"|bpb-dheading--animate)/g,
@@ -40,6 +42,12 @@ export function tidyHtml(html: string): string {
       )
       // Said by a word of the site's own, which the tests leave empty.
       .replace(/ \(opens in a new tab\)"/g, '"')
+      // Shares of a whole and a table's columns are classes here too.
+      .replace(/ style="(?:width:[\d.]+%|--bpb-review-p: [\d.]+;|--bpb-cmp-cols: \d+;)"/g, "")
+      .replace(/ (?:bpb-p--\d+|bpb-cmp--cols-\d+)/g, "")
+      .replace(/ href="[^"]*" rel="home"/g, ' rel="home"')
+      .replace(/(\d+ (?:hr|min))s\b/g, "$1")
+      .replace(/="Open link"/g, '="Link"')
       // Oculus calls it by its own name everywhere.
       .replace(/="RSS feed"/g, '="RSS"')
       .replace(/&#039;/g, "&#39;")

@@ -9,6 +9,7 @@ import { SHAPES } from "./art.js";
 import { colorCss, text } from "./css.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
+import { TABLE_DRAWS } from "./draw-tables.js";
 import {
   attributes,
   escapeText,
@@ -163,6 +164,7 @@ function drawWidget(element: WidgetElement, s: Settings, site: DrawSite): string
 const DRAWS: Readonly<Record<string, Draw>> = {
   ...CONTENT_DRAWS,
   ...PROMOTION_DRAWS,
+  ...TABLE_DRAWS,
 
   heading(s, site) {
     const title = text(s.title);
