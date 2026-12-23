@@ -162,3 +162,51 @@ export function valuationText(value: { amount: string; currency: string } | unde
 
 export const RESTRICTED_NOTE =
   "Who lent or borrowed, the valuation, the insurance, the terms and the notes are only shown to people who may edit every record on this loan.";
+
+/** One loan's agreement, filled in (S-472): `GET /api/loans/:id/agreement`. */
+export interface FilledAgreement {
+  readonly loanId: string;
+  readonly number: string;
+  readonly direction: "in" | "out";
+  readonly organizationName: string;
+  readonly otherParty: string;
+  readonly wordingVersion: number;
+  readonly paragraphs: readonly string[];
+  readonly items: readonly { readonly recordId: string; readonly title: string }[];
+}
+
+/** An agreed loan with something owed, ending soon or past its end (S-472). */
+export interface LoanDue {
+  readonly loanId: string;
+  readonly number: string;
+  readonly direction: "in" | "out";
+  readonly purpose?: string;
+  readonly endOn: string;
+  readonly overdue: boolean;
+  readonly owed: number;
+  readonly remindedAt?: string;
+}
+
+/** The organization's agreement wording (S-472); version 0 is the starter. */
+export interface AgreementWordings {
+  readonly wordings: readonly {
+    readonly direction: "in" | "out";
+    readonly version: number;
+    readonly body: string;
+    readonly savedBy?: string;
+    readonly savedAt?: string;
+  }[];
+  readonly blanks: readonly { readonly key: string; readonly means: string }[];
+  readonly mayChange: boolean;
+}
+
+/** The loan as the server takes it: without its own `id` and `organizationId`. */
+export function loanForSave(loan: LoanBody, items: readonly LoanItem[]): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(loan)) {
+    if (key === "id" || key === "organizationId" || key === "restricted") continue;
+    body[key] = value;
+  }
+  body.items = items;
+  return body;
+}

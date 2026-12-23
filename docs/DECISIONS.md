@@ -6354,3 +6354,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
+## D-690 — A loan's agreement, exit and reminders (S-472; 2026-12-23, chat L3; builds on D-044, D-196, D-354, D-469)
+
+- **Agreement:** the organization's own wording per direction, plain text with blanks, each save a new version (`loan_agreement_wordings`, 0700); core's starter until then. Filled on the server for people who may edit every record the loan names; read by editors, changed by people who may publish. Nothing filled in is stored.
+- **A loan's exit is its move and its receipt,** not an exit record: D-354 keeps loans out of `exits`, so one departure is never written twice.
+- **Reminders** go to staff who may edit the loan, sent by a person, once a week at most, and never say who lent or borrowed; only which loans, when and how many people are kept (`loan_reminders`).
+- **Rejected:** deed templates for loans (donor permissions, signing links); emailing borrowers (a wrong address would tell a stranger what is out).

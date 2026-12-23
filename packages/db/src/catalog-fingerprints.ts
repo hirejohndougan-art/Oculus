@@ -3004,4 +3004,16 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
   },
+  "0700_loan_agreements_and_reminders.sql": {
+    file: "6d78e079cfbed8ef7339d517338d0613446c2fd674bb5c0bdb0fb0361a4eb0da",
+    tables: "1810bb217d7fccd5b997f85a66e2805c217701d6f4fc84c6bcebb498946eb364",
+    columns: "132a8e2583de1d6c29aa2e8b7e5f1b64c4d494630f856171e8c2863bb530c03a",
+    constraints: "8ac17ae82c2389cb73d2b26ba13754f6abfaac239f15dfec0af54f7cf18e8f23",
+    indexes: "a41630edc8e71852a8a0c9735edbb96a85a440c674fb28ca63176332df4bf19e",
+    views: "30a1ec5fd0f62350c77743fc2031db4281aa5957952c231555c46107752fa4df",
+    functions: "69277bb7c11d0dd38f1f836a90a41301bb7be5f7fb6b0fb5b970345fadd4bb8f",
+    triggers: "6feedf0e88a3d9bba3d33157bdd2e0cf1d093de358d8ebd8a0ed0adc03cf3633",
+    types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
+  },
 };

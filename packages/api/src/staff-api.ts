@@ -302,6 +302,7 @@ import type {
   CommunityInvitationMailInput,
   DeedFormLinkMailInput,
   MembershipReminderMailInput,
+  LoanReminderMailInput,
   PolicyReminderMailInput,
 } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -591,6 +592,15 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/value-at-risk" },
   { method: "GET", path: "/api/policy-reminders" },
   { method: "POST", path: "/api/policy-reminders" },
+] as const);
+
+/** Loan agreements, loans due back and their reminders (S-472), their module loaded on first use. */
+export const LOAN_PAPER_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/loan-agreement-wordings" },
+  { method: "PUT", path: "/api/loan-agreement-wordings/:direction" },
+  { method: "GET", path: "/api/loans/:id/agreement" },
+  { method: "GET", path: "/api/loans/due" },
+  { method: "POST", path: "/api/loan-reminders" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -924,6 +934,10 @@ export interface StaffApiOptions {
   /** Renewal reminders (T-142g2): the mailer's delivery, when mail is set up. */
   readonly memberships?: {
     readonly remind?: (message: MembershipReminderMailInput) => Promise<void>;
+  };
+  /** Loans due back, to staff (S-472): the mailer's delivery, when mail is set up. */
+  readonly loans?: {
+    readonly remind?: (message: LoanReminderMailInput) => Promise<void>;
   };
   /** Policy renewal reminders to staff (T-170c2b): the mailer's delivery, when mail is set up. */
   readonly insurance?: {
@@ -4084,6 +4098,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         remind: options.insurance?.remind,
+      }),
+    ),
+    // Loan agreements, loans due back and their reminders (S-472, D-690).
+    ...lazyRoutes(LOAN_PAPER_ROUTES, async () =>
+      (await import("./loan-papers-api.js")).loanPaperApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.loans?.remind,
       }),
     ),
     // Unfinished wizards (T-179, D-385).

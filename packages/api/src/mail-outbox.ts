@@ -180,7 +180,10 @@ export function laneOf(kind: MailKind): MailLane {
     kind === "system_manager_notice" ||
     kind === "item_messages"
     ? "notice"
-    : kind === "membership_reminder" || kind === "policy_reminder" || kind === "setup_test"
+    : kind === "membership_reminder" ||
+        kind === "policy_reminder" ||
+        kind === "loan_reminder" ||
+        kind === "setup_test"
       ? "bulk"
       : kind === "visitor_code"
         ? "visitor"

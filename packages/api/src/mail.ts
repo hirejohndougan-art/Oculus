@@ -75,6 +75,8 @@ import {
   type DeedFormLinkMailInput,
   type MembershipReminderMailInput,
   renderMembershipReminder,
+  type LoanReminderMailInput,
+  renderLoanReminder,
   type PolicyReminderMailInput,
   renderPolicyReminder,
   renderPasswordChanged,
@@ -408,6 +410,8 @@ export interface Mailer {
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
   /** An insurance policy renewal reminder to staff (T-170c2b): a notice, no token. */
   readonly deliverPolicyReminder: (message: PolicyReminderMailInput) => Promise<void>;
+  /** Loans due back, to staff (S-472): a notice, no token. */
+  readonly deliverLoanReminder: (message: LoanReminderMailInput) => Promise<void>;
   /** An invitation to describe an item (T-174), to the community, family or person. */
   readonly deliverCommunityInvitation: (
     message: CommunityInvitationMailInput,
@@ -498,6 +502,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("membership_reminder", undefined, () => renderMembershipReminder(message)),
     deliverPolicyReminder: (message) =>
       hand("policy_reminder", undefined, () => renderPolicyReminder(message, origin)),
+    deliverLoanReminder: (message) =>
+      hand("loan_reminder", undefined, () => renderLoanReminder(message, origin)),
     deliverUpdateRolledBack: (message) =>
       hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
     deliverSystemManagerNotice: (message) =>

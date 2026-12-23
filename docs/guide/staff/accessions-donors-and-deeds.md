@@ -105,7 +105,15 @@ These are built or being built, and described in your install's notes, but **not
 
 A **loan** is one agreement with one lender (a loan in) or one borrower (a loan out), for a fixed period with a required end date. The records it names move under it, and where an item is stays in its move log. Loans are staff only.
 
-**Loans are not in Oculus yet.** Their rules are built, and their screens (**Loan book**, **Overdue**, **Unexplained moves** and a page for each loan) exist but have not been merged or reviewed. Even there, nothing lets you create a loan, record a move or a return, or extend one; those screens are still to be built. So there are no steps to follow yet; this guide will have them when there are. What is already decided:
+**A loan out, start to finish** (each step is on the loan's own page, under **Next steps**):
+
+1. **Lend an item** (Guided wizards) records the request.
+2. **Print the loan agreement** fills in your own wording. Change that wording at **See the wording**; the starter is a place to begin, not legal advice.
+3. **Record the signed agreement** marks the loan as agreed. Nothing can leave before that.
+4. **Send the items out** records each item's condition, where it goes and the day, then offers the receipt.
+5. **Due back soon** (in the sidebar) lists loans ending soon and can email the staff who look after them. Nothing is sent to the borrower.
+6. **Record items going back** shows what was found before each item left beside what you find now. Items can come back in more than one trip.
+7. **Close the loan** once everything is settled.
 
 - **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
 - **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).

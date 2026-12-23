@@ -116,8 +116,9 @@ describe("the sidebar in folding groups", () => {
     ).toBe("page");
     const visitors = heading(nav, /Loans and visitors/);
     expect(visitors.getAttribute("aria-expanded")).toBe("false");
-    // Its loans, reading room and exhibitions links, and Use of collections (S-616).
-    expect(visitors.textContent).toContain("4 pages");
+    // Its loans (Due back soon among them, S-472), reading room and exhibitions
+    // links, and Use of collections (S-616).
+    expect(visitors.textContent).toContain("5 pages");
     expect(within(nav).queryByRole("link", { name: "Overdue" })).toBeNull();
     // Abilities still decide: no design right, so no Design link anywhere.
     expect(within(nav).queryByRole("link", { name: "Design", hidden: true })).toBeNull();

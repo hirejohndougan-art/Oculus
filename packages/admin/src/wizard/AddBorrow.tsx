@@ -23,7 +23,7 @@ import styles from "../records/Records.module.css";
 import type { LoanView } from "../loans/model";
 import { CONDITION_CHOICES, DayInput, todayText } from "./AddLoan";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
-import { newWizardDraftId, type WizardStep } from "./model";
+import type { WizardStep } from "./model";
 
 export const ADD_BORROW = "add-borrow";
 
@@ -180,18 +180,17 @@ export function borrowNote(a: BorrowAnswers, notSure: readonly string[]): string
   return lines.join(" ").slice(0, 2000);
 }
 
-/** The loan the answers make, as `POST /api/loans` takes it. */
+/**
+ * The loan the answers make, as `POST /api/loans` takes it: the server gives
+ * it its ID and its organization, and refuses a loan that brings its own.
+ */
 export function borrowBody(
   a: BorrowAnswers,
   notSure: readonly string[],
-  organizationId: string,
-  id: string,
   today: string,
 ): Record<string, unknown> {
   const asked = (key: string) => !notSure.includes(key);
   const loan: Record<string, unknown> = {
-    id,
-    organizationId,
     direction: "in",
     number: a.number.trim(),
     agentId: a.agentId,
@@ -519,10 +518,9 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
         void navigate("/loans");
       }}
       save={async (a, notSure) => {
-        const id = newWizardDraftId();
         const saved = await api<LoanView>("/api/loans", {
           method: "POST",
-          body: { loan: borrowBody(a, notSure, organizationId, id, todayText()) },
+          body: { loan: borrowBody(a, notSure, todayText()) },
         });
         // The loan is saved; a check that fails now is said so, never retried
         // by saving the loan again (it would be a second loan).

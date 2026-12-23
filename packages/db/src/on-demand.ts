@@ -376,6 +376,15 @@ export {
   readTreatment,
   readTreatmentHistory,
 } from "./treatments.js";
+// Loan agreement wording and reminders (S-472, D-690).
+export {
+  MAX_REMINDER_LOANS,
+  insertAgreementWording,
+  insertLoanReminderBatch,
+  lastLoanReminders,
+  readAgreementWordings,
+  type StoredAgreementWording,
+} from "./loan-papers.js";
 // The page builder's saved templates (T-131l) and its pages' revisions
 // (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
 export {

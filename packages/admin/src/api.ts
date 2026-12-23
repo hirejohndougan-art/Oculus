@@ -318,6 +318,20 @@ export function problemText(error: unknown): string {
   }
 }
 
+/** The server's own words for what is wrong (each issue's message), or `problemText`. */
+export function serverWords(error: unknown): string {
+  const issues = error instanceof ApiError && error.status === 422 ? error.body.issues : undefined;
+  if (Array.isArray(issues)) {
+    const words = issues
+      .map((i: unknown) =>
+        typeof i === "object" && i !== null ? (i as { message?: unknown }).message : undefined,
+      )
+      .filter((m): m is string => typeof m === "string" && m !== "");
+    if (words.length > 0) return [...new Set(words)].slice(0, 5).join(" ");
+  }
+  return problemText(error);
+}
+
 /** "about 2 minutes", "15 seconds". */
 export function waitText(seconds: number): string {
   if (seconds < 60) return `${String(Math.ceil(seconds))} seconds`;

@@ -5,17 +5,16 @@
  * as a loan with the status "requested" through `POST /api/loans`, exactly
  * as the loan screen's own save does, so the server's checks apply (the
  * dates, the lender's own items, one borrower at a time, what the person may
- * edit). What follows on the loan's own screen, not here: the condition
- * check before it leaves, the loan agreement from a template, object exit,
- * the reminders before the return date (the overdue list) and the return
- * with its own condition check. The order follows Spectrum 5.1's loan-out
+ * edit). What follows is on the loan's own screen (S-472): its agreement
+ * from the organization's wording, sending the items out, reminders before
+ * the return date and the return with its own condition check. The order follows Spectrum 5.1's loan-out
  * procedure (a reference only).
  */
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
 import { api } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
@@ -23,7 +22,7 @@ import { useSiteAbilities } from "../records/queries";
 import styles from "../records/Records.module.css";
 import type { LoanView } from "../loans/model";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
-import { newWizardDraftId, type WizardStep } from "./model";
+import type { WizardStep } from "./model";
 
 export const ADD_LOAN = "add-loan";
 
@@ -168,18 +167,17 @@ export function decodeLoan(raw: unknown): LoanAnswers | undefined {
   return out as unknown as LoanAnswers;
 }
 
-/** The loan the answers make, as `POST /api/loans` takes it. */
+/**
+ * The loan the answers make, as `POST /api/loans` takes it: the server gives
+ * it its ID and its organization, and refuses a loan that brings its own.
+ */
 export function loanBody(
   a: LoanAnswers,
   notSure: readonly string[],
-  organizationId: string,
-  id: string,
   today: string,
 ): Record<string, unknown> {
   const asked = (key: string) => !notSure.includes(key);
   const loan: Record<string, unknown> = {
-    id,
-    organizationId,
     direction: "out",
     number: a.number.trim(),
     agentId: a.agentId,
@@ -514,10 +512,9 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
         void navigate("/loans");
       }}
       save={async (a, notSure) => {
-        const id = newWizardDraftId();
         const saved = await api<LoanView>("/api/loans", {
           method: "POST",
-          body: { loan: loanBody(a, notSure, organizationId, id, todayText()) },
+          body: { loan: loanBody(a, notSure, todayText()) },
         });
         // The loan is saved; a check that fails now is said so, never retried
         // by saving the loan again (it would be a second loan).
@@ -535,6 +532,13 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
         return {
           title: `loan ${saved.loan.number}`,
           href: `/loans/${saved.loan.id}`,
+          after: (
+            <p>
+              <TextLink href={`/loans/${saved.loan.id}/agreement`}>
+                {t("admin.loans.steps.agreement")}
+              </TextLink>
+            </p>
+          ),
           ...(failed === 0
             ? {}
             : {

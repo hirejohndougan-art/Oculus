@@ -240,6 +240,7 @@ import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
+import type { LoanPaperOperations } from "./loan-papers.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1058,6 +1059,7 @@ export interface RecordService
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
+    LoanPaperOperations,
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
@@ -7689,6 +7691,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "recordPolicyReminders",
         "policyReminderBatches",
         "valueAtRisk",
+      ],
+    ),
+    // Loan agreements from a template, loans due back and their reminders (S-472, D-690).
+    ...onDemand<LoanPaperOperations>(
+      async () => (await import("./loan-papers.js")).loanPaperOperations(run),
+      [
+        "loanAgreementWordings",
+        "saveLoanAgreementWording",
+        "loanAgreement",
+        "loansDue",
+        "loanReminderPlan",
+        "recordLoanReminders",
       ],
     ),
     // Unfinished wizards (T-179, D-385).

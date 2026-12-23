@@ -38,7 +38,7 @@ export function PhasePill(props: { readonly phase: string }) {
   );
 }
 
-function failure(error: unknown) {
+export function failure(error: unknown) {
   return (
     <Note tone="amber" alert>
       {error instanceof ApiError && error.status === 403 ? LOANS_NOT_PERMITTED : problemText(error)}
@@ -46,7 +46,7 @@ function failure(error: unknown) {
   );
 }
 
-function Tabs() {
+export function Tabs() {
   return (
     <nav aria-label={t("admin.loans.loans.loan_screens")} className={styles.actions}>
       <NavLink className={styles.pageTab} to="/loans" end>
@@ -55,6 +55,9 @@ function Tabs() {
       <NavLink className={styles.pageTab} to="/loans/overdue">
         {t("admin.loans.loans.overdue")}
       </NavLink>
+      <NavLink className={styles.pageTab} to="/loans/due">
+        {t("admin.loans.due.title")}
+      </NavLink>
       <NavLink className={styles.pageTab} to="/loans/unexplained">
         {t("admin.loans.loans.unexplained_moves")}
       </NavLink>
@@ -62,7 +65,7 @@ function Tabs() {
   );
 }
 
-function Heading(props: { readonly title: string; readonly lead: string }) {
+export function Heading(props: { readonly title: string; readonly lead: string }) {
   return (
     <div className={styles.header}>
       <div>

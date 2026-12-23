@@ -82,6 +82,9 @@ export default defineConfig({
       "@oculus/core/assessments": fileURLToPath(
         new URL("./packages/core/src/assessments.ts", import.meta.url),
       ),
+      "@oculus/core/loan-agreements": fileURLToPath(
+        new URL("./packages/core/src/loan-agreements.ts", import.meta.url),
+      ),
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0700_loan_agreements_and_reminders.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -125,7 +125,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files: "d8bd31ff0e709d67",
     item_message_readers: "74fc5f612f3b9a79",
     item_messages: "d49a580c224af78f",
+    loan_agreement_wordings: "66a96399592b3b6b",
     loan_records: "8ded01cbbcdf0281",
+    loan_reminders: "a4d08dbb36c609fc",
     loan_versions: "3718afd854f11b5c",
     loans: "2105289d42d950ac",
     membership_level_versions: "f0932a79af89ee88",
@@ -428,7 +430,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files: "bc911b4af43f4d54",
     item_message_readers: "b58edc731ef74453",
     item_messages: "441ac6d51828a20a",
+    loan_agreement_wordings: "b81bfbcee4970b60",
     loan_records: "780284f567a6abe4",
+    loan_reminders: "a029af9d8e75449e",
     loan_versions: "850e81b688f97679",
     loans: "385f4169e3d2b700",
     membership_level_versions: "46b703eb55a8d008",
@@ -728,7 +732,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files: "8bffe16a9b08a8d5",
     item_message_readers: "9ab8515d0db1ff7c",
     item_messages: "28d44c1d62e0c2a0",
+    loan_agreement_wordings: "93e91528954f2beb",
     loan_records: "4396768fcf60253f",
+    loan_reminders: "910217ae9da55e23",
     loan_versions: "ae400be1ffb63698",
     loans: "558367a1d1c87879",
     membership_level_versions: "552f394274493549",
@@ -1026,7 +1032,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files: "3aede297ac18cbc1",
     item_message_readers: "3c8d047eaff62063",
     item_messages: "731fb70d910816ca",
+    loan_agreement_wordings: "fd96e9d3ebe7c90f",
     loan_records: "b81ca6dddbeb1bfc",
+    loan_reminders: "a8143d458dd480ed",
     loan_versions: "dd8ebb2006a1d258",
     loans: "9dc38659eeada1a6",
     membership_level_versions: "3286ba6ca8ad0936",
@@ -1320,6 +1328,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files_check: "e66db6599209bd98",
     item_message_readers_check: "77d0bbb511b720ec",
     item_messages_check: "55dbe33ca703076f",
+    loan_agreement_wordings_stamp: "6dbcefd78de32395",
+    loan_reminders_stamp: "4d0661636be2cf94",
     loans_after: "5d58c584076ddb68",
     loans_guard: "7ec136cb8c5f39ab",
     membership_levels_after: "947c04c7b6649217",
@@ -1684,6 +1694,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     item_message_files: "2ff7c67df13c8982",
     item_message_readers: "d7a59c005ab56acf",
     item_messages: "e2bd0debcd5f42ee",
+    loan_agreement_wordings: "148e2ebaf7be01aa",
+    loan_reminders: "93e5427e76c5b74f",
     loans: "63657de961271778",
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",

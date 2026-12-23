@@ -49,6 +49,7 @@ export type MailKind =
   | "deed_copy"
   | "membership_reminder"
   | "policy_reminder"
+  | "loan_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
@@ -1160,6 +1161,87 @@ export function renderPolicyReminder(input: PolicyReminderMailInput, origin: str
     "policy_reminder",
     to,
     one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
+/** The most loans one staff reminder lists (S-472). */
+export const MAX_LOAN_REMINDER_LINES = 100;
+
+/** What `renderLoanReminder` needs (S-472, D-690). */
+export interface LoanReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** The loans in the batch this person may change: never who lent or borrowed, or a value. */
+  readonly loans: readonly {
+    readonly number: string;
+    readonly direction: "in" | "out";
+    /** `YYYY-MM-DD`. */
+    readonly endOn: string;
+    /** How many items are still owed. */
+    readonly owed: number;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/**
+ * Loans due back (S-472), to one member of staff who may change every loan
+ * listed: its number, which way it went, its end day and how many items are
+ * still owed, then the sender's own words, then a link to sign in. Never who
+ * lent or borrowed, a value or an item's name (D-196). Control characters
+ * refused.
+ */
+export function renderLoanReminder(input: LoanReminderMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.loans;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_LOAN_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const lines = input.loans.map((l) => {
+    const number = checkName(l.number);
+    if (typeof l.endOn !== "string" || !DAY.test(l.endOn)) throw new MailContentError("bad_value");
+    if (!Number.isSafeInteger(l.owed) || l.owed < 1) throw new MailContentError("bad_value");
+    const items = `${String(l.owed)} ${l.owed === 1 ? "item" : "items"}`;
+    return {
+      text:
+        l.direction === "out"
+          ? `Loan out ${number}: ${items} due back here by ${l.endOn}.`
+          : `Loan in ${number}: ${items} due back to the lender by ${l.endOn}.`,
+    };
+  });
+  const one = lines.length === 1;
+  const parts: Part[] = [
+    {
+      text: one
+        ? `A loan of ${organization} is due back:`
+        : `These loans of ${organization} are due back:`,
+    },
+    ...lines,
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({
+    text: "Sign in to Oculus to see the loans (Loans, then Due back soon). You were sent this because you may change them.",
+  });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(
+    "loan_reminder",
+    to,
+    one ? "A loan is due back" : "Loans are due back",
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,

@@ -24,7 +24,7 @@ import {
   type SetStateAction,
 } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
-import { problemText } from "../api";
+import { problemText, serverWords } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
@@ -330,7 +330,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         setPosition({ step: "saved", notSure: [] });
       }
     } catch (error) {
-      setProblem(error instanceof WizardProblem ? error.message : problemText(error));
+      setProblem(error instanceof WizardProblem ? error.message : serverWords(error));
     } finally {
       setBusy(false);
     }

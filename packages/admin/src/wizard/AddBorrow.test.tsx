@@ -7,7 +7,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import {
   arrivalChecks,
@@ -93,7 +93,6 @@ describe("Borrow an item (T-185)", () => {
     const loan = (post?.body as { loan: Record<string, unknown> }).loan;
     expect(loan).toMatchObject({
       direction: "in",
-      organizationId: ORG_A,
       number: "2026-B-1",
       agentId: LENDER,
       beginOn: "2026-06-01",
@@ -102,6 +101,9 @@ describe("Borrow an item (T-185)", () => {
       insurance: "Insured by the lender.",
       items: [{ recordId: PRINT }],
     });
+    // The server gives it its ID and organization (S-472: these loans were never saved).
+    expect(loan).not.toHaveProperty("id");
+    expect(loan).not.toHaveProperty("organizationId");
     expect(loan).not.toHaveProperty("purpose");
     expect(String(loan.note)).toContain("Invented print (L-77)");
     expect(String(loan.note)).toContain("Kept and shown: Case 4.");
@@ -133,16 +135,14 @@ describe("Borrow an item (T-185)", () => {
     if (answers === undefined) throw new Error("expected answers");
     expect(borrowNote(answers, [])).toBe("Lender's numbers: Print (L-1). Kept and shown: Case 4.");
     expect(borrowNote(answers, ["kept"])).toBe("Lender's numbers: Print (L-1).");
-    const body = borrowBody(answers, [], ORG_A, LOAN, "2026-05-01");
+    const body = borrowBody(answers, [], "2026-05-01");
     expect(body).toMatchObject({
       direction: "in",
       number: "B-1",
       valuation: { amount: "10.50", currency: "USD" },
       insurance: "Insured by us while it is here.",
     });
-    expect(borrowBody(answers, ["insurance"], ORG_A, LOAN, "2026-05-01")).not.toHaveProperty(
-      "valuation",
-    );
+    expect(borrowBody(answers, ["insurance"], "2026-05-01")).not.toHaveProperty("valuation");
     expect(arrivalChecks(answers, [], LOAN, "2026-05-01").map((c) => c.check.reason)).toEqual([
       "loan_in",
       "loan_in",
