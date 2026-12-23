@@ -5,7 +5,7 @@
 // urgent banner until a system manager says they looked; and it says so when
 // email isn't set up. Emails go to a list here only. Everything is invented.
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,11 +14,15 @@ import { sql } from "@oculus/db";
 import { saveFixityCheck } from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { actorOf } from "../../service/src/people.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { sendFixityAlerts, startFixityAlerts } from "./fixity-alerts.js";
 import { renderFixityFailed, type FixityFailedMailInput } from "./mail-messages.js";
 import { laneOf } from "./mail-outbox.js";
+import type { Mailer } from "./mail.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
@@ -269,6 +273,57 @@ describe("failed fixity checks, told (S-596)", () => {
     expect(mails.map((m) => m.email)).toEqual([MANAGERS[1]]);
     expect(logged).toEqual(["service_error fixityAlerts", "fixity_alerts"]);
   });
+
+  it("runs in the server's background job once email is set up", async () => {
+    const found = await attach("invented-found.tif");
+    await saveFixityCheck(w.db, w.a, found, "missing");
+    const build = mkdtempSync(join(tmpdir(), "oculus-fixity-admin-"));
+    writeFileSync(join(build, "index.html"), "<!doctype html><title>Oculus</title>");
+    const managers = await w.db.rows<{ email: string }>(
+      sql`SELECT email FROM public.users WHERE system_admin AND disabled_at IS NULL`,
+    );
+    const nothing = (): Promise<void> => Promise.resolve();
+    const server = async (realSender: boolean): Promise<void> => {
+      const running = await buildAdminServer({
+        db: w.db,
+        env: {
+          NODE_ENV: "development",
+          OCULUS_ORIGINS: "http://localhost",
+          OCULUS_ADMIN_ORIGIN: "http://localhost",
+          OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+          OCULUS_FILES_DIR: dir,
+        },
+        adminFiles: loadAdminFiles(build),
+        log: () => undefined,
+        mailer: {
+          deliverReset: nothing,
+          deliverInvitation: nothing,
+          deliverEnrolment: nothing,
+          deliverPasswordChanged: nothing,
+          deliverAlert: nothing,
+          outbox: { room: () => 100 },
+          deliverFixityFailed: (m: FixityFailedMailInput) => {
+            mails.push(m);
+            return Promise.resolve();
+          },
+          realSender,
+          close: nothing,
+        } as unknown as Mailer,
+        housekeeping: { cleanupFirstAfterMs: 60_000, noticesEveryMs: 10 },
+      });
+      const deadline = Date.now() + (realSender ? 15_000 : 300);
+      while (mails.length < managers.length && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await running.close();
+    };
+    await server(false);
+    expect(mails).toEqual([]);
+    await server(true);
+    expect(managers.length).toBeGreaterThan(0);
+    expect(mails.map((m) => m.email).sort()).toEqual(managers.map((m) => m.email).sort());
+    rmSync(build, { recursive: true, force: true });
+  }, 40_000);
 });
 
 describe("renderFixityFailed", () => {
