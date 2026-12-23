@@ -6346,3 +6346,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What it opens:** the public reader's transaction names the session's hash (`oculus.visitor_session`; `asVisitor`, `visitorReads`), and 0660's `visitor_sees_protocol` checks it live inside `record_protocol_hides`. Only a record's page, its files and the visitor's own list read that way; search, browse, IIIF manifests, OAI-PMH, exports and everything kept for others (`asAnyone`) stay as for anyone. Answers for a visitor only are `no-store`, without CORS, not counted.
 - **Stewards** (made by a manager) add and remove plain members on the public site; every change is in `visitor_group_events`, by ID, never by address. A visitor may delete their account.
 - **Rejected:** a flag on `users` (one mistake from staff access); passing group IDs into each public read (a missed one leaks or hides). *Left (S-655):* single sign-on for visitors: T-156's providers take only the organization's own email domains.
+
+## D-680 — Documentation plans, collections reviews and audits: per site, kept, and nobody checks their own work (S-633; 2026-12-23, chat L2)
+
+- **Whose:** each belongs to one site, read with `records.view` and changed with `records.edit` for its whole catalog, as inventories (D-501). None is ever deleted: a plan is closed, a review or audit finished and then kept as it was (migration 0690's guards). Records are named without a foreign key, as inventories do.
+- **Progress** of a project on a counted backlog is read from the records, from the count on the day it was chosen; it is never stored as done.
+- **An audit's checker** can't be anyone who did that work on the record: everyone who saved its entry, who recorded its latest move or condition check, or who saved its accession. They are read at each check, kept with it, and a database constraint refuses them too. A one-person site therefore can't audit itself.
+- **Whose an inventoried object is** shows a lender only to someone who may read that loan whole (D-196), and an intake's owner only with `donors.view` (D-351); anyone else sees only that it isn't ours.
+- **Rejected:** a recommendation that starts a deaccession: that has its own second-person approval.

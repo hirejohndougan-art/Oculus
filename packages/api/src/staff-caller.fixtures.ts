@@ -14,16 +14,15 @@ import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 export type PersonName =
   "root" | "manager" | "cataloger" | "reader" | "other" | "stranger" | "donor";
 
-export interface StaffReply {
+/** A reply, its JSON as the parts (`J`) a test file reads, checked by its expectations. */
+export interface StaffReply<J = unknown> {
   readonly status: number;
   readonly body: string;
   readonly headers: Readonly<Record<string, unknown>>;
-  // What a test reads of a JSON reply, checked by its own expectations.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  readonly json: any;
+  readonly json: J;
 }
 
-export interface StaffCaller {
+export interface StaffCaller<J = unknown> {
   readonly w: World;
   readonly app: FastifyInstance;
   call(
@@ -31,13 +30,13 @@ export interface StaffCaller {
     url: string,
     as: PersonName,
     body?: unknown,
-  ): Promise<StaffReply>;
+  ): Promise<StaffReply<J>>;
   close(): Promise<void>;
 }
 
-export async function makeStaffCaller(
+export async function makeStaffCaller<J = unknown>(
   options: Partial<StaffApiOptions> | ((w: World) => Partial<StaffApiOptions>) = {},
-): Promise<StaffCaller> {
+): Promise<StaffCaller<J>> {
   const w = await makeWorld();
   const app = await buildServer({
     env: TEST_ENV,
@@ -84,7 +83,7 @@ export async function makeStaffCaller(
       } catch {
         // A page, a PDF or a picture.
       }
-      return { status: res.statusCode, body: res.body, headers: res.headers, json };
+      return { status: res.statusCode, body: res.body, headers: res.headers, json: json as J };
     },
     async close() {
       await app.close();

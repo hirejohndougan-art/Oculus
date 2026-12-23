@@ -377,6 +377,12 @@ export function Frame() {
           label: t("frame.nav.inventories"),
           icon: "barcode-label",
         }),
+        // Documentation plans, collections reviews and audits (S-633); the server says who reads them.
+        ...link(viewer, {
+          to: `${site}/planning`,
+          label: t("frame.nav.planning"),
+          icon: "ledger",
+        }),
       ],
     },
     { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },

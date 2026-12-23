@@ -8,12 +8,27 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actorOf, field, makeAs, makeObject, ok } from "./staff-api.fixtures.js";
 import { codesOf, makeStaffCaller, type StaffCaller } from "./staff-caller.fixtures.js";
 
-let c: StaffCaller;
-const ids: Record<string, string> = {};
+/** The parts of the replies these tests read. */
+interface Json {
+  id: string;
+  mayEdit: boolean;
+  plans: { projects: unknown[] }[];
+  projects: { id: string }[];
+  people: { name: string }[];
+  review: { id: string; finishedOn: string | null };
+  results: unknown[];
+  audit: { id: string; open: number };
+  audits: unknown[];
+  checks: { recordId: string }[];
+  inventory: { id: string; entries: { recordId: string; owner: unknown }[] };
+}
+
+let c: StaffCaller<Json>;
+const ids = { lamp: "", kettle: "", saddle: "", far: "", shelf: "", plan: "" };
 const root = () => ({ organizationId: c.w.a, actor: actorOf(c.w.root) });
 
 beforeAll(async () => {
-  c = await makeStaffCaller();
+  c = await makeStaffCaller<Json>();
   const { w } = c;
   ids.lamp = (await makeObject(w, w.a, w.a1, "Invented lamp")).id;
   ids.kettle = (await makeObject(w, w.a, w.a1, "Invented kettle")).id;
@@ -27,13 +42,16 @@ beforeAll(async () => {
       { expectedVersion: 0 },
     ),
   ).location.id;
-  const move = (recordId: string | undefined, user = w.root) =>
-    w.service.recordMove({ organizationId: w.a, actor: actorOf(user) }, {
-      recordId,
-      locationId: ids.shelf,
-      movedOn: "2026-01-02",
-      reason: "placement",
-    } as never);
+  const move = (recordId: string, user = w.root) =>
+    w.service.recordMove(
+      { organizationId: w.a, actor: actorOf(user) },
+      {
+        recordId,
+        locationId: ids.shelf,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      },
+    );
   ok(await move(ids.lamp, w.cataloger));
   ok(await move(ids.saddle));
 }, 120_000);
@@ -63,7 +81,7 @@ describe("documentation plans", () => {
     expect(made.status).toBe(201);
     ids.plan = made.json.id;
     const staff = await c.call("GET", `/api/documentation-staff?siteId=${c.w.a1}`, "cataloger");
-    const names = staff.json.people.map((p: { name: string }) => p.name);
+    const names = staff.json.people.map((p) => p.name);
     expect(names).toContain("Invented Cataloger");
     expect(names).not.toContain("Invented Reader");
     const project = {
@@ -86,16 +104,16 @@ describe("documentation plans", () => {
         locationId: ids.shelf,
         movedOn: "2026-02-02",
         reason: "placement",
-      } as never),
+      }),
     );
     const after = await c.call("GET", `/api/documentation-plans?siteId=${c.w.a1}`, "reader");
-    expect(after.json.plans[0].projects[0]).toMatchObject({ countNow: 0, percent: 100 });
+    expect(after.json.plans[0]?.projects[0]).toMatchObject({ countNow: 0, percent: 100 });
     // Someone with no right to edit the site's records can't be named.
     const named = await c.call("POST", url, "cataloger", {
       project: { ...project, ownerId: c.w.reader },
     });
     expect(codesOf(named)).toEqual(["unknown_person"]);
-    const id = added.json.projects[0].id as string;
+    const id = added.json.projects[0]?.id ?? "";
     const change = { project: { ...project, state: "done" }, expectedVersion: 1 };
     const done = await c.call("PUT", `/api/documentation-projects/${id}`, "cataloger", change);
     expect(done.json.projects[0]).toMatchObject({ state: "done", startCount: 1, version: 2 });
@@ -105,7 +123,7 @@ describe("documentation plans", () => {
   });
 
   it("are changed at the version read, closed not deleted, and only by editors of the site", async () => {
-    const url = `/api/documentation-plans/${ids.plan ?? ""}`;
+    const url = `/api/documentation-plans/${ids.plan}`;
     const body = { plan: { ...plan, closed: true }, expectedVersion: 1 };
     expect((await c.call("PUT", url, "reader", body)).status).toBe(403);
     for (const as of ["other", "stranger", "donor"] as const) {
@@ -143,7 +161,7 @@ describe("collections reviews", () => {
       review,
     });
     expect(made.status).toBe(201);
-    const url = `/api/collection-reviews/${made.json.review.id as string}`;
+    const url = `/api/collection-reviews/${made.json.review.id}`;
     expect(
       codesOf(await c.call("PUT", url, "cataloger", { review, expectedVersion: 1, finish: true })),
     ).toEqual(["nothing_reviewed"]);
@@ -201,13 +219,10 @@ describe("audits", () => {
     });
     expect(made.status).toBe(201);
     expect(made.json.audit).toMatchObject({ sample: "random", sampledFrom: 3, pending: 3 });
-    const id = made.json.audit.id as string;
+    const id = made.json.audit.id;
     const url = `/api/collection-audits/${id}`;
-    const check = (
-      record: string | undefined,
-      as: "cataloger" | "manager" | "reader",
-      body: unknown,
-    ) => c.call("POST", `${url}/records/${record ?? ""}/check`, as, body);
+    const check = (record: string, as: "cataloger" | "manager" | "reader", body: unknown) =>
+      c.call("POST", `${url}/records/${record}/check`, as, body);
     // The cataloger put the lamp there, so someone else checks it.
     expect(codesOf(await check(ids.lamp, "cataloger", { outcome: "right" }))).toEqual(["own_work"]);
     await expect(
@@ -215,7 +230,7 @@ describe("audits", () => {
         UPDATE public.collection_audit_checks
         SET outcome = 'right', done_by = ARRAY[${c.w.cataloger}::uuid],
             checked_by = ${c.w.cataloger}::uuid, checked_at = clock_timestamp()
-        WHERE record_id = ${ids.lamp ?? ""}::uuid`),
+        WHERE record_id = ${ids.lamp}::uuid`),
     ).rejects.toThrow(/not_own_work/);
     expect((await check(ids.lamp, "reader", { outcome: "right" })).status).toBe(403);
     expect((await check(ids.far, "manager", { outcome: "right" })).status).toBe(404);
@@ -235,15 +250,13 @@ describe("audits", () => {
     const done = await c.call("POST", `${url}/finish`, "manager", finish);
     expect(done.json.audit).toMatchObject({ right: 2, discrepancies: 1, open: 1, pending: 0 });
     expect(codesOf(await check(ids.lamp, "manager", { outcome: "right" }))).toEqual(["finished"]);
-    const fix = (record: string | undefined, body: unknown) =>
-      c.call("POST", `${url}/records/${record ?? ""}/fix`, "cataloger", body);
+    const fix = (record: string, body: unknown) =>
+      c.call("POST", `${url}/records/${record}/fix`, "cataloger", body);
     expect(codesOf(await fix(ids.lamp, { fixedOn: "2999-01-01" }))).toEqual(["invalid_date"]);
     expect((await fix(ids.kettle, { fixedOn: "2026-12-01" })).status).not.toBe(200);
     const fixed = await fix(ids.lamp, { fixedOn: "2026-12-01", fix: "Moved back" });
     expect(fixed.json.audit.open).toBe(0);
-    expect(
-      fixed.json.checks.find((x: { recordId: string }) => x.recordId === ids.lamp),
-    ).toMatchObject({
+    expect(fixed.json.checks.find((x) => x.recordId === ids.lamp)).toMatchObject({
       checkedBy: "Invented Manager",
       fixedBy: "Invented Cataloger",
       fix: "Moved back",
@@ -259,10 +272,7 @@ describe("audits", () => {
       });
     const made = await start({ recordIds: [ids.saddle, ids.lamp] });
     expect(made.json.audit).toMatchObject({ sample: "chosen", sampledFrom: null });
-    expect(made.json.checks.map((x: { recordId: string }) => x.recordId)).toEqual([
-      ids.saddle,
-      ids.lamp,
-    ]);
+    expect(made.json.checks.map((x) => x.recordId)).toEqual([ids.saddle, ids.lamp]);
     expect((await start({ sampleSize: 1 }, "reader")).status).toBe(403);
     expect(codesOf(await start({ recordIds: [ids.far] }))).toEqual(["nothing_to_check"]);
     expect(codesOf(await start({ area: "condition", sampleSize: 5 }))).toEqual([
@@ -332,20 +342,20 @@ describe("an inventory", () => {
       name: "Room",
       scope: { kind: "site" },
     });
-    const owners = (json: { inventory: { entries: { recordId: string; owner: unknown }[] } }) =>
+    const owners = (json: Json) =>
       Object.fromEntries(json.inventory.entries.map((e) => [e.recordId, e.owner]));
     // A cataloger reads the loan, not the intake; a reader neither; a manager both.
     expect(owners(made.json)).toEqual({
-      [ids.lamp ?? ""]: { from: "loan", name: "Invented Railroad Club" },
-      [ids.saddle ?? ""]: { from: "intake", name: null },
-      [ids.kettle ?? ""]: null,
+      [ids.lamp]: { from: "loan", name: "Invented Railroad Club" },
+      [ids.saddle]: { from: "intake", name: null },
+      [ids.kettle]: null,
     });
-    const url = `/api/inventories/${made.json.inventory.id as string}`;
-    expect(owners((await c.call("GET", url, "reader")).json)[ids.lamp ?? ""]).toEqual({
+    const url = `/api/inventories/${made.json.inventory.id}`;
+    expect(owners((await c.call("GET", url, "reader")).json)[ids.lamp]).toEqual({
       from: "loan",
       name: null,
     });
-    expect(owners((await c.call("GET", url, "root")).json)[ids.saddle ?? ""]).toEqual({
+    expect(owners((await c.call("GET", url, "root")).json)[ids.saddle]).toEqual({
       from: "intake",
       name: "Invented Neighbour",
     });

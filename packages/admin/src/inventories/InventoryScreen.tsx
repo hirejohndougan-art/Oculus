@@ -41,6 +41,18 @@ const OUTCOME_WORDS = {
   missing: "inventory.outcome_missing",
 } as const;
 
+/** Whose an item is when it isn't ours (S-633): "" when it is. */
+function ownerWords(e: InventoryEntry): string {
+  if (e.owner === undefined || e.owner === null) return "";
+  const { from, name } = e.owner;
+  if (from === "loan") {
+    return name === null ? t("inventory.owner.loan_unnamed") : t("inventory.owner.loan", { name });
+  }
+  return name === null
+    ? t("inventory.owner.intake_unnamed")
+    : t("inventory.owner.intake", { name });
+}
+
 export function InventoryScreen(props: { readonly siteId: string; readonly inventoryId: string }) {
   const { siteId, inventoryId } = props;
   const inventory = useInventory(siteId, inventoryId);
@@ -197,6 +209,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
                     t("inventory.csv_found"),
                     t("inventory.csv_note"),
                     t("inventory.csv_written"),
+                    t("inventory.csv_owner"),
                   ],
                   outcome: {
                     pending: t(OUTCOME_WORDS.pending),
@@ -206,6 +219,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
                   },
                   deleted: t("inventory.deleted_record"),
                   yes: t("inventory.csv_yes"),
+                  owner: ownerWords,
                 }),
                 inventoryFileName(view),
               );
@@ -298,6 +312,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
                     : t("inventory.line_expected", {
                         expected: e.expectedLabel ?? t("inventory.no_place"),
                       })}
+                  {ownerWords(e) === "" ? null : `, ${ownerWords(e)}`}
                   {e.note === null ? null : ` (${e.note})`}
                   {e.applied ? ` ${t("inventory.written_down")}` : ""}
                   {open ? (

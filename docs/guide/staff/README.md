@@ -13,6 +13,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 9. **[Collections: fonds, series, files and items](collections.md)**: the Collections screen, a collection's tree, making a collection or a part, and moving units.
 10. **[The page builder](the-page-builder.md)**: building a site's pages, header and footer by drag and drop, phones and tablets, the library, shortcuts, the accessibility check, Advanced design, and drop-down menus.
 11. **[Inventory checks](inventory-checks.md)**: checking what is really on the shelves, marking items found or missing, finishing, the report, and the missing flag on records.
+12. **[Plans, reviews and audits](plans-reviews-and-audits.md)**: the backlog and the plan to work it down, collections reviews, and checking that records are right.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

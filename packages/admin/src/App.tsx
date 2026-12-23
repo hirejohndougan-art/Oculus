@@ -109,6 +109,7 @@ import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
 import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
+import { PlanningLazy } from "./planning/lazy";
 import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { NagpraDocumentLazy, NagpraDocumentsLazy } from "./nagpra/lazy";
 import { Invite } from "./people/Invite";
@@ -333,6 +334,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/statistics", element: <StatisticsLazy /> },
           // Use of collections (S-616), loaded when opened.
           { path: "sites/:siteId/uses", element: <CollectionUsesLazy /> },
+          // Documentation plans, collections reviews and audits (S-633), loaded when opened.
+          { path: "sites/:siteId/planning", element: <PlanningLazy /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.
