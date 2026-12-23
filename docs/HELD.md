@@ -39,6 +39,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-619 · a button to read the text of every page image and PDF not read yet, with counts, time and why some stopped · autopilot/S-619 · a777a0d18 · built on main 9124588d3 (migration 0731, D-721; run npm run db:fingerprints after merging) · tests passed 636
 - S-602 · the import folders kept out of the files folder, and one Omeka or newspaper import at a time across servers · autopilot/S-602 · 8e6ae219d · built on main 4237682f8 (no migration, D-722) · tests passed 126
 - S-539 · make a bag from a record's or collection's screen, with its finding aid, and shared records in a site's bag · autopilot/S-539 · c1fd030a3 · built on main 6b33c5bfd (no migration, D-723) · tests passed 127
+- S-501 (the oai_datestamps one) · each shown record's kind stored, for faster people and places pages · autopilot/S-501-kind · 00324822a · built on main 7d618639e (migration 0732, no decision) · tests passed 263
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
