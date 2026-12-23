@@ -48,6 +48,16 @@
  * `POST …/updates/plan`, `POST …/updates`, `GET …/updates` and
  * `POST …/updates/:id/undo`.
  *
+ * **The guided import** (T-186). `POST …/columns` reads a file's columns: a
+ * few of their cells, what each fills by its heading, and what it may fill.
+ * `POST …/names?mapping=` lists the names in term, place and record-link
+ * columns with what each was matched to. The person's answers for them
+ * travel with the file on the plans and the saves: `&answers=N` says the
+ * first N bytes of the upload are JSON (core's `readSheetChoices`), the
+ * spreadsheet after them; an address couldn't hold a thousand names. A
+ * plan's `details` say which column each problem is in, and its `preview`
+ * shows the first records as they will look.
+ *
  * Nothing is evaluated: a cell is only ever text (core's parser). Counted in
  * the session's `import` bucket; at most two run at once in a process.
  */
@@ -55,6 +65,7 @@ import { createHash } from "node:crypto";
 import type { RecordService, ServiceContext, ServiceRefusal } from "@oculus/service";
 import type {
   SheetMatch,
+  SheetMatches,
   SheetTable,
   SpreadsheetImportPlan,
 } from "@oculus/core/spreadsheet-import";
@@ -95,6 +106,12 @@ interface Shared {
 
 /** The largest upload, in bytes (a CSV of 5,000,000 characters, some of them multi-byte). */
 export const MAX_SHEET_BYTES = 8 * 1024 * 1024;
+/** The longest answers sent before a file (`&answers=`), in bytes. */
+export const MAX_ANSWER_BYTES = 512 * 1024;
+/** What an upload with answers may hold in all. */
+const MAX_WITH_ANSWERS = MAX_SHEET_BYTES + MAX_ANSWER_BYTES;
+/** How many new records a plan shows as they will look. */
+const ROWS_PREVIEWED = 3;
 /** The most rows a plan lists. */
 export const MAX_ROWS_LISTED = 500;
 /** The most rows one request saves. */
@@ -104,31 +121,48 @@ export const SHEET_IMPORTS_AT_ONCE = 2;
 /** The longest `mapping` query, in characters, and the most entries and the longest target in it. */
 const MAX_MAPPING_CHARS = 8000;
 
-/** The upload as CSV text: a UTF-8 CSV as sent, or an .xlsx workbook's first sheet (or why not); and its SHA-256. */
+/**
+ * The upload as CSV text: a UTF-8 CSV as sent, or an .xlsx workbook's first
+ * sheet (or why not); its SHA-256; and the answers sent before it, unchecked.
+ */
 async function body(
   request: OculusRequest,
-): Promise<{ readonly text: string; readonly sha256: string } | { readonly issues: Issue[] }> {
+): Promise<
+  | { readonly text: string; readonly sha256: string; readonly answers?: unknown }
+  | { readonly issues: Issue[] }
+> {
+  const before = queryNumber(request, "answers", MAX_ANSWER_BYTES) ?? 0;
+  const most = MAX_SHEET_BYTES + before;
   const upload = request.upload;
   if (upload === undefined) throw new Refusal(400, "bad_body");
   if (upload.declaredBytes === 0) throw new Refusal(400, "empty_file");
-  if (upload.declaredBytes !== undefined && upload.declaredBytes > MAX_SHEET_BYTES) {
+  if (upload.declaredBytes !== undefined && upload.declaredBytes > most) {
     throw new Refusal(413, "payload_too_large");
   }
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of upload.chunks()) {
     size += chunk.byteLength;
-    if (size > MAX_SHEET_BYTES) throw new Refusal(413, "payload_too_large");
+    if (size > most) throw new Refusal(413, "payload_too_large");
     parts.push(chunk);
   }
-  if (size === 0) throw new Refusal(400, "empty_file");
-  const bytes = Buffer.concat(parts, size);
+  if (size <= before) throw new Refusal(400, "empty_file");
+  const whole = Buffer.concat(parts, size);
+  const bytes = whole.subarray(before);
+  let answers: unknown;
+  if (before > 0) {
+    try {
+      answers = JSON.parse(whole.toString("utf8", 0, before));
+    } catch {
+      throw new Refusal(400, "bad_query");
+    }
+  }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const xlsx = await import("./xlsx-read.js");
   if (xlsx.looksLikeXlsx(bytes)) {
     // An Excel workbook: its first sheet as CSV text, nothing evaluated.
     try {
-      return { text: xlsx.xlsxToCsv(bytes), sha256 };
+      return { text: xlsx.xlsxToCsv(bytes), sha256, answers };
     } catch (error) {
       if (error instanceof xlsx.XlsxError) {
         return { issues: [issue(["file"], error.code, error.message)] };
@@ -137,7 +171,7 @@ async function body(
     }
   }
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), sha256 };
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), sha256, answers };
   } catch {
     throw new Refusal(422, "not_utf8");
   }
@@ -221,13 +255,14 @@ export async function recordsNumbered(
   return { ok: true, found };
 }
 
-/** What the names in term, place and record-link columns match on the site. */
+/** What the names in term, place and record-link columns match on the site, the person's own answers first. */
 export async function namesMatched(
   service: RecordService,
   context: ServiceContext,
   table: SheetTable,
   template: FieldTemplate,
   mapping: Readonly<Record<string, string>>,
+  choices?: SheetMatches,
 ): Promise<
   { readonly ok: true; readonly matches: Record<string, ReadonlyMap<string, SheetMatch>> } | Refused
 > {
@@ -244,6 +279,9 @@ export async function namesMatched(
         e.ambiguous === true ? { ambiguous: true } : { value: e.value ?? {} },
       ]),
     );
+  }
+  for (const [field, answers] of Object.entries(choices ?? {})) {
+    matches[field] = new Map([...(matches[field] ?? []), ...answers]);
   }
   return { ok: true, matches };
 }
@@ -289,15 +327,23 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
   }
 
   /** The uploaded file as a table, or a reply. */
-  async function tableOf(request: OculusRequest, reply: OculusReply) {
+  async function tableOf(request: OculusRequest, reply: OculusReply, template: FieldTemplate) {
     const read = await body(request);
     const issues = "issues" in read ? read.issues : undefined;
     if ("text" in read) {
-      const { parseCsv } = await import("@oculus/core/spreadsheet-import");
+      const { parseCsv, readSheetChoices } = await import("@oculus/core/spreadsheet-import");
       const table = parseCsv(read.text);
-      if (table.ok) return { table: table.value, sha256: read.sha256 };
+      const choices = readSheetChoices(read.answers ?? {}, template);
+      if (table.ok && choices.ok) {
+        return { table: table.value, sha256: read.sha256, choices: choices.value };
+      }
       reply.status(422);
-      return { reply: { error: "invalid", issues: table.issues } };
+      return {
+        reply: {
+          error: "invalid",
+          issues: [...(table.ok ? [] : table.issues), ...(choices.ok ? [] : choices.issues)],
+        },
+      };
     }
     reply.status(422);
     return { reply: { error: "invalid", issues } };
@@ -313,7 +359,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     if ("reply" in got) return { reply: got.reply };
     const kind = kindOf(request);
     const asked = mappingOf(request);
-    const read = await tableOf(request, reply);
+    const read = await tableOf(request, reply, got.template);
     if ("reply" in read) return { reply: read.reply };
     const { suggestSheetMapping } = await import("@oculus/core/spreadsheet-import");
     return {
@@ -324,6 +370,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
         mapping: asked ?? suggestSheetMapping(read.table.header, got.template, "update"),
         suggested: asked === undefined,
         placing: placingOf(request),
+        choices: read.choices,
       },
     };
   }
@@ -369,7 +416,13 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
       const problem = problems.get(r.row);
       return problem === undefined
         ? r
-        : { row: r.row, status: "refused" as const, title: r.title, problems: [problem] };
+        : {
+            row: r.row,
+            status: "refused" as const,
+            title: r.title,
+            problems: [problem],
+            details: [{ message: problem, about: "container:box" }],
+          };
     });
     return {
       plan: {
@@ -392,13 +445,13 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     const type = queryText(request, "type");
     if (type !== undefined && !isTemplateKey(type)) throw new Refusal(400, "bad_query");
     const asked = mappingOf(request);
-    const read = await tableOf(request, reply);
+    const read = await tableOf(request, reply, template);
     if ("reply" in read) return { reply: read.reply };
     const { table } = read;
     const sheet = await import("@oculus/core/spreadsheet-import");
     const mapping = asked ?? sheet.suggestSheetMapping(table.header, template);
     // Names in term, place and record-link columns, looked up on the site first.
-    const named = await namesMatched(service, context, table, template, mapping);
+    const named = await namesMatched(service, context, table, template, mapping, read.choices);
     if (!named.ok) return { reply: refused(named, reply, log) };
     const types = await service.listIdentifierTypes(context);
     if (!types.ok) return { reply: refused(types, reply, log) };
@@ -447,9 +500,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
       plan: boxed.plan,
       boxes: boxed.boxes,
       placing,
-      templateKey: template.key,
-      kind,
-      type,
+      template,
       sha256: read.sha256,
     };
   }
@@ -467,13 +518,55 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     },
     {
       method: "POST",
-      path: "/api/spreadsheet-imports/plan",
+      path: "/api/spreadsheet-imports/columns",
       upload: { maxBytes: MAX_SHEET_BYTES },
+      handler: signedIn("write", true, (request, reply, { context }) =>
+        oneAtATime(async () => {
+          const got = await templateOf(request, reply, context);
+          if ("reply" in got) return got.reply;
+          const mode = queryText(request, "mode") ?? "create";
+          if (mode !== "create" && mode !== "update") throw new Refusal(400, "bad_query");
+          const read = await tableOf(request, reply, got.template);
+          if ("reply" in read) return read.reply;
+          const { sheetColumns } = await import("@oculus/core/spreadsheet-import");
+          return {
+            columns: sheetColumns(read.table, got.template, mode),
+            rowCount: read.table.rows.length,
+          };
+        }),
+      ),
+    },
+    {
+      method: "POST",
+      path: "/api/spreadsheet-imports/names",
+      upload: { maxBytes: MAX_SHEET_BYTES },
+      handler: signedIn("write", true, (request, reply, { context }) =>
+        oneAtATime(async () => {
+          const got = await templateOf(request, reply, context);
+          if ("reply" in got) return got.reply;
+          const mapping = mappingOf(request);
+          if (mapping === undefined) throw new Refusal(400, "bad_query");
+          const read = await tableOf(request, reply, got.template);
+          if ("reply" in read) return read.reply;
+          const named = await namesMatched(service, context, read.table, got.template, mapping);
+          if (!named.ok) return refused(named, reply, log);
+          const { MAX_SHEET_MATCH_TEXTS, sheetNames } =
+            await import("@oculus/core/spreadsheet-import");
+          const names = sheetNames(read.table, got.template, mapping, named.matches);
+          return { names, cut: names.length >= MAX_SHEET_MATCH_TEXTS };
+        }),
+      ),
+    },
+    {
+      method: "POST",
+      path: "/api/spreadsheet-imports/plan",
+      upload: { maxBytes: MAX_WITH_ANSWERS },
       handler: signedIn("import", true, (request, reply, { context }) =>
         oneAtATime(async () => {
           const planned = await plan(request, reply, context);
           if ("reply" in planned) return planned.reply;
           const p = planned.plan;
+          const { sheetRowPreview } = await import("@oculus/core/spreadsheet-import");
           return {
             header: planned.header,
             mapping: planned.mapping,
@@ -489,8 +582,14 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
               status: r.status,
               title: r.title,
               problems: r.problems,
+              ...(r.details.length === 0 ? {} : { details: r.details }),
               ...(r.files === undefined ? {} : { files: r.files }),
             })),
+            preview: p.rows
+              .filter((r) => r.status === "create")
+              .slice(0, ROWS_PREVIEWED)
+              .map((r) => sheetRowPreview(r, planned.template)),
+            limit: MAX_ROWS_SAVED,
             ...(planned.boxes === undefined ? {} : { boxes: planned.boxes }),
             alreadySaved: await alreadySaved(context, planned.sha256),
           };
@@ -500,7 +599,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "POST",
       path: "/api/spreadsheet-imports",
-      upload: { maxBytes: MAX_SHEET_BYTES },
+      upload: { maxBytes: MAX_WITH_ANSWERS },
       handler: signedIn("import", true, (request, reply, { session, context }) =>
         oneAtATime(async () => {
           // Many records at once: a recent sign-in, as other bulk changes.
@@ -680,7 +779,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "POST",
       path: "/api/spreadsheet-imports/updates/plan",
-      upload: { maxBytes: MAX_SHEET_BYTES },
+      upload: { maxBytes: MAX_WITH_ANSWERS },
       handler: signedIn("write", true, (request, reply, { context }) =>
         oneAtATime(async () => {
           const got = await updateRequest(request, reply, context);
@@ -701,7 +800,7 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "POST",
       path: "/api/spreadsheet-imports/updates",
-      upload: { maxBytes: MAX_SHEET_BYTES },
+      upload: { maxBytes: MAX_WITH_ANSWERS },
       handler: signedIn("write", true, (request, reply, { session, context }) =>
         oneAtATime(async () => {
           recentSignIn(session);

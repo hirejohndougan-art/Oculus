@@ -24,12 +24,18 @@ export function CatalogPicker(props: {
   readonly label: string;
   /** Agents only (a donor), or everything but agents (records cataloged from it). */
   readonly want: "agent" | "record";
+  /** These kinds of record only, instead of `want`'s (T-186). */
+  readonly kinds?: readonly string[] | undefined;
+  /** What the search box holds at first. */
+  readonly start?: string;
+  /** Where to open a result in a new tab, to tell two of the same name apart. */
+  readonly openAt?: (hit: CatalogHit) => string | undefined;
   readonly onChoose: (hit: CatalogHit) => void;
   /** The verb on each result's button, e.g. "Choose" or "Add". */
   readonly verb: string;
 }) {
   const id = useId();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(props.start ?? "");
   const [hits, setHits] = useState<readonly CatalogHit[] | undefined>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +50,11 @@ export function CatalogPicker(props: {
     setMessage("Searching…");
     try {
       const found = (await searchCatalog(q)).filter((hit) =>
-        props.want === "agent" ? hit.kind === "agent" : hit.kind !== "agent",
+        props.kinds !== undefined
+          ? props.kinds.includes(hit.kind)
+          : props.want === "agent"
+            ? hit.kind === "agent"
+            : hit.kind !== "agent",
       );
       const shown = found.slice(0, PICKER_LIMIT);
       setHits(shown);
@@ -106,6 +116,14 @@ export function CatalogPicker(props: {
               >
                 {props.verb} {hit.title}
               </Button>
+              {props.openAt?.(hit) === undefined ? null : (
+                <>
+                  {" "}
+                  <a href={props.openAt(hit)} target="_blank" rel="noreferrer">
+                    {t("admin.accessions.catalog_picker.open", { title: hit.title })}
+                  </a>
+                </>
+              )}
             </li>
           ))}
         </ul>
