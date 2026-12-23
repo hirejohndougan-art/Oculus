@@ -103,6 +103,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     label: () => t("settings.category.preservation"),
     pages: [
       { path: "storage-health", label: () => t("storage_health.tab") },
+      { path: "preservation-settings", label: () => t("preservation_settings.tab") },
       { path: "preservation", label: () => t("preservation.formats.tab") },
       { path: "fixity", label: () => t("preservation.fixity.tab") },
       { path: "offsite", label: () => t("offsite.tab") },

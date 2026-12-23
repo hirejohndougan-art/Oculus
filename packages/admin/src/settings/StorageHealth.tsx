@@ -40,6 +40,7 @@ export interface HealthReport {
   readonly counts: Readonly<Record<List, Count>>;
   readonly copies: readonly number[];
   readonly lastCheckedAt: string | null;
+  readonly cycleDays: number;
   readonly secondLocation: boolean;
   readonly offsite: { readonly enabled: boolean; readonly problem: string | null };
 }
@@ -258,7 +259,9 @@ export function StorageHealth() {
         <Note tone="amber">{t("storage_health.attention", { count: counts.failing.files })}</Note>
       ) : null}
       {counts.overdue.files > 0 ? (
-        <Note tone="amber">{t("storage_health.late", { count: counts.overdue.files })}</Note>
+        <Note tone="amber">
+          {t("storage_health.late", { count: counts.overdue.files, days: r.cycleDays })}
+        </Note>
       ) : null}
       {good ? <Note tone="green">{t("storage_health.good")}</Note> : null}
       <p className={styles.muted}>

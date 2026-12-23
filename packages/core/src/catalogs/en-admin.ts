@@ -5388,6 +5388,52 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.finish_confirm_text":
     "{waiting} items not checked will be marked missing, and {elsewhere} found elsewhere will be reported. It can't be reopened.",
   "inventory.finish_confirm": "Finish the inventory",
+  // Preservation settings (S-597, D-784).
+  "preservation_settings.tab": "Preservation settings",
+  "preservation_settings.title": "Preservation settings",
+  "preservation_settings.lead":
+    "How Oculus looks after your stored files, on one page. The schedule is for the whole server: every organization on it shares the background job.",
+  "preservation_settings.not_permitted": "Only system managers can see preservation settings.",
+  "preservation_settings.unreadable": "Preservation settings couldn't be read: {problem}",
+  "preservation_settings.schedule_title": "Schedule",
+  "preservation_settings.days": "Check every stored file again within this many days",
+  "preservation_settings.days_help":
+    "From 30 to 365; 90 is usual. Fewer days means more reading each day. If files become late for their check, choose more days.",
+  "preservation_settings.days_wrong": "Enter a whole number of days from 30 to 365.",
+  "preservation_settings.backfill":
+    "Working through files still to do: their formats, technical details and preservation copies",
+  "preservation_settings.copies":
+    "Sending copies to the second storage location and off-site storage",
+  "preservation_settings.pace.slow": "Slow: easiest on the server",
+  "preservation_settings.pace.normal": "Normal",
+  "preservation_settings.pace.fast": "Fast: about twice the time each run",
+  "preservation_settings.pace_help":
+    "The background job works for a few seconds every five minutes. Choose slow if the site feels slow while it runs, fast while you bring in many files.",
+  "preservation_settings.saved": "Saved. The next run of the background job follows it.",
+  "preservation_settings.conflict":
+    "Someone else saved these settings meanwhile. This is what is saved now; change it again if you need to.",
+  "preservation_settings.jobs_title": "The background job",
+  "preservation_settings.jobs_running":
+    "This server stays running and does this work by itself. Your host needs no cron lines.",
+  "preservation_settings.jobs_lead":
+    "Nothing on this page happens unless your host runs these lines. On SiteGround, add each in Site Tools › Devs › Cron Jobs, exactly as written.",
+  "preservation_settings.job.jobs": "Oculus's background job",
+  "preservation_settings.job.updates": "Updates from GitHub",
+  "preservation_settings.job_state":
+    "{state, select, ok {Running. It last started {when, date, medium}.} late {{known, select, yes {It has stopped: it last started {when, date, medium}. Check that the line is still there.} other {It has stopped. Check that the line is still there.}}} failed {It runs, but its last run failed ({when, date, medium}). See Problems.} never {It has never run. Add the line below.} other {Oculus couldn't tell when it last ran.}}",
+  "preservation_settings.every":
+    "{count, plural, one {Run it every minute:} other {Run it every # minutes:}}",
+  "preservation_settings.copy": "Copy",
+  "preservation_settings.copy_label": "Copy the line: {name}",
+  "preservation_settings.copied": "Copied.",
+  "preservation_settings.copy_failed": "It couldn't be copied. Select the line and copy it.",
+  "preservation_settings.places_title": "Where copies are kept",
+  "preservation_settings.second":
+    "{set, select, yes {The server has a second storage location.} other {The server has no second storage location. Whoever runs the server sets one.}}",
+  "preservation_settings.see_second": "See its copies",
+  "preservation_settings.offsite":
+    "{state, select, on {Off-site copies are on.} problem {Off-site copies are on, but aren't being sent.} other {Off-site copies are off.}}",
+  "preservation_settings.see_offsite": "Off-site copies",
   // Storage health (S-595, D-782).
   "storage_health.tab": "Storage health",
   "storage_health.title": "Storage health",
@@ -5401,7 +5447,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "storage_health.attention":
     "{count, plural, one {# file is failing its check.} other {# files are failing their check.}} Look at these first.",
   "storage_health.late":
-    "{count, plural, one {# file hasn't been checked in 90 days.} other {# files haven't been checked in 90 days.}} The background job may not be running often enough.",
+    "{count, plural, one {# file hasn't been checked in {days} days.} other {# files haven't been checked in {days} days.}} The background job may not be running often enough.",
   "storage_health.last": "Last check: {when, date, medium}.",
   "storage_health.never": "The background job hasn't checked a file again yet.",
   "storage_health.copies_title": "Good copies of each file",
@@ -5422,7 +5468,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "storage_health.list.one_copy": "Only one good copy",
   "storage_health.list.failing": "Failing their check: changed, missing or unreadable",
   "storage_health.list.never_checked": "Not checked again since they were uploaded",
-  "storage_health.list.overdue": "Not checked in 90 days",
+  "storage_health.list.overdue": "Late for their check",
   "storage_health.list.at_risk": "In a format at risk",
   "storage_health.list.no_offsite": "No off-site copy",
   "storage_health.list.never_scanned": "Never scanned for viruses",

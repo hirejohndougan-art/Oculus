@@ -6643,3 +6643,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
 - **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
 - **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
+
+## D-784 — One preservation settings page; the schedule is one for the install (S-597; 2026-12-23, chat L12; builds on D-544, D-770, D-772, D-780, D-781)
+
+- **The schedule** (`preservation_schedule`, 0793; no row is what the jobs always did) is one row for every organization, since they share the background job: the fixity cycle, 30 to 365 days, and a pace for files still to do and for copies elsewhere. A check's time a run stays John's 20 seconds; only the days change.
+- **The fixity queue follows it by itself:** its rows are worked out from the saved days at each sweep.
+- **The cron lines** are written from this server's own node program and app folder (`OCULUS_APP_DIR`, else `~/oculus-app`, as update.sh has it), so they can be pasted as they are. Only system managers see them.
+- **The page repeats no setting:** the formats' list is the same one as on File formats, and storage is set on its own screens, linked.

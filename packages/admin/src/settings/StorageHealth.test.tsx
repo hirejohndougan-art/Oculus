@@ -33,6 +33,7 @@ const REPORT = {
   },
   copies: [0, 100, 20, 0],
   lastCheckedAt: "2026-12-22T10:00:00.000Z",
+  cycleDays: 60,
   secondLocation: false,
   offsite: { enabled: true, problem: null },
 };

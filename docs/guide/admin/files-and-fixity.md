@@ -50,13 +50,22 @@ The background job makes the bag within a few minutes. Download it from Settings
 
 This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR` or `OCULUS_SECOND_COPY_BUCKET`), which whoever runs the server sets for every organization on it, and which lets go of a file after it is purged here.
 
+## Preservation settings on one page
+
+**System settings › Preservation › Preservation settings** holds, for system managers:
+
+- **The schedule,** for the whole server: within how many days every stored file is checked again (30 to 365; 90 unless you change it), and how hard the background job works on files still to do and on copies elsewhere (slow, normal or fast).
+- **The background job's lines.** On shared hosting nothing happens until the host runs them. The page shows each line as this server needs it, to paste into Site Tools › Devs › Cron Jobs on SiteGround, and whether it has run lately. A server that stays running needs none.
+- **Where copies are kept,** with links to the second storage location and off-site copies.
+- **What each format counts as, and the copies made of it,** the same list as on File formats.
+
 ## Storage health
 
 **System settings › Preservation › Storage health** puts every stored file on one screen: how many good copies it has, whether its check failed or is late, whether its format is at risk, whether it is off-site, and whether it was ever scanned for viruses. Choose a number to see the files behind it, with their records.
 
 ## When a file fails its check
 
-Oculus reads every stored file again within 90 days. When it finds one changed, missing or unreadable:
+Oculus reads every stored file again within 90 days, or the days you chose. When it finds one changed, missing or unreadable:
 
 - **A message stands at the top of every admin screen** for system managers until one of them opens **System settings › Preservation › Fixity checks** and presses **I've looked at these**. The files stay listed there until they check right.
 - **Each system manager is emailed once about each failure,** with the file, its record and when it last checked good. Everything found at about the same time comes in one email. A record with a restricted title isn't named.

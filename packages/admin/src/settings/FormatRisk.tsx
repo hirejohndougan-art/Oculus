@@ -453,7 +453,7 @@ function RuleForm(props: {
   );
 }
 
-function FormatRegistry() {
+export function FormatRegistry() {
   const queries = useQueryClient();
   const [show, setShow] = useState<"held" | "all">("held");
   const [editing, setEditing] = useState<{

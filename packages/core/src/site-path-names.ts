@@ -117,6 +117,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "omeka-import",
   "portal",
   "preservation",
+  "preservation-settings",
   "reading-room",
   "researchers",
   "setup",

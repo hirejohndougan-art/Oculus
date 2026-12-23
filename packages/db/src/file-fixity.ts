@@ -992,7 +992,7 @@ export async function fixitySummary(
     overdue: Number(r?.overdue ?? 0),
     failing: Number(r?.failing ?? 0),
     lastCheckedAt: r?.last ?? null,
-    cycleDays: Number(r?.cycle_days ?? 0),
+    cycleDays: r?.cycle_days ?? 0,
   });
 }
 
