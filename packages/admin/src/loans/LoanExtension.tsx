@@ -10,13 +10,16 @@ import { ApiError, serverWords } from "../api";
 import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
+import { dayText } from "../accessions/model";
 import { DayInput, todayText } from "../wizard/AddLoan";
 import { t } from "../i18n";
-import type { LoanDetail } from "./model";
+import { FormTitle } from "./focus";
+import type { LoanDetail, OnSaid } from "./model";
 import { extendLoan, useRefreshLoans } from "./queries";
 
 export function LoanExtension(props: {
   readonly detail: LoanDetail;
+  readonly onSaid: OnSaid;
   readonly onClose: () => void;
 }) {
   const { loan, state, version } = props.detail;
@@ -36,11 +39,12 @@ export function LoanExtension(props: {
     onSuccess: async () => {
       await refresh(loan.id);
       props.onClose();
+      props.onSaid(loan.id, t("admin.loans.said.extended", { day: dayText(endOn) }));
     },
   });
   return (
-    <section aria-labelledby="loan-extension">
-      <h3 id="loan-extension">{t("admin.loans.extend.title")}</h3>
+    <section className={styles.stack} aria-labelledby="loan-extension">
+      <FormTitle id="loan-extension">{t("admin.loans.extend.title")}</FormTitle>
       <p className={styles.meta}>{t("admin.loans.extend.lead")}</p>
       {save.error === null ? null : (
         <Note tone="amber" alert>

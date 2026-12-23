@@ -457,3 +457,57 @@ describe("a loan out's extension and renewal (T-076b3)", () => {
     expect(screen.queryByRole("cell", { name: "Depot print" })).toBeNull();
   });
 });
+
+describe("the focus on a loan's page (S-129)", () => {
+  it("goes into a form as it opens, back to its button on Cancel, and to what was saved", async () => {
+    const user = userEvent.setup();
+    let version = 4;
+    const LOAN_OUT = { ...LOAN_IN, direction: "out", number: "LO-1" };
+    const now = () => ({
+      ...detail(LOAN_OUT, [state(LANTERN, { ...HERE, dueBack: "2026-12-31" }), state(PRINT)]),
+      version,
+    });
+    server({
+      [`GET /api/loans/${LOAN}`]: () => [200, now()],
+      [`POST /api/loans/${LOAN}/extensions`]: () => {
+        version = 5;
+        return [201, { loan: now(), moves: [] }];
+      },
+    });
+    renderAt(`/loans/${LOAN}`);
+    const status = () => document.activeElement?.getAttribute("role");
+    await user.click(await screen.findByRole("button", { name: "Extend this loan" }));
+    expect(document.activeElement?.textContent).toBe("Extend this loan");
+    expect(document.activeElement?.tagName).toBe("H3");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Extend this loan" }));
+    // Asking before a mark swaps its button for the answers.
+    await user.click(screen.getByRole("button", { name: "Mark Depot print as never sent" }));
+    expect(document.activeElement?.textContent).toBe("Yes, mark Depot print as never sent");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement?.textContent).toBe("Mark Depot print as never sent");
+    await user.click(screen.getByRole("button", { name: "Extend this loan" }));
+    fireEvent.change(screen.getByLabelText("The loan now ends"), {
+      target: { value: "2027-03-31" },
+    });
+    await user.click(screen.getByRole("button", { name: "Extend the loan" }));
+    expect(await screen.findByText(/^Saved: this loan now ends/)).toBeTruthy();
+    await waitFor(() => {
+      expect(status()).toBe("status");
+    });
+  });
+
+  it("goes into the list of accessions, and back when it is closed", async () => {
+    const user = userEvent.setup();
+    server({
+      [`GET /api/loans/${LOAN}/items/${LANTERN}/accessions`]: () => [200, { accessions: [] }],
+    });
+    renderAt(`/loans/${LOAN}`);
+    await user.click(await screen.findByRole("button", { name: "Keep Brass lantern for good" }));
+    expect(document.activeElement?.tagName).toBe("LEGEND");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Keep Brass lantern for good" }),
+    );
+  });
+});

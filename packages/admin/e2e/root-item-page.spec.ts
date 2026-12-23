@@ -5,8 +5,8 @@
 // Every value is invented; a staff-only field never shows.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { accessible, ask, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
 
 const field = (key: string, label: string, kind: string, extra: object = {}) => ({
   key,
@@ -18,37 +18,6 @@ const field = (key: string, label: string, kind: string, extra: object = {}) => 
   inherited: false,
   ...extra,
 });
-
-/** Asks the staff API as the signed-in page does; throws on a refusal. */
-async function ask(
-  page: Page,
-  siteId: string,
-  method: string,
-  path: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-): Promise<Record<string, unknown>> {
-  const answer = await page.evaluate(
-    async ({ siteId, method, path, body, headers }) => {
-      const me = (await (await fetch("/api/me")).json()) as { csrfToken: string };
-      const file = typeof body === "string";
-      const got = await fetch(path, {
-        method,
-        headers: {
-          "content-type": file ? "application/octet-stream" : "application/json",
-          "x-oculus-csrf": me.csrfToken,
-          "x-oculus-site": siteId,
-          ...headers,
-        },
-        body: file ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : JSON.stringify(body),
-      });
-      return { status: got.status, text: await got.text() };
-    },
-    { siteId, method, path, body, headers },
-  );
-  expect(answer.status, `${method} ${path}: ${answer.text.slice(0, 500)}`).toBeLessThan(300);
-  return answer.text === "" ? {} : (JSON.parse(answer.text) as Record<string, unknown>);
-}
 
 test("a published item's tabs, citations and larger picture", async ({ page, browser }) => {
   await signInRoot(page);

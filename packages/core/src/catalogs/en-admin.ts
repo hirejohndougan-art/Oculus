@@ -1089,6 +1089,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only accessions that list this item are shown. It is then settled on this loan and no longer due back.",
   "admin.loans.item.keep_choice": "{number}, received {day}",
   "admin.loans.item.keep_save": "Mark {name} as kept",
+  "admin.loans.said.extended": "Saved: this loan now ends {day}.",
+  "admin.loans.said.renewed": "Saved: this loan carries on from loan {number}.",
+  "admin.loans.said.kept": "Saved: {name} is kept for good.",
+  "admin.loans.said.never_out": "Saved: {name} is marked as never sent.",
+  "admin.loans.said.never_in": "Saved: {name} is marked as never received.",
+  "admin.loans.said.agreed": "Saved: this loan is agreed.",
+  "admin.loans.said.closed": "Saved: this loan is closed.",
   "admin.loans.extend.title": "Extend this loan",
   "admin.loans.extend.lead":
     "Gives this loan a later end date. Every item still away is due back on it, in the move log too.",

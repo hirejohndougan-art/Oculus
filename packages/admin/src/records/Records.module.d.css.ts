@@ -6,6 +6,7 @@ declare const styles: {
   readonly adjustRow: string;
   readonly amber: string;
   readonly blue: string;
+  readonly cardActions: string;
   readonly cardTable: string;
   readonly confirm: string;
   readonly cueNow: string;
@@ -57,10 +58,12 @@ declare const styles: {
   readonly sectionTitle: string;
   readonly select: string;
   readonly selectButton: string;
+  readonly stack: string;
   readonly tabPanel: string;
   readonly table: string;
   readonly tableWrap: string;
   readonly tag: string;
+  readonly tapLinks: string;
   readonly textFiles: string;
   readonly textarea: string;
   readonly thumb: string;

@@ -45,6 +45,16 @@
   font: 600 var(--size-caption) var(--font-body);
   background: var(--surface-soft);
 }
+/* A sheet's table on a phone (S-129): it scrolls inside this, its words
+   whole, instead of squeezing each one apart. */
+.scroll {
+  position: relative;
+  overflow-x: auto;
+}
+.scroll th,
+.scroll td {
+  overflow-wrap: break-word;
+}
 .letter {
   max-width: 42rem;
   font-size: 15px;
@@ -77,6 +87,9 @@
     border: 0;
     border-radius: 0;
     padding: 0;
+  }
+  .scroll {
+    overflow: visible;
   }
   .register thead {
     display: table-header-group;

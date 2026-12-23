@@ -194,6 +194,30 @@
   border-radius: var(--radius-card);
   min-width: 0;
 }
+/* A form opened inside a panel, its fields as far apart as the panel's own. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+/* A card's last line (a table's row on a phone, .cardTable): what can be done, full width. */
+@media (max-width: 640px) {
+  .cardTable td.cardActions {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+}
+/* A list or a cell of links, each tall enough for a finger (S-129): links in
+   a line of text can't be, so ones that stand alone are boxes. */
+.tapLinks {
+  margin: 0;
+}
+.tapLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .sectionTitle {
   font-size: var(--size-card-title);
   font-weight: 600;

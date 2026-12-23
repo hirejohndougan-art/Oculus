@@ -14,7 +14,8 @@ import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DayInput, todayText } from "../wizard/AddLoan";
 import { t } from "../i18n";
-import type { LoanBody, LoanDetail } from "./model";
+import { FormTitle } from "./focus";
+import type { LoanBody, LoanDetail, OnSaid } from "./model";
 import { renewLoan, useRecordTitles, useRefreshLoans } from "./queries";
 
 export interface RenewalForm {
@@ -72,7 +73,11 @@ export function renewalBody(form: RenewalForm): Record<string, unknown> {
   };
 }
 
-export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClose: () => void }) {
+export function LoanRenewal(props: {
+  readonly detail: LoanDetail;
+  readonly onSaid: OnSaid;
+  readonly onClose: () => void;
+}) {
   const { loan, state, version } = props.detail;
   const open = state.items.filter((i) => i.out && i.settledBy === null).map((i) => i.recordId);
   const titles = useRecordTitles(open);
@@ -86,6 +91,7 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
     mutationFn: () => renewLoan(loan.id, renewalBody(form), version),
     onSuccess: async (made) => {
       await refresh(loan.id);
+      props.onSaid(made.loan.id, t("admin.loans.said.renewed", { number: loan.number }));
       await navigate(`/loans/${made.loan.id}`);
     },
   });
@@ -96,8 +102,8 @@ export function LoanRenewal(props: { readonly detail: LoanDetail; readonly onClo
     form.agreedOn !== "" &&
     form.recordIds.length > 0;
   return (
-    <section aria-labelledby="loan-renewal">
-      <h3 id="loan-renewal">{t("admin.loans.renew.title")}</h3>
+    <section className={styles.stack} aria-labelledby="loan-renewal">
+      <FormTitle id="loan-renewal">{t("admin.loans.renew.title")}</FormTitle>
       <p className={styles.meta}>{t(`admin.loans.renew.lead_${loan.direction}`)}</p>
       {save.error === null ? null : (
         <Note tone="amber" alert>
