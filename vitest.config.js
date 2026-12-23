@@ -36,6 +36,12 @@ export default defineConfig({
       "@oculus/core/blueprint": fileURLToPath(
         new URL("./packages/core/src/blueprint/index.ts", import.meta.url),
       ),
+      "@oculus/core/reading-page": fileURLToPath(
+        new URL("./packages/core/src/reading-page.ts", import.meta.url),
+      ),
+      "@oculus/core/reading-words": fileURLToPath(
+        new URL("./packages/core/src/catalogs/en-reading.ts", import.meta.url),
+      ),
       "@oculus/core/builder-words": fileURLToPath(
         new URL("./packages/core/src/catalogs/en-builder.ts", import.meta.url),
       ),
@@ -104,8 +110,20 @@ export default defineConfig({
       "@oculus/core/care-tasks": fileURLToPath(
         new URL("./packages/core/src/care-tasks.ts", import.meta.url),
       ),
+      "@oculus/core/personnel": fileURLToPath(
+        new URL("./packages/core/src/personnel.ts", import.meta.url),
+      ),
       "@oculus/core/emergency": fileURLToPath(
         new URL("./packages/core/src/emergency.ts", import.meta.url),
+      ),
+      "@oculus/core/reproductions": fileURLToPath(
+        new URL("./packages/core/src/reproductions.ts", import.meta.url),
+      ),
+      "@oculus/core/movement-signatures": fileURLToPath(
+        new URL("./packages/core/src/movement-signatures.ts", import.meta.url),
+      ),
+      "@oculus/core/rights-records": fileURLToPath(
+        new URL("./packages/core/src/rights-records.ts", import.meta.url),
       ),
       "@oculus/core/incidents": fileURLToPath(
         new URL("./packages/core/src/incidents.ts", import.meta.url),
@@ -139,6 +157,9 @@ export default defineConfig({
       ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
       // Unfinished wizards (T-179): loaded only with the wizard routes.
+      "@oculus/core/notifications": fileURLToPath(
+        new URL("./packages/core/src/notifications.ts", import.meta.url),
+      ),
       "@oculus/core/wizard-drafts": fileURLToPath(
         new URL("./packages/core/src/wizard-drafts.ts", import.meta.url),
       ),
@@ -184,6 +205,9 @@ export default defineConfig({
       ),
       // The Omeka S import (Phase 6, D-526): loaded only with its routes.
       "@oculus/core/omeka": fileURLToPath(new URL("./packages/core/src/omeka.ts", import.meta.url)),
+      "@oculus/core/pastperfect": fileURLToPath(
+        new URL("./packages/core/src/pastperfect.ts", import.meta.url),
+      ),
       "@oculus/core/spreadsheet-import": fileURLToPath(
         new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),
@@ -211,6 +235,10 @@ export default defineConfig({
       // Before "@oculus/service": the Omeka S import is its own entry point (T-093, D-528).
       "@oculus/service/omeka-import": fileURLToPath(
         new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
+      ),
+      // The optional CJK fonts for the printed forms (S-127d, D-840), loaded only when used.
+      "@oculus/service/cjk-fonts": fileURLToPath(
+        new URL("./packages/service/src/cjk-fonts.ts", import.meta.url),
       ),
       "@oculus/service": fileURLToPath(new URL("./packages/service/src/index.ts", import.meta.url)),
     },

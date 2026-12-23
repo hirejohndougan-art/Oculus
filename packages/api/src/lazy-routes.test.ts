@@ -17,13 +17,18 @@ import { syncApiRoutes } from "./sync-api.js";
 import { syncLinkApiRoutes } from "./sync-links-api.js";
 import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
+import { notificationApiRoutes } from "./notifications-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
+import { personnelApiRoutes } from "./personnel-api.js";
 import { incidentApiRoutes } from "./incidents-api.js";
+import { rightsApiRoutes } from "./rights-records-api.js";
+import { reproductionApiRoutes } from "./reproductions-api.js";
+import { movementSignatureApiRoutes } from "./movement-signatures-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { documentationApiRoutes } from "./documentation-api.js";
 import { recordSheetApiRoutes } from "./record-sheets-api.js";
@@ -34,11 +39,16 @@ import { communityRecordApiRoutes } from "./community-records-api.js";
 import { loanPaperApiRoutes } from "./loan-papers-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
+import { printedFontsApiRoutes } from "./printed-fonts-api.js";
 import {
   ASSESSMENT_ROUTES,
   CARE_ROUTES,
   EMERGENCY_ROUTES,
+  PERSONNEL_ROUTES,
   INCIDENT_ROUTES,
+  RIGHTS_ROUTES,
+  REPRODUCTION_ROUTES,
+  MOVEMENT_SIGNATURE_ROUTES,
   COLLECTION_USE_ROUTES,
   COMMUNITY_RECORD_ROUTES,
   DOCUMENTATION_ROUTES,
@@ -46,6 +56,7 @@ import {
   REPORT_SHARE_ROUTES,
   PROTOCOL_ROUTES,
   SETUP_ROUTES,
+  PRINTED_FONTS_ROUTES,
   API_KEY_ROUTES,
   BOOK_IMPORT_ROUTES,
   AUTHORITY_MERGE_ROUTES,
@@ -63,6 +74,7 @@ import {
   LOAN_PAPER_ROUTES,
   TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
+  NOTIFICATION_ROUTES,
   WORK_STAGE_ROUTES,
   PHOTO_TAG_ROUTES,
   ITEM_MESSAGE_ROUTES,
@@ -95,13 +107,18 @@ describe("lazy routes", () => {
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [INVENTORY_ROUTES, inventoryApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
+      [NOTIFICATION_ROUTES, notificationApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
+      [PERSONNEL_ROUTES, personnelApiRoutes(shared)],
       [INCIDENT_ROUTES, incidentApiRoutes(shared)],
+      [RIGHTS_ROUTES, rightsApiRoutes(shared)],
+      [REPRODUCTION_ROUTES, reproductionApiRoutes(shared)],
+      [MOVEMENT_SIGNATURE_ROUTES, movementSignatureApiRoutes(shared)],
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [DOCUMENTATION_ROUTES, documentationApiRoutes(shared)],
       [RECORD_SHEET_ROUTES, recordSheetApiRoutes(shared)],
@@ -115,6 +132,7 @@ describe("lazy routes", () => {
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
       [SYNC_LINK_ROUTES, syncLinkApiRoutes(shared)],
       [PORTAL_ROUTES, portalApiRoutes(shared)],
+      [PRINTED_FONTS_ROUTES, printedFontsApiRoutes(shared)],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {

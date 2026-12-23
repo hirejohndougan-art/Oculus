@@ -166,7 +166,19 @@ export type AuditEntry =
       readonly actor: string;
       readonly actorName: string | null;
       readonly eventId: string;
-      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly kind:
+        | "added"
+        | "replaced"
+        | "removed"
+        | "removed_with_file"
+        // Held for approval on a public recording, and what was decided (S-523).
+        | "asked_add"
+        | "asked_replace"
+        | "asked_remove"
+        | "approved"
+        | "rejected"
+        | "withdrawn"
+        | "closed";
       readonly recordId: string;
       readonly title: string | null;
       readonly fileId: string;
@@ -185,6 +197,20 @@ export type AuditEntry =
       readonly kind: "chosen" | "credit_changed" | "removed";
       readonly recordId: string;
       readonly title: string | null;
+    }
+  | {
+      /** The text of every file not read yet asked for (S-619), of a site or of all of them. */
+      readonly type: "page_text_all";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** The site's name now; null for every site (`all`), or one that is gone. */
+      readonly site: string | null;
+      readonly all: boolean;
+      readonly files: number;
+      /** Whether files whose reading had stopped were asked for too. */
+      readonly stopped: boolean;
     }
   | {
       /** A page's text added, changed, published, taken off or removed (S-394). */
@@ -439,6 +465,22 @@ export type AuditEntry =
       readonly credit: string;
       readonly recordId: string;
       readonly title: string | null;
+    }
+  | {
+      /**
+       * A site's public people changed (T-201, D-730; 0824's log): someone
+       * marked, changed, shown, hidden or unmarked, by the name their
+       * profile had then, or the site's groups or order changed.
+       */
+      readonly type: "personnel";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        "marked" | "changed" | "listed" | "unlisted" | "unmarked" | "groups" | "order";
+      readonly name: string;
+      readonly siteId: string;
     }
   | {
       /** A site's rights choices changed (T-112): how many it now hides. */

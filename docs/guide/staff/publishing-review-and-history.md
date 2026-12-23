@@ -65,7 +65,7 @@ Your organization chooses whether a second person must check what goes public. A
 **With the review step on:**
 
 1. **A record is published only after it has been marked ready for review.** The cataloger chooses **Send for review**; someone whose role includes publishing opens it from **Waiting for review**, checks it, and chooses **Publish** or **Return to draft**.
-2. **Changes to published records wait for approval.** An edit to a published record isn't saved straight onto the public site. It is kept as a proposed change until someone who may publish on that site approves or rejects it.
+2. **Changes to published records wait for approval.** An edit to a published record isn't saved straight onto the public site. It is kept as a proposed change until someone who may publish on that site approves or rejects it. Files and a recording's captions, subtitles, descriptions and chapters wait the same way: the public site keeps the ones it has until someone approves the change under **Waiting for review** or on the record itself.
 
 ### Waiting for review
 

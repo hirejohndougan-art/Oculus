@@ -13,6 +13,7 @@ import {
   sharedAssessmentReport,
   sharedConditionCheckReport,
   sharedTreatmentReport,
+  validateReportReply,
   validateReportShareRequest,
 } from "./report-shares.js";
 import { newTreatmentId, type Treatment } from "./treatments.js";
@@ -309,5 +310,42 @@ describe("titles", () => {
     expect(shared.organizationName).toBe("A B");
     expect(shared.title).toHaveLength(300);
     expect(shared.title.endsWith("…")).toBe(true);
+  });
+});
+
+describe("a reply to a shared report (T-176c)", () => {
+  it("needs a name and recommendations, each within its limit and shown safely", () => {
+    expect(
+      validateReportReply({ name: " A. Conservator ", recommendations: "Keep flat.\r\nNo light." }),
+    ).toEqual({
+      ok: true,
+      value: { name: "A. Conservator", recommendations: "Keep flat.\nNo light." },
+    });
+    const codes = (input: unknown) => {
+      const r = validateReportReply(input);
+      return r.ok ? [] : r.issues.map((i) => `${String(i.path[0])}:${i.code}`);
+    };
+    expect(codes(undefined)).toEqual(["name:required", "recommendations:required"]);
+    expect(codes({ name: "a\nb", recommendations: "x".repeat(2_001) })).toEqual([
+      "name:invalid_text",
+      "recommendations:too_long",
+    ]);
+    expect(codes({ name: "A", recommendations: "\u202ereversed" })).toEqual([
+      "recommendations:invalid_text",
+    ]);
+  });
+
+  it("is taken only by a link asked to take one", () => {
+    const request = { kind: "treatment", reportId: "00000000-0000-4000-8000-000000000001" };
+    const allows = (allowReply: unknown) => {
+      const r = validateReportShareRequest({ ...request, allowReply });
+      return r.ok ? r.value.allowReply === true : r.issues[0]?.code;
+    };
+    expect([allows(undefined), allows(false), allows(true), allows("yes")]).toEqual([
+      false,
+      false,
+      true,
+      "invalid_choice",
+    ]);
   });
 });

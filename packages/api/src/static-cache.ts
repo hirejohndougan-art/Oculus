@@ -86,6 +86,9 @@ const UUID4 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 /** A card's address (a site's own path): `/site/images/<record>/<file>?size=card`. */
 const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
 
+/** A part of a big site's sitemap (S-440c): `/sitemap.xml?part=2`. */
+const SITEMAP_PART = /^part=[1-9][0-9]{0,3}$/;
+
 /** The largest card the web server keeps (index.php's limit for any copy). */
 export const MAX_CARD_COPY_BYTES = 4 * 1024 * 1024;
 
@@ -126,12 +129,14 @@ export function staticMarkOf(input: {
   ) {
     return "card";
   }
-  // A public site's sitemap (S-440b; its XML one too, S-440d): kept with the
+  // A public site's sitemap (S-440b; its XML one too, S-440d, and each part
+  // of a big one, S-440c): kept with the
   // cards, so any change takes it away with them, and the cron run's
   // backstop within the hour.
   if (
-    query === "" &&
-    (path === "/sitemap.txt" || path === "/sitemap.xml") &&
+    (query === ""
+      ? path === "/sitemap.txt" || path === "/sitemap.xml"
+      : path === "/sitemap.xml" && SITEMAP_PART.test(query)) &&
     input.body.length <= MAX_CARD_COPY_BYTES &&
     Object.entries(input.headers).some(
       ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
@@ -255,7 +260,8 @@ export function removeOldCardCopies(
     if (!realDir(card)) continue;
     // The sitemap kept with the cards (S-440b): a record published since
     // reaches it within the hour, even with no other change.
-    for (const kept of ["sitemap.txt", "sitemap.xml"]) {
+    for (const kept of list(card)) {
+      if (!/^sitemap(?:\.txt|(?:-[1-9][0-9]{0,3})?\.xml)$/.test(kept)) continue;
       const sitemap = join(card, kept);
       try {
         const info = lstatSync(sitemap);

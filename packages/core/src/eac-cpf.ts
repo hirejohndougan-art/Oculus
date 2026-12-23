@@ -24,6 +24,11 @@
  * is reported. Relationships come back as names only (`relations`): they
  * name other records, which staff link by hand (T-136b).
  *
+ * **Functions** (S-635, D-683) described in records of their own (ISDF,
+ * linked to the agent by `carried_out_by`) go out as `function` elements
+ * with their dates and description (`describedFunctions`); a file's come
+ * back as drafts of such records (`eacCpfFunctionDrafts`).
+ *
  * **What a file says** comes from the record's fields: an export for the
  * public (`agentToEacCpf` with `publicOnly`) holds the public fields only,
  * and leaves out staff-only relationship fields, sources, notes and the
@@ -105,6 +110,17 @@ export interface EacCpfRelation {
   readonly href?: string;
 }
 
+/** A function told in more than its name (S-635): an ISDF function record's, or a file's. */
+export interface EacCpfFunction {
+  readonly term: string;
+  /** When it was carried out, as EDTF. */
+  readonly dates?: string;
+  /** What it was, in paragraphs. */
+  readonly note?: string;
+  /** Its web address (2.0 only: 1.x has no place for one). */
+  readonly href?: string;
+}
+
 /** One authority record, whichever version it came from or goes to. */
 export interface EacCpf {
   readonly recordId?: string;
@@ -123,7 +139,9 @@ export interface EacCpf {
   readonly history?: string;
   readonly places: readonly string[];
   readonly legalStatus?: string;
+  /** Functions and occupations given by name alone. */
   readonly functions: readonly string[];
+  readonly describedFunctions: readonly EacCpfFunction[];
   readonly mandates?: string;
   readonly structure?: string;
   readonly generalContext?: string;
@@ -203,6 +221,9 @@ function deep(el: XmlElement | undefined, name: string): XmlElement[] {
   if (el !== undefined) walk(el);
   return out;
 }
+function isWebAddress(x: string): boolean {
+  return /^https?:\/\/[^\s]+$/i.test(x) && x.length <= 2000;
+}
 function capped<T>(list: T[]): T[] {
   return list.slice(0, MAX_EAC_CPF_VALUES);
 }
@@ -253,6 +274,48 @@ function existDatesOf(el: XmlElement | undefined): { edtf?: string; text?: strin
     ...(single === undefined ? {} : { edtf: single }),
     ...(text === undefined ? {} : { text }),
   };
+}
+
+/** One side of a function's dates: the standard form, else words that are EDTF, else undefined. */
+function dateWords(el: XmlElement | undefined): string | undefined {
+  const words = line(el);
+  return standardDate(el) ?? (words !== undefined && isEdtf(words) ? words : undefined);
+}
+
+/**
+ * A `function` element with a date, a note or a web address. Dates that
+ * don't read as EDTF are kept in the note, in the file's words.
+ */
+function describedFunction(el: XmlElement): EacCpfFunction | undefined {
+  const term = line(kid(el, "term"));
+  if (term === undefined) return undefined;
+  const range = deep(el, "dateRange")[0];
+  const set = kid(el, "dateSet");
+  const single = deep(el, "date")[0];
+  let dates: string | undefined;
+  if (range !== undefined) {
+    const [from, to] = [kid(range, "fromDate"), kid(range, "toDate")];
+    const f = from === undefined ? ".." : dateWords(from);
+    const t = to === undefined ? ".." : dateWords(to);
+    if (f !== undefined && t !== undefined && isEdtf(`${f}/${t}`)) dates = `${f}/${t}`;
+  } else dates = dateWords(single);
+  // A set of several dates is more than one value: its words are kept too.
+  const whole = set ?? range ?? single;
+  const words =
+    whole === undefined || (dates !== undefined && set === undefined) ? undefined : line(whole);
+  const note = joined([
+    paragraphs(kid(el, "descriptiveNote")),
+    words === undefined ? undefined : `Dates: ${words}`,
+  ]);
+  const href = attr(el, "valueURI");
+  const uri = href !== undefined && isWebAddress(href) ? href : undefined;
+  if (dates === undefined && note === undefined && uri === undefined) return undefined;
+  return Object.freeze({
+    term,
+    ...optional("dates", dates),
+    ...optional("note", note === undefined ? undefined : cut(note, MAX_EAC_CPF_TEXT)),
+    ...optional("href", uri),
+  });
 }
 
 /** The kind a relation names, from 2.0's `relationType` or 1.x's attribute and note. */
@@ -484,7 +547,7 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
   const ids = (version === "2" ? kids(identity, "identityId") : kids(identity, "entityId"))
     .map((e) => line(e))
     .filter((x): x is string => x !== undefined);
-  const isUri = (x: string) => /^https?:\/\/[^\s]+$/i.test(x) && x.length <= 2000;
+  const isUri = isWebAddress;
   const description = kid(cpf, "description");
   const dates = existDatesOf(deep(description, "existDates")[0]);
   const termsOf = (name: string): string[] =>
@@ -496,6 +559,26 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
   const places = deep(description, "place").map((p) =>
     line(version === "2" ? kid(p, "placeName") : kid(p, "placeEntry")),
   );
+  const functionTerms: (string | undefined)[] = [];
+  const describedFunctions: EacCpfFunction[] = [];
+  for (const el of deep(description, "function")) {
+    const described = describedFunction(el);
+    if (described !== undefined) describedFunctions.push(described);
+    functionTerms.push(
+      ...kids(el, "term")
+        .slice(described === undefined ? 0 : 1)
+        .map((t) => line(t)),
+    );
+    if (deep(el, "placeName").length + deep(el, "placeEntry").length > 0) {
+      notice("not_imported", "A function's place isn't read into Oculus.");
+    }
+  }
+  if (describedFunctions.length > MAX_EAC_CPF_VALUES) {
+    notice(
+      "not_imported",
+      `Only the first ${String(MAX_EAC_CPF_VALUES)} functions with dates or a description are read.`,
+    );
+  }
   const relationsEl = kid(cpf, "relations");
   const relations: EacCpfRelation[] = [];
   if (version === "2") {
@@ -575,7 +658,8 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
     ...optional("history", paragraphs(deep(description, "biogHist")[0])),
     places: unique(places),
     ...optional("legalStatus", termsOf("legalStatus")[0]),
-    functions: unique([...termsOf("function"), ...termsOf("occupation")]),
+    functions: unique([...functionTerms, ...termsOf("occupation")]),
+    describedFunctions: capped(describedFunctions),
     ...optional("mandates", joined(deep(description, "mandate").map((m) => line(m)))),
     ...optional("structure", paragraphs(deep(description, "structureOrGenealogy")[0])),
     ...optional("generalContext", paragraphs(deep(description, "generalContext")[0])),
@@ -780,6 +864,7 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
     record.places.length > 0 ||
     record.legalStatus !== undefined ||
     record.functions.length > 0 ||
+    record.describedFunctions.length > 0 ||
     record.mandates !== undefined ||
     record.structure !== undefined ||
     record.generalContext !== undefined;
@@ -808,7 +893,18 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
       for (const p of record.places) x.open("place").leaf("placeEntry", p).close("place");
       x.close("places");
     }
-    terms("functions", "function", record.functions);
+    // A function named in the agent's own field and described in a record is written once.
+    const described = record.describedFunctions;
+    const named = record.functions.filter((t) => !described.some((d) => d.term === t));
+    if (v2 && named.length + described.length > 0) x.open("functions");
+    for (const t of named) x.open("function").leaf("term", t).close("function");
+    for (const d of described) {
+      x.open("function", { valueURI: v2 ? d.href : undefined }).leaf("term", d.term);
+      if (d.dates !== undefined) writeDates(x, d.dates);
+      narrative("descriptiveNote", d.note);
+      x.close("function");
+    }
+    if (v2 && named.length + described.length > 0) x.close("functions");
     terms(
       "legalStatuses",
       "legalStatus",
@@ -879,11 +975,151 @@ function fieldIn(
 }
 
 /**
+ * Every value is checked as the service will check the draft: one the
+ * template refuses is left out, with a notice, never saved half-right.
+ */
+function leaveOutRefused(
+  draft: Readonly<Record<string, unknown>>,
+  fields: Record<string, FieldValue>,
+  template: FieldTemplate,
+  notices: EacCpfNotice[],
+): void {
+  const probe = validateRecord({
+    ...draft,
+    id: newRecordId(),
+    organizationId: template.organizationId,
+    templateKey: template.key,
+    createdAt: "2000-01-01T00:00:00.000Z",
+    updatedAt: "2000-01-01T00:00:00.000Z",
+    fields,
+  });
+  const refused = new Set<string>();
+  if (!probe.ok) {
+    for (const i of probe.issues) if (i.path[0] === "fields") refused.add(String(i.path[1]));
+  } else {
+    for (const i of checkRecordAgainstTemplate(probe.value, template)) {
+      if (i.path[0] === "fields" && typeof i.path[1] === "string" && i.code !== "required") {
+        refused.add(i.path[1]);
+      }
+    }
+  }
+  for (const key of refused) {
+    if (!Object.hasOwn(fields, key)) continue;
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- keys from the template's own field list
+    delete fields[key];
+    if (notices.length < MAX_EAC_CPF_NOTICES) {
+      notices.push({
+        code: "value_refused",
+        message: `The file's value for "${key}" doesn't fit the template's field, so it isn't imported.`,
+      });
+    }
+  }
+}
+
+/** The field a function's record names its agents in (`isdf-function`, D-633). */
+export const CARRIED_OUT_BY_FIELD = "carried_out_by";
+/** The most function records one import makes, and one export reads. */
+export const MAX_EAC_CPF_FUNCTIONS = 50;
+
+/** Whether records of this template can be functions carried out by an agent. */
+export function isFunctionTemplate(template: FieldTemplate): boolean {
+  const f = fieldIn(template, CARRIED_OUT_BY_FIELD, ["record_link"]);
+  return (
+    template.appliesTo.includes("event") &&
+    f !== undefined &&
+    (f.recordKinds === undefined || f.recordKinds.includes("agent"))
+  );
+}
+
+export interface FunctionDraft {
+  readonly title: string;
+  readonly fields: Readonly<Record<string, FieldValue>>;
+  readonly notices: readonly EacCpfNotice[];
+}
+
+/**
+ * Draft function records from a file's described functions, each carried
+ * out by `agent`, for a template `isFunctionTemplate` accepts; the first
+ * `MAX_EAC_CPF_FUNCTIONS`.
+ */
+export function eacCpfFunctionDrafts(
+  read: EacCpfRead,
+  template: FieldTemplate,
+  agent: { readonly id: string; readonly title: string },
+): readonly FunctionDraft[] {
+  return read.record.describedFunctions.slice(0, MAX_EAC_CPF_FUNCTIONS).map((d) => {
+    const title = cut(d.term, MAX_TITLE_LENGTH);
+    const notices: EacCpfNotice[] = [];
+    const link = { recordId: agent.id, label: cut(agent.title, MAX_SHORT_TEXT_LENGTH) };
+    const by = fieldIn(template, CARRIED_OUT_BY_FIELD, ["record_link"]);
+    const fields: Record<string, FieldValue> = {};
+    const put = (key: string, kinds: readonly string[], value: string | undefined): void => {
+      if (value === undefined) return;
+      const f = fieldIn(template, key, kinds);
+      if (f === undefined) {
+        notices.push({
+          code: "no_field",
+          message: `"${cut(title, 300)}": the template has no field "${key}".`,
+        });
+        return;
+      }
+      const text =
+        f.kind === "date"
+          ? value
+          : cut(value, f.maxLength ?? (f.kind === "text" ? MAX_TEXT_LENGTH : MAX_LONG_TEXT_LENGTH));
+      fields[key] = f.repeatable ? [text] : text;
+    };
+    put("dates", ["date"], d.dates);
+    put("description", ["long_text"], d.note);
+    put(
+      "maintenance_notes",
+      ["long_text", "text"],
+      d.href === undefined ? undefined : `EAC-CPF function address: ${d.href}`,
+    );
+    leaveOutRefused({ kind: "event", title }, fields, template, notices);
+    // Added after: only the service can check a link to a record.
+    fields[CARRIED_OUT_BY_FIELD] = by?.repeatable === true ? [link] : link;
+    return Object.freeze({
+      title,
+      fields: Object.freeze(fields),
+      notices: Object.freeze(notices),
+    });
+  });
+}
+
+/** A function record as a file's function: its title, dates and description, those given. */
+export function functionToEacCpf(
+  title: string,
+  fields: Readonly<Record<string, unknown>>,
+  href?: string,
+): EacCpfFunction {
+  const text = (key: string): string | undefined => {
+    const slot = Object.getOwnPropertyDescriptor(fields, key);
+    const given: unknown = slot !== undefined && "value" in slot ? slot.value : undefined;
+    const v: unknown = Array.isArray(given) ? given[0] : given;
+    return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+  };
+  return Object.freeze({
+    term: title,
+    ...optional("dates", text("dates")),
+    ...optional("note", text("description")),
+    ...optional("href", href),
+  });
+}
+
+/**
  * A draft agent record's title, type and fields from a read file, for the
  * template given. Fills only fields the template has with a kind that
  * holds the value; the rest, and every relationship, is in `notices`.
  */
-export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): AgentDraft {
+export function eacCpfToAgentDraft(
+  read: EacCpfRead,
+  template: FieldTemplate,
+  options: {
+    /** The described functions become records of their own (`eacCpfFunctionDrafts`), not names here. */
+    readonly functionRecords?: boolean;
+  } = {},
+): AgentDraft {
   const r = read.record;
   const fields: Record<string, FieldValue> = {};
   const notices: EacCpfNotice[] = [...read.notices];
@@ -943,7 +1179,21 @@ export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): A
   text("history", history === "" ? undefined : history, "History or biography");
   list("places", r.places, "Places", "place");
   text("legal_status", r.legalStatus, "Legal status", false);
-  list("functions", r.functions, "Functions and occupations", "term");
+  const described = options.functionRecords === true ? [] : r.describedFunctions;
+  list(
+    "functions",
+    unique([...r.functions, ...described.map((d) => d.term)]),
+    "Functions and occupations",
+    "term",
+  );
+  for (const d of described) {
+    if (notices.length >= MAX_EAC_CPF_NOTICES) break;
+    if (d.dates === undefined && d.note === undefined) continue;
+    notices.push({
+      code: "function_details",
+      message: `The function "${cut(d.term, 300)}" is kept by name only: its dates and description aren't imported.`,
+    });
+  }
   text("mandates", r.mandates, "Mandates");
   text("internal_structure", r.structure, "Internal structure or genealogy");
   text("general_context", r.generalContext, "General context");
@@ -983,40 +1233,7 @@ export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): A
     });
   }
   const title = cut(r.authorizedName, MAX_TITLE_LENGTH);
-  // Every value is checked as the service will check the draft: one the
-  // template refuses is left out, with a notice, never saved half-right.
-  const probe = validateRecord({
-    kind: "agent",
-    agentType: r.entityType,
-    id: newRecordId(),
-    title,
-    organizationId: template.organizationId,
-    templateKey: template.key,
-    createdAt: "2000-01-01T00:00:00.000Z",
-    updatedAt: "2000-01-01T00:00:00.000Z",
-    fields,
-  });
-  const refused = new Set<string>();
-  if (!probe.ok) {
-    for (const i of probe.issues) if (i.path[0] === "fields") refused.add(String(i.path[1]));
-  } else {
-    for (const i of checkRecordAgainstTemplate(probe.value, template)) {
-      if (i.path[0] === "fields" && typeof i.path[1] === "string" && i.code !== "required") {
-        refused.add(i.path[1]);
-      }
-    }
-  }
-  for (const key of refused) {
-    if (!Object.hasOwn(fields, key)) continue;
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- keys from the template's own field list
-    delete fields[key];
-    if (notices.length < MAX_EAC_CPF_NOTICES) {
-      notices.push({
-        code: "value_refused",
-        message: `The file's value for "${key}" doesn't fit the template's field, so it isn't imported.`,
-      });
-    }
-  }
+  leaveOutRefused({ kind: "agent", agentType: r.entityType, title }, fields, template, notices);
   return Object.freeze({
     title,
     agentType: r.entityType,
@@ -1042,7 +1259,12 @@ export interface AgentForEacCpf {
 export function agentToEacCpf(
   record: AgentForEacCpf,
   template: FieldTemplate,
-  options: { readonly publicOnly: boolean; readonly titleOf: (id: string) => string | undefined },
+  options: {
+    readonly publicOnly: boolean;
+    readonly titleOf: (id: string) => string | undefined;
+    /** The functions it carried out, from records of their own; the caller gives only those its reader may see. */
+    readonly functions?: readonly EacCpfFunction[];
+  },
 ): EacCpf {
   const readable = (key: string): unknown => {
     const f = template.fields.find((x) => x.key === key);
@@ -1090,6 +1312,7 @@ export function agentToEacCpf(
     places: texts("places", "label"),
     ...optional("legalStatus", one("legal_status")),
     functions: texts("functions", "label"),
+    describedFunctions: capped([...(options.functions ?? [])]),
     ...optional("mandates", one("mandates")),
     ...optional("structure", one("internal_structure")),
     ...optional("generalContext", one("general_context")),

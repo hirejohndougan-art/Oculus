@@ -4,6 +4,31 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L8: five tasks built and held
+
+S-442 (confirming it's you with the organization's own account, always with Oculus's own code), S-443 (a provider's addresses and keys kept an hour, public addresses only, a limit on starts), S-444 (seeing and untying a person's provider account), S-445 and S-496 (the secret-key change re-seals the sign-in providers' secrets, staff's and visitors', the sync links' keys and Archivematica's). Nothing merged. One stack ending at autopilot/S-496: merging that one brings all five; migrations 0750 to 0752, D-740 to D-743. Types, lint of the changed files, build and budgets pass; the full gate and the browser tests were not run, as the rules leave them to the check run. In the last wider runs on the stack 1,099 of 1,100 tests passed; first-setup's S-055 test ran past its 30-second limit under load and passed alone (it is nearly as slow on main). No real Google or Microsoft account was tried, only a made-up provider, and there is no simulated shared host to time S-443 on: the tests count requests instead. Not built: the same hour's keeping for visitors' Google and Microsoft sign-ins.
+
+## 2026-12-23 09:35 CT · Merge (John's Blueprint chat; John: "Merge what you safely can")
+
+- Merged 22 held branches together: rights, copies and signatures (S-629, S-630, S-631, S-614), the notification bell (T-202), T-176c, S-618, S-626, S-440c, S-523, S-635, S-484, S-127d, S-426's page, S-121, S-554, S-619, S-602, S-539, S-501, T-201, T-076b2b and the page builder's widgets (T-200a to T-200d2). Whole suite on the merged code: 12,899 pass; lint, build, budgets, audit and licenses pass; e2e 21 of 21 (one sign-in step slow under load, passed alone). Migrations renumbered 0812 to 0824; 0830 and 0831 as built.
+- Not merged: S-634 (needs John). Found and fixed: a page moved to the new editor had lost its shared blocks on the public site (0831).
+
+## 2026-12-23, chat L18: finding aids, Omeka file and printing (merge held)
+
+- Held: S-127d (Chinese, Japanese and Korean on the printed forms), S-121 (the screen for a background finding aid import), S-122 (faster units, cap 60,000, on S-121) and S-525 (an Omeka S export uploaded as a ZIP). Follow-up filed: S-837.
+- The four together on main were put through the gate's steps one at a time, because ESLint over the whole tree ran out of memory here. 12,504 unit tests passed and one failed (the fonts screen's address wasn't reserved); it is fixed on S-127d and passes, the rest weren't run again. Build, budgets, browser tests, audit and licences pass.
+- S-122 changes how every save reads its checks (catalog.ts, record-checks.ts, identifiers.ts): merge it with care, then run npm run db:fingerprints.
+
+## 2026-12-23, chat L17: the loan screens (merge held)
+
+- Held, one stack ending at autopilot/S-129: T-076b2b (an item's next move, kept by an accession, renewing a loan in), T-076b3 (extending and renewing a loan out, D-830) and S-129 (a browser accessibility check of every loan screen). T-076b4 was skipped: it is on main with S-632.
+- The gate's steps were run on the whole stack one at a time, because ESLint over the whole tree ran out of memory here; the changed files lint clean. 12,484 unit tests and all 21 browser tests pass.
+- S-634 (held) also changes core and service `loans.ts`: join both sides at the merge.
+
+## 2026-12-23 08:25 CT · Check run 2026-12-23 6 CT (end note)
+
+- Tested held lines 11 to 30 (batches 2 and 3, T-167c and T-200 left to the Blueprint chat) together from main: full gate on a throwaway, ESLint per package; 12,704 tests passing after fixes, build, budgets, e2e (one sign-in step flaky under load, passed alone), audit and licenses passed. Fixed on their branches: S-523's trigger-list test, S-554's stored-content sort, S-630's copy.* keys (also on S-614 and S-631), S-127d's reserved path name. Left failing: S-634's proposer rule against main's care tasks (needs John). No chat stopped.
+
 ## 2026-12-23, chat L7: four tasks built and held
 
 T-201 (people named on the public site), S-519 (removing a pack), S-520 (a site offers packs, and inserting a preset) and S-521 (signing the directory). Nothing merged. All four merged together in a throwaway branch: 6,266 tests of the parts they touch, types, build and budgets; the three failures it found were fixed on their branches and those tests run again. They clash only on neighbouring DECISIONS.md entries and the generated fingerprints. The audit log's paging, which stuck after a community-record, label, protocol or visitor-provider line, is fixed on T-201's branch. The full gate was not run: it is the check run's. T-200 was left to John's Blueprint chat. Filed: S-727.

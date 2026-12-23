@@ -32,6 +32,7 @@ import {
   finishTags,
   INK,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_WIDTH,
   runsOf,
   SECTION,
@@ -359,7 +360,11 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     ...notes.map((l) => l.text),
     ...list.flatMap((u) => u.lines.map((l) => l.text)),
   ];
-  const faces = await facesFor(doc, charactersNeeded(texts));
+  // A Japanese description draws a Han character the Japanese way (S-127d).
+  const described = header.descriptionLanguage;
+  const language =
+    described?.scriptCode === "Hant" ? `${described.code ?? "zho"}-Hant` : described?.code;
+  const faces = await facesFor(doc, charactersNeeded(texts), language);
   const w = new Writer(doc, faces.regular, faces.bold);
   const draw = (l: Line): void => {
     w.paragraph(l.text, {
@@ -370,6 +375,7 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     });
   };
 
+  noteMissingCjkFonts(w, faces, audience === "public");
   // The title page.
   w.begin("Sect");
   for (const l of front) {

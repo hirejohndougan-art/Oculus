@@ -10,6 +10,8 @@ import {
   itemPage,
   notFoundPage,
   robotsTxt,
+  sitemapIndexXml,
+  sitemapParts,
   sitemapText,
   sitemapXml,
 } from "./public-pages.js";
@@ -98,6 +100,43 @@ describe("robots.txt (T-088c2)", () => {
     expect(text).toContain("Disallow: /records/*/files/\n");
     expect(text).toContain("Disallow: /iiif/\n");
     expect(text).not.toMatch(/^Disallow: \/$/m);
+  });
+});
+
+describe("a big site's sitemap in parts (S-440c)", () => {
+  it("cuts every possible ID into neighbouring parts, none past the size, none missed", () => {
+    const counts = new Map(
+      Array.from({ length: 4096 }, (_, n) => [n.toString(16).padStart(3, "0"), n % 7] as const),
+    );
+    const parts = sitemapParts(counts, 500);
+    expect(parts[0]?.from).toBe("000");
+    expect(parts.at(-1)?.to).toBe("fff");
+    const at = (id: string) => Number.parseInt(id, 16);
+    let sum = 0;
+    for (const [n, part] of parts.entries()) {
+      const next = parts[n + 1];
+      if (next !== undefined) expect(at(next.from)).toBe(at(part.to) + 1);
+      const held = [...counts].filter(([id]) => id >= part.from && id <= part.to);
+      const total = held.reduce((all, [, more]) => all + more, 0);
+      expect(total).toBeLessThanOrEqual(500);
+      sum += total;
+    }
+    expect(sum).toBe([...counts.values()].reduce((all, n) => all + n, 0));
+    expect(sitemapParts(new Map(), 500)).toEqual([{ from: "000", to: "fff" }]);
+    // More than a part in one group: a part of its own, never lost.
+    expect(sitemapParts(new Map([["00a", 9]]), 5).length).toBe(1);
+  });
+
+  it("names its parts in sitemaps.org's index, sent only through the checked maker", () => {
+    const xml = sitemapIndexXml("https://a.example/x&y", 2);
+    expect(xml).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        "<sitemap><loc>https://a.example/x&amp;y/sitemap.xml?part=1</loc></sitemap>\n" +
+        "<sitemap><loc>https://a.example/x&amp;y/sitemap.xml?part=2</loc></sitemap>\n</sitemapindex>\n",
+    );
+    expect(isFileReply(sitemapXmlReply(xml))).toBe(true);
+    expect(() => sitemapXmlReply(xml.replace("</sitemapindex>", "</urlset>"))).toThrow();
+    expect(() => sitemapXmlReply(xml.replace("<sitemap>", "<!DOCTYPE x><sitemap>"))).toThrow();
   });
 });
 

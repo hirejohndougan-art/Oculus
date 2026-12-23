@@ -5,9 +5,10 @@
  * and nowhere else, and the server checks what comes out.
  *
  * A link is typed as today's builder has it (richtext.ts): `/` for the home
- * page, a page's address, `https://…`, `record:<ID>` or `search:<words>`.
+ * page, a page's address, `https://…`, `record:<ID>` or `search:<words>`; and
+ * `#contact` for an anchor on the same page.
  */
-import { widgetNameOf, widgetSettings } from "@oculus/core/blueprint";
+import { spotName, widgetNameOf, widgetSettings } from "@oculus/core/blueprint";
 import type {
   LinkValue,
   PageElement,
@@ -223,7 +224,9 @@ function keptPicture(value: Record<string, unknown>): PictureValue | undefined {
 function toEditor(setting: Setting, value: unknown, v: Values): unknown {
   switch (setting.type) {
     case "url": {
-      const { link, external } = value as LinkValue;
+      const { link, spot, external } = value as LinkValue;
+      if (spot !== undefined) return { url: `#${spot}`, external: false };
+      if (link === undefined) return { url: "", external: false };
       return { url: writeTarget(link, v.pages), external: external === true };
     }
     case "media":
@@ -252,6 +255,9 @@ function toPage(setting: Setting, value: unknown, v: Values, id: string): unknow
     case "url": {
       const typed = isObj(value) ? words(value.url).trim() : words(value).trim();
       if (typed === "" || typed === "#") return undefined;
+      // "#contact": an anchor on this page.
+      const spot = typed.startsWith("#") ? spotName(typed.slice(1)) : "";
+      if (spot !== "") return { spot };
       const link = readTarget(typed, v.pages);
       if (link === undefined) {
         if (v.lenient === true) return undefined;

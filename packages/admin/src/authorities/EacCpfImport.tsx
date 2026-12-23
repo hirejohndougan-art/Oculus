@@ -5,8 +5,13 @@
  * here with the same name), then import it as a new draft and open it.
  * Nothing is written before "Import as a draft"; an existing record is never
  * changed. Everything from the file is shown as text.
+ *
+ * Functions the file tells with dates or a description (S-635) can become
+ * drafts of their own, carried out by the new record: a box, ticked by the
+ * person, when a template for them is here.
  */
 import { useState } from "react";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -21,6 +26,13 @@ interface Plan {
   readonly agentType: string;
   readonly notices: readonly { readonly code: string; readonly message: string }[];
   readonly duplicates: readonly { readonly recordId: string; readonly title: string }[];
+  /** Functions told with dates or a description, and the record here with the same name (S-635). */
+  readonly functions?: readonly { readonly title: string; readonly recordId: string | null }[];
+  readonly functionTemplate?: { readonly key: string; readonly label: string } | null;
+}
+interface Imported {
+  readonly recordId?: string;
+  readonly functionProblems?: readonly string[];
 }
 
 export function EacCpfImport(props: { readonly siteId: string }) {
@@ -30,6 +42,8 @@ export function EacCpfImport(props: { readonly siteId: string }) {
   const [file, setFile] = useState<File>();
   const [templateKey, setTemplateKey] = useState("");
   const [plan, setPlan] = useState<Plan>();
+  const [functionRecords, setFunctionRecords] = useState(false);
+  const [done, setDone] = useState<{ path: string; problems: readonly string[] }>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const agentTemplates = (templates.data ?? []).filter((t) =>
@@ -38,12 +52,16 @@ export function EacCpfImport(props: { readonly siteId: string }) {
   const chosen = templateKey !== "" ? templateKey : (agentTemplates[0]?.key ?? "");
   const query = `template=${encodeURIComponent(chosen)}`;
 
-  async function send(path: string) {
+  const functions = plan?.functions ?? [];
+  const functionTemplate = plan?.functionTemplate ?? undefined;
+  const asRecords = functionRecords && functionTemplate !== undefined;
+
+  async function send(path: string, more = "") {
     if (file === undefined || chosen === "" || busy) return undefined;
     setBusy(true);
     setProblem(undefined);
     try {
-      return await api<Plan & { recordId?: string }>(`${path}?${query}`, {
+      return await api<Plan & Imported>(`${path}?${query}${more}`, {
         method: "POST",
         file: { content: file, name: file.name },
         site: props.siteId,
@@ -98,6 +116,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
             onChange={(event) => {
               setFile(event.currentTarget.files?.[0]);
               setPlan(undefined);
+              setDone(undefined);
             }}
           />
         </label>
@@ -128,7 +147,20 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           {problem}
         </Note>
       )}
-      {plan === undefined ? null : (
+      {done === undefined ? null : (
+        <div role="status">
+          <Note tone="amber">{t("admin.authorities.eac_cpf_import.functions_left")}</Note>
+          <ul aria-label={t("admin.authorities.eac_cpf_import.functions_left")}>
+            {done.problems.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ul>
+          <TextLink href={done.path}>
+            {t("admin.authorities.eac_cpf_import.open_the_draft")}
+          </TextLink>
+        </div>
+      )}
+      {plan === undefined || done !== undefined ? null : (
         <div role="status">
           <p>
             It becomes a draft {plan.agentType}: <strong>{plan.title}</strong>
@@ -151,21 +183,56 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           )}
           {plan.notices.length === 0 ? null : (
             <ul aria-label={t("admin.authorities.eac_cpf_import.what_the_import_says")}>
-              {plan.notices.map((n, i) => (
-                <li key={i}>{n.message}</li>
-              ))}
+              {plan.notices
+                .filter((n) => !asRecords || n.code !== "function_details")
+                .map((n, i) => (
+                  <li key={i}>{n.message}</li>
+                ))}
             </ul>
+          )}
+          {functions.length === 0 ? null : (
+            <>
+              <h3>{t("admin.authorities.eac_cpf_import.functions")}</h3>
+              <ul aria-label={t("admin.authorities.eac_cpf_import.functions")}>
+                {functions.map((f, i) => (
+                  <li key={i}>
+                    {f.title}
+                    {f.recordId === null
+                      ? null
+                      : ` (${t("admin.authorities.eac_cpf_import.function_here")})`}
+                  </li>
+                ))}
+              </ul>
+              {functionTemplate === undefined ? (
+                <p>{t("admin.authorities.eac_cpf_import.no_function_template")}</p>
+              ) : (
+                <CheckboxField isSelected={functionRecords} onChange={setFunctionRecords}>
+                  <CheckboxButton>
+                    <span aria-hidden="true">{functionRecords ? "☑ " : "☐ "}</span>
+                    {t("admin.authorities.eac_cpf_import.make_functions", {
+                      template: functionTemplate.label,
+                    })}
+                  </CheckboxButton>
+                </CheckboxField>
+              )}
+            </>
           )}
           <Button
             variant="primary"
             isDisabled={busy}
             onPress={() => {
-              void send("/api/eac-cpf").then(async (saved) => {
+              void send(
+                "/api/eac-cpf",
+                asRecords ? `&functions=${encodeURIComponent(functionTemplate.key)}` : "",
+              ).then(async (saved) => {
                 const path =
                   saved?.recordId === undefined
                     ? undefined
                     : recordPath(props.siteId, saved.recordId);
-                if (path !== undefined) await navigate(path);
+                if (path === undefined) return;
+                const problems = saved?.functionProblems ?? [];
+                if (problems.length > 0) setDone({ path, problems });
+                else await navigate(path);
               });
             }}
           >

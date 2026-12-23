@@ -27,6 +27,7 @@ export interface OmekaJob {
 
 export interface OmekaStatus {
   readonly configured: boolean;
+  readonly folderProblem?: "in_files";
   readonly snapshot: {
     readonly source: string;
     readonly finishedAt: string | null;
@@ -100,7 +101,7 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
     job.state === "done"
       ? t("omeka_import.job.done")
       : job.state === "stopped"
-        ? t("omeka_import.job.stopped")
+        ? t(job.code === "lock_lost" ? "import.lock_lost" : "omeka_import.job.stopped")
         : t("omeka_import.job.failed", { code: job.code ?? "error" });
   return (
     <Note tone={job.state === "done" ? "green" : "amber"}>
@@ -172,7 +173,11 @@ export function OmekaImport() {
     return (
       <>
         {title}
-        <Note tone="blue">{t("omeka_import.not_configured")}</Note>
+        {s.folderProblem === undefined ? (
+          <Note tone="blue">{t("omeka_import.not_configured")}</Note>
+        ) : (
+          <Note tone="amber">{t("omeka_import.folder_in_files")}</Note>
+        )}
       </>
     );
   }
@@ -191,7 +196,9 @@ export function OmekaImport() {
           setProblem(
             error instanceof ApiError && error.code === "site_required"
               ? t("omeka_import.run.site_required")
-              : problemText(error),
+              : error instanceof ApiError && error.code === "running_elsewhere"
+                ? t("import.running_elsewhere")
+                : problemText(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: OMEKA_IMPORT_KEY });

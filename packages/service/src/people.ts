@@ -456,6 +456,16 @@ async function visibleMember(
   return holdsRoleOn(all, new Set(viewer.sites)) ? { ...member, roleless: false } : undefined;
 }
 
+/** The member as `who` may see them (`visibleMember`'s rule), for another module's link to one (T-201). */
+export async function memberVisibleTo(
+  tx: Queryable,
+  who: { organizationId: OrganizationId; actor: string },
+  userId: unknown,
+): Promise<{ readonly userId: UserId; readonly displayName: string } | undefined> {
+  const viewer = await viewerOf(tx, who);
+  return viewer.ok ? visibleMember(tx, who.organizationId, viewer.value, userId) : undefined;
+}
+
 /** Whether a system manager on email has another beside them with an authenticator of their own (0321). */
 async function emailManagerRestricted(tx: Queryable, userId: UserId): Promise<boolean> {
   const rows = await tx.rows<{ on: boolean }>(

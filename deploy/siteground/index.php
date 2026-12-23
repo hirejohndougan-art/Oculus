@@ -660,9 +660,9 @@ function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
 }
 
-/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b) or .xml (S-440d), kept with the cards. */
+/** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b) or .xml (S-440d; a big site's part, S-440c), kept with the cards. */
 function oculusIsSitemapUri($uri) {
-    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.(?:txt|xml)$#', $uri) === 1;
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.(?:txt|xml(?:\?part=[1-9][0-9]{0,3})?)$#', $uri) === 1;
 }
 
 /** The card copies' generation (S-258): changes each time they are all taken away. */
@@ -771,9 +771,12 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     } elseif ($mark === 'sitemap') {
         // A path site's sitemap (S-440b): in the cards' folder, so any
         // change takes it away with them; only under this request's generation.
-        if ($query !== '' || ($rest !== 'sitemap.txt' && $rest !== 'sitemap.xml')) return;
+        // A big site's part (S-440c), /sitemap.xml?part=2, is kept as sitemap-2.xml.
+        if ($rest === 'sitemap.xml' && preg_match('#^part=([1-9][0-9]{0,3})$#D', $query, $p)) $kept = 'sitemap-' . $p[1] . '.xml';
+        elseif ($query === '' && ($rest === 'sitemap.txt' || $rest === 'sitemap.xml')) $kept = $rest;
+        else return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
-        $relative = $name . '/card/' . $rest;
+        $relative = $name . '/card/' . $kept;
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
         if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/(?:artifact-icons|blueprint)/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;

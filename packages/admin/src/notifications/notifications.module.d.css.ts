@@ -1,0 +1,35 @@
+// The class names of notifications.module.css (checked by styles.test.ts).
+declare const styles: {
+  readonly action: string;
+  readonly actions: string;
+  readonly bulk: string;
+  readonly card: string;
+  readonly check: string;
+  readonly chevron: string;
+  readonly choice: string;
+  readonly choiceTime: string;
+  readonly choices: string;
+  readonly filter: string;
+  readonly filters: string;
+  readonly fold: string;
+  readonly foot: string;
+  readonly groupHead: string;
+  readonly head: string;
+  readonly list: string;
+  readonly none: string;
+  readonly pageTop: string;
+  readonly panel: string;
+  readonly pick: string;
+  readonly pickOne: string;
+  readonly quiet: string;
+  readonly row: string;
+  readonly said: string;
+  readonly scroll: string;
+  readonly snooze: string;
+  readonly text: string;
+  readonly title: string;
+  readonly total: string;
+  readonly urgent: string;
+  readonly what: string;
+};
+export default styles;

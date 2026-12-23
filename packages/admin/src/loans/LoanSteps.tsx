@@ -1,8 +1,9 @@
 /**
  * What to do next with a loan (S-472), on its own page for people who may
  * change it: print the agreement and record that it was signed, send the
- * items out, record their return, print the receipt, and close the loan once
- * everything is settled. Each change is the loan saved again from the
+ * items out, record their return, print the receipt, renew a loan in for
+ * what is still here (T-076b2b), and close the loan once everything is
+ * settled. Each change is the loan saved again from the
  * version read, so the server's checks apply (a loan can't be agreed with a
  * bad date, or closed while something is out).
  */
@@ -19,6 +20,7 @@ import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave } from "./model";
 import type { LoanDetail } from "./model";
+import { LoanRenewal } from "./LoanRenewal";
 import { LOANS_KEY, OVERDUE_KEY, loanHistoryKey, loanKey, saveLoan } from "./queries";
 
 export function LoanSteps(props: { readonly detail: LoanDetail }) {
@@ -61,6 +63,11 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
     movableItems(props.detail, "receive").length > 0 ? wizard("loan-receive") : undefined;
   const back = movableItems(props.detail, "return").length > 0 ? wizard("loan-return") : undefined;
   const moved = state.items.some((i) => i.started !== null);
+  const [renewing, setRenewing] = useState(false);
+  const renewable =
+    loan.direction === "in" &&
+    loan.status === "agreed" &&
+    state.items.some((i) => i.out && i.settledBy === null);
   const over = loan.status === "agreed" && state.unsettled.length === 0;
   return (
     <section className={styles.panel} aria-labelledby="loan-steps">
@@ -163,6 +170,25 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
             }}
           >
             {t("admin.loans.steps.signed")}
+          </Button>
+        </div>
+      )}
+      {!renewable ? null : renewing ? (
+        <LoanRenewal
+          detail={props.detail}
+          onClose={() => {
+            setRenewing(false);
+          }}
+        />
+      ) : (
+        <div className={styles.actions}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setRenewing(true);
+            }}
+          >
+            {t("admin.loans.renew.title")}
           </Button>
         </div>
       )}

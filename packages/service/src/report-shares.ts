@@ -59,6 +59,12 @@ import {
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { SiteRunner } from "./authorities.js";
+import {
+  reportReplyOperations,
+  type ReportReplyOperations,
+  type ReportReplyParts,
+  type ReportReplySaves,
+} from "./report-replies.js";
 import type { ReadRecord, ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A report a record or container has, that a link can be made to. */
@@ -80,6 +86,8 @@ export interface ReportShareList {
 export interface OpenedReport {
   readonly report: SharedReport;
   readonly expiresAt: string;
+  /** Its reader may send a reply (T-176c). */
+  readonly allowReply: boolean;
 }
 
 /** The screens' reads a link uses: the composed service's own. */
@@ -165,9 +173,10 @@ interface Who {
 export function reportShareOperations(
   db: Queryable,
   run: SiteRunner,
-  reads: () => ReportShareReads,
+  reads: () => ReportShareReads & ReportReplySaves,
+  files: Pick<ReportReplyParts, "store" | "scans" | "warn">,
   clock: () => Date = () => new Date(),
-): ReportShareOperations {
+): ReportShareOperations & ReportReplyOperations {
   async function mayOn(
     tx: Queryable,
     org: OrganizationId,
@@ -320,6 +329,9 @@ export function reportShareOperations(
   }
 
   return {
+    // What a link's reader sends back (T-176c, D-682).
+    ...reportReplyOperations({ run, saves: reads, ...files, open, mayOn, targetOf }),
+
     async reportShares(context, input) {
       const target = targetOf(input);
       if (target === undefined) return UNKNOWN_TARGET();
@@ -350,7 +362,7 @@ export function reportShareOperations(
     async shareReport(context, input) {
       const checked = validateReportShareRequest(input);
       if (!checked.ok) return checked;
-      const { kind, reportId, lifetimeDays, note } = checked.value;
+      const { kind, reportId, lifetimeDays, note, allowReply } = checked.value;
       const found = await run("shareReport", context, async (tx, who) => {
         const access = await readAccess(tx, who.organizationId, who.actor);
         if (!access.ok) return access;
@@ -382,6 +394,7 @@ export function reportShareOperations(
           tokenHash: reportShareTokenHash(token),
           note: note ?? null,
           lifetimeDays,
+          allowReply: allowReply === true,
           createdBy: userId,
         });
         const share = await readReportShare(tx, who.organizationId, id);
@@ -416,7 +429,11 @@ export function reportShareOperations(
       const opened = await open(token);
       if (opened === undefined) return undefined;
       await noteReportShareUse(db, opened.context.organizationId, opened.share.id, "opened");
-      return Object.freeze({ report: opened.report, expiresAt: opened.share.expiresAt });
+      return Object.freeze({
+        report: opened.report,
+        expiresAt: opened.share.expiresAt,
+        allowReply: opened.share.allowReply,
+      });
     },
 
     async sharedReportFile(token) {

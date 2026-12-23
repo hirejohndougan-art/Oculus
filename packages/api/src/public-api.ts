@@ -325,6 +325,29 @@ export interface PublicItemView {
 export const MAX_ITEM_PAGE_TEXT = 50_000;
 /** The most places an item page marks for the words looked for (T-157c). */
 export const MAX_ITEM_WORD_HITS = 200;
+
+/**
+ * At most `max` of `hits`, in their order, shared out so every picture's
+ * first is kept before any picture's second (S-618): an item's scans are
+ * read one asset at a time, and the first ones would use them all up.
+ */
+export function sharedHits<Hit extends { readonly fileId: string }>(
+  hits: readonly Hit[],
+  max: number,
+): readonly Hit[] {
+  if (hits.length <= max) return hits;
+  const seen = new Map<string, number>();
+  const turns = hits.map((hit, order) => {
+    const turn = seen.get(hit.fileId) ?? 0;
+    seen.set(hit.fileId, turn + 1);
+    return { hit, turn, order };
+  });
+  return turns
+    .sort((a, b) => a.turn - b.turn || a.order - b.order)
+    .slice(0, max)
+    .sort((a, b) => a.order - b.order)
+    .map((t) => t.hit);
+}
 /** The most pages of text an item page shows (T-117e). */
 export const MAX_ITEM_TEXT_PAGES = 50;
 
@@ -2399,6 +2422,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             const model = agentToEacCpf(agent, agent.template, {
               publicOnly: true,
               titleOf: (other) => agent.related.get(other),
+              functions: agent.functions,
             });
             xml = writeEacCpf(model, {
               version,
@@ -2406,7 +2430,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               now: new Date(options.clock?.() ?? Date.now()).toISOString(),
               ...(agent.partial
                 ? {
-                    note: "Some relationships to other people, families and organizations are left out.",
+                    note: "Some relationships to other people, families and organizations, or some functions, are left out.",
                   }
                 : {}),
             });
@@ -3096,36 +3120,36 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   const pictured = new Set(
                     shownFiles.filter((f) => f.image !== undefined).map((f) => f.id),
                   );
-                  const hits: NonNullable<PublicItemView["wordHits"]>["hits"][number][] = [];
+                  // The pictures marked: shown, and not adjusted. The rest never
+                  // use up the read's hits (S-618).
+                  const marked = [...pictured].filter((file) => !adjustedIds.has(file));
+                  const read: PublicWordHit[] = [];
                   for (const owner of owners) {
-                    for (const hit of await readPublicWordHits(
-                      options.db,
-                      site.organizationId,
-                      site.siteId,
-                      owner,
-                      askedWords,
-                      { maxHits: MAX_ITEM_WORD_HITS, timeLimitMs: limit.timeLimitMs },
-                    )) {
-                      if (hits.length >= MAX_ITEM_WORD_HITS) break;
-                      if (
-                        hit.page !== 1 ||
-                        !pictured.has(hit.fileId) ||
-                        adjustedIds.has(hit.fileId)
-                      ) {
-                        continue;
-                      }
-                      hits.push({
-                        fileId: hit.fileId,
-                        box: [
-                          hit.x / hit.width,
-                          hit.y / hit.height,
-                          hit.w / hit.width,
-                          hit.h / hit.height,
-                        ],
-                        word: hit.word,
-                      });
-                    }
+                    read.push(
+                      ...(await readPublicWordHits(
+                        options.db,
+                        site.organizationId,
+                        site.siteId,
+                        owner,
+                        askedWords,
+                        {
+                          files: marked,
+                          maxHits: MAX_ITEM_WORD_HITS,
+                          timeLimitMs: limit.timeLimitMs,
+                        },
+                      )),
+                    );
                   }
+                  const hits = sharedHits(read, MAX_ITEM_WORD_HITS).map((hit) => ({
+                    fileId: hit.fileId,
+                    box: [
+                      hit.x / hit.width,
+                      hit.y / hit.height,
+                      hit.w / hit.width,
+                      hit.h / hit.height,
+                    ] as const,
+                    word: hit.word,
+                  }));
                   wordHits = { query: askedWords, hits };
                 } catch (error) {
                   // The page still shows the record, its files and its text.
@@ -3481,6 +3505,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               operation = "readPublicWordHits";
               const { readPublicWordHits } = await import("@oculus/db/on-demand");
               hits = await readPublicWordHits(options.db, site.organizationId, site.siteId, id, q, {
+                // Only pictures are canvases: a long PDF beside them uses up
+                // none of the hits, shared out among the pictures (S-618).
+                files: listed
+                  .filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType))
+                  .slice(0, 2 * MAX_MANIFEST_CANVASES)
+                  .map((file) => file.id),
                 maxHits: MAX_CONTENT_SEARCH_HITS,
                 timeLimitMs: limits.limit.timeLimitMs,
               });
@@ -3498,7 +3528,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // A picture whose canvas is painted turned, straightened or cropped
         // by its recipe has its words' boxes moved with it (S-453), and a
         // word cropped away left out; one shown directly is the original.
-        let shown = hits.filter((hit) => hit.page === 1);
+        // The read answers first pages only (S-618).
+        let shown = hits;
         let canvases = new Map<string, ManifestImage>();
         if (shown.length > 0) {
           const pictures = await manifestPictures(site, id, listed);

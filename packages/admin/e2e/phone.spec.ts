@@ -67,6 +67,8 @@ const SITE_ROUTES = [
   "care",
   "emergency",
   "incidents",
+  "rights",
+  "copy-requests",
 ];
 
 /** The organization's screens. */
@@ -103,6 +105,7 @@ const ORGANIZATION_ROUTES = [
   "roles",
   "audit",
   "two-step",
+  "notifications",
   "language",
   "claude-connections",
   "deed-templates",

@@ -235,7 +235,7 @@ export async function wantFileText(
     ON CONFLICT (organization_id, file_id) DO UPDATE
       SET languages = EXCLUDED.languages, requested_by = EXCLUDED.requested_by,
           requested_at = clock_timestamp(), attempts = 0, tried_at = NULL, problem = NULL,
-          claimed_until = NULL
+          claimed_until = NULL, backlog = false
       WHERE ${replace}::boolean
     RETURNING ${READING}`);
   return row === undefined ? undefined : reading(row);
@@ -376,7 +376,7 @@ export async function wantedFileTexts(
     SELECT w.organization_id, w.file_id,
            f.record_id::text AS record_id, f.sha256, f.byte_size, f.media_type,
            coalesce(w.languages, s.languages, 'eng') AS languages, w.requested_by,
-           w.requested_at, w.attempts
+           w.requested_at, w.attempts, w.backlog
     FROM public.file_text_wanted w
     JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
     JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
@@ -395,7 +395,8 @@ export async function wantedFileTexts(
                AND w.tried_at < clock_timestamp() - make_interval(secs => ${retryAfterMs / 1000})))
       -- Another server's claim (S-415) still lasting: passed over.
       AND (w.claimed_until IS NULL OR w.claimed_until < clock_timestamp())
-    ORDER BY w.requested_at, w.organization_id, w.file_id
+    -- A whole backlog asked for at once (S-619) after every other note.
+    ORDER BY w.backlog, w.requested_at, w.organization_id, w.file_id
     LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}
     FOR UPDATE OF w SKIP LOCKED
     ), claimed AS (
@@ -411,7 +412,7 @@ export async function wantedFileTexts(
            p.attempts
     FROM picked p
     JOIN claimed c ON c.organization_id = p.organization_id AND c.file_id = p.file_id
-    ORDER BY p.requested_at, p.organization_id, p.file_id`);
+    ORDER BY p.backlog, p.requested_at, p.organization_id, p.file_id`);
   const out: WantedFileText[] = [];
   for (const row of rows) {
     if (!isOrganizationId(row.organization_id) || !isRecordId(row.record_id)) continue;
@@ -517,6 +518,178 @@ export async function fileHasText(
     SELECT EXISTS (SELECT 1 FROM public.file_texts t
       WHERE t.organization_id = ${organizationId}::uuid AND t.file_id = ${fileId}::uuid) AS found`);
   return row?.found === true;
+}
+
+// ---------------------------------------------------------------------------
+// Every file not read yet (S-619, D-721)
+
+/** The types the OCR pass reads (`OCR_TYPES`, ocr-pass.ts): only these are counted or noted. */
+export const READABLE_TEXT_TYPES: readonly string[] = Object.freeze([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/tiff",
+  "application/pdf",
+]);
+
+/** The most files one press notes. */
+export const MAX_TEXT_BACKLOG = 20_000;
+/** The most stopped files listed by name. */
+export const MAX_STOPPED_TEXTS = 50;
+
+/** How the text of an organization's files, or one site's, stands. */
+export interface FileTextBacklog {
+  /** Files with text on some page. */
+  readonly read: number;
+  /** Noted, and still to be read or tried again. */
+  readonly waiting: number;
+  /** No text and no note: what a press notes. */
+  readonly unread: number;
+  /** Stopped with a problem, by problem: noted again only when asked for. */
+  readonly stopped: Readonly<Partial<Record<FileTextProblem, number>>>;
+  /** No text, and a virus scan hasn't found them clean: never noted. */
+  readonly notClean: number;
+}
+
+export interface StoppedFileText {
+  readonly recordId: RecordId;
+  readonly siteId: string | null;
+  readonly fileName: string;
+  readonly problem: FileTextProblem;
+}
+
+/** A note that waits for a person: past its tries, or never tried again by itself. */
+const STOPPED = sql`(w.problem IS NOT NULL
+  AND (w.problem NOT IN ('failed', 'timeout') OR w.attempts >= ${FILE_TEXT_ATTEMPTS}))`;
+/** Found clean, or stored with no scanner, as the pass asks (`wantedFileTexts`). */
+const CLEAN = sql`(fs.sha256 IS NULL OR (fs.state = 'clean' AND fs.released_at IS NULL))`;
+
+const filesOf = (organizationId: OrganizationId, siteId: string | null) => sql`public.stored_files f
+    JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+    LEFT JOIN public.file_scans fs ON fs.organization_id = f.organization_id AND fs.sha256 = f.sha256
+    LEFT JOIN public.file_text_wanted w ON w.organization_id = f.organization_id AND w.file_id = f.id
+    WHERE f.organization_id = ${organizationId}::uuid
+      AND f.media_type = ANY (${[...READABLE_TEXT_TYPES]}::text[])
+      AND (${siteId}::uuid IS NULL OR r.site_id = ${siteId}::uuid)`;
+
+/** Counts the files whose text can be read: all of the organization's, or one site's. */
+export async function readFileTextBacklog(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string | null,
+): Promise<FileTextBacklog> {
+  const rows = await db.rows<{ state: string; files: number }>(sql`
+    SELECT state, count(*)::integer AS files FROM (
+      SELECT CASE
+        WHEN ${STOPPED} THEN 'stopped:' || w.problem
+        WHEN w.file_id IS NOT NULL AND ${CLEAN} THEN 'waiting'
+        WHEN EXISTS (SELECT 1 FROM public.file_texts t
+                     WHERE t.organization_id = f.organization_id AND t.file_id = f.id) THEN 'read'
+        WHEN NOT ${CLEAN} THEN 'not_clean'
+        ELSE 'unread' END AS state
+      FROM ${filesOf(organizationId, siteId)}
+    ) AS states GROUP BY state`);
+  const of = (state: string): number => rows.find((r) => r.state === state)?.files ?? 0;
+  const problems: readonly FileTextProblem[] = [
+    "too_large",
+    "unreadable",
+    "no_language",
+    "failed",
+    "timeout",
+  ];
+  return Object.freeze({
+    read: of("read"),
+    waiting: of("waiting"),
+    unread: of("unread"),
+    notClean: of("not_clean"),
+    stopped: Object.freeze(
+      Object.fromEntries(
+        problems.map((p) => [p, of(`stopped:${p}`)] as const).filter(([, n]) => n > 0),
+      ),
+    ),
+  });
+}
+
+/** The first files whose reading stopped, by the problem, then the oldest. */
+export async function listStoppedFileTexts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string | null,
+): Promise<readonly StoppedFileText[]> {
+  const rows = await db.rows<{
+    record_id: RecordId;
+    site_id: string | null;
+    name: string;
+    problem: FileTextProblem;
+  }>(sql`
+    SELECT r.id::text AS record_id, r.site_id::text AS site_id, f.original_name AS name, w.problem
+    FROM ${filesOf(organizationId, siteId)} AND ${STOPPED}
+    ORDER BY w.problem, f.created_at, f.id
+    LIMIT ${MAX_STOPPED_TEXTS}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        recordId: r.record_id,
+        siteId: r.site_id,
+        fileName: r.name,
+        problem: r.problem,
+      }),
+    ),
+  );
+}
+
+/**
+ * Notes every file with no text and no note, oldest first, at most
+ * `MAX_TEXT_BACKLOG`, as a backlog in its site's languages; with `stopped`,
+ * also the files whose reading stopped, tried afresh, but never one with a
+ * page a person wrote or checked. Logged when it noted any. How many it noted.
+ */
+export async function wantUnreadFileTexts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string | null,
+  options: { readonly stopped: boolean; readonly userId: string },
+): Promise<number> {
+  const rows = await db.rows<{ files: number }>(sql`
+    WITH picked AS (
+      SELECT f.id, f.created_at
+      FROM ${filesOf(organizationId, siteId)}
+        AND ${CLEAN}
+        AND CASE WHEN w.file_id IS NULL
+          THEN NOT EXISTS (SELECT 1 FROM public.file_texts t
+                           WHERE t.organization_id = f.organization_id AND t.file_id = f.id)
+          ELSE ${options.stopped}::boolean AND ${STOPPED}
+            AND NOT EXISTS (SELECT 1 FROM public.file_texts t
+                            WHERE t.organization_id = f.organization_id AND t.file_id = f.id
+                              AND t.source = 'person') END
+      ORDER BY f.created_at, f.id
+      LIMIT ${MAX_TEXT_BACKLOG}::integer
+    ), noted AS (
+      INSERT INTO public.file_text_wanted AS w
+        (organization_id, file_id, requested_by, requested_at, backlog)
+      -- A microsecond apart, so they are read in this order.
+      SELECT ${organizationId}::uuid, p.id, ${`user:${options.userId}`},
+             now() + row_number() OVER (ORDER BY p.created_at, p.id) * interval '1 microsecond',
+             true
+      FROM picked p
+      ON CONFLICT (organization_id, file_id) DO UPDATE
+        SET languages = NULL, requested_by = EXCLUDED.requested_by,
+            requested_at = EXCLUDED.requested_at, attempts = 0, tried_at = NULL, problem = NULL,
+            claimed_until = NULL, backlog = true
+        -- One noted by someone else meanwhile is left as it is.
+        WHERE ${options.stopped}::boolean AND ${STOPPED}
+      RETURNING 1
+    )
+    SELECT count(*)::integer AS files FROM noted`);
+  const files = rows[0]?.files ?? 0;
+  if (files > 0) {
+    await db.execute(sql`
+      INSERT INTO public.file_text_requests (organization_id, site_id, files, stopped, requested_by)
+      VALUES (${organizationId}::uuid, ${siteId}::uuid, ${files}::integer,
+              ${options.stopped}::boolean, ${options.userId}::uuid)`);
+  }
+  return files;
 }
 
 // ---------------------------------------------------------------------------

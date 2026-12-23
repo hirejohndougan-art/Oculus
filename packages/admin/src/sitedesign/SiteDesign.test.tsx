@@ -2462,6 +2462,40 @@ describe("legal pages in the Pages tab (T-088d)", () => {
   });
 });
 
+describe("How to read our records in the Pages tab (S-426)", () => {
+  it("adds the page with its wording once, for the person to edit", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-12-23T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    renderAt(`${DESIGN}/pages`);
+    const reading = await screen.findByRole("region", { name: "How to read our records" });
+    await userEvent.click(within(reading).getByRole("button", { name: "Add this page" }));
+    expect(within(reading).queryByRole("button", { name: "Add this page" })).toBeNull();
+    expect(
+      within(reading).getByText("This site has it, at /how-to-read-our-records."),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
+      "How to read our records",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const sent = put?.body as { pages: { address: string; blueprint?: unknown }[] };
+    expect(sent.pages.map((p) => p.address)).toEqual(["/how-to-read-our-records"]);
+    expect(JSON.stringify(sent.pages[0]?.blueprint)).toContain("[Children on a pier]");
+  });
+});
+
 describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
   const VISIT = {
     id: "2e5a7c9b-1d3f-4b6a-8c0e-4f6a8b0c2d4e",

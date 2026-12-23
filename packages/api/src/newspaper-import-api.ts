@@ -14,12 +14,13 @@
  * absolute path; unset, the import isn't offered), with one folder per
  * organization holding the batches as copied there (NDNP or CCS, one folder
  * each) and `_reports/` the last report of each. Never inside
- * `OCULUS_FILES_DIR`, as the Omeka import's (D-528).
+ * `OCULUS_FILES_DIR`, as the Omeka import's (D-528; refused, S-602).
  *
  * **Who:** system managers, and site managers of the working site (the
  * built-in role on its whole catalogue); every write then goes through the
  * service as the person. **One job at a time per organization**, two in
- * the process; kept in memory with its progress; a stop is asked with
+ * the process, and one on every server using the database (`hold`, S-602);
+ * kept in memory with its progress; a stop is asked with
  * `stop`. Run again, an import adds only what is missing.
  */
 import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
@@ -28,6 +29,7 @@ import { join } from "node:path";
 import { isOrganizationId, isSiteId } from "@oculus/core";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import type { HoldImport } from "./import-lock.js";
 import {
   insideFolder,
   runNewspaperImport,
@@ -60,6 +62,8 @@ export type NewspaperJobState = "running" | "done" | "stopped" | "failed";
 
 export interface NewspaperImportStatus {
   readonly configured: boolean;
+  /** Not set up because the folder named is in the files folder (S-602). */
+  readonly folderProblem?: "in_files";
   readonly batches: readonly { readonly name: string; readonly reportKept: boolean }[];
   readonly job: {
     readonly batch: string;
@@ -104,7 +108,13 @@ type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; code: st
 
 export interface NewspaperImportsOptions {
   readonly root: string | undefined;
-  readonly service: NewspaperImportService & Pick<RecordService, "myAccess">;
+  /** Why the folder named can't be used, for the status. */
+  readonly folderProblem?: "in_files" | undefined;
+  /** One import at a time across servers (S-602); left out (tests), only in this process. */
+  readonly hold?: HoldImport | undefined;
+  readonly service: NewspaperImportService &
+    Pick<RecordService, "myAccess"> &
+    Partial<Pick<RecordService, "noteImport">>;
   readonly files: Pick<FileStore, "receive" | "discard">;
   readonly now?: () => Date;
   /** Where a job's unexpected failure is noted (its class and code only). */
@@ -225,7 +235,17 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
       const dir = await folder(context);
       if (!dir.ok) {
         return dir.code === "not_configured"
-          ? { ok: true, value: { configured: false, batches: [], job: null } }
+          ? {
+              ok: true,
+              value: {
+                configured: false,
+                ...(options.folderProblem === undefined
+                  ? {}
+                  : { folderProblem: options.folderProblem }),
+                batches: [],
+                job: null,
+              },
+            }
           : dir;
       }
       return { ok: true, value: await statusOf(context, dir.value) };
@@ -248,6 +268,8 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
       const org = context.organizationId;
       if (jobs.get(org)?.state === "running") return no(409, "job_running");
       if (running() >= MAX_RUNNING_NEWSPAPER_IMPORTS) return no(503, "server_busy");
+      const held = await options.hold?.(org, "newspaper");
+      if (options.hold !== undefined && held === undefined) return no(409, "running_elsewhere");
       const job: Job = {
         batch,
         siteId,
@@ -263,6 +285,9 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
         promise: Promise.resolve(),
       };
       jobs.set(org, job);
+      held?.lost.addEventListener("abort", () => {
+        job.controller.abort();
+      });
       job.promise = (async () => {
         try {
           const result = await runNewspaperImport({
@@ -309,7 +334,16 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
           job.code = "internal_error";
           options.log?.(error);
         }
+        // Stopped because its turn was lost, not because someone asked.
+        if (held?.lost.aborted === true && job.state === "stopped") job.code = "lock_lost";
+        await held?.release();
         job.finishedAt = now().toISOString();
+        // Whoever started it hears how it ended, unless it was stopped (T-202d).
+        if (job.state !== "stopped") {
+          await service
+            .noteImport?.({ ...context, siteId }, { what: "newspaper", ok: job.state === "done" })
+            .catch(() => undefined);
+        }
       })();
       return { ok: true, value: await statusOf(context, dir.value) };
     },
@@ -356,6 +390,10 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
   /** `OCULUS_NEWSPAPER_DIR`, or undefined when it isn't set. */
   readonly newspaperDir: string | undefined;
+  /** Why the folder named can't be used (S-602). */
+  readonly folderProblem?: "in_files" | undefined;
+  /** One import at a time across servers (S-602). */
+  readonly hold?: HoldImport;
   readonly files?: FileStore;
 }
 
@@ -377,6 +415,8 @@ export function newspaperImportApiRoutes(shared: Shared): OculusRoute[] {
   } as unknown as Pick<FileStore, "receive" | "discard">;
   const imports = newspaperImports({
     root: shared.newspaperDir,
+    folderProblem: shared.folderProblem,
+    hold: shared.hold,
     service,
     files: shared.files ?? unavailable,
     log: (error) => {

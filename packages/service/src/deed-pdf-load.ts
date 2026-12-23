@@ -11,6 +11,20 @@ import type { SignedDeedSource } from "./signed-deed-pdf.js";
 import type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
 import type { FindingAidPdf, FindingAidPdfInput } from "./finding-aid-pdf.js";
 
+/**
+ * The files folder, where downloaded fonts for the printed forms are kept
+ * (S-127d, D-840): set by the server once it knows its files folder, read
+ * by the PDF modules when a form needs Chinese, Japanese or Korean letters.
+ * Kept here, a module already loaded, so start-up loads nothing more.
+ */
+let printedFontsFiles: string | undefined;
+export function setPrintedFontsFilesDir(dir: string | undefined): void {
+  printedFontsFiles = dir;
+}
+export function printedFontsFilesDir(): string | undefined {
+  return printedFontsFiles;
+}
+
 /** The longest merge value drawn (an organization's name or address, not a document). */
 export const MAX_VALUE_LENGTH = 500;
 

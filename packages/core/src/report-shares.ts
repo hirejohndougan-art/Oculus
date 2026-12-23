@@ -37,6 +37,10 @@
  * (`newReportShareToken`); only its SHA-256 is ever kept
  * (`reportShareTokenHash`).
  *
+ * **The reply** (T-176c, D-682): a link made to take one (`allowReply`) lets
+ * its reader send their name and recommendations (`validateReportReply`),
+ * with photographs, back to wait for staff.
+ *
  * **The words** (T-176b1): each report's name, each fact's label and the
  * words for the codes a value may be (`SHARED_REPORT_KIND_WORDS`,
  * `SHARED_REPORT_FACT_WORDS`, `SHARED_REPORT_CODE_WORDS`, `sharedFactWords`),
@@ -46,7 +50,7 @@
  * at one-request start-up (D-273).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { type Validated } from "./issues.js";
+import { textProblem, type Validated } from "./issues.js";
 import { IssueList } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
 import type { Treatment } from "./treatments.js";
@@ -112,9 +116,11 @@ export interface ReportShareRequest {
   readonly reportId: string;
   readonly lifetimeDays: number;
   readonly note?: string;
+  /** The reader may send recommendations and photographs back (T-176c); left out for no. */
+  readonly allowReply?: true;
 }
 
-const REQUEST_KEYS = ["kind", "reportId", "lifetimeDays", "note"] as const;
+const REQUEST_KEYS = ["kind", "reportId", "lifetimeDays", "note", "allowReply"] as const;
 
 function plain(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -130,7 +136,7 @@ export function validateReportShareRequest(input: unknown): Validated<ReportShar
     issues.add(
       [],
       "invalid_request",
-      "A link request is { kind, reportId, lifetimeDays?, note? }.",
+      "A link request is { kind, reportId, lifetimeDays?, note?, allowReply? }.",
     );
     return { ok: false, issues: issues.items };
   }
@@ -174,6 +180,10 @@ export function validateReportShareRequest(input: unknown): Validated<ReportShar
       `The note is one line of at most ${String(MAX_REPORT_SHARE_NOTE)} characters.`,
     );
   }
+  const allowReply = data.allowReply;
+  if (allowReply !== undefined && typeof allowReply !== "boolean") {
+    issues.add(["allowReply"], "invalid_choice", "allowReply is true or false.");
+  }
   if (issues.count > 0) return { ok: false, issues: issues.items };
   return {
     ok: true,
@@ -182,8 +192,51 @@ export function validateReportShareRequest(input: unknown): Validated<ReportShar
       reportId: reportId as string,
       lifetimeDays: days as number,
       ...(note === undefined ? {} : { note: (note as string).trim() }),
+      ...(allowReply === true ? { allowReply: true as const } : {}),
     }),
   };
+}
+
+/** The most of a reader's reply (T-176c): its words, its photographs, and how many a link takes. */
+export const REPORT_REPLY_LIMITS = Object.freeze({
+  name: 200,
+  recommendations: 2_000,
+  photos: 4,
+  photoBytes: 10 * 1024 * 1024,
+  perLink: 5,
+});
+
+/** What a reader with a link sends back (T-176c), without its photographs. */
+export interface ReportReply {
+  /** Who they say they are. */
+  readonly name: string;
+  readonly recommendations: string;
+}
+
+/** Checks a reply as sent; every problem found, each on its own field. */
+export function validateReportReply(input: unknown): Validated<ReportReply> {
+  const issues = new IssueList();
+  const data = plain(input) ?? {};
+  const words = (key: "name" | "recommendations", what: string, max: number): string => {
+    const given = data[key];
+    const text =
+      typeof given === "string" ? given.normalize("NFC").replace(/\r\n?/g, "\n").trim() : "";
+    if (text === "") issues.add([key], "required", `Give ${what}.`);
+    else if (text.length > max) {
+      issues.add([key], "too_long", `This can be at most ${String(max)} characters.`);
+    } else if (textProblem(text) !== undefined || (key === "name" && hasControl(text))) {
+      issues.add([key], "invalid_text", "This holds characters that can't be shown.");
+    }
+    return text;
+  };
+  const name = words("name", "your name", REPORT_REPLY_LIMITS.name);
+  const recommendations = words(
+    "recommendations",
+    "your recommendations",
+    REPORT_REPLY_LIMITS.recommendations,
+  );
+  if (issues.count > 0) return { ok: false, issues: issues.items };
+  return { ok: true, value: Object.freeze({ name, recommendations }) };
 }
 
 /** A new link secret: 32 random bytes, base64url (43 characters). */

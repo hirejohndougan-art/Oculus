@@ -6,6 +6,8 @@
  * storage), so coming back from a record finds the list as it was.
  */
 import { CareDueLazy } from "../care/lazy";
+import { RightsDueLazy } from "../rights/lazy";
+import { ReturnsDueLazy } from "../movements/lazy";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -107,6 +109,10 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
 
       {/* Care that is due (S-555), for people who may read it. */}
       <CareDueLazy siteId={siteId} />
+      {/* Rights and licenses about to end (S-629), by the same rule. */}
+      <RightsDueLazy siteId={siteId} />
+      {/* Intakes and exits due back (S-631), for people who may see donors. */}
+      <ReturnsDueLazy siteId={siteId} />
 
       {typeof notice === "string" ? <Note tone="green">{notice}</Note> : null}
 
