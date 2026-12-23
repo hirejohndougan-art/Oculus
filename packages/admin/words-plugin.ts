@@ -93,6 +93,42 @@ export function readFile(
   return { keys, now };
 }
 
+/** The keys a file gives `t()` written whole, a choice between two included (`t(on ? "a.b" : "a.c")`). */
+export function keysAskedFor(file: string, text: string): readonly string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  // Only the words' own `t`: a few files have another function of that name.
+  const words = source.statements.some(
+    (s) =>
+      ts.isImportDeclaration(s) &&
+      ts.isStringLiteral(s.moduleSpecifier) &&
+      /(?:^|\/)i18n$/.test(s.moduleSpecifier.text) &&
+      /\bt\b/.test(s.importClause?.getText(source) ?? ""),
+  );
+  if (!words) return [];
+  const keys: string[] = [];
+  const whole = (node: ts.Expression | undefined): void => {
+    if (node === undefined) return;
+    if (ts.isStringLiteralLike(node)) keys.push(node.text);
+    else if (ts.isParenthesizedExpression(node)) whole(node.expression);
+    else if (ts.isConditionalExpression(node)) {
+      whole(node.whenTrue);
+      whole(node.whenFalse);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "t"
+    ) {
+      whole(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return keys;
+}
+
 function scriptAt(from: string, spec: string): string | undefined {
   if (!spec.startsWith(".")) return undefined;
   const base = resolve(dirname(from), spec);

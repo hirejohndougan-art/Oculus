@@ -141,8 +141,8 @@ export default function CopyPanel(props: { readonly recordId: string; readonly s
     [t("copy.captured"), c.capturedOn ?? ""],
     [t("copy.method"), c.method === null ? "" : t(`copy.method.${c.method}`)],
     [t("copy.reference"), c.reference],
-    [t("copy.rightsHolder"), c.rightsHolder],
-    [t("copy.rightsNote"), c.rightsNote],
+    [t("copy.rights_holder"), c.rightsHolder],
+    [t("copy.rights_note"), c.rightsNote],
     [t("copy.note"), c.note],
   ].filter(([, text]) => text !== "");
   if (facts.length === 0 && !view.mayEdit) return null;

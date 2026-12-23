@@ -2,11 +2,22 @@
 // The admin's words come with their screens (S-553): every key the admin
 // shows is in exactly one part, every file gets the parts it shows, and in
 // the built admin `t()` finds words as they come, in the person's language.
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EN_BUILDER } from "@oculus/core/builder-words";
 import { EN_BASE, loadCatalog, loadEnglishAdmin } from "@oculus/core/i18n";
+import { EN_READING } from "@oculus/core/reading-words";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { FIRST, partName, planWords, readFile, type Words, type WordsPlan } from "../words-plugin";
+import {
+  FIRST,
+  keysAskedFor,
+  partName,
+  planWords,
+  readFile,
+  type Words,
+  type WordsPlan,
+} from "../words-plugin";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
@@ -51,6 +62,18 @@ describe("the parts of the words (S-553)", () => {
       NOT_SHOWN.some((n) => (n.endsWith("*") ? key.startsWith(n.slice(0, -1)) : key === n));
     // The public sites' words are in the same catalog and never the admin's.
     expect(plan.unused.filter((k) => !k.startsWith("public.") && !listed(k))).toEqual([]);
+  });
+
+  it("has words for every key a screen asks for", () => {
+    const known = { ...english, ...EN_BUILDER, ...EN_READING };
+    const lost = [...plan.partsOf.keys()].flatMap((file) =>
+      keysAskedFor(file, readFileSync(file, "utf8"))
+        .filter((key) => !Object.hasOwn(known, key))
+        .map((key) => `${relative(SRC, file)}: ${key}`),
+    );
+    // EadSettings.tsx has a `t` of its own inside one function: a field's text, by its name.
+    const own = /^settings\/EadSettings\.tsx: (?:agency|country|descriptionLanguage)/;
+    expect(lost.filter((l) => !own.test(l))).toEqual([]);
   });
 
   it("gives each file the parts it shows, and the first load only its own", () => {
