@@ -13,11 +13,10 @@ import { endSession } from "../session";
 import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
-import { EN_BASE as EN } from "@oculus/core/i18n";
 import type { PendingState, SignInNotice } from "../types";
 import { t } from "../i18n";
 
-export const WRONG_PASSWORD = EN["auth.signin.wrong_password"] ?? "";
+export const WRONG_PASSWORD = t("auth.signin.wrong_password");
 
 export function SignIn() {
   const navigate = useNavigate();

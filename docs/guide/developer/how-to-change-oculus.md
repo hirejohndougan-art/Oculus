@@ -73,6 +73,8 @@ The admin is in `packages/admin/src`. A screen is a React component under the fo
 
 - **A new screen is fetched when it is opened.** In `App.tsx` (or `frame/SiteHome.tsx` for a site's own screens) name it with `lazyScreen(() => import("./area/Screen").then((m) => m.Screen))`, never with an ordinary import. Only sign-in, the frame, the home page and the records list come with the first download, and `routes.test.ts` fails when anything else does. What the frame itself needs from an area (a sidebar link, say) goes in a small file of its own, such as `loans/LoanNav.ts`.
 
+- **Its words come with it.** Every word goes in the catalog (`packages/core/src/catalogs/en-admin.ts`) and is shown with `t("care.state.due")`. The build works out which screen shows which key and puts the words in that screen's files (`packages/admin/words-plugin.ts`), so write a key whole, or as a template that starts with its beginning (`` t(`care.state.${state}`) ``); `words.test.ts` fails for a key it can't see being used.
+
 - **Follow `design/DESIGN.md`.** It is the look every screen must have: the tokens, spacing, type, and the components to use. Use React Aria Components for anything interactive, so keyboard and screen-reader behaviour comes with it.
 - **Talk to the server only through `api.ts`**, with TanStack Query for reads. It sends the CSRF token, the working site and `If-Match`, and turns `{ "error": code }` replies into an `ApiError` you can branch on by `code`.
 - **Show only what the server says the person may do.** The server tells the admin which actions are allowed for a record; the screen hides the rest. The server still decides when the request arrives, so hiding a button is a courtesy, not a check.

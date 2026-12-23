@@ -12,14 +12,13 @@ import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { OrganizationPicker } from "../components/OrganizationPicker";
 import { Button, Field, Note } from "../components/ui";
-import { EN_BASE as EN } from "@oculus/core/i18n";
 import type { OrganizationChoice, PendingState } from "../types";
 import { usePendingSession } from "./pending";
 import { sendProblem } from "./sendProblem";
 import { t } from "../i18n";
 
-export const WRONG_CODE = EN["auth.code.wrong"] ?? "";
-export const CODE_AGAIN = EN["auth.code.again"] ?? "";
+export const WRONG_CODE = t("auth.code.wrong");
+export const CODE_AGAIN = t("auth.code.again");
 
 export function Code() {
   const navigate = useNavigate();

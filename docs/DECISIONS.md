@@ -6538,3 +6538,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
 - **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
 - **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
+
+## D-762: The admin's words are split by screen when it is built, from one whole catalog (S-553; 2026-12-23, chat L10; replaces D-450's one chunk of words)
+- **Choice.** `en-admin.ts` and `en-base.ts` stay whole, each key once. A build step of ours (`packages/admin/words-plugin.ts`) reads which file shows which key, gives every key to one part (the first load's, or the beginning a screen's keys share), and has each file import its parts. Other languages follow the same parts, fetched only for their readers.
+- **Rejected:** cutting the catalogs into files by hand (every new key would have to be put in the right one, and translators, the server and the checks want one catalog).
+- **If a key can't be seen being used,** `words.test.ts` fails; in the browser the key shows, the console says so, and the whole catalog is fetched once.

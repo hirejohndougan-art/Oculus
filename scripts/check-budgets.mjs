@@ -63,7 +63,10 @@ export const BUDGETS = {
   // Lowered from 570 KB to 330 KB (S-552, 2026-12-23): every screen but the
   // sign-in, the frame, the home page and the records list is fetched when it
   // is opened; 557 KB measured before, 286 KB after.
-  adminJsGzipBytes: 330 * 1024,
+  // Lowered to 300 KB (S-553, the same day): the first screens' words are
+  // part of this now, and only theirs (6 KB): the catalog fetched before the
+  // first screen, 122 KB that this never counted, is gone. 264 KB measured.
+  adminJsGzipBytes: 300 * 1024,
   // CSS counts the first load the same way (index.html's stylesheets; a lazy
   // screen's own stylesheet comes with it when opened), John's S-546 rule
   // applied to styles on 2026-12-14 with the page builder.
