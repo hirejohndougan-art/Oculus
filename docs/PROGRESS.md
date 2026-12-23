@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L18: finding aids, Omeka file and printing (merge held)
+
+- Held: S-127d (Chinese, Japanese and Korean on the printed forms), S-121 (the screen for a background finding aid import), S-122 (faster units, cap 60,000, on S-121) and S-525 (an Omeka S export uploaded as a ZIP). Follow-up filed: S-837.
+- The four together on main were put through the gate's steps one at a time, because ESLint over the whole tree ran out of memory here. 12,504 unit tests passed and one failed (the fonts screen's address wasn't reserved); it is fixed on S-127d and passes, the rest weren't run again. Build, budgets, browser tests, audit and licences pass.
+- S-122 changes how every save reads its checks (catalog.ts, record-checks.ts, identifiers.ts): merge it with care, then run npm run db:fingerprints.
+
 ## 2026-12-23, chat L17: the loan screens (merge held)
 
 - Held, one stack ending at autopilot/S-129: T-076b2b (an item's next move, kept by an accession, renewing a loan in), T-076b3 (extending and renewing a loan out, D-830) and S-129 (a browser accessibility check of every loan screen). T-076b4 was skipped: it is on main with S-632.
