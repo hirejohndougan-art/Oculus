@@ -377,6 +377,7 @@ export type {
   InvitationRequest,
   InvitationMessage,
   InvitationDelivery,
+  InvitedRole,
   InvitationOptions,
   CreatedInvitation,
   InvitationAcceptance,

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0702_invitation_roles.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -119,6 +119,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes: "720078210a649a7e",
     inventories: "82c732f9a537536c",
     inventory_entries: "e2d249fc5992c5e6",
+    invitation_roles: "4b88680d7233c5e8",
     invitations: "894509c385e7b727",
     item_message_alerts: "1b8c3fbd7acc3a1b",
     item_message_file_events: "bd7dfd3e49f46291",
@@ -422,6 +423,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes: "85ee1d77f6fa3dce",
     inventories: "fa698675f241b414",
     inventory_entries: "fa1fc05c9fb5bb0e",
+    invitation_roles: "7448387b363b3de0",
     invitations: "8584ea16a182c86a",
     item_message_alerts: "3fe03aaee7093e77",
     item_message_file_events: "7528f176db6a66fe",
@@ -722,6 +724,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes: "577e4ac944b92215",
     inventories: "5f7918e51a44ebd2",
     inventory_entries: "91a3d76a38186e09",
+    invitation_roles: "f24cb0f7cc6256bc",
     invitations: "f70524b07d3b46b6",
     item_message_alerts: "05f118ad06839212",
     item_message_file_events: "b9555e807c195d5c",
@@ -1020,6 +1023,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes: "59c5aa760c9b0e66",
     inventories: "c2061cdee573e79c",
     inventory_entries: "e612d5470f124842",
+    invitation_roles: "e9977af0938510ef",
     invitations: "6cb530dd75c0e7b7",
     item_message_alerts: "10f471bf8dd9d4d5",
     item_message_file_events: "cb4a6416ffeac0f4",
@@ -1314,6 +1318,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes_guard: "31078ed50131e3b6",
     inventories_guard: "f594587000ed08d3",
     inventory_entries_guard: "7290a318f8060b61",
+    invitation_roles_check: "36e25f346d796da5",
     invitations_check_new: "0abf6a587e5d669c",
     invitations_settle_once: "3c05499c55a6b4e2",
     item_message_alerts_check: "103c6228dc9201d6",
@@ -1678,6 +1683,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     intakes: "dec0b5a812ebc174",
     inventories: "30eddc9dbc6d02ce",
     inventory_entries: "b2834bc392eec809",
+    invitation_roles: "087f6d3c13de37bb",
     invitations: "e4cc4ca8578c72f7",
     item_message_alerts: "a2c74e5ccb3f9553",
     item_message_file_events: "c047f3cbcbfd4d56",

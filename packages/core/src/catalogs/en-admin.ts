@@ -1094,6 +1094,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.invite.the_link_works_for": "The link works for",
   "admin.people.invite.1_day": "1 day",
   "admin.people.invite.send_the_invitation": "Send the invitation",
+  "admin.people.invite.no_role_from_here":
+    "Someone invited from here joins with no role: give them one from their page. Add a team member, under Guided wizards, sends the role with the invitation.",
   "admin.people.invite.back_to_people": "Back to people",
   "admin.people.people_list.people": "People",
   "admin.people.people_list.only_system_managers_and_site":

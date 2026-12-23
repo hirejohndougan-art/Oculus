@@ -100,6 +100,7 @@ import {
   type Database,
   type EnrolmentDelivery,
   type InvitationDelivery,
+  type InvitedRole,
   type Member,
   type MemberGrant,
   type MemberSecondStep,
@@ -113,6 +114,7 @@ import {
 } from "@oculus/db";
 import { actorUser, notPermitted, readAccess } from "./access.js";
 import {
+  checkInvitedRole,
   grantRoleIn,
   hasOnly,
   holdsRoleOn,
@@ -196,6 +198,8 @@ export interface PeopleOperations {
       readonly invitationId: string;
       readonly email: string;
       readonly expiresAt: string;
+      /** The role they get on joining, when it carries one (S-473). */
+      readonly grant?: InvitedRole;
     }>
   >;
   /** Disables (`true`) or re-enables an account (system managers, recent re-entry). */
@@ -712,13 +716,14 @@ export function peopleOperations(
     },
 
     async invitePerson(context, request, deliver) {
-      if (!hasOnly(request, ["email", "expiresInDays"])) {
+      if (!hasOnly(request, ["email", "expiresInDays", "grant"])) {
         return refusal(
           ["request"],
           "invalid_request",
-          "An invitation is an email and expiresInDays.",
+          "An invitation is an email, expiresInDays and the role to grant.",
         );
       }
+      const grant = own(request, "grant");
       const days = own(request, "expiresInDays") ?? 7;
       if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 14) {
         return refusal(["expiresInDays"], "invalid_life", "An invitation lasts from 1 to 14 days.");
@@ -728,9 +733,16 @@ export function peopleOperations(
         if (!viewer.ok) return viewer;
         if (!viewer.value.system) return notPermitted();
         // John, Q-11 (T-065): like role and account changes.
-        const stale = await notRecent<UserId>(tx, context, who);
+        const stale = await notRecent<{ userId: UserId; role: InvitedRole | undefined }>(
+          tx,
+          context,
+          who,
+        );
         if (stale) return stale;
-        return { ok: true, value: viewer.value.userId };
+        // The role to give when they join (S-473): checked as a grant is.
+        const role = grant === undefined ? undefined : await checkInvitedRole(tx, who, grant);
+        if (role !== undefined && !role.ok) return role;
+        return { ok: true, value: { userId: viewer.value.userId, role: role?.value } };
       });
       if (!allowed.ok) return allowed;
       const since = await databaseNow(db);
@@ -739,8 +751,9 @@ export function peopleOperations(
         {
           organizationId: context.organizationId,
           email: own(request, "email") as string,
-          invitedBy: allowed.value,
+          invitedBy: allowed.value.userId,
           expiresInSeconds: days * 86_400,
+          ...(allowed.value.role === undefined ? {} : { role: allowed.value.role }),
         },
         deliver,
       );
@@ -751,13 +764,13 @@ export function peopleOperations(
           const invitationId = await invitationMadeSince(
             db,
             context.organizationId,
-            allowed.value,
+            allowed.value.userId,
             own(request, "email") as string,
             since,
           );
           if (invitationId !== undefined) {
             await logAfter(context, "invitePerson", {
-              actorId: allowed.value,
+              actorId: allowed.value.userId,
               kind: "invited",
               invitationId,
             });
@@ -773,7 +786,7 @@ export function peopleOperations(
         };
       }
       await logAfter(context, "invitePerson", {
-        actorId: allowed.value,
+        actorId: allowed.value.userId,
         kind: "invited",
         invitationId: made.value.invitationId,
       });
@@ -783,6 +796,7 @@ export function peopleOperations(
           invitationId: made.value.invitationId,
           email: made.value.email,
           expiresAt: made.value.expiresAt,
+          ...(allowed.value.role === undefined ? {} : { grant: allowed.value.role }),
         }),
       };
     },

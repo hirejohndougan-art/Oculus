@@ -55,6 +55,7 @@ import {
   isUserId,
   newInvitationId,
   newInvitationToken,
+  newRecordId,
   newUserId,
   normalizeEmail,
   passwordText,
@@ -69,6 +70,8 @@ import {
   type Issue,
   type OrganizationId,
   type PasswordCheck,
+  type RecordId,
+  type SiteId,
   type ThrottleRule,
   type ThrottleState,
   type UserId,
@@ -76,6 +79,8 @@ import {
 } from "@oculus/core";
 import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { isDatabaseFailure, type Database, type Queryable } from "./client.js";
+import { insertPeopleEvent } from "./people.js";
+import { insertRoleAssignment, lockPeopleForRoleChange } from "./permissions.js";
 import { sql } from "./sql.js";
 
 /**
@@ -86,6 +91,8 @@ import { sql } from "./sql.js";
 export const ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   users: Object.freeze(["INSERT", "UPDATE"]),
   invitations: Object.freeze(["INSERT", "UPDATE"]),
+  // The role an invitation gives (S-473): written with it, never changed.
+  invitation_roles: Object.freeze(["INSERT"]),
   organization_members: Object.freeze(["INSERT"]),
   sign_in_throttles: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   // Known addresses (S-018): recorded after a whole sign-in (S-044), counted
@@ -239,6 +246,17 @@ class AlreadySetUp extends Error {}
 // ---------------------------------------------------------------------------
 // Invitations
 
+/**
+ * The role an invitation gives when it is accepted (S-473): on one site or
+ * every site (null), for the whole catalog (null) or one unit. The service
+ * has checked that the inviter may give it (people.ts `invitePerson`).
+ */
+export interface InvitedRole {
+  readonly role: string;
+  readonly siteId: SiteId | null;
+  readonly scope: RecordId | null;
+}
+
 /** What `createInvitation` takes. `invitedBy` comes from the session. */
 export interface InvitationRequest {
   readonly organizationId: OrganizationId;
@@ -246,6 +264,8 @@ export interface InvitationRequest {
   readonly invitedBy: UserId;
   /** How long it lasts: `MIN_INVITATION_SECONDS` to `MAX_INVITATION_SECONDS`, 7 days by default. */
   readonly expiresInSeconds?: number;
+  /** The role to give when it is accepted (S-473). */
+  readonly role?: InvitedRole;
 }
 
 /** A new invitation, as the inviter sees it: never its token. */
@@ -331,9 +351,10 @@ export async function createInvitation(
   ) {
     throw new TypeError("deliveryTimeoutMs is a whole number of milliseconds, 1 to 300,000.");
   }
-  if (!hasOnly(input, ["organizationId", "email", "invitedBy", "expiresInSeconds"])) {
-    return refused("invalid_request", "Give the organization, email, inviter and life only.");
+  if (!hasOnly(input, ["organizationId", "email", "invitedBy", "expiresInSeconds", "role"])) {
+    return refused("invalid_request", "Give the organization, email, inviter, life and role only.");
   }
+  const role = own(input, "role") as InvitedRole | undefined;
   const organizationId = own(input, "organizationId");
   const invitedBy = own(input, "invitedBy");
   const email = normalizeEmail(own(input, "email"));
@@ -400,6 +421,13 @@ export async function createInvitation(
         RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at`);
       const expiresAt = rows[0]?.expires_at;
       if (expiresAt === undefined) throw new Error("The invitation was not stored.");
+      if (role !== undefined) {
+        await tx.execute(sql`
+          INSERT INTO public.invitation_roles
+            (organization_id, invitation_id, role, site_id, scope_record_id)
+          VALUES (${organizationId}::uuid, ${invitationId}::uuid, ${role.role},
+                  ${role.siteId}::uuid, ${role.scope}::uuid)`);
+      }
       return {
         ok: true,
         value: { invitationId, organizationId, email, expiresAt, organizationName },
@@ -652,6 +680,69 @@ async function usableInvitation(
 }
 
 /**
+ * Gives the role the accepted invitation carries (S-473), in the transaction
+ * that adds the person, as granted by whoever invited them, and logs it.
+ * `role_assignments`' triggers decide again now: when the inviter may no
+ * longer give it, or the role, the site or the unit is gone, the person
+ * joins without it (`false`). Nothing else is swallowed.
+ */
+async function giveInvitedRole(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  invitationId: InvitationId,
+  userId: UserId,
+): Promise<boolean> {
+  const [carried] = await tx.rows<{
+    role: string;
+    site_id: string | null;
+    scope: string | null;
+    invited_by: string;
+  }>(sql`
+    SELECT r.role, r.site_id::text AS site_id, r.scope_record_id::text AS scope,
+           i.invited_by::text AS invited_by
+    FROM public.invitation_roles r
+    JOIN public.invitations i
+      ON i.organization_id = r.organization_id AND i.id = r.invitation_id
+    WHERE r.organization_id = ${organizationId}::uuid AND r.invitation_id = ${invitationId}::uuid`);
+  if (carried === undefined) return false;
+  const inviter = carried.invited_by as UserId;
+  // Both people's rows, as every role change locks them.
+  await lockPeopleForRoleChange(tx, [inviter, userId]);
+  await tx.execute(sql`SAVEPOINT oculus_invited_role`);
+  try {
+    const given = await insertRoleAssignment(tx, {
+      id: newRecordId(),
+      organizationId,
+      userId,
+      role: carried.role,
+      siteId: carried.site_id as SiteId | null,
+      scope: carried.scope as RecordId | null,
+      grantedBy: inviter,
+    });
+    if (given.ok) {
+      await insertPeopleEvent(tx, {
+        id: newRecordId(),
+        organizationId,
+        actorId: inviter,
+        subjectId: userId,
+        kind: "role_granted",
+        role: carried.role,
+        siteId: carried.site_id as SiteId | null,
+        scope: carried.scope,
+      });
+    }
+    await tx.execute(sql`RELEASE SAVEPOINT oculus_invited_role`);
+    return given.ok;
+  } catch (error) {
+    // Class 23: a trigger, key or check refused the grant itself.
+    if (sqlState(error)?.startsWith("23") !== true) throw error;
+    await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_invited_role`);
+    await tx.execute(sql`RELEASE SAVEPOINT oculus_invited_role`);
+    return false;
+  }
+}
+
+/**
  * What `acceptInvitation` takes: everything from the invitation form.
  * `organizationId` may be left out: the invitation's own is used (the link
  * carries only the token; T-075).
@@ -665,7 +756,7 @@ export interface InvitationAcceptance {
 }
 
 /**
- * Makes a new account from an invitation: the token, the organization and
+ * Makes a new account from an invitation (with the role it carries, S-473): the token, the organization and
  * the address must all be the invitation's, and it must be pending and
  * unexpired (else `invalid_invitation`, the same for every reason). Then
  * the name and the new password are checked (`invalid_display_name`,
@@ -744,6 +835,7 @@ export async function acceptInvitation(
       await tx.execute(sql`
         INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
         VALUES (${claimed.organizationId}::uuid, ${userId}::uuid, ${claimed.id}::uuid)`);
+      await giveInvitedRole(tx, claimed.organizationId, claimed.id, userId);
       return { ok: true, value: { userId, organizationId: claimed.organizationId } };
     });
   } catch (error) {
@@ -759,7 +851,8 @@ export async function acceptInvitation(
 }
 
 /**
- * Adds an existing, signed-in user to the invitation's organization.
+ * Adds an existing, signed-in user to the invitation's organization, with
+ * the role it carries (S-473).
  * `userId` must come from a completed sign-in (T-037's session), never
  * from the form. The invitation must be pending, unexpired, of
  * `organizationId` and for the user's own address (else
@@ -804,6 +897,7 @@ export async function acceptInvitationForUser(
       // Already in: the claim is rolled back with everything else.
       throw new AlreadyMember();
     }
+    await giveInvitedRole(tx, claimed.organizationId, claimed.id, userId);
     return { ok: true, value: { userId, organizationId: claimed.organizationId } };
   }).catch((error: unknown) => {
     if (error instanceof AlreadyMember) {

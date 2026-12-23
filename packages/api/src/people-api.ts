@@ -12,8 +12,10 @@
  *   sessions (never a token or an address) and two-step status.
  * - `GET /api/roles`: the built-in roles and the organization's custom roles
  *   (T-041a), with their permissions.
- * - `POST /api/invitations` `{ email, expiresInDays? }`: 201
- *   `{ invitationId, email, expiresAt }`. The token goes only to the
+ * - `POST /api/invitations` `{ email, expiresInDays?, grant? }`: 201
+ *   `{ invitationId, email, expiresAt, grant? }`; `grant` `{ role, siteId,
+ *   scope }` is the role they get on joining (S-473), as
+ *   `POST /api/people/:id/roles` takes it. The token goes only to the
  *   invitee's mailbox (D-068's rule): never in a reply or a log.
  * - `POST /api/people/:id/disable`, `/enable`.
  * - `POST /api/people/:id/roles` `{ role, siteId, scope }` (201) and
@@ -316,7 +318,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
       path: "/api/invitations",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["email", "expiresInDays"], reply);
+        const extra = onlyKeys(body, ["email", "expiresInDays", "grant"], reply);
         if (extra) return extra;
         if (typeof body.email !== "string") throw new Refusal(400, "bad_body");
         const deliver = deliverInvitation;

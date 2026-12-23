@@ -6354,3 +6354,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
+## D-693 — An invitation may carry a role, given as the person joins (S-473; 2026-12-23, chat L3; builds on D-068, D-072, Q-11)
+
+- **Checked twice:** when it is sent, as any grant is (only system managers invite, with a recent sign-in), and by `role_assignments`' own triggers when it is accepted, as granted by the inviter. If it can't be given by then, the person still joins, without a role.
+- **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
+- **Given** in the transaction that adds the person, and logged as `role_granted`.
+- **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
