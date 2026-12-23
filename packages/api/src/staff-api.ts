@@ -185,7 +185,8 @@
  * `202` with `{ jobId }` once who may import, the session and the input are
  * checked; `GET /api/ead-imports/jobs/:jobId` reads its stage, its units made
  * and in all, and its end (the import's answer, or why nothing was made),
- * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop. Only the
+ * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop; `GET
+ * /api/ead-imports/jobs` lists the person's own (S-121). Only the
  * person who started a job reads or stops it (anyone else: `404 not_found`);
  * a second job for the organization is `409 import_running`, too many in
  * the process `429 busy`.
@@ -2253,6 +2254,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    {
+      // The person's own background imports, newest first (S-121): how the
+      // import screen, opened again, finds the one it started.
+      method: "GET",
+      path: "/api/ead-imports/jobs",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.eadImportJobs(context);
+        return answer(result, reply, (value) => ({ jobs: value }));
+      }),
     },
     {
       method: "GET",

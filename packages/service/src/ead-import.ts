@@ -90,6 +90,11 @@ export interface EadImportDryRun {
   readonly earlier: readonly EadImportEarlier[];
   /** True when the file has more units than one request imports: start it as a background import (D-197). */
   readonly needsJob: boolean;
+  /**
+   * About how long the units take to make, during which nobody else at the
+   * organization can add or move archival units (S-121).
+   */
+  readonly lockSeconds: number;
   /** A MARC file's (T-135b): fields kept as notes and values left out while it was read. */
   readonly marcNotices?: readonly Issue[];
 }
@@ -154,6 +159,9 @@ export const MAX_EAD_IMPORT_UNITS = 5000;
  * work at the organization waits that long. Past this, split the file.
  */
 export const MAX_EAD_JOB_UNITS = 25_000;
+
+/** About how long one unit takes to make, in milliseconds (measured, D-142 and D-197). */
+export const EAD_UNIT_MS = 12;
 
 /** What a background import reports and obeys while it runs (S-097b, D-197). */
 export interface EadImportHooks {
@@ -221,6 +229,11 @@ export interface EadImportOperations {
   startEadImportJob(context: unknown, input: unknown): Promise<ServiceResult<EadImportJobStarted>>;
   /** A job's state, for the person who started it only; anyone else gets `unknown_job`. */
   eadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
+  /**
+   * The person's own jobs, running or ended within the hour, newest first
+   * (S-121): how a screen opened again finds the import it started.
+   */
+  eadImportJobs(context: unknown): Promise<ServiceResult<readonly EadImportJobStatus[]>>;
   /** Asks a job to stop: before its units are made it makes nothing; while they are made it rolls back. */
   cancelEadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
 }
@@ -394,6 +407,7 @@ export function dryRunOf(
 ): EadImportDryRun {
   return Object.freeze({
     needsJob: plan.units.length > MAX_EAD_IMPORT_UNITS,
+    lockSeconds: Math.ceil((plan.units.length * EAD_UNIT_MS) / 1000),
     report: plan.report,
     units: Object.freeze(
       plan.units.map((u) =>

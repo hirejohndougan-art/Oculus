@@ -290,6 +290,14 @@ describe("EAD import as a background job", () => {
       "unknown_job",
     ]);
     expect(codes(await service.eadImportJob(me, "not-a-job"))).toEqual(["unknown_job"]);
+    // S-121: the person's own list has it, by its file and site; nobody else's does.
+    const listed = ok(await service.eadImportJobs(me));
+    expect(listed.map((j) => [j.jobId, j.siteId, j.fileName])).toEqual([
+      [started.jobId, w.site, input().fileName],
+    ]);
+    for (const other of [at(w, w.reader), at(w, w.root), at(w2, w2.cataloger)]) {
+      expect(ok(await service.eadImportJobs(other))).toEqual([]);
+    }
     expect((await waitFor(me, started.jobId, ended)).state).toBe("done");
   });
 

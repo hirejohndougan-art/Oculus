@@ -1477,6 +1477,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.ead_import.importing": "Importing…",
   "admin.records.ead_import.nothing_is_published_or_changed":
     "Nothing is published or changed by an import; existing records are never overwritten.",
+  "admin.records.ead_import.job.needed":
+    "This file has more units than one step imports, so it is imported in the background: you can leave this page and come back. Until it ends ({minutes, plural, one {about a minute} other {about # minutes}}), nobody else in your organization can add or move archival units, so choose a quiet time. Stay signed in until it is done.",
+  "admin.records.ead_import.job.start": "Import {count, number} units in the background",
+  "admin.records.ead_import.job.title": "Import in the background",
+  "admin.records.ead_import.job.file": "File: {file}",
+  "admin.records.ead_import.job.queued": "Starting.",
+  "admin.records.ead_import.job.scanning": "Checking the file for viruses.",
+  "admin.records.ead_import.job.planning": "Reading the file.",
+  "admin.records.ead_import.job.making":
+    "Making the units. Nobody else in your organization can add or move archival units until this ends.",
+  "admin.records.ead_import.job.keeping": "Keeping the file with the import.",
+  "admin.records.ead_import.job.stopping": "Stopping. Nothing it made is kept.",
+  "admin.records.ead_import.job.progress": "{made, number} of {total, number} units made",
+  "admin.records.ead_import.job.stop": "Stop the import",
+  "admin.records.ead_import.job.stop_help":
+    "An import makes every unit or none: stopping it removes what it has made so far.",
+  "admin.records.ead_import.job.done":
+    "{count, plural, one {Imported # unit as a draft.} other {Imported # units as drafts.}}",
+  "admin.records.ead_import.job.staff_only":
+    "{count, plural, one {The file marks # of them staff-only: read it before publishing it.} other {The file marks # of them staff-only: read each before publishing it.}}",
+  "admin.records.ead_import.job.cancelled": "The import was stopped, and nothing was made.",
+  "admin.records.ead_import.job.failed": "Nothing was imported. {why}",
+  "admin.records.ead_import.job.failed_unknown": "Try again.",
+  "admin.records.ead_import.job.signed_out":
+    "You were signed out while it ran. Sign in, stay signed in, and import the file again.",
+  "admin.records.ead_import.job.lost":
+    "This import is no longer running: the server restarted. If it hadn't finished, nothing was made. Look for the finding aid in your records, and import the file again if it isn't there.",
+  "admin.records.ead_import.job.running":
+    "An import is already running for your organization. Wait for it to finish, then try again.",
+  "admin.records.ead_import.job.busy":
+    "The server is running as many imports as it can. Try again in a few minutes.",
   "admin.records.ead_panel.finding_aid_ead": "Finding aid (EAD)",
   "admin.records.ead_panel.download_this_unit_and_everything":
     "Download this unit and everything below it as an EAD finding aid. Staff-only fields are included and marked as staff-only, so don't publish this file as it is.",
