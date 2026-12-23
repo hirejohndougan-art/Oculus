@@ -6,11 +6,8 @@
  * here shows in English; `catalogProblems(EN, ES)` checks the arguments.
  */
 import type { MessageCatalog } from "../messages.js";
-import { ES_ADMIN } from "./es-admin.js";
 
 export const ES: MessageCatalog = Object.freeze({
-  // The admin's words, by screen (T-139b).
-  ...ES_ADMIN,
   // The public pages' words (T-139c).
   "public.in_person": "Disponible para consulta en persona",
   "public.language.label": "Idioma",
@@ -645,6 +642,284 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.related": "Objetos relacionados",
   "public.item.more_about": "Más sobre {subject}",
   // "Who's in this photo" (T-195b, D-471).
+  // The search page, dates, forms and the public pages' last words (S-466).
+  "public.search.part.title": "Título",
+  "public.search.part_done.title": "Solo títulos",
+  "public.search.part.description": "Descripción",
+  "public.search.part_done.description": "Solo descripciones",
+  "public.search.part.creator": "Creador",
+  "public.search.part_done.creator": "Solo creadores",
+  "public.search.part.subject": "Materia",
+  "public.search.part_done.subject": "Solo materias",
+  "public.search.part.identifier": "Identificador",
+  "public.search.part_done.identifier": "Solo identificadores",
+  "public.search.sort_by.relevance": "Relevancia",
+  "public.search.sort_by.date": "Fecha, de la más antigua a la más reciente",
+  "public.search.sort_by.date_desc": "Fecha, de la más reciente a la más antigua",
+  "public.search.sort_by.identifier": "Identificador",
+  "public.search.sort_by.title": "Título",
+  "public.search.op.and": "Y",
+  "public.search.op.or": "O",
+  "public.search.op.not": "NO",
+  "public.search.chip.type": "Tipo: {value}",
+  "public.search.chip.decade": "Década: {value}",
+  "public.search.chip.dates": "Fechas: de {from} a {to}",
+  "public.search.chip.dates_from": "Fechas: desde {from}",
+  "public.search.chip.dates_to": "Fechas: hasta {to}",
+  "public.search.chip.range": "{name}: de {lo} a {hi}",
+  "public.search.chip.range_from": "{name}: {lo} o más",
+  "public.search.chip.range_to": "{name}: {hi} o menos",
+  "public.search.chip.subject": "Materia: {value}",
+  "public.search.chip.place": "Lugar: {value}",
+  "public.search.chip.collection": "Colección: {value}",
+  "public.search.has_picture": "Con imagen",
+  "public.search.chip.in": "Buscar en: {value}",
+  "public.search.exact": "Frase exacta",
+  "public.search.count": "{n, number}",
+  "public.search.count_or_more": "{n, number} o más",
+  "public.search.results_or_more": "{n, number} o más resultados",
+  "public.search.results_count": "{n, plural, one {# resultado} other {# resultados}}",
+  "public.search.help.about": "Ayuda: {topic}",
+  "public.search.help.view":
+    "{browse} muestra imágenes para recorrer. {research} muestra una tabla con fechas, identificadores y colecciones, más formas de limitar, de ordenar y una descarga. Las dos muestran los mismos registros.",
+  "public.search.help.date":
+    "Las barras muestran cuántos resultados hay en cada década. Escriba años en Desde y Hasta para dejar solo los registros con fecha en ese período. Mientras haya un período, no aparecen los registros sin fecha.",
+  "public.search.help.in":
+    "Busque en todos los campos o en uno solo: títulos, descripciones, creadores (fotógrafos, autores, fabricantes), materias o identificadores. La página dice cuántos resultados da cada opción.",
+  "public.search.help.exact":
+    "Busca sus palabras juntas y en el orden en que las escribió, como una sola frase: «estación de tren», no «estación» y «tren» en cualquier parte.",
+  "public.search.help.and": "{op}: deben aparecer las dos palabras.",
+  "public.search.help.or": "{op}: puede aparecer cualquiera de las dos.",
+  "public.search.help.not": "{op}: deja fuera los registros con esa palabra.",
+  "public.search.help.cond_example":
+    "Las condiciones se aplican en orden. Ejemplo: busque «estación», añada O «terminal» y luego Y «Dickinson» para encontrar (estación O terminal) Y Dickinson.",
+  "public.search.help.active":
+    "Todo lo que limita estos resultados. Elija × para quitar un límite. En la vista Investigar, «sin él» dice cuántos resultados habría sin ese límite.",
+  "public.search.help.sort":
+    "La relevancia pone primero las mejores coincidencias. También puede ordenar por fecha (en los dos sentidos), por identificador o por título, y por cualquier otra fecha que ofrezca la colección. Los registros sin esa fecha van al final.",
+  "public.search.view.browse": "Explorar",
+  "public.search.view.research": "Investigar",
+  "public.search.view_label": "Vista",
+  "public.search.help.view_topic": "las vistas Explorar e Investigar",
+  "public.search.look_for": "Buscar «{words}» en",
+  "public.search.all_fields": "Todos los campos",
+  "public.search.help.in_topic": "dónde buscar",
+  "public.search.exact_on": "Frase exacta: activada (desactivar)",
+  "public.search.add_condition": "Añadir una condición",
+  "public.search.join_with": "Unir con",
+  "public.search.words": "Palabras",
+  "public.search.add": "Añadir",
+  "public.search.fine_tune": "Afinar la búsqueda",
+  "public.search.was_all_fields": "(eran {count} en todos los campos)",
+  "public.search.was_anywhere": "(eran {count} con las palabras en cualquier parte)",
+  "public.search.was": "(eran {count})",
+  "public.search.condition_added": "Condición añadida",
+  "public.search.added_condition": "Se añadió {op} {words}",
+  "public.search.undo": "Deshacer",
+  "public.search.active": "Límites activos",
+  "public.search.help.active_topic": "los límites activos",
+  "public.search.without": "sin él: {count}",
+  "public.search.remove_limit": "Quitar {limit}",
+  "public.search.clear_all": "Quitar todos",
+  "public.search.from": "Desde",
+  "public.search.to": "Hasta",
+  "public.search.apply": "Aplicar",
+  "public.search.hint.seconds": "segundos",
+  "public.search.hint.year": "año",
+  "public.search.hint.measurement": "mm, g o ml",
+  "public.search.hint.number": "número",
+  "public.search.with_picture": "Con una imagen",
+  "public.search.collection": "Colección",
+  "public.search.sort": "Ordenar",
+  "public.search.help.sort_topic": "el orden",
+  "public.search.field_oldest": "{field}, de lo más antiguo a lo más reciente",
+  "public.search.field_lowest": "{field}, de menor a mayor",
+  "public.search.field_newest": "{field}, de lo más reciente a lo más antiguo",
+  "public.search.field_highest": "{field}, de mayor a menor",
+  "public.search.picture": "Imagen",
+  "public.search.links": "Enlaces",
+  "public.search.cite_title": "Citar {title}",
+  "public.search.cite": "Citar",
+  "public.search.quick": "Filtros rápidos",
+  "public.search.keep_exploring": "Siga explorando",
+  "public.search.related_subjects": "Materias relacionadas",
+  "public.search.by_decade_long": "Explorar por década",
+  "public.search.places": "Lugares",
+  "public.search.other_ways": "Otras formas de buscar",
+  "public.search.did_you_mean": "¿Quiso decir {words}?",
+  "public.search.try_removing":
+    "Pruebe a quitar un límite de los de arriba: cada «×» quita uno. {link}.",
+  "public.search.words_alone": "Buscar solo las palabras",
+  "public.search.close_subjects": "Materias parecidas a sus palabras",
+  "public.search.by_place": "Explorar por lugar",
+  "public.search.by_collection": "Explorar por colección",
+  "public.search.ask_us_line": "{link}: puede que tengamos lo que busca.",
+  "public.search.ask_us": "Pregúntenos",
+  "public.search.intro":
+    "Escriba una palabra, un nombre o un lugar. Después de buscar puede limitar los resultados.",
+  "public.search.start_exploring": "O empiece a explorar",
+  "public.search.by_type": "Por tipo",
+  "public.search.by_decade": "Por década",
+  "public.search.nothing_limits": "Nada coincide con estos límites",
+  "public.search.nothing_words": "Nada coincide con «{words}»",
+  "public.search.count_for": "{count} de «{words}»",
+  "public.search.csv": "Descargar esta página como CSV",
+  "public.search.address": "Dirección",
+  "public.type.collection": "Colección",
+  "public.type.dataset": "Conjunto de datos",
+  "public.type.event": "Evento",
+  "public.type.image": "Imagen",
+  "public.type.interactive_resource": "Recurso interactivo",
+  "public.type.moving_image": "Imagen en movimiento",
+  "public.type.physical_object": "Objeto físico",
+  "public.type.service": "Servicio",
+  "public.type.software": "Programa informático",
+  "public.type.sound": "Sonido",
+  "public.type.still_image": "Imagen fija",
+  "public.type.text": "Texto",
+  "public.date.decade": "década de {year}",
+  "public.date.century": "años {year}",
+  "public.date.bce": "{year} a. e. c.",
+  "public.date.month": "{month} de {year}",
+  "public.date.day": "{day} de {month} de {year}",
+  "public.date.about": "hacia {date}",
+  "public.date.uncertain": "{date} (dudoso)",
+  "public.date.about_uncertain": "hacia {date} (dudoso)",
+  "public.date.between": "{from} a {to}",
+  "public.date.or_earlier": "{date} o antes",
+  "public.date.or_later": "{date} o después",
+  "public.date.all_of": "{list} y {last}",
+  "public.date.one_of": "{list} o {last}",
+  "public.noun.photograph": "fotografía",
+  "public.noun.image": "imagen",
+  "public.noun.document": "documento",
+  "public.noun.recording": "grabación",
+  "public.noun.film": "película",
+  "public.noun.object": "objeto",
+  "public.noun.collection": "colección",
+  "public.noun.dataset": "conjunto de datos",
+  "public.noun.event": "evento",
+  "public.noun.item": "objeto",
+  "public.item.tab_about": "Sobre este objeto ({type})",
+  "public.item.tab_details": "Detalles técnicos",
+  "public.item.tabs": "Sobre este objeto",
+  "public.field.alternative": "Otros títulos",
+  "public.field.contributor": "Colaboradores",
+  "public.field.publisher": "Editor",
+  "public.field.temporal": "Período",
+  "public.field.language": "Idioma",
+  "public.field.relation": "Relacionado",
+  "public.field.source": "Fuente",
+  "public.field.has_part": "Contiene",
+  "public.field.is_format_of": "Es otro formato de",
+  "public.field.has_format": "Tiene otro formato",
+  "public.field.replaces": "Sustituye a",
+  "public.field.is_replaced_by": "Sustituido por",
+  "public.field.bibliographic_citation": "Publicado en",
+  "public.field.type": "Tipo",
+  "public.field.creator": "Creadores",
+  "public.field.date": "Fechas",
+  "public.field.created": "Fecha de creación",
+  "public.field.spatial": "Lugares",
+  "public.field.coverage": "Cobertura",
+  "public.field.format": "Formato",
+  "public.field.extent": "Extensión",
+  "public.field.medium": "Soporte",
+  "public.field.subject": "Materias",
+  "public.field.identifier": "Identificador",
+  "public.field.is_part_of": "Colección",
+  "public.field.rights": "Derechos",
+  "public.field.access_rights": "Acceso",
+  "public.field.license": "Licencia",
+  "public.field.rights_holder": "Titular de los derechos",
+  "public.field.provenance": "Línea de crédito",
+  "public.editor_bar.edit": "Editar la página",
+  "public.editor_bar.lead": "Puede editar este sitio.",
+  "public.editor_bar.design": "Diseño del sitio",
+  "public.editor_bar.hide": "Ocultar esta barra",
+  "public.editor_bar.label": "Edición de este sitio",
+  "public.form.required": "(obligatorio)",
+  "public.form.leave_empty": "Deje esto vacío",
+  "public.form.send": "Enviar",
+  "public.form.thank_you": "Gracias",
+  "public.form.already_sent": "Este formulario ya se envió. No hace falta volver a enviarlo.",
+  "public.form.sent":
+    "Su mensaje ha llegado a {site}. Le responderemos a la dirección de correo que indicó.",
+  "public.form.back_to": "Volver a {title}",
+  "public.form.field.name": "Su nombre",
+  "public.form.field.email": "Su correo electrónico",
+  "public.form.field.phone": "Su número de teléfono (opcional)",
+  "public.form.field.message": "Su mensaje",
+  "public.form.field.topic": "Qué está investigando",
+  "public.form.field.details": "Qué le gustaría saber o ver",
+  "public.form.field.records": "Registros o colecciones que ya conoce (opcional)",
+  "public.form.field.items": "Qué le gustaría ofrecer",
+  "public.form.field.history": "Cómo llegaron a sus manos (opcional)",
+  "public.form.help.email": "Solo la usamos para responderle.",
+  "public.form.help.items":
+    "Describa los objetos. No envíe ni traiga nada hasta que le respondamos.",
+  "public.form.problem.invalid_text": "«{field}» tiene caracteres que no se pueden guardar.",
+  "public.form.problem.required": "Rellene «{field}».",
+  "public.form.problem.too_long": "«{field}» puede tener como máximo {max} caracteres.",
+  "public.form.problem.invalid_email": "Eso no parece una dirección de correo electrónico.",
+  "public.form.problem.invalid_phone":
+    "Un número de teléfono son cifras, con espacios o + ( ) - . si lo desea.",
+  "public.form.not_sent": "No se pudo enviar este formulario. Inténtelo de nuevo.",
+  "public.form.check_first": "Revise lo que ha escrito y vuelva a enviarlo.",
+  "public.form.opened_long_ago":
+    "Este formulario se abrió hace demasiado tiempo o en otra página. Revíselo y vuelva a enviarlo.",
+  "public.form.too_many":
+    "Se han enviado demasiados mensajes desde aquí. Inténtelo más tarde o póngase en contacto con {site} de otra manera.",
+  "public.form.site_full":
+    "{site} ya ha recibido hoy todos los mensajes que puede recibir. Inténtelo mañana.",
+  "public.block.map": "Lugares en el mapa",
+  "public.block.arrivals": "Últimas incorporaciones",
+  "public.nav.home": "Inicio",
+  "public.nav.browse": "Explorar",
+  "public.nav.main": "Principal",
+  "public.nav.footer": "Pie de página",
+  "public.powered_by": "Funciona con Oculus",
+  "public.notice": "Aviso",
+  "public.date.day_first": "{day} de {month} de {year}",
+  "public.exhibit.label": "Exhibición: {title}",
+  "public.exhibit.on_view": "Abierta del {from} al {to}",
+  "public.exhibit.on_view_from": "Abierta desde el {from}",
+  "public.exhibit.on_view_until": "Abierta hasta el {to}",
+  "public.event.day": "{weekday} {day} de {month} de {year}",
+  "public.event.one_day": "{day}, de {from} a {to} {zone}",
+  "public.event.days": "{day}, {from}, a {lastDay}, {to} {zone}",
+  "public.search.range": "Intervalo",
+  "public.file.bytes": "{count} bytes",
+  "public.file.image": "Imagen {format}",
+  "public.file.audio": "Audio",
+  "public.file.video": "Video",
+  "public.file.text": "Texto",
+  "public.file.other": "Archivo",
+  "public.contents.pages": "Páginas del contenido",
+  "public.contents.title": "Contenido",
+  "public.naming.pages": "Páginas de los registros",
+  "public.image.label": "Imágenes",
+  "public.listing.browse.title": "Explorar",
+  "public.listing.browse.heading": "Explorar la colección",
+  "public.listing.browse.lead": "Primero los registros añadidos y cambiados hace poco.",
+  "public.listing.browse.none": "Todavía no se ha publicado nada aquí.",
+  "public.listing.people.title": "Personas y organizaciones",
+  "public.listing.people.heading": "Personas, familias y organizaciones",
+  "public.listing.people.lead":
+    "Cada una con los registros que la nombran. Primero lo añadido y cambiado hace poco.",
+  "public.listing.people.none":
+    "Todavía no se han publicado personas, familias ni organizaciones aquí.",
+  "public.listing.places.title": "Lugares",
+  "public.listing.places.heading": "Lugares",
+  "public.listing.places.lead":
+    "Cada uno con los registros que lo nombran. Primero lo añadido y cambiado hace poco.",
+  "public.listing.places.none": "Todavía no se han publicado lugares aquí.",
+  "public.listing.records": "Registros",
+  "public.search.no_match": "Ningún registro coincide con esa búsqueda.",
+  "public.search.words_all": "Todas estas palabras",
+  "public.search.words_phrase": "Esta frase exacta",
+  "public.search.words_any": "Cualquiera de estas palabras",
+  "public.search.words_none": "Ninguna de estas palabras",
   "public.tags.title": "Quién aparece en esta foto",
   "public.tags.title_many": "Quién aparece en estas fotos",
   "public.tags.unidentified": "Sin identificar",
@@ -849,4 +1124,204 @@ export const ES: MessageCatalog = Object.freeze({
   "reading_page.help_title": "¿Puede ayudarnos?",
   "reading_page.help_1":
     "Si conoce un nombre, una fecha o un lugar que nosotros no sabemos, cuéntenoslo. Muchos de nuestros mejores registros empezaron con un visitante que reconoció a alguien.",
+  // Emails to staff and visitors (S-467), written on the server.
+  "mail.reset.subject": "Restablezca su contraseña de Oculus",
+  "mail.reset.self":
+    "Alguien pidió restablecer la contraseña de la cuenta de Oculus que usa esta dirección de correo electrónico. Si fue usted, abra este enlace para elegir una contraseña nueva:",
+  "mail.reset.admin":
+    "Un administrador del sistema de Oculus le envió este enlace para que elija una contraseña nueva para su cuenta:",
+  "mail.reset.once":
+    "El enlace funciona una vez y deja de funcionar a las {when}. Al elegir una contraseña nueva se cierra su sesión en todas partes; su inicio de sesión en dos pasos queda como está.",
+  "mail.reset.ignore_self":
+    "Si no lo pidió, no haga caso de este correo: su contraseña sigue siendo la misma.",
+  "mail.reset.ignore_admin":
+    "Si no lo esperaba, no haga caso de este correo y avise a su administrador.",
+  "mail.setup.subject": "Su código de configuración de Oculus",
+  "mail.setup.lead":
+    "Un administrador del sistema de Oculus restableció el inicio de sesión en dos pasos de su cuenta. Inicie sesión con su contraseña; cuando Oculus le pida el código de configuración de este correo, escriba este código:",
+  "mail.setup.once":
+    "El código funciona una vez y deja de funcionar a las {when}. Después configurará de nuevo el inicio de sesión en dos pasos. Inicie sesión aquí:",
+  "mail.setup.unexpected":
+    "Si no lo esperaba, avise a su administrador. Nadie de Oculus le pedirá este código.",
+  "mail.code.for_sign_in":
+    "Este es su código de inicio de sesión en dos pasos para terminar de iniciar sesión en Oculus:",
+  "mail.code.for_reauth":
+    "Este es su código de inicio de sesión en dos pasos para confirmar que es usted antes de un cambio en Oculus:",
+  "mail.code.for_recovery_codes":
+    "Este es su código de inicio de sesión en dos pasos para crear códigos de recuperación nuevos en Oculus:",
+  "mail.code.for_admin_reset":
+    "Este es su código de inicio de sesión en dos pasos para restablecer el inicio de sesión en dos pasos de otra persona en Oculus:",
+  "mail.code.for_move":
+    "Este es su código de inicio de sesión en dos pasos para empezar a usar una aplicación de autenticación en Oculus en lugar de códigos por correo:",
+  "mail.code.for_enrol":
+    "Este es su código para configurar el inicio de sesión en dos pasos de su cuenta de Oculus:",
+  "mail.code.subject": "Su código de Oculus",
+  "mail.code.once":
+    "Funciona una vez, solo en la pantalla que lo pidió, y deja de funcionar a las {when} (10 minutos).",
+  "mail.code.never":
+    "Nadie de su organización ni de Oculus le pedirá nunca este código. Si no acaba de iniciar sesión ni lo pidió, puede que alguien sepa su contraseña: cámbiela y avise a su administrador.",
+  "mail.visitor.subject": "Su código para {site}",
+  "mail.visitor.lead": "Este es su código para iniciar sesión en {site}:",
+  "mail.visitor.once":
+    "Escríbalo en la página que se lo pidió. Funciona una vez, solo en el navegador donde lo pidió, y deja de funcionar a las {when} (10 minutos).",
+  "mail.visitor.never":
+    "No dé nunca este código a nadie. Si no lo pidió, no haga caso de este correo: nadie puede iniciar sesión sin el código.",
+  "mail.invitation.subject": "Tiene una invitación a Oculus",
+  "mail.invitation.lead":
+    "Le han invitado a unirse a {organization} en Oculus, su sistema de colecciones. Abra este enlace para aceptar y elegir su contraseña:",
+  "mail.invitation.once":
+    "El enlace funciona una vez, solo para esta dirección de correo electrónico, y deja de funcionar a las {when}.",
+  "mail.invitation.ignore": "Si no la esperaba, no haga caso de este correo.",
+  "mail.two_step.set_up_subject":
+    "Se configuró el inicio de sesión en dos pasos de su cuenta de Oculus",
+  "mail.two_step.set_up":
+    "A las {when} se configuró el inicio de sesión en dos pasos de la cuenta de Oculus que usa esta dirección de correo electrónico, desde una sesión iniciada. A partir de ahora inicia sesión con su contraseña y un código, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.nothing_more": "Si fue usted, no tiene que hacer nada más. Inicie sesión aquí:",
+  "mail.two_step.not_you":
+    "Si no fue usted, avise enseguida a su administrador: puede restablecer su inicio de sesión en dos pasos.",
+  "mail.two_step.app_subject":
+    "Su inicio de sesión en dos pasos de Oculus ahora usa una aplicación de autenticación",
+  "mail.two_step.app":
+    "A las {when}, la cuenta de Oculus que usa esta dirección de correo electrónico empezó a usar una aplicación de autenticación para el inicio de sesión en dos pasos. Los códigos por correo y los códigos de recuperación antiguos ya no le sirven, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.lost_code.subject": "Vuelva a empezar su inicio de sesión en dos pasos de Oculus",
+  "mail.lost_code.lead":
+    "Alguien inició sesión con la contraseña en la cuenta de Oculus que usa esta dirección de correo electrónico y dijo que perdió su código de inicio de sesión en dos pasos. Si fue usted, abra este enlace para configurar de nuevo el inicio de sesión en dos pasos (tendrá que escribir otra vez su contraseña si ese navegador no está esperando su código):",
+  "mail.lost_code.once":
+    "El enlace funciona una vez y deja de funcionar a las {when}. Al abrirlo dejan de servir su aplicación de autenticación anterior o los códigos por correo y sus códigos de recuperación, y se cierra su sesión en todos los demás lugares.",
+  "mail.lost_code.not_you":
+    "Si no fue usted, no abra el enlace: alguien sabe su contraseña. Elija una contraseña nueva y avise a su administrador.",
+  "mail.lost_reset.subject": "Se restableció su inicio de sesión en dos pasos de Oculus",
+  "mail.lost_reset.person":
+    "A las {when}, el inicio de sesión en dos pasos de la cuenta de Oculus que usa esta dirección de correo electrónico se restableció con el enlace que se le envió, después de escribir su contraseña. La aplicación de autenticación anterior o los códigos por correo y los códigos de recuperación antiguos ya no sirven, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.lost_reset.was_you":
+    "Si fue usted, termine de configurar el inicio de sesión en dos pasos. Inicie sesión aquí:",
+  "mail.lost_reset.not_you":
+    "Si no fue usted, alguien sabe su contraseña y puede leer su correo: elija una contraseña nueva, proteja su cuenta de correo y avise enseguida a su administrador.",
+  "mail.lost_reset.admin_subject":
+    "Oculus: se restableció un inicio de sesión en dos pasos con un enlace por correo",
+  "mail.lost_reset.admin":
+    "A las {when}, {person} restableció su propio inicio de sesión en dos pasos con el enlace «¿Perdió su código?» que recibió por correo, después de escribir su contraseña. Sus códigos anteriores y sus códigos de recuperación ya no sirven y se cerraron sus demás sesiones; está configurándolo de nuevo.",
+  "mail.lost_reset.admin_check":
+    "Si no lo esperaba, confírmelo con esa persona por otro medio. Si no fue ella, cierre sus sesiones y restablezca su contraseña y su inicio de sesión en dos pasos. El restablecimiento por correo se puede desactivar en Configuración del sistema, Reglas de inicio de sesión.",
+  "mail.rolled_back.subject":
+    "Oculus volvió a la versión anterior después de una actualización automática",
+  "mail.rolled_back.what":
+    "A las {when}, Oculus {version}, instalado por una actualización automática, no arrancó bien, así que el servidor volvió a {to}, la versión que usaba antes. Esa actualización no cambió nada en la base de datos.",
+  "mail.rolled_back.next":
+    "Las actualizaciones automáticas no volverán a instalar {version}; esperan a la próxima versión. La pestaña Actualizaciones de Configuración del sistema muestra el historial, y el registro del servidor dice qué falló.",
+  "mail.fixity.outcome.mismatch": "ha cambiado",
+  "mail.fixity.outcome.missing": "falta",
+  "mail.fixity.outcome.unreadable": "no se puede leer",
+  "mail.fixity.unnamed": "Un archivo (véalo en Oculus)",
+  "mail.fixity.in_record": ' de «{title}»',
+  "mail.fixity.second_copy": ", su segunda copia,",
+  "mail.fixity.good_at": " La última comprobación correcta fue a las {when}.",
+  "mail.fixity.subject_one": "Un archivo guardado no pasó su comprobación",
+  "mail.fixity.subject_many": "{count} archivos guardados no pasaron su comprobación",
+  "mail.fixity.lead_one":
+    "Oculus vuelve a leer de vez en cuando cada archivo guardado de {organization} para ver que sigue siendo el que se subió. Este no lo es, o no se pudo leer:",
+  "mail.fixity.lead_many":
+    "Oculus vuelve a leer de vez en cuando cada archivo guardado de {organization} para ver que sigue siendo el que se subió. Estos no lo son, o no se pudieron leer:",
+  "mail.fixity.more": "Y {count} más.",
+  "mail.fixity.fix":
+    "Oculus nunca repara un archivo por sí solo. La pantalla de comprobaciones de integridad dice si otra copia está bien y puede recuperarla; si no, use una copia de seguridad anterior a ese momento:",
+  "mail.fixity.once":
+    "Se le avisa una sola vez de cada fallo. Recibe este mensaje como administrador del sistema.",
+  "mail.job_stopped.stale":
+    "La tarea de actualización no se ejecuta desde las {when}, así que este sitio de Oculus dejó de actualizarse solo.",
+  "mail.job_stopped.never":
+    "La tarea de actualización todavía no se ha ejecutado, así que este sitio de Oculus no se actualiza solo.",
+  "mail.job_stopped.unreadable":
+    "No se puede leer el archivo de estado de la tarea de actualización, así que este sitio de Oculus no sabe si se actualiza solo.",
+  "mail.job_stopped.subject": "Oculus ya no se actualiza solo",
+  "mail.job_stopped.fix":
+    "Revise las tareas programadas del proveedor de alojamiento (en SiteGround: Site Tools > Devs > Cron Jobs): debe estar `bash ~/oculus-app/deploy/siteground/update.sh --when-due` cada 5 minutos, y lea ~/oculus-update.log.",
+  "mail.job_stopped.daily":
+    "La pantalla Problemas muestra la misma comprobación. Este correo llega una vez al día mientras falle.",
+  "mail.changed.subject": "Se cambió su contraseña de Oculus",
+  "mail.changed.what":
+    "La contraseña de la cuenta de Oculus que usa esta dirección de correo electrónico se cambió con un enlace de restablecimiento a las {when}, y se cerraron todas las sesiones de la cuenta.",
+  "mail.changed.not_you":
+    "Si no fue usted, avise enseguida a su administrador: puede que la haya cambiado alguien que puede leer su correo.",
+  "mail.alert.subject": "Puede que alguien sepa su contraseña de Oculus",
+  "mail.alert.what":
+    "Alguien ha estado escribiendo códigos equivocados de inicio de sesión en dos pasos para su cuenta de Oculus ({failures, plural, one {# código equivocado} other {# códigos equivocados}} hasta las {when}). Los códigos solo se piden después de la contraseña correcta, así que quien sea probablemente sabe su contraseña. Su inicio de sesión en dos pasos le ha impedido entrar.",
+  "mail.alert.not_you":
+    "Si no es usted, elija ahora una contraseña nueva: abra la página de inicio de sesión y use «¿Olvidó su contraseña?».",
+  "mail.alert.was_you":
+    "Si era usted escribiendo mal los códigos, puede no hacer caso de este correo. También se avisó a sus administradores del sistema. Oculus envía como máximo un correo así al día.",
+  "mail.alert.line":
+    "{address}: {failures, plural, one {# código equivocado} other {# códigos equivocados}} hasta las {when}",
+  "mail.alert.admin_subject":
+    "Oculus: alguien intenta adivinar códigos de inicio de sesión en dos pasos",
+  "mail.alert.admin":
+    "Alguien ha estado escribiendo códigos equivocados de inicio de sesión en dos pasos para {count, plural, one {esta cuenta de Oculus} other {estas # cuentas de Oculus}}. Los códigos solo se piden después de la contraseña correcta, así que probablemente otra persona sabe esas contraseñas. El inicio de sesión en dos pasos le ha impedido entrar.",
+  "mail.alert.more": "Y {more} más.",
+  "mail.alert.admin_check":
+    "Confírmelo con cada persona por otro medio. Si no fue ella, cierre sus sesiones y pídale que elija una contraseña nueva. También se les ha avisado, y la página de cada persona muestra sus alertas recientes.",
+  "mail.alert.daily": "Oculus envía como máximo un correo así al día sobre cada persona.",
+  "mail.manager.made_subject": "Se nombró a un administrador del sistema de Oculus",
+  "mail.manager.made":
+    "A las {when}, {by} nombró a {subject} administrador del sistema. Un administrador del sistema gestiona todas las organizaciones, personas y ajustes del servidor.",
+  "mail.manager.asked_subject":
+    "Un administrador del sistema pidió nombrar a otro administrador del sistema",
+  "mail.manager.asked":
+    "A las {when}, {by} pidió nombrar a {subject} administrador del sistema. No cambia nada hasta que otro administrador del sistema lo confirme desde la página de {subject} en Personas, en un plazo de siete días.",
+  "mail.manager.removal_subject":
+    "Un administrador del sistema pidió quitar a un administrador del sistema",
+  "mail.manager.removal":
+    "A las {when}, {by} pidió {action, select, disable {desactivar la cuenta de {subject}} other {que {subject} deje de ser administrador del sistema}}. No cambia nada hasta que otro administrador del sistema lo confirme desde la página de {subject} en Personas, en un plazo de siete días.",
+  "mail.manager.check":
+    "Si no lo esperaba, compruébelo con los demás administradores del sistema y cancele la petición pendiente desde la página de la persona en Personas.",
+  "mail.test.subject": "Oculus puede enviar correo electrónico",
+  "mail.test.what":
+    "Pidió a Oculus que enviara este mensaje de prueba a las {when}, desde «Comprobar mi instalación». Ha llegado, así que Oculus puede enviar códigos de inicio de sesión, invitaciones, restablecimientos de contraseña y avisos.",
+  "mail.test.not_you": "Si no lo pidió, avise a los demás administradores del sistema.",
+  "mail.policy.line": "{insurer}, póliza {number}: termina el {endsOn}.",
+  "mail.policy.lead":
+    "{count, plural, one {Hay que renovar una póliza de seguro de {organization}:} other {Hay que renovar estas pólizas de seguro de {organization}:}}",
+  "mail.policy.last":
+    "Inicie sesión en Oculus para ver las pólizas (Donantes, luego Seguros). Recibe este correo porque puede verlas.",
+  "mail.policy.subject":
+    "{count, plural, one {Hay que renovar una póliza de seguro} other {Hay que renovar pólizas de seguro}}",
+  "mail.loan.lead":
+    "{count, plural, one {Vence un préstamo de {organization}:} other {Vencen estos préstamos de {organization}:}}",
+  "mail.loan.last":
+    "Inicie sesión en Oculus para ver los préstamos (Préstamos, luego Por devolver pronto). Recibe este correo porque puede cambiarlos.",
+  "mail.loan.subject": "{count, plural, one {Vence un préstamo} other {Vencen préstamos}}",
+  "mail.loan.out":
+    "Préstamo concedido {number}: {owed, plural, one {# objeto} other {# objetos}} por devolver aquí antes del {endOn}.",
+  "mail.loan.in":
+    "Préstamo recibido {number}: {owed, plural, one {# objeto} other {# objetos}} por devolver al prestador antes del {endOn}.",
+  "mail.care.subject": "Hay tareas de cuidado de las colecciones pendientes",
+  "mail.care.lead": "Tareas de cuidado de las colecciones de {organization} pendientes:",
+  "mail.care.last":
+    "Inicie sesión en Oculus para verlas y marcarlas como hechas (Depósito, luego Calendario de cuidados). Recibe este correo porque se le nombra, o porque puede hacerlas.",
+  "mail.rights.subject": "Terminan derechos o licencias",
+  "mail.rights.lead":
+    "Derechos, permisos o licencias registrados por {organization} que terminan pronto o ya han terminado:",
+  "mail.rights.last":
+    "Inicie sesión en Oculus para renovarlos o marcarlos como terminados (Derechos y licencias). Recibe este correo porque puede cambiarlos.",
+  "mail.returns.subject": "Hay cosas por devolver",
+  "mail.returns.lead": "Cosas dejadas en {organization}, o enviadas fuera, que hay que devolver:",
+  "mail.returns.last":
+    "Inicie sesión en Oculus para organizar cada devolución, o para acordar otro día (Donantes, luego Recepciones o Salidas). Recibe este correo porque puede cambiarlas.",
+  "mail.messages.kind_privacy": "Petición de privacidad o de retirada",
+  "mail.messages.kind_harmful": "Contenido dañino u ofensivo",
+  "mail.messages.kind_wrong": "Algo está mal",
+  "mail.messages.kind_broken": "Imagen o enlace roto",
+  "mail.messages.kind_know_more": "Sabe más sobre el objeto",
+  "mail.messages.untitled": "Objeto sin título",
+  "mail.messages.lead":
+    "{total, plural, one {Un visitante envió un mensaje sobre un objeto de {site}.} other {Los visitantes enviaron # mensajes sobre objetos de {site}.}}",
+  "mail.messages.urgent":
+    "{urgent, plural, one {Uno es urgente} other {# son urgentes}} (contenido dañino, o una petición de privacidad o de retirada). Desde el mensaje puede quitar el objeto de los sitios públicos mientras lo revisa.",
+  "mail.messages.about": "Sobre: {items}{more, plural, =0 {} other {; y # más}}.",
+  "mail.messages.where":
+    "Lo que escribieron y quiénes son solo está en la pantalla Mensajes sobre objetos del sitio:",
+  "mail.messages.off":
+    "Este correo no contiene ningún mensaje ni datos de quien lo envió. Un administrador del sitio puede desactivar estos correos en esa pantalla.",
+  "mail.messages.subject":
+    "{urgent, plural, =0 {Mensajes nuevos del público en {site}} other {Urgente: un aviso del público en {site}}}",
+  "mail.when": "{time} UTC del {day} de {month} de {year}",
 });

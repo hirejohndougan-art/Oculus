@@ -10,6 +10,7 @@
  * exact UUID form only).
  */
 
+import { t } from "../i18n";
 export const FIELD_KINDS = [
   "text",
   "long_text",
@@ -39,17 +40,72 @@ export const OFFERED_FIELD_KINDS: readonly FieldKind[] = FIELD_KINDS;
 export const STAFF_ONLY_KINDS: ReadonlySet<string> = new Set(["money", "email", "phone"]);
 /** The units a measurement may be in, as core lists them (D-335), with their words. */
 export const MEASUREMENT_UNITS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "mm", label: "millimetres (mm)" },
-  { id: "cm", label: "centimetres (cm)" },
-  { id: "m", label: "metres (m)" },
-  { id: "in", label: "inches (in.)" },
-  { id: "ft", label: "feet (ft)" },
-  { id: "g", label: "grams (g)" },
-  { id: "kg", label: "kilograms (kg)" },
-  { id: "oz", label: "ounces (oz)" },
-  { id: "lb", label: "pounds (lb)" },
-  { id: "ml", label: "millilitres (ml)" },
-  { id: "l", label: "litres (l)" },
+  {
+    id: "mm",
+    get label() {
+      return t("admin.records.model.millimetres_mm");
+    },
+  },
+  {
+    id: "cm",
+    get label() {
+      return t("admin.records.model.centimetres_cm");
+    },
+  },
+  {
+    id: "m",
+    get label() {
+      return t("admin.records.model.metres_m");
+    },
+  },
+  {
+    id: "in",
+    get label() {
+      return t("admin.records.model.inches_in");
+    },
+  },
+  {
+    id: "ft",
+    get label() {
+      return t("admin.records.model.feet_ft");
+    },
+  },
+  {
+    id: "g",
+    get label() {
+      return t("admin.records.model.grams_g");
+    },
+  },
+  {
+    id: "kg",
+    get label() {
+      return t("admin.records.model.kilograms_kg");
+    },
+  },
+  {
+    id: "oz",
+    get label() {
+      return t("admin.records.model.ounces_oz");
+    },
+  },
+  {
+    id: "lb",
+    get label() {
+      return t("admin.records.model.pounds_lb");
+    },
+  },
+  {
+    id: "ml",
+    get label() {
+      return t("admin.records.model.millilitres_ml");
+    },
+  },
+  {
+    id: "l",
+    get label() {
+      return t("admin.records.model.litres_l");
+    },
+  },
 ];
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
@@ -74,12 +130,24 @@ export const RECORD_KINDS = [
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export const KIND_LABELS: Readonly<Record<string, string>> = {
-  object: "Object",
-  archival_unit: "Archival unit (fonds, series, file …)",
-  digital_asset: "Scan or recording",
-  agent: "Person, family or organization",
-  place: "Place",
-  event: "Event",
+  get object() {
+    return t("admin.records.model.object");
+  },
+  get archival_unit() {
+    return t("admin.records.model.archival_unit_fonds_series_file");
+  },
+  get digital_asset() {
+    return t("admin.records.model.scan_or_recording");
+  },
+  get agent() {
+    return t("admin.records.model.person_family_or_organization");
+  },
+  get place() {
+    return t("admin.records.model.place");
+  },
+  get event() {
+    return t("admin.records.model.event");
+  },
 };
 
 export const LEVELS = ["fonds", "series", "collection", "file", "item"] as const;
@@ -88,10 +156,18 @@ export const AGENT_TYPES = ["person", "organization", "family"] as const;
 export type WorkflowState = "draft" | "ready_for_review" | "published" | "withdrawn";
 
 export const STATE_LABELS: Readonly<Record<WorkflowState, string>> = {
-  draft: "Draft",
-  ready_for_review: "Ready for review",
-  published: "Published",
-  withdrawn: "Withdrawn",
+  get draft() {
+    return t("admin.records.model.draft");
+  },
+  get ready_for_review() {
+    return t("admin.records.model.ready_for_review");
+  },
+  get published() {
+    return t("admin.records.model.published");
+  },
+  get withdrawn() {
+    return t("admin.records.model.withdrawn");
+  },
 };
 
 /** DESIGN.md's pill tones for each state. */
@@ -352,24 +428,49 @@ export interface Difference {
 
 /** The record's own properties as people call them. */
 export const PROPERTY_LABELS: Readonly<Record<string, string>> = {
-  title: "Title",
-  kind: "Kind",
-  siteId: "Site",
-  templateKey: "Template",
-  recordTypeKey: "Record type",
-  workflowState: "Status",
-  level: "Level",
-  parentId: "Filed under",
-  mediaType: "File type",
-  represents: "Scan of",
-  agentType: "Person, family or organization",
-  coordinates: "Map position",
+  get title() {
+    return t("admin.records.model.title");
+  },
+  get kind() {
+    return t("admin.records.model.kind");
+  },
+  get siteId() {
+    return t("admin.records.model.site");
+  },
+  get templateKey() {
+    return t("admin.records.model.template");
+  },
+  get recordTypeKey() {
+    return t("admin.records.model.record_type");
+  },
+  get workflowState() {
+    return t("admin.records.model.status");
+  },
+  get level() {
+    return t("admin.records.model.level");
+  },
+  get parentId() {
+    return t("admin.records.model.filed_under");
+  },
+  get mediaType() {
+    return t("admin.records.model.file_type");
+  },
+  get represents() {
+    return t("admin.records.model.scan_of");
+  },
+  get agentType() {
+    return t("admin.records.model.person_family_or_organization");
+  },
+  get coordinates() {
+    return t("admin.records.model.map_position");
+  },
 };
 
 /** A difference's name in words: a property's, or the field's label in the template (its key without one). */
 export function differenceLabel(name: string, template: FieldTemplate | undefined): string {
   // A change of numbers (S-061): `identifiers.<type key>`.
-  if (name.startsWith("identifiers.")) return `ID numbers (${name.slice(12)})`;
+  if (name.startsWith("identifiers."))
+    return t("admin.records.model.id_numbers_name", { name: name.slice(12) });
   if (!name.startsWith("fields.")) return PROPERTY_LABELS[name] ?? name;
   const key = name.slice(7);
   return template?.fields.find((f) => f.key === key)?.label ?? key;
@@ -464,28 +565,72 @@ export const PARTS: Readonly<Partial<Record<FieldKind, readonly string[]>>> = {
 };
 
 export const PART_LABELS: Readonly<Record<string, string>> = {
-  label: "Name",
-  uri: "Link (URI)",
-  vocabulary: "Vocabulary",
-  type: "Number type",
-  value: "Number",
-  url: "Web address",
-  note: "Note",
-  recordId: "Record ID",
-  relation: "Relationship type (its key)",
-  role: "Role (for example photographer)",
-  date: "Date of the link",
-  d1: "Size",
-  d2: "Second size (optional)",
-  d3: "Third size (optional)",
-  unit: "Unit",
-  amount: "Amount",
-  currency: "Currency (three letters, such as USD)",
-  hours: "Hours",
-  minutes: "Minutes",
-  seconds: "Seconds",
-  lat: "Latitude (-90 to 90)",
-  lon: "Longitude (-180 to 180)",
+  get label() {
+    return t("admin.records.model.name");
+  },
+  get uri() {
+    return t("admin.records.model.link_uri");
+  },
+  get vocabulary() {
+    return t("admin.records.model.vocabulary");
+  },
+  get type() {
+    return t("admin.records.model.number_type");
+  },
+  get value() {
+    return t("admin.records.model.number");
+  },
+  get url() {
+    return t("admin.records.model.web_address");
+  },
+  get note() {
+    return t("admin.records.model.note");
+  },
+  get recordId() {
+    return t("admin.records.model.record_id");
+  },
+  get relation() {
+    return t("admin.records.model.relationship_type_its_key");
+  },
+  get role() {
+    return t("admin.records.model.role_for_example_photographer");
+  },
+  get date() {
+    return t("admin.records.model.date_of_the_link");
+  },
+  get d1() {
+    return t("admin.records.model.size");
+  },
+  get d2() {
+    return t("admin.records.model.second_size_optional");
+  },
+  get d3() {
+    return t("admin.records.model.third_size_optional");
+  },
+  get unit() {
+    return t("admin.records.model.unit");
+  },
+  get amount() {
+    return t("admin.records.model.amount");
+  },
+  get currency() {
+    return t("admin.records.model.currency_three_letters_such_as_usd");
+  },
+  get hours() {
+    return t("admin.records.model.hours");
+  },
+  get minutes() {
+    return t("admin.records.model.minutes");
+  },
+  get seconds() {
+    return t("admin.records.model.seconds");
+  },
+  get lat() {
+    return t("admin.records.model.latitude_90_to_90");
+  },
+  get lon() {
+    return t("admin.records.model.longitude_180_to_180");
+  },
 };
 
 /** A stored number as typed text (no grouping, no exponent for everyday sizes). */
@@ -843,10 +988,18 @@ export function issuesIn(body: unknown): readonly Issue[] {
 export type WorkflowMove = "submit-for-review" | "return-to-draft" | "publish" | "withdraw";
 
 export const MOVE_LABELS: Readonly<Record<WorkflowMove, string>> = {
-  "submit-for-review": "Send for review",
-  "return-to-draft": "Return to draft",
-  publish: "Publish",
-  withdraw: "Unpublish",
+  get "submit-for-review"() {
+    return t("admin.records.model.send_for_review");
+  },
+  get "return-to-draft"() {
+    return t("admin.records.model.return_to_draft");
+  },
+  get publish() {
+    return t("admin.records.model.publish");
+  },
+  get withdraw() {
+    return t("admin.records.model.unpublish");
+  },
 };
 
 const MOVES: Readonly<Record<WorkflowState, readonly WorkflowMove[]>> = {
@@ -876,17 +1029,31 @@ export function offeredMoves(
 }
 
 /** Said where Publish is left out because the approval step is on. */
-export const REVIEW_FIRST =
-  "This organization reviews records before they are published: send it for review first.";
+export const REVIEW_FIRST = () =>
+  t("admin.records.model.this_organization_reviews_records_before_they");
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
-  save: "Saved",
-  delete: "Deleted",
-  restore: "Restored after deletion",
-  submit_for_review: "Sent for review",
-  return_to_draft: "Returned to draft",
-  publish: "Published",
-  withdraw: "Unpublished",
+  get save() {
+    return t("admin.records.model.saved");
+  },
+  get delete() {
+    return t("admin.records.model.deleted");
+  },
+  get restore() {
+    return t("admin.records.model.restored_after_deletion");
+  },
+  get submit_for_review() {
+    return t("admin.records.model.sent_for_review");
+  },
+  get return_to_draft() {
+    return t("admin.records.model.returned_to_draft");
+  },
+  get publish() {
+    return t("admin.records.model.published");
+  },
+  get withdraw() {
+    return t("admin.records.model.unpublished");
+  },
 };
 
 // ---------------------------------------------------------------------------

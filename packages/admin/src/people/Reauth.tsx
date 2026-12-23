@@ -73,13 +73,13 @@ export function Reauth(props: {
       const reply = await api<{ sentTo: string }>("/api/two-step/send-code", {
         body: { purpose: "reauth" },
       });
-      setEmailed(`We sent a code to ${reply.sentTo}. It works for 10 minutes.`);
+      setEmailed(t("admin.people.reauth.we_sent_a_code_to_sent", { sentTo: reply.sentTo }));
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.code === "not_by_email"
-          ? "Your account uses an authenticator app: type the code it shows."
+          ? t("admin.people.reauth.your_account_uses_an_authenticator_app")
           : error instanceof ApiError && error.code === "method_not_allowed"
-            ? "Oculus can't send email here: use your authenticator app or a recovery code."
+            ? t("admin.people.reauth.oculus_can_t_send_email_here")
             : sendProblem(error),
       );
     }
@@ -110,10 +110,10 @@ export function Reauth(props: {
           ? t("admin.people.reauth.provider_not_confirmed", { label: provider ?? "" })
           : error instanceof ApiError &&
               (error.code === "invalid_credentials" || error.code === "invalid_code")
-            ? "That password or code isn't right."
+            ? t("admin.people.reauth.that_password_or_code_isn_t")
             : error instanceof ApiError &&
                 (error.code === "code_required" || error.code === "bad_body")
-              ? "Enter a code too: from your app or email, or a recovery code."
+              ? t("admin.people.reauth.enter_a_code_too_from_your")
               : problemText(error),
       );
     } finally {
@@ -131,8 +131,10 @@ export function Reauth(props: {
         {t("admin.people.reauth.confirm_it_s_you")}
       </h2>
       <p>
-        {props.what ?? t("admin.people.reauth.for_changes_to_people")}, enter your password
-        {passwordOnly ? "" : t("admin.people.reauth.and_a_code")} again.
+        {t("admin.people.reauth.what_enter_your_password_what2_again", {
+          what: props.what ?? t("admin.people.reauth.for_changes_to_people"),
+          what2: passwordOnly ? "" : t("admin.people.reauth.and_a_code"),
+        })}
       </p>
       {provider === undefined ? null : (
         <Button variant="secondary" onPress={() => void withProvider()}>

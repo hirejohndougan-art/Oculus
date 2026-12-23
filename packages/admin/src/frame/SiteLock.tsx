@@ -114,16 +114,16 @@ export function useSiteLocks(enabled: boolean) {
 /** What to say for a refused unlock. */
 export function unlockProblem(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === "wrong_password") return "That isn't this site's password.";
-    if (error.code === "not_found") return "This site isn't there for you any more.";
+    if (error.code === "wrong_password") return t("admin.frame.site_lock.that_isn_t_this_site_s");
+    if (error.code === "not_found") return t("admin.frame.site_lock.this_site_isn_t_there_for");
     if (error.code === "not_protected") {
-      return "This site has no password any more. Opening it…";
+      return t("admin.frame.site_lock.this_site_has_no_password_any");
     }
     if (error.code === "password_changed") {
-      return "The site's password changed just now. Ask for the new one and try again.";
+      return t("admin.frame.site_lock.the_site_s_password_changed_just");
     }
     if (error.code === "password_unusable") {
-      return "This site's password has to be set again before anyone can enter it. Ask your system manager to set it in Settings.";
+      return t("admin.frame.site_lock.this_site_s_password_has_to");
     }
   }
   return problemText(error);
@@ -184,7 +184,7 @@ export function UnlockSite(props: {
       onSubmit={(event) => void submit(event)}
     >
       <h1 id="unlock-title" className={records.pageTitle}>
-        {props.siteName} has a password
+        {t("admin.frame.site_lock.site_name_has_a_password", { siteName: props.siteName })}
       </h1>
       <p className={records.meta}>{t("admin.frame.site_lock.enter_the_site_s_password")}</p>
       {props.workKept === true ? (

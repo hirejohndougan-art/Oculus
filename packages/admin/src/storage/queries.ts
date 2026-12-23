@@ -8,10 +8,11 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import type { ReadRecordReply } from "../records/model";
+import { t } from "../i18n";
 
 export const STORAGE_KEY = ["storage"] as const;
 
-export const STORAGE_NOT_PERMITTED = "You can't see storage: you need to view records on a site.";
+export const STORAGE_NOT_PERMITTED = () => t("admin.storage.queries.you_can_t_see_storage_you");
 
 export interface StorageLocation {
   readonly id: string;
@@ -46,12 +47,12 @@ export interface StorageView {
 }
 
 /** The container types the screen suggests (D-290); any one line is allowed. */
-export const CONTAINER_TYPES: readonly string[] = [
-  "Box",
-  "Folder",
-  "Oversize folder",
-  "Map drawer",
-  "Shelf",
+export const CONTAINER_TYPES = (): readonly string[] => [
+  t("admin.storage.queries.box"),
+  t("admin.storage.queries.folder"),
+  t("admin.storage.queries.oversize_folder"),
+  t("admin.storage.queries.map_drawer"),
+  t("admin.storage.queries.shelf"),
 ];
 
 const enc = encodeURIComponent;

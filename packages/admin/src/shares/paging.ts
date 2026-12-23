@@ -7,6 +7,7 @@
  * is never listed twice.
  */
 import { useRef, useState } from "react";
+import { t } from "../i18n";
 
 export interface PageOf<T> {
   readonly shares: readonly T[];
@@ -72,9 +73,13 @@ export function useMorePages<T extends { readonly id: string }>(
 /** Words for what a "Show more" did, for a polite live region. */
 export function moreText(result: MoreResult, what: string): string {
   if (result.added > 0) {
-    return `Showing ${String(result.added)} more ${what}.${result.more ? "" : ` That's all of them.`}`;
+    return t("admin.shares.paging.showing_added_more_what_what2", {
+      added: result.added,
+      what,
+      what2: result.more ? "" : ` ${t("admin.shares.paging.that_s_all_of_them")}`,
+    });
   }
   return result.more
-    ? `None of the next ${what} can be shown here. Show more looks further.`
-    : `No more ${what} to show.`;
+    ? t("admin.shares.paging.none_of_the_next_what_can", { what })
+    : t("admin.shares.paging.no_more_what_to_show", { what });
 }

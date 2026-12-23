@@ -33,6 +33,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { FORM_FIELDS, type FormField, type FormKind, type SitePage } from "@oculus/core";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import { layout, type Look } from "./public-pages.js";
+import { pt } from "./public-words.js";
 
 /** The limits a public form is taken within (D-173, on D-150's). */
 export const FORM_LIMITS = Object.freeze({
@@ -165,7 +166,33 @@ const AUTOCOMPLETE: Readonly<Record<string, string>> = {
   phone: "tel",
 };
 
-function fieldHtml(field: FormField, state: FormState): SafeHtml {
+/** A field's name as the form shows it. */
+function fieldLabel(field: FormField, language?: string): string {
+  return pt(language, `public.form.field.${field.key}`);
+}
+
+/** The service's problem with a field, in the page's language where there are words for its code. */
+export function fieldProblem(
+  field: FormField,
+  issue: { readonly code: string; readonly message: string },
+  language?: string,
+): string {
+  return FIELD_PROBLEMS.has(issue.code)
+    ? pt(language, `public.form.problem.${issue.code}`, {
+        field: fieldLabel(field, language),
+        max: field.max,
+      })
+    : issue.message;
+}
+const FIELD_PROBLEMS: ReadonlySet<string> = new Set([
+  "invalid_text",
+  "required",
+  "too_long",
+  "invalid_email",
+  "invalid_phone",
+]);
+
+function fieldHtml(field: FormField, state: FormState, language?: string): SafeHtml {
   const id = `f-${field.key}`;
   const value = state.fields?.[`f.${field.key}`] ?? "";
   const problems = state.problems?.[field.key] ?? [];
@@ -202,9 +229,9 @@ ${value}</textarea>`
         />`;
   return html`<div class="form-field">
     <label for="${id}"
-      >${field.label}${field.required ? html` <span class="muted">(required)</span>` : ""}</label
+      >${fieldLabel(field, language)}${field.required ? html` <span class="muted">${pt(language, "public.form.required")}</span>` : ""}</label
     >
-    ${field.help === undefined ? "" : html`<p class="muted" id="${id}-help">${field.help}</p>`}
+    ${field.help === undefined ? "" : html`<p class="muted" id="${id}-help">${pt(language, `public.form.help.${field.key}`)}</p>`}
     ${problems.length === 0 ? "" : html`<p class="problem" id="${id}-problem">${problems.join(" ")}</p>`}
     ${input}
   </div>`;
@@ -215,37 +242,44 @@ export function formHtml(
   block: { readonly kind: FormKind; readonly intro?: string },
   pageId: string,
   state: FormState,
+  language?: string,
 ): SafeHtml {
   const whole = state.problems?.[""] ?? [];
   return html`<form class="site-form panel" method="post" action="/site/forms/${pageId}">
     ${block.intro === undefined ? "" : html`<p>${block.intro}</p>`}
     ${whole.length === 0 ? "" : html`<div class="problem" role="alert"><p>${whole.join(" ")}</p></div>`}
     <input type="hidden" name="t" value="${state.token}" />
-    ${FORM_FIELDS[block.kind].map((field) => fieldHtml(field, state))}
+    ${FORM_FIELDS[block.kind].map((field) => fieldHtml(field, state, language))}
     <div class="trap" aria-hidden="true">
-      <label for="f-website">Leave this empty</label>
+      <label for="f-website">${pt(language, "public.form.leave_empty")}</label>
       <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off" />
     </div>
-    <p><button type="submit">Send</button></p>
+    <p><button type="submit">${pt(language, "public.form.send")}</button></p>
   </form>`;
 }
 
 /** The page after a form was taken: thanks, and the way back. */
 export function formSentPage(look: Look, page: SitePage, already = false): PageReply {
+  const { language } = look;
+  const thanks = pt(language, "public.form.thank_you");
   return pageReply(
     200,
     layout(look, {
-      title: "Thank you",
-      main: html`<h1>Thank you</h1>
+      title: thanks,
+      main: html`<h1>${thanks}</h1>
         <div class="panel">
           <p>
             ${
               already
-                ? "This form was already sent. There's no need to send it again."
-                : `Your message has reached ${look.siteName}. We'll reply to the email address you gave.`
+                ? pt(language, "public.form.already_sent")
+                : pt(language, "public.form.sent", { site: look.siteName })
             }
           </p>
-          <p><a href="${page.address}">Back to ${page.title}</a></p>
+          <p>
+            <a href="${page.address}"
+              >${pt(language, "public.form.back_to", { title: page.title })}</a
+            >
+          </p>
         </div>`,
     }),
   );

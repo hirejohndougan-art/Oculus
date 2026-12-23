@@ -38,6 +38,7 @@ import { Problems, type SettingsContext } from "./Settings";
 import { TEMPLATE_KEY, issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** The most records one move names (the server's `MAX_OMEKA_MOVE_RECORDS`). */
 export const OMEKA_MOVE_LIMIT = 100;
@@ -47,34 +48,74 @@ export const OMEKA_MOVE_LIMIT = 100;
  * test keeps the two in step; the admin doesn't load core).
  */
 export const OMEKA_FIELD_LABELS: Readonly<Record<string, string>> = {
-  identifier: "Identifier",
-  resource_type: "Type",
-  format: "Format",
-  language: "Language",
-  publisher: "Publisher",
-  spatial: "Place covered",
-  temporal: "Time period",
-  rights_holder: "Rights holder",
-  subject_uri: "Subject heading (LCSH)",
+  get identifier() {
+    return t("admin.settings.omeka_details.identifier");
+  },
+  get resource_type() {
+    return t("admin.settings.omeka_details.type");
+  },
+  get format() {
+    return t("admin.settings.omeka_details.format");
+  },
+  get language() {
+    return t("admin.settings.omeka_details.language");
+  },
+  get publisher() {
+    return t("admin.settings.omeka_details.publisher");
+  },
+  get spatial() {
+    return t("admin.settings.omeka_details.place_covered");
+  },
+  get temporal() {
+    return t("admin.settings.omeka_details.time_period");
+  },
+  get rights_holder() {
+    return t("admin.settings.omeka_details.rights_holder");
+  },
+  get subject_uri() {
+    return t("admin.settings.omeka_details.subject_heading_lcsh");
+  },
 };
 
 /** Why a line stays in the notes (core's `KeptReason`), in words. */
 export const KEPT_REASONS: Readonly<Record<string, string>> = {
-  no_field: "the template has no field for it",
-  not_public: "that field is staff-only in this template",
-  wrong_kind: "that field is of another kind in this template",
-  unreadable: "a value doesn't fit the field, or the line holds a remark or another label as well",
-  one_value: "the field takes one value and the line has several",
-  has_value: "the field takes one value and already holds a different one",
+  get no_field() {
+    return t("admin.settings.omeka_details.the_template_has_no_field_for");
+  },
+  get not_public() {
+    return t("admin.settings.omeka_details.that_field_is_staff_only_in");
+  },
+  get wrong_kind() {
+    return t("admin.settings.omeka_details.that_field_is_of_another_kind");
+  },
+  get unreadable() {
+    return t("admin.settings.omeka_details.a_value_doesn_t_fit_the");
+  },
+  get one_value() {
+    return t("admin.settings.omeka_details.the_field_takes_one_value_and");
+  },
+  get has_value() {
+    return t("admin.settings.omeka_details.the_field_takes_one_value_and_2");
+  },
 };
 
 /** What happened to a record, in words (`saved`, `proposed`, … or a refusal's code). */
 export const MOVE_OUTCOMES: Readonly<Record<string, string>> = {
-  saved: "Moved.",
-  proposed: "Proposed: waits for a reviewer before the public sites show it.",
-  unchanged: "Nothing left to move.",
-  version_conflict: "Not moved: it was changed after the plan was made. Plan again.",
-  waiting_for_review: "Not moved: a change of it already waits for review.",
+  get saved() {
+    return t("admin.settings.omeka_details.moved");
+  },
+  get proposed() {
+    return t("admin.settings.omeka_details.proposed_waits_for_a_reviewer_before");
+  },
+  get unchanged() {
+    return t("admin.settings.omeka_details.nothing_left_to_move");
+  },
+  get version_conflict() {
+    return t("admin.settings.omeka_details.not_moved_it_was_changed_after");
+  },
+  get waiting_for_review() {
+    return t("admin.settings.omeka_details.not_moved_a_change_of_it");
+  },
 };
 
 export interface OmekaRecordPlan {
@@ -205,21 +246,28 @@ export function OmekaDetailsScreen() {
   ) {
     return (
       <Note tone="amber">
-        There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">
-          {t("admin.settings.omeka_details.back_to_the_templates")}
-        </TextLink>
+        {tx("admin.settings.omeka_details.there_is_no_template_with_that", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/templates">
+              {t("admin.settings.omeka_details.back_to_the_templates")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
   if (plan.error instanceof ApiError && plan.error.code === "not_permitted") {
-    return <Note tone="amber">Only system managers can move the Omeka details. {back}</Note>;
+    return (
+      <Note tone="amber">
+        {tx("admin.settings.omeka_details.only_system_managers_can_move_the", { back })}
+      </Note>
+    );
   }
   if (refusedWith.includes("not_staff_notes")) {
     return (
       <Note tone="blue">
-        This template has no staff-only notes field called staff_notes, so there are no Omeka
-        details to move from it. {back}
+        {tx("admin.settings.omeka_details.this_template_has_no_staff_only", { back })}
       </Note>
     );
   }
@@ -304,7 +352,7 @@ function MoveForm(props: {
   // confirmed and nothing ticked or unticked since (S-222 review).
   const ticks = useRef(selected);
   const locked = busy || asking;
-  const reauth = useReauthenticated("To move the Omeka details to public fields");
+  const reauth = useReauthenticated(t("admin.settings.omeka_details.to_move_the_omeka_details_to"));
   const key = plan.templateKey;
   const movableCount = plan.records.filter(movable).length;
   const full = selected.size >= OMEKA_MOVE_LIMIT;
@@ -358,13 +406,21 @@ function MoveForm(props: {
       <div className={records.layout}>
         <div className={records.panel}>
           <div>
-            <TextLink href={`/settings/templates/${key}`}>← Back to the template</TextLink>
-            <h2 className={records.sectionTitle}>Omeka details for {key}</h2>
+            <TextLink href={`/settings/templates/${key}`}>
+              {"← "}
+              {t("admin.settings.omeka_details.back_to_the_template")}
+            </TextLink>
+            <h2 className={records.sectionTitle}>
+              {t("admin.settings.omeka_details.omeka_details_for_key", { key })}
+            </h2>
             <p className={records.meta}>
               {t("admin.settings.omeka_details.items_copied_from_omeka_kept")}
             </p>
             <p className={records.meta}>
-              Template version {plan.templateVersion} · notes field {plan.notesField}
+              {t("admin.settings.omeka_details.template_version_template_version_notes_field", {
+                templateVersion: plan.templateVersion,
+                notesField: plan.notesField,
+              })}
             </p>
           </div>
 
@@ -432,11 +488,17 @@ function MoveForm(props: {
 
         {plan.records.length === 0 ? null : (
           <div className={records.panel}>
-            <h3 className={records.sectionTitle}>Records ({plan.records.length})</h3>
+            <h3 className={records.sectionTitle}>
+              {t("admin.settings.omeka_details.records_records_number", {
+                records: plan.records.length,
+              })}
+            </h3>
             <p className={records.meta}>
-              Tick the records to move, up to {OMEKA_MOVE_LIMIT} at a time. Records whose notes
-              don&apos;t mention Omeka are not ticked: their labels may mean something else, so read
-              their values first. {selected.size} of {movableCount} ticked.
+              {t("admin.settings.omeka_details.tick_the_records_to_move_up", {
+                OMEKA_MOVE_LIMIT,
+                selected: selected.size,
+                movableCount,
+              })}
             </p>
             <ol
               className={styles.fieldList}
@@ -483,7 +545,9 @@ function MoveForm(props: {
             >
               {body.records.length === 0
                 ? t("admin.settings.omeka_details.add_the_fields_only")
-                : `Move the details of ${String(body.records.length)} ${body.records.length === 1 ? "record" : "records"}`}
+                : t("admin.settings.omeka_details.move_the_details_of_n_records", {
+                    records: body.records.length,
+                  })}
             </Button>
             <TextLink href={`/settings/templates/${key}`}>
               {t("admin.settings.omeka_details.back_to_the_template")}
@@ -492,7 +556,7 @@ function MoveForm(props: {
           <ConfirmPanel
             isOpen={asking}
             title={t("admin.settings.omeka_details.move_the_omeka_details")}
-            confirmLabel="Move them"
+            confirmLabel={t("admin.settings.omeka_details.move_them")}
             busy={busy}
             onConfirm={() => {
               void move();
@@ -506,15 +570,28 @@ function MoveForm(props: {
             <p>
               {plan.fieldsToAdd.length === 0
                 ? t("admin.settings.omeka_details.the_template_has_every_field")
-                : `The template gains ${String(plan.fieldsToAdd.length)} public ${plan.fieldsToAdd.length === 1 ? "field" : "fields"}: ${plan.fieldsToAdd.map(fieldName).join(", ")}.`}{" "}
+                : t("admin.settings.omeka_details.the_template_gains_n_public_fields", {
+                    fieldsToAdd: plan.fieldsToAdd.length,
+                    fieldsToAdd2: plan.fieldsToAdd.map(fieldName).join(", "),
+                  })}{" "}
               {body.records.length === 0
                 ? t("admin.settings.omeka_details.no_record_is_moved")
-                : `${String(body.records.length)} ${body.records.length === 1 ? "record moves" : "records move"} the values listed, as the plan shows them now; anything changed since is left alone.`}
+                : t("admin.settings.omeka_details.n_records_move_the_values_listed", {
+                    records: body.records.length,
+                  })}
             </p>
             {plan.mappingToAdd.length === 0 ? null : (
               <p>
-                Dublin Core gains{" "}
-                {plan.mappingToAdd.map((e) => `${fieldName(e.field)} as ${e.term}`).join(", ")}.
+                {t("admin.settings.omeka_details.dublin_core_gains_mapping_to_add", {
+                  mappingToAdd: plan.mappingToAdd
+                    .map((e) =>
+                      t("admin.settings.omeka_details.field_as_term", {
+                        field: fieldName(e.field),
+                        term: e.term,
+                      }),
+                    )
+                    .join(", "),
+                })}
               </p>
             )}
             {body.records.length === 0 ? null : (
@@ -546,7 +623,11 @@ function RecordPlan(props: {
     <li className={styles.row} aria-label={title}>
       <div className={styles.grow}>
         <Check
-          label={`${title} (${r.recordId}, version ${String(r.version)})`}
+          label={t("admin.settings.omeka_details.title_record_id_version_version", {
+            title,
+            recordId: r.recordId,
+            version: r.version,
+          })}
           isSelected={props.isSelected && movable(r)}
           isDisabled={props.isDisabled}
           onChange={props.onChange}
@@ -573,8 +654,11 @@ function RecordPlan(props: {
           <ul aria-label={t("admin.settings.omeka_details.stays_in_the_staff_notes")}>
             {r.kept.map((k) => (
               <li key={`${String(k.line)}-${k.field}`}>
-                Line {k.line} ({fieldName(k.field)}) stays in the staff notes:{" "}
-                {KEPT_REASONS[k.reason] ?? k.reason}.
+                {t("admin.settings.omeka_details.line_line_field_stays_in_the", {
+                  line: k.line,
+                  field: fieldName(k.field),
+                  reason: KEPT_REASONS[k.reason] ?? k.reason,
+                })}
               </li>
             ))}
           </ul>
@@ -604,16 +688,20 @@ function MovedNote(props: { readonly moved: OmekaMoved }) {
       {t("admin.settings.omeka_details.done")}
       {moved.fieldsAdded.length === 0
         ? ""
-        : ` Fields added: ${moved.fieldsAdded.map(fieldName).join(", ")}.`}
-      {` Moved: ${String(count("saved"))}. Waiting for a reviewer: ${String(count("proposed"))}.`}
-      {count("unchanged") === 0 ? "" : ` Nothing left to move: ${String(count("unchanged"))}.`}
+        : ` ${t("admin.settings.omeka_details.fields_added_fields_added", { fieldsAdded: moved.fieldsAdded.map(fieldName).join(", ") })}`}
+      {` ${t("admin.settings.omeka_details.moved_count_number_waiting_for_a", { count: count("saved"), count2: count("proposed") })}`}
+      {count("unchanged") === 0
+        ? ""
+        : ` ${t("admin.settings.omeka_details.nothing_left_to_move_count_number", { count: count("unchanged") })}`}
       {other.length === 0 ? null : (
         <>
-          {" Not moved:"}
+          {` ${t("admin.settings.omeka_details.not_moved")}`}
           <ul className={records.issues}>
             {other.map((r) => (
               <li key={r.recordId}>
-                {r.recordId}: {MOVE_OUTCOMES[r.outcome] ?? `Not moved (${r.outcome}).`}
+                {r.recordId}:{" "}
+                {MOVE_OUTCOMES[r.outcome] ??
+                  t("admin.settings.omeka_details.not_moved_outcome", { outcome: r.outcome })}
               </li>
             ))}
           </ul>

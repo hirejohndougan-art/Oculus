@@ -17,8 +17,8 @@ import { usePendingSession } from "./pending";
 import { sendProblem } from "./sendProblem";
 import { t } from "../i18n";
 
-export const WRONG_CODE = t("auth.code.wrong");
-export const CODE_AGAIN = t("auth.code.again");
+export const WRONG_CODE = () => t("auth.code.wrong");
+export const CODE_AGAIN = () => t("auth.code.again");
 
 export function Code() {
   const navigate = useNavigate();

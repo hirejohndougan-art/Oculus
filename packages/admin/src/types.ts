@@ -23,6 +23,8 @@ export interface Me {
   readonly email: string;
   /** Their own language in the admin, or null to follow the browser (T-139a4, D-406). */
   readonly language?: string | null;
+  /** A reviewer's test install (S-467): languages awaiting review are offered too. */
+  readonly draftLanguages?: boolean;
   readonly expiresAt: string;
   readonly idleExpiresAt: string;
   /** How long the session may sit unused, in seconds (T-062, D-098). */

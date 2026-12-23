@@ -265,21 +265,26 @@ interface Status {
 }
 
 /** An imported unit its finding aid marked staff-only, not yet confirmed (S-096b, D-188). */
-const STAFF_ONLY_UNIT =
-  "The finding aid this unit was imported from marked it staff-only. Its title, dates, names, identifiers and links are in ordinary fields, which the public site shows once it is published: read it through before publishing.";
+const STAFF_ONLY_UNIT = () => t("admin.records.record_editor.the_finding_aid_this_unit_was");
 /** A unit under one that is marked and unconfirmed: its inherited values would go public. */
-const STAFF_ONLY_ABOVE =
-  "A unit above this one was marked staff-only in the finding aid it was imported from, and nobody has confirmed reading it yet. This unit can't be published until that one has been published once, with the confirmation.";
+const STAFF_ONLY_ABOVE = () => t("admin.records.record_editor.a_unit_above_this_one_was");
 
 /** After publishing a record whose template has no Dublin Core mapping (D-096). */
-const PUBLISHED_UNSHOWN =
-  "Published, but no public site shows it yet: its template has no Dublin Core mapping that fits it.";
+const PUBLISHED_UNSHOWN = () => t("admin.records.record_editor.published_but_no_public_site_shows");
 
 const MOVE_DONE: Readonly<Record<WorkflowMove, string>> = {
-  "submit-for-review": "Sent for review.",
-  "return-to-draft": "Returned to draft.",
-  publish: "Published. It is on the public site now.",
-  withdraw: "Unpublished. It is off the public sites now.",
+  get "submit-for-review"() {
+    return t("admin.records.record_editor.sent_for_review");
+  },
+  get "return-to-draft"() {
+    return t("admin.records.record_editor.returned_to_draft");
+  },
+  get publish() {
+    return t("admin.records.record_editor.published_it_is_on_the_public");
+  },
+  get withdraw() {
+    return t("admin.records.record_editor.unpublished_it_is_off_the_public");
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -314,7 +319,9 @@ export function RecordScreen(props: {
         <Note tone="amber" alert>
           {missing
             ? t("admin.records.record_editor.there_is_no_such_record")
-            : `The record couldn't be loaded. ${problemText(record.error)}`}
+            : t("admin.records.record_editor.the_record_couldn_t_be_loaded", {
+                problem: problemText(record.error),
+              })}
         </Note>
         <TextLink href={`/sites/${props.siteId}`}>
           {t("admin.records.record_editor.back_to_item_records")}
@@ -356,8 +363,9 @@ function ElsewhereNote(props: {
   const home = me.data?.sites.find((s) => s.siteId === props.recordSiteId);
   return (
     <Note tone="blue">
-      This record lives on{" "}
-      {home === undefined ? t("admin.records.record_editor.another_site") : home.siteName}.{" "}
+      {t("admin.records.record_editor.this_record_lives_on_what", {
+        what: home === undefined ? t("admin.records.record_editor.another_site") : home.siteName,
+      })}{" "}
       {home === undefined ? null : (
         <TextLink href={`/sites/${home.siteId}/records/${encodeURIComponent(props.recordId)}`}>
           {t("admin.records.record_editor.open_it_there")}
@@ -451,7 +459,9 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   if (abilities.isError || templates.isError) {
     return (
       <Note tone="amber" alert>
-        This screen couldn't be loaded. {problemText(abilities.error ?? templates.error)}
+        {t("admin.records.record_editor.this_screen_couldn_t_be_loaded", {
+          problem: problemText(abilities.error ?? templates.error),
+        })}
       </Note>
     );
   }
@@ -504,7 +514,10 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   return (
     <>
       <div>
-        <TextLink href={`/sites/${props.siteId}`}>← Item records</TextLink>
+        <TextLink href={`/sites/${props.siteId}`}>
+          {"← "}
+          {t("admin.records.record_editor.item_records")}
+        </TextLink>
         <h1 className={styles.pageTitle}>{t("admin.records.record_editor.catalog_an_item")}</h1>
         <p className={styles.lead}>
           {t("admin.records.record_editor.choose_what_you_are_cataloging")}
@@ -549,7 +562,7 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
               setTemplateKey("");
             }}
             options={[
-              { id: "", label: "No type" },
+              { id: "", label: t("admin.records.record_editor.no_type") },
               ...kindTypes.map((t) => ({ id: t.key, label: t.label })),
             ]}
           />
@@ -737,7 +750,12 @@ function Editor(props: EditorProps) {
         return found;
       }
       // The check couldn't run: say so, but let the save decide.
-      setStatus({ tone: "amber", text: `The fields couldn't be checked. ${problemText(error)}` });
+      setStatus({
+        tone: "amber",
+        text: t("admin.records.record_editor.the_fields_couldn_t_be_checked", {
+          problem: problemText(error),
+        }),
+      });
       return undefined;
     }
   }
@@ -763,7 +781,7 @@ function Editor(props: EditorProps) {
       if (found !== undefined && found.length > 0) {
         setStatus({
           tone: "amber",
-          text: "Not saved yet: fix the problems marked beside the fields.",
+          text: t("admin.records.record_editor.not_saved_yet_fix_the_problems"),
         });
         return;
       }
@@ -782,14 +800,20 @@ function Editor(props: EditorProps) {
         leaving.current = true;
         await queries.invalidateQueries({ queryKey: ["items", siteId] });
         if (path !== undefined) {
-          await navigate(path, { replace: true, state: { notice: "Saved as a draft." } });
+          await navigate(path, {
+            replace: true,
+            state: { notice: t("admin.records.record_editor.saved_as_a_draft") },
+          });
         }
         return;
       }
       await api(base, { method: "PUT", body: { record }, ifMatch: reply.version, site: siteId });
       setStatus({
         tone: "green",
-        text: state === "published" ? "Saved. The public site shows the change now." : "Saved.",
+        text:
+          state === "published"
+            ? t("admin.records.record_editor.saved_the_public_site_shows_the")
+            : t("admin.records.record_editor.saved"),
       });
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
       await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
@@ -809,7 +833,7 @@ function Editor(props: EditorProps) {
                   : n === "workflowState"
                     ? "status"
                     : n.startsWith("identifiers.")
-                      ? `ID numbers (${n.slice(12)})`
+                      ? t("admin.records.record_editor.id_numbers_n", { n: n.slice(12) })
                       : n,
               )
           : [];
@@ -822,7 +846,7 @@ function Editor(props: EditorProps) {
         setPropose({ reason: "" });
         setStatus({
           tone: "blue",
-          text: "Not saved: changes to this published record are reviewed before they are published.",
+          text: t("admin.records.record_editor.not_saved_changes_to_this_published"),
         });
         void queries.invalidateQueries({ queryKey: approvalStepKey });
         return;
@@ -830,9 +854,15 @@ function Editor(props: EditorProps) {
       const found = error instanceof ApiError ? issuesIn(error.body) : [];
       if (found.length > 0) {
         setIssues(found);
-        setStatus({ tone: "amber", text: "Not saved: fix the problems marked beside the fields." });
+        setStatus({
+          tone: "amber",
+          text: t("admin.records.record_editor.not_saved_fix_the_problems_marked"),
+        });
       } else {
-        setStatus({ tone: "amber", text: `Not saved. ${problemText(error)}` });
+        setStatus({
+          tone: "amber",
+          text: t("admin.records.record_editor.not_saved_problem", { problem: problemText(error) }),
+        });
       }
     } finally {
       setBusy(false);
@@ -855,7 +885,7 @@ function Editor(props: EditorProps) {
       setPropose(undefined);
       setStatus({
         tone: "green",
-        text: "Proposed for review. The published record stays as it is until someone who may publish approves your change. You can withdraw it on the Review page.",
+        text: t("admin.records.record_editor.proposed_for_review_the_published_record"),
       });
       await queries.invalidateQueries({ queryKey: proposalsKey });
     } catch (error) {
@@ -867,7 +897,7 @@ function Editor(props: EditorProps) {
       const found = error instanceof ApiError ? issuesIn(error.body) : [];
       const problem =
         error instanceof ApiError && error.code === "already_pending"
-          ? "A change of this record is already waiting for review. Withdraw it on the Review page, or wait until it is decided, then propose this one."
+          ? t("admin.records.record_editor.a_change_of_this_record_is")
           : found.length > 0
             ? found.map((i) => i.message).join(" ")
             : problemText(error);
@@ -882,7 +912,7 @@ function Editor(props: EditorProps) {
     setConflict(undefined);
     setStatus({
       tone: "blue",
-      text: "Showing the latest saved version. Your changes were discarded.",
+      text: t("admin.records.record_editor.showing_the_latest_saved_version_your"),
     });
     await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
   }
@@ -910,7 +940,7 @@ function Editor(props: EditorProps) {
       });
       setStatus(
         which === "publish" && unmapped
-          ? { tone: "amber", text: PUBLISHED_UNSHOWN }
+          ? { tone: "amber", text: PUBLISHED_UNSHOWN() }
           : { tone: "green", text: MOVE_DONE[which] },
       );
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
@@ -947,7 +977,7 @@ function Editor(props: EditorProps) {
         // The approval step was turned on since this page read it: say so
         // in the server's words and read the setting again, so Publish goes.
         const said = issuesIn(error.body).find((i) => i.code === "review_required");
-        setStatus({ tone: "amber", text: said?.message ?? REVIEW_FIRST });
+        setStatus({ tone: "amber", text: said?.message ?? REVIEW_FIRST() });
         void queries.invalidateQueries({ queryKey: approvalStepKey });
       } else {
         const found = error instanceof ApiError ? issuesIn(error.body) : [];
@@ -955,7 +985,10 @@ function Editor(props: EditorProps) {
           setMoveIssues(found.map((i) => i.message));
           setStatus({
             tone: "amber",
-            text: which === "publish" ? "Can't publish yet:" : `${MOVE_LABELS[which]} didn't work:`,
+            text:
+              which === "publish"
+                ? t("admin.records.record_editor.can_t_publish_yet")
+                : t("admin.records.record_editor.which_didn_t_work", { which: MOVE_LABELS[which] }),
           });
         } else {
           setStatus({ tone: "amber", text: problemText(error) });
@@ -982,8 +1015,7 @@ function Editor(props: EditorProps) {
         leaving.current = true;
         await navigate(path, {
           state: {
-            notice:
-              "This is a new draft copied from the saved record, without its identifiers or files.",
+            notice: t("admin.records.record_editor.this_is_a_new_draft_copied"),
           },
         });
       }
@@ -1009,7 +1041,9 @@ function Editor(props: EditorProps) {
       setAskDeleteNumbers(false);
       queries.removeQueries({ queryKey: recordKey(reply.record.id) });
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
-      await navigate(`/sites/${siteId}`, { state: { notice: "The record was deleted." } });
+      await navigate(`/sites/${siteId}`, {
+        state: { notice: t("admin.records.record_editor.the_record_was_deleted") },
+      });
     } catch (error) {
       setAskDelete(false);
       setAskDeleteNumbers(false);
@@ -1023,8 +1057,12 @@ function Editor(props: EditorProps) {
           tone: "amber",
           text:
             found.length > 0
-              ? `Not deleted: ${found.map((i) => i.message).join(" ")}`
-              : `Not deleted. ${problemText(error)}`,
+              ? t("admin.records.record_editor.not_deleted_found", {
+                  found: found.map((i) => i.message).join(" "),
+                })
+              : t("admin.records.record_editor.not_deleted_problem", {
+                  problem: problemText(error),
+                }),
         });
       }
     } finally {
@@ -1042,7 +1080,7 @@ function Editor(props: EditorProps) {
     approvalRequired &&
     can.publish &&
     (state === "draft" || state === "withdrawn");
-  const title = reply?.record.title ?? "New record";
+  const title = reply?.record.title ?? t("admin.records.record_editor.new_record");
 
   // The tabs (S-620). Donation and Workflow show only when their panel has something,
   // read through the panels' own queries (shared, so asked once).
@@ -1141,12 +1179,20 @@ function Editor(props: EditorProps) {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>← Item records</TextLink>
+          <TextLink href={`/sites/${siteId}`}>
+            {"← "}
+            {t("admin.records.record_editor.item_records")}
+          </TextLink>
           <h1 className={styles.pageTitle}>{title}</h1>
           <p className={styles.meta}>
             {KIND_LABELS[draft.kind] ?? draft.kind}
             {template === undefined ? "" : ` · ${template.label}`}
-            {reply === undefined ? null : <> · Version {String(reply.version)} </>}{" "}
+            {reply === undefined ? null : (
+              <>
+                {" · "}
+                {t("admin.records.record_editor.version_version", { version: reply.version })}{" "}
+              </>
+            )}{" "}
             {reply === undefined ? null : <StatePill state={state} />}
           </p>
         </div>
@@ -1191,17 +1237,21 @@ function Editor(props: EditorProps) {
       {reply?.staffOnlyImport !== undefined && state !== "published" ? (
         <Note tone="amber">
           {reply.staffOnlyImport.above
-            ? STAFF_ONLY_ABOVE
+            ? STAFF_ONLY_ABOVE()
             : can.publish
-              ? `${STAFF_ONLY_UNIT} You will be asked to confirm that you have read it when you publish it.`
-              : `${STAFF_ONLY_UNIT} Someone who may publish has to confirm that they have read it first.`}
+              ? t("admin.records.record_editor.staff_only_unit_you_will_be", {
+                  STAFF_ONLY_UNIT: STAFF_ONLY_UNIT(),
+                })
+              : t("admin.records.record_editor.staff_only_unit_someone_who_may", {
+                  STAFF_ONLY_UNIT: STAFF_ONLY_UNIT(),
+                })}
         </Note>
       ) : null}
       <ConfirmPanel
         isOpen={askStaffOnly}
         title={t("admin.records.record_editor.publish_a_unit_that_was")}
-        confirmLabel="I have read it. Publish"
-        cancelLabel="Don't publish"
+        confirmLabel={t("admin.records.record_editor.i_have_read_it_publish")}
+        cancelLabel={t("admin.records.record_editor.don_t_publish")}
         busy={busy}
         onCancel={() => {
           setAskStaffOnly(false);
@@ -1234,13 +1284,15 @@ function Editor(props: EditorProps) {
           ))}
         </ul>
       </ConfirmPanel>
-      {reviewFirst ? <p className={styles.meta}>{REVIEW_FIRST}</p> : null}
+      {reviewFirst ? <p className={styles.meta}>{REVIEW_FIRST()}</p> : null}
       {unmapped && (state === "published" || can.publish) ? (
         <Note tone="amber">
-          {state === "published"
-            ? t("admin.records.record_editor.this_record_is_published_but")
-            : t("admin.records.record_editor.if_you_publish_this_record")}{" "}
-          Someone who may change templates can fix this under Settings, Templates.
+          {t("admin.records.record_editor.what_someone_who_may_change_templates", {
+            what:
+              state === "published"
+                ? t("admin.records.record_editor.this_record_is_published_but")
+                : t("admin.records.record_editor.if_you_publish_this_record"),
+          })}
         </Note>
       ) : null}
 
@@ -1265,8 +1317,8 @@ function Editor(props: EditorProps) {
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
             title={t("admin.records.record_editor.leave_without_saving")}
-            confirmLabel="Leave and discard my changes"
-            cancelLabel="Stay on this record"
+            confirmLabel={t("admin.records.record_editor.leave_and_discard_my_changes")}
+            cancelLabel={t("admin.records.record_editor.stay_on_this_record")}
             danger
             onCancel={() => {
               blocker.reset?.();
@@ -1283,8 +1335,8 @@ function Editor(props: EditorProps) {
       <ConfirmPanel
         isOpen={propose !== undefined}
         title={t("admin.records.record_editor.propose_this_change_for_review")}
-        confirmLabel="Propose this change"
-        cancelLabel="Not now"
+        confirmLabel={t("admin.records.record_editor.propose_this_change")}
+        cancelLabel={t("admin.records.record_editor.not_now")}
         busy={busy}
         onCancel={() => {
           setPropose(undefined);
@@ -1313,9 +1365,9 @@ function Editor(props: EditorProps) {
       {conflict === undefined ? null : (
         <div className={styles.panel} role="alert">
           <Note tone="amber">
-            Someone else changed this record since you opened it
-            {conflict.changed.length === 0 ? "" : ` (${conflict.changed.join(", ")})`}. Nothing was
-            overwritten, and your changes here are not saved.
+            {t("admin.records.record_editor.someone_else_changed_this_record_since", {
+              what: conflict.changed.length === 0 ? "" : ` (${conflict.changed.join(", ")})`,
+            })}
           </Note>
           <div className={styles.actions}>
             <Button variant="dark" onPress={() => void reload()}>
@@ -1417,7 +1469,7 @@ function Editor(props: EditorProps) {
                     touch("recordTypeKey");
                   }}
                   options={[
-                    { id: "", label: "No type" },
+                    { id: "", label: t("admin.records.record_editor.no_type") },
                     ...typeOptions.map((t) => ({ id: t.key, label: t.label })),
                     ...(draft.recordTypeKey !== "" &&
                     !typeOptions.some((t) => t.key === draft.recordTypeKey)
@@ -1566,8 +1618,13 @@ function Editor(props: EditorProps) {
                 <div className={styles.screenNote}>
                   <span>
                     {allFields
-                      ? `Showing every field. The ${screen.label} form shows ${String(screen.fields.length)} of them.`
-                      : `Showing the ${screen.label} form. Other fields keep their values.`}
+                      ? t("admin.records.record_editor.showing_every_field_the_screen_form", {
+                          screen: screen.label,
+                          fields: screen.fields.length,
+                        })
+                      : t("admin.records.record_editor.showing_the_screen_form_other_fields", {
+                          screen: screen.label,
+                        })}
                   </span>
                   <Button
                     variant="link"
@@ -1576,7 +1633,9 @@ function Editor(props: EditorProps) {
                     }}
                   >
                     {allFields
-                      ? `Show the ${screen.label} form`
+                      ? t("admin.records.record_editor.show_the_screen_form", {
+                          screen: screen.label,
+                        })
                       : t("admin.records.record_editor.show_all_fields")}
                   </Button>
                 </div>
@@ -1737,7 +1796,7 @@ function Editor(props: EditorProps) {
             <ConfirmPanel
               isOpen={askDelete}
               title={t("admin.records.record_editor.delete_this_record_2")}
-              confirmLabel="Delete the record"
+              confirmLabel={t("admin.records.record_editor.delete_the_record")}
               danger
               busy={busy}
               onCancel={() => {
@@ -2153,7 +2212,7 @@ function Editor(props: EditorProps) {
               onRestored={(version) => {
                 setStatus({
                   tone: "green",
-                  text: `Restored. The record is now at version ${String(version)}.`,
+                  text: t("admin.records.record_editor.restored_the_record_is_now_at", { version }),
                 });
               }}
             />

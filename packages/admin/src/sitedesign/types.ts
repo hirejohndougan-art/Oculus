@@ -6,6 +6,7 @@
  */
 import type { PageLayout } from "@oculus/core/builder";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import { t } from "../i18n";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
 export const COLOR_ROLES = [
@@ -32,25 +33,63 @@ export const COLOR_ROLES = [
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
 export const COLOR_LABELS: Readonly<Record<ColorRole, string>> = {
-  page: "Page background",
-  surface: "Card and panel background",
-  text: "Body text",
-  heading: "Headings",
-  muted: "Quiet text (captions, dates)",
-  accent: "Accent (buttons, current page)",
-  onAccent: "Text on the accent",
-  highlight: "Highlight",
-  link: "Links",
-  border: "Borders",
-  inputBorder: "Search box and field borders",
-  inputBackground: "Search box and field background",
-  headerBackground: "Header background",
-  headerText: "Header text and menu",
-  headerTitle: "Site name in the header",
-  footerBackground: "Footer background",
-  footerText: "Footer text",
-  placeholderBackground: "Image placeholder background",
-  placeholderText: "Image placeholder text",
+  get page() {
+    return t("admin.sitedesign.types.page_background");
+  },
+  get surface() {
+    return t("admin.sitedesign.types.card_and_panel_background");
+  },
+  get text() {
+    return t("admin.sitedesign.types.body_text");
+  },
+  get heading() {
+    return t("admin.sitedesign.types.headings");
+  },
+  get muted() {
+    return t("admin.sitedesign.types.quiet_text_captions_dates");
+  },
+  get accent() {
+    return t("admin.sitedesign.types.accent_buttons_current_page");
+  },
+  get onAccent() {
+    return t("admin.sitedesign.types.text_on_the_accent");
+  },
+  get highlight() {
+    return t("admin.sitedesign.types.highlight");
+  },
+  get link() {
+    return t("admin.sitedesign.types.links");
+  },
+  get border() {
+    return t("admin.sitedesign.types.borders");
+  },
+  get inputBorder() {
+    return t("admin.sitedesign.types.search_box_and_field_borders");
+  },
+  get inputBackground() {
+    return t("admin.sitedesign.types.search_box_and_field_background");
+  },
+  get headerBackground() {
+    return t("admin.sitedesign.types.header_background");
+  },
+  get headerText() {
+    return t("admin.sitedesign.types.header_text_and_menu");
+  },
+  get headerTitle() {
+    return t("admin.sitedesign.types.site_name_in_the_header");
+  },
+  get footerBackground() {
+    return t("admin.sitedesign.types.footer_background");
+  },
+  get footerText() {
+    return t("admin.sitedesign.types.footer_text");
+  },
+  get placeholderBackground() {
+    return t("admin.sitedesign.types.image_placeholder_background");
+  },
+  get placeholderText() {
+    return t("admin.sitedesign.types.image_placeholder_text");
+  },
 };
 
 /** The fonts a theme may name (core's THEME_FONTS), with names for people. */
@@ -64,18 +103,30 @@ export const FONTS: Readonly<Record<string, string>> = {
   "ibm-plex-mono": "IBM Plex Mono",
   "cormorant-garamond": "Cormorant Garamond",
   inter: "Inter",
-  "system-sans": "The reader's own plain font",
-  "system-serif": "The reader's own serif font",
-  "system-mono": "The reader's own fixed-width font",
+  get "system-sans"() {
+    return t("admin.sitedesign.types.the_reader_s_own_plain_font");
+  },
+  get "system-serif"() {
+    return t("admin.sitedesign.types.the_reader_s_own_serif_font");
+  },
+  get "system-mono"() {
+    return t("admin.sitedesign.types.the_reader_s_own_fixed_width");
+  },
 };
 
 export const FONT_USES = ["heading", "body", "mono"] as const;
 export type FontUse = (typeof FONT_USES)[number];
 
 export const FONT_LABELS: Readonly<Record<FontUse, string>> = {
-  heading: "Headings font",
-  body: "Body text font",
-  mono: "Fixed-width font (identifiers, codes)",
+  get heading() {
+    return t("admin.sitedesign.types.headings_font");
+  },
+  get body() {
+    return t("admin.sitedesign.types.body_text_font");
+  },
+  get mono() {
+    return t("admin.sitedesign.types.fixed_width_font_identifiers_codes");
+  },
 };
 
 /** A theme colour as D-132 allows it: `#` and six lower- or upper-case hex digits. */
@@ -108,25 +159,57 @@ export const PAGE_TEMPLATE_CHOICES: Readonly<Record<PageTemplateKey, readonly st
 };
 
 export const PAGE_TEMPLATE_LABELS: Readonly<Record<PageTemplateKey, string>> = {
-  item: "An item's page",
-  collection: "A collection's page",
-  findingAid: "A finding aid",
-  search: "Search and browse results",
-  entity: "A person's, group's or place's page",
-  notFound: "Page not found",
-  restricted: "Restricted site",
-  password: "Site password",
+  get item() {
+    return t("admin.sitedesign.types.an_item_s_page");
+  },
+  get collection() {
+    return t("admin.sitedesign.types.a_collection_s_page");
+  },
+  get findingAid() {
+    return t("admin.sitedesign.types.a_finding_aid");
+  },
+  get search() {
+    return t("admin.sitedesign.types.search_and_browse_results");
+  },
+  get entity() {
+    return t("admin.sitedesign.types.a_person_s_group_s_or");
+  },
+  get notFound() {
+    return t("admin.sitedesign.types.page_not_found");
+  },
+  get restricted() {
+    return t("admin.sitedesign.types.restricted_site");
+  },
+  get password() {
+    return t("admin.sitedesign.types.site_password");
+  },
 };
 
 export const LAYOUT_LABELS: Readonly<Record<string, string>> = {
-  side: "Pictures beside the details",
-  stack: "Pictures above the details",
-  list: "A list",
-  grid: "A grid of pictures",
-  tree: "A tree you can open and close",
-  outline: "A plain outline",
-  research: "Research view first (a table with filters)",
-  standard: "Standard",
+  get side() {
+    return t("admin.sitedesign.types.pictures_beside_the_details");
+  },
+  get stack() {
+    return t("admin.sitedesign.types.pictures_above_the_details");
+  },
+  get list() {
+    return t("admin.sitedesign.types.a_list");
+  },
+  get grid() {
+    return t("admin.sitedesign.types.a_grid_of_pictures");
+  },
+  get tree() {
+    return t("admin.sitedesign.types.a_tree_you_can_open_and");
+  },
+  get outline() {
+    return t("admin.sitedesign.types.a_plain_outline");
+  },
+  get research() {
+    return t("admin.sitedesign.types.research_view_first_a_table_with");
+  },
+  get standard() {
+    return t("admin.sitedesign.types.standard");
+  },
 };
 
 export interface ThemeAdjustments {
@@ -426,13 +509,35 @@ export const MAX_PAGES = 50;
  * footer of every public page while it is published.
  */
 export const LEGAL_PAGES = [
-  { kind: "privacy", address: "/privacy", label: "Privacy", title: "Privacy notice" },
-  { kind: "terms", address: "/terms-of-use", label: "Terms of use", title: "Terms of use" },
+  {
+    kind: "privacy",
+    address: "/privacy",
+    get label() {
+      return t("admin.sitedesign.types.privacy");
+    },
+    get title() {
+      return t("admin.sitedesign.types.privacy_notice");
+    },
+  },
+  {
+    kind: "terms",
+    address: "/terms-of-use",
+    get label() {
+      return t("admin.sitedesign.types.terms_of_use");
+    },
+    get title() {
+      return t("admin.sitedesign.types.terms_of_use");
+    },
+  },
   {
     kind: "accessibility",
     address: "/accessibility",
-    label: "Accessibility",
-    title: "Accessibility statement",
+    get label() {
+      return t("admin.sitedesign.types.accessibility");
+    },
+    get title() {
+      return t("admin.sitedesign.types.accessibility_statement");
+    },
   },
 ] as const;
 export const MAX_PAGE_BLOCKS = 50;

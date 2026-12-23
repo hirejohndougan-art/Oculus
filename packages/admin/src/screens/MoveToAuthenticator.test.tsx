@@ -72,7 +72,7 @@ describe("moving to an authenticator app", () => {
     expect(sent.some((s) => s.path === "/api/two-step/move/confirm")).toBe(false);
     await userEvent.type(screen.getByLabelText(/^Code from your email/), "042917");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE);
+    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE());
     await userEvent.clear(screen.getByLabelText(/^6-digit code from the app/));
     await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "123456");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));

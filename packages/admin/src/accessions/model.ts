@@ -6,6 +6,7 @@
  * only (D-036): none of it is ever shown on a public site.
  */
 import type { Issue } from "../records/model";
+import { t } from "../i18n";
 
 export const METHODS = [
   "gift",
@@ -19,13 +20,27 @@ export const METHODS = [
 export type Method = (typeof METHODS)[number];
 
 export const METHOD_LABELS: Readonly<Record<string, string>> = {
-  gift: "Gift",
-  purchase: "Purchase",
-  bequest: "Bequest",
-  transfer: "Transfer",
-  field_collection: "Field collection",
-  found_in_collection: "Found in the collection",
-  other: "Other",
+  get gift() {
+    return t("admin.accessions.model.gift");
+  },
+  get purchase() {
+    return t("admin.accessions.model.purchase");
+  },
+  get bequest() {
+    return t("admin.accessions.model.bequest");
+  },
+  get transfer() {
+    return t("admin.accessions.model.transfer");
+  },
+  get field_collection() {
+    return t("admin.accessions.model.field_collection");
+  },
+  get found_in_collection() {
+    return t("admin.accessions.model.found_in_the_collection");
+  },
+  get other() {
+    return t("admin.accessions.model.other");
+  },
 };
 
 export const DEED_STATUSES = ["missing", "sent", "signed", "not_needed"] as const;
@@ -33,10 +48,18 @@ export type DeedStatus = (typeof DEED_STATUSES)[number];
 
 /** The mockup's words (Accessions, Deeds). */
 export const DEED_LABELS: Readonly<Record<string, string>> = {
-  missing: "Deed missing",
-  sent: "Sent for signature",
-  signed: "Signed",
-  not_needed: "Not needed",
+  get missing() {
+    return t("admin.accessions.model.deed_missing");
+  },
+  get sent() {
+    return t("admin.accessions.model.sent_for_signature");
+  },
+  get signed() {
+    return t("admin.accessions.model.signed");
+  },
+  get not_needed() {
+    return t("admin.accessions.model.not_needed");
+  },
 };
 
 /** DESIGN.md's pill tones: amber waits on someone, green is done, gray is nothing to do. */

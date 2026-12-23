@@ -11,6 +11,7 @@
  * once to allow several downloads).
  */
 
+import { t } from "../i18n";
 export interface Part {
   readonly part: number;
   readonly url: string;
@@ -28,7 +29,7 @@ export class PartsStopped extends Error {
     /** The part it stopped at. */
     readonly part: number,
   ) {
-    super(`Stopped at part ${String(part)}: ${code}`);
+    super(t("admin.settings.download_parts.stopped_at_part_part_code", { part, code }));
     this.name = "PartsStopped";
   }
 }

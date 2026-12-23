@@ -25,9 +25,10 @@ import { t } from "../i18n";
  * reviewer opens the record and looks at them before publishing (S-112).
  */
 export function addedSince(n: number): string {
-  return n === 1
-    ? "1 file was added after it was sent for review: check it before publishing."
-    : `${n.toLocaleString("en-US")} files were added after it was sent for review: check them before publishing.`;
+  return t("admin.records.review_queue.n2_files_were_added_after_it", {
+    n,
+    n2: n.toLocaleString("en-US"),
+  });
 }
 
 export function ReviewQueue(props: {
@@ -38,8 +39,9 @@ export function ReviewQueue(props: {
   const queue = useReviewQueue(props.siteId, pages.at(-1));
   const siteName = (id: string | null) =>
     id === null
-      ? "No site"
-      : (props.sites.find((s) => s.siteId === id)?.siteName ?? "Another site");
+      ? t("admin.records.review_queue.no_site")
+      : (props.sites.find((s) => s.siteId === id)?.siteName ??
+        t("admin.records.review_queue.another_site"));
   const records = queue.data?.records ?? [];
 
   return (
@@ -59,7 +61,9 @@ export function ReviewQueue(props: {
           ) : (
             <div className={styles.actions}>
               <Note tone="amber" alert>
-                The list couldn't be loaded. {problemText(queue.error)}
+                {t("admin.records.review_queue.the_list_couldn_t_be_loaded", {
+                  problem: problemText(queue.error),
+                })}
               </Note>
               <Button
                 variant="secondary"
@@ -79,7 +83,11 @@ export function ReviewQueue(props: {
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <caption>Records waiting for review, page {String(pages.length)}</caption>
+              <caption>
+                {t("admin.records.review_queue.records_waiting_for_review_page_pages", {
+                  pages: pages.length,
+                })}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t("admin.records.review_queue.title")}</th>

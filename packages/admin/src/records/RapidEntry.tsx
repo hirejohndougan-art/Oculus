@@ -27,10 +27,30 @@ import { t } from "../i18n";
 /** The field kinds a grid cell can take: one line of text. */
 const CELL_KINDS: ReadonlySet<string> = new Set(["text", "long_text", "date"]);
 const LEVELS = [
-  { id: "file", label: "File" },
-  { id: "item", label: "Item" },
-  { id: "subseries", label: "Subseries" },
-  { id: "series", label: "Series" },
+  {
+    id: "file",
+    get label() {
+      return t("admin.records.rapid_entry.file");
+    },
+  },
+  {
+    id: "item",
+    get label() {
+      return t("admin.records.rapid_entry.item");
+    },
+  },
+  {
+    id: "subseries",
+    get label() {
+      return t("admin.records.rapid_entry.subseries");
+    },
+  },
+  {
+    id: "series",
+    get label() {
+      return t("admin.records.rapid_entry.series");
+    },
+  },
 ];
 const MAX_ROWS = 200;
 
@@ -62,8 +82,8 @@ export function rowDraft(
   }
   if (input.storageField) {
     const parts = [
-      ["Box", row.cells.__box],
-      ["Folder", row.cells.__folder],
+      [t("admin.records.rapid_entry.box"), row.cells.__box],
+      [t("admin.records.rapid_entry.folder"), row.cells.__folder],
     ]
       .map(([type, value]) => [type, (value ?? "").trim()])
       .filter(([, value]) => value !== "")
@@ -143,12 +163,12 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
   }
 
   const allColumns: { key: string; label: string }[] = [
-    { key: "__title", label: "Title" },
+    { key: "__title", label: t("admin.records.rapid_entry.title") },
     ...columns.map((c) => ({ key: c.key, label: c.label })),
     ...(storageField
       ? [
-          { key: "__box", label: "Box" },
-          { key: "__folder", label: "Folder" },
+          { key: "__box", label: t("admin.records.rapid_entry.box") },
+          { key: "__folder", label: t("admin.records.rapid_entry.folder") },
         ]
       : []),
   ];
@@ -230,10 +250,8 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
     await queries.invalidateQueries({ queryKey: ["items", props.siteId] });
     const left = next.filter((r) => r.saved === undefined && !rowIsBlank(r)).length;
     setNote(
-      `Saved ${String(saved)} draft${saved === 1 ? "" : "s"}.` +
-        (left > 0
-          ? ` ${String(left)} row${left === 1 ? "" : "s"} still need${left === 1 ? "s" : ""} work.`
-          : ""),
+      t("admin.records.rapid_entry.saved_n_drafts", { saved }) +
+        (left > 0 ? ` ${t("admin.records.rapid_entry.n_rows_still_need_work", { left })}` : ""),
     );
   }
 
@@ -242,12 +260,16 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
     <>
       {parentPath === undefined ? null : (
         <p>
-          <TextLink href={parentPath}>Back to {parentRecord.title}</TextLink>
+          <TextLink href={parentPath}>
+            {t("admin.records.rapid_entry.back_to_title", { title: parentRecord.title })}
+          </TextLink>
         </p>
       )}
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>Add records below {parentRecord.title}</h1>
+          <h1 className={frame.pageTitle}>
+            {t("admin.records.rapid_entry.add_records_below_title", { title: parentRecord.title })}
+          </h1>
           <p className={frame.lead}>{t("admin.records.rapid_entry.one_row_per_file_or")}</p>
         </div>
       </div>
@@ -277,7 +299,8 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                     }}
                     isDisabled={busy}
                   >
-                    Fill down<span className="visually-hidden">{` ${c.label}`}</span>
+                    {t("admin.records.rapid_entry.fill_down")}
+                    <span className="visually-hidden">{` ${c.label}`}</span>
                   </Button>
                 </th>
               ))}
@@ -294,7 +317,7 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                   <td>
                     <select
                       className={ui.input}
-                      aria-label={`Level, row ${String(i + 1)}`}
+                      aria-label={t("admin.records.rapid_entry.level_row_value", { value: i + 1 })}
                       value={r.cells.__level ?? "file"}
                       disabled={done || busy}
                       onChange={(e) => {
@@ -312,7 +335,10 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                     <td key={c.key}>
                       <input
                         className={ui.input}
-                        aria-label={`${c.label}, row ${String(i + 1)}`}
+                        aria-label={t("admin.records.rapid_entry.label_row_value", {
+                          label: c.label,
+                          value: i + 1,
+                        })}
                         value={r.cells[c.key] ?? ""}
                         disabled={done || busy}
                         maxLength={c.key === "__box" || c.key === "__folder" ? 60 : 1000}

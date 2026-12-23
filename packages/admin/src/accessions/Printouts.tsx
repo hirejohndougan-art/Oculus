@@ -70,7 +70,7 @@ export async function readWholeRegister(): Promise<WholeRegister> {
 function refusal(error: unknown) {
   return (
     <Note tone="amber" alert>
-      {error instanceof ApiError && error.status === 403 ? DONOR_ONLY : problemText(error)}
+      {error instanceof ApiError && error.status === 403 ? DONOR_ONLY() : problemText(error)}
     </Note>
   );
 }
@@ -104,16 +104,23 @@ export function AccessionRegister() {
   const rows = receivedBetween(registerOrder(whole.data?.accessions ?? []), from, to);
   const range =
     from.trim() === "" && to.trim() === ""
-      ? "All accessions"
-      : `Received ${from.trim() === "" ? "" : `from ${from.trim()} `}${
-          to.trim() === "" ? "" : `to ${to.trim()}`
-        }`.trim();
+      ? t("admin.accessions.printouts.all_accessions")
+      : t("admin.accessions.printouts.received_what_what2", {
+          what:
+            from.trim() === ""
+              ? ""
+              : `${t("admin.accessions.printouts.from_from", { from: from.trim() })} `,
+          what2: to.trim() === "" ? "" : t("admin.accessions.printouts.to_to", { to: to.trim() }),
+        }).trim();
 
   return (
     <>
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
-          <TextLink href="/accessions">← Accessions</TextLink>
+          <TextLink href="/accessions">
+            {"← "}
+            {t("admin.accessions.printouts.accessions")}
+          </TextLink>
           <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.accession_register")}</h1>
           <p className={frame.lead}>
             {t("admin.accessions.printouts.every_accession_in_the_order")}
@@ -162,20 +169,25 @@ export function AccessionRegister() {
           {whole.data.complete ? null : (
             <div className={print.screenOnly}>
               <Note tone="amber">
-                {`This register stops at the first ${String(whole.data.accessions.length)} accessions Oculus could gather at once; the oldest may be missing.`}
+                {t("admin.accessions.printouts.this_register_stops_at_the_first", {
+                  accessions: whole.data.accessions.length,
+                })}
               </Note>
             </div>
           )}
           <section className={print.sheet} aria-labelledby="register-title">
             <h2 id="register-title" className={print.sheetTitle}>
-              {me.organizationName}: accession register
+              {t("admin.accessions.printouts.organization_name_accession_register", {
+                organizationName: me.organizationName,
+              })}
             </h2>
             <p className={print.sheetMeta}>
-              {range} ·{" "}
-              {rows.length === 1
-                ? t("admin.accessions.printouts.1_accession")
-                : `${String(rows.length)} accessions`}{" "}
-              · Printed {dayText(today)} by {me.displayName}
+              {t("admin.accessions.printouts.range_n_accessions_printed_today_by", {
+                range,
+                count: rows.length,
+                today: dayText(today),
+                displayName: me.displayName,
+              })}
             </p>
             {rows.length === 0 ? (
               <p>{t("admin.accessions.printouts.no_accessions_received_in_these")}</p>
@@ -186,7 +198,7 @@ export function AccessionRegister() {
                 </caption>
                 <thead>
                   <tr>
-                    {REGISTER_COLUMNS.map((c) => (
+                    {REGISTER_COLUMNS().map((c) => (
                       <th key={c} scope="col">
                         {c}
                       </th>
@@ -200,11 +212,11 @@ export function AccessionRegister() {
                       <tr key={accession.id}>
                         {cells.map((text, i) =>
                           i === 0 ? (
-                            <th key={REGISTER_COLUMNS[i]} scope="row">
+                            <th key={REGISTER_COLUMNS()[i]} scope="row">
                               {text}
                             </th>
                           ) : (
-                            <td key={REGISTER_COLUMNS[i]}>{i === 1 ? dayText(text) : text}</td>
+                            <td key={REGISTER_COLUMNS()[i]}>{i === 1 ? dayText(text) : text}</td>
                           ),
                         )}
                       </tr>
@@ -248,7 +260,12 @@ export function ThankYouLetter() {
   });
   const [draft, setDraft] = useState<LetterDraft>();
 
-  const back = <TextLink href={`/accessions/${accessionId}`}>← Accession</TextLink>;
+  const back = (
+    <TextLink href={`/accessions/${accessionId}`}>
+      {"← "}
+      {t("admin.accessions.printouts.accession")}
+    </TextLink>
+  );
   if (reply.error !== null) {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
     return (
@@ -291,9 +308,10 @@ export function ThankYouLetter() {
           {back}
           <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.thank_you_letter")}</h1>
           <p className={frame.lead}>
-            A letter thanking {accession.sourceAgent.label} for accession {accession.number.value}.
-            Change any of it, then print it on your letterhead or save it as a PDF from the print
-            window. Oculus doesn't keep the letter.
+            {t("admin.accessions.printouts.a_letter_thanking_source_agent_for", {
+              sourceAgent: accession.sourceAgent.label,
+              number: accession.number.value,
+            })}
           </p>
         </div>
       </div>
@@ -302,7 +320,9 @@ export function ThankYouLetter() {
           <Note tone="amber">
             {contact.error instanceof ApiError && contact.error.status === 403
               ? t("admin.accessions.printouts.the_donor_s_saved_address")
-              : `The donor's saved address couldn't be read, so the letter starts without it. ${problemText(contact.error)}`}
+              : t("admin.accessions.printouts.the_donor_s_saved_address_couldn", {
+                  problem: problemText(contact.error),
+                })}
           </Note>
         </div>
       )}

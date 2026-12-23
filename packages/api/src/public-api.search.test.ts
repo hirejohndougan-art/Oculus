@@ -342,6 +342,11 @@ describe("the search page (T-080d2)", () => {
     expect(JSON.parse(decadeChoices.body)).toEqual({
       choices: [{ value: "1950", label: "1950s" }],
     });
+    // In the language of the page the list is on (S-466).
+    const inSpanish = await get("/search/choices?facet=decades&lang=es", "application/json");
+    expect(JSON.parse(inSpanish.body)).toEqual({
+      choices: [{ value: "1950", label: "Años 1950" }],
+    });
     for (const bad of ["facet=places", "facet=subjects&q=a%00", "facet=subjects&q=a&q=b"]) {
       expect((await get(`/search/choices?${bad}`, "application/json")).statusCode).toBe(404);
     }

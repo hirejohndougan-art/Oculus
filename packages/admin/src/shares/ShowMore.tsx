@@ -9,6 +9,7 @@ import { problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { moreText, type MoreResult } from "./paging";
+import { t } from "../i18n";
 
 export function ShowMore(props: {
   readonly pages: {
@@ -31,7 +32,10 @@ export function ShowMore(props: {
     <div className={styles.actions}>
       {error === undefined ? null : (
         <Note tone="amber" alert>
-          More {props.what} couldn't be loaded. {problemText(error)}
+          {t("admin.shares.show_more.more_what_couldn_t_be_loaded", {
+            what: props.what,
+            problem: problemText(error),
+          })}
         </Note>
       )}
       {next === null ? null : (
@@ -44,7 +48,7 @@ export function ShowMore(props: {
             })
           }
         >
-          Show more {props.what}
+          {t("admin.shares.show_more.show_more_what", { what: props.what })}
         </Button>
       )}
       <p ref={noteRef} tabIndex={-1} className={styles.meta} aria-live="polite">

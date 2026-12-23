@@ -184,11 +184,11 @@ function cardsHtml(look: EmbedLook, origin: string, cards: readonly EmbedCard[])
                     loading="lazy"
                   />`
             }
-            ${c.type === undefined ? "" : html`<span class="home-card-type">${typeWords(c.type)}</span>`}
+            ${c.type === undefined ? "" : html`<span class="home-card-type">${typeWords(c.type, look.language)}</span>`}
             <span class="home-card-title"
               >${c.title === "" ? pt(look.language, "public.embed.untitled") : c.title}</span
             >
-            ${c.date === undefined ? "" : html`<span class="muted">${dateWords(c.date)}</span>`}
+            ${c.date === undefined ? "" : html`<span class="muted">${dateWords(c.date, look.language)}</span>`}
           </a>
         </li>`,
     )}
@@ -321,8 +321,8 @@ export function embedRecordPage(
         }
         <div>
           <h1>${title}</h1>
-          ${card.type === undefined ? "" : html`<p class="home-card-type">${typeWords(card.type)}</p>`}
-          ${card.date === undefined ? "" : html`<p class="muted">${dateWords(card.date)}</p>`}
+          ${card.type === undefined ? "" : html`<p class="home-card-type">${typeWords(card.type, lang)}</p>`}
+          ${card.date === undefined ? "" : html`<p class="muted">${dateWords(card.date, lang)}</p>`}
           ${description === undefined || description === "" ? "" : html`<p>${embedDescription(description)}</p>`}
           <p>
             <a href="${href}" target="_blank" rel="noopener"

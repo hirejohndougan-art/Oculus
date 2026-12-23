@@ -91,7 +91,7 @@ export function TimeZoneSettings() {
       queries.setQueryData(TIME_ZONE_KEY, reply);
     },
   });
-  const reauth = useReauthenticated("To change the time zone");
+  const reauth = useReauthenticated(t("admin.settings.time_zone.to_change_the_time_zone"));
   const form = useRef<HTMLFormElement>(null);
   if (read.data === undefined) {
     return read.error === null ? (
@@ -120,13 +120,11 @@ export function TimeZoneSettings() {
     setChangedTo(undefined);
     change.reset();
     if (!looksLikeTimeZone(wanted)) {
-      refuse(
-        "Type a time zone as an area and a place, such as America/Chicago or Europe/London, or UTC.",
-      );
+      refuse(t("admin.settings.time_zone.type_a_time_zone_as_an"));
       return;
     }
     if (wanted === timeZone) {
-      refuse(`The time zone is already ${timeZone}.`);
+      refuse(t("admin.settings.time_zone.the_time_zone_is_already_time", { timeZone }));
       return;
     }
     setProblem(undefined);
@@ -144,16 +142,18 @@ export function TimeZoneSettings() {
         <h2 id="time-zone" className={records.sectionTitle}>
           {t("admin.settings.time_zone.time_zone")}
         </h2>
-        <p className={records.meta}>For {me.organizationName} only.</p>
+        <p className={records.meta}>
+          {t("admin.settings.time_zone.for_organization_name_only", {
+            organizationName: me.organizationName,
+          })}
+        </p>
         {day === undefined ? (
           <Note tone="amber">
-            The time zone is {timeZone}, but the database no longer knows that name, so Oculus can’t
-            tell what day it is there. Until a current name is chosen below, records can’t be
-            published or shown on the public sites.
+            {t("admin.settings.time_zone.the_time_zone_is_time_zone", { timeZone })}
           </Note>
         ) : (
           <Note tone="blue">
-            The time zone is {timeZone}. Today is {day} there.
+            {t("admin.settings.time_zone.the_time_zone_is_time_zone_2", { timeZone, day })}
           </Note>
         )}
         <p className={records.meta}>
@@ -161,7 +161,9 @@ export function TimeZoneSettings() {
         </p>
         <div aria-live="polite">
           {changedTo === undefined ? null : (
-            <Note tone="green">The time zone is now {changedTo}.</Note>
+            <Note tone="green">
+              {t("admin.settings.time_zone.the_time_zone_is_now_changed", { changedTo })}
+            </Note>
           )}
         </div>
       </section>
@@ -201,15 +203,17 @@ export function TimeZoneSettings() {
                 ask(here);
               }}
             >
-              Use this computer’s time zone ({here})
+              {t("admin.settings.time_zone.use_this_computer_s_time_zone", { here })}
             </Button>
           )}
         </div>
       </form>
       <ConfirmPanel
         isOpen={target !== undefined}
-        title={`Change the time zone to ${target ?? ""}?`}
-        confirmLabel="Change it"
+        title={t("admin.settings.time_zone.change_the_time_zone_to_target", {
+          target: target ?? "",
+        })}
+        confirmLabel={t("admin.settings.time_zone.change_it")}
         busy={change.isPending}
         onCancel={() => {
           setTarget(undefined);
@@ -226,10 +230,10 @@ export function TimeZoneSettings() {
         }}
       >
         <p>
-          From then on, {me.organizationName}’s day begins and ends in {target}. A record held back
-          until a date becomes public when that day begins there, which can be some hours earlier or
-          later than it is now. Records already public or held back are brought into line at the
-          next daily check of access restrictions.
+          {t("admin.settings.time_zone.from_then_on_organization_name_s", {
+            organizationName: me.organizationName,
+            target,
+          })}
         </p>
       </ConfirmPanel>
       {reauth.form}

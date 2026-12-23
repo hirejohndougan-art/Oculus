@@ -12,6 +12,7 @@ import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { authoritiesUrl, type AuthorityListReply, type ListedAuthority } from "./queries";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 interface MergeReply {
   readonly mergeId: string;
@@ -53,11 +54,10 @@ export function MergePanel(props: {
       <section aria-labelledby="merge-heading">
         <h2 id="merge-heading">{t("admin.authorities.merge_panel.merged")}</h2>
         <Note tone="blue">
-          {done.title} was merged into this one
-          {done.merge.moved === 1
-            ? t("admin.authorities.merge_panel.1_record_s_link_moved")
-            : `: ${String(done.merge.moved)} records' links moved.`}{" "}
-          It stays as an unused record; delete it when you are sure.
+          {t("admin.authorities.merge_panel.title_was_merged_into_this_one", {
+            title: done.title,
+            moved: done.merge.moved,
+          })}
         </Note>
         {problem === undefined ? null : (
           <Note tone="amber" alert>
@@ -136,9 +136,14 @@ export function MergePanel(props: {
                   setChosen(a);
                 }}
               >
-                Merge {a.title} into this one
+                {t("admin.authorities.merge_panel.merge_title_into_this_one", { title: a.title })}
               </Button>
-              <span className={styles.meta}> · used by {String(a.linkedRecords)}</span>
+              <span className={styles.meta}>
+                {" · "}
+                {t("admin.authorities.merge_panel.used_by_linked_records_number", {
+                  linkedRecords: a.linkedRecords,
+                })}
+              </span>
             </li>
           ))}
         </ul>
@@ -146,7 +151,10 @@ export function MergePanel(props: {
       {chosen === undefined ? null : (
         <div role="group" aria-label={t("admin.authorities.merge_panel.confirm_the_merge")}>
           <p>
-            Merge <strong>{chosen.title}</strong> into <strong>{authority.title}</strong>?
+            {tx("admin.authorities.merge_panel.merge_name_into_name2", {
+              name: <strong>{chosen.title}</strong>,
+              name2: <strong>{authority.title}</strong>,
+            })}
           </p>
           <Button
             variant="primary"

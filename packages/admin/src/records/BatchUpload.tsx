@@ -34,6 +34,7 @@ import {
 import { useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** The most files one plan may hold (the server reads at most this many names a call). */
 export const MAX_BATCH_FILES = 500;
@@ -88,34 +89,47 @@ export function planFor(
   action: Action;
   note: string;
 } {
-  if (file.size === 0) return { action: "skip", note: "The file is empty." };
+  if (file.size === 0)
+    return { action: "skip", note: t("admin.records.batch_upload.the_file_is_empty") };
   if (found.match !== undefined) {
     const { record, value } = found.match;
     if (ITEM_KINDS.has(record.kind)) {
-      return { action: "attach", note: `Its name holds ${value}.` };
+      return {
+        action: "attach",
+        note: t("admin.records.batch_upload.its_name_holds_value", { value }),
+      };
     }
     return {
       action: "skip",
-      note: `${value} is a ${(KIND_LABELS[record.kind] ?? record.kind).toLowerCase()} record, which doesn't take an item's files. Open it to add the file there, or make a new draft.`,
+      note: t("admin.records.batch_upload.value_is_a_kind_record_which", {
+        value,
+        kind: (KIND_LABELS[record.kind] ?? record.kind).toLowerCase(),
+      }),
     };
   }
   if (found.ambiguous !== undefined) {
     return {
       action: "skip",
-      note: `${found.ambiguous.value} is held by ${String(found.ambiguous.records)} records here. Add it from the right record's page, or make a new draft.`,
+      note: t("admin.records.batch_upload.ambiguous_is_held_by_records_number", {
+        ambiguous: found.ambiguous.value,
+        records: found.ambiguous.records,
+      }),
     };
   }
   if (found.unchecked === true) {
     return {
       action: "new",
-      note: "Its number wasn't looked up: this batch holds too many different numbers. Add fewer files at a time to check it.",
+      note: t("admin.records.batch_upload.its_number_wasn_t_looked_up"),
     };
   }
   const first = found.candidates[0];
   if (first !== undefined) {
-    return { action: "new", note: `No record here has ${first.value} yet.` };
+    return {
+      action: "new",
+      note: t("admin.records.batch_upload.no_record_here_has_first_yet", { first: first.value }),
+    };
   }
-  return { action: "new", note: "No ID number in its name." };
+  return { action: "new", note: t("admin.records.batch_upload.no_id_number_in_its_name") };
 }
 
 export function BatchUpload(props: { readonly siteId: string }) {
@@ -172,7 +186,10 @@ export function BatchUpload(props: { readonly siteId: string }) {
     if (files.length === 0) return;
     if (files.length > MAX_BATCH_FILES) {
       setProblem(
-        `That is ${String(files.length)} files. Add at most ${String(MAX_BATCH_FILES)} at a time.`,
+        t("admin.records.batch_upload.that_is_files_number_files_add", {
+          files: files.length,
+          MAX_BATCH_FILES,
+        }),
       );
       return;
     }
@@ -199,7 +216,11 @@ export function BatchUpload(props: { readonly siteId: string }) {
       );
     } catch (error) {
       setRows([]);
-      setProblem(`The files' names couldn't be checked: ${problemText(error)}`);
+      setProblem(
+        t("admin.records.batch_upload.the_files_names_couldn_t_be", {
+          problem: problemText(error),
+        }),
+      );
       return;
     } finally {
       setReading(false);
@@ -309,8 +330,10 @@ export function BatchUpload(props: { readonly siteId: string }) {
           status: "failed",
           message:
             error instanceof ApiError && error.code === "not_permitted"
-              ? "You may not make records here."
-              : `Its draft couldn't be made: ${problemText(error)}`,
+              ? t("admin.records.batch_upload.you_may_not_make_records_here")
+              : t("admin.records.batch_upload.its_draft_couldn_t_be_made", {
+                  problem: problemText(error),
+                }),
         });
         return undefined;
       }
@@ -320,7 +343,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
       update(row.key, {
         status: "failed",
         recordId: itemId,
-        message: "No template allows scans and recordings, so the file can't be kept.",
+        message: t("admin.records.batch_upload.no_template_allows_scans_and_recordings"),
       });
       return undefined;
     }
@@ -338,7 +361,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
         message:
           added.scan === undefined
             ? added.message
-            : `${added.message} Its scan record was made: open the record to try again.`,
+            : t("admin.records.batch_upload.message_its_scan_record_was_made", {
+                message: added.message,
+              }),
       });
       return undefined;
     }
@@ -347,16 +372,20 @@ export function BatchUpload(props: { readonly siteId: string }) {
       sent: row.file.size,
       recordId: itemId,
       message: made
-        ? `${
-            numbered
-              ? `Made a new draft numbered ${row.found.candidates[0]?.value ?? ""}`
-              : "Made a new draft"
-          }${withDetails ? " with the file's own details" : ""} and added the file.${
-            dropped
-              ? " The file's own details didn't fit the template's fields, so they were left out."
-              : ""
-          }`
-        : `Added to ${row.found.match?.record.title ?? "the record"}.`,
+        ? t("admin.records.batch_upload.what_what2_and_added_the_file", {
+            what: numbered
+              ? t("admin.records.batch_upload.made_a_new_draft_numbered_value", {
+                  value: row.found.candidates[0]?.value ?? "",
+                })
+              : t("admin.records.batch_upload.made_a_new_draft"),
+            what2: withDetails
+              ? ` ${t("admin.records.batch_upload.with_the_file_s_own_details")}`
+              : "",
+            what3: dropped ? ` ${t("admin.records.batch_upload.the_file_s_own_details_didn")}` : "",
+          })
+        : t("admin.records.batch_upload.added_to_title", {
+            title: row.found.match?.record.title ?? t("admin.records.batch_upload.the_record"),
+          }),
     });
     return itemId;
   }
@@ -378,7 +407,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
         const existing = row.action === "attach" && row.found.match !== undefined;
         if (itemId !== undefined && existing && !evented.has(itemId)) {
           evented.add(itemId);
-          if (!(await addDigitizedEvent(itemId, "Files added by a batch upload"))) {
+          if (
+            !(await addDigitizedEvent(
+              itemId,
+              t("admin.records.batch_upload.files_added_by_a_batch_upload"),
+            ))
+          ) {
             missed += 1;
             setEventsMissed(missed);
           }
@@ -426,10 +460,11 @@ export function BatchUpload(props: { readonly siteId: string }) {
             {t("admin.records.batch_upload.the_files")}
           </h2>
           <p className={styles.meta}>
-            At most {String(MAX_BATCH_FILES)} files at a time. Only their names are read before you
-            start. Name a file with its record&apos;s number to add it there, for example{" "}
-            <code>{t("admin.records.batch_upload.ds5c740014_back_tif")}</code> or{" "}
-            <code>{t("admin.records.batch_upload.ds5c740014_2_jpg")}</code>.
+            {tx("admin.records.batch_upload.at_most_max_batch_files_number", {
+              MAX_BATCH_FILES,
+              name: <code>{t("admin.records.batch_upload.ds5c740014_back_tif")}</code>,
+              name2: <code>{t("admin.records.batch_upload.ds5c740014_2_jpg")}</code>,
+            })}
           </p>
           <div className={styles.actions}>
             <FileTrigger
@@ -474,8 +509,16 @@ export function BatchUpload(props: { readonly siteId: string }) {
           </h2>
           <p className={styles.meta} role="status">
             {planning
-              ? `${String(counts.attach)} to add to records here, ${String(counts.new)} new drafts, ${String(counts.skip)} skipped.`
-              : `${String(counts.done)} added, ${String(counts.failed)} failed, of ${String(rows.length)} files.`}
+              ? t("admin.records.batch_upload.attach_number_to_add_to_records", {
+                  attach: counts.attach,
+                  new: counts.new,
+                  skip: counts.skip,
+                })
+              : t("admin.records.batch_upload.done_number_added_failed_number_failed", {
+                  done: counts.done,
+                  failed: counts.failed,
+                  rows: rows.length,
+                })}
           </p>
           {planning && counts.new > 0 ? (
             <div className={styles.grid}>
@@ -484,7 +527,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 value={recordType}
                 onChange={setRecordType}
                 options={[
-                  { id: "", label: "No type" },
+                  { id: "", label: t("admin.records.batch_upload.no_type") },
                   ...objectTypes.map((t) => ({ id: t.key, label: t.label })),
                 ]}
               />
@@ -507,8 +550,14 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 }}
                 help={t("admin.records.batch_upload.when_no_record_here_has")}
                 options={[
-                  { id: "give", label: "Give the new draft that number" },
-                  { id: "leave", label: "Leave the new draft without a number" },
+                  {
+                    id: "give",
+                    label: t("admin.records.batch_upload.give_the_new_draft_that_number"),
+                  },
+                  {
+                    id: "leave",
+                    label: t("admin.records.batch_upload.leave_the_new_draft_without_a"),
+                  },
                 ]}
               />
               {anyDetails ? (
@@ -520,8 +569,8 @@ export function BatchUpload(props: { readonly siteId: string }) {
                   }}
                   help={t("admin.records.batch_upload.the_title_date_caption_keywords")}
                   options={[
-                    { id: "use", label: "Fill new drafts from them" },
-                    { id: "leave", label: "Leave them out" },
+                    { id: "use", label: t("admin.records.batch_upload.fill_new_drafts_from_them") },
+                    { id: "leave", label: t("admin.records.batch_upload.leave_them_out") },
                   ]}
                 />
               ) : null}
@@ -544,10 +593,22 @@ export function BatchUpload(props: { readonly siteId: string }) {
                   const match = r.found.match;
                   const options = [
                     ...(match !== undefined && ITEM_KINDS.has(match.record.kind)
-                      ? [{ id: "attach", label: `Add to ${match.record.title}` }]
+                      ? [
+                          {
+                            id: "attach",
+                            label: t("admin.records.batch_upload.add_to_title", {
+                              title: match.record.title,
+                            }),
+                          },
+                        ]
                       : []),
-                    { id: "new", label: `New draft: ${titleOf(r)}` },
-                    { id: "skip", label: "Skip it" },
+                    {
+                      id: "new",
+                      label: t("admin.records.batch_upload.new_draft_title_of", {
+                        titleOf: titleOf(r),
+                      }),
+                    },
+                    { id: "skip", label: t("admin.records.batch_upload.skip_it") },
                   ];
                   return (
                     <tr key={r.key}>
@@ -564,7 +625,11 @@ export function BatchUpload(props: { readonly siteId: string }) {
                         {r.status === "planned" ? (
                           <Choice
                             label={
-                              <span className="visually-hidden">What happens to {r.file.name}</span>
+                              <span className="visually-hidden">
+                                {t("admin.records.batch_upload.what_happens_to_file", {
+                                  file: r.file.name,
+                                })}
+                              </span>
                             }
                             value={r.action}
                             onChange={(v) => {
@@ -589,7 +654,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
                         ) : null}
                         {/* T-141b: said of every planned recording a browser can't play. */}
                         {r.status === "planned" && r.details?.media?.playable === false ? (
-                          <> {NEEDS_CONVERTING}</>
+                          <> {NEEDS_CONVERTING()}</>
                         ) : null}
                         {path === undefined ? null : (
                           <>
@@ -617,7 +682,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 }
                 onPress={() => void start()}
               >
-                {`Add ${String(counts.attach + counts.new)} files`}
+                {t("admin.records.batch_upload.add_attach_number_files", {
+                  attach: counts.attach + counts.new,
+                })}
               </Button>
               <Button
                 variant="secondary"
@@ -637,9 +704,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 : t("admin.records.batch_upload.done_but_some_files_failed")}
               {eventsMissed === 0
                 ? ""
-                : ` The "Digitized" event couldn't be added to ${String(eventsMissed)} ${
-                    eventsMissed === 1 ? "record" : "records"
-                  }; add it on the record's page if you need it.`}
+                : ` ${t("admin.records.batch_upload.the_digitized_event_couldn_t_be", { eventsMissed })}`}
             </Note>
           ) : null}
         </section>
@@ -649,11 +714,21 @@ export function BatchUpload(props: { readonly siteId: string }) {
 }
 
 const STATUS_LABELS: Readonly<Record<Row["status"], string>> = {
-  planned: "Planned",
-  sending: "Adding…",
-  done: "Added",
-  failed: "Failed",
-  skipped: "Skipped",
+  get planned() {
+    return t("admin.records.batch_upload.planned");
+  },
+  get sending() {
+    return t("admin.records.batch_upload.adding");
+  },
+  get done() {
+    return t("admin.records.batch_upload.added");
+  },
+  get failed() {
+    return t("admin.records.batch_upload.failed");
+  },
+  get skipped() {
+    return t("admin.records.batch_upload.skipped");
+  },
 };
 const STATUS_TONES: Readonly<Record<Row["status"], "gray" | "blue" | "green" | "red">> = {
   planned: "gray",

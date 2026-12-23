@@ -17,19 +17,54 @@ import { Heading, Tabs, failure } from "./Loans";
 import { directionText, type LoanDue } from "./model";
 
 const DAYS = [
-  { id: "14", label: "14 days" },
-  { id: "30", label: "30 days" },
-  { id: "60", label: "60 days" },
-  { id: "90", label: "90 days" },
-  { id: "366", label: "A year" },
+  {
+    id: "14",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 14 });
+    },
+  },
+  {
+    id: "30",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 30 });
+    },
+  },
+  {
+    id: "60",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 60 });
+    },
+  },
+  {
+    id: "90",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 90 });
+    },
+  },
+  {
+    id: "366",
+    get label() {
+      return t("admin.loans.due_loans.a_year");
+    },
+  },
 ];
 
 const WHY: Readonly<Record<string, string>> = {
-  not_found: "you can't change it",
-  not_due: "nothing is owed on it any more",
-  recently_reminded: "a reminder went out in the last 7 days",
-  no_recipient: "no one with an email address may change it",
-  not_sent: "the email couldn't be queued; try again later",
+  get not_found() {
+    return t("admin.loans.due_loans.you_can_t_change_it");
+  },
+  get not_due() {
+    return t("admin.loans.due_loans.nothing_is_owed_on_it_any");
+  },
+  get recently_reminded() {
+    return t("admin.loans.due_loans.a_reminder_went_out_in_the");
+  },
+  get no_recipient() {
+    return t("admin.loans.due_loans.no_one_with_an_email_address");
+  },
+  get not_sent() {
+    return t("admin.loans.due_loans.the_email_couldn_t_be_queued");
+  },
 };
 
 interface Reminded {
@@ -132,7 +167,9 @@ export function DueLoans() {
                       <td>
                         <input
                           type="checkbox"
-                          aria-label={`Remind staff about ${l.number}`}
+                          aria-label={t("admin.loans.due_loans.remind_staff_about_number", {
+                            number: l.number,
+                          })}
                           checked={picked.has(l.loanId)}
                           onChange={(event) => {
                             const next = new Set(picked);
@@ -153,7 +190,7 @@ export function DueLoans() {
                         <div className={styles.meta}>{t("admin.loans.due.overdue")}</div>
                       ) : null}
                     </td>
-                    <td>{`${String(l.owed)} ${l.owed === 1 ? "item" : "items"}`}</td>
+                    <td>{t("admin.loans.due_loans.n_items", { owed: l.owed })}</td>
                     <td>
                       {l.remindedAt === undefined
                         ? t("admin.loans.due.never")

@@ -14,16 +14,18 @@ import records from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
 import styles from "./Settings.module.css";
 import { t as tr } from "../i18n";
+import { tx } from "../tx";
 
 const KEY = ["relationship-types"] as const;
-const KINDS = [
-  ["object", "Objects"],
-  ["archival_unit", "Archival units"],
-  ["digital_asset", "Files"],
-  ["agent", "People and organizations"],
-  ["place", "Places"],
-  ["event", "Events"],
-] as const;
+const KINDS = () =>
+  [
+    ["object", tr("admin.settings.relationship_types.objects")],
+    ["archival_unit", tr("admin.settings.relationship_types.archival_units")],
+    ["digital_asset", tr("admin.settings.relationship_types.files")],
+    ["agent", tr("admin.settings.relationship_types.people_and_organizations")],
+    ["place", tr("admin.settings.relationship_types.places")],
+    ["event", tr("admin.settings.relationship_types.events")],
+  ] as const;
 
 export interface RelationshipType {
   readonly key: string;
@@ -47,8 +49,10 @@ export function useRelationshipTypes() {
 
 function words(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) return "Only system managers change relationship types.";
-    if (error.status === 412) return "Someone else saved this since you opened it. Reload it.";
+    if (error.status === 403)
+      return tr("admin.settings.relationship_types.only_system_managers_change_relationship_types");
+    if (error.status === 412)
+      return tr("admin.settings.relationship_types.someone_else_saved_this_since_you");
     const issues = error.body.issues;
     if (Array.isArray(issues)) {
       const found = issues
@@ -63,8 +67,8 @@ function words(error: unknown): string {
 }
 
 function kindsText(kinds: readonly string[] | undefined): string {
-  if (kinds === undefined) return "any record";
-  return kinds.map((k) => KINDS.find(([id]) => id === k)?.[1] ?? k).join(", ");
+  if (kinds === undefined) return tr("admin.settings.relationship_types.any_record");
+  return kinds.map((k) => KINDS().find(([id]) => id === k)?.[1] ?? k).join(", ");
 }
 
 function Kinds(props: {
@@ -78,7 +82,7 @@ function Kinds(props: {
       <p className={records.meta}>
         {tr("admin.settings.relationship_types.none_ticked_any_kind_of")}
       </p>
-      {KINDS.map(([id, label]) => (
+      {KINDS().map(([id, label]) => (
         <CheckboxField
           key={id}
           isSelected={props.value.includes(id)}
@@ -138,7 +142,7 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
       <legend className={records.legend}>
         {t === undefined
           ? tr("admin.settings.relationship_types.a_new_relationship_type")
-          : `Change ${t.label}`}
+          : tr("admin.settings.relationship_types.change_label", { label: t.label })}
       </legend>
       {t === undefined ? (
         <TextInput
@@ -163,8 +167,16 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
         maxLength={100}
         help={tr("admin.settings.relationship_types.for_example_photographed_by")}
       />
-      <Kinds legend="Records that may hold such a link" value={from} onChange={setFrom} />
-      <Kinds legend="Records such a link may point to" value={to} onChange={setTo} />
+      <Kinds
+        legend={tr("admin.settings.relationship_types.records_that_may_hold_such_a")}
+        value={from}
+        onChange={setFrom}
+      />
+      <Kinds
+        legend={tr("admin.settings.relationship_types.records_such_a_link_may_point")}
+        value={to}
+        onChange={setTo}
+      />
       {t === undefined ? null : (
         <p className={records.meta}>
           {tr("admin.settings.relationship_types.kinds_can_be_added_never")}
@@ -198,9 +210,10 @@ export function RelationshipTypes() {
         {tr("admin.settings.relationship_types.relationship_types")}
       </h2>
       <p className={records.lead}>
-        Kinds of link between records, read both ways: a photographer <em>photographed</em> a print,
-        and the print was <em>photographed by</em> the photographer. A record link can name one by
-        its key.
+        {tx("admin.settings.relationship_types.kinds_of_link_between_records_read", {
+          name: <em>{tr("admin.settings.relationship_types.photographed")}</em>,
+          name2: <em>{tr("admin.settings.relationship_types.photographed_by")}</em>,
+        })}
       </p>
       {types.error === null ? null : (
         <Note tone="amber" alert>
@@ -248,7 +261,8 @@ export function RelationshipTypes() {
                         setEditing(l.type.key);
                       }}
                     >
-                      Change<span className="visually-hidden">{` ${l.type.label}`}</span>
+                      {tr("admin.settings.relationship_types.change")}
+                      <span className="visually-hidden">{` ${l.type.label}`}</span>
                     </Button>
                   </td>
                 </tr>

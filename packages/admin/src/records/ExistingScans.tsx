@@ -136,14 +136,14 @@ export function ExistingScans(props: Props) {
             ifMatch: reply.version,
             site: siteId,
           });
-          done.push({ id, ok: true, text: "Linked." });
+          done.push({ id, ok: true, text: t("admin.records.existing_scans.linked") });
         } catch (error) {
           done.push({
             id,
             ok: false,
             text:
               error instanceof ApiError && error.code === "not_permitted"
-                ? "You may not change this scan."
+                ? t("admin.records.existing_scans.you_may_not_change_this_scan")
                 : problemText(error),
           });
         }
@@ -231,10 +231,10 @@ export function ExistingScans(props: Props) {
       )}
       {moving === undefined ? null : (
         <Note tone="amber">
-          {moving.length === 1
-            ? `"${titleOf(moving[0] ?? "")}" already shows another item.`
-            : `${String(moving.length)} of these already show other items.`}{" "}
-          Linking moves them to this item.
+          {t("admin.records.existing_scans.n_of_these_already_show_other", {
+            count: moving.length,
+            titleOf: titleOf(moving[0] ?? ""),
+          })}
           <span className={styles.actions}>
             <Button
               variant="primary"
@@ -265,7 +265,7 @@ export function ExistingScans(props: Props) {
               void link(picked, false);
             }}
           >
-            {`Link ${String(picked.length)} ${picked.length === 1 ? "file" : "files"} to this item`}
+            {t("admin.records.existing_scans.link_n_files_to_this_item", { picked: picked.length })}
           </Button>
         </div>
       )}

@@ -6,46 +6,105 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { t } from "../i18n";
 
 export const REASON_LABELS: Readonly<Record<string, string>> = {
-  outside_scope: "Outside the collecting scope",
-  duplicate: "A duplicate",
-  poor_condition: "Poor condition beyond repair",
-  hazardous: "Hazardous",
-  lacks_provenance: "Lacks provenance",
-  repatriation: "Repatriation",
-  returned_to_owner: "Returned to its owner",
-  lost_or_stolen: "Lost or stolen",
-  better_cared_for_elsewhere: "Better cared for elsewhere",
-  legal_requirement: "A legal requirement",
-  other: "Other",
+  get outside_scope() {
+    return t("admin.deaccessions.queries.outside_the_collecting_scope");
+  },
+  get duplicate() {
+    return t("admin.deaccessions.queries.a_duplicate");
+  },
+  get poor_condition() {
+    return t("admin.deaccessions.queries.poor_condition_beyond_repair");
+  },
+  get hazardous() {
+    return t("admin.deaccessions.queries.hazardous");
+  },
+  get lacks_provenance() {
+    return t("admin.deaccessions.queries.lacks_provenance");
+  },
+  get repatriation() {
+    return t("admin.deaccessions.queries.repatriation");
+  },
+  get returned_to_owner() {
+    return t("admin.deaccessions.queries.returned_to_its_owner");
+  },
+  get lost_or_stolen() {
+    return t("admin.deaccessions.queries.lost_or_stolen");
+  },
+  get better_cared_for_elsewhere() {
+    return t("admin.deaccessions.queries.better_cared_for_elsewhere");
+  },
+  get legal_requirement() {
+    return t("admin.deaccessions.queries.a_legal_requirement");
+  },
+  get other() {
+    return t("admin.deaccessions.queries.other");
+  },
 };
 
 export const METHOD_LABELS: Readonly<Record<string, string>> = {
-  transfer: "Transfer to another institution",
-  return_to_donor: "Return to the donor",
-  return_to_owner: "Return to the owner",
-  repatriation: "Repatriation",
-  exchange: "Exchange",
-  sale: "Sale",
-  destruction: "Destruction",
-  recycling: "Recycling",
-  lost: "Lost",
-  stolen: "Stolen",
+  get transfer() {
+    return t("admin.deaccessions.queries.transfer_to_another_institution");
+  },
+  get return_to_donor() {
+    return t("admin.deaccessions.queries.return_to_the_donor");
+  },
+  get return_to_owner() {
+    return t("admin.deaccessions.queries.return_to_the_owner");
+  },
+  get repatriation() {
+    return t("admin.deaccessions.queries.repatriation");
+  },
+  get exchange() {
+    return t("admin.deaccessions.queries.exchange");
+  },
+  get sale() {
+    return t("admin.deaccessions.queries.sale");
+  },
+  get destruction() {
+    return t("admin.deaccessions.queries.destruction");
+  },
+  get recycling() {
+    return t("admin.deaccessions.queries.recycling");
+  },
+  get lost() {
+    return t("admin.deaccessions.queries.lost");
+  },
+  get stolen() {
+    return t("admin.deaccessions.queries.stolen");
+  },
 };
 
 export const STATUS_LABELS: Readonly<Record<string, string>> = {
-  proposed: "Proposed",
-  approved: "Approved",
-  rejected: "Rejected",
-  cancelled: "Cancelled",
-  completed: "Completed",
+  get proposed() {
+    return t("admin.deaccessions.queries.proposed");
+  },
+  get approved() {
+    return t("admin.deaccessions.queries.approved");
+  },
+  get rejected() {
+    return t("admin.deaccessions.queries.rejected");
+  },
+  get cancelled() {
+    return t("admin.deaccessions.queries.cancelled");
+  },
+  get completed() {
+    return t("admin.deaccessions.queries.completed");
+  },
 };
 
 export const NOTICE_LABELS: Readonly<Record<string, string>> = {
-  not_needed: "The donor needn't be told",
-  to_notify: "The donor is to be told",
-  notified: "The donor was told",
+  get not_needed() {
+    return t("admin.deaccessions.queries.the_donor_needn_t_be_told");
+  },
+  get to_notify() {
+    return t("admin.deaccessions.queries.the_donor_is_to_be_told");
+  },
+  get notified() {
+    return t("admin.deaccessions.queries.the_donor_was_told");
+  },
 };
 
 export interface Deaccession {

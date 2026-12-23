@@ -79,17 +79,31 @@ export type ItemGroup = "what" | "who" | "from" | "lives" | "rights";
 const GROUP_ORDER: readonly ItemGroup[] = ["what", "who", "from", "lives", "rights"];
 
 const GROUP_WHY: Readonly<Record<ItemGroup, string>> = {
-  what: 'What the item shows and when helps people find it. Words like "about 1920" are fine.',
-  who: "Linking to the person or organization keeps every mention of them together.",
-  from: "Where it came from is the start of its history, and what a donor was promised.",
-  lives: "A box and shelf are how the next person finds it again.",
-  rights: "Rights decide who may see it and use it, and whether it can be published.",
+  get what() {
+    return t("admin.wizard.add_item.what_the_item_shows_and_when");
+  },
+  get who() {
+    return t("admin.wizard.add_item.linking_to_the_person_or_organization");
+  },
+  get from() {
+    return t("admin.wizard.add_item.where_it_came_from_is_the");
+  },
+  get lives() {
+    return t("admin.wizard.add_item.a_box_and_shelf_are_how");
+  },
+  get rights() {
+    return t("admin.wizard.add_item.rights_decide_who_may_see_it");
+  },
 };
 
 const TYPE_STEP: WizardStep = {
   key: "kind",
-  question: "What is it?",
-  why: "It decides which questions are asked and how the item is listed.",
+  get question() {
+    return t("admin.wizard.add_item.what_is_it");
+  },
+  get why() {
+    return t("admin.wizard.add_item.it_decides_which_questions_are_asked");
+  },
   required: false,
   allowNotSure: true,
   plainKey: "item_kind",
@@ -97,8 +111,12 @@ const TYPE_STEP: WizardStep = {
 
 const TITLE_STEP: WizardStep = {
   key: "title",
-  question: "What is it called?",
-  why: "A short title in your own words; you can improve it later. It is public once the record is published.",
+  get question() {
+    return t("admin.wizard.add_item.what_is_it_called");
+  },
+  get why() {
+    return t("admin.wizard.add_item.a_short_title_in_your_own");
+  },
   required: true,
   allowNotSure: false,
   plainKey: "item_title",
@@ -578,7 +596,7 @@ export function AddItem(props: { readonly siteId: string }) {
         batch: a.batch === true,
         fileNames: a.fileNames ?? [],
       })}
-      label={(a) => a.title.trim() || "A new item"}
+      label={(a) => a.title.trim() || t("admin.wizard.add_item.a_new_item")}
       renderStep={(step, answers, set, mode) => {
         if (step.key === TYPE_STEP.key) {
           return (
@@ -696,7 +714,7 @@ export function AddItem(props: { readonly siteId: string }) {
       save={(a, notSure) => saveItem(a, notSure, false)}
       saveForApproval={(a, notSure) => saveItem(a, notSure, true)}
       approvalLabel={t("wizard.add_item.send_for_approval")}
-      nextLabel="Save and catalog another"
+      nextLabel={t("admin.wizard.add_item.save_and_catalog_another")}
     />
   );
 }

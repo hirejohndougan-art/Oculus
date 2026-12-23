@@ -107,7 +107,7 @@ describe("joining as a new person", () => {
     });
     renderAt("/invitation");
     await fillIn();
-    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_ADDRESS_OR_DEAD);
+    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_ADDRESS_OR_DEAD());
     await userEvent.click(screen.getByRole("button", { name: "Make my account" }));
     expect(await screen.findByRole("heading", { name: "Your account is ready" })).toBeTruthy();
     expect(sent.map((s) => (s.body as { token?: string } | undefined)?.token)).toEqual([
@@ -125,7 +125,7 @@ describe("joining as a new person", () => {
     await userEvent.type(screen.getByLabelText(/^Password/), PASSWORD);
     await userEvent.type(screen.getByLabelText(/^Type it again/), PASSWORD);
     await userEvent.click(screen.getByRole("button", { name: "Make my account" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(MAYBE_MADE);
+    expect((await screen.findByRole("alert")).textContent).toContain(MAYBE_MADE());
     expect((sent[0]?.body as { email: string }).email).toBe("spaced@example.org");
   });
 
@@ -174,7 +174,7 @@ describe("joining with an account one already has", () => {
       await screen.findByRole("button", { name: "I already have an Oculus account" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Join with my account" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(SIGN_IN_FIRST);
+    expect((await screen.findByRole("alert")).textContent).toBe(SIGN_IN_FIRST());
     expect(sent.some((s) => s.path === "/api/invitation/accept-signed-in")).toBe(false);
   });
 });

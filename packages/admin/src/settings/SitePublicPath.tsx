@@ -60,7 +60,7 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(now.name ?? "");
   const [done, setDone] = useState<string>();
-  const reauth = useReauthenticated("For changes to a site's public address");
+  const reauth = useReauthenticated(t("admin.settings.site_public_path.for_changes_to_a_site_s"));
   const save = useMutation({
     mutationFn: (publicPath: string | null) =>
       api(`/api/sites/${encodeURIComponent(site.siteId)}/public-path`, {
@@ -71,10 +71,14 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
       setEditing(false);
       setDone(
         publicPath === null
-          ? "Address taken away. The site has no public address now."
+          ? t("admin.settings.site_public_path.address_taken_away_the_site_has")
           : now.name === null
-            ? `Saved. The site is at ${base}${publicPath}/ now.`
-            : `Saved. The site is at ${base}${publicPath}/ now; links to /${now.name}/ are sent there.`,
+            ? t("admin.settings.site_public_path.saved_the_site_is_at_base", { base, publicPath })
+            : t("admin.settings.site_public_path.saved_the_site_is_at_base_2", {
+                base,
+                publicPath,
+                now: now.name,
+              }),
       );
       await queries.invalidateQueries({ queryKey: PUBLIC_PATHS_KEY });
       await queries.invalidateQueries({ queryKey: ME_KEY });
@@ -93,8 +97,10 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
   if (now.fixed) {
     return (
       <span className={styles.muted}>
-        {base}
-        {now.name}/ (set in the server&apos;s settings file, OCULUS_PATH_SITES)
+        {t("admin.settings.site_public_path.base_now_set_in_the_server", {
+          base,
+          now: now.name ?? "",
+        })}
       </span>
     );
   }
@@ -104,11 +110,16 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
         <form onSubmit={submit} className={styles.row}>
           <TextInput
             className={styles.grow}
-            label={`Public address name for ${site.siteName}`}
+            label={t("admin.settings.site_public_path.public_address_name_for_site_name", {
+              siteName: site.siteName,
+            })}
             value={name}
             onChange={setName}
             maxLength={40}
-            help={`The site will be at ${base}${name.trim() === "" ? "…" : name.trim()}/. Lower-case letters, digits and single hyphens. Leave it empty to take the address away.`}
+            help={t("admin.settings.site_public_path.the_site_will_be_at_base", {
+              base,
+              what: name.trim() === "" ? "…" : name.trim(),
+            })}
           />
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
             {t("admin.settings.site_public_path.save_address")}
@@ -143,8 +154,12 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
         <RowButton
           label={
             now.name === null
-              ? `Give ${site.siteName} a public address`
-              : `Change the public address of ${site.siteName}`
+              ? t("admin.settings.site_public_path.give_site_name_a_public_address", {
+                  siteName: site.siteName,
+                })
+              : t("admin.settings.site_public_path.change_the_public_address_of_site", {
+                  siteName: site.siteName,
+                })
           }
           onPress={() => {
             setEditing(true);

@@ -28,7 +28,7 @@ async function named(id: string): Promise<Named> {
   const title =
     typeof reply.record.title === "string" && reply.record.title.trim() !== ""
       ? reply.record.title
-      : "Untitled record";
+      : t("admin.settings.record_links.untitled_record");
   const site = reply.record.siteId;
   return { title, href: typeof site === "string" ? recordPath(site, id) : undefined };
 }
@@ -60,7 +60,11 @@ export function RecordLinks(props: {
           setOpen(!open);
         }}
       >
-        {open ? `Hide ${props.label.replace(/^Show /, "")}` : props.label}
+        {open
+          ? t("admin.settings.record_links.hide_replace", {
+              replace: props.label.replace(/^Show /, ""),
+            })
+          : props.label}
       </Button>
       <div aria-live="polite">
         {open ? (
@@ -71,7 +75,11 @@ export function RecordLinks(props: {
                 <li key={id}>
                   {read?.data !== undefined ? (
                     read.data.href === undefined ? (
-                      <>{read.data.title} (it belongs to no site)</>
+                      <>
+                        {t("admin.settings.record_links.title_it_belongs_to_no_site", {
+                          title: read.data.title,
+                        })}
+                      </>
                     ) : (
                       <TextLink href={read.data.href}>{read.data.title}</TextLink>
                     )
@@ -85,11 +93,9 @@ export function RecordLinks(props: {
             })}
             {ids.length > shown.length ? (
               <li>
-                and {String(ids.length - shown.length)} more{" "}
-                {ids.length - shown.length === 1
-                  ? t("admin.settings.record_links.record")
-                  : t("admin.settings.record_links.records")}
-                .
+                {t("admin.settings.record_links.and_n_more_records", {
+                  ids: ids.length - shown.length,
+                })}
               </li>
             ) : null}
           </ul>

@@ -116,8 +116,9 @@ function SiteGuard(props: {
       <>
         <h1 className={styles.pageTitle}>{site.siteName}</h1>
         <Note tone="blue">
-          This site belongs to {site.organizationName}. Oculus keeps each organization's records
-          apart, so you work in one at a time.
+          {t("admin.frame.site_home.this_site_belongs_to_organization_name", {
+            organizationName: site.organizationName,
+          })}
         </Note>
         <div>
           <Button
@@ -127,7 +128,9 @@ function SiteGuard(props: {
               chooseSite(site);
             }}
           >
-            Work in {site.organizationName}
+            {t("admin.frame.site_home.work_in_organization_name", {
+              organizationName: site.organizationName,
+            })}
           </Button>
         </div>
       </>

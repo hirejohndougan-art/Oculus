@@ -152,7 +152,11 @@ function Form(props: {
                 >
                   <CheckboxButton className={settings.check}>
                     <span className={settings.box} aria-hidden="true" />
-                    {field.hideable ? field.label : `${field.label} (always shown)`}
+                    {field.hideable
+                      ? field.label
+                      : t("admin.sitedesign.field_display.field_always_shown", {
+                          field: field.label,
+                        })}
                   </CheckboxButton>
                 </CheckboxField>
               ))}

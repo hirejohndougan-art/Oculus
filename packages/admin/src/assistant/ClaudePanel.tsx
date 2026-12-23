@@ -76,10 +76,16 @@ export function describeCall(call: Call): string {
       : undefined;
   const bits = [
     typeof draft?.title === "string" ? `“${draft.title}”` : undefined,
-    typeof input.attachment === "string" ? `file ${input.attachment}` : undefined,
-    typeof input.recordId === "string" ? `record ${input.recordId.slice(0, 8)}…` : undefined,
+    typeof input.attachment === "string"
+      ? t("admin.assistant.claude_panel.file_attachment", { attachment: input.attachment })
+      : undefined,
+    typeof input.recordId === "string"
+      ? t("admin.assistant.claude_panel.record_record_id", { recordId: input.recordId.slice(0, 8) })
+      : undefined,
     typeof input.name === "string" ? `“${input.name}”` : undefined,
-    typeof input.state === "string" ? `as ${input.state}` : undefined,
+    typeof input.state === "string"
+      ? t("admin.assistant.claude_panel.as_state", { state: input.state })
+      : undefined,
     typeof input.hidden === "boolean"
       ? t(input.hidden ? "hidden.call.hide" : "hidden.call.show")
       : undefined,
@@ -88,15 +94,27 @@ export function describeCall(call: Call): string {
 }
 
 const STOPPED: Readonly<Record<string, string>> = {
-  assistant_off:
-    "Claude is off for you right now. A system manager can turn it on in System settings › Claude.",
-  claude_unreachable: "Claude couldn't be reached. Check the internet connection and try again.",
-  claude_key_rejected:
-    "Anthropic refused the organization's API key. A system manager needs to replace it.",
-  claude_busy: "Claude is busy just now. Try again in a minute.",
-  claude_refused: "Claude declined to help with that.",
-  claude_error: "Something went wrong talking to Claude. Try again.",
-  max_steps: "Claude stopped after many steps. Say “go on” to let it continue.",
+  get assistant_off() {
+    return t("admin.assistant.claude_panel.claude_is_off_for_you_right");
+  },
+  get claude_unreachable() {
+    return t("admin.assistant.claude_panel.claude_couldn_t_be_reached_check");
+  },
+  get claude_key_rejected() {
+    return t("admin.assistant.claude_panel.anthropic_refused_the_organization_s_api");
+  },
+  get claude_busy() {
+    return t("admin.assistant.claude_panel.claude_is_busy_just_now_try");
+  },
+  get claude_refused() {
+    return t("admin.assistant.claude_panel.claude_declined_to_help_with_that");
+  },
+  get claude_error() {
+    return t("admin.assistant.claude_panel.something_went_wrong_talking_to_claude");
+  },
+  get max_steps() {
+    return t("admin.assistant.claude_panel.claude_stopped_after_many_steps_say");
+  },
 };
 
 /** The launcher in the top bar and the panel it opens; nothing for people without Claude. */
@@ -193,7 +211,9 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
       if (id === null) {
         const made = await api<Conversation>("/api/assistant/conversations", {
           method: "POST",
-          body: { title: text.trim().slice(0, 80) || "New conversation" },
+          body: {
+            title: text.trim().slice(0, 80) || t("admin.assistant.claude_panel.new_conversation"),
+          },
         });
         id = made.conversationId;
         setCurrent(id);
@@ -282,7 +302,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
   });
 
   // A risky change asks for the password again first, as by hand (S-147).
-  const reauth = useReauthenticated("To confirm Claude's changes");
+  const reauth = useReauthenticated(t("admin.assistant.claude_panel.to_confirm_claude_s_changes"));
   const confirmChanges = () => {
     void reauth
       .run(async () => {
@@ -307,7 +327,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
           label={t("admin.assistant.claude_panel.conversation")}
           value={current ?? ""}
           options={[
-            { id: "", label: "New conversation" },
+            { id: "", label: t("admin.assistant.claude_panel.new_conversation") },
             ...conversations.map((c) => ({ id: c.id, label: c.title })),
           ]}
           onChange={(id) => {
@@ -390,12 +410,14 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
         />
         {added.length === 0 ? null : (
           <p className={styles.used}>
-            Files: {added.map((a) => `${a.ref} ${a.file.name}`).join(", ")}
+            {t("admin.assistant.claude_panel.files_added", {
+              added: added.map((a) => `${a.ref} ${a.file.name}`).join(", "),
+            })}
           </p>
         )}
         <div className={styles.row}>
           <label>
-            Add files{" "}
+            {t("admin.assistant.claude_panel.add_files")}{" "}
             <input
               type="file"
               multiple
@@ -436,7 +458,9 @@ function TurnView(props: { readonly turn: Turn }) {
           <p key={i}>{b.text}</p>
         ) : b.type === "tool_use" ? (
           <p key={i} className={styles.used}>
-            Used: {b.name.replaceAll("_", " ")}
+            {t("admin.assistant.claude_panel.used_replace_all", {
+              replaceAll: b.name.replaceAll("_", " "),
+            })}
           </p>
         ) : null,
       )}

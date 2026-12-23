@@ -24,6 +24,7 @@ import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 type Access = "read" | "build" | "full";
 
@@ -55,34 +56,52 @@ export interface Connection {
 export const ACCESS_CHOICES: readonly { id: Access; label: string; help: string }[] = [
   {
     id: "read",
-    label: "Read only",
-    help: "Search and read records, sites, files and Problems. No changes.",
+    get label() {
+      return t("admin.assistant.connections.read_only");
+    },
+    get help() {
+      return t("admin.assistant.connections.search_and_read_records_sites_files");
+    },
   },
   {
     id: "build",
-    label: "Read and make changes",
-    help: "Also create and edit records and drafts. Nothing is published or deleted.",
+    get label() {
+      return t("admin.assistant.connections.read_and_make_changes");
+    },
+    get help() {
+      return t("admin.assistant.connections.also_create_and_edit_records_and");
+    },
   },
   {
     id: "full",
-    label: "Everything my Claude level allows",
-    help: "Also publish, withdraw, delete and change site settings. Claude asks you before each of these.",
+    get label() {
+      return t("admin.assistant.connections.everything_my_claude_level_allows");
+    },
+    get help() {
+      return t("admin.assistant.connections.also_publish_withdraw_delete_and_change");
+    },
   },
 ];
 
 const PROBLEMS: Readonly<Record<string, string>> = {
-  unknown_app:
-    "Oculus doesn't know the app that sent you here. Remove the Oculus connector in Claude and add it again.",
-  wrong_address:
-    "The app asked to send you back somewhere it didn't register. Nothing was connected.",
-  bad_request:
-    "The app's request was incomplete or used a sign-in method Oculus doesn't allow. Nothing was connected.",
+  get unknown_app() {
+    return t("admin.assistant.connections.oculus_doesn_t_know_the_app");
+  },
+  get wrong_address() {
+    return t("admin.assistant.connections.the_app_asked_to_send_you");
+  },
+  get bad_request() {
+    return t("admin.assistant.connections.the_app_s_request_was_incomplete");
+  },
 };
 
 function levelText(level: ConnectRequest["level"]): string {
-  if (level.reach === "system") return "everything you may do yourself";
+  if (level.reach === "system")
+    return t("admin.assistant.connections.everything_you_may_do_yourself");
   if (level.reach === "sites") {
-    return `${String(level.sites.length)} chosen site${level.sites.length === 1 ? "" : "s"}, with the abilities your system manager ticked`;
+    return t("admin.assistant.connections.n_chosen_sites_with_the_abilities", {
+      sites: level.sites.length,
+    });
   }
   return "nothing";
 }
@@ -100,7 +119,9 @@ export function ConnectClaude() {
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const reauth = useReauthenticated("To connect Claude to your account");
+  const reauth = useReauthenticated(
+    t("admin.assistant.connections.to_connect_claude_to_your_account"),
+  );
   const decide = useMutation({
     mutationFn: (allow: boolean) =>
       api<{ redirect: string }>(
@@ -152,8 +173,10 @@ export function ConnectClaude() {
           {t("admin.assistant.connections.connect_claude_to_oculus")}
         </h1>
         <p className={frame.lead}>
-          <strong>{r.clientName}</strong> wants to work in Oculus as you. When you allow it, you go
-          back to <strong>{r.returnsTo}</strong>.
+          {tx("admin.assistant.connections.name_wants_to_work_in_oculus", {
+            name: <strong>{r.clientName}</strong>,
+            name2: <strong>{r.returnsTo}</strong>,
+          })}
         </p>
       </div>
       <section className={records.panel} aria-labelledby="connect-access">
@@ -167,9 +190,10 @@ export function ConnectClaude() {
         ) : (
           <>
             <p className={records.lead}>
-              {t("admin.assistant.connections.claude_can_never_do_more")} {levelText(r.level)}.
-              Sites with a site password stay locked to it. Everything it does is in the Claude
-              action log.
+              {t("admin.assistant.connections.what_level_sites_with_a_site", {
+                what: t("admin.assistant.connections.claude_can_never_do_more"),
+                level: levelText(r.level),
+              })}
             </p>
             <RadioGroup
               value={access}
@@ -300,7 +324,9 @@ export function ConnectionsList(props: { readonly everyone?: boolean }) {
                     {t("admin.assistant.connections.disconnect")}
                   </Button>
                 ) : (
-                  `Ended ${new Date(c.endedAt).toLocaleDateString()}`
+                  t("admin.assistant.connections.ended_to_locale_date_string", {
+                    toLocaleDateString: new Date(c.endedAt).toLocaleDateString(),
+                  })
                 )}
               </td>
             </tr>

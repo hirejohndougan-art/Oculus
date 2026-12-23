@@ -51,7 +51,7 @@ const SIGN_OUT_TIMEOUT_MS = 5000;
 
 /** "1 second", "45 seconds". */
 function seconds(n: number): string {
-  return `${String(n)} ${n === 1 ? "second" : "seconds"}`;
+  return t("admin.idle.idle_guard.n_seconds", { n });
 }
 
 function secondsLeft(deadline: number): number {
@@ -65,17 +65,17 @@ export function signedOutNotice(
   unsaved: boolean,
 ): string {
   const minutes = Math.max(1, Math.round(idleSeconds / 60));
-  const span = minutes === 1 ? "a minute" : `${String(minutes)} minutes`;
-  const lost = unsaved ? " Changes that weren't saved were lost." : "";
+  const span = t("admin.idle.idle_guard.n_minutes", { minutes });
+  const lost = unsaved ? ` ${t("admin.idle.idle_guard.changes_that_weren_t_saved_were")}` : "";
   switch (reason) {
     case "idle":
-      return `You were signed out because Oculus wasn't used for ${span}.${lost}`;
+      return t("admin.idle.idle_guard.you_were_signed_out_because_oculus", { span, lost });
     case "unconfirmed":
-      return `Oculus wasn't used for ${span}, so this screen was cleared. Sign in to go on.${lost}`;
+      return t("admin.idle.idle_guard.oculus_wasn_t_used_for_span", { span, lost });
     case "manual":
-      return `You signed out in another tab.${lost}`;
+      return t("admin.idle.idle_guard.you_signed_out_in_another_tab", { lost });
     case "ended":
-      return `Your sign-in has ended. Sign in again.${lost}`;
+      return t("admin.idle.idle_guard.your_sign_in_has_ended_sign", { lost });
   }
 }
 
@@ -109,7 +109,7 @@ export function IdleWarning(props: {
         if (n <= threshold && !announced.current[threshold]) {
           announced.current[30] = true;
           if (threshold === 10) announced.current[10] = true;
-          setSpoken(`You'll be signed out in ${seconds(n)}.`);
+          setSpoken(t("admin.idle.idle_guard.you_ll_be_signed_out_in", { n: seconds(n) }));
           break;
         }
       }
@@ -152,8 +152,7 @@ export function IdleWarning(props: {
         {t("admin.idle.idle_guard.are_you_still_there")}
       </h2>
       <p id={textId} className={styles.text}>
-        You&apos;ll be signed out in {seconds(left)}, because Oculus hasn&apos;t been used for a
-        while.
+        {t("admin.idle.idle_guard.you_ll_be_signed_out_in_2", { left: seconds(left) })}
       </p>
       {props.unsaved ? (
         <p id={unsavedId} className={styles.unsaved}>

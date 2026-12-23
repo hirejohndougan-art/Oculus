@@ -44,10 +44,7 @@ export function EadPanel(props: { recordId: string }) {
           {t("admin.records.ead_panel.download_a_printable_pdf")}
         </a>
       </p>
-      <p className={styles.meta}>
-        Or download this unit alone as a MARC record for library catalogues such as WorldCat.
-        Staff-only fields are included as local notes (590) marked &ldquo;Staff only&rdquo;.
-      </p>
+      <p className={styles.meta}>{t("admin.records.ead_panel.or_download_this_unit_alone_as")}</p>
       <p>
         <a className={styles.downloadLink} href={marcUrl(props.recordId, "marcxml")} download>
           {t("admin.records.ead_panel.download_marcxml")}

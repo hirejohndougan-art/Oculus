@@ -31,6 +31,7 @@ import { Problems } from "./Settings";
 import { issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** A record type as `GET /api/record-types` lists it. */
 export interface ListedRecordType {
@@ -125,13 +126,18 @@ export function RecordTypeList() {
       <div className={records.header}>
         <div>
           <h2 id="record-types-list" className={records.sectionTitle}>
-            Record types of {me.organizationName}
+            {t("admin.settings.record_types.record_types_of_organization_name", {
+              organizationName: me.organizationName,
+            })}
           </h2>
           <p className={records.meta}>
             {t("admin.settings.record_types.the_names_catalogers_choose_from")}
           </p>
         </div>
-        <TextLink href="/settings/new-record-type">+ New record type</TextLink>
+        <TextLink href="/settings/new-record-type">
+          {"+ "}
+          {t("admin.settings.record_types.new_record_type")}
+        </TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
@@ -200,10 +206,14 @@ export function RecordTypeScreen(props: { readonly isNew?: boolean }) {
   if (!known || (list.data !== undefined && stored === undefined)) {
     return (
       <Note tone="amber">
-        There is no record type with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/record-types">
-          {t("admin.settings.record_types.back_to_the_record_types")}
-        </TextLink>
+        {tx("admin.settings.record_types.there_is_no_record_type_with", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/record-types">
+              {t("admin.settings.record_types.back_to_the_record_types")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
@@ -332,7 +342,7 @@ function TypeForm(props: {
   const confirming = error instanceof ApiError && error.code === "confirmation_required";
   const keyProblem =
     stored === undefined && newKey !== "" && !RECORD_TYPE_KEY.test(newKey.trim())
-      ? "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter."
+      ? t("admin.settings.record_types.use_1_to_64_lower_case")
       : undefined;
   const keyOk = RECORD_TYPE_KEY.test(key);
   const refused =
@@ -380,7 +390,9 @@ function TypeForm(props: {
               ? t("admin.settings.record_types.new_record_type")
               : draft.label || key}
           </h2>
-          {stored === undefined ? null : <p className={records.meta}>Key {key}</p>}
+          {stored === undefined ? null : (
+            <p className={records.meta}>{t("admin.settings.record_types.key_key", { key })}</p>
+          )}
         </div>
         <div className={records.grid}>
           {stored === undefined ? (
@@ -427,7 +439,7 @@ function TypeForm(props: {
             label={t("admin.settings.record_types.icon")}
             value={draft.icon}
             isDisabled={save.isPending}
-            noneMeans="No icon chosen: the type's name decides, as before."
+            noneMeans={t("admin.settings.record_types.no_icon_chosen_the_type_s")}
             onChange={(icon) => {
               change({ icon });
             }}
@@ -470,12 +482,14 @@ function TypeForm(props: {
         {templates.error === null ? null : <Problems error={templates.error} />}
         {templates.data !== undefined && fitting.length === 0 ? (
           <Note tone="amber">
-            No template applies to {(KIND_LABELS[draft.kind] ?? draft.kind).toLowerCase()} records
-            yet.{" "}
-            <TextLink href="/settings/templates">
-              {t("admin.settings.record_types.make_one_under_templates")}
-            </TextLink>{" "}
-            first.
+            {tx("admin.settings.record_types.no_template_applies_to_kind_records", {
+              kind: (KIND_LABELS[draft.kind] ?? draft.kind).toLowerCase(),
+              link: (
+                <TextLink href="/settings/templates">
+                  {t("admin.settings.record_types.make_one_under_templates")}
+                </TextLink>
+              ),
+            })}
           </Note>
         ) : null}
         {kindChanged ? (
@@ -509,7 +523,7 @@ function TypeForm(props: {
                 t("admin.settings.record_types.the_record_type_wasn_t")
               ) : (
                 <>
-                  {"The record type wasn't saved. These need fixing:"}
+                  {t("admin.settings.record_types.the_record_type_wasn_t_saved")}
                   <ul className={records.issues}>
                     {refused.other.map((line, i) => (
                       <li key={i}>{line}</li>
@@ -530,8 +544,8 @@ function TypeForm(props: {
         <ConfirmPanel
           isOpen={blocker.state === "blocked"}
           title={t("admin.settings.record_types.leave_without_saving")}
-          confirmLabel="Leave and discard my changes"
-          cancelLabel="Stay on this record type"
+          confirmLabel={t("admin.settings.record_types.leave_and_discard_my_changes")}
+          cancelLabel={t("admin.settings.record_types.stay_on_this_record_type")}
           danger
           onCancel={() => {
             blocker.reset?.();
@@ -546,7 +560,7 @@ function TypeForm(props: {
           key={asks}
           isOpen={asked !== undefined}
           title={t("admin.settings.record_types.confirm_this_change")}
-          confirmLabel="Save with this change"
+          confirmLabel={t("admin.settings.record_types.save_with_this_change")}
           busy={save.isPending}
           danger
           onConfirm={() => {

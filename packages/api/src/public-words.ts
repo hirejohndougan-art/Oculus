@@ -8,80 +8,98 @@
 
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
 const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
 
-/** A DCMI type's name in words ("Physical object"), or the value itself. */
-export function typeWords(value: string): string {
+/** The DCMI types there are words for, by their name in the catalog. */
+const TYPES: ReadonlySet<string> = new Set([
+  "collection",
+  "dataset",
+  "event",
+  "image",
+  "interactive_resource",
+  "moving_image",
+  "physical_object",
+  "service",
+  "software",
+  "sound",
+  "still_image",
+  "text",
+]);
+
+/** A DCMI type's name in words ("Physical object"), in the page's language, or the value itself. */
+export function typeWords(value: string, language?: string): string {
   if (!value.startsWith(DCMI_TYPE)) return value;
   const name = value.slice(DCMI_TYPE.length);
   if (!/^[A-Z][A-Za-z]*$/.test(name)) return value;
-  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  const key = name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  if (TYPES.has(key)) return pt(language, `public.type.${key}`);
+  const words = key.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** A month's name (1 to 12) as it is written inside a date. */
+export function monthName(month: number, language?: string): string {
+  const day = new Date(Date.UTC(2000, month - 1, 1));
+  const options = { month: "long", timeZone: "UTC" } as const;
+  try {
+    return new Intl.DateTimeFormat(language ?? "en", options).format(day);
+  } catch {
+    return new Intl.DateTimeFormat("en", options).format(day);
+  }
+}
+
 /** One EDTF date (no interval or set), in words, or undefined. */
-function oneDate(text: string): string | undefined {
+function oneDate(text: string, language?: string): string | undefined {
   const m = /^(-?\d{4}|\d{2}X{2}|\d{3}X)(?:-(\d{2})(?:-(\d{2}))?)?([?~%]?)$/.exec(text);
   if (m === null) return undefined;
   const [, yearText = "", monthText, dayText, mark = ""] = m;
   let words: string;
   if (/^\d{3}X$/.test(yearText)) {
     if (monthText !== undefined) return undefined;
-    words = `${yearText.slice(0, 3)}0s`;
+    words = pt(language, "public.date.decade", { year: `${yearText.slice(0, 3)}0` });
   } else if (/^\d{2}XX$/.test(yearText)) {
     if (monthText !== undefined) return undefined;
-    words = `${yearText.slice(0, 2)}00s`;
+    words = pt(language, "public.date.century", { year: `${yearText.slice(0, 2)}00` });
   } else {
     const year = yearText.startsWith("-")
-      ? `${String(Number(yearText.slice(1)))} BCE`
+      ? pt(language, "public.date.bce", { year: String(Number(yearText.slice(1))) })
       : String(Number(yearText));
     if (monthText === undefined) words = year;
     else {
       const month = Number(monthText);
       // EDTF's seasons (21–24) and the like: shown as they are.
       if (month < 1 || month > 12) return undefined;
-      const name = MONTHS[month - 1] ?? "";
+      const name = monthName(month, language);
       words =
-        dayText === undefined ? `${name} ${year}` : `${name} ${String(Number(dayText))}, ${year}`;
+        dayText === undefined
+          ? pt(language, "public.date.month", { month: name, year })
+          : pt(language, "public.date.day", { month: name, day: String(Number(dayText)), year });
     }
   }
-  if (mark === "~") return `about ${words}`;
-  if (mark === "?") return `${words} (uncertain)`;
-  if (mark === "%") return `about ${words} (uncertain)`;
+  if (mark === "~") return pt(language, "public.date.about", { date: words });
+  if (mark === "?") return pt(language, "public.date.uncertain", { date: words });
+  if (mark === "%") return pt(language, "public.date.about_uncertain", { date: words });
   return words;
 }
 
-/** An EDTF date, interval or set in words, or the value itself. */
-export function dateWords(value: string): string {
+/** An EDTF date, interval or set in words, in the page's language, or the value itself. */
+export function dateWords(value: string, language?: string): string {
+  const one = (part: string) => oneDate(part, language);
+  const between = (from: string, to: string) => pt(language, "public.date.between", { from, to });
+  const earlier = (date: string) => pt(language, "public.date.or_earlier", { date });
+  const later = (date: string) => pt(language, "public.date.or_later", { date });
   const text = value.trim();
-  const single = oneDate(text);
+  const single = one(text);
   if (single !== undefined) return single;
   // An interval: "1880/1889", "../1919", "1909/..".
   const slash = text.split("/");
   if (slash.length === 2) {
     const [from = "", to = ""] = slash;
-    const a = from === ".." || from === "" ? undefined : oneDate(from);
-    const b = to === ".." || to === "" ? undefined : oneDate(to);
-    if (a !== undefined && b !== undefined) return `${a} to ${b}`;
-    if (a === undefined && (from === ".." || from === "") && b !== undefined) {
-      return `${b} or earlier`;
-    }
-    if (b === undefined && (to === ".." || to === "") && a !== undefined) return `${a} or later`;
+    const a = from === ".." || from === "" ? undefined : one(from);
+    const b = to === ".." || to === "" ? undefined : one(to);
+    if (a !== undefined && b !== undefined) return between(a, b);
+    if (a === undefined && (from === ".." || from === "") && b !== undefined) return earlier(b);
+    if (b === undefined && (to === ".." || to === "") && a !== undefined) return later(a);
     return value;
   }
   // A set: "{1898,1938..1988,1998}" (all of these) or "[1667,1668]" (one of these).
@@ -93,25 +111,26 @@ export function dateWords(value: string): string {
     for (const part of inside.split(",")) {
       const range = part.split("..");
       if (range.length === 1) {
-        const one = oneDate(part.trim());
-        if (one === undefined) return value;
-        parts.push(one);
+        const date = one(part.trim());
+        if (date === undefined) return value;
+        parts.push(date);
       } else if (range.length === 2) {
         const [x = "", y = ""] = range;
-        const a = x.trim() === "" ? undefined : oneDate(x.trim());
-        const b = y.trim() === "" ? undefined : oneDate(y.trim());
-        if (a !== undefined && b !== undefined) parts.push(`${a} to ${b}`);
-        else if (a === undefined && x.trim() === "" && b !== undefined)
-          parts.push(`${b} or earlier`);
-        else if (b === undefined && y.trim() === "" && a !== undefined) parts.push(`${a} or later`);
+        const a = x.trim() === "" ? undefined : one(x.trim());
+        const b = y.trim() === "" ? undefined : one(y.trim());
+        if (a !== undefined && b !== undefined) parts.push(between(a, b));
+        else if (a === undefined && x.trim() === "" && b !== undefined) parts.push(earlier(b));
+        else if (b === undefined && y.trim() === "" && a !== undefined) parts.push(later(a));
         else return value;
       } else return value;
     }
     if (parts.length === 0) return value;
-    const joiner = open === "{" ? "and" : "or";
     return parts.length === 1
       ? (parts[0] ?? value)
-      : `${parts.slice(0, -1).join(", ")} ${joiner} ${parts.at(-1) ?? ""}`;
+      : pt(language, open === "{" ? "public.date.all_of" : "public.date.one_of", {
+          list: parts.slice(0, -1).join(", "),
+          last: parts.at(-1) ?? "",
+        });
   }
   return value;
 }
@@ -124,6 +143,7 @@ type MessageValues = import("@oculus/core/i18n").MessageValues;
 let words:
   | {
       readonly i18n: PublicWords;
+      readonly english: MessageCatalog;
       readonly catalogs: Map<string, MessageCatalog>;
     }
   | undefined;
@@ -135,7 +155,10 @@ let words:
  * languages are loaded here too, as pages ask for them.
  */
 export async function loadPublicWords(language?: string): Promise<void> {
-  words ??= { i18n: await import("@oculus/core/i18n"), catalogs: new Map() };
+  if (words === undefined) {
+    const i18n = await import("@oculus/core/i18n");
+    words ??= { i18n, english: { ...i18n.EN_BASE, ...i18n.EN_READING }, catalogs: new Map() };
+  }
   const tag = (language ?? "en").toLowerCase().split("-")[0] ?? "en";
   if (tag !== "en" && !words.catalogs.has(tag)) {
     const catalog = await words.i18n.loadCatalog(tag);
@@ -152,8 +175,8 @@ export async function loadPublicWords(language?: string): Promise<void> {
 export function pt(language: string | undefined, key: string, values?: MessageValues): string {
   if (words === undefined) return key;
   const tag = (language ?? "en").toLowerCase();
-  const catalog = words.catalogs.get(tag.split("-")[0] ?? "en") ?? words.i18n.EN;
-  return words.i18n.translate(key, tag, catalog, words.i18n.EN, values);
+  const catalog = words.catalogs.get(tag.split("-")[0] ?? "en") ?? words.english;
+  return words.i18n.translate(key, tag, catalog, words.english, values);
 }
 
 /** `ltr` or `rtl` for a page in a language (T-139a3); `ltr` until the words are loaded. */

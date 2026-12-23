@@ -9,8 +9,8 @@ const INC = "http://rightsstatements.org/vocab/InC/1.0/";
 
 describe("the rights pick list", () => {
   it("offers exactly core's accepted rights, in core's order, each with a meaning and a page", () => {
-    expect(RIGHTS_CHOICES.map((c) => c.uri)).toEqual(RIGHTS_TERMS.map((t) => t.uri));
-    for (const c of RIGHTS_CHOICES) {
+    expect(RIGHTS_CHOICES().map((c) => c.uri)).toEqual(RIGHTS_TERMS.map((t) => t.uri));
+    for (const c of RIGHTS_CHOICES()) {
       expect([c.uri, c.meaning.length > 20, c.page.startsWith("https://")]).toEqual([
         c.uri,
         true,
@@ -22,7 +22,7 @@ describe("the rights pick list", () => {
   it("keeps a stored value that isn't on the list as its own option", () => {
     const old = "https://creativecommons.org/licenses/by/3.0/";
     expect(rightsOptions(old).at(-1)).toEqual({ id: old, label: `Other: ${old}` });
-    expect(rightsOptions(INC)).toHaveLength(RIGHTS_CHOICES.length + 1);
+    expect(rightsOptions(INC)).toHaveLength(RIGHTS_CHOICES().length + 1);
     expect(rightsOptions("")[0]).toEqual({ id: "", label: "None chosen" });
   });
 

@@ -62,16 +62,28 @@ interface NameGroupsReply {
 class WrongKind extends Error {}
 
 const KIND_WORDS: Readonly<Record<string, string>> = {
-  agent: "a person, family or organization",
-  place: "a place",
-  event: "an event",
-  object: "an object",
-  archival_unit: "an archival description",
-  digital_asset: "a digital file record",
+  get agent() {
+    return t("admin.authorities.link_names.a_person_family_or_organization");
+  },
+  get place() {
+    return t("admin.authorities.link_names.a_place");
+  },
+  get event() {
+    return t("admin.authorities.link_names.an_event");
+  },
+  get object() {
+    return t("admin.authorities.link_names.an_object");
+  },
+  get archival_unit() {
+    return t("admin.authorities.link_names.an_archival_description");
+  },
+  get digital_asset() {
+    return t("admin.authorities.link_names.a_digital_file_record");
+  },
 };
 
 function kindWords(kind: string): string {
-  return KIND_WORDS[kind] ?? `a record of kind “${kind}”`;
+  return KIND_WORDS[kind] ?? t("admin.authorities.link_names.a_record_of_kind_kind", { kind });
 }
 
 /** What linking one group did. */
@@ -149,7 +161,10 @@ export async function linkGroup(
     try {
       const reply = await api<ReadRecordReply>(base, { site: siteId });
       if (!reply.can.edit) {
-        failed.push({ title: r.title, problem: "You may not edit this record." });
+        failed.push({
+          title: r.title,
+          problem: t("admin.authorities.link_names.you_may_not_edit_this_record"),
+        });
         continue;
       }
       if (!stillNamed(reply.record, textField, r.name)) {
@@ -239,17 +254,29 @@ const AGENT_TYPES = ["person", "family", "organization"] as const;
 
 function outcomeText(o: LinkOutcome): string {
   const parts: string[] = [];
-  if (o.saved > 0) parts.push(`${String(o.saved)} saved`);
-  if (o.proposed > 0) parts.push(`${String(o.proposed)} sent for review`);
+  if (o.saved > 0) parts.push(t("admin.authorities.link_names.saved_saved", { saved: o.saved }));
+  if (o.proposed > 0)
+    parts.push(
+      t("admin.authorities.link_names.proposed_sent_for_review", { proposed: o.proposed }),
+    );
   if (o.skipped > 0)
-    parts.push(`${String(o.skipped)} left as they were (they already link to another record)`);
+    parts.push(
+      t("admin.authorities.link_names.skipped_left_as_they_were_they", { skipped: o.skipped }),
+    );
   if (o.changedSince > 0) {
     parts.push(
-      `${String(o.changedSince)} left as they were (their name was changed since the list was read)`,
+      t("admin.authorities.link_names.changed_since_left_as_they_were", {
+        changedSince: o.changedSince,
+      }),
     );
   }
-  if (o.failed.length > 0) parts.push(`${String(o.failed.length)} not saved`);
-  return parts.length === 0 ? "Nothing needed changing." : `${parts.join(", ")}.`;
+  if (o.failed.length > 0)
+    parts.push(
+      t("admin.authorities.link_names.failed_number_not_saved", { failed: o.failed.length }),
+    );
+  return parts.length === 0
+    ? t("admin.authorities.link_names.nothing_needed_changing")
+    : `${parts.join(", ")}.`;
 }
 
 function GroupCard(props: {
@@ -279,14 +306,14 @@ function GroupCard(props: {
     <section className={styles.panel} aria-label={group.names[0]?.name ?? group.key}>
       <h2>{group.names[0]?.name ?? group.key}</h2>
       <p className={styles.meta}>
-        Typed as {group.names.map((n) => `“${n.name}” (${String(n.records)})`).join(", ")} on{" "}
-        {group.recordCount === 1
-          ? t("admin.authorities.link_names.1_record")
-          : `${String(group.recordCount)} records`}
-        {group.recordCount > group.records.length
-          ? `; the first ${String(group.records.length)} are linked at a time`
-          : ""}
-        .
+        {t("admin.authorities.link_names.typed_as_names_on_n_records", {
+          names: group.names.map((n) => `“${n.name}” (${String(n.records)})`).join(", "),
+          recordCount: group.recordCount,
+          what:
+            group.recordCount > group.records.length
+              ? `; ${t("admin.authorities.link_names.the_first_records_number_are_linked", { records: group.records.length })}`
+              : "",
+        })}
       </p>
       <ul>
         {group.records.slice(0, 5).map((r) => {
@@ -297,7 +324,13 @@ function GroupCard(props: {
             </li>
           );
         })}
-        {group.records.length > 5 ? <li>and {String(group.records.length - 5)} more</li> : null}
+        {group.records.length > 5 ? (
+          <li>
+            {t("admin.authorities.link_names.and_records_number_more", {
+              records: group.records.length - 5,
+            })}
+          </li>
+        ) : null}
       </ul>
       <Choice
         label={t("admin.authorities.link_names.link_them_to")}
@@ -305,11 +338,13 @@ function GroupCard(props: {
         onChange={setChoice}
         options={[
           ...group.suggestions.map((s) => ({ id: s.recordId, label: s.title })),
-          { id: "other", label: "Another record (paste its ID)" },
+          { id: "other", label: t("admin.authorities.link_names.another_record_paste_its_id") },
           ...(props.agentTemplate === undefined
             ? []
             : [{ id: "new", label: t("admin.authorities.link_names.new_agent") }]),
-          ...(group.suggestions.length === 0 ? [{ id: "", label: "Choose…" }] : []),
+          ...(group.suggestions.length === 0
+            ? [{ id: "", label: t("admin.authorities.link_names.choose") }]
+            : []),
         ]}
       />
       {making ? (
@@ -413,7 +448,11 @@ function GroupCard(props: {
                   }).then((reply) => {
                     if (!props.linkKinds.includes(reply.record.kind)) {
                       throw new WrongKind(
-                        `“${reply.record.title}” is ${kindWords(reply.record.kind)}; this field links to ${props.linkKinds.map(kindWords).join(" or ")}. Nothing was changed.`,
+                        t("admin.authorities.link_names.title_is_kind_this_field_links", {
+                          title: reply.record.title,
+                          kind: kindWords(reply.record.kind),
+                          linkKinds: props.linkKinds.map(kindWords).join(" or "),
+                        }),
                       );
                     }
                     return { recordId: target, title: reply.record.title };
@@ -434,7 +473,7 @@ function GroupCard(props: {
                     changedSince: 0,
                     failed: [
                       {
-                        title: "The record to link to",
+                        title: t("admin.authorities.link_names.the_record_to_link_to"),
                         problem: error instanceof WrongKind ? error.message : problemText(error),
                       },
                     ],
@@ -450,7 +489,9 @@ function GroupCard(props: {
             ? t("admin.authorities.link_names.linking")
             : making && similar !== undefined && similar.length > 0
               ? t("admin.authorities.link_names.add_anyway", { name: newName.trim() })
-              : `Link ${group.records.length === 1 ? "this record" : `these ${String(group.records.length)} records`}`}
+              : t("admin.authorities.link_names.link_these_n_records", {
+                  count: group.records.length,
+                })}
         </Button>
       </div>
       {outcome === undefined ? null : (
@@ -476,10 +517,7 @@ function WaitingNote(props: { readonly count: number }) {
   if (props.count === 0) return null;
   return (
     <Note tone="amber">
-      {props.count === 1
-        ? t("admin.authorities.link_names.1_record_with_a_name")
-        : `${String(props.count)} records with a name to link are left out: a change of each is waiting for review.`}{" "}
-      Approve, reject or withdraw those changes, then look again.
+      {t("admin.authorities.link_names.n_records_with_a_name_to", { count: props.count })}
     </Note>
   );
 }
@@ -531,11 +569,9 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
         <div>
           <h1 className={styles.pageTitle}>{t("admin.authorities.link_names.link_typed_names")}</h1>
           <p className={styles.lead}>
-            Names typed as plain text on {props.siteName}&apos;s records, grouped when they are
-            likely one person, family, organization, place or event. Link each group to its
-            authority: every record is saved as an ordinary edit, with its history, and sent for
-            review where your organization asks for it. The link shows the authority&apos;s own
-            name; the typed text stays as it is.
+            {t("admin.authorities.link_names.names_typed_as_plain_text_on", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
         <div className={styles.actions}>
@@ -556,7 +592,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
             reset();
           }}
           options={[
-            { id: "", label: "Choose…" },
+            { id: "", label: t("admin.authorities.link_names.choose") },
             ...(templates.data ?? []).map((t) => ({ id: t.key, label: t.template.label })),
           ]}
         />
@@ -569,7 +605,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
             reset();
           }}
           options={[
-            { id: "", label: "Choose…" },
+            { id: "", label: t("admin.authorities.link_names.choose") },
             ...textFields.map((f) => ({ id: f.key, label: f.label })),
           ]}
         />
@@ -582,7 +618,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
             reset();
           }}
           options={[
-            { id: "", label: "Choose…" },
+            { id: "", label: t("admin.authorities.link_names.choose") },
             ...linkFields.map((f) => ({ id: f.key, label: f.label })),
           ]}
         />
@@ -598,7 +634,9 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
         <p role="status">{t("admin.authorities.link_names.loading_names")}</p>
       ) : groups.isError ? (
         <Note tone="amber" alert>
-          The names couldn&apos;t be loaded. {problemText(groups.error)}
+          {t("admin.authorities.link_names.the_names_couldn_t_be_loaded", {
+            problem: problemText(groups.error),
+          })}
         </Note>
       ) : groups.data.groups.length === 0 ? (
         <>

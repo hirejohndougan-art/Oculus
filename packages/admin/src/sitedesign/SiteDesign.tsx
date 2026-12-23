@@ -111,18 +111,78 @@ import {
 import { t } from "../i18n";
 
 export const TABS = [
-  { path: "menus", label: "Menus" },
-  { path: "pages", label: "Pages" },
-  { path: "exhibits", label: "Exhibits" },
-  { path: "themes", label: "Themes" },
-  { path: "theme-settings", label: "Theme settings" },
-  { path: "page-templates", label: "Page templates" },
-  { path: "headers-footers", label: "Headers and Footers" },
-  { path: "redirects", label: "Redirects" },
-  { path: "search", label: "Search and sharing" },
-  { path: "media", label: "Media" },
-  { path: "news", label: "News" },
-  { path: "events", label: "Events" },
+  {
+    path: "menus",
+    get label() {
+      return t("admin.sitedesign.site_design.menus");
+    },
+  },
+  {
+    path: "pages",
+    get label() {
+      return t("admin.sitedesign.site_design.pages");
+    },
+  },
+  {
+    path: "exhibits",
+    get label() {
+      return t("admin.sitedesign.site_design.exhibits");
+    },
+  },
+  {
+    path: "themes",
+    get label() {
+      return t("admin.sitedesign.site_design.themes");
+    },
+  },
+  {
+    path: "theme-settings",
+    get label() {
+      return t("admin.sitedesign.site_design.theme_settings");
+    },
+  },
+  {
+    path: "page-templates",
+    get label() {
+      return t("admin.sitedesign.site_design.page_templates");
+    },
+  },
+  {
+    path: "headers-footers",
+    get label() {
+      return t("admin.sitedesign.site_design.headers_and_footers");
+    },
+  },
+  {
+    path: "redirects",
+    get label() {
+      return t("admin.sitedesign.site_design.redirects");
+    },
+  },
+  {
+    path: "search",
+    get label() {
+      return t("admin.sitedesign.site_design.search_and_sharing");
+    },
+  },
+  {
+    path: "media",
+    get label() {
+      return t("admin.sitedesign.site_design.media");
+    },
+  },
+  {
+    path: "news",
+    get label() {
+      return t("admin.sitedesign.site_design.news");
+    },
+  },
+  {
+    path: "events",
+    get label() {
+      return t("admin.sitedesign.site_design.events");
+    },
+  },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -161,7 +221,11 @@ export function SiteDesign() {
   const known = TABS.find((t) => t.path === tab);
   const heading = (
     <div>
-      <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
+      <h1 className={records.pageTitle}>
+        {t("admin.sitedesign.site_design.design_what", {
+          what: site === undefined ? "" : `: ${site.siteName}`,
+        })}
+      </h1>
       <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
     </div>
   );
@@ -325,11 +389,21 @@ export function themeDraftTag(draft: SiteDesignDraft | undefined): string {
 }
 
 const PART_NAMES: Readonly<Record<string, string>> = {
-  theme: "the theme, colours and fonts",
-  menus: "the menus",
-  pages: "the pages",
-  header_footer: "the header and footer",
-  page_templates: "the fields shown",
+  get theme() {
+    return t("admin.sitedesign.site_design.the_theme_colours_and_fonts");
+  },
+  get menus() {
+    return t("admin.sitedesign.site_design.the_menus");
+  },
+  get pages() {
+    return t("admin.sitedesign.site_design.the_pages");
+  },
+  get header_footer() {
+    return t("admin.sitedesign.site_design.the_header_and_footer");
+  },
+  get page_templates() {
+    return t("admin.sitedesign.site_design.the_fields_shown");
+  },
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -359,7 +433,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
       ),
     onSuccess: async () => {
       setWarnings(undefined);
-      setDone("Published. The public site shows your changes now.");
+      setDone(t("admin.sitedesign.site_design.published_the_public_site_shows_your"));
       await refresh();
     },
     onError: (error) => {
@@ -383,7 +457,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
       }),
     onSuccess: async () => {
       setConfirmDiscard(false);
-      setDone("Your changes were thrown away. The site looks as it did.");
+      setDone(t("admin.sitedesign.site_design.your_changes_were_thrown_away_the"));
       await refresh();
     },
   });
@@ -403,8 +477,9 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
       ) : (
         <div className={styles.draftBar}>
           <p className={styles.draftText}>
-            Not published yet: {parts.map((p) => PART_NAMES[p] ?? p).join(", ")}. Visitors still see
-            the site as it was.
+            {t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
+              parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
+            })}
           </p>
           {confirmDiscard ? (
             <div className={settings.row}>
@@ -529,7 +604,7 @@ function SaveProblems(props: {
 }
 
 /** What "Load their version" says once it has (focus comes to it: its button is gone). */
-const LOADED = "Their version is loaded. Make your change again.";
+const LOADED = () => t("admin.sitedesign.site_design.their_version_is_loaded_make_your");
 
 /** A message focus moves to after the control that was pressed has gone (WCAG 2.4.3). */
 function Status(props: { readonly children: ReactNode }) {
@@ -632,9 +707,9 @@ function ThemesTab(props: {
         <p className={records.meta}>{t("admin.sitedesign.site_design.a_theme_sets_the_colours")}</p>
         {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
           <Note tone="amber" alert>
-            The theme this site uses (&ldquo;{props.unreadableTheme}&rdquo;) is missing or
-            can&apos;t be read now, so the public site can&apos;t be drawn with it. Apply another
-            theme below; your other changes are kept.
+            {t("admin.sitedesign.site_design.the_theme_this_site_uses_unreadable", {
+              unreadableTheme: props.unreadableTheme,
+            })}
           </Note>
         )}
         <ul className={styles.themeList}>
@@ -650,8 +725,10 @@ function ThemesTab(props: {
                 </div>
                 <h3 className={styles.themeName}>{theme.name}</h3>
                 <p className={records.meta}>
-                  Version {theme.version}
-                  {theme.description === undefined ? "" : `. ${theme.description}`}
+                  {t("admin.sitedesign.site_design.version_version_what", {
+                    version: theme.version,
+                    what: theme.description === undefined ? "" : `. ${theme.description}`,
+                  })}
                 </p>
                 {current ? (
                   <p className={styles.current}>
@@ -660,7 +737,9 @@ function ThemesTab(props: {
                 ) : (
                   <Button
                     variant="primary"
-                    aria-label={`Apply ${theme.name}`}
+                    aria-label={t("admin.sitedesign.site_design.apply_theme", {
+                      theme: theme.name,
+                    })}
                     isDisabled={busy}
                     onPress={() => {
                       setChosen(theme.name);
@@ -707,13 +786,15 @@ function ThemesTab(props: {
         />
         {loaded > 0 && save.isIdle ? (
           <Status key={`loaded-${String(loaded)}`}>
-            <Note tone="blue">{LOADED}</Note>
+            <Note tone="blue">{LOADED()}</Note>
           </Status>
         ) : null}
         {warnings !== undefined ? (
           <div role="alert">
             <Note tone="amber">
-              {`The accessibility check found things that may make the site harder to use with ${chosen ?? "this theme"}:`}
+              {t("admin.sitedesign.site_design.the_accessibility_check_found_things_that", {
+                chosen: chosen ?? t("admin.sitedesign.site_design.this_theme"),
+              })}
               <ul className={records.issues}>
                 {warnings.messages.map((line, i) => (
                   <li key={i}>{line}</li>
@@ -750,7 +831,9 @@ function ThemesTab(props: {
         {goLive.isSuccess && chosen !== undefined ? (
           // Focus comes here: the button that was pressed is gone.
           <Status key={`applied-${chosen}`}>
-            <Note tone="green">The public site now uses {chosen}.</Note>
+            <Note tone="green">
+              {t("admin.sitedesign.site_design.the_public_site_now_uses_chosen", { chosen })}
+            </Note>
           </Status>
         ) : null}
         {save.data === undefined ? null : <Warnings view={save.data.settings} />}
@@ -774,7 +857,12 @@ function labelOf(role: string): string {
 }
 
 function findingLine(w: ContrastFinding): string {
-  return `${labelOf(w.foreground)} on ${labelOf(w.background)}: ${w.ratio.toFixed(2)} to 1 (at least ${String(w.minimum)} to 1 needed)`;
+  return t("admin.sitedesign.site_design.foreground_on_background_to_fixed_to", {
+    foreground: labelOf(w.foreground),
+    background: labelOf(w.background),
+    toFixed: w.ratio.toFixed(2),
+    minimum: w.minimum,
+  });
 }
 
 /**
@@ -858,7 +946,7 @@ function ThemeSettingsTab(props: {
       />
       {loaded > 0 ? (
         <Status key={`loaded-${String(loaded)}`}>
-          <Note tone="blue">{LOADED}</Note>
+          <Note tone="blue">{LOADED()}</Note>
         </Status>
       ) : null}
       {savedVersion === current.version ? (
@@ -895,7 +983,11 @@ function contrastRefusals(error: unknown): ReadonlyMap<ColorRole, readonly strin
     const line =
       m === null
         ? issue.message
-        : `Too little contrast on ${labelOf(m[2] ?? "")}: ${m[3] ?? ""} to 1 (at least ${m[4] ?? ""} to 1 needed).`;
+        : t("admin.sitedesign.site_design.too_little_contrast_on_label_of", {
+            labelOf: labelOf(m[2] ?? ""),
+            value: m[3] ?? "",
+            value2: m[4] ?? "",
+          });
     byRole.set(role as ColorRole, [...(byRole.get(role as ColorRole) ?? []), line]);
   }
   return byRole;
@@ -1018,10 +1110,14 @@ function ColoursAndFonts(props: {
                 }}
                 // Room for a pasted value's spaces, which are trimmed.
                 maxLength={20}
-                help={base === undefined ? "" : `Theme: ${base.colors[role]}`}
+                help={
+                  base === undefined
+                    ? ""
+                    : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
+                }
                 errors={[
                   ...(tried > 0 && badColors.includes(role)
-                    ? ["Write it as # and six digits or letters a to f."]
+                    ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
                     : []),
                   ...(contrast?.get(role) ?? []),
                 ]}
@@ -1043,8 +1139,10 @@ function ColoursAndFonts(props: {
                   id: "",
                   label:
                     base === undefined
-                      ? "The theme's"
-                      : `The theme's (${FONTS[base.fonts[use]] ?? base.fonts[use]})`,
+                      ? t("admin.sitedesign.site_design.the_theme_s")
+                      : t("admin.sitedesign.site_design.the_theme_s_use", {
+                          use: FONTS[base.fonts[use]] ?? base.fonts[use],
+                        }),
                 },
                 ...Object.entries(FONTS).map(([id, label]) => ({ id, label })),
               ]}
@@ -1142,7 +1240,12 @@ function PageTemplatesTab(props: {
             options={[
               {
                 id: "",
-                label: `The theme's (${LAYOUT_LABELS[themes ?? ""] ?? themes ?? "its own"})`,
+                label: t("admin.sitedesign.site_design.the_theme_s_themes", {
+                  themes:
+                    LAYOUT_LABELS[themes ?? ""] ??
+                    themes ??
+                    t("admin.sitedesign.site_design.its_own"),
+                }),
               },
               ...choices.map((id) => ({ id, label: LAYOUT_LABELS[id] ?? id })),
             ]}
@@ -1207,15 +1310,15 @@ function logoFailure(error: unknown): string | undefined {
   switch (error.code) {
     case "payload_too_large":
     case "file_too_large":
-      return "The image is larger than 2 MB, the most a logo may be. Save a smaller copy and try again.";
+      return t("admin.sitedesign.site_design.the_image_is_larger_than_2");
     case "quota_exceeded":
-      return "Your organization has used all its space for files.";
+      return t("admin.sitedesign.site_design.your_organization_has_used_all_its");
     case "disk_full":
-      return "The server is running out of disk space. Ask whoever runs Oculus.";
+      return t("admin.sitedesign.site_design.the_server_is_running_out_of");
     case "empty_file":
-      return "The file is empty.";
+      return t("admin.sitedesign.site_design.the_file_is_empty");
     case "files_unavailable":
-      return "This server isn't set up to keep files.";
+      return t("admin.sitedesign.site_design.this_server_isn_t_set_up");
     default:
       return undefined;
   }
@@ -1278,7 +1381,7 @@ function Logo(props: { readonly siteId: string }) {
         input.file,
         { site: siteId },
       ),
-    onSuccess: () => refresh("Logo saved."),
+    onSuccess: () => refresh(t("admin.sitedesign.site_design.logo_saved")),
   });
   const describe = useMutation({
     mutationFn: (input: { text: string; version: number }) =>
@@ -1287,7 +1390,7 @@ function Logo(props: { readonly siteId: string }) {
         body: { description: input.text },
         ifMatch: input.version,
       }),
-    onSuccess: () => refresh("Description saved."),
+    onSuccess: () => refresh(t("admin.sitedesign.site_design.description_saved")),
   });
   // Taking the logo off is asked about first (it shows on the public site
   // at once) and carries the version read, so it never removes a logo
@@ -1295,7 +1398,7 @@ function Logo(props: { readonly siteId: string }) {
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: (version: number) => api(path, { method: "DELETE", ifMatch: version }),
-    onSuccess: () => refresh("Logo taken off. The site's name shows in its place."),
+    onSuccess: () => refresh(t("admin.sitedesign.site_design.logo_taken_off_the_site_s")),
   });
 
   // One thing at a time: nothing here starts while another is on its way
@@ -1351,9 +1454,9 @@ function Logo(props: { readonly siteId: string }) {
           )}
           {confirming ? (
             <Confirm
-              question="Take the logo off the public site? The site's name will show in its place."
-              yes="Yes, take it off"
-              no="Keep the logo"
+              question={t("admin.sitedesign.site_design.take_the_logo_off_the_public")}
+              yes={t("admin.sitedesign.site_design.yes_take_it_off")}
+              no={t("admin.sitedesign.site_design.keep_the_logo")}
               isDisabled={busy}
               onYes={() => {
                 start();
@@ -1372,7 +1475,11 @@ function Logo(props: { readonly siteId: string }) {
               aria-label={t("admin.sitedesign.site_design.the_site_s_logo")}
               className={settings.row}
             >
-              <p className={records.meta}>Description: {current.description}</p>
+              <p className={records.meta}>
+                {t("admin.sitedesign.site_design.description_description", {
+                  description: current.description,
+                })}
+              </p>
               <Button
                 variant="secondary"
                 isDisabled={busy}
@@ -1471,7 +1578,7 @@ function Logo(props: { readonly siteId: string }) {
             start();
             setNewDescription(undefined);
             setConfirming(false);
-            setDone(LOADED);
+            setDone(LOADED());
           }}
         />
       ) : logoFailure(upload.error) !== undefined ? (

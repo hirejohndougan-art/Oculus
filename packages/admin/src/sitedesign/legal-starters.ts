@@ -18,6 +18,7 @@
  * LEGAL_PAGES.md says; a change to what the public sites collect or send
  * must change both files.
  */
+import { t as tr } from "../i18n";
 import type { LEGAL_PAGES, PageBlock } from "./types";
 
 export type LegalKind = (typeof LEGAL_PAGES)[number]["kind"];
@@ -26,16 +27,37 @@ export type LegalKind = (typeof LEGAL_PAGES)[number]["kind"];
 export type LegalFeature = "password" | "popups" | "maps" | "forms" | "deedForm";
 
 export const LEGAL_FEATURES: readonly { readonly id: LegalFeature; readonly label: string }[] = [
-  { id: "password", label: "A visitor password (the site's public access is Password)" },
-  { id: "popups", label: "Popups that visitors close" },
-  { id: "maps", label: "Maps" },
+  {
+    id: "password",
+    get label() {
+      return tr("admin.sitedesign.legal_starters.feature_password");
+    },
+  },
+  {
+    id: "popups",
+    get label() {
+      return tr("admin.sitedesign.legal_starters.feature_popups");
+    },
+  },
+  {
+    id: "maps",
+    get label() {
+      return tr("admin.sitedesign.legal_starters.feature_maps");
+    },
+  },
   {
     id: "forms",
     // Item messages are such a form (T-196c5): every public site offers them.
-    label:
-      "A contact, research request or donation offer form, or messages about an item (“Do you know more about this item?”, on every public item page)",
+    get label() {
+      return tr("admin.sitedesign.legal_starters.feature_forms");
+    },
   },
-  { id: "deedForm", label: "The online deed of gift form" },
+  {
+    id: "deedForm",
+    get label() {
+      return tr("admin.sitedesign.legal_starters.feature_deedform");
+    },
+  },
 ];
 
 interface StarterBlock {

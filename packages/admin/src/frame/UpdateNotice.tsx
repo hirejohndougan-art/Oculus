@@ -45,18 +45,33 @@ export interface InstallNotice {
 }
 
 const FAILED_STEP: Readonly<Record<string, string>> = {
-  building: "getting the new version ready",
-  backing_up: "backing up the database",
-  migrating: "applying the database changes",
-  granting: "giving the site's database user its rights",
-  placing: "copying the admin's files into place",
-  switching: "switching to the new version",
+  get building() {
+    return t("admin.frame.update_notice.getting_the_new_version_ready");
+  },
+  get backing_up() {
+    return t("admin.frame.update_notice.backing_up_the_database");
+  },
+  get migrating() {
+    return t("admin.frame.update_notice.applying_the_database_changes");
+  },
+  get granting() {
+    return t("admin.frame.update_notice.giving_the_site_s_database_user");
+  },
+  get placing() {
+    return t("admin.frame.update_notice.copying_the_admin_s_files_into");
+  },
+  get switching() {
+    return t("admin.frame.update_notice.switching_to_the_new_version");
+  },
 };
 
 function InstallResult(props: { readonly install: InstallNotice }) {
   const queries = useQueryClient();
   const i = props.install;
-  const what = i.version === null ? `commit ${i.commit.slice(0, 8)}` : `version ${i.version}`;
+  const what =
+    i.version === null
+      ? t("admin.frame.update_notice.commit_commit", { commit: i.commit.slice(0, 8) })
+      : t("admin.frame.update_notice.version_version", { version: i.version });
   async function close() {
     try {
       await api("/api/system/update/notice/install-seen", { body: { at: i.at } });
@@ -75,14 +90,23 @@ function InstallResult(props: { readonly install: InstallNotice }) {
     >
       <h2 id="install-notice-title" className={styles.updateTitle}>
         {i.state === "updated"
-          ? `Oculus was updated to ${what}.`
-          : `The update to ${what} didn't finish.`}
+          ? t("admin.frame.update_notice.oculus_was_updated_to_what", { what })
+          : t("admin.frame.update_notice.the_update_to_what_didn_t", { what })}
       </h2>
       <p>
-        {i.state === "updated"
-          ? `It finished ${when(i.at)}.`
-          : `It stopped ${when(i.at)} while ${FAILED_STEP[i.step ?? ""] ?? "updating"}, so the site stays on its version.${i.backup === null ? "" : ` The database was backed up first, in ${i.backup}.`}`}{" "}
-        Only system managers see this.
+        {t("admin.frame.update_notice.what_only_system_managers_see_this", {
+          what:
+            i.state === "updated"
+              ? t("admin.frame.update_notice.it_finished_at", { at: when(i.at) })
+              : t("admin.frame.update_notice.it_stopped_at_while_step_so", {
+                  at: when(i.at),
+                  step: FAILED_STEP[i.step ?? ""] ?? t("admin.frame.update_notice.updating"),
+                  what:
+                    i.backup === null
+                      ? ""
+                      : ` ${t("admin.frame.update_notice.the_database_was_backed_up_first", { backup: i.backup })}`,
+                }),
+        })}
       </p>
       <div className={styles.updateActions}>
         <Button variant="secondary" onPress={() => void close()}>
@@ -128,12 +152,16 @@ export function UpdateNotice() {
       {install === null ? null : <InstallResult install={install} />}
       <section className={styles.updateNotice} aria-labelledby="update-notice-title">
         <h2 id="update-notice-title" className={styles.updateTitle}>
-          Oculus {n.version} is available.
+          {t("admin.frame.update_notice.oculus_version_is_available", { version: n.version })}
         </h2>
         <p>
-          Built {when(n.builtAt)}
-          {n.publishedAt === null ? "" : `, published ${when(n.publishedAt)}`}. Only system managers
-          see this.
+          {t("admin.frame.update_notice.built_built_at_what_only_system", {
+            builtAt: when(n.builtAt),
+            what:
+              n.publishedAt === null
+                ? ""
+                : `, ${t("admin.frame.update_notice.published_published_at", { publishedAt: when(n.publishedAt) })}`,
+          })}
         </p>
         <p>
           {n.changesDatabase
@@ -146,10 +174,12 @@ export function UpdateNotice() {
         </p>
         {n.automatic?.outcome === "failed" ? (
           <p>
-            An automatic update to this version failed
-            {n.automatic.message === undefined || n.automatic.message === ""
-              ? "."
-              : `: ${n.automatic.message}`}
+            {t("admin.frame.update_notice.an_automatic_update_to_this_version", {
+              what:
+                n.automatic.message === undefined || n.automatic.message === ""
+                  ? "."
+                  : `: ${n.automatic.message}`,
+            })}
           </p>
         ) : null}
         <div className={styles.updateActions}>

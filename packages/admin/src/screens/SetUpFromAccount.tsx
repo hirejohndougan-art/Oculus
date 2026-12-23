@@ -41,8 +41,7 @@ type Started =
   | { readonly method: "authenticator"; readonly secret: string; readonly otpauthUri: string }
   | { readonly method: "email"; readonly sentTo: string; readonly expiresAt: string };
 
-const INTRO =
-  "Your organization lets you sign in with your password alone. A second step keeps your account safe even if someone learns your password: once it is set up, you sign in with your password and a code.";
+const INTRO = () => t("admin.screens.set_up_from_account.your_organization_lets_you_sign_in");
 
 export function SetUpFromAccount(props: {
   readonly methods: readonly Method[];
@@ -69,18 +68,18 @@ export function SetUpFromAccount(props: {
     } else if (error.code === "reauthentication_required" && chosen !== undefined) {
       setReauth(chosen);
     } else if (error.code === "invalid_code") {
-      setProblem(WRONG_CODE);
+      setProblem(WRONG_CODE());
     } else if (error.code === "enrolment_required") {
       setStarted(undefined);
       setCode("");
-      setProblem("That set-up has ended. Start again.");
+      setProblem(t("admin.screens.set_up_from_account.that_set_up_has_ended_start"));
     } else if (error.code === "already_enrolled") {
       await queries.invalidateQueries({ queryKey: ME_KEY });
       await navigate("/", { replace: true });
     } else if (error.code === "set_up_link_required") {
       setProblem(t("two_step.set_up_link_wrong"));
     } else if (error.code === "method_not_allowed") {
-      setProblem("Your organization doesn't allow that way of signing in just now.");
+      setProblem(t("admin.screens.set_up_from_account.your_organization_doesn_t_allow_that"));
     } else if (error.code === "too_many_attempts" || error.code === "unauthenticated") {
       endSession(queries);
       await navigate("/sign-in", {
@@ -88,8 +87,8 @@ export function SetUpFromAccount(props: {
         state: {
           notice:
             error.code === "too_many_attempts"
-              ? "Too many wrong codes. Sign in again."
-              : "Your session has ended. Sign in again.",
+              ? t("admin.screens.set_up_from_account.too_many_wrong_codes_sign_in")
+              : t("admin.screens.set_up_from_account.your_session_has_ended_sign_in"),
         },
       });
     } else if (error.status === 429 || error.code === "mail_failed") {
@@ -129,8 +128,8 @@ export function SetUpFromAccount(props: {
     if (code.trim() === "") {
       setProblem(
         started?.method === "email"
-          ? "Type the 6-digit code from your email."
-          : "Type the 6-digit code your app shows now.",
+          ? t("admin.screens.set_up_from_account.type_the_6_digit_code_from")
+          : t("admin.screens.set_up_from_account.type_the_6_digit_code_your"),
       );
       return;
     }
@@ -167,7 +166,7 @@ export function SetUpFromAccount(props: {
     return (
       <Screen
         title={t("admin.screens.set_up_from_account.save_your_recovery_codes")}
-        intro="Two-step sign-in is set up, and you were signed out everywhere else. If you lose your phone or can't get your email, each of these codes lets you sign in once instead. They are shown only now."
+        intro={t("admin.screens.set_up_from_account.two_step_sign_in_is_set")}
       >
         <Note tone="amber">{t("admin.screens.set_up_from_account.write_these_down_or_print")}</Note>
         <ol
@@ -182,8 +181,8 @@ export function SetUpFromAccount(props: {
         </ol>
         <CheckboxField isSelected={saved} onChange={setSaved}>
           <CheckboxButton className={styles.check}>
-            <span className={styles.box} aria-hidden="true" />I have saved these codes somewhere
-            safe
+            <span className={styles.box} aria-hidden="true" />
+            {t("admin.screens.set_up_from_account.i_have_saved_these_codes_somewhere")}
           </CheckboxButton>
         </CheckboxField>
         <div>
@@ -206,8 +205,10 @@ export function SetUpFromAccount(props: {
         }
         intro={
           byApp
-            ? "Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows."
-            : `We sent a code to ${started.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`
+            ? t("admin.screens.set_up_from_account.open_an_authenticator_app_on_your")
+            : t("admin.screens.set_up_from_account.we_sent_a_code_to_sent", {
+                sentTo: started.sentTo,
+              })
         }
       >
         {started.method === "authenticator" ? (
@@ -264,10 +265,10 @@ export function SetUpFromAccount(props: {
   }
 
   return (
-    <Screen title={t("admin.screens.set_up_from_account.set_up_two_step_sign")} intro={INTRO}>
+    <Screen title={t("admin.screens.set_up_from_account.set_up_two_step_sign")} intro={INTRO()}>
       {reauth !== undefined ? (
         <Reauth
-          what="To set up two-step sign-in"
+          what={t("admin.screens.set_up_from_account.to_set_up_two_step_sign")}
           onDone={() => void start(reauth)}
           onCancel={() => {
             setReauth(undefined);

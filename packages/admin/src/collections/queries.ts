@@ -7,15 +7,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { LEVELS } from "../records/model";
+import { t } from "../i18n";
 
 export type Level = (typeof LEVELS)[number];
 
 export const LEVEL_NAMES: Readonly<Record<Level, string>> = {
-  fonds: "Fonds",
-  series: "Series",
-  collection: "Collection",
-  file: "File",
-  item: "Item",
+  get fonds() {
+    return t("admin.collections.queries.fonds");
+  },
+  get series() {
+    return t("admin.collections.queries.series");
+  },
+  get collection() {
+    return t("admin.collections.queries.collection");
+  },
+  get file() {
+    return t("admin.collections.queries.file");
+  },
+  get item() {
+    return t("admin.collections.queries.item");
+  },
 };
 
 /** How far down the tree each level sits (core's arrangement rules, D-007). */
@@ -124,18 +135,18 @@ export function useCollectionUnit(siteId: string, recordId: string) {
 
 /** A unit's own parts, in words; the server counts past 2,000 only as "more". */
 export function partsText(parts: number): string {
-  if (parts > 2000) return "more than 2,000 parts";
-  return parts === 1 ? "1 part" : `${String(parts)} parts`;
+  if (parts > 2000) return t("admin.collections.queries.more_than_2_000_parts");
+  return t("admin.collections.queries.n_parts", { parts });
 }
 
 /** What is below a unit, in words: "3 units and 12 items", "more than 2,000 below". */
 export function belowText(unit: CollectionUnit): string {
   const below = unit.below;
   if (below === undefined) return partsText(unit.parts);
-  if (below.capped) return "More than 2,000 units and items";
-  if (below.units === 0 && below.items === 0) return "Nothing yet";
-  const units = below.units === 1 ? "1 unit" : `${String(below.units)} units`;
-  const items = below.items === 1 ? "1 item" : `${String(below.items)} items`;
+  if (below.capped) return t("admin.collections.queries.more_than_2_000_units_and");
+  if (below.units === 0 && below.items === 0) return t("admin.collections.queries.nothing_yet");
+  const units = t("admin.collections.queries.n_units", { units: below.units });
+  const items = t("admin.collections.queries.n_items", { items: below.items });
   return `${units}, ${items}`;
 }
 

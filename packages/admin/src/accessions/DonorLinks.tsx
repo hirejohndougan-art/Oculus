@@ -60,10 +60,18 @@ export function linkState(
 }
 
 const STATE_LABELS = {
-  used: "Signed",
-  withdrawn: "Withdrawn",
-  expired: "Expired",
-  open: "Open",
+  get used() {
+    return t("admin.accessions.donor_links.signed");
+  },
+  get withdrawn() {
+    return t("admin.accessions.donor_links.withdrawn");
+  },
+  get expired() {
+    return t("admin.accessions.donor_links.expired");
+  },
+  get open() {
+    return t("admin.accessions.donor_links.open");
+  },
 } as const;
 
 function day(iso: string): string {
@@ -75,13 +83,13 @@ export function linkProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "mail_not_set_up":
-      return "Email isn't set up for Oculus, so the link can't be emailed. Copy it instead and send it yourself.";
+      return t("admin.accessions.donor_links.email_isn_t_set_up_for");
     case "site_not_public":
-      return "This site has no public address here yet, so the link can't be emailed. Copy it instead.";
+      return t("admin.accessions.donor_links.this_site_has_no_public_address");
     case "mail_failed":
-      return "The email couldn't be handed to the mail server, so the link was withdrawn. Try again in a moment.";
+      return t("admin.accessions.donor_links.the_email_couldn_t_be_handed");
     case "link_closed":
-      return "This link was already signed or withdrawn.";
+      return t("admin.accessions.donor_links.this_link_was_already_signed_or");
     case "invalid": {
       const issues = Array.isArray(error.body.issues)
         ? (error.body.issues as { message?: unknown }[])
@@ -123,9 +131,11 @@ export function DonorLinks() {
 
   const chosenSite = siteId === "" ? (sites[0]?.siteId ?? "") : siteId;
   const chosenTemplate = templateId === "" ? (approved[0]?.id ?? "") : templateId;
-  const siteName = (id: string) => sites.find((s) => s.siteId === id)?.siteName ?? "[site]";
+  const siteName = (id: string) =>
+    sites.find((s) => s.siteId === id)?.siteName ?? t("admin.accessions.donor_links.site_unknown");
   const templateName = (id: string) =>
-    templates.data?.templates.find((t) => t.id === id)?.title ?? "[deed of gift form]";
+    templates.data?.templates.find((t) => t.id === id)?.title ??
+    t("admin.accessions.donor_links.deed_of_gift_form_2");
 
   async function make() {
     setBusy(true);
@@ -341,9 +351,7 @@ export function DonorLinks() {
       ) : (
         <table className={styles.table}>
           <caption className={styles.muted}>
-            {links.data.links.length === 1
-              ? t("admin.accessions.donor_links.1_link")
-              : `${String(links.data.links.length)} links`}
+            {t("admin.accessions.donor_links.n_links", { count: links.data.links.length })}
           </caption>
           <thead>
             <tr>

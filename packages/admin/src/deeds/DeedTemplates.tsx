@@ -119,9 +119,15 @@ function blankTemplate(): DeedTemplate {
   return {
     format: "oculus-deed-template",
     formatVersion: 1,
-    title: "New deed of gift",
+    title: t("admin.deeds.deed_templates.new_deed_of_gift"),
     language: "en",
-    sections: [{ id: "section-1", title: "About you", blocks: [newBlock("name", "block-1")] }],
+    sections: [
+      {
+        id: "section-1",
+        title: t("admin.deeds.deed_templates.about_you"),
+        blocks: [newBlock("name", "block-1")],
+      },
+    ],
   };
 }
 
@@ -288,7 +294,9 @@ function Builder(props: { readonly view: DeedTemplateView }) {
   const [problem, setProblem] = useState<string>();
   const [saveIssues, setSaveIssues] = useState<readonly Problem[]>([]);
   const [busy, setBusy] = useState(false);
-  const reauth = useReauthenticated("To approve or retire a template");
+  const reauth = useReauthenticated(
+    t("admin.deeds.deed_templates.to_approve_or_retire_a_template"),
+  );
   const readOnly = view.status === "retired";
 
   function change(next: DeedTemplate) {
@@ -329,9 +337,9 @@ function Builder(props: { readonly view: DeedTemplateView }) {
       setSaveIssues(issuesOf(error));
       setProblem(
         error instanceof ApiError && error.code === "version_conflict"
-          ? "Someone else saved this template since you opened it. Reload it, then make your changes again."
+          ? t("admin.deeds.deed_templates.someone_else_saved_this_template_since")
           : error instanceof ApiError && error.code === "invalid"
-            ? "The template can't be saved as it is: see what's wrong below."
+            ? t("admin.deeds.deed_templates.the_template_can_t_be_saved")
             : problemText(error),
       );
     } finally {
@@ -371,10 +379,14 @@ function Builder(props: { readonly view: DeedTemplateView }) {
               {draft.title || t("admin.deeds.deed_templates.untitled_template")}
             </h1>
             <p className={records.meta}>
-              {STATUS_LABELS[view.status] ?? view.status} · version {view.version}
-              {view.approvedVersion === null
-                ? ""
-                : ` · donors are sent version ${String(view.approvedVersion)}`}
+              {t("admin.deeds.deed_templates.status_version_version_what", {
+                status: STATUS_LABELS[view.status] ?? view.status,
+                version: view.version,
+                what:
+                  view.approvedVersion === null
+                    ? ""
+                    : ` · ${t("admin.deeds.deed_templates.donors_are_sent_version_approved_version", { approvedVersion: view.approvedVersion })}`,
+              })}
             </p>
           </div>
           <TextLink href="/deed-templates">
@@ -449,12 +461,17 @@ function Builder(props: { readonly view: DeedTemplateView }) {
                   ...draft,
                   sections: [
                     ...draft.sections,
-                    { id: freshId("section", ids), title: "New section", blocks: [] },
+                    {
+                      id: freshId("section", ids),
+                      title: t("admin.deeds.deed_templates.new_section"),
+                      blocks: [],
+                    },
                   ],
                 });
               }}
             >
-              + Add a section
+              {"+ "}
+              {t("admin.deeds.deed_templates.add_a_section")}
             </Button>
           </div>
         )}
@@ -538,7 +555,7 @@ function SectionEditor(props: {
 }) {
   const { section, index, readOnly } = props;
   const [type, setType] = useState<string>("text");
-  const name = section.title || `Section ${String(index + 1)}`;
+  const name = section.title || t("admin.deeds.deed_templates.section_index", { index: index + 1 });
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
     onReorder: (event) => {
@@ -601,7 +618,7 @@ function SectionEditor(props: {
         <p className={records.meta}>{t("admin.deeds.deed_templates.no_blocks_yet")}</p>
       ) : (
         <GridList
-          aria-label={`Blocks of ${name}, in order (drag to reorder)`}
+          aria-label={t("admin.deeds.deed_templates.blocks_of_name_in_order_drag", { name })}
           items={section.blocks}
           selectionMode="single"
           selectedKeys={props.selected === undefined ? [] : [props.selected]}
@@ -620,7 +637,12 @@ function SectionEditor(props: {
             >
               <div className={settings.row}>
                 {readOnly ? null : (
-                  <AriaButton slot="drag" aria-label={`Drag ${blockSummary(item)}`}>
+                  <AriaButton
+                    slot="drag"
+                    aria-label={t("admin.deeds.deed_templates.drag_item", {
+                      item: blockSummary(item),
+                    })}
+                  >
                     ≡
                   </AriaButton>
                 )}
@@ -687,7 +709,8 @@ function SectionEditor(props: {
               props.onAddBlock(type as BlockType);
             }}
           >
-            + Add block
+            {"+ "}
+            {t("admin.deeds.deed_templates.add_block")}
           </Button>
         </div>
       )}
@@ -728,7 +751,9 @@ function BlockEditor(props: {
 
   return (
     <fieldset className={records.fieldset}>
-      <legend className={records.legend}>{BLOCK_LABELS[block.type]} block settings</legend>
+      <legend className={records.legend}>
+        {t("admin.deeds.deed_templates.type_block_settings", { type: BLOCK_LABELS[block.type] })}
+      </legend>
       {TEXT_TYPES.has(block.type) ? (
         <>
           <TextInput
@@ -787,7 +812,7 @@ function BlockEditor(props: {
           {(block.options ?? []).map((option, i) => (
             <div key={option.id} className={settings.row}>
               <TextInput
-                label={`Choice ${String(i + 1)}`}
+                label={t("admin.deeds.deed_templates.choice_value", { value: i + 1 })}
                 value={option.label}
                 isReadOnly={readOnly}
                 onChange={(label) => {
@@ -805,7 +830,7 @@ function BlockEditor(props: {
                     set({ options: (block.options ?? []).filter((o) => o.id !== option.id) });
                   }}
                 >
-                  Remove choice {i + 1}
+                  {t("admin.deeds.deed_templates.remove_choice_value", { value: i + 1 })}
                 </Button>
               )}
             </div>
@@ -818,12 +843,16 @@ function BlockEditor(props: {
                 set({
                   options: [
                     ...(block.options ?? []),
-                    { id: freshId("option", taken), label: "New choice" },
+                    {
+                      id: freshId("option", taken),
+                      label: t("admin.deeds.deed_templates.new_choice"),
+                    },
                   ],
                 });
               }}
             >
-              + Add a choice
+              {"+ "}
+              {t("admin.deeds.deed_templates.add_a_choice")}
             </Button>
           )}
         </div>
@@ -872,7 +901,7 @@ function BlockEditor(props: {
           label={t("admin.deeds.deed_templates.fills_the_accession_s_field")}
           value={block.linkTo ?? ""}
           options={[
-            { id: "", label: "None" },
+            { id: "", label: t("admin.deeds.deed_templates.none") },
             ...targets.map((t) => ({ id: t.id, label: t.label })),
           ]}
           isDisabled={readOnly}
@@ -887,7 +916,7 @@ function BlockEditor(props: {
             label={t("admin.deeds.deed_templates.show_only_if_an_earlier")}
             value={condition?.block ?? ""}
             options={[
-              { id: "", label: "Always show" },
+              { id: "", label: t("admin.deeds.deed_templates.always_show") },
               ...choices.map((c) => ({ id: c.id, label: c.label ?? c.id })),
             ]}
             isDisabled={readOnly}

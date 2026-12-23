@@ -7,10 +7,9 @@
  */
 import {
   CATALOG_LANGUAGES,
+  TRANSLATED_LANGUAGES,
   EN_BASE,
   acceptedLanguages,
-  loadCatalog,
-  loadEnglishAdmin,
   bestLanguage,
   directionOf,
   translate,
@@ -48,19 +47,12 @@ function addTo(catalog: Record<string, string>, words: MessageCatalog): void {
 let wholeEnglish: Promise<void> | undefined;
 export async function loadAdminEnglish(): Promise<void> {
   if (BY_SCREEN) return;
-  wholeEnglish ??= loadEnglishAdmin().then((words) => {
-    addTo(ENGLISH, words);
-  });
+  wholeEnglish ??= import("@oculus/core/all-words")
+    .then((all) => all.loadEnglishAdmin())
+    .then((words) => {
+      addTo(ENGLISH, words);
+    });
   await wholeEnglish;
-}
-
-/**
- * Adds English words a screen loaded with its own chunk (the page builder's,
- * D-515), so `t()` finds them; other languages fall back to them as to any
- * English word. Keys already there are kept.
- */
-export function addEnglishWords(words: MessageCatalog): void {
-  addTo(ENGLISH, words);
 }
 
 /** Other languages' parts of the words that came so far, by language, not fetched yet. */
@@ -96,6 +88,11 @@ export function addScreenWords(
   }
 }
 
+/** Other languages' words for what loads after a screen: the page builder and the reading page (S-467). */
+export const LATE_WORDS: Readonly<Record<string, () => Promise<MessageCatalog>>> = {
+  es: async () => (await import("@oculus/core/late-words-es")).ES_LATE,
+};
+
 /** Resolves once the words asked for so far have come, so a screen is first drawn in its language. */
 export async function screenWordsReady(): Promise<void> {
   while (coming.size > 0) await Promise.all(coming);
@@ -122,7 +119,8 @@ export async function loadAdminCatalog(language: string): Promise<void> {
     return;
   }
   if (Object.hasOwn(CATALOGS, primary)) return;
-  const catalog = await loadCatalog(primary);
+  const { loadWholeCatalog } = await import("@oculus/core/all-words");
+  const catalog = await loadWholeCatalog(primary);
   if (catalog !== undefined) CATALOGS[primary] = { ...catalog };
 }
 
@@ -161,6 +159,15 @@ export function t(key: string, values?: MessageValues): string {
 export const ADMIN_LANGUAGES: readonly string[] = CATALOG_LANGUAGES;
 
 /**
+ * The languages offered here: with `drafts` (a test install for a reviewer,
+ * OCULUS_PUBLIC_DRAFT_LANGUAGES=on, S-467), those still awaiting a fluent
+ * speaker's review too.
+ */
+export function offeredLanguages(drafts = false): readonly string[] {
+  return drafts ? [...new Set([...CATALOG_LANGUAGES, ...TRANSLATED_LANGUAGES])] : ADMIN_LANGUAGES;
+}
+
+/**
  * The admin's language for a person (T-139a4, D-406): their own choice
  * when Oculus has a catalog for it, else their browser's best one it has,
  * else English.
@@ -168,8 +175,10 @@ export const ADMIN_LANGUAGES: readonly string[] = CATALOG_LANGUAGES;
 export function chooseAdminLanguage(
   own: string | null | undefined,
   browser: readonly string[],
+  drafts = false,
 ): string {
-  if (typeof own === "string" && CATALOG_LANGUAGES.includes(own)) return own;
+  // A draft only for a person who chose it, never from the browser alone.
+  if (typeof own === "string" && offeredLanguages(drafts).includes(own)) return own;
   const asked = acceptedLanguages(browser.join(","));
   return bestLanguage(asked, CATALOG_LANGUAGES) ?? "en";
 }

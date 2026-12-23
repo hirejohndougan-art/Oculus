@@ -64,7 +64,7 @@ export function issuesText(error: unknown): string {
       if (words.length > 0) return words.join(" ");
     }
     if (error.status === 412) {
-      return "Someone else changed this unit a moment ago. Try again: it will move as it is now.";
+      return t("admin.collections.unit_panels.someone_else_changed_this_unit_a");
     }
   }
   return problemText(error);
@@ -159,11 +159,14 @@ export function NewUnitPanel(props: {
     t.template.appliesTo.includes("archival_unit"),
   );
   const chosen = unitTemplates.find((t) => t.key === templateKey) ?? unitTemplates[0];
-  const heading = parent === undefined ? "New collection" : `Add a part to ${parent.title}`;
+  const heading =
+    parent === undefined
+      ? t("admin.collections.unit_panels.new_collection")
+      : t("admin.collections.unit_panels.add_a_part_to_title", { title: parent.title });
 
   async function save() {
     if (title.trim() === "") {
-      setTitleError("Give it a title.");
+      setTitleError(t("admin.collections.unit_panels.give_it_a_title"));
       return;
     }
     if (chosen === undefined || !isLevel(level)) return;
@@ -188,7 +191,9 @@ export function NewUnitPanel(props: {
       await refreshLists(queries, siteId);
       const path = recordPath(siteId, saved.record.id);
       if (path !== undefined) {
-        await navigate(path, { state: { notice: "Saved as a draft. Describe it here." } });
+        await navigate(path, {
+          state: { notice: t("admin.collections.unit_panels.saved_as_a_draft_describe_it") },
+        });
       }
     } catch (error) {
       setProblem(issuesText(error));
@@ -202,7 +207,9 @@ export function NewUnitPanel(props: {
         <p role="status">{t("admin.collections.unit_panels.loading")}</p>
       ) : templates.isError ? (
         <Note tone="amber" alert>
-          The templates couldn't be loaded. {problemText(templates.error)}
+          {t("admin.collections.unit_panels.the_templates_couldn_t_be_loaded", {
+            problem: problemText(templates.error),
+          })}
         </Note>
       ) : unitTemplates.length === 0 ? (
         <Note tone="amber">{t("admin.collections.unit_panels.there_is_no_template_for")}</Note>
@@ -224,7 +231,10 @@ export function NewUnitPanel(props: {
             help={
               parent === undefined
                 ? t("admin.collections.unit_panels.a_collection_or_a_fonds")
-                : `What this part is inside ${levelName(parent.level).toLowerCase()} "${parent.title}".`
+                : t("admin.collections.unit_panels.what_this_part_is_inside_level", {
+                    level: levelName(parent.level).toLowerCase(),
+                    title: parent.title,
+                  })
             }
             onChange={setLevel}
             options={allowed.map((l) => ({ id: l, label: levelName(l) }))}
@@ -243,7 +253,7 @@ export function NewUnitPanel(props: {
       )}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
-          Not saved. {problem}
+          {t("admin.collections.unit_panels.not_saved_problem", { problem })}
         </Note>
       )}
       <div className={styles.actions}>
@@ -296,7 +306,7 @@ export function MovePanel(props: {
 
   async function move() {
     if (target === "") {
-      setProblem("Choose where it goes.");
+      setProblem(t("admin.collections.unit_panels.choose_where_it_goes"));
       return;
     }
     setProblem(undefined);
@@ -307,7 +317,7 @@ export function MovePanel(props: {
         { site: siteId },
       );
       if (!read.can.edit) {
-        setProblem("Your role here doesn't include changing this unit.");
+        setProblem(t("admin.collections.unit_panels.your_role_here_doesn_t_include"));
         setBusy(false);
         return;
       }
@@ -315,7 +325,10 @@ export function MovePanel(props: {
         Object.entries(read.record).filter(([key]) => key !== "parentId"),
       );
       if (target !== TOP) record.parentId = target;
-      const where = target === TOP ? "the top level" : `"${targetTitle ?? "the unit chosen"}"`;
+      const where =
+        target === TOP
+          ? t("admin.collections.unit_panels.the_top_level")
+          : `"${targetTitle ?? t("admin.collections.unit_panels.the_unit_chosen")}"`;
       const base = `/api/records/${encodeURIComponent(unit.recordId)}`;
       let proposed = false;
       try {
@@ -336,10 +349,16 @@ export function MovePanel(props: {
       await queries.invalidateQueries({ queryKey: recordKey(unit.recordId) });
       props.onMoved(
         proposed
-          ? `The move of "${unit.title}" to ${where} waits for review: it is made when someone who may publish approves it.`
+          ? t("admin.collections.unit_panels.the_move_of_title_to_where", {
+              title: unit.title,
+              where,
+            })
           : target === TOP
-            ? `Moved "${unit.title}" to the top level.`
-            : `Moved "${unit.title}" into ${where}.`,
+            ? t("admin.collections.unit_panels.moved_title_to_the_top_level", { title: unit.title })
+            : t("admin.collections.unit_panels.moved_title_into_where", {
+                title: unit.title,
+                where,
+              }),
       );
     } catch (error) {
       setProblem(issuesText(error));
@@ -349,7 +368,7 @@ export function MovePanel(props: {
 
   return (
     <Panel
-      title={`Move ${unit.title}`}
+      title={t("admin.collections.unit_panels.move_title", { title: unit.title })}
       busy={busy}
       onCancel={props.onCancel}
       onSubmit={() => void move()}
@@ -378,14 +397,20 @@ export function MovePanel(props: {
           <p role="status">{t("admin.collections.unit_panels.finding_units")}</p>
         ) : found.isError ? (
           <Note tone="amber" alert>
-            The units couldn't be loaded. {problemText(found.error)}
+            {t("admin.collections.unit_panels.the_units_couldn_t_be_loaded", {
+              problem: problemText(found.error),
+            })}
           </Note>
         ) : (
           <RadioGroup className={choice.group} value={target} onChange={setTarget}>
             <p className={styles.meta} role="status">
               {asked === ""
-                ? `${String(choices.length)} units to choose from.`
-                : `${String(choices.length)} units match.`}
+                ? t("admin.collections.unit_panels.choices_number_units_to_choose_from", {
+                    choices: choices.length,
+                  })
+                : t("admin.collections.unit_panels.choices_number_units_match", {
+                    choices: choices.length,
+                  })}
             </p>
             <Label className={choice.label}>
               {t("admin.collections.unit_panels.where_it_goes")}
@@ -394,7 +419,7 @@ export function MovePanel(props: {
               <RadioField value={TOP}>
                 <RadioButton className={choice.choice}>
                   <span className={choice.dot} aria-hidden="true" />
-                  The top level (filed in nothing)
+                  {t("admin.collections.unit_panels.the_top_level_filed_in_nothing")}
                 </RadioButton>
               </RadioField>
             )}
@@ -430,7 +455,7 @@ export function MovePanel(props: {
       </div>
       {problem === undefined ? null : (
         <Note tone="amber" alert>
-          Not moved. {problem}
+          {t("admin.collections.unit_panels.not_moved_problem", { problem })}
         </Note>
       )}
       <div className={styles.actions}>

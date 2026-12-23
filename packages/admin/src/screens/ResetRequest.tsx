@@ -9,7 +9,7 @@ import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 
-export const RESET_SENT = t("auth.reset.sent");
+export const RESET_SENT = () => t("auth.reset.sent");
 
 export function ResetRequest() {
   const [email, setEmail] = useState("");

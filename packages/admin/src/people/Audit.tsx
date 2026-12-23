@@ -44,81 +44,173 @@ function query(filter: Filter, after: string | null): string {
 }
 
 const ACTIONS: Readonly<Record<string, string>> = {
-  save: "Saved",
-  delete: "Deleted",
-  submit_for_review: "Sent for review",
-  return_to_draft: "Returned to draft",
-  publish: "Published",
-  withdraw: "Unpublished",
+  get save() {
+    return t("admin.people.audit.saved");
+  },
+  get delete() {
+    return t("admin.people.audit.deleted");
+  },
+  get submit_for_review() {
+    return t("admin.people.audit.sent_for_review");
+  },
+  get return_to_draft() {
+    return t("admin.people.audit.returned_to_draft");
+  },
+  get publish() {
+    return t("admin.people.audit.published");
+  },
+  get withdraw() {
+    return t("admin.people.audit.unpublished");
+  },
 };
 
 const EVENTS: Readonly<Record<string, string>> = {
-  invited: "Invited",
-  account_disabled: "Disabled the account of",
-  account_enabled: "Enabled the account of",
-  role_granted: "Gave a role to",
-  role_revoked: "Removed a role from",
-  second_factor_reset: "Reset two-step sign-in of",
-  password_reset_sent: "Sent a password reset link to",
-  sessions_ended: "Signed out everywhere:",
-  system_manager_made: "Made a system manager:",
+  get invited() {
+    return t("admin.people.audit.invited");
+  },
+  get account_disabled() {
+    return t("admin.people.audit.disabled_the_account_of");
+  },
+  get account_enabled() {
+    return t("admin.people.audit.enabled_the_account_of");
+  },
+  get role_granted() {
+    return t("admin.people.audit.gave_a_role_to");
+  },
+  get role_revoked() {
+    return t("admin.people.audit.removed_a_role_from");
+  },
+  get second_factor_reset() {
+    return t("admin.people.audit.reset_two_step_sign_in_of");
+  },
+  get password_reset_sent() {
+    return t("admin.people.audit.sent_a_password_reset_link_to");
+  },
+  get sessions_ended() {
+    return t("admin.people.audit.signed_out_everywhere");
+  },
+  get system_manager_made() {
+    return t("admin.people.audit.made_a_system_manager");
+  },
 };
 
 const SYSTEM_EVENTS: Readonly<Record<string, string>> = {
-  update_installed: "Installed Oculus",
-  update_rolled_back: "Went back to Oculus",
+  get update_installed() {
+    return t("admin.people.audit.installed_oculus");
+  },
+  get update_rolled_back() {
+    return t("admin.people.audit.went_back_to_oculus");
+  },
 };
 
 /** A purge step's change (S-052). */
 const FILE_EVENTS: Readonly<Record<string, string>> = {
-  files_trashed: "Moved removed files to the trash:",
-  files_deleted: "Deleted removed files from the trash:",
-  files_restored: "Put files back from the trash:",
+  get files_trashed() {
+    return t("admin.people.audit.moved_removed_files_to_the_trash");
+  },
+  get files_deleted() {
+    return t("admin.people.audit.deleted_removed_files_from_the_trash");
+  },
+  get files_restored() {
+    return t("admin.people.audit.put_files_back_from_the_trash");
+  },
 };
 
 /** What a definition line is about (S-064). */
 const SUBJECTS: Readonly<Record<string, string>> = {
-  identifier_type: "the identifier type",
-  term: "the term",
-  site: "the site",
-  storage_levels: "the storage levels",
-  storage_location: "the storage location",
-  dublin_core_mapping: "the Dublin Core mapping of template",
-  system_settings: "the System settings",
-  theme: "the theme",
-  site_theme: "the theme settings of the site",
-  container_profile: "the container profile",
-  relationship_type: "the relationship type",
-  pack: "the pack",
+  get identifier_type() {
+    return t("admin.people.audit.the_identifier_type");
+  },
+  get term() {
+    return t("admin.people.audit.the_term");
+  },
+  get site() {
+    return t("admin.people.audit.the_site");
+  },
+  get storage_levels() {
+    return t("admin.people.audit.the_storage_levels");
+  },
+  get storage_location() {
+    return t("admin.people.audit.the_storage_location");
+  },
+  get dublin_core_mapping() {
+    return t("admin.people.audit.the_dublin_core_mapping_of_template");
+  },
+  get system_settings() {
+    return t("admin.people.audit.the_system_settings");
+  },
+  get theme() {
+    return t("admin.people.audit.the_theme");
+  },
+  get site_theme() {
+    return t("admin.people.audit.the_theme_settings_of_the_site");
+  },
+  get container_profile() {
+    return t("admin.people.audit.the_container_profile");
+  },
+  get relationship_type() {
+    return t("admin.people.audit.the_relationship_type");
+  },
+  get pack() {
+    return t("admin.people.audit.the_pack");
+  },
 };
 
 const SHARE_STEPS: Readonly<Record<string, string>> = {
-  offered: "Offered to share",
-  accepted: "Accepted the share of",
-  declined: "Declined the share of",
-  withdrawn: "Withdrew the share of",
-  removed: "Removed the share of",
-  deleted: "Ended the share (record deleted) of",
-  moved: "Ended the share (record moved) of",
+  get offered() {
+    return t("admin.people.audit.offered_to_share");
+  },
+  get accepted() {
+    return t("admin.people.audit.accepted_the_share_of");
+  },
+  get declined() {
+    return t("admin.people.audit.declined_the_share_of");
+  },
+  get withdrawn() {
+    return t("admin.people.audit.withdrew_the_share_of");
+  },
+  get removed() {
+    return t("admin.people.audit.removed_the_share_of");
+  },
+  get deleted() {
+    return t("admin.people.audit.ended_the_share_record_deleted_of");
+  },
+  get moved() {
+    return t("admin.people.audit.ended_the_share_record_moved_of");
+  },
 };
 
 /** A site's public access line (T-080f4). */
 const PUBLIC_ACCESS_EVENTS: Readonly<Record<string, string>> = {
-  open: "Opened to the public:",
-  password: "Asked visitors for the password on",
-  restricted: "Closed to the public:",
+  get open() {
+    return t("admin.people.audit.opened_to_the_public");
+  },
+  get password() {
+    return t("admin.people.audit.asked_visitors_for_the_password_on");
+  },
+  get restricted() {
+    return t("admin.people.audit.closed_to_the_public");
+  },
 };
 
 /** A site password line (T-019d3): what happened to which site's password. */
 const SITE_PASSWORD_EVENTS: Readonly<Record<string, string>> = {
-  password_set: "Set the password of",
-  password_removed: "Removed the password of",
-  unlock_failed: "Typed a wrong password for",
-  unlocked: "Entered the password of",
+  get password_set() {
+    return t("admin.people.audit.set_the_password_of");
+  },
+  get password_removed() {
+    return t("admin.people.audit.removed_the_password_of");
+  },
+  get unlock_failed() {
+    return t("admin.people.audit.typed_a_wrong_password_for");
+  },
+  get unlocked() {
+    return t("admin.people.audit.entered_the_password_of");
+  },
 };
 
 function recordName(title: string | null): string {
-  return title === null ? "a deleted record" : `“${title}”`;
+  return title === null ? t("admin.people.audit.a_deleted_record") : `“${title}”`;
 }
 
 /** A record's TK and BC Labels set (S-509): how many it carries now, or none. */
@@ -165,30 +257,33 @@ export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>):
  * for which file on which record.
  */
 export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>): string {
-  const file = entry.fileName === null ? "a file" : `“${entry.fileName}”`;
+  const file = entry.fileName === null ? t("admin.people.audit.a_file") : `“${entry.fileName}”`;
   const record = recordName(entry.title);
   const adding = entry.change !== "remove";
   switch (entry.kind) {
     case "asked":
       return adding
-        ? `Added ${file} to ${record}, held for approval`
-        : `Asked to remove ${file} from ${record}, held for approval`;
+        ? t("admin.people.audit.added_file_to_record_held_for", { file, record })
+        : t("admin.people.audit.asked_to_remove_file_from_record", { file, record });
     case "approved":
       return adding
-        ? `Approved adding ${file} to ${record}`
-        : `Approved removing ${file} from ${record}`;
+        ? t("admin.people.audit.approved_adding_file_to_record", { file, record })
+        : t("admin.people.audit.approved_removing_file_from_record", { file, record });
     case "rejected":
       return adding
-        ? `Rejected adding ${file} to ${record}`
-        : `Rejected removing ${file} from ${record}: it stays`;
+        ? t("admin.people.audit.rejected_adding_file_to_record", { file, record })
+        : t("admin.people.audit.rejected_removing_file_from_record_it", { file, record });
     case "withdrawn":
       return adding
-        ? `Took back adding ${file} to ${record}`
-        : `Took back removing ${file} from ${record}`;
+        ? t("admin.people.audit.took_back_adding_file_to_record", { file, record })
+        : t("admin.people.audit.took_back_removing_file_from_record", { file, record });
     case "closed":
-      return `Closed the waiting ${adding ? "addition" : "removal"} of ${file}: the record was deleted`;
+      return t("admin.people.audit.closed_the_waiting_what_of_file", {
+        what: adding ? t("admin.people.audit.addition") : t("admin.people.audit.removal"),
+        file,
+      });
     default:
-      return `Changed the held file ${file} on ${record}`;
+      return t("admin.people.audit.changed_the_held_file_file_on", { file, record });
   }
 }
 
@@ -204,7 +299,11 @@ export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string
       descriptions: "descriptions",
       chapters: "chapters",
     }[entry.trackKind] ?? "track";
-  const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
+  const which = t("admin.people.audit.the_kind_entry_what", {
+    kind,
+    entry: entry.label,
+    what: entry.language === "" ? "" : ` (${entry.language})`,
+  });
   const held = {
     asked_add: "admin.people.audit.track_asked_add",
     asked_replace: "admin.people.audit.track_asked_replace",
@@ -220,9 +319,15 @@ export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string
       record: recordName(entry.title),
     });
   }
-  const verb = entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
-  const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
-  return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
+  const said =
+    entry.kind === "added"
+      ? "admin.people.audit.track_added"
+      : entry.kind === "replaced"
+        ? "admin.people.audit.track_changed"
+        : entry.kind === "removed_with_file"
+          ? "admin.people.audit.track_removed_with_file"
+          : "admin.people.audit.track_removed";
+  return t(said, { track: which, record: recordName(entry.title) });
 }
 
 function definitionText(
@@ -235,13 +340,13 @@ function definitionText(
   const verb =
     entry.subject === "theme"
       ? entry.action === "created"
-        ? "Installed"
-        : "Installed a new version of"
+        ? t("admin.people.audit.installed")
+        : t("admin.people.audit.installed_a_new_version_of")
       : entry.action === "created"
         ? entry.subject === "site_theme"
-          ? "Set"
-          : "Added"
-        : "Changed";
+          ? t("admin.people.audit.set")
+          : t("admin.people.audit.added")
+        : t("admin.people.audit.changed");
   const subject = SUBJECTS[entry.subject] ?? entry.subject;
   const name =
     entry.name ??
@@ -280,59 +385,95 @@ export function imageAdjustmentText(
 function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
   if (entry.kind === "rescan") {
     const n = entry.queued ?? 0;
-    return `Asked for every file to be scanned for viruses again (${n.toLocaleString("en-US")} file${n === 1 ? "" : "s"})`;
+    return t("admin.people.audit.asked_for_every_file_to_be", { n });
   }
   const others =
     entry.files > 1
-      ? ` and ${String(entry.files - 1)} other${entry.files === 2 ? "" : "s"} with the same contents`
+      ? ` ${t("admin.people.audit.and_files_number_other_what_with", { files: entry.files - 1 })}`
       : "";
   const file =
     entry.fileName !== null
-      ? `“${entry.fileName}” on ${recordName(entry.title)}${others}`
+      ? t("admin.people.audit.file_name_on_title_others", {
+          fileName: entry.fileName,
+          title: recordName(entry.title),
+          others,
+        })
       : (entry.deedFiles ?? 0) > 0
-        ? "a deed file"
+        ? t("admin.people.audit.a_deed_file")
         : (entry.siteLogos ?? 0) > 0
-          ? "a site logo"
-          : "a file since removed";
+          ? t("admin.people.audit.a_site_logo")
+          : t("admin.people.audit.a_file_since_removed");
   return entry.kind === "released"
-    ? `Released ${file} from quarantine, to be scanned again`
-    : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;
+    ? t("admin.people.audit.released_file_from_quarantine_to_be", { file })
+    : t("admin.people.audit.quarantined_file_the_virus_scanner_found", {
+        file,
+        signature: entry.signature ?? t("admin.people.audit.something"),
+      });
 }
 
 /** A custom role made, changed or deleted (T-041g2), in words. */
 function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): string {
-  const role = `the role “${entry.label}”`;
+  const role = t("admin.people.audit.the_role_entry", { entry: entry.label });
   if (entry.kind === "role_deleted") {
-    if (entry.grants === 0) return `Deleted ${role}, which nobody held`;
-    const moved = `${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"} of it`;
-    return `Deleted ${role}; moved ${moved} to ${entry.movedTo === null ? "another role" : `the role ${ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`}`}`;
+    if (entry.grants === 0) return t("admin.people.audit.deleted_role_which_nobody_held", { role });
+    const moved = t("admin.people.audit.n_grants_of_it", { grants: entry.grants });
+    return t("admin.people.audit.deleted_role_moved_moved_to_what", {
+      role,
+      moved,
+      what:
+        entry.movedTo === null
+          ? t("admin.people.audit.another_role")
+          : t("admin.people.audit.the_role_moved_to", {
+              movedTo: ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`,
+            }),
+    });
   }
   const held =
     entry.grants === 0
-      ? "nobody held it"
-      : `held through ${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"}`;
-  return `${entry.kind === "role_created" ? "Made" : "Changed"} ${role} (${held})`;
+      ? t("admin.people.audit.nobody_held_it")
+      : t("admin.people.audit.held_through_n_grants", { grants: entry.grants });
+  return `${entry.kind === "role_created" ? t("admin.people.audit.made") : t("admin.people.audit.changed")} ${role} (${held})`;
 }
 
 const DEED_NOW: Readonly<Record<string, string>> = {
   missing: "missing",
-  sent: "sent to the donor",
+  get sent() {
+    return t("admin.people.audit.sent_to_the_donor");
+  },
   signed: "signed",
-  not_needed: "not needed",
+  get not_needed() {
+    return t("admin.people.audit.not_needed");
+  },
 };
 
 /** "Marked the deed of gift for accession 2026.014 signed (signed on 2026-03-20; it was sent to the donor)". */
 function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
-  const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+  const number =
+    entry.number === null
+      ? t("admin.people.audit.an_accession")
+      : t("admin.people.audit.accession_number", { number: entry.number });
   const to = DEED_NOW[entry.to] ?? entry.to;
-  const day = entry.signedOn === null ? null : `signed on ${entry.signedOn}`;
+  const day =
+    entry.signedOn === null
+      ? null
+      : t("admin.people.audit.signed_on_signed_on", { signedOn: entry.signedOn });
   // The status stayed: only the signing day was corrected or taken off.
   if (entry.from === entry.to) {
-    return `Changed the signing day of the deed of gift for ${number} (${day ?? "no day now"})`;
+    return t("admin.people.audit.changed_the_signing_day_of_the", {
+      number,
+      day: day ?? t("admin.people.audit.no_day_now"),
+    });
   }
-  const was = entry.from === null ? null : `it was ${DEED_NOW[entry.from] ?? entry.from}`;
+  const was =
+    entry.from === null
+      ? null
+      : t("admin.people.audit.it_was_from", { from: DEED_NOW[entry.from] ?? entry.from });
   const notes = [day, was].filter((n) => n !== null);
-  return `Marked the deed of gift for ${number} ${to}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
+  return t("admin.people.audit.marked_the_deed_of_gift_for", {
+    number,
+    to,
+    what: notes.length === 0 ? "" : ` (${notes.join("; ")})`,
+  });
 }
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
@@ -353,13 +494,19 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     });
   }
   if (entry.type === "site_rights_choices") {
-    const site = sites.get(entry.siteId) ?? "a site";
+    const site = sites.get(entry.siteId) ?? t("admin.people.audit.a_site");
     const n = entry.hiddenCount;
-    return `Changed the rights choices of ${site}: ${n === 0 ? "none" : String(n)} hidden`;
+    return t("admin.people.audit.changed_the_rights_choices_of_site", {
+      site,
+      what: n === 0 ? t("admin.people.audit.none") : String(n),
+    });
   }
   if (entry.type === "site_footer_credit") {
-    const site = sites.get(entry.siteId) ?? "a site";
-    return `${entry.shown ? "Showed" : "Hid"} “Powered by Oculus” in the footer of ${site}`;
+    const site = sites.get(entry.siteId) ?? t("admin.people.audit.a_site");
+    return t("admin.people.audit.what_powered_by_oculus_in_the", {
+      what: entry.shown ? t("admin.people.audit.showed") : t("admin.people.audit.hid"),
+      site,
+    });
   }
   if (entry.type === "site_languages") {
     return t("audit.site_languages", {
@@ -369,20 +516,30 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     });
   }
   if (entry.type === "site_advanced_design") {
-    const site = sites.get(entry.siteId) ?? "a site";
-    return `Turned Advanced design ${entry.enabled ? "on" : "off"} for ${site}`;
+    const site = sites.get(entry.siteId) ?? t("admin.people.audit.a_site");
+    return t("admin.people.audit.turned_advanced_design_what_for_site", {
+      what: entry.enabled ? t("admin.people.audit.on") : t("admin.people.audit.off"),
+      site,
+    });
   }
   if (entry.type === "site_public_access") {
-    const site = sites.get(entry.siteId) ?? "a site";
-    return `${PUBLIC_ACCESS_EVENTS[entry.access] ?? "Set the public access of"} ${site}`;
+    const site = sites.get(entry.siteId) ?? t("admin.people.audit.a_site");
+    return `${PUBLIC_ACCESS_EVENTS[entry.access] ?? t("admin.people.audit.set_the_public_access_of")} ${site}`;
   }
   if (entry.type === "site_password") {
-    return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
+    return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? t("admin.people.audit.a_site")}`;
   }
   if (entry.type === "custom_role") return customRoleText(entry);
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
-    return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
+    return t("admin.people.audit.what_title_kb_kb", {
+      what:
+        entry.kind === "removed"
+          ? t("admin.people.audit.removed_a_file_from")
+          : t("admin.people.audit.attached_a_file_to"),
+      title: recordName(entry.title),
+      kb,
+    });
   }
   if (entry.type === "file_hold") return fileHoldText(entry);
   if (entry.type === "track") return trackText(entry);
@@ -405,51 +562,83 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "two_step_reset") return t("audit.two_step_reset.lost_code_link");
   if (entry.type === "image_adjustment") return imageAdjustmentText(entry);
   if (entry.type === "api_key" || entry.type === "sync_key") {
-    const what = entry.type === "sync_key" ? "sync key" : "API key";
-    const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;
-    const hint = entry.hint === null ? "" : ` (ending ${entry.hint})`;
-    return `${entry.kind === "revoked" ? "Revoked" : "Made"} ${name}${hint}`;
+    const kind = `${entry.type}_${entry.kind === "revoked" ? "revoked" : "made"}`;
+    const done =
+      entry.name === null
+        ? t(`admin.people.audit.key.${kind}`)
+        : t(`admin.people.audit.named_key.${kind}`, { name: entry.name });
+    return entry.hint === null
+      ? done
+      : `${done} ${t("admin.people.audit.ending_hint", { hint: entry.hint })}`;
   }
   if (entry.type === "move") {
-    return `Moved ${recordName(entry.title)} to ${entry.locationName === null ? "a location" : `“${entry.locationName}”`}`;
+    return t("admin.people.audit.moved_title_to_what", {
+      title: recordName(entry.title),
+      what:
+        entry.locationName === null
+          ? t("admin.people.audit.a_location")
+          : `“${entry.locationName}”`,
+    });
   }
   if (entry.type === "accession") {
-    const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
-    return `${entry.version === 1 ? "Added" : "Saved"} ${number} (version ${String(entry.version)})`;
+    const number =
+      entry.number === null
+        ? t("admin.people.audit.an_accession")
+        : t("admin.people.audit.accession_number", { number: entry.number });
+    return t("admin.people.audit.saved_number_version_version", { version: entry.version, number });
   }
   if (entry.type === "deed_scan") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
-    const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
-    return `${entry.kind === "removed" ? "Removed a deed scan from" : "Attached a deed scan to"} ${number} (${String(kb)} KB)`;
+    const number =
+      entry.number === null
+        ? t("admin.people.audit.an_accession")
+        : t("admin.people.audit.accession_number", { number: entry.number });
+    return t("admin.people.audit.what_number_kb_kb", {
+      what:
+        entry.kind === "removed"
+          ? t("admin.people.audit.removed_a_deed_scan_from")
+          : t("admin.people.audit.attached_a_deed_scan_to"),
+      number,
+      kb,
+    });
   }
   if (entry.type === "deed") return deedText(entry);
   if (entry.type === "scan") return scanText(entry);
   if (entry.type === "share") {
     const site =
-      entry.targetSiteId === null ? "" : ` with ${sites.get(entry.targetSiteId) ?? "another site"}`;
+      entry.targetSiteId === null
+        ? ""
+        : ` ${t("admin.people.audit.with_target_site_id", { targetSiteId: sites.get(entry.targetSiteId) ?? t("admin.people.audit.another_site") })}`;
     const item =
       entry.title !== null
         ? `“${entry.title}”`
         : entry.deleted === true
-          ? "a deleted record"
-          : "a shared item";
+          ? t("admin.people.audit.a_deleted_record")
+          : t("admin.people.audit.a_shared_item");
     return `${SHARE_STEPS[entry.kind] ?? entry.kind} ${item}${site}`;
   }
   if (entry.type === "system" && Object.hasOwn(FILE_EVENTS, entry.kind)) {
     const n = entry.files ?? 0;
     const mb = ((entry.bytes ?? 0) / (1024 * 1024)).toFixed(1);
-    return `${FILE_EVENTS[entry.kind] ?? entry.kind} ${String(n)} file${n === 1 ? "" : "s"} (${mb} MB)`;
+    return t("admin.people.audit.kind_n_files_mb_mb", {
+      kind: FILE_EVENTS[entry.kind] ?? entry.kind,
+      n,
+      mb,
+    });
   }
   if (entry.type === "system" && entry.kind === "second_factors_key_lost") {
     const n = entry.factors ?? 0;
-    return `Reset two-step sign-in for everyone after the secret key was lost: ${String(n)} set-up${n === 1 ? "" : "s"} revoked`;
+    return t("admin.people.audit.reset_two_step_sign_in_for", { n });
   }
   if (entry.type === "system") {
     // Automatic updates (T-106b, D-208).
-    if (entry.kind === "automatic_updates_on") return "Turned automatic updates on";
-    if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
+    if (entry.kind === "automatic_updates_on")
+      return t("admin.people.audit.turned_automatic_updates_on");
+    if (entry.kind === "automatic_updates_off")
+      return t("admin.people.audit.turned_automatic_updates_off");
     // "Check my setup" (S-418, D-563): who asked and when, never the address.
-    if (entry.kind === "setup_test_mail") return "Sent a test message from Check my setup";
+    if (entry.kind === "setup_test_mail")
+      return t("admin.people.audit.sent_a_test_message_from_check");
     // The database owner's sign-in kept on the server (S-599, D-751).
     if (
       entry.kind === "owner_sign_in_saved" ||
@@ -464,29 +653,37 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     }
     // Scheduled backups (T-130, D-284).
     if (entry.kind === "backups_changed")
-      return "Changed backups (the schedule, or a backup asked for)";
+      return t("admin.people.audit.changed_backups_the_schedule_or_a");
     if (entry.kind === "backup_link_made" || entry.kind === "backup_downloaded") {
       const mb = ((entry.bytes ?? 0) / (1024 * 1024)).toFixed(1);
       return entry.kind === "backup_link_made"
-        ? `Made a download link for a backup (${mb} MB)`
-        : `Downloaded a backup (${mb} MB)`;
+        ? t("admin.people.audit.made_a_download_link_for_a", { mb })
+        : t("admin.people.audit.downloaded_a_backup_mb_mb", { mb });
     }
     if (entry.kind === "update_downloaded") {
-      return `Downloaded and checked Oculus ${entry.version}, which changes the database: it waits for the command on the server`;
+      return t("admin.people.audit.downloaded_and_checked_oculus_version_which", {
+        version: entry.version,
+      });
     }
     if (entry.kind === "update_failed") {
-      return `An automatic update to Oculus ${entry.version} failed`;
+      return t("admin.people.audit.an_automatic_update_to_oculus_version", {
+        version: entry.version,
+      });
     }
     const label = Object.hasOwn(SYSTEM_EVENTS, entry.kind) ? SYSTEM_EVENTS[entry.kind] : undefined;
-    const before = entry.fromVersion ?? "a development build";
-    return `${label ?? entry.kind} ${entry.version} (from ${before})`;
+    const before = entry.fromVersion ?? t("admin.people.audit.a_development_build");
+    return t("admin.people.audit.label_version_from_before", {
+      label: label ?? entry.kind,
+      version: entry.version,
+      before,
+    });
   }
   if (entry.type === "record") {
-    const title = entry.title ?? "a record";
-    const version = `version ${String(entry.version)}`;
+    const title = entry.title ?? t("admin.people.audit.a_record");
+    const version = t("admin.people.audit.version_version", { version: entry.version });
     const action =
       entry.action === "restore" ? t("admin.people.audit.restored") : ACTIONS[entry.action];
-    return `${action ?? entry.action} “${title}” (${version}${entry.deleted ? ", since deleted" : ""})`;
+    return `${action ?? entry.action} “${title}” (${version}${entry.deleted ? `, ${t("admin.people.audit.since_deleted")}` : ""})`;
   }
   const subject = entry.subjectName ?? entry.invitedEmail ?? "someone";
   const role =
@@ -674,18 +871,22 @@ export function Audit() {
                     {e.type === "record"
                       ? [
                           e.changedFields.length > 0
-                            ? `Changed: ${e.changedFields.join(", ")}`
+                            ? t("admin.people.audit.changed_changed_fields", {
+                                changedFields: e.changedFields.join(", "),
+                              })
                             : "",
-                          e.reason === null ? "" : `Reason: ${e.reason}`,
+                          e.reason === null
+                            ? ""
+                            : t("admin.people.audit.reason_reason", { reason: e.reason }),
                         ]
                           .filter(Boolean)
                           .join(". ")
                       : e.type === "definition" && e.changes.length > 0
-                        ? `Changed: ${e.changes.join(", ")}`
+                        ? t("admin.people.audit.changed_changes", { changes: e.changes.join(", ") })
                         : e.type === "scan" && e.reason !== null
-                          ? `Reason: ${e.reason}`
+                          ? t("admin.people.audit.reason_reason", { reason: e.reason })
                           : e.type === "custom_role"
-                            ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
+                            ? `${e.kind === "role_deleted" ? t("admin.people.audit.it_allowed") : t("admin.people.audit.it_allows")}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
                             : ""}
                   </td>
                 </tr>

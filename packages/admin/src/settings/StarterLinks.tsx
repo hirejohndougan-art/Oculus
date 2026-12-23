@@ -27,12 +27,19 @@ import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { TEMPLATE_KEY, issuesOf } from "./templateForm";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** The three starter fields' labels, as core's `STARTER_LINK_FIELDS` has them. */
 export const STARTER_LINK_LABELS: Readonly<Record<string, string>> = {
-  creator_agent: "Creator (linked record)",
-  place_link: "Place (linked record)",
-  related_items: "Related items",
+  get creator_agent() {
+    return t("admin.settings.starter_links.creator_linked_record");
+  },
+  get place_link() {
+    return t("admin.settings.starter_links.place_linked_record");
+  },
+  get related_items() {
+    return t("admin.settings.starter_links.related_items");
+  },
 };
 
 export interface StarterLinksPlan {
@@ -95,21 +102,28 @@ export function StarterLinksScreen() {
   ) {
     return (
       <Note tone="amber">
-        There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">
-          {t("admin.settings.starter_links.back_to_the_templates")}
-        </TextLink>
+        {tx("admin.settings.starter_links.there_is_no_template_with_that", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/templates">
+              {t("admin.settings.starter_links.back_to_the_templates")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
   if (plan.error instanceof ApiError && plan.error.code === "not_permitted") {
-    return <Note tone="amber">Only system managers can add the starter link fields. {back}</Note>;
+    return (
+      <Note tone="amber">
+        {tx("admin.settings.starter_links.only_system_managers_can_add_the", { back })}
+      </Note>
+    );
   }
   if (refusedWith.includes("not_item_template")) {
     return (
       <Note tone="blue">
-        The starter link fields are for templates of objects, archival units or digital assets, and
-        this template is for something else. {back}
+        {tx("admin.settings.starter_links.the_starter_link_fields_are_for", { back })}
       </Note>
     );
   }
@@ -156,7 +170,9 @@ function AddForm(props: {
   const queries = useQueryClient();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const reauth = useReauthenticated("To add the starter link fields to this template");
+  const reauth = useReauthenticated(
+    t("admin.settings.starter_links.to_add_the_starter_link_fields"),
+  );
   const key = plan.templateKey;
   const conflict = problem instanceof ApiError && problem.code === "version_conflict";
   const partial =
@@ -209,12 +225,21 @@ function AddForm(props: {
       <div className={records.layout}>
         <div className={records.panel}>
           <div>
-            <TextLink href={`/settings/templates/${key}`}>← Back to the template</TextLink>
-            <h2 className={records.sectionTitle}>Starter link fields for {key}</h2>
+            <TextLink href={`/settings/templates/${key}`}>
+              {"← "}
+              {t("admin.settings.starter_links.back_to_the_template")}
+            </TextLink>
+            <h2 className={records.sectionTitle}>
+              {t("admin.settings.starter_links.starter_link_fields_for_key", { key })}
+            </h2>
             <p className={records.meta}>
               {t("admin.settings.starter_links.the_starter_item_template_has")}
             </p>
-            <p className={records.meta}>Template version {plan.templateVersion}</p>
+            <p className={records.meta}>
+              {t("admin.settings.starter_links.template_version_template_version", {
+                templateVersion: plan.templateVersion,
+              })}
+            </p>
           </div>
 
           <div aria-live="polite">
@@ -223,10 +248,10 @@ function AddForm(props: {
                 {t("admin.settings.starter_links.done")}
                 {added.fieldsAdded.length === 0
                   ? t("admin.settings.starter_links.no_field_needed_adding")
-                  : ` Fields added: ${added.fieldsAdded.map(fieldName).join(", ")}.`}
+                  : ` ${t("admin.settings.starter_links.fields_added_fields_added", { fieldsAdded: added.fieldsAdded.map(fieldName).join(", ") })}`}
                 {added.mappingAdded.length === 0
                   ? ""
-                  : ` Dublin Core gained ${added.mappingAdded.map((e) => `${fieldName(e.field)} as ${e.term}`).join(", ")}.`}
+                  : ` ${t("admin.settings.starter_links.dublin_core_gained_mapping_added", { mappingAdded: added.mappingAdded.map((e) => t("admin.settings.starter_links.field_as_term", { field: fieldName(e.field), term: e.term })).join(", ") })}`}
               </Note>
             )}
           </div>
@@ -319,7 +344,7 @@ function AddForm(props: {
           <ConfirmPanel
             isOpen={asking}
             title={t("admin.settings.starter_links.add_the_starter_link_fields_2")}
-            confirmLabel="Add them"
+            confirmLabel={t("admin.settings.starter_links.add_them")}
             busy={busy}
             onConfirm={() => {
               void add();
@@ -332,12 +357,23 @@ function AddForm(props: {
             <p>
               {plan.fieldsToAdd.length === 0
                 ? t("admin.settings.starter_links.the_template_has_every_field")
-                : `The template gains ${String(plan.fieldsToAdd.length)} public ${plan.fieldsToAdd.length === 1 ? "field" : "fields"}: ${plan.fieldsToAdd.map(fieldName).join(", ")}.`}
+                : t("admin.settings.starter_links.the_template_gains_n_public_fields", {
+                    fieldsToAdd: plan.fieldsToAdd.length,
+                    fieldsToAdd2: plan.fieldsToAdd.map(fieldName).join(", "),
+                  })}
             </p>
             {plan.mappingToAdd.length === 0 ? null : (
               <p>
-                Dublin Core gains{" "}
-                {plan.mappingToAdd.map((e) => `${fieldName(e.field)} as ${e.term}`).join(", ")}.
+                {t("admin.settings.starter_links.dublin_core_gains_mapping_to_add", {
+                  mappingToAdd: plan.mappingToAdd
+                    .map((e) =>
+                      t("admin.settings.starter_links.field_as_term", {
+                        field: fieldName(e.field),
+                        term: e.term,
+                      }),
+                    )
+                    .join(", "),
+                })}
               </p>
             )}
           </ConfirmPanel>

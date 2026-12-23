@@ -151,7 +151,10 @@ export function Person() {
     (g.siteId !== null && g.role !== "site_manager" && rights.manageSites.includes(g.siteId));
   const grantSites: [string, string][] = rights.manageAccounts
     ? [...sites.entries()]
-    : rights.manageSites.map((s) => [s, sites.get(s) ?? "A site you manage"]);
+    : rights.manageSites.map((s) => [
+        s,
+        sites.get(s) ?? t("admin.people.person.a_site_you_manage"),
+      ]);
   const grantable = (roles.data ?? []).filter((r) => r.grantable);
   const path = `/api/people/${encodeURIComponent(person.userId)}`;
 
@@ -166,15 +169,20 @@ export function Person() {
             <p className={frame.lead}>
               {person.email}
               {person.disabled === true ? (
-                <span className={`${styles.pill} ${styles.pillRed}`}> Disabled</span>
+                <span className={`${styles.pill} ${styles.pillRed}`}>
+                  {" "}
+                  {t("admin.people.person.disabled")}
+                </span>
               ) : null}
               {person.systemAdmin === true ? (
-                <span className={styles.pill}> System manager</span>
+                <span className={styles.pill}> {t("admin.people.person.system_manager")}</span>
               ) : null}
             </p>
             <p className={styles.muted}>
-              Member since {when(person.addedAt ?? null)}. Last signed in{" "}
-              {when(person.lastSignInAt ?? null)}.
+              {t("admin.people.person.member_since_added_at_last_signed", {
+                addedAt: when(person.addedAt ?? null),
+                lastSignInAt: when(person.lastSignInAt ?? null),
+              })}
             </p>
           </>
         )}
@@ -208,8 +216,10 @@ export function Person() {
                 {open === `revoke:${g.id}` ? (
                   <Confirm
                     id={`revoke-${g.id}`}
-                    title={`Remove ${grantText(g, sites)}?`}
-                    confirmLabel="Remove the role"
+                    title={t("admin.people.person.remove_grant_text", {
+                      grantText: grantText(g, sites),
+                    })}
+                    confirmLabel={t("admin.people.person.remove_the_role")}
                     isDisabled={busy}
                     onCancel={() => {
                       setOpen(undefined);
@@ -219,7 +229,7 @@ export function Person() {
                         await api(`/api/role-assignments/${encodeURIComponent(g.id)}`, {
                           method: "DELETE",
                         });
-                        return "The role was removed.";
+                        return t("admin.people.person.the_role_was_removed");
                       })
                     }
                   >
@@ -243,7 +253,7 @@ export function Person() {
                   body: { role: newRole, siteId: newSite === "*" ? null : newSite, scope: null },
                 });
                 setNewRole("");
-                return "The role was given.";
+                return t("admin.people.person.the_role_was_given");
               });
             }}
           >
@@ -310,13 +320,15 @@ export function Person() {
           </h2>
           <p>
             {secondStep.inUse
-              ? `Set up ${when(secondStep.enrolledAt)}${
-                  secondStep.method === "email"
-                    ? ", with codes sent by email"
-                    : secondStep.method === "authenticator"
-                      ? ", with an authenticator app"
-                      : ""
-                }.`
+              ? t("admin.people.person.set_up_enrolled_at_what", {
+                  enrolledAt: when(secondStep.enrolledAt),
+                  what:
+                    secondStep.method === "email"
+                      ? `, ${t("admin.people.person.with_codes_sent_by_email")}`
+                      : secondStep.method === "authenticator"
+                        ? `, ${t("admin.people.person.with_an_authenticator_app")}`
+                        : "",
+                })
               : t("admin.people.person.not_in_use_never_set")}
           </p>
           {person.systemAdmin === true && secondStep.inUse && secondStep.method === "email" ? (
@@ -324,28 +336,26 @@ export function Person() {
           ) : null}
           {secondStep.recentAlerts > 0 ? (
             <Note tone="amber">
-              Someone typed wrong codes for this account {String(secondStep.recentAlerts)}{" "}
-              {secondStep.recentAlerts === 1
-                ? t("admin.people.person.time")
-                : t("admin.people.person.times")}{" "}
-              in the last 30 days (last {when(secondStep.lastAlertAt)}). If it wasn't them, their
-              password may be known to someone else.
+              {t("admin.people.person.someone_typed_wrong_codes_for_this", {
+                recentAlerts: secondStep.recentAlerts,
+                lastAlertAt: when(secondStep.lastAlertAt),
+              })}
             </Note>
           ) : null}
           {secondStep.alerts !== undefined && secondStep.alerts.length > 0 ? (
             <ul aria-label={t("admin.people.person.recent_wrong_code_alerts")}>
               {secondStep.alerts.map((a) => (
                 <li key={`${a.at}-${String(a.failures)}`}>
-                  {when(a.at)}: {String(a.failures)} wrong{" "}
-                  {a.failures === 1
-                    ? t("admin.people.person.code")
-                    : t("admin.people.person.codes")}
-                  {", "}
-                  {a.notice === "emailed"
-                    ? t("admin.people.person.emailed_to_them_and_the")
-                    : a.notice === "covered"
-                      ? t("admin.people.person.covered_by_an_earlier_email")
-                      : t("admin.people.person.email_not_sent_yet")}
+                  {t("admin.people.person.at_n_wrong_codes_what", {
+                    at: when(a.at),
+                    failures: a.failures,
+                    what:
+                      a.notice === "emailed"
+                        ? t("admin.people.person.emailed_to_them_and_the")
+                        : a.notice === "covered"
+                          ? t("admin.people.person.covered_by_an_earlier_email")
+                          : t("admin.people.person.email_not_sent_yet"),
+                  })}
                 </li>
               ))}
             </ul>
@@ -365,7 +375,7 @@ export function Person() {
             <Confirm
               id="two-step"
               title={t("admin.people.person.reset_their_two_step_sign")}
-              confirmLabel="Reset two-step sign-in"
+              confirmLabel={t("admin.people.person.reset_two_step_sign_in_2")}
               isDisabled={busy || passwordCantReset || (!passwordOnly && adminCode.trim() === "")}
               onCancel={() => {
                 setOpen(undefined);
@@ -386,15 +396,15 @@ export function Person() {
                   );
                   setAdminCode("");
                   return reply.delivered
-                    ? "Two-step sign-in was reset. They are signed out everywhere, and a set-up code is on its way to their email."
-                    : "Two-step sign-in was reset and they are signed out, but the email didn't go. Reset again to send a new one.";
+                    ? t("admin.people.person.two_step_sign_in_was_reset")
+                    : t("admin.people.person.two_step_sign_in_was_reset_2");
                 })
               }
             >
               <p>
-                Their authenticator and recovery codes stop working and they are signed out
-                everywhere. They set it up again with a one-time code sent to their email
-                {passwordOnly ? t("admin.people.person.or_while_the_sign_in") : ""}.
+                {t("admin.people.person.their_authenticator_and_recovery_codes_stop", {
+                  what: passwordOnly ? t("admin.people.person.or_while_the_sign_in") : "",
+                })}
               </p>
               {passwordCantReset ? (
                 <Note tone="amber">{t("admin.people.person.you_sign_in_with_your")}</Note>
@@ -433,7 +443,7 @@ export function Person() {
             <Confirm
               id="password"
               title={t("admin.people.person.send_them_a_password_reset")}
-              confirmLabel="Send the link"
+              confirmLabel={t("admin.people.person.send_the_link")}
               isDisabled={busy || (!secondStep.inUse && !confirmedIdentity)}
               onCancel={() => {
                 setOpen(undefined);
@@ -443,7 +453,7 @@ export function Person() {
                   await api(`${path}/password-reset`, {
                     body: secondStep.inUse ? {} : { confirmMailboxOnly: true },
                   });
-                  return "A reset link is on its way to their email. It works for 30 minutes.";
+                  return t("admin.people.person.a_reset_link_is_on_its");
                 })
               }
             >
@@ -485,7 +495,10 @@ export function Person() {
                     {s.stage === "second_step" ? t("admin.people.person.waiting_for_a_code") : ""}
                   </span>
                   <span className={styles.muted}>
-                    Signed in {when(s.signedInAt)}, last used {when(s.lastSeenAt)}
+                    {t("admin.people.person.signed_in_signed_in_at_last", {
+                      signedInAt: when(s.signedInAt),
+                      lastSeenAt: when(s.lastSeenAt),
+                    })}
                   </span>
                 </li>
               ))}
@@ -505,7 +518,7 @@ export function Person() {
             <Confirm
               id="sessions"
               title={t("admin.people.person.sign_them_out_everywhere_2")}
-              confirmLabel="Sign them out"
+              confirmLabel={t("admin.people.person.sign_them_out")}
               isDisabled={busy}
               onCancel={() => {
                 setOpen(undefined);
@@ -513,7 +526,7 @@ export function Person() {
               onConfirm={() =>
                 void act(async () => {
                   const reply = await api<{ ended: number }>(`${path}/end-sessions`, { body: {} });
-                  return `Signed out of ${String(reply.ended)} ${reply.ended === 1 ? "session" : "sessions"}.`;
+                  return t("admin.people.person.signed_out_of_n_sessions", { ended: reply.ended });
                 })
               }
             >
@@ -545,11 +558,15 @@ export function Person() {
               return (
                 <div key={r.id}>
                   <Note tone="amber">
-                    {r.requestedByName} asked {when(r.requestedAt)} to{" "}
-                    {r.action === "demote"
-                      ? t("admin.people.person.make_them_an_ordinary_account")
-                      : t("admin.people.person.disable_their_account")}
-                    . It waits for another system manager to confirm it, until {when(r.expiresAt)}.
+                    {t("admin.people.person.requested_by_name_asked_requested_at", {
+                      requestedByName: r.requestedByName,
+                      requestedAt: when(r.requestedAt),
+                      what:
+                        r.action === "demote"
+                          ? t("admin.people.person.make_them_an_ordinary_account")
+                          : t("admin.people.person.disable_their_account"),
+                      expiresAt: when(r.expiresAt),
+                    })}
                   </Note>
                   <div className={styles.actions}>
                     {mine ? null : (
@@ -582,7 +599,7 @@ export function Person() {
                           ? t("admin.people.person.confirm_they_stop_being_a")
                           : t("admin.people.person.confirm_disable_this_system_manager")
                       }
-                      confirmLabel="Confirm"
+                      confirmLabel={t("admin.people.person.confirm_2")}
                       isDisabled={busy || adminCode.trim() === ""}
                       onCancel={() => {
                         setOpen(undefined);
@@ -600,8 +617,8 @@ export function Person() {
                             queryKey: ["system-manager-removals"],
                           });
                           return r.action === "demote"
-                            ? "Done: they are no longer a system manager, and they are signed out."
-                            : "Done: their account is disabled and signed out everywhere.";
+                            ? t("admin.people.person.done_they_are_no_longer_a")
+                            : t("admin.people.person.done_their_account_is_disabled_and");
                         })
                       }
                     >
@@ -619,7 +636,7 @@ export function Person() {
                     <Confirm
                       id={`cancel-${r.id}`}
                       title={t("admin.people.person.cancel_this_request")}
-                      confirmLabel="Cancel the request"
+                      confirmLabel={t("admin.people.person.cancel_the_request_2")}
                       isDisabled={busy}
                       onCancel={() => {
                         setOpen(undefined);
@@ -635,7 +652,7 @@ export function Person() {
                           await queries.invalidateQueries({
                             queryKey: ["system-manager-removals"],
                           });
-                          return "The request is cancelled. Nothing changed.";
+                          return t("admin.people.person.the_request_is_cancelled_nothing_changed");
                         })
                       }
                     />
@@ -760,7 +777,7 @@ export function Person() {
             <Confirm
               id="make-manager"
               title={t("admin.people.person.make_them_a_system_manager")}
-              confirmLabel="Make a system manager"
+              confirmLabel={t("admin.people.person.make_a_system_manager_2")}
               isDisabled={busy || adminCode.trim() === ""}
               onCancel={() => {
                 setOpen(undefined);
@@ -772,7 +789,7 @@ export function Person() {
                   });
                   setAdminCode("");
                   await queries.invalidateQueries({ queryKey: ["system-manager-requests"] });
-                  return "They are a system manager now. They are signed out, and sign in again as one.";
+                  return t("admin.people.person.they_are_a_system_manager_now");
                 })
               }
             >
@@ -790,7 +807,7 @@ export function Person() {
             <Confirm
               id="remove-manager"
               title={t("admin.people.person.ask_another_system_manager_to")}
-              confirmLabel="Ask"
+              confirmLabel={t("admin.people.person.ask")}
               isDisabled={busy}
               onCancel={() => {
                 setOpen(undefined);
@@ -801,7 +818,7 @@ export function Person() {
                     body: { action: removeAction, confirm: true },
                   });
                   await queries.invalidateQueries({ queryKey: ["system-manager-removals"] });
-                  return "Asked. Another system manager confirms it from this page within seven days.";
+                  return t("admin.people.person.asked_another_system_manager_confirms_it");
                 })
               }
             >
@@ -816,7 +833,7 @@ export function Person() {
                       setRemoveAction("demote");
                     }}
                   />{" "}
-                  They stop being a system manager (their account and roles stay)
+                  {t("admin.people.person.they_stop_being_a_system_manager")}
                 </label>
                 <label>
                   <input
@@ -827,7 +844,7 @@ export function Person() {
                       setRemoveAction("disable");
                     }}
                   />{" "}
-                  Their account is disabled (and they stop being a system manager)
+                  {t("admin.people.person.their_account_is_disabled_and_they")}
                 </label>
               </fieldset>
               <p>{t("admin.people.person.nothing_changes_until_another_system")}</p>
@@ -865,7 +882,11 @@ export function Person() {
                   ? t("admin.people.person.disable_this_account")
                   : t("admin.people.person.enable_this_account")
               }
-              confirmLabel={open === "disable" ? "Disable the account" : "Enable the account"}
+              confirmLabel={
+                open === "disable"
+                  ? t("admin.people.person.disable_the_account_2")
+                  : t("admin.people.person.enable_the_account_2")
+              }
               isDisabled={busy}
               onCancel={() => {
                 setOpen(undefined);
@@ -875,8 +896,8 @@ export function Person() {
                   const disabling = open === "disable";
                   await api(`${path}/${disabling ? "disable" : "enable"}`, { body: {} });
                   return disabling
-                    ? "The account is disabled and signed out everywhere."
-                    : "The account is enabled. They sign in again.";
+                    ? t("admin.people.person.the_account_is_disabled_and_signed")
+                    : t("admin.people.person.the_account_is_enabled_they_sign");
                 })
               }
             >
@@ -899,40 +920,42 @@ function describe(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "not_permitted":
-      return "You can't make that change.";
+      return t("admin.people.person.you_can_t_make_that_change");
     case "not_found":
-      return "That person or role isn't there any more. Reload the page.";
+      return t("admin.people.person.that_person_or_role_isn_t");
     case "last_system_manager":
-      return "This is the last active system manager, so the account stays enabled.";
+      return t("admin.people.person.this_is_the_last_active_system");
     case "already_asked":
-      return "That has been asked for already: it waits for another system manager.";
+      return t("admin.people.person.that_has_been_asked_for_already");
     case "removal_closed":
-      return "That request was confirmed, cancelled or is more than a week old. Reload the page.";
+      return t("admin.people.person.that_request_was_confirmed_cancelled_or");
     case "second_manager_required":
-      return "Another system manager must confirm disabling a system manager.";
+      return t("admin.people.person.another_system_manager_must_confirm_disabling");
     case "ask_another_system_manager":
       return t("people.grant.needs_second");
     case "no_second_system_manager":
       return t("people.grant.only_one");
     case "cannot_remove":
-      return "The first account is always a system manager.";
+      return t("admin.people.person.the_first_account_is_always_a");
     case "already_granted":
-      return "They already have that role there.";
+      return t("admin.people.person.they_already_have_that_role_there");
     case "invalid_code":
-      return "That code isn't right. Use a new code from your app, or a recovery code.";
+      return t("admin.people.person.that_code_isn_t_right_use");
     case "delivery_failed":
     case "delivery_failed_may_be_pending":
-      return "The email couldn't be sent. Try again.";
+      return t("admin.people.person.the_email_couldn_t_be_sent");
     case "delivery_unavailable":
-      return "Oculus can't send email yet, so this can't be done.";
+      return t("admin.people.person.oculus_can_t_send_email_yet");
     case "account_disabled":
-      return "The account is disabled. Enable it first.";
+      return t("admin.people.person.the_account_is_disabled_enable_it");
     case "invalid": {
       const issues = error.body.issues;
       const first = Array.isArray(issues)
         ? (issues[0] as { message?: unknown } | undefined)
         : undefined;
-      return typeof first?.message === "string" ? first.message : "Check the form and try again.";
+      return typeof first?.message === "string"
+        ? first.message
+        : t("admin.people.person.check_the_form_and_try_again");
     }
     default:
       return problemText(error);

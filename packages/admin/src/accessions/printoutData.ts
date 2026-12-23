@@ -7,6 +7,7 @@
  * names donors, so it is never part of a public site.
  */
 import { DEED_LABELS, METHOD_LABELS, type Accession, type AccessionView } from "./model";
+import { t } from "../i18n";
 
 /** The register's rows: oldest first, by the day received, then by number. */
 export function registerOrder(rows: readonly AccessionView[]): Accession[] {
@@ -42,15 +43,16 @@ export function deedText(accession: Accession): string {
     : label;
 }
 
-export const REGISTER_COLUMNS = [
-  "Accession",
-  "Received",
-  "Donor or source",
-  "Method",
-  "Materials",
-  "Deed of gift",
-  "Records",
-] as const;
+export const REGISTER_COLUMNS = () =>
+  [
+    t("admin.accessions.printout_data.accession"),
+    t("admin.accessions.printout_data.received"),
+    t("admin.accessions.printout_data.donor_or_source"),
+    t("admin.accessions.printout_data.method"),
+    t("admin.accessions.printout_data.materials"),
+    t("admin.accessions.printout_data.deed_of_gift"),
+    t("admin.accessions.printout_data.records"),
+  ] as const;
 
 /** One register row as text, in REGISTER_COLUMNS' order. */
 export function registerRow(accession: Accession): string[] {
@@ -79,7 +81,7 @@ export function csvCell(value: string): string {
 
 /** The register as CSV, with a header row and CRLF line ends. */
 export function registerCsv(rows: readonly Accession[]): string {
-  const lines = [[...REGISTER_COLUMNS], ...rows.map(registerRow)];
+  const lines = [[...REGISTER_COLUMNS()], ...rows.map(registerRow)];
   return lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
@@ -125,26 +127,45 @@ export function defaultLetter(input: {
   readonly receivedText: string;
 }): LetterDraft {
   const { accession } = input;
-  const what = accession.materials.trim() === "" ? "the materials" : accession.materials.trim();
+  const what =
+    accession.materials.trim() === ""
+      ? t("admin.accessions.printout_data.the_materials")
+      : accession.materials.trim();
   const opening =
     accession.method === "gift"
-      ? `On behalf of ${input.organizationName}, thank you for your generous gift of ${what}`
+      ? t("admin.accessions.printout_data.on_behalf_of_organization_name_thank", {
+          organizationName: input.organizationName,
+          what,
+        })
       : accession.method === "bequest"
-        ? `On behalf of ${input.organizationName}, thank you for your part in the bequest of ${what}`
-        : `On behalf of ${input.organizationName}, thank you for entrusting us with ${what}`;
-  const received = input.receivedText === "" ? "" : `, received on ${input.receivedText}`;
+        ? t("admin.accessions.printout_data.on_behalf_of_organization_name_thank_2", {
+            organizationName: input.organizationName,
+            what,
+          })
+        : t("admin.accessions.printout_data.on_behalf_of_organization_name_thank_3", {
+            organizationName: input.organizationName,
+            what,
+          });
+  const received =
+    input.receivedText === ""
+      ? ""
+      : `, ${t("admin.accessions.printout_data.received_on_received_text", { receivedText: input.receivedText })}`;
   return {
     date: input.dateText,
     address: [accession.sourceAgent.label, input.address?.trim() ?? ""]
       .filter((l) => l !== "")
       .join("\n"),
-    salutation: `Dear ${accession.sourceAgent.label},`,
+    salutation: t("admin.accessions.printout_data.dear_source_agent", {
+      sourceAgent: accession.sourceAgent.label,
+    }),
     body:
       `${opening}${received}. ` +
-      `It is now part of our collection as accession ${accession.number.value}.\n\n` +
-      "Gifts like yours keep this history safe for the people who come after us. " +
-      "We are grateful for your trust and your generosity.",
-    closing: "With thanks,",
+      `${t("admin.accessions.printout_data.it_is_now_part_of_our", { number: accession.number.value })}
+
+` +
+      `${t("admin.accessions.printout_data.gifts_like_yours_keep_this_history")} ` +
+      t("admin.accessions.printout_data.we_are_grateful_for_your_trust"),
+    closing: t("admin.accessions.printout_data.with_thanks"),
     signer: input.signer,
     signerTitle: "",
   };

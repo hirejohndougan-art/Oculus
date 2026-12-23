@@ -15,6 +15,7 @@ import records from "../records/Records.module.css";
 import { Problems as Refusals } from "./Settings";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 export type HostStatus = "ok" | "fallback" | "warning" | "stop";
 
@@ -39,10 +40,30 @@ const KEY = ["system-health"] as const;
 const STATUS: Readonly<
   Record<HostStatus, { readonly word: string; readonly tone: "green" | "blue" | "amber" }>
 > = {
-  ok: { word: "Works", tone: "green" },
-  fallback: { word: "Works another way", tone: "blue" },
-  warning: { word: "Something is missing", tone: "amber" },
-  stop: { word: "Can't work here", tone: "amber" },
+  ok: {
+    get word() {
+      return t("admin.settings.system_health.works");
+    },
+    tone: "green",
+  },
+  fallback: {
+    get word() {
+      return t("admin.settings.system_health.works_another_way");
+    },
+    tone: "blue",
+  },
+  warning: {
+    get word() {
+      return t("admin.settings.system_health.something_is_missing");
+    },
+    tone: "amber",
+  },
+  stop: {
+    get word() {
+      return t("admin.settings.system_health.can_t_work_here");
+    },
+    tone: "amber",
+  },
 };
 
 /** The order a person reads them in: what stops Oculus first. */
@@ -57,16 +78,19 @@ export function summaryOf(probes: readonly HostProbe[]): {
   if (stops > 0) {
     return {
       tone: "amber",
-      text: `${String(stops)} ${stops === 1 ? "thing stops" : "things stop"} Oculus from working fully here. Fix ${stops === 1 ? "it" : "them"} first.`,
+      text: t("admin.settings.system_health.n_things_stop_oculus_from_working", { stops }),
     };
   }
   if (warnings > 0) {
     return {
       tone: "amber",
-      text: `Oculus works here; ${String(warnings)} ${warnings === 1 ? "thing is" : "things are"} missing.`,
+      text: t("admin.settings.system_health.oculus_works_here_n_things_are", { warnings }),
     };
   }
-  return { tone: "green", text: "Everything Oculus needs works here." };
+  return {
+    tone: "green",
+    text: t("admin.settings.system_health.everything_oculus_needs_works_here"),
+  };
 }
 
 export function SystemHealth() {
@@ -116,7 +140,10 @@ export function SystemHealth() {
         </Button>
         {last === undefined ? null : (
           <span className={records.lead}>
-            Last checked {new Date(last.checkedAt).toLocaleString()}, Oculus {last.version}
+            {t("admin.settings.system_health.last_checked_value_oculus_version", {
+              value: new Date(last.checkedAt).toLocaleString(),
+              version: last.version,
+            })}
           </span>
         )}
       </div>
@@ -143,14 +170,19 @@ export function SystemHealth() {
                 <h3 className={records.sectionTitle}>{p.label}</h3>
                 <Note tone={STATUS[p.status].tone}>
                   <strong>{STATUS[p.status].word}.</strong>{" "}
-                  {p.using === "none" ? null : <>In use: {p.using}. </>}
+                  {p.using === "none" ? null : (
+                    <>{t("admin.settings.system_health.in_use_using", { using: p.using })} </>
+                  )}
                   {p.detail}
                 </Note>
                 {p.previous === undefined ? null : (
                   <p>
-                    <strong>{t("admin.settings.system_health.changed")}</strong>{" "}
-                    {new Date(p.previous.at).toLocaleDateString()}: it was &ldquo;
-                    {STATUS[p.previous.status].word}&rdquo;, using {p.previous.using}.
+                    {tx("admin.settings.system_health.name_to_locale_date_string_it", {
+                      name: <strong>{t("admin.settings.system_health.changed")}</strong>,
+                      toLocaleDateString: new Date(p.previous.at).toLocaleDateString(),
+                      word: STATUS[p.previous.status].word,
+                      using: p.previous.using,
+                    })}
                   </p>
                 )}
                 {p.fix === undefined || p.status === "ok" ? null : (

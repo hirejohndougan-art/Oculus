@@ -37,8 +37,12 @@ interface RecordSites {
 export const recordSitesKey = (recordId: string) => ["record", recordId, "sites"] as const;
 
 const PROBLEMS: Readonly<Record<string, string>> = {
-  not_published: "Only a published record is shown on other sites. Publish it first.",
-  home_site: "A published record always shows on its home site.",
+  get not_published() {
+    return t("admin.shares.site_showings_panel.only_a_published_record_is");
+  },
+  get home_site() {
+    return t("admin.shares.site_showings_panel.a_published_record_always_shows_on");
+  },
 };
 
 export function SiteShowingsPanel(props: {
@@ -84,8 +88,10 @@ export function SiteShowingsPanel(props: {
       result = {
         tone: "green",
         text: show
-          ? `Shown on ${site.name}. Its visitors see it as this site's visitors do.`
-          : `No longer shown on ${site.name}.`,
+          ? t("admin.shares.site_showings_panel.shown_on_site_its_visitors_see", {
+              site: site.name,
+            })
+          : t("admin.shares.site_showings_panel.no_longer_shown_on_site", { site: site.name }),
       };
     } catch (error) {
       const code =
@@ -123,7 +129,9 @@ export function SiteShowingsPanel(props: {
         <p role="status">{t("admin.shares.site_showings_panel.loading_the_sites_it_shows")}</p>
       ) : sites.isError ? (
         <Note tone="amber" alert>
-          The list of sites couldn't be loaded. {problemText(sites.error)}
+          {t("admin.shares.site_showings_panel.the_list_of_sites_couldn_t", {
+            problem: problemText(sites.error),
+          })}
         </Note>
       ) : !sites.data.published ? (
         <p>{t("admin.shares.site_showings_panel.only_a_published_record_is")}</p>
@@ -145,7 +153,13 @@ export function SiteShowingsPanel(props: {
                   {site.home ? t("admin.shares.site_showings_panel.home_site_always_shown") : ""}
                 </CheckboxButton>
               </CheckboxField>
-              {site.shownAt === null ? null : <span>Shown since {whenText(site.shownAt)}</span>}
+              {site.shownAt === null ? null : (
+                <span>
+                  {t("admin.shares.site_showings_panel.shown_since_shown_at", {
+                    shownAt: whenText(site.shownAt),
+                  })}
+                </span>
+              )}
             </li>
           ))}
         </ul>

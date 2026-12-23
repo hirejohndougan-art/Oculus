@@ -17,6 +17,7 @@
  */
 import type { FieldDefinition, FieldTemplate } from "../records/model";
 import { isExpertField, plainKeyOf, profileOfTemplate } from "./plain";
+import { t } from "../i18n";
 
 /** The key of the review step every wizard ends with. */
 export const REVIEW_STEP = "review";
@@ -60,14 +61,21 @@ export interface WizardPosition {
 
 /** Why a field's question is asked, when its template gives no help of its own. */
 const WHY_BY_KIND: Readonly<Partial<Record<FieldDefinition["kind"], string>>> = {
-  date: "Dates let people find it by period, and an approximate date in words is better than none.",
-  long_text: "A few sentences here are what most people read first.",
-  record_link:
-    "Linking to the record of a person, place or thing keeps every mention of it together.",
-  controlled_term: "A term from a shared list lets people find everything on the same subject.",
+  get date() {
+    return t("admin.wizard.model.dates_let_people_find_it_by");
+  },
+  get long_text() {
+    return t("admin.wizard.model.a_few_sentences_here_are_what");
+  },
+  get record_link() {
+    return t("admin.wizard.model.linking_to_the_record_of_a");
+  },
+  get controlled_term() {
+    return t("admin.wizard.model.a_term_from_a_shared_list");
+  },
 };
 
-const DEFAULT_WHY = "It helps others find and understand the record.";
+const DEFAULT_WHY = () => t("admin.wizard.model.it_helps_others_find_and_understand");
 
 /** A field's step key. */
 export function fieldStepKey(fieldKey: string): string {
@@ -105,7 +113,7 @@ export function stepsFromTemplate(
       Object.freeze({
         key: fieldStepKey(field.key),
         question: field.label,
-        why: field.help ?? WHY_BY_KIND[field.kind] ?? DEFAULT_WHY,
+        why: field.help ?? WHY_BY_KIND[field.kind] ?? DEFAULT_WHY(),
         fieldKey: field.key,
         required,
         ...(standard === undefined ? {} : { standard }),

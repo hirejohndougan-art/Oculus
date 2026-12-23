@@ -53,12 +53,13 @@ const SignInProviders = lazy(() =>
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
 export function refusalText(error: unknown): readonly string[] {
   if (error instanceof ApiError) {
-    if (error.code === "not_permitted") return ["Only system managers can change this."];
+    if (error.code === "not_permitted")
+      return [t("admin.settings.settings.only_system_managers_can_change_this")];
     if (error.code === "invalid") {
       const lines = issuesOf(error.body).map((i) => issueLine(i, []));
       if (lines.length > 0) return lines;
     }
-    if (error.code === "not_found") return ["That isn't there any more. Reload the page."];
+    if (error.code === "not_found") return [t("admin.settings.settings.that_isn_t_there_any_more")];
   }
   return [problemText(error)];
 }
@@ -77,7 +78,7 @@ export function Problems(props: { readonly error: unknown }) {
           lines[0]
         ) : (
           <>
-            {"These need fixing:"}
+            {t("admin.settings.settings.these_need_fixing")}
             <ul className={records.issues}>
               {lines.map((line, i) => (
                 <li key={i}>{line}</li>
@@ -174,7 +175,7 @@ function SiteRow(props: {
       await queries.invalidateQueries({ queryKey: ME_KEY });
     },
   });
-  const reauth = useReauthenticated("For changes to sites");
+  const reauth = useReauthenticated(t("admin.settings.settings.for_changes_to_sites"));
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setDone(false);
@@ -192,7 +193,9 @@ function SiteRow(props: {
           <form onSubmit={submit} className={styles.row}>
             <TextInput
               className={styles.grow}
-              label={`New name for ${site.siteName}`}
+              label={t("admin.settings.settings.new_name_for_site_name", {
+                siteName: site.siteName,
+              })}
               value={name}
               onChange={setName}
               maxLength={200}
@@ -217,7 +220,9 @@ function SiteRow(props: {
         )}
         {reauth.form}
         <Problems error={rename.error} />
-        {done ? <span className={styles.muted}> Renamed.</span> : null}
+        {done ? (
+          <span className={styles.muted}> {t("admin.settings.settings.renamed")}</span>
+        ) : null}
       </td>
       <td>{site.organizationName}</td>
       {props.paths?.base == null ? null : (
@@ -239,7 +244,11 @@ function SiteRow(props: {
         {site.organizationId === props.here ? (
           <SitePassword site={site} />
         ) : (
-          <span className={styles.muted}>Switch to {site.organizationName} to manage it</span>
+          <span className={styles.muted}>
+            {t("admin.settings.settings.switch_to_organization_name_to_manage", {
+              organizationName: site.organizationName,
+            })}
+          </span>
         )}
       </td>
       <td>
@@ -247,12 +256,13 @@ function SiteRow(props: {
             straight to System settings (John, 2026-12-07). */}
         {site.organizationId === props.here ? (
           <Link className={styles.rowLink} to={`/sites/${site.siteId}/settings`}>
-            Site settings<span className="visually-hidden">{` for ${site.siteName}`}</span>
+            {t("admin.settings.settings.site_settings")}
+            <span className="visually-hidden">{` ${t("admin.settings.settings.for_site_name", { siteName: site.siteName })}`}</span>
           </Link>
         ) : null}{" "}
         {editing ? null : (
           <RowButton
-            label={`Rename ${site.siteName}`}
+            label={t("admin.settings.settings.rename_site_name", { siteName: site.siteName })}
             onPress={() => {
               setEditing(true);
               setDone(false);
@@ -292,7 +302,7 @@ export function SitesSettings() {
       await queries.invalidateQueries({ queryKey: PUBLIC_PATHS_KEY });
     },
   });
-  const reauth = useReauthenticated("For changes to sites");
+  const reauth = useReauthenticated(t("admin.settings.settings.for_changes_to_sites"));
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setMade(undefined);
@@ -375,7 +385,10 @@ export function SitesSettings() {
               value={publicPath}
               onChange={setPublicPath}
               maxLength={40}
-              help={`The site's public pages will be at ${pathBase}${publicPath.trim() === "" ? "…" : publicPath.trim()}/. Lower-case letters, digits and single hyphens. Leave it empty to have one made from the site's name. You can change it later.`}
+              help={t("admin.settings.settings.the_site_s_public_pages_will", {
+                pathBase,
+                what: publicPath.trim() === "" ? "…" : publicPath.trim(),
+              })}
             />
           )}
           {organizations.length > 1 ? (
@@ -399,22 +412,26 @@ export function SitesSettings() {
               ))}
             </fieldset>
           ) : (
-            <p className={records.meta}>It will belong to {me.organizationName}.</p>
+            <p className={records.meta}>
+              {t("admin.settings.settings.it_will_belong_to_organization_name", {
+                organizationName: me.organizationName,
+              })}
+            </p>
           )}
         </div>
         <Problems error={create.error} />
         {made === undefined ? null : (
           <div aria-live="polite">
             <Note tone="green">
-              Added the site “{made.name}”.{" "}
-              {pathBase === null
-                ? ""
-                : made.publicPath === null
-                  ? t("admin.settings.settings.it_has_no_public_address")
-                  : `Its public pages are at ${pathBase}${made.publicPath}/. `}
-              It starts with draft pages (About, Our Collections, Research, Contact and more), menus
-              and a footer: fill in the wording in brackets in Site Design, then publish. Give
-              people a role on it next.
+              {t("admin.settings.settings.added_the_site_made_what_it", {
+                made: made.name,
+                what:
+                  pathBase === null
+                    ? ""
+                    : made.publicPath === null
+                      ? t("admin.settings.settings.it_has_no_public_address")
+                      : `${t("admin.settings.settings.its_public_pages_are_at_path", { pathBase, publicPath: made.publicPath })} `,
+              })}
             </Note>
           </div>
         )}
@@ -553,7 +570,7 @@ function SignInForm(props: {
     },
   });
   const conflict = save.error instanceof ApiError && save.error.status === 412;
-  const reauth = useReauthenticated("For changes to the sign-in rules");
+  const reauth = useReauthenticated(t("admin.settings.settings.for_changes_to_the_sign_in"));
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (methods.length === 0) {
@@ -681,10 +698,15 @@ type SignInMethod = "password" | "email" | "authenticator";
 const SIGN_IN_METHODS: readonly SignInMethod[] = ["password", "email", "authenticator"];
 
 const METHOD_LABELS: Readonly<Record<SignInMethod, string>> = {
-  password:
-    "Password only (no code for people who haven't set one up, or whose method is unticked)",
-  email: "Password and an emailed code",
-  authenticator: "Password and a code from an authenticator app",
+  get password() {
+    return t("admin.settings.settings.password_only_no_code_for_people");
+  },
+  get email() {
+    return t("admin.settings.settings.password_and_an_emailed_code");
+  },
+  get authenticator() {
+    return t("admin.settings.settings.password_and_a_code_from_an");
+  },
 };
 
 /**

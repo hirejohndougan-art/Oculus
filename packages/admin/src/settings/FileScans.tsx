@@ -69,8 +69,11 @@ function holders(item: Quarantined): string[] {
     ...item.files.map((f) => f.name),
     ...(item.deedScans ?? []).map((d) =>
       d.accessionNumber === null
-        ? `${d.name} (a deed scan)`
-        : `${d.name} (deed scan, accession ${d.accessionNumber})`,
+        ? t("admin.settings.file_scans.name_a_deed_scan", { name: d.name })
+        : t("admin.settings.file_scans.name_deed_scan_accession_accession_number", {
+            name: d.name,
+            accessionNumber: d.accessionNumber,
+          }),
     ),
   ];
 }
@@ -88,9 +91,6 @@ function unlisted(item: Quarantined): number {
 
 /** The longest reason the server keeps (D-124). */
 const REASON_MAX = 1000;
-
-const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 export function FileScanSettings() {
   const queries = useQueryClient();
@@ -112,7 +112,7 @@ export function FileScanSettings() {
       await queries.invalidateQueries({ queryKey: FILE_SCANS_KEY });
     },
   });
-  const reauth = useReauthenticated("To scan every file again");
+  const reauth = useReauthenticated(t("admin.settings.file_scans.to_scan_every_file_again"));
   if (read.data === undefined) {
     return read.error === null ? (
       <p role="status">{t("admin.settings.file_scans.loading")}</p>
@@ -132,63 +132,49 @@ export function FileScanSettings() {
           <>
             <Note tone="green">{t("admin.settings.file_scans.scanning_is_on_every_uploaded")}</Note>
             <ul className={records.meta}>
-              <li>{plural(counts.clean, "file is clean", "files are clean")}</li>
+              <li>{t("admin.settings.file_scans.n_files_are_clean", { clean: counts.clean })}</li>
               {counts.rescanning > 0 ? (
                 <li>
-                  {plural(
-                    counts.rescanning,
-                    "clean file is waiting to be scanned again (it can still be opened)",
-                    "clean files are waiting to be scanned again (they can still be opened)",
-                  )}
+                  {t("admin.settings.file_scans.n_clean_files_are_waiting_to", {
+                    rescanning: counts.rescanning,
+                  })}
                 </li>
               ) : null}
               <li>
-                {plural(
-                  counts.pending,
-                  "new file is waiting for its scan",
-                  "new files are waiting for their scan",
-                )}
+                {t("admin.settings.file_scans.n_new_files_are_waiting_for", {
+                  pending: counts.pending,
+                })}
               </li>
               {counts.unscanned > 0 ? (
                 <li>
-                  {plural(
-                    counts.unscanned,
-                    "file from before scanning was turned on isn't scanned yet (it can still be opened)",
-                    "files from before scanning was turned on aren't scanned yet (they can still be opened)",
-                  )}
+                  {t("admin.settings.file_scans.n_files_from_before_scanning_was", {
+                    unscanned: counts.unscanned,
+                  })}
                 </li>
               ) : null}
               <li>
-                {plural(
-                  counts.failed,
-                  "file couldn't be scanned yet (tried again later)",
-                  "files couldn't be scanned yet (tried again later)",
-                )}
+                {t("admin.settings.file_scans.n_files_couldn_t_be_scanned", {
+                  failed: counts.failed,
+                })}
               </li>
               {counts.tooLargeToScan > 0 ? (
                 <li>
-                  {plural(
-                    counts.tooLargeToScan,
-                    "file is too large to scan: it can still be opened, but it hasn't been scanned for viruses (added before scanning was turned on or before the scanner's limit was lowered)",
-                    "files are too large to scan: they can still be opened, but they haven't been scanned for viruses (added before scanning was turned on or before the scanner's limit was lowered)",
-                  )}
+                  {t("admin.settings.file_scans.n_files_are_too_large_to", {
+                    tooLargeToScan: counts.tooLargeToScan,
+                  })}
                 </li>
               ) : null}
               {counts.failedTooLarge > 0 ? (
                 <li>
-                  {plural(
-                    counts.failedTooLarge,
-                    "new file was too large for the scanner and can't be opened (not tried again until the scanner's limit is raised and every file is scanned again)",
-                    "new files were too large for the scanner and can't be opened (not tried again until the scanner's limit is raised and every file is scanned again)",
-                  )}
+                  {t("admin.settings.file_scans.n_new_files_were_too_large", {
+                    failedTooLarge: counts.failedTooLarge,
+                  })}
                 </li>
               ) : null}
               <li>
-                {plural(
-                  counts.infected,
-                  "file holds a virus and is quarantined",
-                  "files hold a virus and are quarantined",
-                )}
+                {t("admin.settings.file_scans.n_files_hold_a_virus_and", {
+                  infected: counts.infected,
+                })}
               </li>
             </ul>
             <p className={records.meta}>
@@ -196,7 +182,9 @@ export function FileScanSettings() {
             </p>
             {queued === undefined ? null : (
               <div aria-live="polite">
-                <Note tone="green">{plural(queued, "file", "files")} will be scanned again.</Note>
+                <Note tone="green">
+                  {t("admin.settings.file_scans.n_files_will_be_scanned_again", { queued })}
+                </Note>
               </div>
             )}
             {rescan.error instanceof ApiError && rescan.error.code === "scanning_off" ? (
@@ -221,7 +209,7 @@ export function FileScanSettings() {
             <ConfirmPanel
               isOpen={confirming}
               title={t("admin.settings.file_scans.scan_every_file_again_2")}
-              confirmLabel="Scan them again"
+              confirmLabel={t("admin.settings.file_scans.scan_them_again")}
               busy={rescan.isPending}
               onCancel={() => {
                 setConfirming(false);
@@ -242,7 +230,7 @@ export function FileScanSettings() {
           <Note tone="amber">
             {t("admin.settings.file_scans.scanning_is_off_uploaded_files")}
             {counts.infected > 0
-              ? ` ${plural(counts.infected, "file found infected earlier stays", "files found infected earlier stay")} quarantined.`
+              ? ` ${t("admin.settings.file_scans.n_files_found_infected_earlier_stay", { infected: counts.infected })}`
               : ""}
           </Note>
         )}
@@ -280,7 +268,7 @@ function QuarantinedFiles() {
         body: { sha256: item.sha256, signature: item.signature, reason: reason.trim() },
       }),
     onSuccess: (_reply, item) => {
-      setReleased(holders(item)[0] ?? "The file");
+      setReleased(holders(item)[0] ?? t("admin.settings.file_scans.the_file"));
       setChosen(undefined);
       setReason("");
     },
@@ -288,7 +276,7 @@ function QuarantinedFiles() {
       await queries.invalidateQueries({ queryKey: FILE_SCANS_KEY });
     },
   });
-  const reauth = useReauthenticated("To release a quarantined file");
+  const reauth = useReauthenticated(t("admin.settings.file_scans.to_release_a_quarantined_file"));
   if (read.data === undefined) {
     return read.error === null ? (
       <p role="status">{t("admin.settings.file_scans.loading")}</p>
@@ -307,8 +295,7 @@ function QuarantinedFiles() {
       {released === undefined ? null : (
         <div aria-live="polite">
           <Note tone="green">
-            {released} was released and will be scanned again. It can be opened once the scan finds
-            it clean.
+            {t("admin.settings.file_scans.released_was_released_and_will_be", { released })}
           </Note>
         </div>
       )}
@@ -339,9 +326,9 @@ function QuarantinedFiles() {
                 {holders(item).join(", ") || t("admin.settings.file_scans.a_stored_file")}
               </strong>
               {unlisted(item) > 0
-                ? ` and ${plural(unlisted(item), "other file", "other files")}`
+                ? ` ${t("admin.settings.file_scans.and_n_other_files", { item: unlisted(item) })}`
                 : ""}
-              {`: the scanner found ${item.signature}, ${when(item.quarantinedAt)}. `}
+              {`: ${t("admin.settings.file_scans.the_scanner_found_signature_quarantined_at", { signature: item.signature, quarantinedAt: when(item.quarantinedAt) })} `}
               <Button
                 variant="link"
                 isDisabled={release.isPending}
@@ -353,7 +340,9 @@ function QuarantinedFiles() {
                   setChosen(item);
                 }}
               >
-                {`Release ${holders(item)[0] ?? "this file"}…`}
+                {t("admin.settings.file_scans.release_value", {
+                  value: holders(item)[0] ?? t("admin.settings.file_scans.this_file"),
+                })}
               </Button>
             </li>
           ))}
@@ -362,7 +351,7 @@ function QuarantinedFiles() {
       <ConfirmPanel
         isOpen={chosen !== undefined}
         title={t("admin.settings.file_scans.release_this_file_from_quarantine")}
-        confirmLabel="Release and scan again"
+        confirmLabel={t("admin.settings.file_scans.release_and_scan_again")}
         danger
         busy={release.isPending}
         onCancel={() => {
@@ -373,13 +362,15 @@ function QuarantinedFiles() {
           if (item === undefined) return;
           const trimmed = reason.trim();
           if (trimmed === "") {
-            setReasonError("Say why this is a false positive.");
+            setReasonError(t("admin.settings.file_scans.say_why_this_is_a_false"));
             return;
           }
           // eslint-disable-next-line no-control-regex -- refusing control characters
           if (/[\u0000-\u001f\u007f-\u009f]/u.test(trimmed) || trimmed.length > REASON_MAX) {
             setReasonError(
-              `Use one line of at most ${REASON_MAX.toLocaleString("en-US")} characters.`,
+              t("admin.settings.file_scans.use_one_line_of_at_most", {
+                REASON_MAX: REASON_MAX.toLocaleString("en-US"),
+              }),
             );
             return;
           }
@@ -392,10 +383,10 @@ function QuarantinedFiles() {
         }}
       >
         <p>
-          {chosen === undefined ? "" : holders(chosen).join(", ")} will be scanned again. Until that
-          scan finds it clean, no one can open it; if the scanner still finds {chosen?.signature},
-          it is quarantined again. Your name and reason are recorded with the file&rsquo;s scan
-          results.
+          {t("admin.settings.file_scans.what_will_be_scanned_again_until", {
+            what: chosen === undefined ? "" : holders(chosen).join(", "),
+            signature: chosen?.signature,
+          })}
         </p>
         <Field
           label={t("admin.settings.file_scans.why_is_this_a_false")}

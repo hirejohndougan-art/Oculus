@@ -80,15 +80,16 @@ export function PaperWarning(props: { readonly check: PaperCheck }) {
   const fontName = font === "standard" ? "Helvetica" : font;
   const listed = unprintable.map(characterText).join(", ");
   // The server lists at most 20: at 20 there may be more it didn't name.
-  const more = unprintable.length >= 20 ? " (the first 20 found)" : "";
+  const more =
+    unprintable.length >= 20 ? ` ${t("admin.accessions.generate_deed.the_first_20_found")}` : "";
   return (
     <Note tone="amber">
-      This paper form isn&apos;t faithful: its font ({fontName}) can&apos;t print{" "}
-      {replaced === 1
-        ? t("admin.accessions.generate_deed.1_character")
-        : `${String(replaced)} characters`}
-      , which show as “?”: {listed}
-      {more}. Write them in by hand before it is signed, or send a donor link instead.
+      {t("admin.accessions.generate_deed.this_paper_form_isn_t_faithful", {
+        fontName,
+        replaced,
+        listed,
+        more,
+      })}
     </Note>
   );
 }
@@ -97,15 +98,17 @@ export function PaperWarning(props: { readonly check: PaperCheck }) {
 export function paperProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   if (error.code === "not_approved") {
-    return "This template is no longer approved, so its paper form can't be printed. Reload the page and choose another.";
+    return t("admin.accessions.generate_deed.this_template_is_no_longer_approved");
   }
   if (error.status === 404) {
-    return "This template or accession isn't here any more. Reload the page and try again.";
+    return t("admin.accessions.generate_deed.this_template_or_accession_isn_t");
   }
   if (error.status === 403 && error.code !== "csrf_failed" && error.code !== "cross_origin") {
-    return "You no longer have donor access, so the paper form can't be downloaded. Ask your administrator.";
+    return t("admin.accessions.generate_deed.you_no_longer_have_donor_access");
   }
-  return `The paper form couldn't be downloaded. ${problemText(error)}`;
+  return t("admin.accessions.generate_deed.the_paper_form_couldn_t_be", {
+    problem: problemText(error),
+  });
 }
 
 /** Hands a file to the browser to save. */
@@ -230,16 +233,18 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
         <p role="status">{t("admin.accessions.generate_deed.loading_the_deed_templates")}</p>
       ) : templates.isError ? (
         <Note tone="amber">
-          The deed templates couldn&apos;t be loaded. {linkProblem(templates.error)}
+          {t("admin.accessions.generate_deed.the_deed_templates_couldn_t_be", {
+            problem: linkProblem(templates.error),
+          })}
         </Note>
       ) : approved.length === 0 ? (
         <Note tone="blue">{t("admin.accessions.generate_deed.there_is_no_approved_deed")}</Note>
       ) : (
         <>
           <p className={styles.help}>
-            Send {a.sourceAgent.label} a link to sign online, open it on a tablet here, or print the
-            paper form. The donor&apos;s name, the day the materials arrived and what arrived are
-            filled in from this accession; contact details never are.
+            {t("admin.accessions.generate_deed.send_source_agent_a_link_to", {
+              sourceAgent: a.sourceAgent.label,
+            })}
           </p>
           <div className={styles.grid}>
             <label className={styles.label}>
@@ -334,8 +339,9 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 }}
               />
               <span className={styles.help}>
-                Leave empty to copy the link or use it on a tablet. Its note for staff is{" "}
-                {a.number.value}.
+                {t("admin.accessions.generate_deed.leave_empty_to_copy_the_link", {
+                  number: a.number.value,
+                })}
               </span>
             </label>
           </div>
@@ -438,8 +444,13 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
       );
       setDone(
         status === "signed"
-          ? `Marked as signed${signedOn === "" ? "" : ` on ${signedOn}`}.`
-          : "Marked as sent.",
+          ? t("admin.accessions.generate_deed.marked_as_signed_what", {
+              what:
+                signedOn === ""
+                  ? ""
+                  : ` ${t("admin.accessions.generate_deed.on_signed_on", { signedOn })}`,
+            })
+          : t("admin.accessions.generate_deed.marked_as_sent"),
       );
       await queries.invalidateQueries({ queryKey: accessionKey(a.id) });
       await queries.invalidateQueries({ queryKey: deedHistoryKey(a.id) });

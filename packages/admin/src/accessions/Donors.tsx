@@ -32,7 +32,7 @@ import {
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { Giving } from "./Giving";
 
-const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
+const STAFF_ONLY = () => t("admin.accessions.donors.contact_details_are_visible_to_staff");
 
 export function Donors() {
   const list = useDonors();
@@ -56,7 +56,7 @@ export function Donors() {
       {list.error !== null ? (
         <Note tone="amber">
           {list.error instanceof ApiError && list.error.status === 403
-            ? DONOR_ONLY
+            ? DONOR_ONLY()
             : problemText(list.error)}
         </Note>
       ) : list.data === undefined ? (
@@ -114,7 +114,7 @@ export function Donors() {
           )}
         </>
       )}
-      <Note tone="blue">{STAFF_ONLY}</Note>
+      <Note tone="blue">{STAFF_ONLY()}</Note>
     </>
   );
 }
@@ -178,10 +178,13 @@ export function DonorScreen() {
     if (focus > 0) statusRef.current?.focus();
   }, [focus]);
 
-  const name = listed?.label ?? donor?.label ?? "Donor";
+  const name = listed?.label ?? donor?.label ?? t("admin.accessions.donors.donor");
   const heading = (
     <>
-      <TextLink href="/donors">← Donors</TextLink>
+      <TextLink href="/donors">
+        {"← "}
+        {t("admin.accessions.donors.donors")}
+      </TextLink>
       <h1 className={frame.pageTitle}>{name}</h1>
     </>
   );
@@ -191,7 +194,7 @@ export function DonorScreen() {
         {heading}
         <Note tone="amber">
           {contact.error instanceof ApiError && contact.error.status === 403
-            ? DONOR_ONLY
+            ? DONOR_ONLY()
             : problemText(contact.error)}
         </Note>
       </>
@@ -213,17 +216,32 @@ export function DonorScreen() {
     if (error instanceof ApiError && error.status === 412) {
       setStatus({
         tone: "amber",
-        text: "Someone else changed these contact details since you opened them. Nothing was overwritten. Reload the page to see theirs.",
+        text: t("admin.accessions.donors.someone_else_changed_these_contact_details"),
       });
     } else if (error instanceof ApiError && error.status === 403) {
-      setStatus({ tone: "amber", text: `Not ${what}: your role doesn't include changing donors.` });
+      setStatus({
+        tone: "amber",
+        text: t("admin.accessions.donors.not_what_your_role_doesn_t", { what }),
+      });
     } else {
       const found = error instanceof ApiError ? issuesIn(error.body) : [];
       if (found.length > 0) {
         setIssues(found);
-        setStatus({ tone: "amber", text: `Not ${what}: ${found.map((i) => i.message).join(" ")}` });
+        setStatus({
+          tone: "amber",
+          text: t("admin.accessions.donors.not_what_found", {
+            what,
+            found: found.map((i) => i.message).join(" "),
+          }),
+        });
       } else {
-        setStatus({ tone: "amber", text: `Not ${what}. ${problemText(error)}` });
+        setStatus({
+          tone: "amber",
+          text: t("admin.accessions.donors.not_what_problem", {
+            what,
+            problem: problemText(error),
+          }),
+        });
       }
     }
     setFocus((n) => n + 1);
@@ -240,7 +258,10 @@ export function DonorScreen() {
       queries.setQueryData(contactKey(agentId), reply);
       void queries.invalidateQueries({ queryKey: DONORS_KEY });
       setDraft(undefined);
-      setStatus({ tone: "green", text: "The contact details are saved." });
+      setStatus({
+        tone: "green",
+        text: t("admin.accessions.donors.the_contact_details_are_saved"),
+      });
       setFocus((n) => n + 1);
     } catch (error) {
       failed(error, "saved");
@@ -258,7 +279,10 @@ export function DonorScreen() {
       void queries.invalidateQueries({ queryKey: DONORS_KEY });
       setDraft(EMPTY);
       setAskRemove(false);
-      setStatus({ tone: "green", text: "The contact details are removed." });
+      setStatus({
+        tone: "green",
+        text: t("admin.accessions.donors.the_contact_details_are_removed"),
+      });
       setFocus((n) => n + 1);
     } catch (error) {
       setAskRemove(false);
@@ -271,7 +295,7 @@ export function DonorScreen() {
   return (
     <>
       {heading}
-      <p className={styles.meta}>{STAFF_ONLY}</p>
+      <p className={styles.meta}>{STAFF_ONLY()}</p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite">
         {status === undefined ? null : (
           <Note tone={status.tone} alert={status.tone === "amber"}>
@@ -351,7 +375,7 @@ export function DonorScreen() {
       <ConfirmPanel
         isOpen={askRemove}
         title={t("admin.accessions.donors.remove_these_contact_details")}
-        confirmLabel="Remove the contact details"
+        confirmLabel={t("admin.accessions.donors.remove_the_contact_details")}
         danger
         busy={busy}
         onCancel={() => {
@@ -373,7 +397,9 @@ export function DonorScreen() {
                 <TextLink href={`/accessions/${accession.id}`}>{accession.number.value}</TextLink> ·{" "}
                 {dayText(accession.receivedOn)} · <DeedPill status={accession.deedStatus} /> ·{" "}
                 <TextLink href={`/accessions/${accession.id}/thank-you`}>
-                  {`Thank-you letter for ${accession.number.value}`}
+                  {t("admin.accessions.donors.thank_you_letter_for_number", {
+                    number: accession.number.value,
+                  })}
                 </TextLink>
               </li>
             ))}

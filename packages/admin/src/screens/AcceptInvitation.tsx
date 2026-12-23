@@ -38,13 +38,14 @@ interface FormIssue {
   readonly message?: unknown;
 }
 
-export const DEAD_INVITATION = "This invitation link can't be used. Ask for a new one.";
-export const WRONG_ADDRESS_OR_DEAD =
-  "This invitation can't be used with that email address. Check that you typed the address the invitation was sent to. If it's right, the link has been used or has expired: ask for a new one.";
-export const MAYBE_MADE =
-  "If it happens again, your account may already be made: try signing in with the password you chose.";
-export const SIGN_IN_FIRST =
-  "Sign in to your Oculus account in this browser first, then open the invitation link from your email again.";
+export const DEAD_INVITATION = () =>
+  t("admin.screens.accept_invitation.this_invitation_link_can_t_be");
+export const WRONG_ADDRESS_OR_DEAD = () =>
+  t("admin.screens.accept_invitation.this_invitation_can_t_be_used");
+export const MAYBE_MADE = () =>
+  t("admin.screens.accept_invitation.if_it_happens_again_your_account");
+export const SIGN_IN_FIRST = () =>
+  t("admin.screens.accept_invitation.sign_in_to_your_oculus_account");
 
 type State = "form" | "dead" | "exists" | "made" | "joined";
 
@@ -69,11 +70,11 @@ export function AcceptInvitation() {
     setPasswordError(undefined);
     setProblem(undefined);
     if (email.trim() === "" || name.trim() === "" || password === "") {
-      setProblem("Type your email address, your name and a password.");
+      setProblem(t("admin.screens.accept_invitation.type_your_email_address_your_name"));
       return;
     }
     if (password !== again) {
-      setProblem("The two passwords aren't the same. Type them again.");
+      setProblem(t("admin.screens.accept_invitation.the_two_passwords_aren_t_the"));
       return;
     }
     setBusy(true);
@@ -95,7 +96,7 @@ export function AcceptInvitation() {
         // A mistyped address reads the same as a dead link (D-068), and the
         // token is out of the address bar: keep the form, so a typo can be
         // put right without asking for a new link.
-        setProblem(WRONG_ADDRESS_OR_DEAD);
+        setProblem(WRONG_ADDRESS_OR_DEAD());
       } else if (error instanceof ApiError && error.code === "account_exists") {
         setPassword("");
         setAgain("");
@@ -112,7 +113,7 @@ export function AcceptInvitation() {
         // The account may have been made before the reply was lost (a time
         // limit, a dropped connection): trying the link again would then
         // say it can't be used, so say that signing in may work.
-        setProblem(`${problemText(error)} ${MAYBE_MADE}`);
+        setProblem(`${problemText(error)} ${MAYBE_MADE()}`);
       }
     } finally {
       setBusy(false);
@@ -133,12 +134,14 @@ export function AcceptInvitation() {
       setState("joined");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        setProblem(SIGN_IN_FIRST);
+        setProblem(SIGN_IN_FIRST());
       } else if (error instanceof ApiError && error.code === "already_member") {
-        setProblem("You're already in this organization. Sign in as usual.");
+        setProblem(t("admin.screens.accept_invitation.you_re_already_in_this_organization"));
       } else if (error instanceof ApiError && error.code === "invalid_invitation") {
         setProblem(
-          `${DEAD_INVITATION} If you are signed in, check it is the account the invitation was sent to.`,
+          t("admin.screens.accept_invitation.dead_invitation_if_you_are_signed", {
+            DEAD_INVITATION: DEAD_INVITATION(),
+          }),
         );
       } else {
         setProblem(problemText(error));
@@ -152,10 +155,10 @@ export function AcceptInvitation() {
     return (
       <AuthLayout
         title={t("admin.screens.accept_invitation.this_link_can_t_be")}
-        intro="Invitation links work once, until they expire, and only for the address they were sent to."
+        intro={t("admin.screens.accept_invitation.invitation_links_work_once_until_they")}
       >
         <Note tone="amber" alert>
-          {DEAD_INVITATION}
+          {DEAD_INVITATION()}
         </Note>
         <div className={authStyles.row}>
           <TextLink href="/sign-in">{t("admin.screens.accept_invitation.go_to_sign_in")}</TextLink>
@@ -168,7 +171,7 @@ export function AcceptInvitation() {
     return (
       <AuthLayout
         title={t("admin.screens.accept_invitation.your_account_is_ready")}
-        intro="Sign in to finish setting it up."
+        intro={t("admin.screens.accept_invitation.sign_in_to_finish_setting_it")}
       >
         <Note tone="green" alert>
           {t("admin.screens.accept_invitation.your_account_is_made_sign")}
@@ -184,13 +187,17 @@ export function AcceptInvitation() {
     return (
       <AuthLayout
         title={t("admin.screens.accept_invitation.you_ve_joined")}
-        intro="Your account now works in one more organization."
+        intro={t("admin.screens.accept_invitation.your_account_now_works_in_one")}
       >
         <Note tone="green" alert>
-          {organizationName === ""
-            ? t("admin.screens.accept_invitation.you_ve_joined_the_organization")
-            : `You've joined ${organizationName}.`}{" "}
-          Choose it from the organization menu, or when you next sign in.
+          {t("admin.screens.accept_invitation.what_choose_it_from_the_organization", {
+            what:
+              organizationName === ""
+                ? t("admin.screens.accept_invitation.you_ve_joined_the_organization")
+                : t("admin.screens.accept_invitation.you_ve_joined_organization_name", {
+                    organizationName,
+                  }),
+          })}
         </Note>
         <div className={authStyles.row}>
           <TextLink href="/">{t("admin.screens.accept_invitation.go_to_oculus")}</TextLink>
@@ -203,12 +210,11 @@ export function AcceptInvitation() {
     return (
       <AuthLayout
         title={t("admin.screens.accept_invitation.you_already_have_an_account")}
-        intro="This invitation can be added to the Oculus account you already have."
+        intro={t("admin.screens.accept_invitation.this_invitation_can_be_added_to")}
       >
         <Note tone="blue">
-          You already have an Oculus account with that email address. If you're signed in to it in
-          this browser, join with it now. If not, {SIGN_IN_FIRST.charAt(0).toLowerCase()}
-          {SIGN_IN_FIRST.slice(1)}
+          {t("admin.screens.accept_invitation.you_already_have_an_oculus_account")}{" "}
+          {SIGN_IN_FIRST()}
         </Note>
         {problem === undefined ? null : (
           <Note tone="amber" alert>
@@ -230,7 +236,7 @@ export function AcceptInvitation() {
   return (
     <AuthLayout
       title={t("admin.screens.accept_invitation.join_oculus")}
-      intro="You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in."
+      intro={t("admin.screens.accept_invitation.you_ve_been_invited_to_catalog")}
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field

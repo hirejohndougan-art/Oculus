@@ -18,9 +18,15 @@ import { t as tr } from "../i18n";
 type Report = "terms" | "labels";
 
 const VOCABULARY_NAMES: Readonly<Record<string, string>> = {
-  lcsh: "LC Subject Headings",
-  lcnaf: "LC Name Authority File",
-  lcgft: "LC Genre/Form Terms",
+  get lcsh() {
+    return tr("admin.authorities.data_cleaning.lc_subject_headings");
+  },
+  get lcnaf() {
+    return tr("admin.authorities.data_cleaning.lc_name_authority_file");
+  },
+  get lcgft() {
+    return tr("admin.authorities.data_cleaning.lc_genre_form_terms");
+  },
 };
 
 interface TermEntry {
@@ -81,8 +87,9 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
             {tr("admin.authorities.data_cleaning.data_cleaning")}
           </h1>
           <p className={styles.lead}>
-            Headings and links on {props.siteName} worth a second look. Nothing here changes a
-            record: open one to fix it.
+            {tr("admin.authorities.data_cleaning.headings_and_links_on_site_name", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
         <div className={styles.actions}>
@@ -101,8 +108,14 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
             setPages([undefined]);
           }}
           options={[
-            { id: "terms", label: "Library of Congress terms with no address" },
-            { id: "labels", label: "Link labels that differ from the name" },
+            {
+              id: "terms",
+              label: tr("admin.authorities.data_cleaning.library_of_congress_terms_with_no"),
+            },
+            {
+              id: "labels",
+              label: tr("admin.authorities.data_cleaning.link_labels_that_differ_from_the"),
+            },
           ]}
         />
       </div>
@@ -120,7 +133,9 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
           <p role="status">{tr("admin.authorities.data_cleaning.loading")}</p>
         ) : data.isError ? (
           <Note tone="amber" alert>
-            The report couldn't be loaded. {problemText(data.error)}
+            {tr("admin.authorities.data_cleaning.the_report_couldn_t_be_loaded", {
+              problem: problemText(data.error),
+            })}
           </Note>
         ) : data.data.entries.length === 0 ? (
           <p>{tr("admin.authorities.data_cleaning.nothing_to_clean_up_here")}</p>
@@ -128,7 +143,10 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                {String(data.data.total)} headings with no address, page {String(pages.length)}
+                {tr("admin.authorities.data_cleaning.total_number_headings_with_no_address", {
+                  total: data.data.total,
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>
@@ -144,13 +162,10 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
                     <td>{t.label}</td>
                     <td>{VOCABULARY_NAMES[t.vocabulary] ?? t.vocabulary}</td>
                     <td>
-                      {t.uses === 1
-                        ? tr("admin.authorities.data_cleaning.once")
-                        : `${String(t.uses)} times`}{" "}
-                      on{" "}
-                      {t.records === 1
-                        ? tr("admin.authorities.data_cleaning.1_record")
-                        : `${String(t.records)} records`}
+                      {tr("admin.authorities.data_cleaning.n_times_on_n_records", {
+                        uses: t.uses,
+                        records: t.records,
+                      })}
                     </td>
                     <td>{link(t.sampleRecordId, t.sampleTitle)}</td>
                   </tr>
@@ -162,7 +177,10 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                {String(data.data.total)} links, page {String(pages.length)}
+                {tr("admin.authorities.data_cleaning.total_number_links_page_pages_number", {
+                  total: data.data.total,
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>

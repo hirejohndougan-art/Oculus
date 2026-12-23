@@ -50,7 +50,7 @@ export function BarcodeFinder() {
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.status === 404
-          ? `No container has the barcode ${code.trim()}.`
+          ? t("admin.storage.container.no_container_has_the_barcode_code", { code: code.trim() })
           : problemText(error),
       );
     } finally {
@@ -107,7 +107,7 @@ export function ContainerScreen() {
       {contents.error === null ? null : (
         <Note tone="amber" alert>
           {contents.error instanceof ApiError && contents.error.status === 403
-            ? STORAGE_NOT_PERMITTED
+            ? STORAGE_NOT_PERMITTED()
             : contents.error instanceof ApiError && contents.error.status === 404
               ? t("admin.storage.container.there_is_no_such_place")
               : problemText(contents.error)}
@@ -127,16 +127,16 @@ export function ContainerScreen() {
           </div>
           <dl className={styles.meta}>
             {[
-              ["Container type", data.location.containerType],
-              ["Indicator", data.location.indicator],
-              ["Barcode", data.location.barcode],
+              [t("admin.storage.container.container_type"), data.location.containerType],
+              [t("admin.storage.container.indicator"), data.location.indicator],
+              [t("admin.storage.container.barcode"), data.location.barcode],
               [
-                "Container profile",
+                t("admin.storage.container.container_profile"),
                 data.profile === null
                   ? undefined
                   : `${data.profile.name} (${sizeText(data.profile)})`,
               ],
-              ["Staff note", data.location.note],
+              [t("admin.storage.container.staff_note"), data.location.note],
             ]
               .filter((pair): pair is [string, string] => pair[1] !== undefined)
               .map(([term, value]) => (
@@ -164,8 +164,8 @@ export function ContainerScreen() {
               label={t("admin.storage.container.show")}
               value={within ? "within" : "here"}
               options={[
-                { id: "here", label: "Only what sits directly in it" },
-                { id: "within", label: "Also what is in the places inside it" },
+                { id: "here", label: t("admin.storage.container.only_what_sits_directly_in_it") },
+                { id: "within", label: t("admin.storage.container.also_what_is_in_the_places") },
               ]}
               onChange={(v) => {
                 setWithin(v === "within");
@@ -177,7 +177,11 @@ export function ContainerScreen() {
           ) : (
             <div className={styles.tableWrap}>
               <table className={`${styles.table} ${styles.cardTable}`}>
-                <caption className="visually-hidden">Records in {data.location.name}</caption>
+                <caption className="visually-hidden">
+                  {t("admin.storage.container.records_in_location", {
+                    location: data.location.name,
+                  })}
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">{t("admin.storage.container.record")}</th>
@@ -192,7 +196,10 @@ export function ContainerScreen() {
                       head?.siteId === null || head === undefined || head === null
                         ? undefined
                         : recordPath(head.siteId, r.recordId);
-                    const title = head === undefined ? "Loading…" : (head?.title ?? "A record");
+                    const title =
+                      head === undefined
+                        ? t("admin.storage.container.loading")
+                        : (head?.title ?? t("admin.storage.container.a_record"));
                     return (
                       <tr key={r.recordId}>
                         <td>
@@ -226,7 +233,7 @@ export function ContainerScreen() {
             help={t("admin.storage.container.its_name_where_it_is")}
             locationIds={[data.location.id]}
             recordIds={[]}
-            fileName={`label ${data.location.name}`}
+            fileName={t("admin.storage.container.label_location", { location: data.location.name })}
           />
           {data.records.length === 0 ? null : (
             <LabelPrinter
@@ -234,7 +241,9 @@ export function ContainerScreen() {
               help={t("admin.storage.container.each_record_s_id_number")}
               locationIds={[]}
               recordIds={data.records.map((r) => r.recordId)}
-              fileName={`labels ${data.location.name}`}
+              fileName={t("admin.storage.container.labels_location", {
+                location: data.location.name,
+              })}
             />
           )}
         </>

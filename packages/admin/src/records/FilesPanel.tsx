@@ -132,24 +132,36 @@ function holdWords(
     switch (move) {
       case "approve":
         return {
-          label: `Approve ${name}`,
-          done: `Approved ${name}. The public site shows it once it has been scanned.`,
+          label: t("admin.records.files_panel.approve_name", { name }),
+          done: t("admin.records.files_panel.approved_name_the_public_site_shows", { name }),
         };
       case "reject":
-        return { label: `Reject ${name}`, done: `Rejected ${name}. It was taken off this record.` };
+        return {
+          label: t("admin.records.files_panel.reject_name", { name }),
+          done: t("admin.records.files_panel.rejected_name_it_was_taken_off", { name }),
+        };
       default:
-        return { label: `Take back ${name}`, done: `Took back ${name}. It is off this record.` };
+        return {
+          label: t("admin.records.files_panel.take_back_name", { name }),
+          done: t("admin.records.files_panel.took_back_name_it_is_off", { name }),
+        };
     }
   }
   switch (move) {
     case "approve":
-      return { label: `Approve removing ${name}`, done: `Removed ${name}.` };
+      return {
+        label: t("admin.records.files_panel.approve_removing_name", { name }),
+        done: t("admin.records.files_panel.removed_name", { name }),
+      };
     case "reject":
-      return { label: `Keep ${name}`, done: `Kept ${name}. It stays on this record.` };
+      return {
+        label: t("admin.records.files_panel.keep_name", { name }),
+        done: t("admin.records.files_panel.kept_name_it_stays_on_this", { name }),
+      };
     default:
       return {
-        label: `Cancel removing ${name}`,
-        done: `${name} stays on this record: its removal was cancelled.`,
+        label: t("admin.records.files_panel.cancel_removing_name", { name }),
+        done: t("admin.records.files_panel.name_stays_on_this_record_its", { name }),
       };
   }
 }
@@ -189,13 +201,48 @@ export function servable(file: StoredFileEntry): boolean {
 }
 
 const SCAN_PILLS: Readonly<Record<ScanState, { readonly label: string; readonly tone: string }>> = {
-  pending: { label: "Scanning…", tone: styles.blue },
-  clean: { label: "Clean", tone: styles.green },
-  infected: { label: "Infected (quarantined)", tone: styles.red },
-  failed: { label: "Scan failed", tone: styles.amber },
-  not_scanned: { label: "Not scanned", tone: styles.gray },
-  not_yet_scanned: { label: "Not yet scanned", tone: styles.gray },
-  too_large_to_scan: { label: "Too large to scan", tone: styles.amber },
+  pending: {
+    get label() {
+      return t("admin.records.files_panel.scanning");
+    },
+    tone: styles.blue,
+  },
+  clean: {
+    get label() {
+      return t("admin.records.files_panel.clean");
+    },
+    tone: styles.green,
+  },
+  infected: {
+    get label() {
+      return t("admin.records.files_panel.infected_quarantined");
+    },
+    tone: styles.red,
+  },
+  failed: {
+    get label() {
+      return t("admin.records.files_panel.scan_failed");
+    },
+    tone: styles.amber,
+  },
+  not_scanned: {
+    get label() {
+      return t("admin.records.files_panel.not_scanned");
+    },
+    tone: styles.gray,
+  },
+  not_yet_scanned: {
+    get label() {
+      return t("admin.records.files_panel.not_yet_scanned");
+    },
+    tone: styles.gray,
+  },
+  too_large_to_scan: {
+    get label() {
+      return t("admin.records.files_panel.too_large_to_scan");
+    },
+    tone: styles.amber,
+  },
 };
 
 /** The file's scan as DESIGN.md's pill. */
@@ -209,21 +256,26 @@ export function ScanPill(props: {
   if (props.stalled !== true && (props.scan ?? "not_scanned") === "not_scanned") return null;
   const pill =
     props.stalled === true
-      ? { label: "Waiting for a scanner", tone: styles.amber }
+      ? { label: t("admin.records.files_panel.waiting_for_a_scanner"), tone: styles.amber }
       : SCAN_PILLS[props.scan ?? "not_scanned"];
   return <span className={`${styles.pill} ${pill.tone}`}>{pill.label}</span>;
 }
 
 /** What stands in for the Download link of a file the server won't send. */
 const WITHHELD: Readonly<Record<string, string>> = {
-  pending: "Download once the scan is done",
-  failed: "Download once a scan succeeds",
-  infected: "Quarantined: can't be downloaded",
+  get pending() {
+    return t("admin.records.files_panel.download_once_the_scan_is_done");
+  },
+  get failed() {
+    return t("admin.records.files_panel.download_once_a_scan_succeeds");
+  },
+  get infected() {
+    return t("admin.records.files_panel.quarantined_can_t_be_downloaded");
+  },
 };
 
 /** For a released file on a server with no scanner (S-084). */
-const STALLED =
-  "Released from quarantine: download once a virus scanner is set up and finds it clean";
+const STALLED = () => t("admin.records.files_panel.released_from_quarantine_download_once_a");
 
 export interface FileListReply {
   readonly files: readonly StoredFileEntry[];
@@ -353,7 +405,7 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
 
 /** "512 bytes", "14.2 KB", "3.1 MB", "1.2 GB" (1 KB = 1,024 bytes). */
 export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} ${bytes === 1 ? "byte" : "bytes"}`;
+  if (bytes < 1024) return t("admin.records.files_panel.n_bytes", { bytes });
   const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
   let unit = 0;
@@ -365,27 +417,28 @@ export function sizeText(bytes: number): string {
 }
 
 export function failureText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "It couldn't be uploaded. Try again.";
+  if (!(error instanceof ApiError))
+    return t("admin.records.files_panel.it_couldn_t_be_uploaded_try");
   switch (error.code) {
     case "payload_too_large":
     case "file_too_large":
-      return "It is larger than this server takes.";
+      return t("admin.records.files_panel.it_is_larger_than_this_server");
     case "too_large_to_scan":
-      return "It is larger than the virus scanner accepts.";
+      return t("admin.records.files_panel.it_is_larger_than_the_virus");
     case "quota_exceeded":
-      return "Your organization has used all its space for files.";
+      return t("admin.records.files_panel.your_organization_has_used_all_its");
     case "disk_full":
-      return "The server is running out of disk space. Ask whoever runs Oculus.";
+      return t("admin.records.files_panel.the_server_is_running_out_of");
     case "empty_file":
-      return "The file is empty.";
+      return t("admin.records.files_panel.the_file_is_empty");
     case "bad_file_name":
-      return "Its name can't be kept: rename it and try again.";
+      return t("admin.records.files_panel.its_name_can_t_be_kept");
     case "version_conflict":
-      return "Someone else changed this record. Reload it, then upload again.";
+      return t("admin.records.files_panel.someone_else_changed_this_record_reload");
     case "not_permitted":
-      return "You may not add files to this record.";
+      return t("admin.records.files_panel.you_may_not_add_files_to");
     case "files_unavailable":
-      return "This server isn't set up to keep files.";
+      return t("admin.records.files_panel.this_server_isn_t_set_up");
     default:
       return problemText(error);
   }
@@ -488,18 +541,26 @@ export function FilesPanel(props: Props) {
       const entry = batch[i];
       if (entry === undefined) continue;
       if (stopped()) {
-        update(entry.key, { status: "cancelled", message: "Not sent." });
+        update(entry.key, {
+          status: "cancelled",
+          message: t("admin.records.files_panel.not_sent"),
+        });
         continue;
       }
       if (max !== null && file.size > max) {
         update(entry.key, {
           status: "failed",
-          message: `It is larger than this server takes (${sizeText(max)}).`,
+          message: t("admin.records.files_panel.it_is_larger_than_this_server_2", {
+            max: sizeText(max),
+          }),
         });
         continue;
       }
       if (file.size === 0) {
-        update(entry.key, { status: "failed", message: "The file is empty." });
+        update(entry.key, {
+          status: "failed",
+          message: t("admin.records.files_panel.the_file_is_empty"),
+        });
         continue;
       }
       const controller = new AbortController();
@@ -521,13 +582,16 @@ export function FilesPanel(props: Props) {
           sent: file.size,
           message:
             added.held === true
-              ? "Added. It waits for approval before the public site shows it."
-              : "Added.",
+              ? t("admin.records.files_panel.added_it_waits_for_approval_before")
+              : t("admin.records.files_panel.added_2"),
         });
         await queries.invalidateQueries({ queryKey: filesKey(recordId) });
       } catch (error) {
         if (error instanceof ApiError && error.code === "cancelled") {
-          update(entry.key, { status: "cancelled", message: "Cancelled." });
+          update(entry.key, {
+            status: "cancelled",
+            message: t("admin.records.files_panel.cancelled"),
+          });
         } else {
           update(entry.key, { status: "failed", message: failureText(error) });
         }
@@ -553,18 +617,23 @@ export function FilesPanel(props: Props) {
         tone: "green",
         text:
           reply?.removed === false
-            ? `Removing ${file.name} waits for approval. It stays on the public site until someone who may publish this record approves it, here or under Waiting for review.`
-            : `Removed ${file.name}.`,
+            ? t("admin.records.files_panel.removing_file_waits_for_approval_it", {
+                file: file.name,
+              })
+            : t("admin.records.files_panel.removed_file", { file: file.name }),
       });
       await queries.invalidateQueries({ queryKey: filesKey(recordId) });
     } catch (error) {
       const why =
         error instanceof ApiError && error.code === "not_permitted"
-          ? "You may remove only the files you added yourself."
+          ? t("admin.records.files_panel.you_may_remove_only_the_files")
           : error instanceof ApiError && error.code === "already_pending"
-            ? "Its removal is already waiting for approval."
+            ? t("admin.records.files_panel.its_removal_is_already_waiting_for")
             : failureText(error);
-      setNotice({ tone: "amber", text: `${file.name} wasn't removed. ${why}` });
+      setNotice({
+        tone: "amber",
+        text: t("admin.records.files_panel.file_wasn_t_removed_why", { file: file.name, why }),
+      });
     } finally {
       setRemoveBusy(false);
       setRemoving(undefined);
@@ -583,13 +652,16 @@ export function FilesPanel(props: Props) {
     } catch (error) {
       const why =
         error instanceof ApiError && error.code === "not_pending"
-          ? "Someone else already decided it."
+          ? t("admin.records.files_panel.someone_else_already_decided_it")
           : error instanceof ApiError && error.code === "not_permitted"
-            ? "You may not decide this."
+            ? t("admin.records.files_panel.you_may_not_decide_this")
             : error instanceof ApiError && error.code === "not_found"
-              ? "It is no longer waiting."
+              ? t("admin.records.files_panel.it_is_no_longer_waiting")
               : problemText(error);
-      setNotice({ tone: "amber", text: `Nothing changed for ${file.name}. ${why}` });
+      setNotice({
+        tone: "amber",
+        text: t("admin.records.files_panel.nothing_changed_for_file_why", { file: file.name, why }),
+      });
     } finally {
       await queries.invalidateQueries({ queryKey: filesKey(recordId) });
       // The review queue lists the same waiting files.
@@ -626,9 +698,7 @@ export function FilesPanel(props: Props) {
   if (infected > 0) {
     scanNotes.push(
       <Note key="infected" tone="amber">
-        {infected === 1
-          ? t("admin.records.files_panel.a_virus_was_found_in")
-          : `Viruses were found in ${String(infected)} files. They are quarantined: no one can download or open them.`}
+        {t("admin.records.files_panel.viruses_were_found_in_n_files", { infected })}
       </Note>,
     );
   }
@@ -669,7 +739,11 @@ export function FilesPanel(props: Props) {
           ) : null}
           {/* The real limit (T-111g): on shared hosting, PHP's when it is smaller. */}
           {list.data?.maxFileBytes == null ? null : (
-            <span className={styles.meta}>Files up to {sizeText(list.data.maxFileBytes)} each</span>
+            <span className={styles.meta}>
+              {t("admin.records.files_panel.files_up_to_max_file_bytes", {
+                maxFileBytes: sizeText(list.data.maxFileBytes),
+              })}
+            </span>
           )}
         </div>
       ) : null}
@@ -682,13 +756,16 @@ export function FilesPanel(props: Props) {
                 className={styles.progress}
                 max={Math.max(u.size, 1)}
                 value={u.status === "done" ? Math.max(u.size, 1) : u.sent}
-                aria-label={`Upload of ${u.name}`}
+                aria-label={t("admin.records.files_panel.upload_of_name", { name: u.name })}
               />
               <span className={styles.meta}>
                 {u.status === "waiting"
                   ? t("admin.records.files_panel.waiting")
                   : u.status === "sending"
-                    ? `${sizeText(u.sent)} of ${sizeText(u.size)}`
+                    ? t("admin.records.files_panel.sent_of_size_text", {
+                        sent: sizeText(u.sent),
+                        sizeText: sizeText(u.size),
+                      })
                     : u.message}
               </span>
               {u.status === "sending" ? (
@@ -698,7 +775,7 @@ export function FilesPanel(props: Props) {
                     cancel.current?.abort();
                   }}
                 >
-                  Cancel {u.name}
+                  {t("admin.records.files_panel.cancel_name", { name: u.name })}
                 </Button>
               ) : null}
             </li>
@@ -712,8 +789,10 @@ export function FilesPanel(props: Props) {
       )}
       <ConfirmPanel
         isOpen={removing !== undefined}
-        title={`Remove ${removing?.name ?? "this file"}?`}
-        confirmLabel="Remove the file"
+        title={t("admin.records.files_panel.remove_removing", {
+          removing: removing?.name ?? t("admin.records.files_panel.this_file"),
+        })}
+        confirmLabel={t("admin.records.files_panel.remove_the_file")}
         danger
         busy={removeBusy}
         onCancel={() => {
@@ -729,10 +808,16 @@ export function FilesPanel(props: Props) {
         isOpen={dropping !== undefined}
         title={
           dropping?.move === "reject"
-            ? `Reject ${dropping.file.name}?`
-            : `Take back ${dropping?.file.name ?? "this file"}?`
+            ? t("admin.records.files_panel.reject_file", { file: dropping.file.name })
+            : t("admin.records.files_panel.take_back_file", {
+                file: dropping?.file.name ?? t("admin.records.files_panel.this_file"),
+              })
         }
-        confirmLabel={dropping?.move === "reject" ? "Reject the file" : "Take the file back"}
+        confirmLabel={
+          dropping?.move === "reject"
+            ? t("admin.records.files_panel.reject_the_file")
+            : t("admin.records.files_panel.take_the_file_back")
+        }
         danger
         busy={removeBusy}
         onCancel={() => {
@@ -745,7 +830,11 @@ export function FilesPanel(props: Props) {
         <p>{t("admin.records.files_panel.it_is_taken_off_this_2")}</p>
       </ConfirmPanel>
       <p role="status" className={styles.meta}>
-        {busy ? t("admin.records.files_panel.uploading") : done > 0 ? `${String(done)} added.` : ""}
+        {busy
+          ? t("admin.records.files_panel.uploading")
+          : done > 0
+            ? t("admin.records.files_panel.done_added", { done })
+            : ""}
       </p>
       {playingFile === undefined ? null : (
         <Suspense
@@ -824,7 +913,9 @@ export function FilesPanel(props: Props) {
         <p role="status">{t("admin.records.files_panel.loading_the_files")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
-          The files couldn't be loaded. {problemText(list.error)}
+          {t("admin.records.files_panel.the_files_couldn_t_be_loaded", {
+            problem: problemText(list.error),
+          })}
         </Note>
       ) : files.length === 0 ? (
         <>
@@ -863,7 +954,7 @@ export function FilesPanel(props: Props) {
                         <AriaButton
                           className={styles.thumbButton}
                           id={previewId(f.id)}
-                          aria-label={`Preview ${f.name}`}
+                          aria-label={t("admin.records.files_panel.preview_name", { name: f.name })}
                           onPress={() => {
                             setViewing(images.indexOf(f));
                           }}
@@ -879,7 +970,7 @@ export function FilesPanel(props: Props) {
                         <Button
                           variant="secondary"
                           id={previewId(f.id)}
-                          aria-label={`Play ${f.name}`}
+                          aria-label={t("admin.records.files_panel.play_name", { name: f.name })}
                           onPress={() => {
                             setPlaying({ fileId: f.id });
                           }}
@@ -910,14 +1001,14 @@ export function FilesPanel(props: Props) {
                             href={fileUrl(recordId, f.id, "content")}
                             download
                           >
-                            Download {f.name}
+                            {t("admin.records.files_panel.download_name", { name: f.name })}
                           </a>
                         ) : (
                           <span className={styles.meta}>
                             {f.nagpraKept === true
                               ? t("nagpra.files.kept")
                               : f.scanStalled === true
-                                ? STALLED
+                                ? STALLED()
                                 : (WITHHELD[f.scan ?? ""] ?? "")}
                           </span>
                         )}
@@ -979,7 +1070,7 @@ export function FilesPanel(props: Props) {
                               setRemoving(f);
                             }}
                           >
-                            Remove {f.name}
+                            {t("admin.records.files_panel.remove_name", { name: f.name })}
                           </Button>
                         ) : null}
                       </div>

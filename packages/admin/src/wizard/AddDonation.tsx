@@ -79,66 +79,115 @@ const EMPTY: DonationAnswers = Object.freeze({
 });
 
 export const KIND_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "gift", label: "A gift to the collection" },
-  { id: "study", label: "A loan for study (it goes back)" },
-  { id: "undecided", label: "Not decided yet" },
+  {
+    id: "gift",
+    get label() {
+      return t("admin.wizard.add_donation.a_gift_to_the_collection");
+    },
+  },
+  {
+    id: "study",
+    get label() {
+      return t("admin.wizard.add_donation.a_loan_for_study_it_goes");
+    },
+  },
+  {
+    id: "undecided",
+    get label() {
+      return t("admin.wizard.add_donation.not_decided_yet");
+    },
+  },
 ];
 
 export const DONATION_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "donor",
-    question: "Who brought it?",
-    why: "The donor is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+    get question() {
+      return t("admin.wizard.add_donation.who_brought_it");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.the_donor_is_a_person_or");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "things",
-    question: "What did they bring?",
-    why: "A line for each thing or group, such as 2 tin lanterns or a box of letters. Photos of a gift come a step later.",
+    get question() {
+      return t("admin.wizard.add_donation.what_did_they_bring");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.a_line_for_each_thing_or");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "kind",
-    question: "Is it a gift, a loan for study, or not decided?",
-    why: "A gift becomes an accession. A loan for study and an offer you haven't decided on start an intake with a receipt, so the owner has paper either way.",
+    get question() {
+      return t("admin.wizard.add_donation.is_it_a_gift_a_loan");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.a_gift_becomes_an_accession_a");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object entry and acquisition",
+    get standard() {
+      return t("admin.wizard.add_donation.spectrum_5_1_object_entry_and");
+    },
   },
   {
     key: "photos",
-    question: "Any photos of it?",
-    why: "Take them on this phone or choose them. They are attached to the accession, where only staff see them, so what came is on record before it is catalogued.",
+    get question() {
+      return t("admin.wizard.add_donation.any_photos_of_it");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.take_them_on_this_phone_or");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "when",
-    question: "When did it arrive?",
-    why: "The day it came is the start of its history. For something to go back or still undecided, the day it must go back or be decided by is what the reminders use.",
+    get question() {
+      return t("admin.wizard.add_donation.when_did_it_arrive");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.the_day_it_came_is_the");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "restrictions",
-    question: "Did the donor ask for any restrictions?",
-    why: "Closed for a time, no photography, family only: written down now it can be kept to later.",
+    get question() {
+      return t("admin.wizard.add_donation.did_the_donor_ask_for_any");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.closed_for_a_time_no_photography");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is its number?",
-    why: "Your own number, like 2026.014 for an accession or 2026-E-3 for an intake; no two share one.",
+    get question() {
+      return t("admin.wizard.add_donation.what_is_its_number");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.your_own_number_like_2026_014");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "deed",
-    question: "Does a deed of gift still need signing?",
-    why: "A gift without a signed deed holds its records back from the public until one is signed or you say none is needed.",
+    get question() {
+      return t("admin.wizard.add_donation.does_a_deed_of_gift_still");
+    },
+    get why() {
+      return t("admin.wizard.add_donation.a_gift_without_a_signed_deed");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -230,11 +279,17 @@ export function intakeBody(
 ): Record<string, unknown> {
   const study = a.kind === "study";
   const notes = [
-    study ? "A loan for study." : "Offered; not yet decided.",
+    study
+      ? t("admin.wizard.add_donation.a_loan_for_study")
+      : t("admin.wizard.add_donation.offered_not_yet_decided"),
     !notSure.includes("restrictions") && a.restrictions.trim() !== ""
-      ? `Asked by the donor: ${a.restrictions.trim()}`
+      ? t("admin.wizard.add_donation.asked_by_the_donor_restrictions", {
+          restrictions: a.restrictions.trim(),
+        })
       : "",
-    !study && DAY.test(a.byOn) ? `Decide by ${a.byOn}.` : "",
+    !study && DAY.test(a.byOn)
+      ? t("admin.wizard.add_donation.decide_by_by_on", { byOn: a.byOn })
+      : "",
   ]
     .filter((s) => s !== "")
     .join(" ");
@@ -265,7 +320,14 @@ export function donationAnswerText(step: WizardStep, a: DonationAnswers): string
     case "when":
       if (!DAY.test(a.receivedOn)) return "";
       if (a.kind !== "gift" && DAY.test(a.byOn)) {
-        return `${a.receivedOn}; ${a.kind === "study" ? "goes back" : "decide"} by ${a.byOn}`;
+        return t("admin.wizard.add_donation.received_on_what_by_by_on", {
+          receivedOn: a.receivedOn,
+          what:
+            a.kind === "study"
+              ? t("admin.wizard.add_donation.goes_back")
+              : t("admin.wizard.add_donation.decide"),
+          byOn: a.byOn,
+        });
       }
       return a.receivedOn;
     case "restrictions":
@@ -273,10 +335,14 @@ export function donationAnswerText(step: WizardStep, a: DonationAnswers): string
     case "number":
       return a.number.trim();
     case "deed":
-      return a.kind !== "gift" ? "" : a.deed === "no" ? "None needed" : "To be signed";
+      return a.kind !== "gift"
+        ? ""
+        : a.deed === "no"
+          ? t("admin.wizard.add_donation.none_needed")
+          : t("admin.wizard.add_donation.to_be_signed");
     case "photos": {
       const n = a.photoNames.split("\n").filter((x) => x !== "").length;
-      return n === 0 ? "" : `${String(n)} photo${n === 1 ? "" : "s"}`;
+      return n === 0 ? "" : t("admin.wizard.add_donation.n_photos", { n });
     }
     default:
       return "";
@@ -396,7 +462,9 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
       draftId={props.draftId ?? undefined}
       decode={decodeDonation}
       encode={(a) => ({ ...a, things: a.things.map((x) => ({ ...x })) })}
-      label={(a) => a.donorLabel || a.number.trim() || "A new donation"}
+      label={(a) =>
+        a.donorLabel || a.number.trim() || t("admin.wizard.add_donation.a_new_donation")
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "donor":
@@ -410,7 +478,7 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
                 <CatalogPicker
                   label={t("admin.wizard.donation.find_donor")}
                   want="agent"
-                  verb="Choose"
+                  verb={t("admin.wizard.add_donation.choose")}
                   onChoose={(hit) => {
                     set({ ...a, donorId: hit.recordId, donorLabel: hit.title });
                   }}
@@ -538,8 +606,8 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
                 label={t("admin.wizard.donation.deed")}
                 value={a.deed}
                 options={[
-                  { id: "yes", label: "Yes, a deed is to be signed" },
-                  { id: "no", label: "No deed is needed" },
+                  { id: "yes", label: t("admin.wizard.add_donation.yes_a_deed_is_to_be") },
+                  { id: "no", label: t("admin.wizard.add_donation.no_deed_is_needed") },
                 ]}
                 onChange={(v) => {
                   set({ ...a, deed: v });
@@ -563,7 +631,9 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
             .filter((v) => v.accession.number.value.trim().toLowerCase() === number)
             .map((v): PossibleDuplicate => ({
               id: v.accession.id,
-              title: `Accession ${v.accession.number.value}`,
+              title: t("admin.wizard.add_donation.accession_number", {
+                number: v.accession.number.value,
+              }),
               href: `/accessions/${v.accession.id}`,
             }));
         }
@@ -574,7 +644,7 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
           .filter((v) => v.intake.number.trim().toLowerCase() === number)
           .map((v): PossibleDuplicate => ({
             id: v.intake.id,
-            title: `Intake ${v.intake.number}`,
+            title: t("admin.wizard.add_donation.intake_number", { number: v.intake.number }),
             href: `/intakes/${v.intake.id}`,
           }));
       }}
@@ -601,11 +671,13 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
             }
           }
           return {
-            title: `accession ${saved.accession.number.value}`,
+            title: t("admin.wizard.add_donation.accession_number_2", {
+              number: saved.accession.number.value,
+            }),
             href: `/accessions/${saved.accession.id}`,
             madeWhat: unsigned
-              ? "an accession. Its deed of gift is still to be signed"
-              : "an accession",
+              ? t("admin.wizard.add_donation.an_accession_its_deed_of_gift")
+              : t("admin.wizard.add_donation.an_accession"),
             after: (
               <GiftAfter
                 failed={failed}
@@ -623,14 +695,14 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
           body: { intake: intakeBody(a, notSure, siteId) },
         });
         return {
-          title: `intake ${saved.intake.number}`,
+          title: t("admin.wizard.add_donation.intake_number_2", { number: saved.intake.number }),
           href: `/intakes/${saved.intake.id}`,
-          madeWhat: "an intake with a receipt to give the owner",
+          madeWhat: t("admin.wizard.add_donation.an_intake_with_a_receipt_to"),
           after: <ReceiptLink href={`/intakes/${saved.intake.id}/receipt`} />,
         };
       }}
-      madeWhat="an accession"
-      saveLabel="Log the donation"
+      madeWhat={t("admin.wizard.add_donation.an_accession")}
+      saveLabel={t("admin.wizard.add_donation.log_the_donation")}
     />
   );
 }

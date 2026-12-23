@@ -37,7 +37,7 @@ const SWATCH_ROLES = ["page", "surface", "accent", "headerBackground", "text"] a
 
 export function StarterThemes() {
   const queries = useQueryClient();
-  const reauth = useReauthenticated("To install a theme");
+  const reauth = useReauthenticated(t("admin.sitedesign.starter_themes.to_install_a_theme"));
   const [done, setDone] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -80,14 +80,12 @@ export function StarterThemes() {
           <Button
             isDisabled={busy}
             onPress={() => {
-              void install(
-                "/api/themes/starters",
-                (n) =>
-                  `${String(n)} theme${n === 1 ? " is" : "s are"} installed. Sites can choose them now.`,
+              void install("/api/themes/starters", (n) =>
+                t("admin.sitedesign.starter_themes.n_themes_are_installed_sites_can", { n }),
               );
             }}
           >
-            {`Install all ${String(count)} themes`}
+            {t("admin.sitedesign.starter_themes.install_all_count_number_themes", { count })}
           </Button>
         </div>
       ) : null}
@@ -117,13 +115,14 @@ export function StarterThemes() {
                 variant="secondary"
                 isDisabled={busy}
                 onPress={() => {
-                  void install(
-                    `/api/themes/starters/${encodeURIComponent(starter.key)}`,
-                    () => `${starter.name} is installed. Sites can choose it now.`,
+                  void install(`/api/themes/starters/${encodeURIComponent(starter.key)}`, () =>
+                    t("admin.sitedesign.starter_themes.starter_is_installed_sites_can_choose", {
+                      starter: starter.name,
+                    }),
                   );
                 }}
               >
-                {`Install ${starter.name}`}
+                {t("admin.sitedesign.starter_themes.install_starter", { starter: starter.name })}
               </Button>
             </div>
           </li>

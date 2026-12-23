@@ -185,7 +185,7 @@ describe("a held caption change in the player (S-523)", () => {
         onClose={() => undefined}
       />,
     );
-    await screen.findByText("Captions: French (fr), 1 lines");
+    await screen.findByText("Captions: French (fr), 1 line");
     expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
     await userEvent.type(screen.getByLabelText("Or type or paste them"), "WEBVTT");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -195,6 +195,6 @@ describe("a held caption change in the player (S-523)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove French" }));
     expect(await screen.findByText(/^Removing French is waiting for approval\./)).toBeTruthy();
     // The track itself is still there.
-    expect(screen.getByText("Captions: French (fr), 1 lines")).toBeTruthy();
+    expect(screen.getByText("Captions: French (fr), 1 line")).toBeTruthy();
   });
 });

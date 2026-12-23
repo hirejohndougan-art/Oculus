@@ -37,9 +37,8 @@ import { SetLabels } from "./Labels";
 /** The server's problems as words: each issue's message, or the general text. */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) return "You may not change storage.";
-    if (error.status === 412)
-      return "Someone else saved this since you opened it. Reload and try again.";
+    if (error.status === 403) return t("admin.storage.storage.you_may_not_change_storage");
+    if (error.status === 412) return t("admin.storage.storage.someone_else_saved_this_since_you");
     const issues = error.body.issues;
     if (Array.isArray(issues)) {
       const words = issues
@@ -54,9 +53,15 @@ export function errorText(error: unknown): string {
 }
 
 const KIND_LABELS: Readonly<Record<StorageLocation["kind"], string>> = {
-  storage: "Storage",
-  display: "On display",
-  external: "Outside the organization",
+  get storage() {
+    return t("admin.storage.storage.storage");
+  },
+  get display() {
+    return t("admin.storage.storage.on_display");
+  },
+  get external() {
+    return t("admin.storage.storage.outside_the_organization");
+  },
 };
 
 type Editing =
@@ -79,7 +84,7 @@ export function StorageScreen() {
       {storage.error === null ? null : (
         <Note tone="amber" alert>
           {storage.error instanceof ApiError && storage.error.status === 403
-            ? STORAGE_NOT_PERMITTED
+            ? STORAGE_NOT_PERMITTED()
             : problemText(storage.error)}
         </Note>
       )}
@@ -136,7 +141,8 @@ export function containerText(location: StorageLocation, view: StorageView): str
   const parts: string[] = [];
   if (location.containerType !== undefined) parts.push(location.containerType);
   if (location.indicator !== undefined) parts.push(location.indicator);
-  if (location.barcode !== undefined) parts.push(`barcode ${location.barcode}`);
+  if (location.barcode !== undefined)
+    parts.push(t("admin.storage.storage.barcode_barcode", { barcode: location.barcode }));
   const profile = view.profiles.find((p) => p.profile.id === location.profileId)?.profile;
   if (profile !== undefined) parts.push(`${profile.name} (${sizeText(profile)})`);
   return parts.join(" · ");
@@ -193,7 +199,8 @@ function LocationList(props: {
                     setEditing({ mode: "edit", id: l.id });
                   }}
                 >
-                  Change <span className="visually-hidden">{l.name}</span>
+                  {t("admin.storage.storage.change")}{" "}
+                  <span className="visually-hidden">{l.name}</span>
                 </Button>
                 {l.kind === "external" ? null : (
                   <>
@@ -204,7 +211,8 @@ function LocationList(props: {
                         setEditing({ mode: "add", parentId: l.id });
                       }}
                     >
-                      Add inside <span className="visually-hidden">{l.name}</span>
+                      {t("admin.storage.storage.add_inside")}{" "}
+                      <span className="visually-hidden">{l.name}</span>
                     </Button>
                   </>
                 )}
@@ -363,10 +371,10 @@ function LocationForm(props: {
 
   const title =
     existing !== undefined
-      ? `Change ${existing.name}`
+      ? t("admin.storage.storage.change_existing", { existing: existing.name })
       : parent === undefined
-        ? "A new room or outside place"
-        : `A new place inside ${parent.name}`;
+        ? t("admin.storage.storage.a_new_room_or_outside_place")
+        : t("admin.storage.storage.a_new_place_inside_parent", { parent: parent.name });
   return (
     <Form title={title}>
       {parent === undefined && existing === undefined ? (
@@ -398,8 +406,8 @@ function LocationForm(props: {
             label={t("admin.storage.storage.can_it_be_moved_as")}
             value={container ? "yes" : "no"}
             options={[
-              { id: "no", label: "No, it stays put" },
-              { id: "yes", label: "Yes, it is a container" },
+              { id: "no", label: t("admin.storage.storage.no_it_stays_put") },
+              { id: "yes", label: t("admin.storage.storage.yes_it_is_a_container") },
             ]}
             onChange={(v) => {
               setContainer(v === "yes");
@@ -414,7 +422,9 @@ function LocationForm(props: {
             value={containerType}
             onChange={setContainerType}
             maxLength={60}
-            help={`For example ${CONTAINER_TYPES.join(", ")}.`}
+            help={t("admin.storage.storage.for_example_container_types", {
+              CONTAINER_TYPES: CONTAINER_TYPES().join(", "),
+            })}
           />
           <TextInput
             label={t("admin.storage.storage.indicator")}
@@ -434,7 +444,7 @@ function LocationForm(props: {
             label={t("admin.storage.storage.container_profile")}
             value={profileId}
             options={[
-              { id: "", label: "None" },
+              { id: "", label: t("admin.storage.storage.none") },
               ...view.profiles.map((p) => ({
                 id: p.profile.id,
                 label: `${p.profile.name} (${sizeText(p.profile)})`,
@@ -477,10 +487,7 @@ function Profiles(props: { readonly view: StorageView }) {
   return (
     <>
       <h2 className={styles.sectionTitle}>{t("admin.storage.storage.container_profiles")}</h2>
-      <p className={frame.lead}>
-        Sizes of box you use, measured inside. The shelf report and &ldquo;calculate extent&rdquo;
-        use them.
-      </p>
+      <p className={frame.lead}>{t("admin.storage.storage.sizes_of_box_you_use_measured")}</p>
       {sorted.length === 0 ? (
         <p className={styles.empty}>{t("admin.storage.storage.no_container_profiles_yet")}</p>
       ) : (
@@ -507,7 +514,8 @@ function Profiles(props: { readonly view: StorageView }) {
                         setEditing(p.profile.id);
                       }}
                     >
-                      Change <span className="visually-hidden">{p.profile.name}</span>
+                      {t("admin.storage.storage.change")}{" "}
+                      <span className="visually-hidden">{p.profile.name}</span>
                     </Button>
                   </td>
                 </tr>
@@ -561,7 +569,7 @@ function ProfileForm(props: {
       const number = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
       const sizes = [number(width), number(height), number(depth)];
       if (sizes.some((n) => !Number.isFinite(n))) {
-        setProblem("Give the width, height and depth as numbers.");
+        setProblem(t("admin.storage.storage.give_the_width_height_and_depth"));
         return;
       }
       await saveProfile(
@@ -588,7 +596,9 @@ function ProfileForm(props: {
   return (
     <Form
       title={
-        p === undefined ? t("admin.storage.storage.a_new_container_profile") : `Change ${p.name}`
+        p === undefined
+          ? t("admin.storage.storage.a_new_container_profile")
+          : t("admin.storage.storage.change_name", { name: p.name })
       }
     >
       <TextInput
@@ -621,8 +631,8 @@ function ProfileForm(props: {
         label={t("admin.storage.storage.measured_in")}
         value={unit}
         options={[
-          { id: "in", label: "Inches" },
-          { id: "cm", label: "Centimetres" },
+          { id: "in", label: t("admin.storage.storage.inches") },
+          { id: "cm", label: t("admin.storage.storage.centimetres") },
         ]}
         onChange={(v) => {
           setUnit(v === "cm" ? "cm" : "in");

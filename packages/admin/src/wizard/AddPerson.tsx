@@ -33,6 +33,7 @@ import { Wizard, type PossibleDuplicate } from "./Wizard";
 import { stepsFromTemplate, type WizardStep } from "./model";
 import { hiddenKeys, smartRecord } from "../records/smartFields";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 export const ADD_PERSON = "add-person";
 
@@ -43,15 +44,25 @@ export interface PersonAnswers {
 }
 
 const TYPE_LABELS: Readonly<Record<string, string>> = {
-  person: "A person",
-  family: "A family",
-  organization: "An organization (a business, a church, a club, a school)",
+  get person() {
+    return t("admin.wizard.add_person.a_person");
+  },
+  get family() {
+    return t("admin.wizard.add_person.a_family");
+  },
+  get organization() {
+    return t("admin.wizard.add_person.an_organization_a_business_a_church");
+  },
 };
 
 const KIND_STEP: WizardStep = {
   key: "kind",
-  question: "Is this a person, a family or an organization?",
-  why: "It decides how the name is written and which details are asked for.",
+  get question() {
+    return t("admin.wizard.add_person.is_this_a_person_a_family");
+  },
+  get why() {
+    return t("admin.wizard.add_person.it_decides_how_the_name_is");
+  },
   required: true,
   allowNotSure: false,
   plainKey: "person_kind",
@@ -59,8 +70,12 @@ const KIND_STEP: WizardStep = {
 
 const NAME_STEP: WizardStep = {
   key: "name",
-  question: "What is the name?",
-  why: "The name is written in the order the Library of Congress uses, so it sorts and matches with other collections. It is public once the record is published.",
+  get question() {
+    return t("admin.wizard.add_person.what_is_the_name");
+  },
+  get why() {
+    return t("admin.wizard.add_person.the_name_is_written_in_the");
+  },
   required: true,
   allowNotSure: false,
   plainKey: "person_name",
@@ -218,9 +233,7 @@ function NameStep(props: {
         {name === "" ? (
           t("admin.wizard.add_person.type_the_name_to_see")
         ) : (
-          <>
-            Reads: <strong>{name}</strong>
-          </>
+          <>{tx("admin.wizard.add_person.reads_name", { name: <strong>{name}</strong> })}</>
         )}
       </p>
     </>
@@ -252,12 +265,11 @@ export function AddPerson(props: { readonly siteId: string }) {
     return (
       <>
         <h1 className={styles.pageTitle}>{t("admin.wizard.add_person.add_a_person")}</h1>
-        <Note tone="amber">
-          There is no template for people, families and organizations yet. A system manager can add
-          one from the standard &ldquo;Person, family or organization&rdquo; preset under Settings,
-          Templates.
-        </Note>
-        <TextLink href={`/sites/${siteId}/wizards`}>← Wizards</TextLink>
+        <Note tone="amber">{t("admin.wizard.add_person.there_is_no_template_for_people")}</Note>
+        <TextLink href={`/sites/${siteId}/wizards`}>
+          {"← "}
+          {t("admin.wizard.add_person.wizards")}
+        </TextLink>
       </>
     );
   }
@@ -297,7 +309,7 @@ export function AddPerson(props: { readonly siteId: string }) {
             .filter(([, v]) => v !== undefined),
         ),
       })}
-      label={(a) => composeName(a.agentType, a.parts) || "A new person"}
+      label={(a) => composeName(a.agentType, a.parts) || t("admin.wizard.add_person.a_new_person")}
       renderStep={(step, answers, set) => {
         if (step.key === KIND_STEP.key) {
           return (
@@ -367,7 +379,7 @@ export function AddPerson(props: { readonly siteId: string }) {
         });
         return { title: draft.title, href: `/sites/${siteId}/authorities/${saved.record.id}` };
       }}
-      nextLabel="Save and add another"
+      nextLabel={t("admin.wizard.add_person.save_and_add_another")}
     />
   );
 }

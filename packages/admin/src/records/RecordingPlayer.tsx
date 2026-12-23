@@ -34,10 +34,18 @@ export interface TrackSummary {
 }
 
 const KIND_WORDS: Readonly<Record<TrackSummary["kind"], string>> = {
-  captions: "Captions",
-  subtitles: "Subtitles",
-  descriptions: "Audio descriptions",
-  chapters: "Chapters",
+  get captions() {
+    return tr("admin.records.recording_player.captions");
+  },
+  get subtitles() {
+    return tr("admin.records.recording_player.subtitles");
+  },
+  get descriptions() {
+    return tr("admin.records.recording_player.audio_descriptions");
+  },
+  get chapters() {
+    return tr("admin.records.recording_player.chapters");
+  },
 };
 
 const base = (recordId: string, fileId: string) =>
@@ -120,9 +128,13 @@ export default function RecordingPlayer(props: Props) {
     const link = `${location.origin}${location.pathname}#play=${file.id}&t=${String(t)}`;
     try {
       await navigator.clipboard.writeText(link);
-      setCopied(`Copied a link to ${clock(t)}: ${link}`);
+      setCopied(
+        tr("admin.records.recording_player.copied_a_link_to_clock_link", { clock: clock(t), link }),
+      );
     } catch {
-      setCopied(`A link to ${clock(t)}: ${link}`);
+      setCopied(
+        tr("admin.records.recording_player.a_link_to_clock_link", { clock: clock(t), link }),
+      );
     }
   }
 
@@ -143,7 +155,7 @@ export default function RecordingPlayer(props: Props) {
   return (
     <section className={styles.panel} aria-labelledby="player-title">
       <h3 id="player-title" className={styles.sectionTitle}>
-        Playing {file.name}
+        {tr("admin.records.recording_player.playing_file", { file: file.name })}
       </h3>
       {video ? (
         <video
@@ -183,7 +195,9 @@ export default function RecordingPlayer(props: Props) {
       {copied === undefined ? null : <p role="status">{copied}</p>}
       {tracks.isError ? (
         <Note tone="amber" alert>
-          The captions couldn&apos;t be loaded. {problemText(tracks.error)}
+          {tr("admin.records.recording_player.the_captions_couldn_t_be_loaded", {
+            problem: problemText(tracks.error),
+          })}
         </Note>
       ) : null}
       {chapterTrack !== undefined && (chapters.data ?? []).length > 0 ? (
@@ -217,7 +231,12 @@ export default function RecordingPlayer(props: Props) {
             onChange={setSearch}
           />
           <p className={styles.meta} role="status">
-            {wanted === "" ? "" : `${String(shown.length)} of ${String(lines.length)} lines.`}
+            {wanted === ""
+              ? ""
+              : tr("admin.records.recording_player.shown_number_of_lines_number_lines", {
+                  shown: shown.length,
+                  lines: lines.length,
+                })}
           </p>
           <ol className={styles.cues}>
             {shown.map((l) => {
@@ -278,7 +297,10 @@ function TrackList(props: {
     const chosen = event.target.files?.[0];
     if (chosen === undefined) return;
     if (chosen.size > 512 * 1024) {
-      setNotice({ tone: "amber", text: "That file is larger than captions may be (512 KB)." });
+      setNotice({
+        tone: "amber",
+        text: tr("admin.records.recording_player.that_file_is_larger_than_captions"),
+      });
       return;
     }
     setText(await chosen.text());
@@ -296,12 +318,17 @@ function TrackList(props: {
         tone: "green",
         text:
           saved.held === undefined
-            ? `Added ${label}.`
+            ? tr("admin.records.recording_player.added_label", { label })
             : tr("admin.records.track_holds.held_add", { label }),
       });
       await props.onChanged();
     } catch (error) {
-      setNotice({ tone: "amber", text: `Nothing was added. ${problemText(error)}` });
+      setNotice({
+        tone: "amber",
+        text: tr("admin.records.recording_player.nothing_was_added_problem", {
+          problem: problemText(error),
+        }),
+      });
     } finally {
       setBusy(false);
     }
@@ -318,12 +345,18 @@ function TrackList(props: {
         tone: "green",
         text:
           removed?.held === undefined
-            ? `Removed ${track.label}.`
+            ? tr("admin.records.recording_player.removed_track", { track: track.label })
             : tr("admin.records.track_holds.held_remove", { label: track.label }),
       });
       await props.onChanged();
     } catch (error) {
-      setNotice({ tone: "amber", text: `${track.label} wasn't removed. ${problemText(error)}` });
+      setNotice({
+        tone: "amber",
+        text: tr("admin.records.recording_player.track_wasn_t_removed_problem", {
+          track: track.label,
+          problem: problemText(error),
+        }),
+      });
     } finally {
       setBusy(false);
     }
@@ -340,12 +373,12 @@ function TrackList(props: {
         <ul className={styles.cues}>
           {props.tracks.map((t) => (
             <li key={t.id}>
-              {`${KIND_WORDS[t.kind]}: ${t.label}${t.language === "" ? "" : ` (${t.language})`}, ${String(t.cueCount)} ${t.kind === "chapters" ? "chapters" : "lines"}`}{" "}
+              {`${KIND_WORDS[t.kind]}: ${t.label}${t.language === "" ? "" : ` (${t.language})`}, ${tr(t.kind === "chapters" ? "admin.records.recording_player.n_chapters" : "admin.records.recording_player.n_lines", { count: t.cueCount })}`}{" "}
               {props.canChange ? (
                 <Button
                   variant="link"
                   isDisabled={busy}
-                  aria-label={`Remove ${t.label}`}
+                  aria-label={tr("admin.records.recording_player.remove_label", { label: t.label })}
                   onPress={() => void remove(t)}
                 >
                   {tr("admin.records.recording_player.remove")}
@@ -388,7 +421,7 @@ function TrackList(props: {
             onChange={setLabel}
           />
           <label className={styles.meta}>
-            A WebVTT (.vtt) or SubRip (.srt) file{" "}
+            {tr("admin.records.recording_player.a_web_vtt_vtt_or_sub")}{" "}
             <input type="file" accept=".vtt,.srt,text/vtt" onChange={(e) => void readFile(e)} />
           </label>
           <TextInput

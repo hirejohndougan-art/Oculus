@@ -3,6 +3,7 @@
  * drafts are kept under: what each is called and where it opens. A wizard
  * is added here when it is built (T-138g's "Add a person", T-180 to T-191).
  */
+import { t } from "../i18n";
 export interface WizardEntry {
   readonly key: string;
   /** What the person does with it, as a button reads ("Add a person"). */
@@ -30,98 +31,112 @@ function entry(
   });
 }
 
-export const WIZARDS: readonly WizardEntry[] = Object.freeze([
-  // T-186: a spreadsheet into records, or changes to records.
-  entry("import-spreadsheet", "Import a spreadsheet", "import-spreadsheet", [
-    "catalog-card",
-    "archive-box",
-    "quill-pen",
-  ]),
-  // T-138g: a person, family or organization records can name.
-  entry("add-person", "Add a person", "add-person", ["id-badge", "quill-pen", "cabinet-card"]),
-  // T-180: the everyday cataloguing wizard.
-  entry("add-item", "Catalog an item", "add-item", ["catalog-card", "photograph", "letter"]),
-  // T-184: a loan out.
-  entry("add-loan", "Lend an item", "add-loan", ["archive-box", "shipping-label", "wax-seal"]),
-  // S-472: a loan's items leaving, and going back with a condition check.
-  entry("loan-send", "Send out a loan", "loan-send", [
-    "archive-box",
-    "shipping-label",
-    "magnifier",
-  ]),
-  entry("loan-return", "Return a loan", "loan-return", [
-    "archive-box",
-    "magnifier",
-    "catalog-card",
-  ]),
-  // T-185: a loan in.
-  entry("add-borrow", "Borrow an item", "add-borrow", [
-    "archive-box",
-    "shipping-label",
-    "wax-seal",
-  ]),
-  // S-474: borrowed items arriving, with their intake.
-  entry("loan-receive", "Receive borrowed items", "loan-receive", [
-    "archive-box",
-    "magnifier",
-    "shipping-label",
-  ]),
-  // T-181: work through records that need something.
-  entry("reconcile", "File records that need sorting", "reconcile", [
-    "catalog-card",
-    "archive-box",
-    "magnifier",
-  ]),
-  // T-191: the Spectrum procedures for things coming in and going out.
-  entry("add-object-entry", "Object entry", "add-object-entry", [
-    "archive-box",
-    "shipping-label",
-    "catalog-card",
-  ]),
-  entry("add-object-exit", "Object exit", "add-object-exit", [
-    "archive-box",
-    "shipping-label",
-    "wax-seal",
-  ]),
-  // S-475: the other two of T-191's procedures, moving objects and deaccession.
-  entry("move-objects", "Move objects", "move-objects", [
-    "archive-box",
-    "shipping-label",
-    "magnifier",
-  ]),
-  entry("deaccession", "Deaccession an item", "deaccession", [
-    "wax-seal",
-    "catalog-card",
-    "archive-box",
-  ]),
-  // T-182: someone brought something in.
-  entry("add-donation", "Log a donation", "add-donation", [
-    "archive-box",
-    "catalog-card",
-    "wax-seal",
-  ]),
-  // T-183: an accession to a signed deed.
-  entry("deed-of-gift", "Get a deed of gift signed", "deed-of-gift", [
-    "wax-seal",
-    "quill-pen",
-    "archive-box",
-  ]),
-  // T-188: a deed of gift form from a starter or a copy.
-  entry("add-deed-form", "Make a deed of gift form", "add-deed-form", [
-    "wax-seal",
-    "quill-pen",
-    "letter",
-  ]),
-  // T-187: invite someone or give a role.
-  entry("add-team-member", "Add a team member", "add-team-member", [
-    "invitation",
-    "key",
-    "id-badge",
-  ]),
-]);
+export const WIZARDS = (): readonly WizardEntry[] =>
+  Object.freeze([
+    // T-186: a spreadsheet into records, or changes to records.
+    entry(
+      "import-spreadsheet",
+      t("admin.wizard.registry.import_a_spreadsheet"),
+      "import-spreadsheet",
+      ["catalog-card", "archive-box", "quill-pen"],
+    ),
+    // T-138g: a person, family or organization records can name.
+    entry("add-person", t("admin.wizard.registry.add_a_person"), "add-person", [
+      "id-badge",
+      "quill-pen",
+      "cabinet-card",
+    ]),
+    // T-180: the everyday cataloguing wizard.
+    entry("add-item", t("admin.wizard.registry.catalog_an_item"), "add-item", [
+      "catalog-card",
+      "photograph",
+      "letter",
+    ]),
+    // T-184: a loan out.
+    entry("add-loan", t("admin.wizard.registry.lend_an_item"), "add-loan", [
+      "archive-box",
+      "shipping-label",
+      "wax-seal",
+    ]),
+    // S-472: a loan's items leaving, and going back with a condition check.
+    entry("loan-send", t("admin.wizard.registry.send_out_a_loan"), "loan-send", [
+      "archive-box",
+      "shipping-label",
+      "magnifier",
+    ]),
+    entry("loan-return", t("admin.wizard.registry.return_a_loan"), "loan-return", [
+      "archive-box",
+      "magnifier",
+      "catalog-card",
+    ]),
+    // T-185: a loan in.
+    entry("add-borrow", t("admin.wizard.registry.borrow_an_item"), "add-borrow", [
+      "archive-box",
+      "shipping-label",
+      "wax-seal",
+    ]),
+    // S-474: borrowed items arriving, with their intake.
+    entry("loan-receive", t("admin.wizard.registry.receive_borrowed_items"), "loan-receive", [
+      "archive-box",
+      "magnifier",
+      "shipping-label",
+    ]),
+    // T-181: work through records that need something.
+    entry("reconcile", t("admin.wizard.registry.file_records_that_need_sorting"), "reconcile", [
+      "catalog-card",
+      "archive-box",
+      "magnifier",
+    ]),
+    // T-191: the Spectrum procedures for things coming in and going out.
+    entry("add-object-entry", t("admin.wizard.registry.object_entry"), "add-object-entry", [
+      "archive-box",
+      "shipping-label",
+      "catalog-card",
+    ]),
+    entry("add-object-exit", t("admin.wizard.registry.object_exit"), "add-object-exit", [
+      "archive-box",
+      "shipping-label",
+      "wax-seal",
+    ]),
+    // S-475: the other two of T-191's procedures, moving objects and deaccession.
+    entry("move-objects", t("admin.wizard.registry.move_objects"), "move-objects", [
+      "archive-box",
+      "shipping-label",
+      "magnifier",
+    ]),
+    entry("deaccession", t("admin.wizard.registry.deaccession_an_item"), "deaccession", [
+      "wax-seal",
+      "catalog-card",
+      "archive-box",
+    ]),
+    // T-182: someone brought something in.
+    entry("add-donation", t("admin.wizard.registry.log_a_donation"), "add-donation", [
+      "archive-box",
+      "catalog-card",
+      "wax-seal",
+    ]),
+    // T-183: an accession to a signed deed.
+    entry("deed-of-gift", t("admin.wizard.registry.get_a_deed_of_gift_signed"), "deed-of-gift", [
+      "wax-seal",
+      "quill-pen",
+      "archive-box",
+    ]),
+    // T-188: a deed of gift form from a starter or a copy.
+    entry("add-deed-form", t("admin.wizard.registry.make_a_deed_of_gift_form"), "add-deed-form", [
+      "wax-seal",
+      "quill-pen",
+      "letter",
+    ]),
+    // T-187: invite someone or give a role.
+    entry("add-team-member", t("admin.wizard.registry.add_a_team_member"), "add-team-member", [
+      "invitation",
+      "key",
+      "id-badge",
+    ]),
+  ]);
 
 export function wizardEntry(key: string): WizardEntry | undefined {
-  return WIZARDS.find((w) => w.key === key);
+  return WIZARDS().find((w) => w.key === key);
 }
 
 /** For tests and the wizards built on this: an entry made the same way. */

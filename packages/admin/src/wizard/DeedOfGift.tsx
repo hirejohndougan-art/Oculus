@@ -85,38 +85,74 @@ const EMPTY: DeedGiftAnswers = Object.freeze({
 });
 
 export const HOW_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "qr", label: "Scan a QR code: the donor signs on their own phone" },
-  { id: "email", label: "Email the donor a link" },
-  { id: "tablet", label: "Sign here on this tablet" },
-  { id: "print", label: "Print it: sign with a pen, then scan it back" },
+  {
+    id: "qr",
+    get label() {
+      return t("admin.wizard.deed_of_gift.scan_a_qr_code_the_donor");
+    },
+  },
+  {
+    id: "email",
+    get label() {
+      return t("admin.wizard.deed_of_gift.email_the_donor_a_link");
+    },
+  },
+  {
+    id: "tablet",
+    get label() {
+      return t("admin.wizard.deed_of_gift.sign_here_on_this_tablet");
+    },
+  },
+  {
+    id: "print",
+    get label() {
+      return t("admin.wizard.deed_of_gift.print_it_sign_with_a_pen");
+    },
+  },
 ];
 
 export const DEED_GIFT_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "accession",
-    question: "Which accession is the deed for?",
-    why: "The deed is made from an accession: the donor, the day it came and what came. If the gift isn't an accession yet, log the donation first.",
+    get question() {
+      return t("admin.wizard.deed_of_gift.which_accession_is_the_deed_for");
+    },
+    get why() {
+      return t("admin.wizard.deed_of_gift.the_deed_is_made_from_an");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "form",
-    question: "Which deed of gift form?",
-    why: "Only forms your organization has approved are offered, so the donor sees wording that has been checked.",
+    get question() {
+      return t("admin.wizard.deed_of_gift.which_deed_of_gift_form");
+    },
+    get why() {
+      return t("admin.wizard.deed_of_gift.only_forms_your_organization_has_approved");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "items",
-    question: "Does the deed cover the right things?",
-    why: "The deed lists what the accession says arrived. If something is wrong or missing, change it here: it is saved on the accession.",
+    get question() {
+      return t("admin.wizard.deed_of_gift.does_the_deed_cover_the_right");
+    },
+    get why() {
+      return t("admin.wizard.deed_of_gift.the_deed_lists_what_the_accession");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "how",
-    question: "How will the donor sign?",
-    why: "A QR code, an emailed link and the tablet all open the same one-time form that expires; a printed form is signed with a pen and scanned back.",
+    get question() {
+      return t("admin.wizard.deed_of_gift.how_will_the_donor_sign");
+    },
+    get why() {
+      return t("admin.wizard.deed_of_gift.a_qr_code_an_emailed_link");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -174,7 +210,7 @@ export function deedGiftAnswerText(step: WizardStep, a: DeedGiftAnswers): string
     case "form":
       return a.templateId === "" ? "" : a.templateLabel || a.templateId;
     case "items":
-      return a.accessionId === "" ? "" : "As the accession lists them";
+      return a.accessionId === "" ? "" : t("admin.wizard.deed_of_gift.as_the_accession_lists_them");
     case "how": {
       const way = howLabel(a.how);
       if (way === "") return "";
@@ -685,7 +721,13 @@ export function DeedOfGift(props: {
       draftId={props.draftId ?? undefined}
       decode={decodeDeedGift}
       encode={(a) => ({ ...a })}
-      label={(a) => (a.accessionLabel === "" ? "A deed of gift" : `Deed for ${a.accessionLabel}`)}
+      label={(a) =>
+        a.accessionLabel === ""
+          ? t("admin.wizard.deed_of_gift.a_deed_of_gift")
+          : t("admin.wizard.deed_of_gift.deed_for_accession_label", {
+              accessionLabel: a.accessionLabel,
+            })
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "accession":
@@ -743,14 +785,14 @@ export function DeedOfGift(props: {
         await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
         await queries.invalidateQueries({ queryKey: DONORS_KEY });
         return {
-          title: `the deed for accession ${number}`,
+          title: t("admin.wizard.deed_of_gift.the_deed_for_accession_number", { number }),
           href: `/accessions/${a.accessionId}/deed`,
           madeWhat:
             a.how === "print"
-              ? "a printed form waiting for its scan"
+              ? t("admin.wizard.deed_of_gift.a_printed_form_waiting_for_its")
               : a.how === "email"
-                ? "a link, emailed to the donor"
-                : "a one-time link",
+                ? t("admin.wizard.deed_of_gift.a_link_emailed_to_the_donor")
+                : t("admin.wizard.deed_of_gift.a_one_time_link"),
           after: (
             <DeedStanding
               accessionId={a.accessionId}
@@ -763,8 +805,8 @@ export function DeedOfGift(props: {
           ),
         };
       }}
-      madeWhat="a one-time link"
-      saveLabel="Send the deed"
+      madeWhat={t("admin.wizard.deed_of_gift.a_one_time_link")}
+      saveLabel={t("admin.wizard.deed_of_gift.send_the_deed")}
     />
   );
 }

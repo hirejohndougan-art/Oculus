@@ -1203,6 +1203,282 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.item.more_about": "More about {subject}",
   // "Ask GitHub now" on the Updates tab (T-125a).
   // A largest public side and a watermark (T-158b2, D-432, D-436).
+  // The search page, dates, forms and the public pages' last words (S-466).
+  "public.search.part.title": "Title",
+  "public.search.part_done.title": "Titles only",
+  "public.search.part.description": "Description",
+  "public.search.part_done.description": "Descriptions only",
+  "public.search.part.creator": "Creator",
+  "public.search.part_done.creator": "Creators only",
+  "public.search.part.subject": "Subject",
+  "public.search.part_done.subject": "Subjects only",
+  "public.search.part.identifier": "Identifier",
+  "public.search.part_done.identifier": "Identifiers only",
+  "public.search.sort_by.relevance": "Relevance",
+  "public.search.sort_by.date": "Date, oldest first",
+  "public.search.sort_by.date_desc": "Date, newest first",
+  "public.search.sort_by.identifier": "Identifier",
+  "public.search.sort_by.title": "Title",
+  "public.search.op.and": "AND",
+  "public.search.op.or": "OR",
+  "public.search.op.not": "NOT",
+  "public.search.chip.type": "Type: {value}",
+  "public.search.chip.decade": "Decade: {value}",
+  "public.search.chip.dates": "Dates: {from} to {to}",
+  "public.search.chip.dates_from": "Dates: from {from}",
+  "public.search.chip.dates_to": "Dates: to {to}",
+  "public.search.chip.range": "{name}: {lo} to {hi}",
+  "public.search.chip.range_from": "{name}: {lo} or more",
+  "public.search.chip.range_to": "{name}: {hi} or less",
+  "public.search.chip.subject": "Subject: {value}",
+  "public.search.chip.place": "Place: {value}",
+  "public.search.chip.collection": "Collection: {value}",
+  "public.search.has_picture": "Has a picture",
+  "public.search.chip.in": "Look in: {value}",
+  "public.search.exact": "Exact phrase",
+  "public.search.count": "{n, number}",
+  "public.search.count_or_more": "{n, number} or more",
+  "public.search.results_or_more": "{n, number} or more results",
+  "public.search.results_count": "{n, plural, one {# result} other {# results}}",
+  "public.search.help.about": "Help: {topic}",
+  "public.search.help.view":
+    "{browse} shows pictures to look through. {research} shows a table with dates, identifiers and collections, more ways to narrow, sorting and a download. Both list the same records.",
+  "public.search.help.date":
+    "The bars show how many results fall in each decade. Enter years in From and To to keep only records dated in that span. Records with no date are left out while a span is set.",
+  "public.search.help.in":
+    "Search every field, or only one: titles, descriptions, creators (photographers, authors, makers), subjects or identifiers. The page says how many results each choice gives.",
+  "public.search.help.exact":
+    'Finds your words together and in the order you typed them, as one phrase: "train depot", not "train" and "depot" anywhere.',
+  "public.search.help.and": "{op}: both words must appear.",
+  "public.search.help.or": "{op}: either word can appear.",
+  "public.search.help.not": "{op}: leave out records with that word.",
+  "public.search.help.cond_example":
+    "Conditions apply in order. Example: search “depot”, add OR “station”, then AND “Dickinson”, to find (depot OR station) AND Dickinson.",
+  "public.search.help.active":
+    'Everything narrowing these results. Select × to remove one. In the Research view, "without" says how many results there would be without it.',
+  "public.search.help.sort":
+    "Relevance puts the best matches first. You can also sort by date (either way), by identifier or by title, and by any other date the collection offers. Records without that date come last.",
+  "public.search.view.browse": "Browse",
+  "public.search.view.research": "Research",
+  "public.search.view_label": "View",
+  "public.search.help.view_topic": "Browse and Research views",
+  "public.search.look_for": "Look for “{words}” in",
+  "public.search.all_fields": "All fields",
+  "public.search.help.in_topic": "Look in",
+  "public.search.exact_on": "Exact phrase: on (turn off)",
+  "public.search.add_condition": "Add a condition",
+  "public.search.join_with": "Join with",
+  "public.search.words": "Words",
+  "public.search.add": "Add",
+  "public.search.fine_tune": "Fine-tune the search",
+  "public.search.was_all_fields": "(was {count} in all fields)",
+  "public.search.was_anywhere": "(was {count} with the words anywhere)",
+  "public.search.was": "(was {count})",
+  "public.search.condition_added": "Condition added",
+  "public.search.added_condition": "Added {op} {words}",
+  "public.search.undo": "Undo",
+  "public.search.active": "Active",
+  "public.search.help.active_topic": "Active limits",
+  "public.search.without": "without: {count}",
+  "public.search.remove_limit": "Remove {limit}",
+  "public.search.clear_all": "Clear all",
+  "public.search.from": "From",
+  "public.search.to": "To",
+  "public.search.apply": "Apply",
+  "public.search.hint.seconds": "seconds",
+  "public.search.hint.year": "year",
+  "public.search.hint.measurement": "mm, g or ml",
+  "public.search.hint.number": "number",
+  "public.search.with_picture": "With a picture",
+  "public.search.collection": "Collection",
+  "public.search.sort": "Sort",
+  "public.search.help.sort_topic": "Sort",
+  "public.search.field_oldest": "{field}, oldest first",
+  "public.search.field_lowest": "{field}, lowest first",
+  "public.search.field_newest": "{field}, newest first",
+  "public.search.field_highest": "{field}, highest first",
+  "public.search.picture": "Picture",
+  "public.search.links": "Links",
+  "public.search.cite_title": "Cite {title}",
+  "public.search.cite": "Cite",
+  "public.search.quick": "Quick filters",
+  "public.search.keep_exploring": "Keep exploring",
+  "public.search.related_subjects": "Related subjects",
+  "public.search.by_decade_long": "Browse by decade",
+  "public.search.places": "Places",
+  "public.search.other_ways": "Other ways in",
+  "public.search.did_you_mean": "Did you mean {words}?",
+  "public.search.try_removing": "Try removing a limit above: each “×” takes one away. {link}.",
+  "public.search.words_alone": "Search the words alone",
+  "public.search.close_subjects": "Subjects close to your words",
+  "public.search.by_place": "Browse by place",
+  "public.search.by_collection": "Browse by collection",
+  "public.search.ask_us_line": "{link}: we may hold what you're looking for.",
+  "public.search.ask_us": "Ask us",
+  "public.search.intro":
+    "Type a word, a name or a place. You can narrow the results after you search.",
+  "public.search.start_exploring": "Or start exploring",
+  "public.search.by_type": "By type",
+  "public.search.by_decade": "By decade",
+  "public.search.nothing_limits": "Nothing matches these limits",
+  "public.search.nothing_words": "Nothing matches “{words}”",
+  "public.search.count_for": "{count} for “{words}”",
+  "public.search.csv": "Download this page as CSV",
+  "public.search.address": "Address",
+  "public.type.collection": "Collection",
+  "public.type.dataset": "Dataset",
+  "public.type.event": "Event",
+  "public.type.image": "Image",
+  "public.type.interactive_resource": "Interactive resource",
+  "public.type.moving_image": "Moving image",
+  "public.type.physical_object": "Physical object",
+  "public.type.service": "Service",
+  "public.type.software": "Software",
+  "public.type.sound": "Sound",
+  "public.type.still_image": "Still image",
+  "public.type.text": "Text",
+  "public.date.decade": "{year}s",
+  "public.date.century": "{year}s",
+  "public.date.bce": "{year} BCE",
+  "public.date.month": "{month} {year}",
+  "public.date.day": "{month} {day}, {year}",
+  "public.date.about": "about {date}",
+  "public.date.uncertain": "{date} (uncertain)",
+  "public.date.about_uncertain": "about {date} (uncertain)",
+  "public.date.between": "{from} to {to}",
+  "public.date.or_earlier": "{date} or earlier",
+  "public.date.or_later": "{date} or later",
+  "public.date.all_of": "{list} and {last}",
+  "public.date.one_of": "{list} or {last}",
+  "public.noun.photograph": "photograph",
+  "public.noun.image": "image",
+  "public.noun.document": "document",
+  "public.noun.recording": "recording",
+  "public.noun.film": "film",
+  "public.noun.object": "object",
+  "public.noun.collection": "collection",
+  "public.noun.dataset": "dataset",
+  "public.noun.event": "event",
+  "public.noun.item": "item",
+  "public.item.tab_about": "About this {type}",
+  "public.item.tab_details": "Technical details",
+  "public.item.tabs": "About this item",
+  "public.field.alternative": "Other titles",
+  "public.field.contributor": "Contributors",
+  "public.field.publisher": "Publisher",
+  "public.field.temporal": "Time period",
+  "public.field.language": "Language",
+  "public.field.relation": "Related",
+  "public.field.source": "Source",
+  "public.field.has_part": "Has part",
+  "public.field.is_format_of": "Format of",
+  "public.field.has_format": "Has format",
+  "public.field.replaces": "Replaces",
+  "public.field.is_replaced_by": "Replaced by",
+  "public.field.bibliographic_citation": "Published in",
+  "public.field.type": "Type",
+  "public.field.creator": "Creators",
+  "public.field.date": "Dates",
+  "public.field.created": "Date created",
+  "public.field.spatial": "Places",
+  "public.field.coverage": "Coverage",
+  "public.field.format": "Format",
+  "public.field.extent": "Extent",
+  "public.field.medium": "Medium",
+  "public.field.subject": "Subjects",
+  "public.field.identifier": "Identifier",
+  "public.field.is_part_of": "Collection",
+  "public.field.rights": "Rights",
+  "public.field.access_rights": "Access",
+  "public.field.license": "License",
+  "public.field.rights_holder": "Rights holder",
+  "public.field.provenance": "Credit line",
+  "public.editor_bar.edit": "Edit page",
+  "public.editor_bar.lead": "You can edit this site.",
+  "public.editor_bar.design": "Site design",
+  "public.editor_bar.hide": "Hide this bar",
+  "public.editor_bar.label": "Editing this site",
+  "public.form.required": "(required)",
+  "public.form.leave_empty": "Leave this empty",
+  "public.form.send": "Send",
+  "public.form.thank_you": "Thank you",
+  "public.form.already_sent": "This form was already sent. There's no need to send it again.",
+  "public.form.sent": "Your message has reached {site}. We'll reply to the email address you gave.",
+  "public.form.back_to": "Back to {title}",
+  "public.form.field.name": "Your name",
+  "public.form.field.email": "Your email address",
+  "public.form.field.phone": "Your phone number (optional)",
+  "public.form.field.message": "Your message",
+  "public.form.field.topic": "What you are researching",
+  "public.form.field.details": "What you would like to know or see",
+  "public.form.field.records": "Records or collections you already know of (optional)",
+  "public.form.field.items": "What you would like to offer",
+  "public.form.field.history": "How you came to have them (optional)",
+  "public.form.help.email": "We use it only to reply to you.",
+  "public.form.help.items":
+    "Describe the items. Please don't send or bring anything until we reply.",
+  "public.form.problem.invalid_text": '"{field}" has characters that can\'t be kept.',
+  "public.form.problem.required": 'Please fill in "{field}".',
+  "public.form.problem.too_long": '"{field}" is at most {max} characters.',
+  "public.form.problem.invalid_email": "That doesn't look like an email address.",
+  "public.form.problem.invalid_phone":
+    "A phone number is digits, with spaces or + ( ) - . if you like.",
+  "public.form.not_sent": "This form couldn't be sent. Try again.",
+  "public.form.check_first": "Please check what you've written, then send it again.",
+  "public.form.opened_long_ago":
+    "This form was opened too long ago, or on another page. Check it and send it again.",
+  "public.form.too_many":
+    "Too many messages have been sent from here. Please try again later, or contact {site} another way.",
+  "public.form.site_full":
+    "{site} has had as many messages as it can take today. Please try again tomorrow.",
+  "public.block.map": "Places on the map",
+  "public.block.arrivals": "Latest arrivals",
+  "public.nav.home": "Home",
+  "public.nav.browse": "Browse",
+  "public.nav.main": "Main",
+  "public.nav.footer": "Footer",
+  "public.powered_by": "Powered by Oculus",
+  "public.notice": "Notice",
+  "public.date.day_first": "{day} {month} {year}",
+  "public.exhibit.label": "Exhibit: {title}",
+  "public.exhibit.on_view": "On view {from} to {to}",
+  "public.exhibit.on_view_from": "On view from {from}",
+  "public.exhibit.on_view_until": "On view until {to}",
+  "public.event.day": "{weekday} {day} {month} {year}",
+  "public.event.one_day": "{day}, {from} to {to} {zone}",
+  "public.event.days": "{day}, {from} to {lastDay}, {to} {zone}",
+  "public.search.range": "Range",
+  "public.file.bytes": "{count} bytes",
+  "public.file.image": "{format} image",
+  "public.file.audio": "Audio",
+  "public.file.video": "Video",
+  "public.file.text": "Text",
+  "public.file.other": "File",
+  "public.contents.pages": "Pages of the contents",
+  "public.contents.title": "Contents",
+  "public.naming.pages": "Pages of the records",
+  "public.image.label": "Images",
+  "public.listing.browse.title": "Browse",
+  "public.listing.browse.heading": "Browse the collection",
+  "public.listing.browse.lead": "Recently added and changed records first.",
+  "public.listing.browse.none": "Nothing has been published here yet.",
+  "public.listing.people.title": "People and organizations",
+  "public.listing.people.heading": "People, families and organizations",
+  "public.listing.people.lead":
+    "Each with the records that name them. Recently added and changed first.",
+  "public.listing.people.none":
+    "No people, families or organizations have been published here yet.",
+  "public.listing.places.title": "Places",
+  "public.listing.places.heading": "Places",
+  "public.listing.places.lead":
+    "Each with the records that name it. Recently added and changed first.",
+  "public.listing.places.none": "No places have been published here yet.",
+  "public.listing.records": "Records",
+  "public.search.no_match": "No records match that search.",
+  "public.search.words_all": "All of these words",
+  "public.search.words_phrase": "This exact phrase",
+  "public.search.words_any": "Any of these words",
+  "public.search.words_none": "None of these words",
   "image_rights.title": "Picture size and watermark",
   "image_rights.help_site":
     "How large the public may see this site's pictures, and whether a watermark is drawn on them. A collection, item or picture can set its own; the nearest setting applies. The originals always stay with staff.",
@@ -2028,4 +2304,415 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "insurance.policy.version": "Version {version}, saved {when}: ends {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# earlier version names} other {# earlier versions name}} records you hold no Finances for.",
+  // Emails to staff and visitors (S-467), written on the server.
+  "mail.reset.subject": "Reset your Oculus password",
+  "mail.reset.self":
+    "Someone asked to reset the password of the Oculus account that uses this email address. If it was you, open this link to choose a new password:",
+  "mail.reset.admin":
+    "An Oculus system administrator sent you this link to choose a new password for your account:",
+  "mail.reset.once":
+    "The link works once and stops working at {when}. Choosing a new password signs you out everywhere; your two-step sign-in stays as it is.",
+  "mail.reset.ignore_self":
+    "If you didn't ask for this, ignore this email: your password stays the same.",
+  "mail.reset.ignore_admin":
+    "If you didn't expect this, ignore this email and tell your administrator.",
+  "mail.setup.subject": "Your Oculus set-up code",
+  "mail.setup.lead":
+    "An Oculus system administrator reset the two-step sign-in of your account. Sign in with your password; when Oculus asks for the set-up code from this email, enter this code:",
+  "mail.setup.once":
+    "The code works once and stops working at {when}. Then you set up two-step sign-in again. Sign in here:",
+  "mail.setup.unexpected":
+    "If you didn't expect this, tell your administrator. Nobody from Oculus will ask you for this code.",
+  "mail.code.for_sign_in": "This is your two-step sign-in code to finish signing in to Oculus:",
+  "mail.code.for_reauth":
+    "This is your two-step sign-in code to confirm it's you before a change in Oculus:",
+  "mail.code.for_recovery_codes":
+    "This is your two-step sign-in code to make new recovery codes in Oculus:",
+  "mail.code.for_admin_reset":
+    "This is your two-step sign-in code to reset someone's two-step sign-in in Oculus:",
+  "mail.code.for_move":
+    "This is your two-step sign-in code to start using an authenticator app for Oculus instead of emailed codes:",
+  "mail.code.for_enrol":
+    "This is your two-step sign-in code to set up two-step sign-in for your Oculus account:",
+  "mail.code.subject": "Your Oculus code",
+  "mail.code.once":
+    "It works once, only on the screen that asked for it, and stops working at {when} (10 minutes).",
+  "mail.code.never":
+    "Nobody from your organization or from Oculus will ever ask you for this code. If you didn't just sign in or ask for it, someone may know your password: change it, and tell your administrator.",
+  "mail.visitor.subject": "Your code for {site}",
+  "mail.visitor.lead": "This is your code for signing in to {site}:",
+  "mail.visitor.once":
+    "Type it on the page that asked for it. It works once, only in the browser where you asked for it, and stops working at {when} (10 minutes).",
+  "mail.visitor.never":
+    "Never give this code to anyone. If you didn't ask for it, ignore this email: nobody can sign in without the code.",
+  "mail.invitation.subject": "You're invited to Oculus",
+  "mail.invitation.lead":
+    "You've been invited to join {organization} in Oculus, its collections system. Open this link to accept and choose your password:",
+  "mail.invitation.once":
+    "The link works once, only for this email address, and stops working at {when}.",
+  "mail.invitation.ignore": "If you weren't expecting this, ignore this email.",
+  "mail.two_step.set_up_subject": "Two-step sign-in was set up for your Oculus account",
+  "mail.two_step.set_up":
+    "At {when}, two-step sign-in was set up for the Oculus account that uses this email address, from a signed-in session. From now on it signs in with its password and a code, and every other session of the account was signed out.",
+  "mail.nothing_more": "If that was you, there is nothing more to do. Sign in here:",
+  "mail.two_step.not_you":
+    "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+  "mail.two_step.app_subject": "Your Oculus two-step sign-in now uses an authenticator app",
+  "mail.two_step.app":
+    "At {when}, the Oculus account that uses this email address started using an authenticator app for two-step sign-in. Emailed codes and the old recovery codes no longer work for it, and every other session of the account was signed out.",
+  "mail.lost_code.subject": "Start your Oculus two-step sign-in over",
+  "mail.lost_code.lead":
+    "Someone signed in to the Oculus account that uses this email address with its password and said they lost their two-step sign-in code. If it was you, open this link to set up two-step sign-in again (you type your password again if that browser isn't waiting for your code):",
+  "mail.lost_code.once":
+    "The link works once and stops working at {when}. Opening it stops your old authenticator app or emailed codes and your recovery codes from working, and signs you out everywhere else.",
+  "mail.lost_code.not_you":
+    "If it wasn't you, don't open the link: someone knows your password. Choose a new password and tell your administrator.",
+  "mail.lost_reset.subject": "Your Oculus two-step sign-in was reset",
+  "mail.lost_reset.person":
+    "At {when}, the two-step sign-in of the Oculus account that uses this email address was reset by the link emailed to it, after its password was typed. The old authenticator app or emailed codes and the old recovery codes no longer work, and every other session of the account was signed out.",
+  "mail.lost_reset.was_you": "If that was you, finish setting up two-step sign-in. Sign in here:",
+  "mail.lost_reset.not_you":
+    "If it wasn't you, someone knows your password and can read your email: choose a new password, secure your email account, and tell your administrator at once.",
+  "mail.lost_reset.admin_subject": "Oculus: a two-step sign-in was reset by email link",
+  "mail.lost_reset.admin":
+    'At {when}, {person} reset their own two-step sign-in with the "Lost your code?" link emailed to them, after typing their password. Their old codes and recovery codes no longer work and their other sessions were signed out; they are setting up again.',
+  "mail.lost_reset.admin_check":
+    "If that wasn't expected, confirm with them another way. If it wasn't them, end their sessions and reset their password and two-step sign-in. Resetting by email can be turned off in System settings, Sign-in rules.",
+  "mail.rolled_back.subject": "Oculus went back to the previous version after an automatic update",
+  "mail.rolled_back.what":
+    "At {when}, Oculus {version}, installed by an automatic update, didn't start cleanly, so the server went back to {to}, the version it ran before. Nothing in the database was changed by that update.",
+  "mail.rolled_back.next":
+    "Automatic updates won't install {version} again; they wait for the next release. The Updates tab in System settings shows the history, and the server's log says what went wrong.",
+  "mail.fixity.outcome.mismatch": "has changed",
+  "mail.fixity.outcome.missing": "is missing",
+  "mail.fixity.outcome.unreadable": "can't be read",
+  "mail.fixity.unnamed": "A file (see it in Oculus)",
+  "mail.fixity.in_record": ' in "{title}"',
+  "mail.fixity.second_copy": ", its second copy,",
+  "mail.fixity.good_at": " Last checked good at {when}.",
+  "mail.fixity.subject_one": "A stored file failed its check",
+  "mail.fixity.subject_many": "{count} stored files failed their check",
+  "mail.fixity.lead_one":
+    "Oculus reads each stored file of {organization} again now and then, to see that it is still what was uploaded. This one isn't, or couldn't be read:",
+  "mail.fixity.lead_many":
+    "Oculus reads each stored file of {organization} again now and then, to see that it is still what was uploaded. These aren't, or couldn't be read:",
+  "mail.fixity.more": "And {count} more.",
+  "mail.fixity.fix":
+    "Oculus never repairs a file by itself. The Fixity checks screen says whether another copy is good and can put it back; otherwise use a backup from before that time:",
+  "mail.fixity.once":
+    "You are told once about each failure. You were sent this as a system manager.",
+  "mail.job_stopped.stale":
+    "The update job hasn't run since {when}, so this Oculus site has stopped updating itself.",
+  "mail.job_stopped.never":
+    "The update job hasn't run yet, so this Oculus site doesn't update itself.",
+  "mail.job_stopped.unreadable":
+    "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.",
+  "mail.job_stopped.subject": "Oculus is no longer updating itself",
+  "mail.job_stopped.fix":
+    "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.",
+  "mail.job_stopped.daily":
+    "The Problems screen shows the same check. This email comes once a day while it fails.",
+  "mail.changed.subject": "Your Oculus password was changed",
+  "mail.changed.what":
+    "The password of the Oculus account that uses this email address was changed with a reset link at {when}, and every session of the account was signed out.",
+  "mail.changed.not_you":
+    "If it wasn't you, tell your administrator at once: someone who can read your email may have changed it.",
+  "mail.alert.subject": "Someone may know your Oculus password",
+  "mail.alert.what":
+    "Someone has been entering wrong two-step sign-in codes for your Oculus account ({failures, plural, one {# wrong code} other {# wrong codes}} by {when}). Codes are asked for only after the right password, so whoever it is probably knows your password. Your two-step sign-in has kept them out.",
+  "mail.alert.not_you":
+    'If it wasn\'t you, choose a new password now: open the sign-in page and use "Forgot your password?".',
+  "mail.alert.was_you":
+    "If it was you mistyping codes, you can ignore this email. Your system administrators have been told too. Oculus sends at most one such email a day.",
+  "mail.alert.line":
+    "{address}: {failures, plural, one {# wrong code} other {# wrong codes}} by {when}",
+  "mail.alert.admin_subject": "Oculus: someone is guessing two-step codes",
+  "mail.alert.admin":
+    "Someone has been entering wrong two-step sign-in codes for {count, plural, one {this Oculus account} other {these # Oculus accounts}}. Codes are asked for only after the right password, so those passwords are probably known to someone else. Two-step sign-in has kept them out.",
+  "mail.alert.more": "And {more} more.",
+  "mail.alert.admin_check":
+    "Confirm with each person another way. If it wasn't them, end their sessions and have them choose a new password. They have been told too, and each person's page shows their recent alerts.",
+  "mail.alert.daily": "Oculus sends at most one such email a day about each person.",
+  "mail.manager.made_subject": "Someone was made an Oculus system manager",
+  "mail.manager.made":
+    "At {when}, {by} made {subject} a system manager. A system manager manages every organization, person and setting on the server.",
+  "mail.manager.asked_subject": "A system manager asked to make someone a system manager",
+  "mail.manager.asked":
+    "At {when}, {by} asked to make {subject} a system manager. Nothing changes until another system manager confirms it from {subject}'s page in People, within seven days.",
+  "mail.manager.removal_subject": "A system manager asked to remove a system manager",
+  "mail.manager.removal":
+    "At {when}, {by} asked to {action, select, disable {disable the account of {subject}} other {stop {subject} being a system manager}}. Nothing changes until another system manager confirms it from {subject}'s page in People, within seven days.",
+  "mail.manager.check":
+    "If you didn't expect this, check it with the other system managers, and cancel an open request from the person's page in People.",
+  "mail.test.subject": "Oculus can send email",
+  "mail.test.what":
+    'You asked Oculus to send this test message at {when}, from "Check my setup". It arrived, so Oculus can send sign-in codes, invitations, password resets and notices.',
+  "mail.test.not_you": "If you didn't ask for it, tell the other system managers.",
+  "mail.policy.line": "{insurer}, policy {number}: ends on {endsOn}.",
+  "mail.policy.lead":
+    "{count, plural, one {An insurance policy of {organization} is due for renewal:} other {These insurance policies of {organization} are due for renewal:}}",
+  "mail.policy.last":
+    "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+  "mail.policy.subject":
+    "{count, plural, one {An insurance policy is due for renewal} other {Insurance policies are due for renewal}}",
+  "mail.loan.lead":
+    "{count, plural, one {A loan of {organization} is due back:} other {These loans of {organization} are due back:}}",
+  "mail.loan.last":
+    "Sign in to Oculus to see the loans (Loans, then Due back soon). You were sent this because you may change them.",
+  "mail.loan.subject": "{count, plural, one {A loan is due back} other {Loans are due back}}",
+  "mail.loan.out":
+    "Loan out {number}: {owed, plural, one {# item} other {# items}} due back here by {endOn}.",
+  "mail.loan.in":
+    "Loan in {number}: {owed, plural, one {# item} other {# items}} due back to the lender by {endOn}.",
+  "mail.care.subject": "Collections care is due",
+  "mail.care.lead": "Collections care of {organization} is due:",
+  "mail.care.last":
+    "Sign in to Oculus to see it and mark it done (Storage, then Care schedule). You were sent this because it names you, or because you may do it.",
+  "mail.rights.subject": "Rights or licenses are ending",
+  "mail.rights.lead":
+    "Rights, permissions or licenses recorded by {organization} end soon, or have ended:",
+  "mail.rights.last":
+    "Sign in to Oculus to renew them or mark them ended (Rights and licenses). You were sent this because you may change them.",
+  "mail.returns.subject": "Things are due back",
+  "mail.returns.lead": "Things left with {organization}, or sent out, are due back:",
+  "mail.returns.last":
+    "Sign in to Oculus to arrange each return, or to agree another day (Donors, then Intakes or Exits). You were sent this because you may change them.",
+  "mail.messages.kind_privacy": "Privacy or takedown request",
+  "mail.messages.kind_harmful": "Harmful or offensive content",
+  "mail.messages.kind_wrong": "Something is wrong",
+  "mail.messages.kind_broken": "Broken image or link",
+  "mail.messages.kind_know_more": "Knows more about it",
+  "mail.messages.untitled": "Untitled item",
+  "mail.messages.lead":
+    "{total, plural, one {A visitor sent a message about an item on {site}.} other {Visitors sent # messages about items on {site}.}}",
+  "mail.messages.urgent":
+    "{urgent, plural, one {One of them is urgent} other {# of them are urgent}} (harmful content, or a privacy or takedown request). From the message you can take the item off the public sites while you look into it.",
+  "mail.messages.about": "About: {items}{more, plural, =0 {} other {; and # more}}.",
+  "mail.messages.where":
+    "What they wrote and who they are are only on the site's Item messages screen:",
+  "mail.messages.off":
+    "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
+  "mail.messages.subject":
+    "{urgent, plural, =0 {New messages from the public on {site}} other {Urgent: a report from the public on {site}}}",
+  "mail.when": "{time} UTC on {day} {month} {year}",
+  // The collection's MARC record beside its EAD finding aid (S-237).
+  // The item page's tabs and citations, and the picture overlay (S-625).
+  "public.item.tab_subjects": "Subjects",
+  "public.item.tab_rights": "Rights",
+  "public.item.tab_citations": "Citations",
+  "public.item.cite_intro":
+    "Cite this item in a paper or a project. Copy the style your teacher or publisher asks for.",
+  "public.item.cite_apa": "APA (7th edition)",
+  "public.item.cite_mla": "MLA (9th edition)",
+  "public.item.cite_check":
+    "Made from this item’s catalog record. Check it against your style guide before you hand it in.",
+  // The styles' own English words, the same in every language.
+  "public.item.apa_retrieved": "Retrieved",
+  "public.item.apa_from": "from",
+  "public.item.mla_accessed": "Accessed",
+  "public.item.copy_apa": "Copy APA citation",
+  "public.item.copy_mla": "Copy MLA citation",
+  "public.item.copied": "Copied.",
+  "public.item.copy_failed": "Select the text to copy it.",
+  "public.image.larger": "Larger picture",
+  "public.image.close": "Close the larger picture",
+  "public.item.marc": "MARC record (MARCXML)",
+  "public.item.mods": "MODS record (MODS 3.8)",
+  // The exhibitions a published object was in (S-274).
+  "public.item.exhibitions": "Exhibition history",
+  "public.item.exhibition_dates": "{from} to {to}",
+  "public.item.exhibition_from": "from {from}",
+  // The collection's own recordings played on a public item page (T-141e1, D-523).
+  "public.item.recordings": "Listen and watch",
+  "public.item.recording_n": "Recording {n}",
+  "public.item.recording_download":
+    "This browser can't play the recording here. Download it instead.",
+  "public.item.transcript": "Transcript",
+  // A public record's TK and BC Labels and Notices from Local Contexts (T-173b, D-600).
+  "public.item.labels": "Traditional Knowledge and Biocultural Labels",
+  "public.item.labels_about":
+    "Labels and Notices from Local Contexts: how the communities this comes from ask that it be seen, used and credited.",
+  "public.item.label_by": "Applied by {community}",
+  // Other people's descriptions of an item, and the form they write them in (T-174, D-661).
+  "public.voices.title": "In their own words",
+  "public.voices.about":
+    "Other people's descriptions of this item. Each is theirs, as they gave it, and stands beside the description by {site}.",
+  "public.voices.by.community": "From the community: {who}",
+  "public.voices.by.family": "From the family: {who}",
+  "public.voices.by.person": "From {who}",
+  "public.voices.author": "Written by {who}",
+  "public.voices.members_only":
+    "Shown to you as a member of a group. Other visitors can't see this description.",
+  "public.voices.dates": "Dates",
+  "public.voices.names": "Names",
+  "public.voices.form.heading": "Describe this item in your own words",
+  "public.voices.form.invited": "{site} invites {who} to describe an item in its collection.",
+  "public.voices.form.intro":
+    "Your description will stand beside the one on our site, credited to you and never mixed into it. Nothing is shown to anyone else until we have read it and published it.",
+  "public.voices.form.credit": "Who should this be credited to?",
+  "public.voices.form.credit_hint": "Your community, family or name, as it should appear.",
+  "public.voices.form.author": "Who wrote it?",
+  "public.voices.form.author_hint": "Only if it should be shown too.",
+  "public.voices.form.title": "Your title for it",
+  "public.voices.form.title_hint": "What you call it.",
+  "public.voices.form.description": "Your description",
+  "public.voices.form.description_hint":
+    "What it is, what it means, and the story it tells, in any language.",
+  "public.voices.form.dates": "Dates",
+  "public.voices.form.dates_hint": "In your own words, such as “before the 1900 storm”.",
+  "public.voices.form.names": "Names",
+  "public.voices.form.names_hint": "People, places or things it should name, one on each line.",
+  "public.voices.form.language": "The language you wrote in",
+  "public.voices.form.language_hint": "Its short code, such as en for English or es for Spanish.",
+  "public.voices.form.wishes": "Who may see this, and anything else we should know",
+  "public.voices.form.wishes_hint":
+    "For our staff only, never shown. Say if it is only for some people, or only for a time of year.",
+  "public.voices.form.email": "An email address we can reach you at",
+  "public.voices.form.email_hint": "For our staff only, never shown.",
+  "public.voices.form.agree":
+    "I may share this, and {site} may show it on its site with the credit above.",
+  "public.voices.form.send": "Send it",
+  "public.voices.form.sent":
+    "Your description has reached {site}. They will read it before anything is shown.",
+  "public.voices.form.closed":
+    "This link was used already, or its time ran out. Ask {site} for a new one.",
+  "public.voices.form.problem.credit": "Say who it is credited to, on one line.",
+  "public.voices.form.problem.author": "At most 200 characters, on one line.",
+  "public.voices.form.problem.title": "Give it a title, on one line, of at most 300 characters.",
+  "public.voices.form.problem.description": "Write a description of at most 20,000 characters.",
+  "public.voices.form.problem.dates": "At most 200 characters, on one line.",
+  "public.voices.form.problem.names": "At most 50 names, one on each line.",
+  "public.voices.form.problem.language": "A short code such as en or es, or leave it empty.",
+  "public.voices.form.problem.wishes": "At most 2,000 characters.",
+  "public.voices.form.problem.email":
+    "Give an email address such as name@example.org, or leave it empty.",
+  "public.voices.form.problem.agree": "Tick this to send it. Until then nothing is sent.",
+  "public.voices.form.problem.again": "This couldn't be sent. Try again.",
+  // A unit's finding aid as a PDF (T-152d).
+  "public.item.print_finding_aid": "Print this finding aid (PDF)",
+  // The page builder's video widget (T-131n).
+  "public.builder.play_video": "Play the video: {title}",
+  "public.builder.transcript": "Captions and transcript",
+  // Words from N8 (merged by train-M3-9).
+  "public.books.title": "Books",
+  "public.books.lead": "The library’s books, by title, with where to find each one.",
+  "public.books.search_label": "Find a book by its title or call number",
+  "public.books.search": "Search",
+  "public.books.results": "Books matching “{q}”",
+  "public.books.page_title": "Books, page {n}",
+  "public.books.none": "No books have been published here yet.",
+  "public.books.no_match": "No books match “{q}”.",
+  "public.books.first_only": "Showing the first {n} matches. Type more to narrow them.",
+  // The public dictionary (T-175b).
+  "public.dictionary.title": "Dictionary",
+  "public.dictionary.letter_title": "Dictionary: {letter}",
+  "public.dictionary.page_title": "{title}, page {n}",
+  "public.dictionary.lead":
+    "Words and phrases from the collection, A to Z, by language, with their translations and recordings.",
+  "public.dictionary.letters": "Words by first letter",
+  "public.dictionary.all": "All",
+  "public.dictionary.none": "No words have been published here yet.",
+  "public.dictionary.none_letter": "No words start with {letter}.",
+  "public.dictionary.other_language": "Other words",
+  "public.dictionary.variants": "Also written: {list}",
+  "public.dictionary.listen": "Listen to {word}",
+  "public.dictionary.word_lists": "Word lists",
+  // "Do you know more about this item? · Report a problem" (T-196a).
+  "public.message.link_more": "Do you know more about this item?",
+  "public.message.link_problem": "Report a problem",
+  "public.message.title": "Do you know more about this item?",
+  "public.message.about": "About: {title}",
+  "public.message.intro":
+    "Send the people who look after this collection what you know, or tell them about a problem. They may contact you about it. Your name and contact details are never published.",
+  "public.message.who_reads":
+    "Only the staff who look after this site read what you send, and they keep it until they delete it.",
+  "public.message.privacy": "Our privacy page says more.",
+  "public.message.kind": "What is your message about?",
+  "public.message.kind.know_more": "I know more about this (a name, date, place or story)",
+  "public.message.kind.wrong": "Something is wrong (a correction)",
+  "public.message.kind.broken": "A broken image or link",
+  "public.message.kind.harmful": "Harmful or offensive content",
+  "public.message.kind.privacy":
+    "A privacy or takedown request (for example, a living person or a rights holder)",
+  "public.message.name": "Your name",
+  "public.message.email": "Your email address",
+  "public.message.phone": "Your phone number",
+  "public.message.message": "Your message",
+  "public.message.how_known": "How do you know this?",
+  "public.message.file": "A photo or document",
+  "public.message.file_hint":
+    "A photo (JPEG, PNG, WebP or GIF), a PDF or a plain text file, at most 10 MB. Only the site's staff see it.",
+  "public.message.required": "(required)",
+  "public.message.optional": "(optional)",
+  "public.message.send": "Send",
+  "public.message.problem.kind": "Choose what your message is about.",
+  "public.message.problem.file_type":
+    "This kind of file can't be sent. Send a photo (JPEG, PNG, WebP or GIF), a PDF or a plain text file.",
+  "public.message.problem.file_size": "This file is too large. A file can be at most 10 MB.",
+  "public.message.problem.file":
+    "This file couldn't be taken. Rename it or try another, or send it another way.",
+  "public.message.problem.name": "Give your name, on one line.",
+  "public.message.problem.email": "Give an email address such as name@example.org.",
+  "public.message.problem.phone": "A phone number is digits, spaces and + ( ) - . only.",
+  "public.message.problem.message": "Write your message: at most 5,000 characters.",
+  "public.message.problem.how_known": "At most 2,000 characters.",
+  "public.message.problem.again": "This message couldn't be sent. Try again.",
+  "public.message.problem.too_soon": "Please check what you've written, then send it again.",
+  "public.message.problem.expired":
+    "This form was opened too long ago. Check it and send it again.",
+  "public.message.problem.too_many":
+    "Too many messages have been sent from here. Please try again later, or contact {site} another way.",
+  "public.message.problem.site_full":
+    "{site} has had as many messages as it can take today. Please try again tomorrow.",
+  "public.message.sent_title": "Thank you",
+  "public.message.sent":
+    "Your message has reached {site}. They may contact you at the address you gave.",
+  "public.message.already": "This message was already sent. There's no need to send it again.",
+  "public.message.back": "Back to {title}",
+  // Volunteer transcription on the public item page (T-140c).
+  "public.transcribe.link": "Help transcribe this item",
+  "public.transcribe.title": "Transcribe: {title}",
+  "public.transcribe.intro":
+    "Type what each page says, so everyone can read and search it. Our staff check every page before it is shown.",
+  "public.transcribe.progress": "{done} of {total} pages done, {waiting} waiting to be checked",
+  "public.transcribe.no_pages": "This item has no pages to transcribe yet.",
+  "public.transcribe.page": "Page {page}",
+  "public.transcribe.file_page": "File {file}, page {page}",
+  "public.transcribe.state.open": "needs text",
+  "public.transcribe.state.needs_review": "waiting to be checked",
+  "public.transcribe.state.done": "done",
+  "public.transcribe.all_pages": "All pages",
+  "public.transcribe.download": "Download the page's file, and find page {page} in it",
+  "public.transcribe.problem.yours_full":
+    "You've sent as many pages as we can take from you today. Thank you! Please try again tomorrow.",
+  "public.transcribe.who_reads":
+    "Your name and email address are kept by our staff only. If you agree, your name is listed with our volunteers; your email address is never published.",
+  "public.transcribe.text": "What the page says",
+  "public.transcribe.text_hint":
+    "Type it as written, line by line, spelling and all. Leave out what you can't read, or write [?].",
+  "public.transcribe.rows": "The page's rows",
+  "public.transcribe.rows_hint":
+    "One line of the page in each row, in the columns shown. Leave rows you don't need empty.",
+  "public.transcribe.cell": "Row {row}, {column}",
+  "public.transcribe.name": "Your name",
+  "public.transcribe.email": "Your email address",
+  "public.transcribe.credit": "List my name with the volunteers",
+  "public.transcribe.send": "Send this page",
+  "public.transcribe.sent_title": "Thank you",
+  "public.transcribe.sent":
+    "Your page has reached {site}. Our staff will check it before it is shown.",
+  "public.transcribe.already": "This page was already sent. There's no need to send it again.",
+  "public.transcribe.next": "Transcribe the next page",
+  "public.transcribe.problem.name": "Give your name, on one line.",
+  "public.transcribe.problem.email": "Give an email address such as name@example.org.",
+  "public.transcribe.problem.text":
+    "Type what the page says (at most 100,000 characters), or fill in at least one row.",
+  "public.transcribe.problem.taken":
+    "Someone has just sent this page. Please choose another from all the pages.",
+  "public.transcribe.volunteers_link": "Our volunteers",
+  "public.transcribe.volunteers_title": "Our volunteers",
+  "public.transcribe.volunteers_intro":
+    "The people who typed up pages of {site}'s collections. Thank you!",
+  "public.transcribe.volunteers_none": "No volunteer is listed yet.",
+  "public.transcribe.volunteer_pages": "{count, plural, one {# page} other {# pages}}",
 });

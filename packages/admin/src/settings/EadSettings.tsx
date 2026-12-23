@@ -158,7 +158,9 @@ function EadSettingsForm(props: {
     },
   });
   const conflict = save.error instanceof ApiError && save.error.status === 412;
-  const reauth = useReauthenticated("To change the finding aid settings");
+  const reauth = useReauthenticated(
+    t("admin.settings.ead_settings.to_change_the_finding_aid_settings"),
+  );
   function submit(event: SubmitEvent) {
     event.preventDefault();
     void reauth
@@ -175,11 +177,19 @@ function EadSettingsForm(props: {
         <h2 id="ead-settings" className={records.sectionTitle}>
           {t("admin.settings.ead_settings.finding_aids_ead")}
         </h2>
-        <p className={records.meta}>For {me.organizationName} only.</p>
+        <p className={records.meta}>
+          {t("admin.settings.ead_settings.for_organization_name_only", {
+            organizationName: me.organizationName,
+          })}
+        </p>
         <p className={records.lead}>
           {t("admin.settings.ead_settings.every_finding_aid_downloaded_as")}
         </p>
-        {day === undefined ? null : <p className={records.meta}>Last changed on {day}.</p>}
+        {day === undefined ? null : (
+          <p className={records.meta}>
+            {t("admin.settings.ead_settings.last_changed_on_day", { day })}
+          </p>
+        )}
         <div className={records.grid}>
           <TextInput
             label={t("admin.settings.ead_settings.agency_code")}

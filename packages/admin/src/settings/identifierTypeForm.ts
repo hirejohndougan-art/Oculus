@@ -15,6 +15,7 @@
  * decides what is allowed.
  */
 import type { Issue } from "./templateForm";
+import { t } from "../i18n";
 
 type Plain = Readonly<Record<string, unknown>>;
 
@@ -22,9 +23,15 @@ export const UNIQUENESS = ["none", "current", "all_time"] as const;
 export type Uniqueness = (typeof UNIQUENESS)[number];
 
 export const UNIQUENESS_NAMES: Readonly<Record<Uniqueness, string>> = {
-  none: "Records may share a number",
-  current: "No two records at once",
-  all_time: "Never reused, even after a number is retired",
+  get none() {
+    return t("admin.settings.identifier_type_form.records_may_share_a_number");
+  },
+  get current() {
+    return t("admin.settings.identifier_type_form.no_two_records_at_once");
+  },
+  get all_time() {
+    return t("admin.settings.identifier_type_form.never_reused_even_after_a_number");
+  },
 };
 
 export const SEPARATORS = [".", "-", "/"] as const;
@@ -33,9 +40,15 @@ export type Separator = (typeof SEPARATORS)[number];
 export type Numbering = "none" | "year" | "prefix";
 
 export const NUMBERING_NAMES: Readonly<Record<Numbering, string>> = {
-  none: "Typed in by staff",
-  year: "Year, then a number that restarts each year (2026.015)",
-  prefix: "A fixed start, then a running number (DHS-0001)",
+  get none() {
+    return t("admin.settings.identifier_type_form.typed_in_by_staff");
+  },
+  get year() {
+    return t("admin.settings.identifier_type_form.year_then_a_number_that_restarts");
+  },
+  get prefix() {
+    return t("admin.settings.identifier_type_form.a_fixed_start_then_a_running");
+  },
 };
 
 /** The type key rule (core's `isIdentifierTypeKey`), checked before it goes into an address. */
@@ -216,10 +229,13 @@ export function mergedConfirmation(
 export function numberingText(stored: unknown): string {
   const draft = typeDraft(stored);
   if (draft.numbering === "year") {
-    return `Year${draft.separator}${"0".repeat(Math.max(1, Math.min(9, Number(draft.digits) || 1)))}`;
+    return t("admin.settings.identifier_type_form.year_separator_repeat", {
+      separator: draft.separator,
+      repeat: "0".repeat(Math.max(1, Math.min(9, Number(draft.digits) || 1))),
+    });
   }
   if (draft.numbering === "prefix") {
     return `${draft.prefix}${"0".repeat(Math.max(1, Math.min(9, Number(draft.digits) || 1)))}`;
   }
-  return "Typed in";
+  return t("admin.settings.identifier_type_form.typed_in");
 }

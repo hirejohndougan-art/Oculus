@@ -6,6 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { t } from "../i18n";
 
 export const AUTHORITY_KINDS = ["agent", "place", "event"] as const;
 export type AuthorityKind = (typeof AUTHORITY_KINDS)[number];
@@ -13,27 +14,46 @@ export const ATTENTION = ["no_uri", "stale_label", "duplicate", "unused"] as con
 export type Attention = (typeof ATTENTION)[number];
 
 export const KIND_NAMES: Readonly<Record<AuthorityKind, string>> = {
-  agent: "People, families and organizations",
-  place: "Places",
-  event: "Events",
+  get agent() {
+    return t("admin.authorities.queries.people_families_and_organizations");
+  },
+  get place() {
+    return t("admin.authorities.queries.places");
+  },
+  get event() {
+    return t("admin.authorities.queries.events");
+  },
 };
 
 export const ATTENTION_LABELS: Readonly<Record<Attention, string>> = {
-  no_uri: "No identifier URI",
-  stale_label: "Link labels differ",
-  duplicate: "Likely duplicate",
-  unused: "Not used",
+  get no_uri() {
+    return t("admin.authorities.queries.no_identifier_uri");
+  },
+  get stale_label() {
+    return t("admin.authorities.queries.link_labels_differ");
+  },
+  get duplicate() {
+    return t("admin.authorities.queries.likely_duplicate");
+  },
+  get unused() {
+    return t("admin.authorities.queries.not_used");
+  },
 };
 
 /** What each "needs attention" mark means, for the screen's notes. */
 export const ATTENTION_HELP: Readonly<Record<Attention, string>> = {
-  no_uri:
-    "Not tied to an authority file (Library of Congress, VIAF, Wikidata, GNIS and others): add its address in a link field.",
-  stale_label:
-    "Some records still show an older name for it on their links. Open them to update the label, or keep it if the difference is meant.",
-  duplicate:
-    "Another record here has the same name in another order or form. Check whether they are the same, and keep one.",
-  unused: "No record on this site links to it yet.",
+  get no_uri() {
+    return t("admin.authorities.queries.not_tied_to_an_authority_file");
+  },
+  get stale_label() {
+    return t("admin.authorities.queries.some_records_still_show_an_older");
+  },
+  get duplicate() {
+    return t("admin.authorities.queries.another_record_here_has_the_same");
+  },
+  get unused() {
+    return t("admin.authorities.queries.no_record_on_this_site_links");
+  },
 };
 
 export interface ListedAuthority {

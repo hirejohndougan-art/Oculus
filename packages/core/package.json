@@ -280,6 +280,14 @@
       "types": "./dist/premis.d.ts",
       "import": "./dist/premis.js"
     },
+    "./all-words": {
+      "types": "./dist/all-words.d.ts",
+      "import": "./dist/all-words.js"
+    },
+    "./late-words-es": {
+      "types": "./dist/catalogs/es-late.d.ts",
+      "import": "./dist/catalogs/es-late.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"

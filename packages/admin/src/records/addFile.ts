@@ -9,6 +9,7 @@ import { ApiError, api, problemText, uploadFile } from "../api";
 import { localToday } from "../events/RecordEvents";
 import { failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
+import { t } from "../i18n";
 
 /** How long to wait after "too many requests" before trying again, and how often. */
 const RETRY_WAIT_MS = 20_000;
@@ -70,7 +71,7 @@ export async function addFileTo(
           body: {
             record: {
               kind: "digital_asset",
-              title: file.name.trim().slice(0, 200) || "Untitled file",
+              title: file.name.trim().slice(0, 200) || t("admin.records.add_file.untitled_file"),
               templateKey: options.scanTemplate,
               fields: {},
               mediaType: scanMediaType(file),
@@ -84,7 +85,9 @@ export async function addFileTo(
     } catch (error) {
       return {
         ok: false,
-        message: `The file's scan record couldn't be made: ${problemText(error)}`,
+        message: t("admin.records.add_file.the_file_s_scan_record_couldn", {
+          problem: problemText(error),
+        }),
       };
     }
   }

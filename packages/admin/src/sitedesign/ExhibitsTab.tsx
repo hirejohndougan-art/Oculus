@@ -159,7 +159,9 @@ function ExhibitsForm(props: {
 
   const pageName = (id: string) => {
     const page = pages.find((p) => p.id === id);
-    return page === undefined ? "A page that is gone" : `${page.title} (${page.address})`;
+    return page === undefined
+      ? t("admin.sitedesign.exhibits_tab.a_page_that_is_gone")
+      : `${page.title} (${page.address})`;
   };
   const pageChoices = pages.map((p) => ({ id: p.id, label: `${p.title} (${p.address})` }));
 
@@ -186,7 +188,8 @@ function ExhibitsForm(props: {
   const index = exhibits.findIndex((e) => e.id === editing);
   const at = (...rest: (string | number)[]) =>
     reasonsAt(save.error, ["pages", "exhibits", index, ...rest]);
-  const name = (e: ExhibitRow) => (e.title.trim() === "" ? "A new exhibit" : e.title);
+  const name = (e: ExhibitRow) =>
+    e.title.trim() === "" ? t("admin.sitedesign.exhibits_tab.a_new_exhibit") : e.title;
 
   return (
     <form className={records.panel} aria-labelledby="exhibits-title" onSubmit={submit}>
@@ -231,7 +234,10 @@ function ExhibitsForm(props: {
                     <td>
                       {e.opensOn === "" && e.closesOn === ""
                         ? t("admin.sitedesign.exhibits_tab.no_days_set")
-                        : `${e.opensOn === "" ? "…" : e.opensOn} to ${e.closesOn === "" ? "…" : e.closesOn}`}
+                        : t("admin.sitedesign.exhibits_tab.what_to_what2", {
+                            what: e.opensOn === "" ? "…" : e.opensOn,
+                            what2: e.closesOn === "" ? "…" : e.closesOn,
+                          })}
                     </td>
                     <td>
                       <div className={settings.row}>
@@ -242,7 +248,7 @@ function ExhibitsForm(props: {
                             setEditing(e.id);
                           }}
                         >
-                          {`Edit ${name(e)}`}
+                          {t("admin.sitedesign.exhibits_tab.edit_name", { name: name(e) })}
                         </Button>
                         <Button
                           variant="secondary"
@@ -252,7 +258,7 @@ function ExhibitsForm(props: {
                             if (editing === e.id) setEditing(undefined);
                           }}
                         >
-                          {`Remove ${name(e)}`}
+                          {t("admin.sitedesign.exhibits_tab.remove_name", { name: name(e) })}
                         </Button>
                       </div>
                     </td>
@@ -325,7 +331,10 @@ function ExhibitsForm(props: {
                 key={pageId}
                 className={styles.menuRow}
                 role="group"
-                aria-label={`Exhibit page ${String(n + 1)}: ${pageName(pageId)}`}
+                aria-label={t("admin.sitedesign.exhibits_tab.exhibit_page_n_page_id", {
+                  n: n + 1,
+                  pageId: pageName(pageId),
+                })}
               >
                 <span>{pageName(pageId)}</span>
                 {at("pageIds", n).map((reason) => (
@@ -379,7 +388,7 @@ function ExhibitsForm(props: {
               label={t("admin.sitedesign.exhibits_tab.a_page_to_add")}
               value={adding}
               options={[
-                { id: "", label: "Choose a page" },
+                { id: "", label: t("admin.sitedesign.exhibits_tab.choose_a_page") },
                 ...pageChoices.filter(
                   (c) => c.id !== exhibit.coverPageId && !exhibit.pageIds.includes(c.id),
                 ),

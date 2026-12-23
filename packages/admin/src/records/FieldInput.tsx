@@ -58,27 +58,43 @@ function lookupSources(field: FieldDefinition): readonly string[] {
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
-const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
+const DATE_HELP = () => t("admin.records.field_input.an_edtf_date_1909_1909_04");
 
 /** What to type for each of the new kinds (T-192b, D-335). */
 const KIND_HELP: Readonly<Partial<Record<string, string>>> = {
-  number: "A number, such as 12 or 3.5.",
-  measurement: "One to three sizes in one unit, such as 8 and 10 inches.",
-  money: "An amount with at most two decimals, and its currency.",
-  duration: "Hours, minutes and seconds; leave out any you don't need.",
-  coordinates: "In decimal degrees, such as 29.46 and -95.05.",
-  email: "An email address.",
-  phone: "A phone number, with its country code if it isn't local.",
+  get number() {
+    return t("admin.records.field_input.a_number_such_as_12_or");
+  },
+  get measurement() {
+    return t("admin.records.field_input.one_to_three_sizes_in_one");
+  },
+  get money() {
+    return t("admin.records.field_input.an_amount_with_at_most_two");
+  },
+  get duration() {
+    return t("admin.records.field_input.hours_minutes_and_seconds_leave_out");
+  },
+  get coordinates() {
+    return t("admin.records.field_input.in_decimal_degrees_such_as_29");
+  },
+  get email() {
+    return t("admin.records.field_input.an_email_address");
+  },
+  get phone() {
+    return t("admin.records.field_input.a_phone_number_with_its_country");
+  },
 };
 
 /** A number field's allowed range, in words. */
 function rangeHelp(field: FieldDefinition): string | undefined {
   if (field.kind !== "number") return undefined;
   if (field.min !== undefined && field.max !== undefined) {
-    return `From ${String(field.min)} to ${String(field.max)}.`;
+    return t("admin.records.field_input.from_min_to_max", { min: field.min, max: field.max });
   }
-  if (field.min !== undefined) return `At least ${String(field.min)}.`;
-  if (field.max !== undefined) return `At most ${String(field.max)}.`;
+  if (field.min !== undefined)
+    return t("admin.records.field_input.at_least_min", { min: field.min });
+  if (field.max !== undefined)
+    return t("admin.records.field_input.at_most_max", { max: field.max });
   return undefined;
 }
 
@@ -109,7 +125,7 @@ function labelOf(field: FieldDefinition, stepTitled = false) {
   return (
     <>
       {field.label}
-      {field.required ? " (required)" : null}
+      {field.required ? ` ${t("admin.records.field_input.required")}` : null}
       {field.visibility === "staff" ? (
         <span className={styles.tag}>{t("admin.records.field_input.staff_only")}</span>
       ) : null}
@@ -120,12 +136,13 @@ function labelOf(field: FieldDefinition, stepTitled = false) {
 function helpOf(field: FieldDefinition, stepTitled = false): string | undefined {
   const parts: string[] = [];
   if (field.help !== undefined && !stepTitled) parts.push(field.help);
-  if (field.kind === "date") parts.push(DATE_HELP);
+  if (field.kind === "date") parts.push(DATE_HELP());
   const kindHelp = KIND_HELP[field.kind];
   if (kindHelp !== undefined) parts.push(kindHelp);
   const range = rangeHelp(field);
   if (range !== undefined) parts.push(range);
-  if (field.visibility === "staff") parts.push("Never shown on public sites.");
+  if (field.visibility === "staff")
+    parts.push(t("admin.records.field_input.never_shown_on_public_sites"));
   return parts.length === 0 ? undefined : parts.join(" ");
 }
 
@@ -148,7 +165,7 @@ function RightsPicker(props: {
       <Choice
         label={t("admin.records.field_input.rights_statement_or_license")}
         value={props.value}
-        help={RIGHTS_HELP}
+        help={RIGHTS_HELP()}
         isDisabled={props.isReadOnly}
         isRequired={props.isRequired}
         onChange={props.onChange}
@@ -191,9 +208,9 @@ function OneValue(props: {
             props.onBlur();
           }}
           options={[
-            { id: "", label: "Not said" },
-            { id: "yes", label: "Yes" },
-            { id: "no", label: "No" },
+            { id: "", label: t("admin.records.field_input.not_said") },
+            { id: "yes", label: t("admin.records.field_input.yes") },
+            { id: "no", label: t("admin.records.field_input.no") },
             // A stored value that is neither stays visible until it is changed.
             ...(text === "" || text === "yes" || text === "no" ? [] : [{ id: text, label: text }]),
           ]}
@@ -214,7 +231,7 @@ function OneValue(props: {
             props.onBlur();
           }}
           options={[
-            { id: "", label: "None" },
+            { id: "", label: t("admin.records.field_input.none") },
             ...(field.options ?? []).map((o) => ({ id: o.value, label: o.label })),
           ]}
         />
@@ -271,7 +288,10 @@ function OneValue(props: {
           const sub =
             field.kind === "group" ? field.subfields?.find((x) => x.key === part) : undefined;
           if (sub !== undefined) {
-            const subLabel = sub.required === true ? `${sub.label} (required)` : sub.label;
+            const subLabel =
+              sub.required === true
+                ? t("admin.records.field_input.sub_required", { sub: sub.label })
+                : sub.label;
             if (sub.kind === "list") {
               return (
                 <Choice
@@ -284,7 +304,7 @@ function OneValue(props: {
                     props.onBlur();
                   }}
                   options={[
-                    { id: "", label: "None" },
+                    { id: "", label: t("admin.records.field_input.none") },
                     ...(sub.options ?? []).map((o) => ({ id: o.value, label: o.label })),
                   ]}
                 />
@@ -302,7 +322,9 @@ function OneValue(props: {
                 multiline={sub.kind === "long_text"}
                 maxLength={sub.maxLength}
                 isReadOnly={props.isReadOnly}
-                {...(sub.kind === "date" ? { help: "A date such as 1921 or 1921-05-03." } : {})}
+                {...(sub.kind === "date"
+                  ? { help: t("admin.records.field_input.a_date_such_as_1921_or") }
+                  : {})}
               />
             );
           }
@@ -319,7 +341,7 @@ function OneValue(props: {
                   props.onBlur();
                 }}
                 options={[
-                  { id: "", label: "Choose a unit" },
+                  { id: "", label: t("admin.records.field_input.choose_a_unit") },
                   ...MEASUREMENT_UNITS,
                   ...(unit === "" || MEASUREMENT_UNITS.some((u) => u.id === unit)
                     ? []
@@ -354,7 +376,13 @@ function OneValue(props: {
                   props.onBlur();
                 }}
                 options={[
-                  { id: "", label: part === "vocabulary" ? "Local term" : "None" },
+                  {
+                    id: "",
+                    label:
+                      part === "vocabulary"
+                        ? t("admin.records.field_input.local_term")
+                        : t("admin.records.field_input.none"),
+                  },
                   ...choices.map((c) => ({ id: c, label: c })),
                 ]}
               />
@@ -461,15 +489,18 @@ export function FieldInput(props: FieldInputProps) {
   const inherited =
     own === undefined && props.inherited !== undefined ? (
       <p className={styles.inherited}>
-        Inherited from{" "}
+        {t("admin.records.field_input.inherited_from")}{" "}
         {recordPath(props.siteId, props.inherited.from) === undefined ? (
           t("admin.records.field_input.a_unit_above")
         ) : (
           <TextLink href={recordPath(props.siteId, props.inherited.from) ?? ""}>
-            the unit above
+            {t("admin.records.field_input.the_unit_above")}
           </TextLink>
         )}
-        : {valueText(props.inherited.value)}. A value here replaces it for this record.
+        {": "}
+        {t("admin.records.field_input.inherited_a_value_here_replaces_it", {
+          inherited: valueText(props.inherited.value),
+        })}
       </p>
     ) : null;
   const wide =
@@ -513,7 +544,11 @@ export function FieldInput(props: FieldInputProps) {
               props.onChange(list.map((e, i) => (i === index ? v : e)));
             }}
             onBlur={props.onBlur}
-            label={`${field.label} ${String(index + 1)} of ${String(list.length)}`}
+            label={t("admin.records.field_input.field_index_of_list_number", {
+              field: field.label,
+              index: index + 1,
+              list: list.length,
+            })}
             help={undefined}
             errors={undefined}
             isReadOnly={props.isReadOnly}
@@ -529,7 +564,10 @@ export function FieldInput(props: FieldInputProps) {
                   props.onBlur();
                 }}
               >
-                Remove {field.label} {String(index + 1)}
+                {t("admin.records.field_input.remove_field_index", {
+                  field: field.label,
+                  index: index + 1,
+                })}
               </Button>
             </div>
           )}
@@ -543,7 +581,7 @@ export function FieldInput(props: FieldInputProps) {
               props.onChange([...list, emptyPart(field)]);
             }}
           >
-            Add another {field.label}
+            {t("admin.records.field_input.add_another_field", { field: field.label })}
           </Button>
         </div>
       )}
@@ -575,7 +613,7 @@ function RelationPicker(props: {
       onChange={props.onChange}
       help={t("admin.records.field_input.how_this_record_relates_to")}
       options={[
-        { id: "", label: "None" },
+        { id: "", label: t("admin.records.field_input.none") },
         ...list.map((t) => ({ id: t.type.key, label: `${t.type.label} (${t.type.key})` })),
         ...(known || props.value === "" ? [] : [{ id: props.value, label: props.value }]),
       ]}

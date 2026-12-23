@@ -79,20 +79,54 @@ type UndoStep =
 type Op = "set" | "clear" | "add" | "replace";
 
 const OPS: readonly { id: Op; label: string }[] = [
-  { id: "set", label: "Set it to" },
-  { id: "add", label: "Add a value to it (a list)" },
-  { id: "replace", label: "Replace text in it" },
-  { id: "clear", label: "Clear it" },
+  {
+    id: "set",
+    get label() {
+      return t("admin.sets.batch_panels.set_it_to");
+    },
+  },
+  {
+    id: "add",
+    get label() {
+      return t("admin.sets.batch_panels.add_a_value_to_it_a");
+    },
+  },
+  {
+    id: "replace",
+    get label() {
+      return t("admin.sets.batch_panels.replace_text_in_it");
+    },
+  },
+  {
+    id: "clear",
+    get label() {
+      return t("admin.sets.batch_panels.clear_it");
+    },
+  },
 ];
 
 const OUTCOME_LABELS: Readonly<Record<string, string>> = {
-  saved: "Saved",
-  proposed: "Waiting for review",
-  unchanged: "Already so",
-  published: "Published",
-  withdrawn: "Withdrawn",
-  restored: "Put back",
-  refused: "Not saved",
+  get saved() {
+    return t("admin.sets.batch_panels.saved");
+  },
+  get proposed() {
+    return t("admin.sets.batch_panels.waiting_for_review");
+  },
+  get unchanged() {
+    return t("admin.sets.batch_panels.already_so");
+  },
+  get published() {
+    return t("admin.sets.batch_panels.published");
+  },
+  get withdrawn() {
+    return t("admin.sets.batch_panels.withdrawn");
+  },
+  get restored() {
+    return t("admin.sets.batch_panels.put_back");
+  },
+  get refused() {
+    return t("admin.sets.batch_panels.not_saved");
+  },
 };
 
 /** A value as people read it: text as written, anything else as JSON. */
@@ -192,7 +226,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   ].sort((a, b) => a.label.localeCompare(b.label));
 
   const edit = (): Record<string, unknown> | string => {
-    if (field === "") return "Choose a field.";
+    if (field === "") return t("admin.sets.batch_panels.choose_a_field");
     if (op === "clear") return { field, op };
     if (op === "replace") {
       return {
@@ -208,7 +242,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
     try {
       return { field, op, value: JSON.parse(value) as unknown };
     } catch {
-      return "The value isn't JSON. Untick JSON to send it as text.";
+      return t("admin.sets.batch_panels.the_value_isn_t_json_untick");
     }
   };
 
@@ -420,7 +454,11 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                {`Preview: ${String(preview.rows.length)} of the ${String(preview.total)} records you may see, page ${String(pages.length)}`}
+                {t("admin.sets.batch_panels.preview_rows_number_of_the_total", {
+                  rows: preview.rows.length,
+                  total: preview.total,
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>
@@ -436,7 +474,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
                   <tr key={r.id}>
                     <td>
                       <Tick
-                        label={`Save ${r.title}`}
+                        label={t("admin.sets.batch_panels.save_title", { title: r.title })}
                         isSelected={ticked.has(r.id)}
                         isDisabled={!r.editable || r.changes.length === 0}
                         onChange={(on) => {
@@ -469,7 +507,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
               isDisabled={busy || ticked.size === 0}
               onPress={() => void apply()}
             >
-              {`Save the ${String(ticked.size)} ticked record${ticked.size === 1 ? "" : "s"}`}
+              {t("admin.sets.batch_panels.save_the_n_ticked_records", { ticked: ticked.size })}
             </Button>
             <Button
               variant="secondary"
@@ -494,7 +532,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
       {results === undefined ? null : <Results results={results} titles={titles} />}
       {undo.length > 0 ? (
         <Button variant="secondary" isDisabled={busy} onPress={() => void takeBack(false)}>
-          {`Undo this batch (${String(undo.length)} record${undo.length === 1 ? "" : "s"})`}
+          {t("admin.sets.batch_panels.undo_this_batch_n_records", { undo: undo.length })}
         </Button>
       ) : null}
       {undone === undefined ? null : <Results results={undone} titles={titles} />}
@@ -588,7 +626,10 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
     });
 
   const titles = new Map((preview?.rows ?? []).map((r) => [r.id, r.title] as const));
-  const verb = action === "publish" ? "Publish" : "Withdraw";
+  const verb =
+    action === "publish"
+      ? t("admin.sets.batch_panels.publish")
+      : t("admin.sets.batch_panels.withdraw");
 
   return (
     <section className={styles.panel} aria-labelledby="batch-state-title">
@@ -606,8 +647,11 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
           setResults(undefined);
         }}
         options={[
-          { id: "publish", label: "Publish them on the public sites" },
-          { id: "withdraw", label: "Withdraw them from the public sites" },
+          { id: "publish", label: t("admin.sets.batch_panels.publish_them_on_the_public_sites") },
+          {
+            id: "withdraw",
+            label: t("admin.sets.batch_panels.withdraw_them_from_the_public_sites"),
+          },
         ]}
       />
       <Button
@@ -623,7 +667,11 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                {`${String(preview.rows.length)} of the ${String(preview.total)} records you may see, page ${String(pages.length)}`}
+                {t("admin.sets.batch_panels.rows_number_of_the_total_number", {
+                  rows: preview.rows.length,
+                  total: preview.total,
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>
@@ -672,11 +720,15 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
               <>
                 <Note tone="amber">
                   {action === "publish"
-                    ? `This puts ${String(ticked.size)} record${ticked.size === 1 ? "" : "s"} on the public sites.`
-                    : `This takes ${String(ticked.size)} record${ticked.size === 1 ? "" : "s"} off the public sites.`}
+                    ? t("admin.sets.batch_panels.this_puts_n_records_on_the", {
+                        ticked: ticked.size,
+                      })
+                    : t("admin.sets.batch_panels.this_takes_n_records_off_the", {
+                        ticked: ticked.size,
+                      })}
                 </Note>
                 <Button variant="primary" isDisabled={busy} onPress={() => void apply()}>
-                  {`Yes, ${verb.toLowerCase()} them`}
+                  {t("admin.sets.batch_panels.yes_verb_them", { verb: verb.toLowerCase() })}
                 </Button>
                 <Button
                   variant="secondary"
@@ -695,7 +747,10 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
                   setConfirming(true);
                 }}
               >
-                {`${verb} the ${String(ticked.size)} ticked record${ticked.size === 1 ? "" : "s"}`}
+                {t("admin.sets.batch_panels.verb_the_n_ticked_records", {
+                  verb,
+                  ticked: ticked.size,
+                })}
               </Button>
             )}
             <Button

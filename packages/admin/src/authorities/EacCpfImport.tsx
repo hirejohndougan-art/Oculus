@@ -20,6 +20,7 @@ import { recordPath } from "../records/model";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 interface Plan {
   readonly title: string;
@@ -109,7 +110,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
       )}
       <p>
         <label>
-          File{" "}
+          {t("admin.authorities.eac_cpf_import.file")}{" "}
           <input
             type="file"
             accept=".xml,application/xml,text/xml"
@@ -163,7 +164,10 @@ export function EacCpfImport(props: { readonly siteId: string }) {
       {plan === undefined || done !== undefined ? null : (
         <div role="status">
           <p>
-            It becomes a draft {plan.agentType}: <strong>{plan.title}</strong>
+            {tx("admin.authorities.eac_cpf_import.it_becomes_a_draft_agent_type", {
+              agentType: plan.agentType,
+              name: <strong>{plan.title}</strong>,
+            })}
           </p>
           {plan.duplicates.length === 0 ? null : (
             <Note tone="amber">
@@ -178,7 +182,8 @@ export function EacCpfImport(props: { readonly siteId: string }) {
                   )}
                 </span>
               ))}
-              . Import it only if it is someone else.
+              {". "}
+              {t("admin.authorities.eac_cpf_import.import_it_only_if_it_is")}
             </Note>
           )}
           {plan.notices.length === 0 ? null : (

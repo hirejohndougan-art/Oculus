@@ -14,7 +14,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
-import { t } from "../i18n";
+import { t as tr, t } from "../i18n";
 
 export const CLEANUP_KEY = ["system", "files", "cleanup"] as const;
 
@@ -36,35 +36,55 @@ export interface CleanupStatus {
 }
 
 const PROBLEMS: Readonly<Record<string, string>> = {
-  no_store: "No files folder is set up on this server.",
-  not_bound: "The files folder hasn't been set up for this database yet. Restart Oculus.",
-  other_install: "The files folder belongs to another Oculus install, so nothing is cleaned up.",
-  lease_mismatch:
-    "Another database is using the files folder, or this database was restored or copied. Nothing is cleaned up until someone on the server runs npm run files:adopt.",
-  identity_changed:
-    "The files folder names another database. If this database server was upgraded (pg_upgrade) or moved, someone on the server stops every other Oculus using the folder and runs npm run files:adopt (it waits for three quiet hours); files removed before then are kept. If it is a copy of the database that uses the folder, leave it.",
-  identity_unknown:
-    "Oculus can't read this database server's identity, so a copy restored elsewhere couldn't be told apart, and nothing is cleaned up. Ask whoever runs the database to let Oculus's role read it (EXECUTE on pg_control_system()).",
-  lease_busy: "Something else is working on the files folder right now. Try again in a minute.",
-  mtime_unreliable:
-    "The disk the files folder is on doesn't keep file times exactly enough to tell whether a file was used again, so nothing is cleaned up on it.",
+  get no_store() {
+    return t("admin.settings.file_cleanup.no_files_folder_is_set_up");
+  },
+  get not_bound() {
+    return t("admin.settings.file_cleanup.the_files_folder_hasn_t_been");
+  },
+  get other_install() {
+    return t("admin.settings.file_cleanup.the_files_folder_belongs_to_another");
+  },
+  get lease_mismatch() {
+    return t("admin.settings.file_cleanup.another_database_is_using_the_files");
+  },
+  get identity_changed() {
+    return t("admin.settings.file_cleanup.the_files_folder_names_another_database");
+  },
+  get identity_unknown() {
+    return t("admin.settings.file_cleanup.oculus_can_t_read_this_database");
+  },
+  get lease_busy() {
+    return t("admin.settings.file_cleanup.something_else_is_working_on_the");
+  },
+  get mtime_unreliable() {
+    return t("admin.settings.file_cleanup.the_disk_the_files_folder_is");
+  },
 };
 
 function size(bytes: number): string {
   if (bytes === 0) return "nothing";
-  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes < 1024 * 1024)
+    return t("admin.settings.file_cleanup.value_kb", {
+      value: Math.max(1, Math.round(bytes / 1024)),
+    });
+  if (bytes < 1024 * 1024 * 1024)
+    return t("admin.settings.file_cleanup.to_fixed_mb", {
+      toFixed: (bytes / (1024 * 1024)).toFixed(1),
+    });
+  return t("admin.settings.file_cleanup.to_fixed_gb", {
+    toFixed: (bytes / (1024 * 1024 * 1024)).toFixed(1),
+  });
 }
 
 function files(t: Totals | undefined): string {
   const n = t?.files ?? 0;
-  return `${String(n)} file${n === 1 ? "" : "s"} (${size(t?.bytes ?? 0)})`;
+  return tr("admin.settings.file_cleanup.n_files_bytes", { n, bytes: size(t?.bytes ?? 0) });
 }
 
 export function FileCleanup() {
   const queries = useQueryClient();
-  const reauth = useReauthenticated("To clean up removed files");
+  const reauth = useReauthenticated(t("admin.settings.file_cleanup.to_clean_up_removed_files"));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<CleanupStatus>();
@@ -143,11 +163,15 @@ export function FileCleanup() {
       <div aria-live="polite">
         {done === undefined ? null : (
           <Note tone="green">
-            Done. Moved to the trash: {files(done.trashed)}. Deleted: {files(done.deleted)}. Put
-            back: {files(done.restored)}.
-            {done.stopped === undefined
-              ? ""
-              : t("admin.settings.file_cleanup.it_stopped_early_run_it")}
+            {t("admin.settings.file_cleanup.done_moved_to_the_trash_trashed", {
+              trashed: files(done.trashed),
+              deleted: files(done.deleted),
+              restored: files(done.restored),
+              what:
+                done.stopped === undefined
+                  ? ""
+                  : t("admin.settings.file_cleanup.it_stopped_early_run_it"),
+            })}
           </Note>
         )}
         {problem === undefined ? null : (

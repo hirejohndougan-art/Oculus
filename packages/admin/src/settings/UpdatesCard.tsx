@@ -21,6 +21,7 @@ import { when } from "../people/types";
 import styles from "./UpdatesCard.module.css";
 import type { GitVersions } from "./Updates";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** What the person chose at Install. */
 export interface BackupChoice {
@@ -28,10 +29,6 @@ export interface BackupChoice {
   readonly backup: boolean;
   /** Without one: they confirmed their host's own (needed for database changes). */
   readonly hostBackupConfirmed: boolean;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
 }
 
 /** "A new version is ready", with Install update and See what's new. */
@@ -50,11 +47,15 @@ export function NewVersionCard(props: {
   const parts = [
     count === null || count === 0
       ? null
-      : plural(count, "improvement or fix", "improvements and fixes"),
+      : t("admin.settings.updates_card.n_improvements_and_fixes", { count }),
     props.migrations === 0
-      ? "no database changes"
-      : `includes ${plural(props.migrations, "database change", "database changes")}`,
-    props.checkedAt === null ? null : `checked ${when(props.checkedAt)}`,
+      ? t("admin.settings.updates_card.no_database_changes_2")
+      : t("admin.settings.updates_card.includes_n_database_changes", {
+          migrations: props.migrations,
+        }),
+    props.checkedAt === null
+      ? null
+      : t("admin.settings.updates_card.checked_checked_at", { checkedAt: when(props.checkedAt) }),
   ].filter((p): p is string => p !== null);
   return (
     <section className={styles.card} aria-labelledby="new-version-title">
@@ -82,12 +83,18 @@ export function NewVersionCard(props: {
           <p className={styles.summary}>
             {v === null ? (
               <>
-                Commit <code>{props.commit.slice(0, 8)}</code> ·{" "}
+                {tx("admin.settings.updates_card.commit_name", {
+                  name: <code>{props.commit.slice(0, 8)}</code>,
+                })}
+                {" · "}
               </>
             ) : (
               <>
-                Version {v.latest.version} (commit <code>{v.latest.commit.slice(0, 8)}</code>)
-                ·{" "}
+                {tx("admin.settings.updates_card.version_version_commit_name", {
+                  version: v.latest.version,
+                  name: <code>{v.latest.commit.slice(0, 8)}</code>,
+                })}
+                {" · "}
               </>
             )}
             {parts.join(" · ")}
@@ -166,11 +173,15 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                   </AriaButton>
                 </div>
                 <p className={styles.note}>
-                  Version {v.latest.version} (commit <code>{v.latest.commit.slice(0, 8)}</code>) ·{" "}
-                  {plural(count, "improvement or fix", "improvements and fixes")}
-                  {v.databaseChanges === 0
-                    ? t("admin.settings.updates_card.no_database_changes")
-                    : ` · ${plural(v.databaseChanges, "database change", "database changes")}`}
+                  {tx("admin.settings.updates_card.version_version_commit_name_n_improvements", {
+                    version: v.latest.version,
+                    name: <code>{v.latest.commit.slice(0, 8)}</code>,
+                    count,
+                    what:
+                      v.databaseChanges === 0
+                        ? t("admin.settings.updates_card.no_database_changes")
+                        : ` · ${t("admin.settings.updates_card.n_database_changes", { databaseChanges: v.databaseChanges })}`,
+                  })}
                 </p>
                 {/* Scrolls inside the dialog, however long (John, 2026-12-07). */}
                 <div
@@ -186,7 +197,9 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                     ))}
                   </ul>
                   {v.more > 0 ? (
-                    <p className={styles.note}>And {String(v.more)} more, too many to list here.</p>
+                    <p className={styles.note}>
+                      {t("admin.settings.updates_card.and_more_more_too_many_to", { more: v.more })}
+                    </p>
                   ) : null}
                 </div>
                 <div className={styles.footer}>
@@ -242,9 +255,9 @@ function BackupQuestion(props: {
                 }}
               />
               <span>
-                <strong>{t("admin.settings.updates_card.yes_back_up_first")}</strong> (recommended).
-                Oculus saves a copy of the database in the server&apos;s backups folder before
-                anything changes; if the backup can&apos;t be made, nothing changes.
+                {tx("admin.settings.updates_card.name_recommended_oculus_saves_a_copy", {
+                  name: <strong>{t("admin.settings.updates_card.yes_back_up_first")}</strong>,
+                })}
               </span>
             </label>
             <label className={styles.radio} data-selected={answer === "no" ? "" : undefined}>

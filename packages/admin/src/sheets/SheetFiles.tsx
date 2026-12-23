@@ -95,7 +95,10 @@ export function SheetFiles(props: {
       setDone(new Set(sent));
       if (existing && !evented.has(recordId)) {
         evented.add(recordId);
-        await addDigitizedEvent(recordId, "Files added from a spreadsheet");
+        await addDigitizedEvent(
+          recordId,
+          t("admin.sheets.sheet_files.files_added_from_a_spreadsheet"),
+        );
       }
     }
     setDone(sent);

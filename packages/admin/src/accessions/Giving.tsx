@@ -90,13 +90,27 @@ interface VolunteerPage {
 }
 
 const METHOD_WORDS: Readonly<Record<string, string>> = {
-  cash: "Cash",
-  cheque: "Cheque",
-  card: "Card",
-  bank_transfer: "Bank transfer",
-  online: "Online",
-  in_kind: "In kind",
-  other: "Other",
+  get cash() {
+    return t("admin.accessions.giving.cash");
+  },
+  get cheque() {
+    return t("admin.accessions.giving.cheque");
+  },
+  get card() {
+    return t("admin.accessions.giving.card");
+  },
+  get bank_transfer() {
+    return t("admin.accessions.giving.bank_transfer");
+  },
+  get online() {
+    return t("admin.accessions.giving.online");
+  },
+  get in_kind() {
+    return t("admin.accessions.giving.in_kind");
+  },
+  get other() {
+    return t("admin.accessions.giving.other");
+  },
 };
 
 /** An amount as words: "250.00 USD". */
@@ -143,16 +157,17 @@ function Outcome(props: { readonly outcome: { ok: boolean; text: string } | unde
 
 function failure(error: unknown): string {
   if (error instanceof ApiError && error.status === 403) {
-    return "Not saved: your role doesn't include this (Donor relations, and Finances for amounts).";
+    return t("admin.accessions.giving.not_saved_your_role_doesn_t");
   }
   if (error instanceof ApiError) {
     const issues = (error.body as { issues?: { message?: unknown }[] }).issues;
     const messages = (issues ?? [])
       .map((i) => (typeof i.message === "string" ? i.message : ""))
       .filter((m) => m !== "");
-    if (messages.length > 0) return `Not saved: ${messages.join(" ")}`;
+    if (messages.length > 0)
+      return t("admin.accessions.giving.not_saved_messages", { messages: messages.join(" ") });
   }
-  return `Not saved. ${problemText(error)}`;
+  return t("admin.accessions.giving.not_saved_problem", { problem: problemText(error) });
 }
 
 export function Giving(props: { readonly agentId: string }) {
@@ -211,11 +226,15 @@ export function Giving(props: { readonly agentId: string }) {
           <ul>
             {memberships.data.memberships.map(({ membership: m }) => (
               <li key={m.id}>
-                {levelLabel(m.levelKey)} · joined {dayText(m.joinedOn)}
-                {m.expiresOn === undefined
-                  ? t("admin.accessions.giving.never_expires")
-                  : ` · expires ${dayText(m.expiresOn)}`}{" "}
-                · {m.status}
+                {t("admin.accessions.giving.level_key_joined_joined_on_what", {
+                  levelKey: levelLabel(m.levelKey),
+                  joinedOn: dayText(m.joinedOn),
+                  what:
+                    m.expiresOn === undefined
+                      ? t("admin.accessions.giving.never_expires")
+                      : ` · ${t("admin.accessions.giving.expires_expires_on", { expiresOn: dayText(m.expiresOn) })}`,
+                  status: m.status,
+                })}
               </li>
             ))}
           </ul>
@@ -252,14 +271,16 @@ export function Giving(props: { readonly agentId: string }) {
                 {g.fundKey === undefined ? "" : ` · ${fundLabel(g.fundKey)}`}
                 {g.acknowledgedOn === undefined
                   ? t("admin.accessions.giving.not_yet_thanked")
-                  : ` · thanked ${dayText(g.acknowledgedOn)}`}
+                  : ` · ${t("admin.accessions.giving.thanked_acknowledged_on", { acknowledgedOn: dayText(g.acknowledgedOn) })}`}
                 {g.anonymous === true ? t("admin.accessions.giving.anonymous") : ""}
                 {g.voided === true ? t("admin.accessions.giving.voided") : ""}
                 {g.voided === true ? null : (
                   <>
                     {" · "}
                     <TextLink href={`/donors/${agentId}/gifts/${g.id}/letter`}>
-                      {`Letter for the gift of ${dayText(g.receivedOn)}`}
+                      {t("admin.accessions.giving.letter_for_the_gift_of_received", {
+                        receivedOn: dayText(g.receivedOn),
+                      })}
                     </TextLink>
                   </>
                 )}
@@ -296,17 +317,25 @@ export function Giving(props: { readonly agentId: string }) {
                   ? t("admin.accessions.giving.amount_hidden")
                   : moneyText(p.total)}{" "}
                 ·{" "}
-                {p.installments === 1
-                  ? t("admin.accessions.giving.at_once")
-                  : `${String(p.installments)} payments, ${p.schedule}`}{" "}
+                {t("admin.accessions.giving.n_payments_schedule", {
+                  installments: p.installments,
+                  schedule: p.schedule,
+                })}{" "}
                 · {p.status}
                 {standing === undefined
                   ? ""
-                  : ` · paid ${moneyText(standing.paid)}, ${moneyText(standing.remaining)} to go${
-                      standing.overdue.amount === "0.00"
-                        ? ""
-                        : `, ${moneyText(standing.overdue)} overdue`
-                    }${standing.nextDueOn === undefined ? "" : `, next ${dayText(standing.nextDueOn)}`}`}
+                  : ` · ${t("admin.accessions.giving.paid_paid_remaining_to_go_what", {
+                      paid: moneyText(standing.paid),
+                      remaining: moneyText(standing.remaining),
+                      what:
+                        standing.overdue.amount === "0.00"
+                          ? ""
+                          : `, ${t("admin.accessions.giving.overdue_overdue", { overdue: moneyText(standing.overdue) })}`,
+                      what2:
+                        standing.nextDueOn === undefined
+                          ? ""
+                          : `, ${t("admin.accessions.giving.next_next_due_on", { nextDueOn: dayText(standing.nextDueOn) })}`,
+                    })}`}
               </li>
             ))}
           </ul>
@@ -327,19 +356,30 @@ export function Giving(props: { readonly agentId: string }) {
             <p>
               {volunteer.data.profile === undefined
                 ? t("admin.accessions.giving.not_recorded_as_a_volunteer")
-                : `${volunteer.data.profile.volunteer.status === "active" ? "Active" : "Inactive"} volunteer${
-                    volunteer.data.profile.volunteer.skills.length === 0
-                      ? ""
-                      : `: ${volunteer.data.profile.volunteer.skills.join(", ")}`
-                  }.`}{" "}
-              {`${String(volunteer.data.totalHours)} hours in all.`}
+                : t("admin.accessions.giving.what_volunteer_what2", {
+                    what:
+                      volunteer.data.profile.volunteer.status === "active"
+                        ? t("admin.accessions.giving.active")
+                        : t("admin.accessions.giving.inactive"),
+                    what2:
+                      volunteer.data.profile.volunteer.skills.length === 0
+                        ? ""
+                        : `: ${volunteer.data.profile.volunteer.skills.join(", ")}`,
+                  })}{" "}
+              {t("admin.accessions.giving.total_hours_number_hours_in_all", {
+                totalHours: volunteer.data.totalHours,
+              })}
             </p>
             {volunteer.data.hours.length === 0 ? null : (
               <ul>
                 {volunteer.data.hours.slice(0, 20).map(({ entry: e }) => (
                   <li key={e.id}>
-                    {dayText(e.workedOn)} · {String(e.hours)} h · {e.task}
-                    {e.voided === true ? t("admin.accessions.giving.voided") : ""}
+                    {t("admin.accessions.giving.worked_on_hours_h_task_what", {
+                      workedOn: dayText(e.workedOn),
+                      hours: e.hours,
+                      task: e.task,
+                      what: e.voided === true ? t("admin.accessions.giving.voided") : "",
+                    })}
                   </li>
                 ))}
               </ul>
@@ -385,7 +425,7 @@ function AddMembership(props: {
         };
         api("/api/memberships", { method: "POST", body: { membership } })
           .then(() => {
-            setOutcome({ ok: true, text: "The membership is saved." });
+            setOutcome({ ok: true, text: t("admin.accessions.giving.the_membership_is_saved") });
             setJoinedOn("");
             setExpiresOn("");
             props.onSaved();
@@ -404,7 +444,7 @@ function AddMembership(props: {
           value={levelKey}
           onChange={setLevelKey}
           options={[
-            { id: "", label: "Choose…" },
+            { id: "", label: t("admin.accessions.giving.choose") },
             ...props.levels.map((l) => ({ id: l.level.key, label: l.level.label })),
           ]}
         />
@@ -459,7 +499,7 @@ function AddGift(props: {
         };
         api("/api/gifts", { method: "POST", body: { gift } })
           .then(() => {
-            setOutcome({ ok: true, text: "The gift is recorded." });
+            setOutcome({ ok: true, text: t("admin.accessions.giving.the_gift_is_recorded") });
             setAmount("");
             props.onSaved();
           })
@@ -500,7 +540,7 @@ function AddGift(props: {
           value={fundKey}
           onChange={setFundKey}
           options={[
-            { id: "", label: "None" },
+            { id: "", label: t("admin.accessions.giving.none") },
             ...props.funds.map((f) => ({ id: f.designation.key, label: f.designation.label })),
           ]}
         />
@@ -538,7 +578,7 @@ function AddHours(props: { readonly agentId: string; readonly onSaved: () => voi
         };
         api("/api/volunteer-hours", { method: "POST", body: { entry } })
           .then(() => {
-            setOutcome({ ok: true, text: "The hours are logged." });
+            setOutcome({ ok: true, text: t("admin.accessions.giving.the_hours_are_logged") });
             setHours("");
             setTask("");
             props.onSaved();

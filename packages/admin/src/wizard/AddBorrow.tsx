@@ -88,57 +88,89 @@ const EMPTY: BorrowAnswers = Object.freeze({
 export const BORROW_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "lender",
-    question: "Who is lending it?",
-    why: "The lender is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+    get question() {
+      return t("admin.wizard.add_borrow.who_is_lending_it");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.the_lender_is_a_person_or");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "purpose",
-    question: "Why is it being borrowed?",
-    why: "An exhibit, research or a photograph: it is on the loan agreement and the record's history.",
+    get question() {
+      return t("admin.wizard.add_borrow.why_is_it_being_borrowed");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.an_exhibit_research_or_a_photograph");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "dates",
-    question: "From when until when?",
-    why: "The loan is overdue when the end date passes and an item hasn't gone back.",
+    get question() {
+      return t("admin.wizard.add_borrow.from_when_until_when");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.the_loan_is_overdue_when_the");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "items",
-    question: "Which items are coming, and what are the lender's numbers?",
-    why: "Each item is a record here with the lender's own number beside it, so it goes back to the right owner.",
+    get question() {
+      return t("admin.wizard.add_borrow.which_items_are_coming_and_what");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.each_item_is_a_record_here");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "condition",
-    question: "If it is here already, what condition is it in?",
-    why: "A condition check at arrival is what the return is compared with. If it hasn't come yet, choose Not sure: Receive borrowed items asks when it does.",
+    get question() {
+      return t("admin.wizard.add_borrow.if_it_is_here_already_what");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.a_condition_check_at_arrival_is");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "insurance",
-    question: "Who insures it, and for how much?",
-    why: "Borrowed things are usually insured by the lender or by you. The value is never shown publicly.",
+    get question() {
+      return t("admin.wizard.add_borrow.who_insures_it_and_for_how");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.borrowed_things_are_usually_insured_by");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "kept",
-    question: "Where will it be kept and shown?",
-    why: "The lender usually asks, and the next person needs to know where it is.",
+    get question() {
+      return t("admin.wizard.add_borrow.where_will_it_be_kept_and");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.the_lender_usually_asks_and_the");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is the loan's number?",
-    why: "Your own reference, like 2026-B-007; no two loans in share one.",
+    get question() {
+      return t("admin.wizard.add_borrow.what_is_the_loan_s_number");
+    },
+    get why() {
+      return t("admin.wizard.add_borrow.your_own_reference_like_2026_b");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -183,7 +215,10 @@ export function decodeBorrow(raw: unknown): BorrowAnswers | undefined {
 export function borrowNote(a: BorrowAnswers, notSure: readonly string[]): string {
   return notSure.includes("kept") || a.keptAt.trim() === ""
     ? ""
-    : `Kept and shown: ${a.keptAt.trim()}.`.slice(0, 2000);
+    : t("admin.wizard.add_borrow.kept_and_shown_kept_at", { keptAt: a.keptAt.trim() }).slice(
+        0,
+        2000,
+      );
 }
 
 /** What the loan is valued at: the total given, or the sum when every item has a value. */
@@ -220,10 +255,12 @@ export function borrowBody(
     if (total !== "") {
       loan.valuation = { amount: total, currency: a.currency.trim().toUpperCase() };
     }
-    if (a.insurer === "lender") loan.insurance = "Insured by the lender.";
+    if (a.insurer === "lender") loan.insurance = t("admin.wizard.add_borrow.insured_by_the_lender");
     if (a.insurer === "us") {
       const policy = policyText(a);
-      loan.insurance = `Insured by us while it is here${policy === "" ? "" : `: ${policy}`}.`;
+      loan.insurance = t("admin.wizard.add_borrow.insured_by_us_while_it_is", {
+        what: policy === "" ? "" : `: ${policy}`,
+      });
     }
   }
   const note = borrowNote(a, notSure);
@@ -261,7 +298,7 @@ export function borrowAnswerText(step: WizardStep, a: BorrowAnswers): string {
       return a.purpose.trim();
     case "dates":
       return DAY.test(a.beginOn) && DAY.test(a.endOn) && a.endOn >= a.beginOn
-        ? `${a.beginOn} to ${a.endOn}`
+        ? t("admin.wizard.add_borrow.begin_on_to_end_on", { beginOn: a.beginOn, endOn: a.endOn })
         : "";
     case "items":
       return a.items
@@ -274,7 +311,10 @@ export function borrowAnswerText(step: WizardStep, a: BorrowAnswers): string {
     case "condition":
       return a.condition === "" || a.checkedBy.trim() === ""
         ? ""
-        : `${CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition}, checked by ${a.checkedBy.trim()}`;
+        : t("admin.wizard.add_borrow.find_checked_by_checked_by", {
+            find: CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition,
+            checkedBy: a.checkedBy.trim(),
+          });
     case "insurance": {
       const total = borrowTotal(a);
       if (
@@ -285,9 +325,11 @@ export function borrowAnswerText(step: WizardStep, a: BorrowAnswers): string {
       }
       return [
         a.insurer === "lender"
-          ? "Insured by the lender"
+          ? t("admin.wizard.add_borrow.insured_by_the_lender_2")
           : a.insurer === "us"
-            ? ["Insured by us", policyText(a)].filter((x) => x !== "").join(": ")
+            ? [t("admin.wizard.add_borrow.insured_by_us"), policyText(a)]
+                .filter((x) => x !== "")
+                .join(": ")
             : "",
         total === "" ? "" : `${total} ${a.currency.trim().toUpperCase()}`,
       ]
@@ -333,7 +375,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
       draftId={props.draftId ?? undefined}
       decode={decodeBorrow}
       encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}
-      label={(a) => a.number.trim() || a.agentLabel || "A new loan in"}
+      label={(a) => a.number.trim() || a.agentLabel || t("admin.wizard.add_borrow.a_new_loan_in")}
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "lender":
@@ -347,7 +389,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                 <CatalogPicker
                   label={t("wizard.add_borrow.find_lender")}
                   want="agent"
-                  verb="Choose"
+                  verb={t("admin.wizard.add_borrow.choose")}
                   onChoose={(hit) => {
                     set({ ...a, agentId: hit.recordId, agentLabel: hit.title });
                   }}
@@ -393,7 +435,9 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                       <li key={i.recordId}>
                         {i.title || i.recordId}
                         <TextInput
-                          label={`Lender's number for ${i.title || i.recordId}`}
+                          label={t("admin.wizard.add_borrow.lender_s_number_for_title", {
+                            title: i.title || i.recordId,
+                          })}
                           value={i.ownerNumber}
                           onChange={(v) => {
                             set({
@@ -407,7 +451,9 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                         />
                         <Button
                           variant="link"
-                          aria-label={`Take ${i.title || i.recordId} off the loan`}
+                          aria-label={t("admin.wizard.add_borrow.take_title_off_the_loan", {
+                            title: i.title || i.recordId,
+                          })}
                           onPress={() => {
                             set({ ...a, items: a.items.filter((x) => x.recordId !== i.recordId) });
                           }}
@@ -421,7 +467,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                 <CatalogPicker
                   label={t("wizard.add_borrow.find_item")}
                   want="record"
-                  verb="Add"
+                  verb={t("admin.wizard.add_borrow.add")}
                   onChoose={(hit) => {
                     if (a.items.some((i) => i.recordId === hit.recordId)) return;
                     set({
@@ -474,8 +520,8 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                     set({ ...a, insurer: v });
                   }}
                   options={[
-                    { id: "lender", label: "The lender insures it" },
-                    { id: "us", label: "We insure it while it is here" },
+                    { id: "lender", label: t("admin.wizard.add_borrow.the_lender_insures_it") },
+                    { id: "us", label: t("admin.wizard.add_borrow.we_insure_it_while_it_is") },
                   ]}
                 />
                 {a.insurer === "us" ? <PolicyFields answers={a} set={set} /> : null}
@@ -552,7 +598,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
           .filter((v) => v.loan.direction === "in" && v.loan.number.trim().toLowerCase() === number)
           .map((v): PossibleDuplicate => ({
             id: v.loan.id,
-            title: `Loan ${v.loan.number}`,
+            title: t("admin.wizard.add_borrow.loan_number", { number: v.loan.number }),
             href: `/loans/${v.loan.id}`,
           }));
       }}
@@ -605,7 +651,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
           if (policy !== undefined) left.push(t("wizard.add_borrow.policy_left", { why: policy }));
         }
         return {
-          title: `loan in ${saved.loan.number}`,
+          title: t("admin.wizard.add_borrow.loan_in_number", { number: saved.loan.number }),
           href: `/loans/${saved.loan.id}`,
           after: (
             <>
@@ -624,12 +670,14 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
           ...(failed === 0
             ? {}
             : {
-                madeWhat: `a loan request. ${String(failed)} condition check${failed === 1 ? " wasn't" : "s weren't"} saved: record ${failed === 1 ? "it" : "them"} on the item`,
+                madeWhat: t("admin.wizard.add_borrow.a_loan_request_n_condition_checks", {
+                  failed,
+                }),
               }),
         };
       }}
-      madeWhat="a loan request"
-      saveLabel="Save the loan request"
+      madeWhat={t("admin.wizard.add_borrow.a_loan_request")}
+      saveLabel={t("admin.wizard.add_borrow.save_the_loan_request")}
     />
   );
 }

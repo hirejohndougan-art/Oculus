@@ -43,9 +43,14 @@ export function grantText(
 ): string {
   const role = ROLE_NAMES[grant.role] ?? grant.role;
   const site =
-    grant.siteId === null ? "every site" : (sites.get(grant.siteId) ?? "a site you can't open");
-  const scope = grant.scope === null || grant.scope === undefined ? "" : ", one collection";
-  return `${role} on ${site}${scope}`;
+    grant.siteId === null
+      ? t("admin.people.shared.every_site")
+      : (sites.get(grant.siteId) ?? t("admin.people.shared.a_site_you_can_t_open"));
+  const scope =
+    grant.scope === null || grant.scope === undefined
+      ? ""
+      : `, ${t("admin.people.shared.one_collection")}`;
+  return t("admin.people.shared.role_on_site_scope", { role, site, scope });
 }
 
 /**

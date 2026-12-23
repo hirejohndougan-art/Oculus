@@ -11,8 +11,9 @@
  *   screen's.
  *
  * Each file then imports the parts it shows, so a screen's words are in the
- * files fetched with it (lazyScreen.tsx). Other languages follow the same
- * parts, each fetched only for a person who reads that language.
+ * files fetched with it (lazyScreen.tsx). Another language's words are in a
+ * few files of many parts each (`languageGroups`), fetched only for a person
+ * who reads that language.
  *
  * How a file's keys are found: a key written whole anywhere in it
  * (`t("common.save")`, a table of labels), and every key that starts as a
@@ -177,6 +178,35 @@ export function planWords(src: string, english: Words, main = join(src, "main.ts
 }
 
 const WORDS = "virtual:oculus-words/";
+/** About how many characters of another language's words one file holds. */
+const GROUP_CHARS = 150_000;
+
+/**
+ * Which file of another language's words each part is in (S-467): the first
+ * load's on its own, the others together in a few files, in the order they
+ * are planned. A file for every part would double the admin's number of
+ * files, which the server limits (admin-files.ts), for words only some
+ * people read.
+ */
+export function languageGroups(plan: Pick<WordsPlan, "parts">, words: Words): Map<string, string> {
+  const groups = new Map<string, string>();
+  let group = 1;
+  let chars = 0;
+  for (const [part, keys] of plan.parts) {
+    if (part === FIRST) {
+      groups.set(part, FIRST);
+      continue;
+    }
+    const size = keys.reduce((n, key) => n + key.length + (words[key]?.length ?? 0), 0);
+    if (chars > 0 && chars + size > GROUP_CHARS) {
+      group += 1;
+      chars = 0;
+    }
+    chars += size;
+    groups.set(part, `group-${String(group)}`);
+  }
+  return groups;
+}
 
 /** The words of `keys` that a catalog has. */
 function pick(catalog: Words, keys: readonly string[]): Record<string, string> {
@@ -199,6 +229,7 @@ export function wordsByScreen(options: {
   let plan: WordsPlan | undefined;
   let english: Words = {};
   let others: Readonly<Record<string, Words>> = {};
+  let groups = new Map<string, Map<string, string>>();
   const i18n = join(options.src, "i18n.ts");
   return {
     name: "oculus-words-by-screen",
@@ -207,7 +238,11 @@ export function wordsByScreen(options: {
     config: () => ({ define: { __OCULUS_WORDS_BY_SCREEN__: "true" } }),
     async buildStart() {
       ({ english, others } = await options.catalogs());
-      plan = planWords(options.src, english);
+      const planned = planWords(options.src, english);
+      plan = planned;
+      groups = new Map(
+        Object.entries(others).map(([tag, words]) => [tag, languageGroups(planned, words)]),
+      );
     },
     resolveId: (id) => (id.startsWith(WORDS) ? `\0${id}` : undefined),
     load(id) {
@@ -215,16 +250,20 @@ export function wordsByScreen(options: {
       const name = id.slice(WORDS.length + 1);
       const at = name.indexOf("/");
       const language = at < 0 ? undefined : name.slice(0, at);
-      const keys = plan?.parts.get(at < 0 ? name : name.slice(at + 1));
-      if (keys === undefined) throw new Error(`There is no part of the words called ${name}.`);
       if (language !== undefined) {
+        const group = name.slice(at + 1);
+        const keys = [...(groups.get(language) ?? [])].flatMap(([part, its]) =>
+          its === group ? (plan?.parts.get(part) ?? []) : [],
+        );
         return `export default ${JSON.stringify(pick(others[language] ?? {}, keys))};`;
       }
+      const keys = plan?.parts.get(name);
+      if (keys === undefined) throw new Error(`There is no part of the words called ${name}.`);
       const translated = Object.entries(others)
         .filter(([, catalog]) => keys.some((key) => Object.hasOwn(catalog, key)))
         .map(
           ([tag]) =>
-            `${JSON.stringify(tag)}: () => import(${JSON.stringify(`${WORDS}${tag}/${name}`)}).then((m) => m.default)`,
+            `${JSON.stringify(tag)}: () => import(${JSON.stringify(`${WORDS}${tag}/${groups.get(tag)?.get(name) ?? FIRST}`)}).then((m) => m.default)`,
         );
       return {
         code: [

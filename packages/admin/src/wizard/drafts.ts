@@ -10,6 +10,7 @@
  */
 import { api } from "../api";
 import type { WizardPosition } from "./model";
+import { t } from "../i18n";
 
 export interface WizardDraftSummary {
   readonly id: string;
@@ -79,7 +80,7 @@ export class WizardDraftKeeper {
           site: this.siteId,
           body: {
             wizard: this.wizard,
-            label: label.trim().slice(0, 200) || "Untitled",
+            label: label.trim().slice(0, 200) || t("admin.wizard.drafts.untitled"),
             contents,
             expectedVersion: this.version,
           },

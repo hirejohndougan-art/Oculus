@@ -10,9 +10,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const core = new globalThis.URL("../packages/core/dist/i18n.js", import.meta.url);
-const { EN, exportTranslations, importTranslations, loadCatalog, translationChanges } =
-  await import(core.href);
+const core = (name) => new globalThis.URL(`../packages/core/dist/${name}.js`, import.meta.url).href;
+const { exportTranslations, importTranslations, translationChanges } = await import(core("i18n"));
+const { ALL_ENGLISH: EN, loadWholeCatalog: loadCatalog } = await import(core("all-words"));
 
 const [command, argument] = process.argv.slice(2);
 if (command === "export" && argument !== undefined) {

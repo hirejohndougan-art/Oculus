@@ -64,7 +64,10 @@ export function HistoryPanel(props: Props) {
   const [busy, setBusy] = useState(false);
 
   const label = (name: string) => differenceLabel(name, props.template);
-  const who = (actor: string) => (actor === `user:${props.userId}` ? "You" : "Someone else");
+  const who = (actor: string) =>
+    actor === `user:${props.userId}`
+      ? t("admin.records.history_panel.you")
+      : t("admin.records.history_panel.someone_else");
   const base = `/api/records/${encodeURIComponent(props.recordId)}`;
 
   async function view(version: number) {
@@ -122,7 +125,10 @@ export function HistoryPanel(props: Props) {
         setRestore(undefined);
         setProblem(
           issues.length > 0
-            ? `Version ${String(version)} can't be restored: ${issues.map((i) => i.message).join(" ")}`
+            ? t("admin.records.history_panel.version_version_can_t_be_restored", {
+                version,
+                issues: issues.map((i) => i.message).join(" "),
+              })
             : problemText(error),
         );
       }
@@ -134,7 +140,7 @@ export function HistoryPanel(props: Props) {
   const list = [...(versions.data?.versions ?? [])].reverse();
   const options = list.map((v) => ({
     id: String(v.version),
-    label: `Version ${String(v.version)}`,
+    label: t("admin.records.history_panel.version_version", { version: v.version }),
   }));
 
   return (
@@ -154,10 +160,14 @@ export function HistoryPanel(props: Props) {
         title={
           restore?.step === "public"
             ? t("admin.records.history_panel.public_values_would_change")
-            : `Restore version ${String(restore?.version ?? "")}?`
+            : t("admin.records.history_panel.restore_version_version", {
+                version: String(restore?.version ?? ""),
+              })
         }
         confirmLabel={
-          restore?.step === "public" ? "Restore and confirm these values" : "Restore this version"
+          restore?.step === "public"
+            ? t("admin.records.history_panel.restore_and_confirm_these_values")
+            : t("admin.records.history_panel.restore_this_version")
         }
         busy={busy}
         onCancel={() => {
@@ -179,8 +189,9 @@ export function HistoryPanel(props: Props) {
           </>
         ) : (
           <p>
-            The record goes back to how it was in version {String(restore?.version ?? "")}, saved as
-            a new version. Its ID numbers and status stay as they are.
+            {t("admin.records.history_panel.the_record_goes_back_to_how", {
+              version: String(restore?.version ?? ""),
+            })}
           </p>
         )}
       </ConfirmPanel>
@@ -188,7 +199,9 @@ export function HistoryPanel(props: Props) {
         <p role="status">{t("admin.records.history_panel.loading_the_history")}</p>
       ) : versions.isError ? (
         <Note tone="amber" alert>
-          The history couldn't be loaded. {problemText(versions.error)}
+          {t("admin.records.history_panel.the_history_couldn_t_be_loaded", {
+            problem: problemText(versions.error),
+          })}
         </Note>
       ) : (
         <ol
@@ -198,20 +211,31 @@ export function HistoryPanel(props: Props) {
           {list.map((v) => (
             <li key={v.version} className={styles.version}>
               <span className={styles.versionTitle}>
-                Version {String(v.version)}
-                {v.version === props.currentVersion ? t("admin.records.history_panel.current") : ""}
-                : {ACTION_LABELS[v.action] ?? v.action}
+                {t("admin.records.history_panel.version_version_what_action", {
+                  version: v.version,
+                  what:
+                    v.version === props.currentVersion
+                      ? t("admin.records.history_panel.current")
+                      : "",
+                  action: ACTION_LABELS[v.action] ?? v.action,
+                })}
               </span>
               <span>
                 {whenText(v.recordedAt)} · {who(v.actor)}
               </span>
               {v.changedFields.length === 0 ? null : (
-                <span>Changed: {v.changedFields.map(label).join(", ")}</span>
+                <span>
+                  {t("admin.records.history_panel.changed_changed_fields", {
+                    changedFields: v.changedFields.map(label).join(", "),
+                  })}
+                </span>
               )}
-              {v.reason === undefined ? null : <span>Reason: {v.reason}</span>}
+              {v.reason === undefined ? null : (
+                <span>{t("admin.records.history_panel.reason_reason", { reason: v.reason })}</span>
+              )}
               <span className={styles.actions}>
                 <Button variant="link" onPress={() => void view(v.version)}>
-                  View version {String(v.version)}
+                  {t("admin.records.history_panel.view_version_version", { version: v.version })}
                 </Button>
                 {props.canRestore && v.version !== props.currentVersion ? (
                   <Button
@@ -221,7 +245,9 @@ export function HistoryPanel(props: Props) {
                       setRestore({ step: "ask", version: v.version });
                     }}
                   >
-                    Restore version {String(v.version)}
+                    {t("admin.records.history_panel.restore_version_version_2", {
+                      version: v.version,
+                    })}
                   </Button>
                 ) : null}
               </span>
@@ -238,7 +264,7 @@ export function HistoryPanel(props: Props) {
       {shown === undefined ? null : (
         <section aria-labelledby="shown-title" className={styles.panel}>
           <h3 id="shown-title" className={styles.sectionTitle}>
-            Version {String(shown.version)}
+            {t("admin.records.history_panel.version_version", { version: shown.version })}
           </h3>
           <dl className={styles.details}>
             <dt>{t("admin.records.history_panel.title")}</dt>
@@ -257,7 +283,7 @@ export function HistoryPanel(props: Props) {
                 setShown(undefined);
               }}
             >
-              Close version {String(shown.version)}
+              {t("admin.records.history_panel.close_version_version", { version: shown.version })}
             </Button>
           </div>
         </section>
@@ -293,13 +319,19 @@ export function HistoryPanel(props: Props) {
           </div>
           {differences === undefined ? null : differences.list.length === 0 ? (
             <p role="status">
-              Versions {String(differences.from)} and {String(differences.to)} are the same.
+              {t("admin.records.history_panel.versions_from_and_to_are_the", {
+                from: differences.from,
+                to: differences.to,
+              })}
             </p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <caption>
-                  From version {String(differences.from)} to version {String(differences.to)}
+                  {t("admin.records.history_panel.from_version_from_to_version_to", {
+                    from: differences.from,
+                    to: differences.to,
+                  })}
                 </caption>
                 <thead>
                   <tr>

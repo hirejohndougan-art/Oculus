@@ -1,11 +1,12 @@
 /** Why an invitation wasn't sent, in plain words (the invite screen and the team wizard). */
 import { ApiError, problemText } from "../api";
+import { t } from "../i18n";
 
 export function inviteProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "already_member":
-      return "That person is already in this organization.";
+      return t("admin.people.invite_problem.that_person_is_already_in_this");
     case "invalid": {
       // The role it carries (S-473), in the server's words.
       const issues = Array.isArray(error.body.issues)
@@ -13,17 +14,17 @@ export function inviteProblem(error: unknown): string {
         : [];
       const role = issues.find((i) => Array.isArray(i.path) && i.path[0] === "grant");
       if (typeof role?.message === "string") return role.message;
-      return "That isn't an email address Oculus accepts.";
+      return t("admin.people.invite_problem.that_isn_t_an_email_address");
     }
     case "not_permitted":
-      return "Only system managers can invite people.";
+      return t("admin.people.invite_problem.only_system_managers_can_invite_people");
     case "delivery_failed":
     case "delivery_failed_may_be_pending":
-      return "The email couldn't be sent, so the invitation was withdrawn. Try again.";
+      return t("admin.people.invite_problem.the_email_couldn_t_be_sent");
     case "delivery_unavailable":
-      return "Oculus can't send email yet, so nobody can be invited.";
+      return t("admin.people.invite_problem.oculus_can_t_send_email_yet");
     case "superseded":
-      return "A newer invitation to that address was sent meanwhile; that one works.";
+      return t("admin.people.invite_problem.a_newer_invitation_to_that_address");
     default:
       return problemText(error);
   }

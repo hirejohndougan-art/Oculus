@@ -92,15 +92,16 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
         <div>
           <h1 className={styles.pageTitle}>{t("admin.authorities.authorities.authorities")}</h1>
           <p className={styles.lead}>
-            The people, families, organizations, places and events of {props.siteName} that records
-            link to as creators, donors, subjects and places. Find the ones that need attention, and
-            see every record that uses each.
+            {t("admin.authorities.authorities.the_people_families_organizations_places_and", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
         {/* New authorities through the usual new-record form, agent preselected (T-138b2). */}
         <div className={styles.actions}>
           <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
-            + New person, family or organization
+            {"+ "}
+            {t("admin.authorities.authorities.new_person_family_or_organization")}
           </TextLink>
           {/* The same, one question at a time (T-138g). */}
           <TextLink href={`/sites/${props.siteId}/wizards/add-person`}>
@@ -146,7 +147,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             });
           }}
           options={[
-            { id: "", label: "Show all" },
+            { id: "", label: t("admin.authorities.authorities.show_all") },
             ...ATTENTION.map((a) => ({
               id: a,
               label: `${ATTENTION_LABELS[a]}${attentionCount(a)}`,
@@ -189,7 +190,9 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
         ) : list.isError ? (
           <div className={styles.actions}>
             <Note tone="amber" alert>
-              The authorities couldn't be loaded. {problemText(list.error)}
+              {t("admin.authorities.authorities.the_authorities_couldn_t_be_loaded", {
+                problem: problemText(list.error),
+              })}
             </Note>
             <Button
               variant="secondary"
@@ -206,14 +209,21 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             {filtered ? (
               <p>{t("admin.authorities.authorities.none_match_try_other_words")}</p>
             ) : (
-              <p>This site has no {KIND_NAMES[params.kind].toLowerCase()} yet.</p>
+              <p>
+                {t("admin.authorities.authorities.this_site_has_no_kind_yet", {
+                  kind: KIND_NAMES[params.kind].toLowerCase(),
+                })}
+              </p>
             )}
           </div>
         ) : (
           <div className={styles.tableWrap}>
             <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
-                {KIND_NAMES[params.kind]}, page {String(pages.length)}
+                {t("admin.authorities.authorities.kind_page_pages_number", {
+                  kind: KIND_NAMES[params.kind],
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>
@@ -235,9 +245,9 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
                         )}
                       </td>
                       <td>
-                        {a.linkedRecords === 1
-                          ? t("admin.authorities.authorities.1_record")
-                          : `${String(a.linkedRecords)} records`}
+                        {t("admin.authorities.authorities.n_records", {
+                          linkedRecords: a.linkedRecords,
+                        })}
                       </td>
                       <td>
                         <AttentionMarks attention={a.attention} />

@@ -5,6 +5,7 @@
  */
 import { csvCell } from "../accessions/printoutData";
 import { sizeText, type StorageLocation, type StorageView } from "./queries";
+import { t } from "../i18n";
 
 export interface BoxRow {
   readonly location: StorageLocation;
@@ -41,11 +42,18 @@ export function boxRows(view: StorageView): readonly BoxRow[] {
     .sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
 }
 
-const COLUMNS = ["Container", "Where", "Type", "Indicator", "Barcode", "Profile"];
+const COLUMNS = () => [
+  t("admin.storage.box_list.container"),
+  t("admin.storage.box_list.where"),
+  t("admin.storage.box_list.type"),
+  t("admin.storage.box_list.indicator"),
+  t("admin.storage.box_list.barcode"),
+  t("admin.storage.box_list.profile"),
+];
 
 export function boxCsv(rows: readonly BoxRow[]): string {
   const lines = [
-    COLUMNS,
+    COLUMNS(),
     ...rows.map((r) => [
       r.location.name,
       placeOf(r.path),

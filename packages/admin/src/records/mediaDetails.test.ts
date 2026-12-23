@@ -459,7 +459,7 @@ describe("in the plan and the fields", () => {
     );
     const text = detailsText({ keywords: [], creators: [], title: "A", media: mp4 });
     expect(text).toContain("From the file: title “A” · MP4 video");
-    expect(text).not.toContain(NEEDS_CONVERTING);
+    expect(text).not.toContain(NEEDS_CONVERTING());
     const avi = await parse(bytes(latin1("RIFF"), le32(100), latin1("AVI "), new Uint8Array(96)));
     if (avi === undefined) throw new Error("not read");
     // Said apart, for every planned row (BatchUpload), not only new drafts.

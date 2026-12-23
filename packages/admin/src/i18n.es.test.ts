@@ -25,8 +25,9 @@ describe("the admin in Spanish (draft)", () => {
     expect(t("auth.signin.submit")).toBe("Iniciar sesión");
     expect(t("frame.second_step_alert", { recent: 1, last: "" })).toContain("una vez");
     expect(t("frame.second_step_alert", { recent: 3, last: "" })).toContain("3 veces");
-    // A key with no Spanish yet shows English.
-    expect(t("wizard.team.title")).toBe("Add a team member");
+    // The wizards too, since S-467; a key nothing has shows as itself.
+    expect(t("wizard.team.title")).toBe("Agregar un miembro del equipo");
+    expect(t("no.such.key")).toBe("no.such.key");
   });
 
   it("is not offered to people while it awaits review", () => {

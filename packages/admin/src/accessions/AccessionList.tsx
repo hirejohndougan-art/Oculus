@@ -26,8 +26,8 @@ import { useAccessionPages } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { t } from "../i18n";
 
-export const DONOR_ONLY =
-  "Only people with the Donor relations role can see accessions and donors.";
+export const DONOR_ONLY = () =>
+  t("admin.accessions.accession_list.only_people_with_the_donor_relations");
 
 export function DeedPill(props: { readonly status: string }) {
   const tone = DEED_TONES[props.status] ?? "gray";
@@ -46,7 +46,7 @@ export function useAccessionRows() {
     pages.error === null ? null : (
       <Note tone="amber" alert>
         {pages.error instanceof ApiError && pages.error.status === 403
-          ? DONOR_ONLY
+          ? DONOR_ONLY()
           : problemText(pages.error)}
       </Note>
     );
@@ -131,7 +131,7 @@ export function AccessionList() {
             label={t("admin.accessions.accession_list.deed_of_gift")}
             value={filter.deed}
             options={[
-              { id: "", label: "Any" },
+              { id: "", label: t("admin.accessions.accession_list.any") },
               ...DEED_STATUSES.map((d) => ({ id: d, label: DEED_LABELS[d] ?? d })),
             ]}
             onChange={(deed) => {
@@ -142,7 +142,7 @@ export function AccessionList() {
             label={t("admin.accessions.accession_list.how_it_was_acquired")}
             value={filter.method}
             options={[
-              { id: "", label: "Any" },
+              { id: "", label: t("admin.accessions.accession_list.any") },
               ...METHODS.map((m) => ({ id: m, label: METHOD_LABELS[m] ?? m })),
             ]}
             onChange={(method) => {
@@ -165,7 +165,10 @@ export function AccessionList() {
       )}
       {filtering && pages.data !== undefined ? (
         <p role="status" className={styles.meta}>
-          {`${String(rows.length)} of the ${String(loaded.length)} accessions loaded match.`}
+          {t("admin.accessions.accession_list.rows_number_of_the_loaded_number", {
+            rows: rows.length,
+            loaded: loaded.length,
+          })}
           {pages.hasNextPage ? t("admin.accessions.accession_list.show_more_to_look_through") : ""}
         </p>
       ) : null}

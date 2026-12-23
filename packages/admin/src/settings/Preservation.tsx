@@ -69,9 +69,17 @@ export function formatName(f: { readonly name: string; readonly version: string 
 }
 
 export function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes < 1024 * 1024)
+    return t("admin.settings.preservation.value_kb", {
+      value: Math.max(1, Math.round(bytes / 1024)),
+    });
+  if (bytes < 1024 * 1024 * 1024)
+    return t("admin.settings.preservation.to_fixed_mb", {
+      toFixed: (bytes / (1024 * 1024)).toFixed(1),
+    });
+  return t("admin.settings.preservation.to_fixed_gb", {
+    toFixed: (bytes / (1024 * 1024 * 1024)).toFixed(1),
+  });
 }
 
 export function PreservationFormats() {

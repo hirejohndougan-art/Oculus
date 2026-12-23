@@ -46,35 +46,145 @@ const BLANK: Thing = Object.freeze({ description: "", count: "1", condition: "",
 
 /** The reasons, in plain words, for an object coming in. */
 export const ENTRY_REASONS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "enquiry", label: "An enquiry" },
-  { id: "identification", label: "To be identified" },
-  { id: "offered_as_gift", label: "Offered as a gift" },
-  { id: "offered_for_sale", label: "Offered for sale" },
-  { id: "deposit", label: "A deposit for a while" },
-  { id: "loan_in", label: "A loan in" },
-  { id: "commission", label: "A commission" },
-  { id: "found_in_collection", label: "Found in the collection" },
-  { id: "other", label: "Something else" },
+  {
+    id: "enquiry",
+    get label() {
+      return t("admin.wizard.object_movement.an_enquiry");
+    },
+  },
+  {
+    id: "identification",
+    get label() {
+      return t("admin.wizard.object_movement.to_be_identified");
+    },
+  },
+  {
+    id: "offered_as_gift",
+    get label() {
+      return t("admin.wizard.object_movement.offered_as_a_gift");
+    },
+  },
+  {
+    id: "offered_for_sale",
+    get label() {
+      return t("admin.wizard.object_movement.offered_for_sale");
+    },
+  },
+  {
+    id: "deposit",
+    get label() {
+      return t("admin.wizard.object_movement.a_deposit_for_a_while");
+    },
+  },
+  {
+    id: "loan_in",
+    get label() {
+      return t("admin.wizard.object_movement.a_loan_in");
+    },
+  },
+  {
+    id: "commission",
+    get label() {
+      return t("admin.wizard.object_movement.a_commission");
+    },
+  },
+  {
+    id: "found_in_collection",
+    get label() {
+      return t("admin.wizard.object_movement.found_in_the_collection");
+    },
+  },
+  {
+    id: "other",
+    get label() {
+      return t("admin.wizard.object_movement.something_else");
+    },
+  },
 ];
 
 export const ENTRY_METHODS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "in_person", label: "Brought in person" },
-  { id: "post", label: "By post" },
-  { id: "courier", label: "By courier" },
-  { id: "collected", label: "Collected by staff" },
-  { id: "found", label: "Found" },
+  {
+    id: "in_person",
+    get label() {
+      return t("admin.wizard.object_movement.brought_in_person");
+    },
+  },
+  {
+    id: "post",
+    get label() {
+      return t("admin.wizard.object_movement.by_post");
+    },
+  },
+  {
+    id: "courier",
+    get label() {
+      return t("admin.wizard.object_movement.by_courier");
+    },
+  },
+  {
+    id: "collected",
+    get label() {
+      return t("admin.wizard.object_movement.collected_by_staff");
+    },
+  },
+  {
+    id: "found",
+    get label() {
+      return t("admin.wizard.object_movement.found");
+    },
+  },
 ];
 
 /** The reasons for an object leaving; the first four are for good. */
 export const EXIT_REASON_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "return_to_owner", label: "Going back to its owner" },
-  { id: "transfer", label: "Transferred to another place for good" },
-  { id: "disposal", label: "Disposal" },
-  { id: "sale", label: "Sold" },
-  { id: "conservation", label: "To conservation, off site (it comes back)" },
-  { id: "photography", label: "For photography (it comes back)" },
-  { id: "research", label: "For research (it comes back)" },
-  { id: "other", label: "Something else (it comes back)" },
+  {
+    id: "return_to_owner",
+    get label() {
+      return t("admin.wizard.object_movement.going_back_to_its_owner");
+    },
+  },
+  {
+    id: "transfer",
+    get label() {
+      return t("admin.wizard.object_movement.transferred_to_another_place_for_good");
+    },
+  },
+  {
+    id: "disposal",
+    get label() {
+      return t("admin.wizard.object_movement.disposal");
+    },
+  },
+  {
+    id: "sale",
+    get label() {
+      return t("admin.wizard.object_movement.sold");
+    },
+  },
+  {
+    id: "conservation",
+    get label() {
+      return t("admin.wizard.object_movement.to_conservation_off_site_it_comes");
+    },
+  },
+  {
+    id: "photography",
+    get label() {
+      return t("admin.wizard.object_movement.for_photography_it_comes_back");
+    },
+  },
+  {
+    id: "research",
+    get label() {
+      return t("admin.wizard.object_movement.for_research_it_comes_back");
+    },
+  },
+  {
+    id: "other",
+    get label() {
+      return t("admin.wizard.object_movement.something_else_it_comes_back");
+    },
+  },
 ];
 
 /** Whether a reason for leaving means it comes back. */
@@ -184,7 +294,7 @@ function ThingsEditor(props: {
         <CatalogPicker
           label={t("admin.wizard.movement.find_item")}
           want="record"
-          verb="Add"
+          verb={t("admin.wizard.object_movement.add")}
           onChoose={(hit) => {
             if (things.some((x) => x.recordId === hit.recordId)) return;
             const blank = things.length === 1 && things[0]?.description.trim() === "" ? [] : things;
@@ -246,7 +356,11 @@ export function checkAnswerText(a: CheckAnswers & { readonly things: readonly Th
   if (a.condition === "" || a.checkedBy.trim() === "") return "";
   const n = new Set(a.things.map((x) => x.recordId).filter((id) => id !== "")).size;
   const found = CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition;
-  return `${found}, checked by ${a.checkedBy.trim()} (${String(n)} catalogued item${n === 1 ? "" : "s"})`;
+  return t("admin.wizard.object_movement.found_checked_by_checked_by_n", {
+    found,
+    checkedBy: a.checkedBy.trim(),
+    n,
+  });
 }
 
 /** Records each check; how many failed. The intake or exit is already saved. */
@@ -270,7 +384,7 @@ async function recordChecks(
 function checksFailed(failed: number): string {
   return failed === 0
     ? ""
-    : `. ${String(failed)} condition check${failed === 1 ? " wasn't" : "s weren't"} saved: record ${failed === 1 ? "it" : "them"} on the item`;
+    : `. ${t("admin.wizard.object_movement.n_condition_checks_weren_t_saved", { failed })}`;
 }
 
 function CheckStep<A extends CheckAnswers & { readonly things: readonly Thing[] }>(props: {
@@ -338,7 +452,7 @@ function PartyPicker(props: {
       <CatalogPicker
         label={props.label}
         want="agent"
-        verb="Choose"
+        verb={t("admin.wizard.object_movement.choose")}
         onChoose={(hit) => {
           props.onChoose(hit.recordId, hit.title);
         }}
@@ -385,60 +499,98 @@ const ENTRY_EMPTY: EntryAnswers = Object.freeze({
 export const ENTRY_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "owner",
-    question: "Whose is it?",
-    why: "The owner gets the receipt and is who it goes back to. They are a person or organization in the catalog.",
+    get question() {
+      return t("admin.wizard.object_movement.whose_is_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.the_owner_gets_the_receipt_and");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object entry",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_entry");
+    },
   },
   {
     key: "reason",
-    question: "Why has it come in?",
-    why: "An enquiry, a possible gift, a deposit or a loan each leads somewhere different, and the reason is on the receipt.",
+    get question() {
+      return t("admin.wizard.object_movement.why_has_it_come_in");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.an_enquiry_a_possible_gift_a");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object entry",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_entry");
+    },
   },
   {
     key: "arrival",
-    question: "When and how did it arrive?",
-    why: "The day it came starts its history here. If it is going back, the day it is due back is what the reminders use.",
+    get question() {
+      return t("admin.wizard.object_movement.when_and_how_did_it_arrive");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.the_day_it_came_starts_its");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "things",
-    question: "What came in?",
-    why: "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt. Something already catalogued can be found and added.",
+    get question() {
+      return t("admin.wizard.object_movement.what_came_in");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.a_line_for_each_thing_or");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object entry",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_entry");
+    },
   },
   {
     key: "condition",
-    question: "Was its condition checked as it came in?",
-    why: "A condition check now is what later checks are compared with. It is recorded on each catalogued item; the lines that aren't catalogued keep the condition written on them.",
+    get question() {
+      return t("admin.wizard.object_movement.was_its_condition_checked_as_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.a_condition_check_now_is_what");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "receipt",
-    question: "Has the owner accepted the receipt?",
-    why: "The day they accepted it, when they have. Leave it and give them the receipt from the intake's page.",
+    get question() {
+      return t("admin.wizard.object_movement.has_the_owner_accepted_the_receipt");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.the_day_they_accepted_it_when");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "notes",
-    question: "Anything the owner said about it?",
-    why: "What they told you about where it came from or what it is, kept with the entry.",
+    get question() {
+      return t("admin.wizard.object_movement.anything_the_owner_said_about_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.what_they_told_you_about_where");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is the entry number?",
-    why: "Your own number, like 2026-E-3; no two entries share one.",
+    get question() {
+      return t("admin.wizard.object_movement.what_is_the_entry_number");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.your_own_number_like_2026_e");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -491,14 +643,16 @@ export function entryAnswerText(step: WizardStep, a: EntryAnswers): string {
       return ENTRY_REASONS.find((r) => r.id === a.reason)?.label ?? "";
     case "arrival":
       return DAY.test(a.enteredOn)
-        ? `${a.enteredOn}${DAY.test(a.returnBy) ? `; due back ${a.returnBy}` : ""}`
+        ? `${a.enteredOn}${DAY.test(a.returnBy) ? `; ${t("admin.wizard.object_movement.due_back_return_by", { returnBy: a.returnBy })}` : ""}`
         : "";
     case "things":
       return thingsText(a.things);
     case "condition":
       return checkAnswerText(a);
     case "receipt":
-      return DAY.test(a.receiptOn) ? `Accepted ${a.receiptOn}` : "";
+      return DAY.test(a.receiptOn)
+        ? t("admin.wizard.object_movement.accepted_receipt_on", { receiptOn: a.receiptOn })
+        : "";
     case "notes":
       return a.notes.trim();
     case "number":
@@ -553,7 +707,7 @@ export function AddObjectEntry(props: {
       draftId={props.draftId ?? undefined}
       decode={decodeEntry}
       encode={(a) => ({ ...a, things: a.things.map((x) => ({ ...x })) })}
-      label={(a) => a.number.trim() || a.ownerName || "A new entry"}
+      label={(a) => a.number.trim() || a.ownerName || t("admin.wizard.object_movement.a_new_entry")}
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "owner":
@@ -664,7 +818,7 @@ export function AddObjectEntry(props: {
           .filter((v) => v.intake.number.trim().toLowerCase() === number)
           .map((v): PossibleDuplicate => ({
             id: v.intake.id,
-            title: `Intake ${v.intake.number}`,
+            title: t("admin.wizard.object_movement.intake_number", { number: v.intake.number }),
             href: `/intakes/${v.intake.id}`,
           }));
       }}
@@ -677,17 +831,25 @@ export function AddObjectEntry(props: {
           body: { intake: entryBody(a, notSure, siteId) },
         });
         const failed = await recordChecks(
-          movementChecks(a, notSure, "entry", `Object entry ${saved.intake.number}`, todayText()),
+          movementChecks(
+            a,
+            notSure,
+            "entry",
+            t("admin.wizard.object_movement.object_entry_number", { number: saved.intake.number }),
+            todayText(),
+          ),
         );
         return {
-          title: `entry ${saved.intake.number}`,
+          title: t("admin.wizard.object_movement.entry_number", { number: saved.intake.number }),
           href: `/intakes/${saved.intake.id}`,
-          madeWhat: `an intake. Its receipt is on its page, for the owner to accept${checksFailed(failed)}`,
+          madeWhat: t("admin.wizard.object_movement.an_intake_its_receipt_is_on", {
+            failed: checksFailed(failed),
+          }),
           after: <ReceiptLink href={`/intakes/${saved.intake.id}/receipt`} />,
         };
       }}
-      madeWhat="an intake"
-      saveLabel="Save the entry"
+      madeWhat={t("admin.wizard.object_movement.an_intake")}
+      saveLabel={t("admin.wizard.object_movement.save_the_entry")}
     />
   );
 }
@@ -725,61 +887,101 @@ const EXIT_EMPTY: ExitAnswers = Object.freeze({
 export const EXIT_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "reason",
-    question: "Why is it leaving?",
-    why: "For good (back to its owner, transferred, disposed of, sold) or for a while (conservation, photography, research). The reason decides what has to be checked.",
+    get question() {
+      return t("admin.wizard.object_movement.why_is_it_leaving");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.for_good_back_to_its_owner");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object exit",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_exit");
+    },
   },
   {
     key: "recipient",
-    question: "Who is taking it?",
-    why: "The person or organization that receives it and signs the receipt. Not needed for a disposal.",
+    get question() {
+      return t("admin.wizard.object_movement.who_is_taking_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.the_person_or_organization_that_receives");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 object exit",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_exit");
+    },
   },
   {
     key: "things",
-    question: "What is leaving?",
-    why: "Pick each item from the catalog so its location moves with it, or describe what isn't catalogued, with its condition as it leaves.",
+    get question() {
+      return t("admin.wizard.object_movement.what_is_leaving");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.pick_each_item_from_the_catalog");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 object exit",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_exit");
+    },
   },
   {
     key: "condition",
-    question: "Was its condition checked before it leaves?",
-    why: "A condition check made now is what it is compared with if it comes back, or the record of how it left. It is recorded on each catalogued item.",
+    get question() {
+      return t("admin.wizard.object_movement.was_its_condition_checked_before_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.a_condition_check_made_now_is");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "dates",
-    question: "When does it leave, and when is it due back?",
-    why: "The day it is planned to leave. For something that comes back, the day it is due back is what the reminders use.",
+    get question() {
+      return t("admin.wizard.object_movement.when_does_it_leave_and_when");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.the_day_it_is_planned_to");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "authority",
-    question: "Who has authorised it?",
-    why: "Someone with the authority to let it go: the name, and the day they said yes. It must be filled in before the exit is marked as done.",
+    get question() {
+      return t("admin.wizard.object_movement.who_has_authorised_it");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.someone_with_the_authority_to_let");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 object exit",
+    get standard() {
+      return t("admin.wizard.object_movement.spectrum_5_1_object_exit");
+    },
   },
   {
     key: "notes",
-    question: "Anything to note?",
-    why: "How it is being packed or carried, or anything the recipient should know.",
+    get question() {
+      return t("admin.wizard.object_movement.anything_to_note");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.how_it_is_being_packed_or");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is the exit number?",
-    why: "Your own number, like 2026-X-3; no two exits share one.",
+    get question() {
+      return t("admin.wizard.object_movement.what_is_the_exit_number");
+    },
+    get why() {
+      return t("admin.wizard.object_movement.your_own_number_like_2026_x");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -840,12 +1042,12 @@ export function exitAnswerText(step: WizardStep, a: ExitAnswers): string {
       return checkAnswerText(a);
     case "dates":
       return DAY.test(a.plannedOn)
-        ? `${a.plannedOn}${comesBack(a.reason) && DAY.test(a.returnBy) ? `; due back ${a.returnBy}` : ""}`
+        ? `${a.plannedOn}${comesBack(a.reason) && DAY.test(a.returnBy) ? `; ${t("admin.wizard.object_movement.due_back_return_by", { returnBy: a.returnBy })}` : ""}`
         : "";
     case "authority":
       return a.authorisedName.trim() === ""
         ? ""
-        : `${a.authorisedName.trim()}${DAY.test(a.authorisedOn) ? ` on ${a.authorisedOn}` : ""}`;
+        : `${a.authorisedName.trim()}${DAY.test(a.authorisedOn) ? ` ${t("admin.wizard.object_movement.on_authorised_on", { authorisedOn: a.authorisedOn })}` : ""}`;
     case "notes":
       return a.notes.trim();
     case "number":
@@ -882,7 +1084,9 @@ export function AddObjectExit(props: {
       draftId={props.draftId ?? undefined}
       decode={decodeExit}
       encode={(a) => ({ ...a, things: a.things.map((x) => ({ ...x })) })}
-      label={(a) => a.number.trim() || a.recipientName || "A new exit"}
+      label={(a) =>
+        a.number.trim() || a.recipientName || t("admin.wizard.object_movement.a_new_exit")
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "reason":
@@ -997,7 +1201,7 @@ export function AddObjectExit(props: {
           .filter((v) => v.exit.number.trim().toLowerCase() === number)
           .map((v): PossibleDuplicate => ({
             id: v.exit.id,
-            title: `Exit ${v.exit.number}`,
+            title: t("admin.wizard.object_movement.exit_number", { number: v.exit.number }),
             href: `/exits/${v.exit.id}`,
           }));
       }}
@@ -1010,17 +1214,25 @@ export function AddObjectExit(props: {
           body: { exit: exitBody(a, notSure, siteId) },
         });
         const failed = await recordChecks(
-          movementChecks(a, notSure, "move", `Object exit ${saved.exit.number}`, todayText()),
+          movementChecks(
+            a,
+            notSure,
+            "move",
+            t("admin.wizard.object_movement.object_exit_number", { number: saved.exit.number }),
+            todayText(),
+          ),
         );
         return {
-          title: `exit ${saved.exit.number}`,
+          title: t("admin.wizard.object_movement.exit_number_2", { number: saved.exit.number }),
           href: `/exits/${saved.exit.id}`,
-          madeWhat: `a planned exit. Mark it done on its page when the items have left${checksFailed(failed)}`,
+          madeWhat: t("admin.wizard.object_movement.a_planned_exit_mark_it_done", {
+            failed: checksFailed(failed),
+          }),
           after: <ReceiptLink href={`/exits/${saved.exit.id}/receipt`} />,
         };
       }}
-      madeWhat="a planned exit"
-      saveLabel="Save the exit"
+      madeWhat={t("admin.wizard.object_movement.a_planned_exit")}
+      saveLabel={t("admin.wizard.object_movement.save_the_exit")}
     />
   );
 }

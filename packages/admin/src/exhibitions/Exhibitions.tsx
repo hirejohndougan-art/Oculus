@@ -25,8 +25,12 @@ export function daysText(e: {
   readonly opensOn?: string | undefined;
   readonly closesOn?: string | undefined;
 }): string {
-  if (e.opensOn === undefined && e.closesOn === undefined) return "No dates yet";
-  return `${e.opensOn ?? "?"} to ${e.closesOn ?? "?"}`;
+  if (e.opensOn === undefined && e.closesOn === undefined)
+    return t("admin.exhibitions.exhibitions.no_dates_yet");
+  return t("admin.exhibitions.exhibitions.opens_on_to_closes_on", {
+    opensOn: e.opensOn ?? "?",
+    closesOn: e.closesOn ?? "?",
+  });
 }
 
 function Row(props: { readonly view: ExhibitionView }) {
@@ -41,9 +45,7 @@ function Row(props: { readonly view: ExhibitionView }) {
       <td>{STATUS_LABELS[e.status] ?? e.status}</td>
       <td>{daysText(e)}</td>
       <td>
-        {e.objects.length === 1
-          ? t("admin.exhibitions.exhibitions.1_object")
-          : `${String(e.objects.length)} objects`}
+        {t("admin.exhibitions.exhibitions.n_objects", { count: e.objects.length })}
         {props.view.overlaps.length > 0 ? (
           <>
             {" "}
@@ -70,7 +72,8 @@ export function ExhibitionList() {
         </div>
         <div className={styles.actions}>
           <AriaLink className={`${ui.button} ${ui.primary}`} href="/exhibitions/new">
-            + New exhibition
+            {"+ "}
+            {t("admin.exhibitions.exhibitions.new_exhibition")}
           </AriaLink>
         </div>
       </div>
@@ -78,7 +81,9 @@ export function ExhibitionList() {
         <p role="status">{t("admin.exhibitions.exhibitions.loading_exhibitions")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
-          The exhibitions couldn&apos;t be loaded. {problemText(list.error)}
+          {t("admin.exhibitions.exhibitions.the_exhibitions_couldn_t_be_loaded", {
+            problem: problemText(list.error),
+          })}
         </Note>
       ) : list.data.exhibitions.length === 0 ? (
         <p>{t("admin.exhibitions.exhibitions.no_exhibitions_yet")}</p>

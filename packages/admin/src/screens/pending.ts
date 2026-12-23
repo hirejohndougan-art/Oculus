@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api } from "../api";
 import type { PendingState } from "../types";
+import { t } from "../i18n";
 
 export function usePendingSession(): PendingState | undefined {
   const navigate = useNavigate();
@@ -22,8 +23,8 @@ export function usePendingSession(): PendingState | undefined {
         if (!live) return;
         const notice =
           error instanceof ApiError && error.status === 401
-            ? "Sign in first. A sign-in waits 10 minutes for its code."
-            : "Oculus couldn't be reached. Try again.";
+            ? t("admin.screens.pending.sign_in_first_a_sign_in")
+            : t("admin.screens.pending.oculus_couldn_t_be_reached_try");
         void navigate("/sign-in", { replace: true, state: { notice } });
       });
     return () => {

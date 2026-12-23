@@ -10,19 +10,27 @@ import styles from "./Records.module.css";
 import { t } from "../i18n";
 
 function what(entry: QueueEntry): string {
-  if (entry.kind === "draft") return `New draft: ${entry.title}`;
-  return `Photo ${entry.name}, for ${entry.targetTitle}`;
+  if (entry.kind === "draft")
+    return t("admin.records.capture_queue_panel.new_draft_title", { title: entry.title });
+  return t("admin.records.capture_queue_panel.photo_entry_for_target_title", {
+    entry: entry.name,
+    targetTitle: entry.targetTitle,
+  });
 }
 
 function stateText(entry: QueueEntry, queue: CaptureQueue): string {
-  if (entry.state === "refused") return entry.message ?? "The server didn't take it.";
+  if (entry.state === "refused")
+    return entry.message ?? t("admin.records.capture_queue_panel.the_server_didn_t_take_it");
   if (entry.kind === "photo" && "draftKey" in entry.target) {
     const draft = queue.entries.find(
       (e) => e.key === (entry.target as { draftKey: number }).draftKey,
     );
-    if (draft?.state === "refused") return "Waits for its draft, which the server didn't take.";
+    if (draft?.state === "refused")
+      return t("admin.records.capture_queue_panel.waits_for_its_draft_which_the");
   }
-  return queue.sending ? "Sending…" : "Waiting to be sent";
+  return queue.sending
+    ? t("admin.records.capture_queue_panel.sending")
+    : t("admin.records.capture_queue_panel.waiting_to_be_sent");
 }
 
 export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
@@ -37,7 +45,7 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
       <p className={styles.meta} role="status">
         {waiting === 0
           ? t("admin.records.capture_queue_panel.nothing_waits_to_be_sent")
-          : `${String(waiting)} ${waiting === 1 ? "thing waits" : "things wait"} to be sent.`}
+          : t("admin.records.capture_queue_panel.n_things_wait_to_be_sent", { waiting })}
         {queue.offline && waiting > 0
           ? t("admin.records.capture_queue_panel.the_server_can_t_be")
           : ""}
@@ -60,7 +68,12 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
               </Button>
             ) : null}
             <Button variant="link" onPress={() => void queue.discard(e.key)}>
-              {`Delete ${e.kind === "draft" ? "this draft" : "this photo"}`}
+              {t("admin.records.capture_queue_panel.delete_what", {
+                what:
+                  e.kind === "draft"
+                    ? t("admin.records.capture_queue_panel.this_draft")
+                    : t("admin.records.capture_queue_panel.this_photo"),
+              })}
             </Button>
           </li>
         ))}

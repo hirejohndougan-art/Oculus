@@ -34,14 +34,21 @@ export const EMPTY_COVER: CoverAnswers = Object.freeze({
 
 export const AMOUNT = /^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$/;
 
-const label = (p: Policy): string => `${p.insurer}, ${p.policyNumber}, to ${p.endsOn}`;
+const label = (p: Policy): string =>
+  t("admin.wizard.loan_cover.insurer_policy_number_to_ends_on", {
+    insurer: p.insurer,
+    policyNumber: p.policyNumber,
+    endsOn: p.endsOn,
+  });
 
 /** "Invented Mutual, policy 77", or "" when no policy was given. */
 export function policyText(a: CoverAnswers): string {
   if (a.policyId !== "") return a.policyLabel;
   return [
     a.policyInsurer.trim(),
-    a.policyNumber.trim() === "" ? "" : `policy ${a.policyNumber.trim()}`,
+    a.policyNumber.trim() === ""
+      ? ""
+      : t("admin.wizard.loan_cover.policy_policy_number", { policyNumber: a.policyNumber.trim() }),
   ]
     .filter((s) => s !== "")
     .join(", ");
@@ -73,11 +80,14 @@ export function loanValuations(
       recordId: i.recordId,
       valuation: {
         valuedOn: today,
-        valuer: valuer.trim().slice(0, 200) || "The lender",
+        valuer: valuer.trim().slice(0, 200) || t("admin.wizard.loan_cover.the_lender"),
         amount: i.value.trim(),
         currency: currency.trim().toUpperCase(),
         purpose: "loan",
-        note: `Value given for loan in ${loanNumber}`.slice(0, 2000),
+        note: t("admin.wizard.loan_cover.value_given_for_loan_in_loan", { loanNumber }).slice(
+          0,
+          2000,
+        ),
       },
     }));
 }
@@ -151,7 +161,7 @@ export function PolicyFields<A extends CoverAnswers>(props: {
           label={t("wizard.add_borrow.policy")}
           value={a.policyId}
           options={[
-            { id: "", label: "A policy not in Oculus yet" },
+            { id: "", label: t("admin.wizard.loan_cover.a_policy_not_in_oculus_yet") },
             ...policies.map((p) => ({ id: p.id, label: label(p) })),
           ]}
           onChange={(policyId) => {

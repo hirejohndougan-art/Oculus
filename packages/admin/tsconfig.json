@@ -80,6 +80,8 @@
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
+      "@oculus/core/all-words": ["../core/src/all-words.ts"],
+      "@oculus/core/late-words-es": ["../core/src/catalogs/es-late.ts"],
       "@oculus/core/i18n": ["../core/src/i18n.ts"],
       "@oculus/core/file-formats": ["../core/src/file-formats.ts"],
       "@oculus/core/format-registry": ["../core/src/format-registry.ts"],

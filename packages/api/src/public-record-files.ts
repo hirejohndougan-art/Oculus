@@ -39,7 +39,7 @@ export function recordFilesHtml(
             <a href="${f.url}" download aria-describedby="${id}"
               >${pt(language, "public.item.download_file", { n: n + 1 })}</a
             >
-            <span class="muted">(${kindText(f.mediaType)}, ${sizeText(f.size)})</span>
+            <span class="muted">(${kindText(f.mediaType, language)}, ${sizeText(f.size, language)})</span>
           </li>`,
       )}
     </ul>

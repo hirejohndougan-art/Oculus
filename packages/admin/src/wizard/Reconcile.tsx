@@ -45,19 +45,64 @@ export const RECONCILE = "reconcile";
 
 /** What a session can look for. */
 export const LOOK_FOR: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "date", label: "Records with no date" },
-  { id: "rights", label: "Records with no rights statement" },
-  { id: "place", label: "Records with no place" },
-  { id: "review", label: "Drafts nobody has sent for review" },
-  { id: "duplicate", label: "Records that may be duplicates" },
-  { id: "names", label: "Names typed as plain text (a creator, say)" },
+  {
+    id: "date",
+    get label() {
+      return t("admin.wizard.reconcile.records_with_no_date");
+    },
+  },
+  {
+    id: "rights",
+    get label() {
+      return t("admin.wizard.reconcile.records_with_no_rights_statement");
+    },
+  },
+  {
+    id: "place",
+    get label() {
+      return t("admin.wizard.reconcile.records_with_no_place");
+    },
+  },
+  {
+    id: "review",
+    get label() {
+      return t("admin.wizard.reconcile.drafts_nobody_has_sent_for_review");
+    },
+  },
+  {
+    id: "duplicate",
+    get label() {
+      return t("admin.wizard.reconcile.records_that_may_be_duplicates");
+    },
+  },
+  {
+    id: "names",
+    get label() {
+      return t("admin.wizard.reconcile.names_typed_as_plain_text_a");
+    },
+  },
 ];
 
 /** Where a session looks (S-476). */
 export const SCOPES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "site", label: "Every record of this site" },
-  { id: "set", label: "One of my saved sets" },
-  { id: "collection", label: "One collection and everything filed in it" },
+  {
+    id: "site",
+    get label() {
+      return t("admin.wizard.reconcile.every_record_of_this_site");
+    },
+  },
+  {
+    id: "set",
+    get label() {
+      return t("admin.wizard.reconcile.one_of_my_saved_sets");
+    },
+  },
+  {
+    id: "collection",
+    get label() {
+      return t("admin.wizard.reconcile.one_collection_and_everything_filed_in");
+    },
+  },
 ];
 
 interface SetEntry {
@@ -139,9 +184,9 @@ export function neverReviewed(record: Pick<ListedRecord, "state">): boolean {
 export function questionFor(field: FieldDefinition): string {
   switch (field.kind) {
     case "date":
-      return `What is the ${field.label.toLowerCase()}?`;
+      return t("admin.wizard.reconcile.what_is_the_field", { field: field.label.toLowerCase() });
     case "rights":
-      return "What can people do with this? (rights)";
+      return t("admin.wizard.reconcile.what_can_people_do_with_this");
     default:
       return `${field.label}?`;
   }
@@ -386,7 +431,7 @@ export function Reconcile(props: { readonly siteId: string }) {
         });
       } else if (field !== undefined && value !== undefined) {
         if (storedValueOf(field, value) === undefined) {
-          setProblem("Answer the question first, or choose Not sure, skip.");
+          setProblem(t("admin.wizard.reconcile.answer_the_question_first_or_choose"));
           setBusy(false);
           return;
         }
@@ -405,7 +450,7 @@ export function Reconcile(props: { readonly siteId: string }) {
       setBusy(false);
       setProblem(
         error instanceof ApiError && error.status === 412
-          ? "Someone changed this record since you opened it. Skip it, or open the full form."
+          ? t("admin.wizard.reconcile.someone_changed_this_record_since_you")
           : problemText(error),
       );
     }

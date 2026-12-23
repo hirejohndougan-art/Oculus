@@ -98,6 +98,7 @@ import {
   type InvitationDelivery,
   type PasswordResetDelivery,
   type SavedHostCheck,
+  languageOfAddress,
 } from "@oculus/db";
 import {
   AUTOMATIC_PURGE_EVERY_MS,
@@ -692,6 +693,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       mailer = options.mailer;
     }
     deliverReset = mailer.deliverReset;
+    // Staff emails are written in the reader's own admin language (S-467).
+    mailer.writeIn((email) => languageOfAddress(options.db, email));
   }
   // Whether email really goes out (SMTP or an email service over HTTPS, not
   // the development sender that only logs): emailed two-step codes need it
@@ -2146,6 +2149,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     ...signInRoutes({
       db: options.db,
       keys,
+      draftLanguages: env.OCULUS_PUBLIC_DRAFT_LANGUAGES === "on",
       // One-request mode (T-111b, D-236): the per-address limits counted in
       // the database, since memory starts empty on every request there.
       ...(sharedCounts === undefined ? {} : { sharedCounts }),

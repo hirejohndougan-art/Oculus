@@ -30,6 +30,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { html, type SafeHtml } from "./pages.js";
+import { pt } from "./public-words.js";
 
 /** How long a pass made by the admin may wait before the public host takes it. */
 export const EDITOR_PASS_TTL_MS = 2 * 60 * 1000;
@@ -186,21 +187,25 @@ export interface EditorBarLinks {
  * labelled region, Edit page on the site's own pages, the site's Design,
  * and a form that hides it. Every value is escaped; IDs are checked again.
  */
-export function editorBar(links: EditorBarLinks): SafeHtml {
+export function editorBar(links: EditorBarLinks, language?: string): SafeHtml {
   if (!UUID.test(links.siteId)) throw new Error("not a site ID");
   const design = `${links.adminOrigin}/sites/${links.siteId}/design`;
   const edit =
     links.pageId !== undefined && UUID.test(links.pageId)
       ? html`<a href="${design}/pages/${links.pageId}${links.builder === true ? "/builder" : ""}"
-          >Edit page</a
+          >${pt(language, "public.editor_bar.edit")}</a
         >`
       : "";
-  return html`<div class="editor-bar" role="region" aria-label="Editing this site">
-    <p>You can edit this site.</p>
+  return html`<div
+    class="editor-bar"
+    role="region"
+    aria-label="${pt(language, "public.editor_bar.label")}"
+  >
+    <p>${pt(language, "public.editor_bar.lead")}</p>
     ${edit}
-    <a href="${design}">Site design</a>
+    <a href="${design}">${pt(language, "public.editor_bar.design")}</a>
     <form method="post" action="/site/editor/leave">
-      <button type="submit">Hide this bar</button>
+      <button type="submit">${pt(language, "public.editor_bar.hide")}</button>
     </form>
   </div>`;
 }

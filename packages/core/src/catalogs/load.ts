@@ -15,18 +15,13 @@ export const TRANSLATED_LANGUAGES: readonly string[] = Object.freeze(["es"]);
  */
 export const LANGUAGES_AWAITING_REVIEW: readonly string[] = Object.freeze(["es"]);
 
-/** The catalog for a language tag (`es`, `es-MX`), or undefined where there is none (English is `EN`). */
+/**
+ * The catalog for a language tag (`es`, `es-MX`), or undefined where there is
+ * none: the words the server writes (public pages, emails). The staff admin's
+ * are in `@oculus/core/all-words` (S-467), which the server never loads.
+ */
 export async function loadCatalog(language: string): Promise<MessageCatalog | undefined> {
   const primary = language.toLowerCase().split("-")[0];
   if (primary === "es") return (await import("./es.js")).ES;
   return undefined;
-}
-
-/**
- * The admin screens' English words (en-admin.ts), as a chunk of their own
- * (D-450): the admin loads them before its first screen, and they are not
- * part of its first load.
- */
-export async function loadEnglishAdmin(): Promise<MessageCatalog> {
-  return (await import("./en-admin.js")).EN_ADMIN;
 }

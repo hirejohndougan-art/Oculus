@@ -634,6 +634,7 @@ describe("the background jobs (S-063)", () => {
         },
       },
       realSender,
+      writeIn: () => undefined,
       close: nothing,
     } as unknown as Mailer;
     return { mailer, runs: () => runs };

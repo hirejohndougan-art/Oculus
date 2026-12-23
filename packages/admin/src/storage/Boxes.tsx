@@ -87,7 +87,7 @@ export function BoxesScreen() {
       {storage.error === null ? null : (
         <Note tone="amber" alert>
           {storage.error instanceof ApiError && storage.error.status === 403
-            ? STORAGE_NOT_PERMITTED
+            ? STORAGE_NOT_PERMITTED()
             : problemText(storage.error)}
         </Note>
       )}
@@ -133,12 +133,12 @@ function Boxes(props: { readonly view: StorageView }) {
     setDone(null);
     const chosen = rows.filter((r) => picked.has(r.location.id));
     if (chosen.length === 0) {
-      setProblem("Pick the containers to change first.");
+      setProblem(t("admin.storage.boxes.pick_the_containers_to_change_first"));
       return;
     }
     const place = places.find((p) => p.id === placeId);
     if (change === "place" && place === undefined) {
-      setProblem("Choose where they go.");
+      setProblem(t("admin.storage.boxes.choose_where_they_go"));
       return;
     }
     setBusy(true);
@@ -165,7 +165,7 @@ function Boxes(props: { readonly view: StorageView }) {
       await saveLocations(changes);
       await queries.invalidateQueries({ queryKey: STORAGE_KEY });
       setPicked(new Set());
-      setDone(`Changed ${String(changes.length)} container${changes.length === 1 ? "" : "s"}.`);
+      setDone(t("admin.storage.boxes.changed_n_containers", { changes: changes.length }));
     } catch (error) {
       setProblem(errorText(error));
     } finally {
@@ -177,7 +177,7 @@ function Boxes(props: { readonly view: StorageView }) {
     setProblem(null);
     setDone(null);
     if (from === "" || into === "" || movedOn.trim() === "") {
-      setProblem("Choose both containers and the day of the merge (YYYY-MM-DD).");
+      setProblem(t("admin.storage.boxes.choose_both_containers_and_the_day"));
       return;
     }
     setBusy(true);
@@ -185,7 +185,10 @@ function Boxes(props: { readonly view: StorageView }) {
       const result = await mergeContainers({ from, into, movedOn: movedOn.trim() });
       await queries.invalidateQueries({ queryKey: STORAGE_KEY });
       setDone(
-        `Moved ${String(result.moved)} record${result.moved === 1 ? "" : "s"} and ${String(result.rehoused)} folder${result.rehoused === 1 ? "" : "s"}.`,
+        t("admin.storage.boxes.moved_n_records_and_n_folders", {
+          moved: result.moved,
+          rehoused: result.rehoused,
+        }),
       );
     } catch (error) {
       setProblem(errorText(error));
@@ -233,7 +236,7 @@ function Boxes(props: { readonly view: StorageView }) {
                   <tr key={r.location.id}>
                     <td>
                       <Check
-                        label={`Pick ${r.path}`}
+                        label={t("admin.storage.boxes.pick_path", { path: r.path })}
                         isSelected={picked.has(r.location.id)}
                         onChange={(on) => {
                           toggle(r.location.id, on);
@@ -254,16 +257,15 @@ function Boxes(props: { readonly view: StorageView }) {
           </div>
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>
-              Change the {picked.size} picked container
-              {picked.size === 1 ? "" : t("admin.storage.boxes.s")}
+              {t("admin.storage.boxes.change_the_n_picked_containers", { picked: picked.size })}
             </legend>
             <Choice
               label={t("admin.storage.boxes.what_to_change")}
               value={change}
               options={[
-                { id: "profile", label: "Their container profile" },
-                { id: "place", label: "Where they are" },
-                { id: "type", label: "Their container type" },
+                { id: "profile", label: t("admin.storage.boxes.their_container_profile") },
+                { id: "place", label: t("admin.storage.boxes.where_they_are") },
+                { id: "type", label: t("admin.storage.boxes.their_container_type") },
               ]}
               onChange={(v) => {
                 setChange(v === "place" ? "place" : v === "type" ? "type" : "profile");
@@ -274,7 +276,7 @@ function Boxes(props: { readonly view: StorageView }) {
                 label={t("admin.storage.boxes.container_profile")}
                 value={profileId}
                 options={[
-                  { id: "", label: "None" },
+                  { id: "", label: t("admin.storage.boxes.none") },
                   ...view.profiles.map((p) => ({
                     id: p.profile.id,
                     label: `${p.profile.name} (${sizeText(p.profile)})`,
@@ -305,11 +307,11 @@ function Boxes(props: { readonly view: StorageView }) {
             </div>
           </fieldset>
           <LabelPrinter
-            title={`Print labels for the ${String(picked.size)} picked container${picked.size === 1 ? "" : "s"}`}
+            title={t("admin.storage.boxes.print_labels_for_the_n_picked", { picked: picked.size })}
             help={t("admin.storage.boxes.each_one_s_name_where")}
             locationIds={rows.filter((r) => picked.has(r.location.id)).map((r) => r.location.id)}
             recordIds={[]}
-            fileName="container labels"
+            fileName={t("admin.storage.boxes.container_labels")}
           />
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>

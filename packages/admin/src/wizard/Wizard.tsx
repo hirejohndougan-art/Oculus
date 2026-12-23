@@ -54,6 +54,7 @@ import {
   type WizardPosition,
   type WizardStep,
 } from "./model";
+import { tx } from "../tx";
 
 /** The ID of each step's question, which takes the focus when the step changes. */
 const QUESTION_ID = "wizard-question";
@@ -182,7 +183,7 @@ export function Wizard<A>(props: WizardProps<A>) {
       (draft) => {
         if (!live) return;
         if (draft.wizard !== wizard) {
-          setLoadProblem("That unfinished wizard belongs to another wizard.");
+          setLoadProblem(t("admin.wizard.wizard.that_unfinished_wizard_belongs_to_another"));
           return;
         }
         const back = decode(draft.contents.answers);
@@ -221,7 +222,7 @@ export function Wizard<A>(props: WizardProps<A>) {
       <>
         <h1 className={styles.pageTitle}>{props.title}</h1>
         <Note tone="amber" alert>
-          This unfinished wizard couldn&apos;t be opened. {loadProblem}
+          {t("admin.wizard.wizard.this_unfinished_wizard_couldn_t_be", { loadProblem })}
         </Note>
         <p>
           <TextLink href={`/sites/${siteId}/wizards`}>
@@ -339,11 +340,13 @@ export function Wizard<A>(props: WizardProps<A>) {
   const savedNote =
     saved === undefined ? null : (
       <Note tone="green">
-        Saved {saved.title}
-        {(saved.madeWhat ?? props.madeWhat) === ""
-          ? ""
-          : ` as ${saved.madeWhat ?? props.madeWhat ?? "a draft record"}`}
-        .{" "}
+        {t("admin.wizard.wizard.saved_title_what", {
+          title: saved.title,
+          what:
+            (saved.madeWhat ?? props.madeWhat) === ""
+              ? ""
+              : ` ${t("admin.wizard.wizard.as_made_what", { madeWhat: saved.madeWhat ?? props.madeWhat ?? t("admin.wizard.wizard.a_draft_record") })}`,
+        })}{" "}
         {saved.href === undefined ? null : (
           <TextLink href={saved.href}>{t("admin.wizard.wizard.open_it")}</TextLink>
         )}
@@ -354,7 +357,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     return (
       <>
         <h1 id={QUESTION_ID} className={styles.pageTitle} tabIndex={-1}>
-          {props.title}: done
+          {t("admin.wizard.wizard.title_done", { title: props.title })}
         </h1>
         {savedNote}
         {saved?.after ?? null}
@@ -402,7 +405,10 @@ export function Wizard<A>(props: WizardProps<A>) {
       <div className={styles.header}>
         <div>
           {icons.length === 0 ? null : <EmptyPicture icons={icons} />}
-          <TextLink href={`/sites/${siteId}/wizards`}>← Unfinished wizards</TextLink>
+          <TextLink href={`/sites/${siteId}/wizards`}>
+            {"← "}
+            {t("admin.wizard.wizard.unfinished_wizards")}
+          </TextLink>
           <h1 className={styles.pageTitle}>{props.title}</h1>
           <p className={styles.lead}>{props.lead}</p>
           <label>
@@ -424,7 +430,10 @@ export function Wizard<A>(props: WizardProps<A>) {
       {position.step === first ? savedNote : null}
       <section className={styles.panel} aria-labelledby={QUESTION_ID}>
         <p className={styles.meta}>
-          Step {String(progress.number)} of {String(progress.total)}
+          {t("admin.wizard.wizard.step_number_of_total_number", {
+            number: progress.number,
+            total: progress.total,
+          })}
         </p>
         {firstTime ? (
           <ol
@@ -486,7 +495,9 @@ export function Wizard<A>(props: WizardProps<A>) {
             ) : null}
             <p className={styles.meta}>
               {plain?.why ?? step.why}
-              {step.standard === undefined ? null : ` ${step.standard} asks for this.`}
+              {step.standard === undefined
+                ? null
+                : ` ${t("admin.wizard.wizard.standard_asks_for_this", { standard: step.standard })}`}
             </p>
             {plain === undefined ? null : (
               <details>
@@ -501,9 +512,7 @@ export function Wizard<A>(props: WizardProps<A>) {
               <p className={styles.meta}>{t("wizard.first_time.optional")}</p>
             ) : null}
             {position.notSure.includes(step.key) ? (
-              <Note tone="blue">
-                You answered &ldquo;not sure&rdquo;. Type an answer and choose Next to change that.
-              </Note>
+              <Note tone="blue">{t("admin.wizard.wizard.you_answered_not_sure_type_an")}</Note>
             ) : null}
             {step.key === EXPERT_STEP ? (
               <label>
@@ -552,16 +561,18 @@ export function Wizard<A>(props: WizardProps<A>) {
         )}
       </section>
       <p>
-        {fullFormButton} · Your answers are saved after every step, so you can stop and pick this up
-        later from{" "}
-        <TextLink href={`/sites/${siteId}/wizards`}>
-          {t("admin.wizard.wizard.unfinished_wizards")}
-        </TextLink>
-        .
+        {tx("admin.wizard.wizard.full_form_button_your_answers_are", {
+          fullFormButton,
+          link: (
+            <TextLink href={`/sites/${siteId}/wizards`}>
+              {t("admin.wizard.wizard.unfinished_wizards")}
+            </TextLink>
+          ),
+        })}
       </p>
       {keepProblem === undefined ? null : (
         <Note tone="amber" alert>
-          Your answers couldn&apos;t be saved for later just now: they are still here. {keepProblem}
+          {t("admin.wizard.wizard.your_answers_couldn_t_be_saved", { keepProblem })}
         </Note>
       )}
       {problem === undefined ? null : (
@@ -621,7 +632,7 @@ function Review<A>(
                     : t("admin.wizard.wizard.not_answered")}{" "}
                 <Button
                   variant="link"
-                  aria-label={`Edit: ${props.nameOf(s)}`}
+                  aria-label={t("admin.wizard.wizard.edit_name_of", { nameOf: props.nameOf(s) })}
                   onPress={() => {
                     props.edit(s.key);
                   }}
@@ -635,9 +646,10 @@ function Review<A>(
       </dl>
       {needed.length === 0 ? null : (
         <Note tone="amber">
-          Still needed before saving: {needed.map((s) => props.nameOf(s)).join("; ")}. Answer{" "}
-          {needed.length === 1 ? t("admin.wizard.wizard.it") : t("admin.wizard.wizard.them")} with
-          Edit, or keep this wizard for later.
+          {t("admin.wizard.wizard.still_needed_before_saving_needed_answer", {
+            needed: needed.map((s) => props.nameOf(s)).join("; "),
+            count: needed.length,
+          })}
         </Note>
       )}
       {checking ? (
@@ -665,7 +677,7 @@ function Review<A>(
                 props.setNotDuplicate(event.target.checked);
               }}
             />{" "}
-            I checked: this is not the same as any of these
+            {t("admin.wizard.wizard.i_checked_this_is_not_the")}
           </label>
         </div>
       ) : null}

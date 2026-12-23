@@ -53,7 +53,10 @@ export function Invite() {
           setEmail("");
           setStatus({
             tone: "green",
-            text: `An invitation is on its way to ${sent.email}. It works until ${when(sent.expiresAt)}.`,
+            text: t("admin.people.invite.an_invitation_is_on_its_way", {
+              email: sent.email,
+              expiresAt: when(sent.expiresAt),
+            }),
           });
           await queries.invalidateQueries({ queryKey: PEOPLE_KEY });
         } catch (error) {
@@ -99,7 +102,7 @@ export function Invite() {
           >
             {[1, 3, 7, 14].map((d) => (
               <option key={d} value={String(d)}>
-                {d === 1 ? t("admin.people.invite.1_day") : `${String(d)} days`}
+                {t("admin.people.invite.n_days", { value: d })}
               </option>
             ))}
           </select>

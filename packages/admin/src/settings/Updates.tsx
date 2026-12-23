@@ -35,6 +35,7 @@ import {
 } from "./UpdatesDatabase";
 import { NewVersionCard, type BackupChoice } from "./UpdatesCard";
 import { GitHubCheckNow, type GitCheckNow } from "./UpdatesCheckNow";
+import { tx } from "../tx";
 
 /** One version in words (S-330): the website's and the database's. */
 export interface VersionInfo {
@@ -202,11 +203,13 @@ function GitUpdatesPanel(props: {
       <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
       {newer ? null : versions === null ? (
         <p>
-          This server is running {props.running}
+          {t("admin.settings.updates.this_server_is_running_running", { running: props.running })}
           {"running" in git ? (
             <>
               {" "}
-              (commit <code>{git.running.slice(0, 8)}</code>)
+              {tx("admin.settings.updates.commit_name", {
+                name: <code>{git.running.slice(0, 8)}</code>,
+              })}
             </>
           ) : null}
           .
@@ -215,10 +218,11 @@ function GitUpdatesPanel(props: {
         <VersionLines versions={versions} />
       )}
       <p>
-        It updates itself from GitHub about every 30 minutes
+        {t("admin.settings.updates.it_updates_itself_from_git_hub")}
         {"branch" in git ? (
           <>
-            , following <code>{git.branch}</code>
+            {", "}
+            {tx("admin.settings.updates.following_name", { name: <code>{git.branch}</code> })}
           </>
         ) : null}
         .
@@ -308,7 +312,11 @@ function GitUpdatesPanel(props: {
           {installProblem}
         </Note>
       )}
-      {card ? null : <p>Last checked: {when(git.checkedAt)}.</p>}
+      {card ? null : (
+        <p>
+          {t("admin.settings.updates.last_checked_checked_at", { checkedAt: when(git.checkedAt) })}
+        </p>
+      )}
       {git.stale ? (
         <Note tone="amber">{t("admin.settings.updates.the_update_job_hasn_t_2")}</Note>
       ) : null}
@@ -350,8 +358,9 @@ function GitUpdatesPanel(props: {
       ) : null}
       {git.state === "failed" && !retry && !working ? (
         <Note tone="amber">
-          The last update (commit <code>{latest}</code>) failed, so the site stays on its version.
-          The details are in ~/oculus-update.log on the server.
+          {tx("admin.settings.updates.the_last_update_commit_name_failed", {
+            name: <code>{latest}</code>,
+          })}
         </Note>
       ) : null}
       {git.state === "waiting_for_build" && !working && props.requestedAt === null ? (
@@ -377,7 +386,13 @@ function GitUpdatesPanel(props: {
 }
 
 function versionText(v: VersionInfo): string {
-  return `website version ${v.version}${v.database === null ? "" : `, database version ${String(v.database)}`}`;
+  return t("admin.settings.updates.website_version_version_what", {
+    version: v.version,
+    what:
+      v.database === null
+        ? ""
+        : `, ${t("admin.settings.updates.database_version_database", { database: v.database })}`,
+  });
 }
 
 /** Running and available, in words (S-330). */
@@ -386,22 +401,26 @@ function VersionLines(props: { readonly versions: GitVersions }) {
   const newer = v.latest.commit !== v.running.commit;
   const changes =
     v.databaseChanges === 0
-      ? "no database changes"
-      : v.databaseChanges === 1
-        ? "1 database change"
-        : `${String(v.databaseChanges)} database changes`;
+      ? t("admin.settings.updates.no_database_changes")
+      : t("admin.settings.updates.n_database_changes", { databaseChanges: v.databaseChanges });
   return (
     <dl>
       <dt>{t("admin.settings.updates.running")}</dt>
       <dd>
-        {versionText(v.running)} (commit <code>{v.running.commit.slice(0, 8)}</code>)
+        {tx("admin.settings.updates.running_commit_name", {
+          running: versionText(v.running),
+          name: <code>{v.running.commit.slice(0, 8)}</code>,
+        })}
       </dd>
       <dt>{t("admin.settings.updates.available")}</dt>
       <dd>
         {newer ? (
           <>
-            {versionText(v.latest)} (commit <code>{v.latest.commit.slice(0, 8)}</code>), with{" "}
-            {changes}
+            {tx("admin.settings.updates.latest_commit_name_with_changes", {
+              latest: versionText(v.latest),
+              name: <code>{v.latest.commit.slice(0, 8)}</code>,
+              changes,
+            })}
           </>
         ) : (
           t("admin.settings.updates.nothing_newer_this_is_the")
@@ -455,14 +474,13 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
         <Note tone="blue">{t("updates.started_now")}</Note>
       ) : (
         <Note tone="blue">
-          {props.update === true
-            ? t("admin.settings.updates.update")
-            : t("admin.settings.updates.checking_for_updates")}
-          : you asked at {when(props.requestedAt)}. The server&apos;s update job starts within 5
-          minutes and installs a newer version unless it changes the database (building it on this
-          server if GitHub hasn&apos;t published its build yet). You can leave this page: the
-          progress shows here, and you&apos;ll see a notice when it finishes the next time you sign
-          in.
+          {t("admin.settings.updates.what_you_asked_at_requested_at", {
+            what:
+              props.update === true
+                ? t("admin.settings.updates.update")
+                : t("admin.settings.updates.checking_for_updates"),
+            requestedAt: when(props.requestedAt),
+          })}
         </Note>
       )}
       {problem === undefined ? null : (
@@ -499,18 +517,33 @@ export function useUpdateStatus() {
 }
 
 const STEPS: Readonly<Record<string, string>> = {
-  starting: "Starting…",
-  downloading: "Downloading the new version from GitHub…",
-  checking: "Checking the package's signature and files…",
-  placing: "Unpacking the new version beside the running one…",
-  backing_up: "Backing up the database…",
-  migrating: "Applying the new version's database changes…",
-  switching: "Switching to the new version…",
+  get starting() {
+    return t("admin.settings.updates.starting");
+  },
+  get downloading() {
+    return t("admin.settings.updates.downloading_the_new_version_from_git");
+  },
+  get checking() {
+    return t("admin.settings.updates.checking_the_package_s_signature_and");
+  },
+  get placing() {
+    return t("admin.settings.updates.unpacking_the_new_version_beside_the");
+  },
+  get backing_up() {
+    return t("admin.settings.updates.backing_up_the_database");
+  },
+  get migrating() {
+    return t("admin.settings.updates.applying_the_new_version_s_database");
+  },
+  get switching() {
+    return t("admin.settings.updates.switching_to_the_new_version");
+  },
 };
 
 function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024)
+    return t("admin.settings.updates.value_kb", { value: Math.max(1, Math.round(bytes / 1024)) });
+  return t("admin.settings.updates.to_fixed_mb", { toFixed: (bytes / (1024 * 1024)).toFixed(1) });
 }
 
 /** Bytes as base64, a chunk at a time (no spread of a large array). */
@@ -597,7 +630,10 @@ function UpdatesTab() {
       </>
     );
   }
-  const running = s.runningVersion === null ? "a development build" : `Oculus ${s.runningVersion}`;
+  const running =
+    s.runningVersion === null
+      ? t("admin.settings.updates.a_development_build")
+      : t("admin.settings.updates.oculus_running_version", { runningVersion: s.runningVersion });
 
   if (!s.configured && s.gitUpdates !== undefined && s.gitUpdates !== null) {
     return (
@@ -617,19 +653,19 @@ function UpdatesTab() {
       <>
         <div>
           <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
-          <p>This server is running {running}.</p>
+          <p>{t("admin.settings.updates.this_server_is_running_running_2", { running })}</p>
         </div>
         {s.github?.available === undefined || s.github.available === null ? null : (
           <Note tone="blue">
-            Oculus {s.github.available.version} is available. Installing it needs the updates folder
-            set up below; on the desktop version, close Oculus and update its folder as
-            docs/DESKTOP.md says.
+            {t("admin.settings.updates.oculus_version_is_available_installing_it", {
+              version: s.github.available.version,
+            })}
           </Note>
         )}
         <Note tone="blue">
-          Updates aren't set up on this server yet. Set {(s.variables ?? []).join(", ")} in the
-          server's settings (the updates folder and your public signing keys at least), then restart
-          Oculus. The deployment guide explains each one.
+          {t("admin.settings.updates.updates_aren_t_set_up_on", {
+            variables: (s.variables ?? []).join(", "),
+          })}
         </Note>
       </>
     );
@@ -643,7 +679,7 @@ function UpdatesTab() {
     setProblem(undefined);
     const partBytes = s.partBytes ?? 512 * 1024;
     if (file.size > (s.maxPackageBytes ?? Infinity)) {
-      setProblem("That file is larger than Oculus accepts for an update package.");
+      setProblem(t("admin.settings.updates.that_file_is_larger_than_oculus"));
       return;
     }
     try {
@@ -706,22 +742,21 @@ function UpdatesTab() {
   const rollback = s.rollback ?? undefined;
   const restartText =
     s.restart === "exit"
-      ? "Oculus restarts by itself to start the new version."
-      : "Then restart Oculus from your host's control panel to start the new version.";
+      ? t("admin.settings.updates.oculus_restarts_by_itself_to_start")
+      : t("admin.settings.updates.then_restart_oculus_from_your_host");
 
   return (
     <>
       <div>
         <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
-        <p>
-          This server is running {running}. Install a newer version from a signed update package.
-        </p>
+        <p>{t("admin.settings.updates.this_server_is_running_running_install", { running })}</p>
       </div>
 
       {s.runningFromCurrent === true ? null : (
         <Note tone="amber">
-          Oculus isn't running from its updates folder, so an update couldn't start after a restart.
-          Set the host's start command to: <code>{s.startCommand}</code>
+          {tx("admin.settings.updates.oculus_isn_t_running_from_its", {
+            name: <code>{s.startCommand}</code>,
+          })}
         </Note>
       )}
 
@@ -763,11 +798,17 @@ function UpdatesTab() {
       {pending === undefined ? null : (
         <section className={styles.panel} aria-labelledby="pending-title">
           <h2 id="pending-title" className={styles.panelTitle}>
-            Ready to install: Oculus {pending.version}
+            {t("admin.settings.updates.ready_to_install_oculus_version", {
+              version: pending.version,
+            })}
           </h2>
           <p>
-            Checked and signed by key <code>{pending.keyId}</code>. Built {when(pending.builtAt)};{" "}
-            {String(pending.files)} files, {size(pending.bytes)}.
+            {tx("admin.settings.updates.checked_and_signed_by_key_name", {
+              name: <code>{pending.keyId}</code>,
+              builtAt: when(pending.builtAt),
+              files: pending.files,
+              bytes: size(pending.bytes),
+            })}
           </p>
           {pending.notes === "" ? null : (
             <p className={`${styles.muted} ${styles.notes}`}>{pending.notes}</p>
@@ -776,30 +817,35 @@ function UpdatesTab() {
             {pending.newMigrations.length === 0
               ? t("admin.settings.updates.it_doesn_t_change_the")
               : s.backups === true
-                ? `It changes the database (${String(pending.newMigrations.length)} change${pending.newMigrations.length === 1 ? "" : "s"}). The database is backed up first; afterwards, going back means restoring that backup.`
-                : `It changes the database (${String(pending.newMigrations.length)} change${pending.newMigrations.length === 1 ? "" : "s"}), and backups before updates are turned off on this server.`}
+                ? t("admin.settings.updates.it_changes_the_database_n_changes", {
+                    newMigrations: pending.newMigrations.length,
+                  })
+                : t("admin.settings.updates.it_changes_the_database_n_changes_2", {
+                    newMigrations: pending.newMigrations.length,
+                  })}
           </p>
           {pending.newMigrations.length > 0 && s.migrationsFromWeb !== true ? (
             <Note tone="amber">
-              This server isn't set up to change its database from here, so installing will be
-              refused. Install this package on the server with{" "}
-              <code>npm run release -- install</code>, or set OCULUS_UPDATE_MIGRATE_DATABASE_URL and
-              OCULUS_UPDATE_WRITER_ROLE.
+              {tx("admin.settings.updates.this_server_isn_t_set_up", {
+                name: <code>{t("admin.settings.updates.npm_run_release_install")}</code>,
+              })}
             </Note>
           ) : null}
           {confirming === "install" ? (
             <div className={styles.confirm} role="group" aria-labelledby="install-confirm">
               <p id="install-confirm" className={styles.confirmTitle}>
-                Install Oculus {pending.version} now?
+                {t("admin.settings.updates.install_oculus_version_now", {
+                  version: pending.version,
+                })}
               </p>
-              <p>Staff may be signed out while it restarts. {restartText}</p>
+              <p>{t("admin.settings.updates.staff_may_be_signed_out_while", { restartText })}</p>
               <div className={styles.actions}>
                 <Button
                   variant="dark"
                   isDisabled={working}
                   onPress={() => void act("install", pending.version)}
                 >
-                  Install Oculus {pending.version}
+                  {t("admin.settings.updates.install_oculus_version", { version: pending.version })}
                 </Button>
                 <Button
                   variant="secondary"
@@ -835,8 +881,15 @@ function UpdatesTab() {
           {t("admin.settings.updates.upload_an_update_package")}
         </h2>
         <p className={styles.muted}>
-          A <code>.zip</code> made with <code>npm run release -- pack</code> and signed with your
-          signing key. Oculus refuses anything else.
+          {tx("admin.settings.updates.a_name_made_with_name2_and", {
+            name: (
+              <code>
+                {"."}
+                {t("admin.settings.updates.zip")}
+              </code>
+            ),
+            name2: <code>{t("admin.settings.updates.npm_run_release_pack")}</code>,
+          })}
         </p>
         <div className={styles.label}>
           <label htmlFor="update-file">{t("admin.settings.updates.update_package_zip")}</label>
@@ -872,13 +925,15 @@ function UpdatesTab() {
       {rollback === undefined ? null : (
         <section className={styles.panel} aria-labelledby="rollback-title">
           <h2 id="rollback-title" className={styles.panelTitle}>
-            Go back to Oculus {rollback.version}
+            {t("admin.settings.updates.go_back_to_oculus_version", { version: rollback.version })}
           </h2>
           {rollback.allowed ? (
             confirming === "rollback" ? (
               <div className={styles.confirm} role="group" aria-labelledby="rollback-confirm">
                 <p id="rollback-confirm" className={styles.confirmTitle}>
-                  Go back to Oculus {rollback.version} now?
+                  {t("admin.settings.updates.go_back_to_oculus_version_now", {
+                    version: rollback.version,
+                  })}
                 </p>
                 <p>{restartText}</p>
                 <div className={styles.actions}>
@@ -887,7 +942,7 @@ function UpdatesTab() {
                     isDisabled={working}
                     onPress={() => void act("rollback", rollback.version)}
                   >
-                    Go back to {rollback.version}
+                    {t("admin.settings.updates.go_back_to_version", { version: rollback.version })}
                   </Button>
                   <Button
                     variant="secondary"
@@ -950,7 +1005,9 @@ function UpdatesTab() {
                       ? t("admin.settings.updates.installed")
                       : t("admin.settings.updates.went_back_to")}{" "}
                     {h.version}
-                    {h.from === null ? "" : ` (from ${h.from})`}
+                    {h.from === null
+                      ? ""
+                      : ` ${t("admin.settings.updates.from_from", { from: h.from })}`}
                     {h.by === "automatic" ? t("admin.settings.updates.automatically") : ""}
                   </td>
                 </tr>
@@ -973,26 +1030,54 @@ function updateProblem(error: unknown): string {
       if (typeof message === "string") return message;
     }
   }
-  if (error.code === "not_permitted") return "Only system managers can update Oculus.";
-  if (error.code === "updates_not_configured") return "Updates aren't set up on this server.";
+  if (error.code === "not_permitted")
+    return t("admin.settings.updates.only_system_managers_can_update");
+  if (error.code === "updates_not_configured")
+    return t("admin.settings.updates.updates_aren_t_set_up_on_2");
   return problemText(error);
 }
 
 /** What a failed check's code means, in plain words. */
 const CHECK_PROBLEMS: Readonly<Record<string, string>> = {
-  development_build: "This is a development build, which has no version to compare with.",
-  github_unreachable: "GitHub couldn't be reached.",
-  github_unavailable: "GitHub didn't answer as expected.",
-  github_rate_limited: "GitHub asked Oculus to wait. It tries again later.",
-  github_not_found: "GitHub has no such repository.",
-  timed_out: "GitHub didn't answer in time.",
-  not_signed: "The newest release doesn't carry a signed package.",
-  unknown_key: "The newest release isn't signed by a key this server trusts.",
-  bad_signature: "The newest release's signature isn't valid.",
-  wrong_version: "The newest release's signed manifest is for another version.",
-  too_large: "The newest release is larger than Oculus accepts.",
-  not_github: "GitHub pointed Oculus outside GitHub, so it stopped.",
-  private_address: "GitHub's name led to an address that isn't public, so Oculus stopped.",
+  get development_build() {
+    return t("admin.settings.updates.this_is_a_development_build_which");
+  },
+  get github_unreachable() {
+    return t("admin.settings.updates.git_hub_couldn_t_be_reached");
+  },
+  get github_unavailable() {
+    return t("admin.settings.updates.git_hub_didn_t_answer_as");
+  },
+  get github_rate_limited() {
+    return t("admin.settings.updates.git_hub_asked_oculus_to_wait");
+  },
+  get github_not_found() {
+    return t("admin.settings.updates.git_hub_has_no_such_repository");
+  },
+  get timed_out() {
+    return t("admin.settings.updates.git_hub_didn_t_answer_in");
+  },
+  get not_signed() {
+    return t("admin.settings.updates.the_newest_release_doesn_t_carry");
+  },
+  get unknown_key() {
+    return t("admin.settings.updates.the_newest_release_isn_t_signed");
+  },
+  get bad_signature() {
+    return t("admin.settings.updates.the_newest_release_s_signature_isn");
+  },
+  get wrong_version() {
+    return t("admin.settings.updates.the_newest_release_s_signed_manifest");
+  },
+  get too_large() {
+    return t("admin.settings.updates.the_newest_release_is_larger_than");
+  },
+  get not_github() {
+    return t("admin.settings.updates.git_hub_pointed_oculus_outside_git");
+  },
+  get private_address() {
+    return t("admin.settings.updates.git_hub_s_name_led_to");
+  },
 };
 
 function GitHubSection(props: {
@@ -1025,19 +1110,24 @@ function GitHubSection(props: {
         {t("admin.settings.updates.updates_from_github")}
       </h2>
       <p className={styles.muted}>
-        Oculus {github.runningVersion === null ? "" : `${github.runningVersion} `}looks for newer
-        releases of <code>{github.source}</code> about every{" "}
-        {github.intervalHours === 1
-          ? t("admin.settings.updates.hour")
-          : `${String(github.intervalHours)} hours`}
-        , and offers one only when it is signed by a key this server trusts.{" "}
-        {github.lastCheckedAt === null
-          ? t("admin.settings.updates.it_hasn_t_looked_yet")
-          : `It last looked ${when(github.lastCheckedAt)}.`}
+        {tx("admin.settings.updates.oculus_what_looks_for_newer_releases", {
+          what: github.runningVersion === null ? "" : `${github.runningVersion} `,
+          name: <code>{github.source}</code>,
+          intervalHours: github.intervalHours,
+          what2:
+            github.lastCheckedAt === null
+              ? t("admin.settings.updates.it_hasn_t_looked_yet")
+              : t("admin.settings.updates.it_last_looked_last_checked_at", {
+                  lastCheckedAt: when(github.lastCheckedAt),
+                }),
+        })}
       </p>
       {github.lastError === null ? null : (
         <Note tone="amber">
-          {CHECK_PROBLEMS[github.lastError] ?? `The last check failed (${github.lastError}).`}
+          {CHECK_PROBLEMS[github.lastError] ??
+            t("admin.settings.updates.the_last_check_failed_last_error", {
+              lastError: github.lastError,
+            })}
         </Note>
       )}
       {available === null ? (
@@ -1045,11 +1135,17 @@ function GitHubSection(props: {
       ) : (
         <>
           <p>
-            <strong>Oculus {available.version}</strong> is available, built{" "}
-            {when(available.builtAt)}.{" "}
-            {available.changesDatabase
-              ? t("admin.settings.updates.it_changes_the_database_so")
-              : t("admin.settings.updates.it_doesn_t_change_the_2")}
+            {tx("admin.settings.updates.name_is_available_built_built_at", {
+              name: (
+                <strong>
+                  {t("admin.settings.updates.oculus_version", { version: available.version })}
+                </strong>
+              ),
+              builtAt: when(available.builtAt),
+              what: available.changesDatabase
+                ? t("admin.settings.updates.it_changes_the_database_so")
+                : t("admin.settings.updates.it_doesn_t_change_the_2"),
+            })}
           </p>
           {available.notes === "" ? null : (
             <p className={`${styles.muted} ${styles.notes}`}>{available.notes}</p>
@@ -1070,7 +1166,7 @@ function GitHubSection(props: {
             isDisabled={busy || working}
             onPress={() => void run("/api/system/update/download", { version: available.version })}
           >
-            Download and check {available.version}
+            {t("admin.settings.updates.download_and_check_version", { version: available.version })}
           </Button>
         )}
       </div>
@@ -1128,26 +1224,38 @@ function AutomaticSection(props: {
         {t("admin.settings.updates.automatic_updates")}
       </h2>
       <p>
-        Automatic updates are{" "}
-        <strong>
-          {automatic.enabled ? t("admin.settings.updates.on") : t("admin.settings.updates.off")}
-        </strong>
-        . When on, a new release that doesn&apos;t change the database is downloaded, checked and
-        installed in the hours you choose.{" "}
-        {restart === "exit"
-          ? t("admin.settings.updates.oculus_then_restarts_by_itself")
-          : t("admin.settings.updates.the_new_version_starts_the")}{" "}
-        A release that changes the database is never installed automatically: it is downloaded and
-        checked, and waits for <code>npm run release -- install</code> on the server.
+        {tx("admin.settings.updates.automatic_updates_are_name_when_on", {
+          name: (
+            <strong>
+              {automatic.enabled ? t("admin.settings.updates.on") : t("admin.settings.updates.off")}
+            </strong>
+          ),
+          what:
+            restart === "exit"
+              ? t("admin.settings.updates.oculus_then_restarts_by_itself")
+              : t("admin.settings.updates.the_new_version_starts_the"),
+          name2: <code>{t("admin.settings.updates.npm_run_release_install")}</code>,
+        })}
       </p>
       {last === null ? null : (
         <p className={styles.muted}>
-          Last automatic step, {when(last.at)}:{" "}
-          {last.outcome === "installed"
-            ? `installed Oculus ${last.version}.`
-            : last.outcome === "waiting_for_command"
-              ? `downloaded and checked Oculus ${last.version}, which waits for the command on the server.`
-              : `an update to Oculus ${last.version} failed${last.message === undefined || last.message === "" ? "." : `: ${last.message}`}`}
+          {t("admin.settings.updates.last_automatic_step_at_what", {
+            at: when(last.at),
+            what:
+              last.outcome === "installed"
+                ? t("admin.settings.updates.installed_oculus_version", { version: last.version })
+                : last.outcome === "waiting_for_command"
+                  ? t("admin.settings.updates.downloaded_and_checked_oculus_version_which", {
+                      version: last.version,
+                    })
+                  : t("admin.settings.updates.an_update_to_oculus_version_failed", {
+                      version: last.version,
+                      what:
+                        last.message === undefined || last.message === ""
+                          ? "."
+                          : `: ${last.message}`,
+                    }),
+          })}
         </p>
       )}
       <div className={styles.label}>
@@ -1159,11 +1267,13 @@ function AutomaticSection(props: {
               setEnabled(event.target.checked);
             }}
           />{" "}
-          Install updates automatically
+          {t("admin.settings.updates.install_updates_automatically")}
         </label>
       </div>
       <div className={styles.label}>
-        <label htmlFor="automatic-start">From ({automatic.timeZone})</label>
+        <label htmlFor="automatic-start">
+          {t("admin.settings.updates.from_time_zone", { timeZone: automatic.timeZone })}
+        </label>
         <select
           id="automatic-start"
           aria-describedby="automatic-window-problem"

@@ -20,19 +20,21 @@ import {
   type SavedAccession,
 } from "./model";
 import { ACCESSIONS_KEY, DONORS_KEY, accessionKey, updateAccession } from "./queries";
+import { t } from "../i18n";
 
 /** Plain words for a refused mark. */
 export function markProblem(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 412) {
-      return "Someone else saved this accession since the list was read. Reload the list and try again.";
+      return t("admin.accessions.mark_deed.someone_else_saved_this_accession_since");
     }
-    if (error.status === 404) return "This accession no longer exists, or you can't see it.";
+    if (error.status === 404)
+      return t("admin.accessions.mark_deed.this_accession_no_longer_exists_or");
     if (error.status === 403) {
-      return "You can't change this accession: it needs the Donor relations role on its sites.";
+      return t("admin.accessions.mark_deed.you_can_t_change_this_accession");
     }
   }
-  return `Not saved. ${problemText(error)}`;
+  return t("admin.accessions.mark_deed.not_saved_problem", { problem: problemText(error) });
 }
 
 /**
@@ -91,12 +93,12 @@ export function MarkDeed(props: {
       <div className={styles.actions}>
         {a.deedStatus === "missing" ? (
           <Button variant="secondary" isDisabled={busy} onPress={() => void mark("sent")}>
-            {`Mark ${a.number.value} as sent`}
+            {t("admin.accessions.mark_deed.mark_number_as_sent", { number: a.number.value })}
           </Button>
         ) : null}
         {deedHolds(a.deedStatus) ? (
           <Button variant="secondary" isDisabled={busy} onPress={() => void mark("signed")}>
-            {`Mark ${a.number.value} as signed`}
+            {t("admin.accessions.mark_deed.mark_number_as_signed", { number: a.number.value })}
           </Button>
         ) : null}
       </div>

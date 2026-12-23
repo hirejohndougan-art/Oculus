@@ -58,11 +58,9 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           <p className={styles.lead}>
             {KIND_LABELS[authority.kind] ?? authority.kind}
             {authority.agentType === null ? null : ` · ${authority.agentType}`} ·{" "}
-            <StatePill state={authority.state} /> · Used by{" "}
-            {linked === 1
-              ? t("admin.authorities.authority_screen.1_record")
-              : `${String(linked)} records`}{" "}
-            on this site
+            <StatePill state={authority.state} />
+            {" · "}
+            {t("admin.authorities.authority_screen.used_by_n_records_on_this", { linked })}
           </p>
         </div>
         <div className={styles.actions}>
@@ -85,7 +83,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
               <li key={a}>
                 <strong>{ATTENTION_LABELS[a]}:</strong> {ATTENTION_HELP[a]}
                 {a === "stale_label"
-                  ? ` (${String(authority.staleLabels)} ${authority.staleLabels === 1 ? "link" : "links"})`
+                  ? ` ${t("admin.authorities.authority_screen.n_links", { staleLabels: authority.staleLabels })}`
                   : null}
               </li>
             ))}
@@ -113,7 +111,10 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
                       <TextLink href={href}>{r.otherTitle}</TextLink>
                     )}
                     {r.recordedOn === "other" ? (
-                      <span className={styles.meta}> (recorded on their record)</span>
+                      <span className={styles.meta}>
+                        {" "}
+                        {t("admin.authorities.authority_screen.recorded_on_their_record")}
+                      </span>
                     ) : null}
                   </li>
                 );
@@ -138,7 +139,10 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           <div className={styles.tableWrap}>
             <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
-                Records linking to {authority.title}, page {String(pages.length)}
+                {t("admin.authorities.authority_screen.records_linking_to_title_page_pages", {
+                  title: authority.title,
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>

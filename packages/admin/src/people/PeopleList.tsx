@@ -49,9 +49,7 @@ export function PeopleList() {
       ) : null}
       <table className={`${styles.table} ${records.cardTable}`}>
         <caption className={styles.muted}>
-          {people.data.people.length === 1
-            ? t("admin.people.people_list.1_person")
-            : `${String(people.data.people.length)} people`}
+          {t("admin.people.people_list.n_people", { count: people.data.people.length })}
         </caption>
         <thead>
           <tr>

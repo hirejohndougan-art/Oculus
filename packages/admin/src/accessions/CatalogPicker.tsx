@@ -43,11 +43,11 @@ export function CatalogPicker(props: {
   async function search() {
     const q = text.trim();
     if (q === "" || busy) {
-      if (q === "") setMessage("Type a name or title to search for.");
+      if (q === "") setMessage(t("admin.accessions.catalog_picker.type_a_name_or_title_to"));
       return;
     }
     setBusy(true);
-    setMessage("Searching…");
+    setMessage(t("admin.accessions.catalog_picker.searching"));
     try {
       const found = (await searchCatalog(q)).filter((hit) =>
         props.kinds !== undefined
@@ -60,12 +60,19 @@ export function CatalogPicker(props: {
       setHits(shown);
       setMessage(
         shown.length === 0
-          ? `Nothing found for “${q}”.`
-          : `${String(shown.length)} found for “${q}”.`,
+          ? t("admin.accessions.catalog_picker.nothing_found_for_value", { value: q })
+          : t("admin.accessions.catalog_picker.shown_number_found_for_value", {
+              shown: shown.length,
+              value: q,
+            }),
       );
     } catch (error) {
       setHits(undefined);
-      setMessage(`The search didn't work. ${problemText(error)}`);
+      setMessage(
+        t("admin.accessions.catalog_picker.the_search_didn_t_work_problem", {
+          problem: problemText(error),
+        }),
+      );
     } finally {
       setBusy(false);
     }
@@ -103,7 +110,10 @@ export function CatalogPicker(props: {
         {message}
       </p>
       {hits === undefined || hits.length === 0 ? null : (
-        <ul className={styles.meta} aria-label={`Results: ${props.label}`}>
+        <ul
+          className={styles.meta}
+          aria-label={t("admin.accessions.catalog_picker.results_props", { props: props.label })}
+        >
           {hits.map((hit) => (
             <li key={hit.recordId}>
               <Button
@@ -111,7 +121,9 @@ export function CatalogPicker(props: {
                 onPress={() => {
                   props.onChoose(hit);
                   setHits(undefined);
-                  setMessage(`Chose “${hit.title}”.`);
+                  setMessage(
+                    t("admin.accessions.catalog_picker.chose_title", { title: hit.title }),
+                  );
                 }}
               >
                 {props.verb} {hit.title}

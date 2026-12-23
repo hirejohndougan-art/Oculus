@@ -47,50 +47,74 @@ export const LOAN_SEND = "loan-send";
 export const LOAN_RETURN = "loan-return";
 export const LOAN_RECEIVE = "loan-receive";
 
-const STANDARD = "Spectrum 5.1 lending objects";
+const STANDARD = () => t("admin.wizard.loan_moves.spectrum_5_1_lending_objects");
 
 export const SEND_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "loan",
-    question: "Which loan is leaving?",
-    why: "Only an agreed loan can leave: record the signed agreement on the loan's page first.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_loan_is_leaving");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.only_an_agreed_loan_can_leave");
+    },
     required: true,
     allowNotSure: false,
-    standard: STANDARD,
+    standard: STANDARD(),
   },
   {
     key: "items",
-    question: "Which items are going now?",
-    why: "A loan can leave in more than one trip. What stays behind is still owed to the borrower.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_items_are_going_now");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.a_loan_can_leave_in_more");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "condition",
-    question: "What condition is each item in as it leaves?",
-    why: "This is what its return is compared with, and what you show if it comes back damaged.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_condition_is_each_item_in");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.this_is_what_its_return_is");
+    },
     required: false,
     allowNotSure: true,
-    standard: STANDARD,
+    standard: STANDARD(),
   },
   {
     key: "place",
-    question: "Where at the borrower's is it going?",
-    why: "The move log then says where every item is while it is away.",
+    get question() {
+      return t("admin.wizard.loan_moves.where_at_the_borrower_s_is");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_move_log_then_says_where");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "day",
-    question: "What day does it leave?",
-    why: "The day it leaves your care, inside the loan's dates.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_day_does_it_leave");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_day_it_leaves_your_care");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "how",
-    question: "How is it going?",
-    why: "The courier, the crate, who carried it: kept with the move.",
+    get question() {
+      return t("admin.wizard.loan_moves.how_is_it_going");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_courier_the_crate_who_carried");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -99,53 +123,87 @@ export const SEND_STEPS: readonly WizardStep[] = Object.freeze([
 export const RECEIVE_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "loan",
-    question: "Which loan has arrived?",
-    why: "Only an agreed loan can arrive: record the signed agreement on the loan's page first.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_loan_has_arrived");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.only_an_agreed_loan_can_arrive");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 borrowing objects",
+    get standard() {
+      return t("admin.wizard.loan_moves.spectrum_5_1_borrowing_objects");
+    },
   },
   {
     key: "items",
-    question: "Which items are here?",
-    why: "Check each against the lender's own number, shown in brackets. Untick any that haven't come.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_items_are_here");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.check_each_against_the_lender_s");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "condition",
-    question: "What condition is each item in as it arrives?",
-    why: "This is what you compare with before it goes back. Tell the lender now about anything you find.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_condition_is_each_item_in_2");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.this_is_what_you_compare_with");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 borrowing objects",
+    get standard() {
+      return t("admin.wizard.loan_moves.spectrum_5_1_borrowing_objects");
+    },
   },
   {
     key: "place",
-    question: "Where are you putting it?",
-    why: "The room, shelf or case it will be kept in, so anyone can find it.",
+    get question() {
+      return t("admin.wizard.loan_moves.where_are_you_putting_it");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_room_shelf_or_case_it");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "day",
-    question: "What day did it arrive?",
-    why: "The day it came into your care, inside the loan's dates.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_day_did_it_arrive");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_day_it_came_into_your");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "entry",
-    question: "What is the entry number, and how did it come?",
-    why: "This makes an intake with a receipt for the lender, due back on the loan's end date. It takes Donor relations; choose Not sure to leave it out.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_is_the_entry_number_and");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.this_makes_an_intake_with_a");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 object entry",
+    get standard() {
+      return t("admin.wizard.loan_moves.spectrum_5_1_object_entry");
+    },
   },
   {
     key: "how",
-    question: "Anything to note about the journey?",
-    why: "The courier, the crate, who carried it: kept with the move.",
+    get question() {
+      return t("admin.wizard.loan_moves.anything_to_note_about_the_journey");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_courier_the_crate_who_carried");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -154,44 +212,68 @@ export const RECEIVE_STEPS: readonly WizardStep[] = Object.freeze([
 export const RETURN_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "loan",
-    question: "Which loan is going back?",
-    why: "Your items coming home, or borrowed items going back to their lender.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_loan_is_going_back");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.your_items_coming_home_or_borrowed");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "items",
-    question: "Which items are going back now?",
-    why: "Untick any that aren't here yet: the loan stays open, and overdue once its end date passes, until each one is back.",
+    get question() {
+      return t("admin.wizard.loan_moves.which_items_are_going_back_now");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.untick_any_that_aren_t_here");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "condition",
-    question: "What condition is each item in now?",
-    why: "Compare it with what was found before, shown beside each one. Do this before anyone signs for it.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_condition_is_each_item_in_3");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.compare_it_with_what_was_found");
+    },
     required: false,
     allowNotSure: true,
-    standard: STANDARD,
+    standard: STANDARD(),
   },
   {
     key: "place",
-    question: "Where is it going?",
-    why: "The shelf or room it goes back to, or the lender's address for something borrowed.",
+    get question() {
+      return t("admin.wizard.loan_moves.where_is_it_going");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_shelf_or_room_it_goes");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "day",
-    question: "What day did it go back?",
-    why: "The day it came home, or the day it left you for its lender.",
+    get question() {
+      return t("admin.wizard.loan_moves.what_day_did_it_go_back");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_day_it_came_home_or");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "how",
-    question: "How did it travel?",
-    why: "The courier, the crate, who carried it: kept with the move.",
+    get question() {
+      return t("admin.wizard.loan_moves.how_did_it_travel");
+    },
+    get why() {
+      return t("admin.wizard.loan_moves.the_courier_the_crate_who_carried");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -199,9 +281,21 @@ export const RETURN_STEPS: readonly WizardStep[] = Object.freeze([
 
 /** What each stage is called, asks and is kept under. */
 const STAGES = {
-  send: { key: LOAN_SEND, steps: SEND_STEPS, done: "sent out" },
+  send: {
+    key: LOAN_SEND,
+    steps: SEND_STEPS,
+    get done() {
+      return t("admin.wizard.loan_moves.sent_out");
+    },
+  },
   receive: { key: LOAN_RECEIVE, steps: RECEIVE_STEPS, done: "arrived" },
-  return: { key: LOAN_RETURN, steps: RETURN_STEPS, done: "gone back" },
+  return: {
+    key: LOAN_RETURN,
+    steps: RETURN_STEPS,
+    get done() {
+      return t("admin.wizard.loan_moves.gone_back");
+    },
+  },
 } as const;
 
 const readPaper = (loanId: string) =>
@@ -587,7 +681,11 @@ export function LoanMoveWizard(props: {
       draftId={props.draftId ?? undefined}
       decode={decodeLoanMove}
       encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}
-      label={(a) => (a.loanNumber === "" ? "A loan" : `Loan ${a.loanNumber}`)}
+      label={(a) =>
+        a.loanNumber === ""
+          ? t("admin.wizard.loan_moves.a_loan")
+          : t("admin.wizard.loan_moves.loan_loan_number", { loanNumber: a.loanNumber })
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "loan":
@@ -651,9 +749,9 @@ export function LoanMoveWizard(props: {
         const outcome = await carryOutLoanMove(a, notSure, stage, siteId);
         const n = outcome.moved.length;
         return {
-          title: `loan ${a.loanNumber}`,
+          title: t("admin.wizard.loan_moves.loan_loan_number_2", { loanNumber: a.loanNumber }),
           href: `/loans/${a.loanId}`,
-          madeWhat: `${done}: ${String(n)} ${n === 1 ? "item" : "items"}`,
+          madeWhat: t("admin.wizard.loan_moves.done_n_items", { done, n }),
           after: <Outcome outcome={outcome} loanId={a.loanId} />,
         };
       }}

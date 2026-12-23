@@ -46,7 +46,7 @@ import { t } from "../i18n";
 
 export { loanForSave };
 
-const NOT_THERE = "A record you can't open";
+const NOT_THERE = () => t("admin.loans.loan_screen.a_record_you_can_t_open");
 
 /** The items with `recordId` marked never sent or never received. */
 export function markedNever(loan: LoanBody, recordId: string): readonly LoanItem[] {
@@ -65,24 +65,44 @@ function Summary(props: {
 }) {
   const { loan } = props.detail;
   const rows: [string, string][] = [
-    ["Period", `${dayText(loan.beginOn)} to ${dayText(loan.endOn)}`],
-    ["Agreement", `${loan.status}, since ${dayText(loan.statusOn)}`],
+    [
+      t("admin.loans.loan_screen.period"),
+      t("admin.loans.loan_screen.begin_on_to_end_on", {
+        beginOn: dayText(loan.beginOn),
+        endOn: dayText(loan.endOn),
+      }),
+    ],
+    [
+      t("admin.loans.loan_screen.agreement"),
+      t("admin.loans.loan_screen.status_since_status_on", {
+        status: loan.status,
+        statusOn: dayText(loan.statusOn),
+      }),
+    ],
   ];
-  if (loan.purpose !== undefined) rows.push(["Purpose", loan.purpose]);
+  if (loan.purpose !== undefined) rows.push([t("admin.loans.loan_screen.purpose"), loan.purpose]);
   if (loan.restricted !== true) {
     const who =
-      loan.agentId === undefined ? undefined : (props.names.get(loan.agentId) ?? NOT_THERE);
-    if (who !== undefined) rows.push([loan.direction === "in" ? "Lender" : "Borrower", who]);
-    if (loan.valuation !== undefined) rows.push(["Valued at", valuationText(loan.valuation)]);
-    if (loan.insurance !== undefined) rows.push(["Insurance", loan.insurance]);
-    if (loan.terms !== undefined) rows.push(["Terms", loan.terms]);
+      loan.agentId === undefined ? undefined : (props.names.get(loan.agentId) ?? NOT_THERE());
+    if (who !== undefined)
+      rows.push([
+        loan.direction === "in"
+          ? t("admin.loans.loan_screen.lender")
+          : t("admin.loans.loan_screen.borrower"),
+        who,
+      ]);
+    if (loan.valuation !== undefined)
+      rows.push([t("admin.loans.loan_screen.valued_at"), valuationText(loan.valuation)]);
+    if (loan.insurance !== undefined)
+      rows.push([t("admin.loans.loan_screen.insurance"), loan.insurance]);
+    if (loan.terms !== undefined) rows.push([t("admin.loans.loan_screen.terms"), loan.terms]);
     if (loan.authorisedBy !== undefined) {
       rows.push([
-        "Authorised by",
+        t("admin.loans.loan_screen.authorised_by"),
         `${loan.authorisedBy}${loan.authorisedOn === undefined ? "" : `, ${dayText(loan.authorisedOn)}`}`,
       ]);
     }
-    if (loan.note !== undefined) rows.push(["Note", loan.note]);
+    if (loan.note !== undefined) rows.push([t("admin.loans.loan_screen.note"), loan.note]);
   }
   return (
     <dl className={styles.panel}>
@@ -100,10 +120,17 @@ function itemText(state: LoanItemState, direction: string): string {
   if (state.settledBy !== null) return SETTLED_LABELS[state.settledBy] ?? state.settledBy;
   if (state.out) {
     return direction === "out"
-      ? `Out with the borrower${state.dueBack === null ? "" : `, due back ${dayText(state.dueBack)}`}`
-      : "Here, borrowed";
+      ? t("admin.loans.loan_screen.out_with_the_borrower_what", {
+          what:
+            state.dueBack === null
+              ? ""
+              : `, ${t("admin.loans.loan_screen.due_back_due_back", { dueBack: dayText(state.dueBack) })}`,
+        })
+      : t("admin.loans.loan_screen.here_borrowed");
   }
-  return direction === "out" ? "Not sent yet" : "Not arrived yet";
+  return direction === "out"
+    ? t("admin.loans.loan_screen.not_sent_yet")
+    : t("admin.loans.loan_screen.not_arrived_yet");
 }
 
 /** The loan that continues `recordId`'s item of loan `id`, among those the person may see. */
@@ -190,7 +217,7 @@ export function LoanScreen() {
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.status === 412
-          ? "Someone saved this loan since you opened it. Reload it and try again."
+          ? t("admin.loans.loan_screen.someone_saved_this_loan_since_you")
           : problemText(error),
       );
     } finally {
@@ -208,7 +235,7 @@ export function LoanScreen() {
           {missing
             ? t("admin.loans.loan_screen.there_is_no_such_loan")
             : loan.error instanceof ApiError && loan.error.status === 403
-              ? LOANS_NOT_PERMITTED
+              ? LOANS_NOT_PERMITTED()
               : problemText(loan.error)}
         </Note>
         <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
@@ -221,7 +248,9 @@ export function LoanScreen() {
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={frame.pageTitle}>{`Loan ${whole.number}`}</h1>
+          <h1 className={frame.pageTitle}>
+            {t("admin.loans.loan_screen.loan_number", { number: whole.number })}
+          </h1>
           <p className={frame.lead}>
             {directionText(whole.direction)} <PhasePill phase={detail.state.phase} />
           </p>
@@ -229,10 +258,13 @@ export function LoanScreen() {
         <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </div>
       <Said>{said?.loanId === loanId ? said.text : ""}</Said>
-      {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE}</Note> : null}
+      {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE()}</Note> : null}
       {detail.state.problems.length > 0 ? (
         <Note tone="amber">
-          {`This loan no longer fits the move log (${String(detail.state.problems.length)} ${detail.state.problems.length === 1 ? "problem" : "problems"}): ${detail.state.problems.map((p) => p.message).join(" ")}`}
+          {t("admin.loans.loan_screen.this_loan_no_longer_fits_the", {
+            problems: detail.state.problems.length,
+            problem: detail.state.problems.map((p) => p.message).join(" "),
+          })}
         </Note>
       ) : null}
       <Summary detail={detail} names={titles} />
@@ -250,12 +282,12 @@ export function LoanScreen() {
           {detail.fitWarnings
             .map(
               (w) =>
-                `${titles.get(w.recordId) ?? NOT_THERE}: ${
+                `${titles.get(w.recordId) ?? NOT_THERE()}: ${
                   w.because === "unfit"
-                    ? "its last condition check says it can't travel"
+                    ? t("admin.loans.loan_screen.its_last_condition_check_says_it")
                     : w.because === "stale"
-                      ? "its last condition check is out of date"
-                      : "it has no condition check"
+                      ? t("admin.loans.loan_screen.its_last_condition_check_is_out")
+                      : t("admin.loans.loan_screen.it_has_no_condition_check")
                 }.`,
             )
             .join(" ")}
@@ -281,8 +313,11 @@ export function LoanScreen() {
           <tbody>
             {detail.state.items.map((item) => {
               const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
-              const name = titles.get(item.recordId) ?? NOT_THERE;
-              const never = whole.direction === "out" ? "never sent" : "never received";
+              const name = titles.get(item.recordId) ?? NOT_THERE();
+              const never =
+                whole.direction === "out"
+                  ? t("admin.loans.loan_screen.never_sent")
+                  : t("admin.loans.loan_screen.never_received");
               const canMark =
                 manages &&
                 item.settledBy === null &&
@@ -328,7 +363,9 @@ export function LoanScreen() {
                     ) : (
                       dayText(item.started.movedOn)
                     )}
-                    {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
+                    {item.ended === null
+                      ? ""
+                      : `, ${t("admin.loans.loan_screen.then_moved_on", { movedOn: dayText(item.ended.movedOn) })}`}
                   </td>
                   {manages ? (
                     <td className={styles.cardActions}>
@@ -347,7 +384,7 @@ export function LoanScreen() {
                             isDisabled={busy}
                             onPress={() => void mark(item.recordId, name)}
                           >
-                            {`Yes, mark ${name} as ${never}`}
+                            {t("admin.loans.loan_screen.yes_mark_name_as_never", { name, never })}
                           </Button>
                           <Button
                             variant="link"
@@ -366,7 +403,7 @@ export function LoanScreen() {
                             setAsked(item.recordId);
                           }}
                         >
-                          {`Mark ${name} as ${never}`}
+                          {t("admin.loans.loan_screen.mark_name_as_never", { name, never })}
                         </Button>
                       )}
                     </td>
@@ -399,7 +436,11 @@ export function LoanScreen() {
         <ol aria-label={t("admin.loans.loan_screen.saved_versions_oldest_first")}>
           {history.data.versions.map((v) => (
             <li key={v.version}>
-              {`Version ${String(v.version)}: ${v.loan.status}, saved ${dayText(v.savedAt.slice(0, 10))}`}
+              {t("admin.loans.loan_screen.version_version_status_saved_saved_at", {
+                version: v.version,
+                status: v.loan.status,
+                savedAt: dayText(v.savedAt.slice(0, 10)),
+              })}
             </li>
           ))}
         </ol>

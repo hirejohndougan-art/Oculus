@@ -91,7 +91,7 @@ function dueText(request: RepatriationRequest): string | null {
   const due = request.due;
   if (due === null) return null;
   const step = t(`nagpra.req.step.${due.step}`);
-  const rule = `43 CFR ${due.rule}`;
+  const rule = t("admin.nagpra.nagpra_requests.43_cfr_rule", { rule: due.rule });
   if (due.earliest !== null && due.latest !== null) {
     return t("nagpra.req.due_between", { step, from: due.earliest, to: due.latest, rule });
   }
