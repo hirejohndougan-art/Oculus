@@ -65,6 +65,11 @@ const site: DrawSite = {
     contents: "Table of Contents",
     shareOn: (network) => `Share on ${network}`,
     picture: "Picture",
+    home: "Home",
+    breadcrumbs: "Breadcrumbs",
+    siteName: "Site name",
+    thisPage: "This page",
+    noPages: "No pages",
     widget: (name) => name,
   },
 };

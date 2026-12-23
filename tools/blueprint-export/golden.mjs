@@ -237,6 +237,9 @@ const base = {
   "device-mockup": { image: { recordId: RECORD, alt: "A page" }, alt: "A page" },
   "scrolling-image": { image: { recordId: RECORD, alt: "A page" } },
   "menu-anchor": { anchor: "visit" },
+  "site-title": {},
+  breadcrumbs: {},
+  sitemap: { sections: [entry({ title: "Pages" })] },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {

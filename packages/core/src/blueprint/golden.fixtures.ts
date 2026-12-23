@@ -31,6 +31,8 @@ export const OWN_FORMS: readonly string[] = [
   "share-buttons",
   "scrolling-image",
   "menu-anchor",
+  "breadcrumbs",
+  "sitemap",
 ];
 
 /**

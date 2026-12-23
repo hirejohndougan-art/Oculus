@@ -301,6 +301,12 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
           link(e.link, words(e.button_text) || words(e.title), ["slides", i, "link"]);
         });
         return;
+      case "sitemap":
+        entries(s.sections).forEach((e, i) => {
+          title(e.title, s.title_tag, "h3", ["sections", i, "title"]);
+          link(e.under, words(e.title), ["sections", i, "under"]);
+        });
+        return;
       case "table-of-contents":
         title(s.title, s.title_tag, "div", ["title"]);
         return;

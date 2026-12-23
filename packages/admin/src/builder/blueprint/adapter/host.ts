@@ -77,6 +77,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   const pictureUrl = (p: PictureValue) => pictures.url(p) || undefined;
   const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
+  /** The site's pages as they are now, and which of them is open. */
+  const hereOf = (id: Target): Pick<DrawSite, "here" | "pages"> => {
+    const here = site.pages.find((p) => p.id === id);
+    return { pages: site.pages, ...(here === undefined ? {} : { here }) };
+  };
   const drawSite = (id: Target): DrawSite => ({
     editor: true,
     link: (link) => writeTarget(link, site.pages),
@@ -86,6 +91,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     },
     richText: (content) => richHtml(content, site.pages),
     name: options.siteName ?? "",
+    ...hereOf(id),
     year: new Date().getFullYear(),
     search: { action: "#", name: "q", value: "" },
     own: (element) =>
@@ -135,6 +141,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       slideOf: (number, total) => t("builder.bp.slide_of", { number, total }),
       shareOn: (network) => t("builder.bp.share_on", { network }),
       picture: t("builder.bp.picture"),
+      home: t("builder.bp.home"),
+      breadcrumbs: t("builder.bp.breadcrumbs"),
+      siteName: t("builder.bp.site_name"),
+      thisPage: t("builder.bp.this_page"),
+      noPages: t("builder.bp.no_pages"),
       widget: (name) => name,
     },
   });

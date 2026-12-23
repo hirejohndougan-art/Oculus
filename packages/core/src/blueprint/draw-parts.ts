@@ -28,6 +28,12 @@ export interface PageHeading {
   readonly words: string;
 }
 
+/** One of the site's own pages, by its title and address on the site (`/visit`). */
+export interface PageName {
+  readonly title: string;
+  readonly address: string;
+}
+
 export interface DrawSite {
   /** The page's headings, found when it has a table of contents. Drawing fills this in itself. */
   readonly headings?: readonly PageHeading[];
@@ -40,6 +46,10 @@ export interface DrawSite {
   readonly name: string;
   /** The page drawn: its whole address and its title, to share it. Left out where it has none. */
   readonly page?: { readonly url: string; readonly title: string };
+  /** The page drawn, on the site; left out in a header or footer. */
+  readonly here?: PageName;
+  /** The site's pages, in its order, for a trail and a list of them. */
+  readonly pages?: readonly PageName[];
   /** This year, for a copyright line. */
   readonly year: number;
   readonly search: { readonly action: string; readonly name: string; readonly value: string };
@@ -103,6 +113,12 @@ export interface DrawSite {
     readonly contents: string;
     readonly shareOn: (network: string) => string;
     readonly picture: string;
+    readonly home: string;
+    readonly breadcrumbs: string;
+    /** In the editor alone: what stands for a name, a page or a list there is none of yet. */
+    readonly siteName: string;
+    readonly thisPage: string;
+    readonly noPages: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

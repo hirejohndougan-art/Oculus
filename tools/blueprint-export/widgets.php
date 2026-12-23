@@ -25,7 +25,9 @@ foreach (array('section', 'inner-section', 'column', 'container', 'page-settings
 	// Group 7, the same: pictures and cards that scroll.
 	'gallery', 'image-carousel', 'testimonial-carousel', 'logo-carousel', 'slides', 'table-of-contents',
 	// Group 8: the last that need no script.
-	'share-buttons', 'device-mockup', 'scrolling-image', 'menu-anchor') as $name) {
+	'share-buttons', 'device-mockup', 'scrolling-image', 'menu-anchor',
+	// Group 9: the site's name and pages.
+	'site-title', 'breadcrumbs', 'sitemap') as $name) {
 	$out[$name] = $manager->get($name)->get_editor_config();
 }
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";

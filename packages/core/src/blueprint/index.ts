@@ -37,6 +37,7 @@ export {
 } from "./oculus-widgets.js";
 export { ICONS } from "./art.js";
 export { spotName } from "./draw-parts.js";
+export type { PageName } from "./draw-parts.js";
 export { DEVICES, type BlueprintDevice } from "./settings.js";
 export { filled, widgetNameOf, widgetSettings } from "./settings.js";
 export type * from "./types.js";

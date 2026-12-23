@@ -176,6 +176,9 @@ const OWN_RULES = [
   // By touch, and for people who asked for less motion, the frame scrolls instead.
   "@media (hover:none),(prefers-reduced-motion:reduce){.bpb-scrollimg--hover .bpb-scrollimg__frame{overflow:auto;overscroll-behavior:contain}.bpb-scrollimg--hover .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{height:auto;transition:none}.bpb-scrollimg--hover.bpb-scrollimg--axis-x .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{width:auto;height:100%}.bpb-scrollimg__badge{display:none}}",
   ".bpb-menu-anchor{scroll-margin-top:1rem}",
+  // The site's name, where a page is in it, and its pages.
+  ".bpb .bpb-site-title__name a{color:inherit}.bpb-breadcrumbs{color:currentcolor}.bpb-breadcrumbs__sep{color:var(--bpb-c-muted)}.bpb a.bpb-breadcrumbs__link{color:var(--bpb-c-link)}.bpb-breadcrumbs__current{color:currentcolor}.bpb-breadcrumbs__current,.bpb-breadcrumbs__link{overflow-wrap:anywhere}",
+  ".bpb-sitemap{--bpb-sitemap-marker:var(--bpb-c-muted)}.bpb .bpb-sitemap__title{border-bottom-color:var(--bpb-c-border)}.bpb .bpb-sitemap__link{color:var(--bpb-c-link);overflow-wrap:anywhere}.bpb .bpb-sitemap__link:is(:hover,:focus-visible){color:var(--bpb-c-link)}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

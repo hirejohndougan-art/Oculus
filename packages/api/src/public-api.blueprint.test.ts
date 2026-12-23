@@ -115,6 +115,8 @@ afterAll(async () => {
 });
 
 const PAGE = "2e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const UNDER = "4e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const SHARED = "5e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
 const HOME = "3e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
 const widget = (id: string, widgetType: string, settings: object) => ({
   id,
@@ -160,7 +162,30 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
         as,
         w.a1,
         {
+          globals: [
+            {
+              id: SHARED,
+              name: "Note",
+              blocks: [{ type: "heading", level: 2, text: "A shared note" }],
+            },
+          ],
           pages: [
+            {
+              id: UNDER,
+              title: "Parking & buses",
+              address: "/visit/parking",
+              blocks: [],
+              blueprint: {
+                v: 1,
+                elements: [
+                  box("un", [
+                    widget("bc", "breadcrumbs", {}),
+                    widget("sm", "sitemap", { sections: [{ _id: "s1", title: "Pages" }] }),
+                    widget("gb", "oculus-block", { block: { type: "global", globalId: SHARED } }),
+                  ]),
+                ],
+              },
+            },
             {
               id: HOME,
               title: "Home",
@@ -289,6 +314,15 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
   it("shares the page's whole address", () => {
     expect(page).toContain(encodeURIComponent(`${PUBLIC}/visit`));
     expect(page).toContain("Share on Facebook");
+  });
+
+  it("says where a page is, lists the site's pages, and shows a shared block", async () => {
+    const reply = await get("/visit/parking", BROWSER);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body).toMatch(/bpb-breadcrumbs__link" href="\/visit">Visit</);
+    expect(reply.body).toMatch(/aria-current="page">Parking &amp; buses</);
+    expect(reply.body).toMatch(/bpb-sitemap__link" href="\/visit\/parking">Parking &amp; buses</);
+    expect(reply.body).toContain("A shared note");
   });
 
   it("draws Oculus's own widgets as their blocks", () => {

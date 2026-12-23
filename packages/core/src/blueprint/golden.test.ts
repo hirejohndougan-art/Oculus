@@ -94,6 +94,11 @@ const site: DrawSite = {
     contents: "Table of Contents",
     shareOn: (network) => `Share on ${network}`,
     picture: "Picture",
+    home: "Home",
+    breadcrumbs: "Breadcrumbs",
+    siteName: "Site name",
+    thisPage: "This page",
+    noPages: "No pages",
     widget: (n) => n,
   },
 };
@@ -145,7 +150,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(61);
+    expect(Object.keys(golden.plain)).toHaveLength(64);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

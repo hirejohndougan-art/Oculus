@@ -184,6 +184,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.blueprint.slide_of": "{number} de {total}",
   "public.blueprint.share_on": "Compartir en {network}",
   "public.blueprint.picture": "Imagen",
+  "public.blueprint.home": "Inicio",
+  "public.blueprint.breadcrumbs": "Ruta de navegación",
   "public.builder.play_video": "Ver el vídeo: {title}",
   "public.builder.transcript": "Subtítulos y transcripción",
   "public.image.previous": "Imagen anterior",

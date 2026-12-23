@@ -47,7 +47,7 @@ type Rules = Map<RuleDevice, Map<string, string[]>>;
 type Obj = Readonly<Record<string, unknown>>;
 
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 export const text = (v: unknown): string =>
   typeof v === "string" || typeof v === "number" ? String(v) : "";
@@ -379,6 +379,14 @@ class Sheet {
       );
       this.add("tablet_only", wrapper, width(s._inline_size_tablet));
       this.add("mobile", wrapper, width(s._inline_size_mobile));
+    }
+    if (element.elType === "widget" && element.widgetType === "sitemap") {
+      const columns = Number(s.columns ?? 3);
+      const fewer = (n: number) => `--bpb-sitemap-cols: ${String(n)};`;
+      if (!text(s.columns_tablet) && columns > 2)
+        this.add("tablet", `${wrapper} .bpb-sitemap`, fewer(2));
+      if (!text(s.columns_mobile) && columns > 1)
+        this.add("mobile", `${wrapper} .bpb-sitemap`, fewer(1));
     }
     if (
       element.elType === "widget" &&

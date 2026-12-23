@@ -77,6 +77,11 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.slide_of": "{number} of {total}",
   "builder.bp.share_on": "Share on {network}",
   "builder.bp.picture": "Picture",
+  "builder.bp.home": "Home",
+  "builder.bp.breadcrumbs": "Breadcrumbs",
+  "builder.bp.site_name": "Site name",
+  "builder.bp.this_page": "This page",
+  "builder.bp.no_pages": "Nothing to list yet. Add a section, or publish some pages.",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
     "Publishing also puts other saved changes on the site, because pages are published together:",

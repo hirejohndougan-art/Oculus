@@ -2667,6 +2667,8 @@ export function sitePage(
         ...(origin === undefined
           ? {}
           : { page: { url: `${origin}${page.address}`, title: page.title } }),
+        here: { title: page.title, address: page.address },
+        ...(found.pages === undefined ? {} : { pages: found.pages }),
       })}
     </div>`;
   };

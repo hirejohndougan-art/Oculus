@@ -1053,6 +1053,42 @@ const WORDS: Readonly<
       }),
     ],
   },
+  "site-title": {
+    faces: [],
+    words: [
+      line("site's name", "title", 24, {
+        said: "tag",
+        bold: true,
+        when: (s) => !isObj(s.gradient_text),
+      }),
+    ],
+  },
+  breadcrumbs: {
+    faces: ["box_bg"],
+    words: [
+      line("links", "link", 14, {
+        said: "separator_type",
+        type: "typography",
+        always: "link",
+        on: ["item_bg", ""],
+        hover: "link_color_hover",
+        onHover: "item_bg_hover",
+      }),
+      line("current page", "current", 14, {
+        said: "show_current",
+        type: "typography",
+        also: "text_color",
+        on: ["current_bg", ""],
+      }),
+    ],
+  },
+  sitemap: {
+    faces: [],
+    words: [
+      line("titles", "title", 17, { said: "title_tag", bold: true, tag: ["title_tag", "h3"] }),
+      line("links", "link", 15, { said: "title_tag", always: "link", hover: "link_color_hover" }),
+    ],
+  },
   "share-buttons": {
     faces: [],
     words: [

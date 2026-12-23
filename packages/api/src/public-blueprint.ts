@@ -23,6 +23,7 @@ import {
   type BlueprintPage,
   type CssSite,
   type PageElement,
+  type PageName,
   type PictureValue,
   type Settings,
   type WidgetElement,
@@ -86,6 +87,9 @@ export interface DrawOwn {
   readonly own: (element: WidgetElement, settings: Settings) => SafeHtml | undefined;
   /** The page's whole address and title, where it can be shared. */
   readonly page?: { readonly url: string; readonly title: string };
+  /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
+  readonly here?: PageName;
+  readonly pages?: readonly PageName[];
 }
 
 /** The elements' markup. */
@@ -102,6 +106,8 @@ export function blueprintHtml(
     richText: (content) => draw.richText(content).toString(),
     name: look.siteName,
     ...(draw.page === undefined ? {} : { page: draw.page }),
+    ...(draw.here === undefined ? {} : { here: draw.here }),
+    ...(draw.pages === undefined ? {} : { pages: draw.pages }),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),
@@ -151,6 +157,11 @@ export function blueprintHtml(
       slideOf: (number, total) => pt(look.language, "public.blueprint.slide_of", { number, total }),
       shareOn: (network) => pt(look.language, "public.blueprint.share_on", { network }),
       picture: pt(look.language, "public.blueprint.picture"),
+      home: pt(look.language, "public.blueprint.home"),
+      breadcrumbs: pt(look.language, "public.blueprint.breadcrumbs"),
+      siteName: "",
+      thisPage: "",
+      noPages: "",
       widget: () => "",
     },
   });

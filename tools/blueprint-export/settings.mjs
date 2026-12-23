@@ -104,6 +104,11 @@ const DROP_STARTS = {
   // A film has a widget of its own.
   "device-mockup": /^(media_type|video|poster|autoplay)/,
   "scrolling-image": /^speed$/,
+  // A site has a name and no tagline.
+  "site-title": /^(show_tagline|tagline|layout)/,
+  // Pages only, placed by their addresses; facts for search engines go in a script.
+  breadcrumbs: /^(source|show_(blog|archive|terms)|schema|label_)/,
+  sitemap: /^(nofollow|count_color)/,
   "table-of-contents":
     /^(include_h1|container|exclude|collapse|scroll_offset|min_|sticky|active_|link_(color|bg)_active)/,
 };
@@ -111,6 +116,10 @@ const DROP_STARTS = {
 const DROP_FIELDS = {
   "business-hours": ["weekday", "open", "close"],
   slides: ["ken_burns"],
+  sitemap: [
+    ...["kind", "post_type", "taxonomy", "order"],
+    ...["hide_empty", "show_count", "exclude"],
+  ],
   timeline: [
     ...["end_date", "video", "caption", "credit", "group"],
     ...["bg_image", "now_image", "now_label"],
@@ -147,6 +156,27 @@ function change(widget, c) {
     return { ...c, options: without(c.options, SCRIPTED) };
   if (widget === "share-buttons" && c.name === "networks")
     return { ...c, default: c.default.filter((n) => !SCRIPTED.includes(n.network)) };
+  if (widget === "breadcrumbs" && c.condition?.source !== undefined)
+    return { ...c, condition: less(c.condition, "source") };
+  if (widget === "site-title" && c.name === "tag")
+    return { ...less(c, "description"), options: pick(c.options, ["div", "span", "p"]) };
+  if (widget === "sitemap" && c.name === "sections")
+    return {
+      ...c,
+      default: c.default.slice(0, 1),
+      fields: {
+        ...c.fields,
+        under: {
+          name: "under",
+          type: "url",
+          label: "Only the pages under",
+          description:
+            "Type a page's name to list only the pages whose address starts with its own. Leave empty for every page.",
+        },
+      },
+    };
+  if (widget === "sitemap" && c.name === "orderby")
+    return { ...c, options: pick(c.options, ["title", "menu_order"]) };
   // It always shows a picture here.
   if (widget === "device-mockup" && c.condition?.media_type === "image")
     return { ...c, condition: less(c.condition, "media_type") };
