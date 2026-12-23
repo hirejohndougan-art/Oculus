@@ -6537,7 +6537,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copy.maker": "Made by",
   "copy.maker_record": "Their record, if they have one",
   "copy.captured": "Made on",
-  "copy.capturedOn": "Day it was scanned or photographed (YYYY-MM-DD)",
+  "copy.captured_on": "Day it was scanned or photographed (YYYY-MM-DD)",
   "copy.method": "How it was made",
   "copy.method.none": "Not said",
   "copy.method.scan": "Scan",
@@ -6550,7 +6550,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copy.method.replica": "Replica",
   "copy.method.other": "Another way",
   "copy.reference": "Its own reference number",
-  "copy.rightsHolder": "Who holds rights in the copy itself",
-  "copy.rightsNote": "About those rights",
+  "copy.rights_holder": "Who holds rights in the copy itself",
+  "copy.rights_note": "About those rights",
   "copy.note": "Equipment, settings and anything else",
 });
