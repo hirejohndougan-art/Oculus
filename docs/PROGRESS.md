@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 5:30 PM CT · S-634 fix run (one held task, merge held)
+
+- `autopilot/S-634` at 46c471640: main merged in (S-474 and S-555 are on it), so a normal push. A care task's finished treatment now carries `careTaskId`, set only by the care task; the database lets its proposer approve it when that task is the record's own. Migration 0703 is now 0880; D-694 updated. New tests in core, service (database) and care-api.
+- Full gate on the branch (ESLint one package at a time, for memory): all steps passed but one test, `scripts/guide-paths.test.mjs`, which fails on main too: `hosting-and-installing.md` names `packages/api/dist/cgi.bundle.js`, which the gate deletes before the tests and builds after. It passes once built. The baseline step failed only for that test.
+
 ## 2026-12-23 5 PM CT · Chat L20 (follow-ups): four tasks held
 
 - Held, not merged: S-667 (shared report PDFs copy a picture's bytes; the fix was there, now tested), S-717 (delete a record with its ID numbers once confirmed, and restore it with them), S-727 (a pack's questions, tabs, galleries, icon lists and banners as the builder's own widgets; T-200 and S-520 were on main by then), S-757 (the one-file server without spacing: 17.3 to 13.4 MB, load about a tenth faster, measured on a 2-processor cloud container as a stand-in for the shared host; no budget changed). No migrations, decisions or follow-ups used.
