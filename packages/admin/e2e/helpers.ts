@@ -177,16 +177,29 @@ export function saveRootRecoveryCodes(codes: readonly string[]): void {
   writeFileSync(rootCodesFile(), JSON.stringify(codes));
 }
 
+/** The first admin's newest session, kept beside the seed for when its codes are used up. */
+const rootSessionFile = (): string => `${rootCodesFile()}.session`;
+
 /**
  * Signs in the first admin: with a saved recovery code if its two-step
  * sign-in is set up already, else by setting it up. Chooses the
- * organization when asked (a system manager with no membership).
+ * organization when asked (a system manager with no membership). It has ten
+ * codes and more tests than that need it, so once they are used up a test
+ * goes on in the session the test before it signed in to.
  */
 export async function signInRoot(page: Page): Promise<void> {
   const { rootEmail, password, organizationName } = seed();
   const file = rootCodesFile();
   const codes = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
   const code = codes.shift();
+  if (code === undefined && existsSync(rootSessionFile())) {
+    const cookies = JSON.parse(readFileSync(rootSessionFile(), "utf8")) as Parameters<
+      ReturnType<Page["context"]>["addCookies"]
+    >[0];
+    await page.context().addCookies(cookies);
+    await page.goto("/");
+    return;
+  }
   if (code === undefined) {
     await signInAndSetUp(page, rootEmail, password, false, organizationName);
     return;
@@ -205,6 +218,8 @@ export async function signInRoot(page: Page): Promise<void> {
   await choice.focus();
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
+  writeFileSync(rootSessionFile(), JSON.stringify(await page.context().cookies()));
 }
 
 /**
