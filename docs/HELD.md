@@ -4,8 +4,6 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-- T-172e · visitors' favourites and saved lists · autopilot/T-172e · d96c91cdf · built on main 40226dd5c · D-667, migration 0675 · tests passed 549
-- T-186 · the spreadsheet import wizard · autopilot/T-186 · 109620d8c · built on main 40226dd5c (holds all of T-116) · no decision or migration · tests passed 6,369, plus its browser test
 - S-555 · recurring care schedules · autopilot/S-555 · 136d39fa5 · built on main 30aba3e1b (migration 0680, D-670) · tests passed 639
 - S-632 · condition checks with schedules and requirements (holds T-076b4, the record page's condition checks and fit-to-move answer) · autopilot/S-632 · 0baa3fe9c · built on autopilot/S-555 (migration 0681, D-671) · tests passed 585
 - S-627 · emergency planning for collections · autopilot/S-627 · 1fd87874c · built on autopilot/S-632 (migration 0682, D-672) · tests passed 577
@@ -28,3 +26,4 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - 2026-12-22 (John: "Merge"): T-171d2, S-493 part a, T-116's term, place and record-link columns, gated together on main; baseline 11,932 to 11,952. Build the rest from main.
 - 2026-12-22 (John: "merge"): S-493b parts 1 and 3, S-494, gated together on main.
 - 2026-12-22 (John: "look at all the chats for what is complete and merge them in order"): S-493b part 2, S-489, S-475, S-616, the rest of T-116, T-171e, T-174, T-172c, gated together on main; baseline 11,977 to 12,164. Their branches are ancestors of main, so work built on them needs only main merged in.
+- 2026-12-23 (John: "If anything is waiting to merge, do so now"): T-172e, T-186, gated together on main; baseline 12,164 to 12,195. T-186's browser test got its own file names in the merge.
