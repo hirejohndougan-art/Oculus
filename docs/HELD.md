@@ -29,6 +29,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-595 · a storage health screen: files by how many good copies they have, and those failing or late for their check, in a format at risk, not off-site or never scanned, each number opening its files · autopilot/S-595 · ddfeb3a1e · built on autopilot/S-594 with autopilot/S-590 merged in (no migration, D-782; run npm run db:fingerprints after merging) · tests passed 605
 - S-421b · the sign-in screen asks for its pictures one at a time, and their list reads each site's files once; measured on a stand-in for the shared host · autopilot/S-421b · 0a63961aa · built on main 8db503ed0 (no migration, D-763) · tests passed 149
 - S-596 · a stored file found changed, missing or unreadable: system managers emailed once for each, and a message over every admin screen until one of them says they looked (it says so when email isn't set up) · autopilot/S-596 · f690cfe6c · built on autopilot/S-595 (migration 0792, D-783; run npm run db:fingerprints after merging) · tests passed 852
+- S-465 · every word of the admin is in the catalog (3,100 more, in tables, helpers and sentences with links or counts), and the check allows none outside it · autopilot/S-465 · a8edc0c96 · built on autopilot/S-553, with main 8db503ed0 merged in (no migration, D-790) · tests passed 1777 (the admin's, all of them), and the build and budgets; the browser tests weren't run
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
