@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 04:29 CT · Chat L2 (five tasks, merge held)
+
+- Built and held: S-633 documentation plans, reviews and audits (0690), S-557 printed sheets, cards and lists, T-176b2 links to one report (0691), T-176c replies to a shared report (0692, on T-176b2), S-635 functions in EAC-CPF (0693). D-680 to D-683. Tests per task are in HELD.md; build and budgets passed on each.
+- Not run: the full gate and the branches together (the check run's). Merging them meets only additions side by side in shared lists (staff-api, service, on-demand, roles, words, tsconfig paths); keep both sides and run `npm run db:fingerprints`.
+- Filed S-677: public forms look refused in a real browser.
+
 ## 2026-12-23 03:45 CT · Merge of chat L1's five tasks (chat with John)
 
 - On main: S-555 recurring care (0680), S-632 condition checks with schedules, holding T-076b4 (0681), S-627 emergency planning (0682), S-628 damage and loss (0683), S-624 inventory checks on a phone. Every gate step passes, run one at a time for memory: 12,289 tests, build, budgets (admin 549 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. One test failed in the full run (a word's key not in the catalog's style); fixed, and it passes with the screens it touches. No review yet.
