@@ -19,3 +19,4 @@ function sanitize_textarea_field($x){return trim(strip_tags((string)$x));} funct
 function taxonomy_exists(...$a){return '';}
 function post_type_exists(...$a){return '';}
 function get_users(...$a){return '';}
+function wp_trim_words($t,$n=55,$more=null){$w=preg_split('/\s+/',trim(strip_tags($t)));return count($w)>$n?implode(' ',array_slice($w,0,$n)).($more??'…'):implode(' ',$w);}

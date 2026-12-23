@@ -144,6 +144,147 @@ const isBold = (typography: unknown, usual: boolean): boolean => {
   return Number.isFinite(weight) && weight > 0 ? weight >= 700 : usual;
 };
 
+/** Some of a widget's words: where their colour and size are set, and what they are otherwise. */
+interface Words {
+  readonly what: string;
+  /** The setting (or a list's entries' setting) that says them: none typed, nothing to check. */
+  readonly said: string;
+  readonly color: string;
+  readonly hover?: string;
+  readonly type?: string;
+  /** Their size, against the text's (up to 5) or in pixels. */
+  readonly size: number;
+  readonly bold?: true;
+  /** The setting for the tag they are drawn in, with the usual one: a heading takes headings' colour. */
+  readonly tag?: readonly [string, string];
+  /** The theme's colour they always have, whatever is round them. */
+  readonly always?: string;
+  /** What they stand on besides `faces`: a setting, or the theme's colour. */
+  readonly on?: readonly [setting: string, usual: string];
+  readonly when?: (s: Settings) => boolean;
+}
+
+/** The widgets of words and pictures (T-200). `faces` are their backgrounds, the outermost first. */
+const WORDS: Readonly<
+  Record<
+    string,
+    {
+      readonly faces: readonly string[];
+      readonly pointed?: string;
+      readonly words: readonly Words[];
+    }
+  >
+> = {
+  "icon-box": { faces: ["box_bg"], pointed: "box_bg_hover", words: boxWords() },
+  "image-box": { faces: ["box_bg"], pointed: "box_bg_hover", words: boxWords() },
+  blockquote: {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    words: [
+      line("quote", "quote", 1.3, { hover: "quote_color_hover" }),
+      line("author", "author", 0.95, { hover: "author_color_hover" }),
+    ],
+  },
+  testimonial: {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    words: [
+      line("quote", "quote", 18),
+      line("name", "name", 16, { bold: true, hover: "name_color_hover" }),
+      line("title or company", "job", 14),
+    ],
+  },
+  "team-member": {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    words: [
+      line("name", "name", 1.25, {
+        bold: true,
+        hover: "name_color_hover",
+        tag: ["name_tag", "h3"],
+      }),
+      line("role", "role", 0.82, { hover: "role_color_hover", always: "link" }),
+      line("bio", "bio", 0.95, { hover: "bio_color_hover" }),
+    ],
+  },
+  "process-steps": {
+    faces: ["item_bg"],
+    words: [
+      line("titles", "title", 18, {
+        said: "steps",
+        hover: "title_color_hover",
+        tag: ["title_tag", "h3"],
+      }),
+      line("text", "text", 15, { said: "steps" }),
+      line("current step's title", "title", 18, {
+        said: "steps",
+        color: "title_active",
+        always: "link",
+        on: ["item_bg_active", ""],
+        when: tracked,
+      }),
+      line("numbers", "marker", 18, { said: "steps", always: "link", on: ["marker_bg", "page"] }),
+      ...(["active", "done"] as const).map((state) =>
+        line(
+          state === "active" ? "current step's number" : "finished steps' numbers",
+          "marker",
+          18,
+          {
+            said: "steps",
+            color: `marker_color_${state}`,
+            always: "onAccent",
+            on: [`marker_bg_${state}`, "accent"] as const,
+            when: tracked,
+          },
+        ),
+      ),
+    ],
+  },
+  "price-list": {
+    faces: ["list_bg", "item_bg"],
+    pointed: "item_bg_hover",
+    words: [
+      line("titles", "title", 1.1, {
+        said: "items",
+        bold: true,
+        hover: "title_color_hover",
+        tag: ["title_tag", "span"],
+      }),
+      line("prices", "price", 1.1, {
+        said: "items",
+        bold: true,
+        hover: "price_color_hover",
+        always: "link",
+      }),
+      line("descriptions", "desc", 0.95, { said: "items", hover: "desc_color_hover" }),
+    ],
+  },
+};
+
+function line(what: string, name: string, size: number, more: Partial<Words> = {}): Words {
+  return {
+    what,
+    said: name,
+    color: `${name}_color`,
+    type: `${name}_typography`,
+    size,
+    ...more,
+  };
+}
+function boxWords(): readonly Words[] {
+  return [
+    line("title", "title", 1.25, {
+      bold: true,
+      hover: "title_color_hover",
+      tag: ["title_tag", "h3"],
+    }),
+    line("description", "desc", 1, { said: "description", hover: "desc_color_hover" }),
+  ];
+}
+function tracked(s: Settings): boolean {
+  return typeof s.current === "number" && s.current > 0;
+}
+
 interface Around {
   /** Every colour the element may stand on: a gradient has two. */
   readonly behind: readonly Rgb[];
@@ -275,6 +416,53 @@ export function checkElementsAccessibility(
       values.map((v) => rgba(v, colors)).find((c) => c !== undefined) ?? role(fallback);
     const set = (...values: readonly unknown[]) =>
       around.changed || values.some((v) => text(v) !== "");
+
+    const spec = Object.hasOwn(WORDS, name) ? WORDS[name] : undefined;
+    if (spec) {
+      const face = (value: unknown, on: Around): Around =>
+        onBackground(typeof value === "string" ? { color: value } : value, on, colors);
+      let here = around;
+      if (name === "blockquote" && s.skin === "boxed")
+        here = { ...here, behind: [over(role("surface"), over(page, [255, 255, 255]))] };
+      for (const setting of spec.faces) here = face(s[setting], here);
+      const pointedAt = spec.pointed === undefined ? here : face(s[spec.pointed], here);
+      for (const w of spec.words) {
+        const said = s[w.said];
+        if ((Array.isArray(said) ? said.length === 0 : text(said) === "") || w.when?.(s) === false)
+          continue;
+        const usual = w.size > 5 ? w.size : baseSize * w.size;
+        const type = w.type === undefined ? undefined : s[w.type];
+        const px = sizes(type, usual, baseSize);
+        const bold = isBold(type, w.bold === true);
+        const isHeading = w.tag !== undefined && (text(s[w.tag[0]]) || w.tag[1]) in HEADING_SIZES;
+        const usualRole = w.always ?? (isHeading ? ground.heading : ground.text);
+        const round = w.always !== undefined ? "" : isHeading ? around.headings : around.words;
+        const under = (on: Around): Around => {
+          if (w.on === undefined) return on;
+          const own = face(s[w.on[0]], on);
+          if (own !== on || w.on[1] === "") return own;
+          return { ...on, behind: [over(role(w.on[1]), over(page, [255, 255, 255]))] };
+        };
+        const at = under(here);
+        const words = color(usualRole, s[w.color], round);
+        // On the theme's own pair nothing has changed, whatever is round it.
+        const themed = w.on !== undefined && w.on[1] !== "" && text(s[w.on[0]]) === "";
+        if (text(s[w.color]) !== "" || (at.changed && !themed))
+          readable(w.what, w.color, words, at.behind, Math.min(...px), bold);
+        const hover = w.hover === undefined ? "" : text(s[w.hover]);
+        if (hover !== "" || pointedAt !== here)
+          readable(
+            `${w.what} when pointed at`,
+            hover === "" ? (spec.pointed ?? w.color) : (w.hover ?? w.color),
+            hover === "" ? words : color(usualRole, hover),
+            under(pointedAt).behind,
+            Math.min(...px),
+            bold,
+          );
+        smallest(w.what, w.type ?? w.color, px);
+      }
+      return;
+    }
 
     switch (name) {
       case "heading": {

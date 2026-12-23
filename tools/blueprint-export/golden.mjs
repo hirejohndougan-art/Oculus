@@ -142,6 +142,13 @@ const base = {
   "button-group": { buttons: [entry({ text: "Go", link: { link: { type: "home" } } })] },
   "icon-list": { items: [entry({ text: "One", icon: "check" })] },
   image: { image: { recordId: RECORD, alt: "A pier" } },
+  // Blueprint's own samples link to "#", which isn't a link here: these say what they link to.
+  "team-member": {
+    name: "Ana Ruiz",
+    social: [entry({ icon: "mail", url: { link: { type: "url", url: "https://example.org/a" } } })],
+  },
+  "process-steps": { steps: [entry({ title: "Bring it in", text: "One\nTwo", icon: "camera" })] },
+  "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
   const own = { ...base[w], ...settings };

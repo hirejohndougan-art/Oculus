@@ -105,6 +105,14 @@ export function blueprintHtml(
       search: pt(look.language, "public.search.submit"),
       link: pt(look.language, "public.blueprint.link"),
       addButtons: "",
+      finished: pt(look.language, "public.blueprint.finished"),
+      currentStep: pt(look.language, "public.blueprint.current_step"),
+      rated: (rating, most) => pt(look.language, "public.blueprint.rated", { rating, most }),
+      onNetwork: (name, network) =>
+        pt(look.language, "public.blueprint.on_network", { name, network }),
+      email: pt(look.language, "public.blueprint.email"),
+      phone: pt(look.language, "public.blueprint.phone"),
+      website: pt(look.language, "public.blueprint.website"),
       widget: () => "",
     },
   });

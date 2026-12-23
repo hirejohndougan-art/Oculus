@@ -30,6 +30,7 @@ const DROP_SECTIONS = new Set([
   "section_live",
   "section_style_live",
   "section_style_overlay",
+  "section_style_share",
 ]);
 /** Single settings left out: moving pictures, motion that isn't a fade, and WordPress's own. */
 const DROP = [
@@ -38,10 +39,16 @@ const DROP = [
   /^_(animation_(tablet|mobile|ms|delay|easing|repeat)|loop|scroll|sfx|mouse|mfx|motion|sticky)/,
   /^sticky_(bg|shadow|hide)$/,
   /^_(css_classes|element_id|item|preset|mask_image)$/,
-  /^(skin|toggle_icon|post_type)$/,
+  /^(toggle_icon|post_type|image_size)$/,
   /^_?tr_note$/,
 ];
-const DROP_FROM = { image: new Set(["size"]) };
+const DROP_FROM = {
+  image: new Set(["size"]),
+  "image-box": new Set(["size"]),
+  "search-form": new Set(["skin"]),
+  // A link that sends the quote to X.
+  blockquote: new Set(["share", "share_label", "share_via", "share_url"]),
+};
 const less = (o, ...keys) =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const pick = (options, keys) => Object.fromEntries(keys.map((k) => [k, options[k]]));
@@ -62,6 +69,8 @@ function change(widget, c) {
       return { ...c, options: without(c.options, ["fixed"]) };
     case "html_tag":
       return { ...c, options: pick(c.options, ["section", "div", "article", "aside"]) };
+    case "title_tag":
+    case "name_tag":
     case "tag": // The page's title is its h1.
       return { ...c, options: without(c.options, ["h1"]) };
     case "link_to":
@@ -130,7 +139,8 @@ function tidy(widget, c, names) {
   // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
   if (["url", "media"].includes(c.type)) delete out.default;
   if (Array.isArray(out.default) && c.type === "repeater") {
-    out.default = out.default.map((item) => less(item, "link"));
+    const links = Object.values(c.fields).filter((f) => ["url", "media"].includes(f.type));
+    out.default = out.default.map((item) => less(item, ...links.map((f) => f.name)));
   }
   for (const key of ["condition", "ui_condition"]) {
     if (!out[key]) continue;

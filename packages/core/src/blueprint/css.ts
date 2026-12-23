@@ -352,6 +352,33 @@ class Sheet {
       this.add("tablet_only", wrapper, width(s._inline_size_tablet));
       this.add("mobile", wrapper, width(s._inline_size_mobile));
     }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "process-steps" &&
+      s.direction !== "vertical" &&
+      !text(s.direction_mobile) &&
+      !text(s.direction_tablet)
+    ) {
+      // Steps side by side go down the page on phones unless one was chosen.
+      this.add(
+        "mobile",
+        `${wrapper} .bpb-steps`,
+        "--bpb-steps-flow: column; --bpb-steps-item: row; --bpb-steps-h: 0; --bpb-steps-v: 1; --bpb-steps-item-align: flex-start; --bpb-steps-text: left;",
+      );
+    }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "team-member" &&
+      !text(s.layout_mobile) &&
+      (text(s.layout_tablet) || s.layout) !== "top"
+    ) {
+      // A photo at the side goes on top on phones unless a place was chosen.
+      this.add(
+        "mobile",
+        `${wrapper} .bpb-team`,
+        "flex-direction: column; align-items: var(--bpb-team-align, center); --bpb-team-textalign: center; --bpb-team-justify: center;",
+      );
+    }
     if (element.elType !== "container") return;
     const inner = `${wrapper} > .bpb-con__inner`;
     if (s.display === "grid") {

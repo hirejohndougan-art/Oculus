@@ -215,6 +215,7 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
       { id: "general", title: t("builder.bp.cat.general") },
       { id: "content", title: t("builder.bp.cat.content") },
       { id: "site", title: t("builder.bp.cat.site") },
+      { id: "marketing", title: t("builder.bp.cat.marketing") },
       { id: "oculus", title: "Oculus" },
     ],
     kit: {

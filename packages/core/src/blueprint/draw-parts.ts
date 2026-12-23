@@ -1,0 +1,124 @@
+/**
+ * What the drawing of every widget shares (T-199e, T-200): escaping,
+ * attributes, links, icons and pictures, and what drawing asks of the site.
+ */
+import type { MenuLink } from "../site-menus.js";
+import { ICONS } from "./art.js";
+import type { LinkValue, PictureValue, Settings, TextValue, WidgetElement } from "./types.js";
+
+/** A picture as it can be shown now. */
+export interface DrawnPicture {
+  readonly src: string;
+  readonly srcset?: string;
+  readonly sizes?: string;
+  readonly width?: number;
+  readonly height?: number;
+  /** Its own description, used when the page gives none. */
+  readonly alt?: string;
+  /** What it's a picture of, to name a link round it. */
+  readonly title?: string;
+}
+
+/** What drawing needs to know about the site: the public site and the canvas each give their own. */
+export interface DrawSite {
+  /** In the editor's canvas: every element is marked, and empty or hidden ones show. */
+  readonly editor: boolean;
+  /** A link's address, or undefined when it can't be followed (its page or record isn't public). */
+  readonly link: (link: MenuLink) => string | undefined;
+  readonly picture: (picture: PictureValue) => DrawnPicture | undefined;
+  readonly richText: (content: TextValue) => string;
+  readonly search: { readonly action: string; readonly name: string; readonly value: string };
+  /** Oculus's own widgets (recently added, forms, the menu …), as markup. */
+  readonly own: (element: WidgetElement, settings: Settings) => string | undefined;
+  readonly words: {
+    readonly newTab: string;
+    readonly search: string;
+    readonly link: string;
+    readonly addButtons: string;
+    /** Before the title of a step that is done, and of the one that is next. */
+    readonly finished: string;
+    readonly currentStep: string;
+    /** A rating in words: "Rated 4.5 out of 5". */
+    readonly rated: (rating: string, most: string) => string;
+    /** Whose page on a network an icon opens: "Ana Ruiz on Facebook". */
+    readonly onNetwork: (name: string, network: string) => string;
+    readonly email: string;
+    readonly phone: string;
+    readonly website: string;
+    /** A widget's name, for one with nothing in it yet. */
+    readonly widget: (name: string) => string;
+  };
+}
+
+export type Attributes = Readonly<Record<string, string | number | undefined>>;
+
+export function escapeText(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  );
+}
+
+/** Attributes, leaving out empty ones (`alt` stays: an empty one says a picture is decoration). */
+export function attributes(all: Attributes): string {
+  return Object.entries(all)
+    .filter(([k, v]) => v !== undefined && (v !== "" || k === "alt"))
+    .map(([k, v]) => ` ${k}="${escapeText(String(v))}"`)
+    .join("");
+}
+
+export const yes = (s: Settings, key: string): boolean => s[key] === "yes";
+export const oneOf = (value: unknown, choices: readonly string[], otherwise: string): string =>
+  typeof value === "string" && choices.includes(value) ? value : otherwise;
+
+export function iconSvg(name: string, className = "bpb-icon"): string {
+  const drawing = Object.hasOwn(ICONS, name) ? ICONS[name] : undefined;
+  if (drawing === undefined) return "";
+  const fill = name === "play" || name === "star-filled" ? "currentColor" : "none";
+  return `<svg class="${className}" viewBox="0 0 24 24" width="24" height="24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${drawing}</svg>`;
+}
+
+export function linkAttributes(value: unknown, site: DrawSite): Attributes | undefined {
+  const v = value as LinkValue | undefined;
+  const href = v?.link && site.link(v.link);
+  if (!href) return undefined;
+  return v.external ? { href, target: "_blank", rel: "noopener" } : { href };
+}
+
+/** Says a link opens a new tab, to people who can't see that it did. */
+export function newTab(link: Attributes, site: DrawSite): string {
+  return link.target && site.words.newTab
+    ? `<span class="screen-reader-text"> ${escapeText(site.words.newTab)}</span>`
+    : "";
+}
+
+export function linked(
+  html: string,
+  value: unknown,
+  site: DrawSite,
+  extra: Attributes = {},
+): string {
+  const link = linkAttributes(value, site);
+  return link ? `<a${attributes({ ...extra, ...link })}>${html}${newTab(link, site)}</a>` : html;
+}
+
+/** Typed words, with their line breaks. */
+export const lines = (value: string): string => escapeText(value).replace(/\n/g, "<br>");
+
+/** A chosen picture as an `<img>`, or nothing when it can't be shown. `alt` left out: the picture's own words. */
+export function pictureTag(value: unknown, site: DrawSite, alt?: string): string {
+  const chosen = value as PictureValue | undefined;
+  const picture = chosen && site.picture(chosen);
+  if (!chosen || !picture) return "";
+  return `<img${attributes({
+    src: picture.src,
+    srcset: picture.srcset,
+    sizes: picture.sizes,
+    width: picture.width,
+    height: picture.height,
+    alt: alt ?? chosen.alt ?? picture.alt ?? "",
+    loading: "lazy",
+  })}>`;
+}
+
+export type Draw = (s: Settings, site: DrawSite, element: WidgetElement) => string;

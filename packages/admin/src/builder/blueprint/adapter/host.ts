@@ -92,6 +92,13 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       search: t("builder.bp.search"),
       link: t("builder.bp.link"),
       addButtons: t("builder.bp.add_buttons"),
+      finished: t("builder.bp.finished"),
+      currentStep: t("builder.bp.current_step"),
+      rated: (rating, most) => t("builder.bp.rated", { rating, most }),
+      onNetwork: (name, network) => t("builder.bp.on_network", { name, network }),
+      email: t("builder.bp.email"),
+      phone: t("builder.bp.phone"),
+      website: t("builder.bp.website"),
       widget: (name) => name,
     },
   });

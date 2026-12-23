@@ -48,7 +48,20 @@ const site: DrawSite = {
       .join(""),
   search: { action: "/", name: "s", value: "" },
   own: () => undefined,
-  words: { newTab: "", search: "Search", link: "Link", addButtons: "", widget: (n) => n },
+  words: {
+    newTab: "",
+    search: "Search",
+    link: "Link",
+    addButtons: "",
+    finished: "Finished:",
+    currentStep: "Current step:",
+    rated: (rating, most) => `Rated ${rating} out of ${most}`,
+    onNetwork: (name, network) => `${name} on ${network}`,
+    email: "Email",
+    phone: "Phone",
+    website: "Website",
+    widget: (n) => n,
+  },
 };
 
 function page(w: string, s: Settings): readonly PageElement[] {
@@ -98,7 +111,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(12);
+    expect(Object.keys(golden.plain)).toHaveLength(20);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

@@ -14,6 +14,22 @@ const OWN_RULES = [
   ".bpb-bgroup__btn--secondary,.bpb-bgroup__btn--secondary:hover,.bpb-bgroup__btn--secondary:focus-visible{color:var(--bpb-c-link);background-color:var(--bpb-c-surface);border-color:var(--bpb-c-border)}",
   ".bpb-bgroup__btn--outline,.bpb-bgroup__btn--text,.bpb-bgroup__btn--text:hover,.bpb-bgroup__btn--text:focus-visible{color:var(--bpb-c-link)}",
   ".bpb-bgroup__btn--outline:hover,.bpb-bgroup__btn--outline:focus-visible{color:var(--bpb-c-onAccent)}",
+  // T-200: words in the accent take the link colour too, and none are faded below what can be read.
+  ".bpb-team__role,.bpb-price-list__price,.bpb-steps__item.is-current .bpb-steps__title{color:var(--bpb-c-link)}",
+  ".bpb-team__bio,.bpb-testimonial__job,.bpb-price-list__desc,.bpb-steps--tracked .bpb-steps__item.is-upcoming .bpb-steps__body{opacity:1}",
+  ".bpb-steps__text{color:inherit}",
+  ".bpb-steps__marker{background:var(--bpb-c-page);color:var(--bpb-c-link)}",
+  ".bpb-steps--tracked .bpb-steps__item.is-upcoming .bpb-steps__marker{border-color:var(--bpb-c-inputBorder);color:var(--bpb-c-text)}",
+  ".bpb-steps__item.is-current .bpb-steps__marker,.bpb-steps__item.is-done .bpb-steps__marker{color:var(--bpb-c-onAccent)}",
+  ".bpb-steps{--bpb-steps-line-c:var(--bpb-c-border)}",
+  ".bpb-blockquote--boxed{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}",
+  ".bpb-icon-wrap--stacked{--bpb-icon-secondary:var(--bpb-c-onAccent)}.bpb-icon-wrap--framed{--bpb-icon-secondary:var(--bpb-c-page)}",
+  ".bpb-price-list{--bpb-pl-sep-color:var(--bpb-c-inputBorder);--bpb-pl-divider:var(--bpb-c-border)}",
+  // How many stars are filled, by halves: the pages take no inline style.
+  ...Array.from(
+    { length: 11 },
+    (_, i) => `.bpb-stars__row--w${String(i * 10)}{width:${String(i * 10)}%}`,
+  ),
   ".bpb-section>.bpb-container{flex-wrap:wrap}",
   "@media (max-width:63.99rem){.bpb-section--reverse-tablet>.bpb-container{flex-direction:row-reverse}}",
   "@media (max-width:47.99rem){.bpb .bpb-column{width:100%}.bpb-section--reverse-mobile>.bpb-container{flex-direction:column-reverse}}",

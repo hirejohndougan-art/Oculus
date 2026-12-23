@@ -9,7 +9,9 @@
 require __DIR__ . '/shims.php';
 $manager = new BPB\Elements_Manager();
 $out = array();
-foreach (array('section', 'inner-section', 'column', 'container', 'page-settings', 'heading', 'text-editor', 'button-group', 'icon-list', 'search-form', 'image', 'spacer', 'divider') as $name) {
+foreach (array('section', 'inner-section', 'column', 'container', 'page-settings', 'heading', 'text-editor', 'button-group', 'icon-list', 'search-form', 'image', 'spacer', 'divider',
+	// T-200, group 1: words, pictures and links, with no script.
+	'icon', 'icon-box', 'image-box', 'blockquote', 'testimonial', 'team-member', 'process-steps', 'price-list') as $name) {
 	$out[$name] = $manager->get($name)->get_editor_config();
 }
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";

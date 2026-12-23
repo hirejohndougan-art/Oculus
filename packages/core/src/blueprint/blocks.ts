@@ -37,6 +37,11 @@ const BACKGROUNDS = [
   "gradient_text",
   "btn_bg",
   "btn_hover_bg",
+  "box_bg",
+  "box_bg_hover",
+  "list_bg",
+  "item_bg",
+  "item_bg_hover",
 ];
 
 export function elementBlocks(elements: readonly PageElement[]): readonly ElementBlock[] {
@@ -55,6 +60,19 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
       const to = (value as LinkValue | undefined)?.link;
       if (to) add({ type: "links", items: [{ label, link: to }] }, key);
     };
+    const entries = (value: unknown): readonly Settings[] =>
+      Array.isArray(value) ? (value as readonly Settings[]) : [];
+    /** A widget's title, when it is drawn as a heading. */
+    const title = (
+      value: unknown,
+      tag: unknown,
+      usual: string,
+      key: readonly (string | number)[],
+    ) => {
+      const drawn = words(tag) || usual;
+      if (words(value) && /^h[2-6]$/.test(drawn))
+        add({ type: "heading", level: drawn === "h2" ? 2 : 3, text: words(value) }, key);
+    };
     for (const key of BACKGROUNDS) {
       const image = (s[key] as Settings | undefined)?.image as PictureValue | undefined;
       if (image) add(pictureBlock(image, ""), [key, "image"], true);
@@ -68,11 +86,11 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
     }
     switch (element.widgetType) {
       case "heading": {
-        const title = words(s.title);
+        const heading = words(s.title);
         const level = s.tag === "h3" ? 3 : 2;
-        if (title && /^h[2-6]$/.test(words(s.tag) || "h2"))
-          add({ type: "heading", level, text: title }, ["title"]);
-        link(s.link, title, ["link"]);
+        if (heading && /^h[2-6]$/.test(words(s.tag) || "h2"))
+          add({ type: "heading", level, text: heading }, ["title"]);
+        link(s.link, heading, ["link"]);
         return;
       }
       case "text-editor": {
@@ -92,14 +110,54 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
       case "button-group":
       case "icon-list": {
         const name = element.widgetType === "button-group" ? "buttons" : "items";
-        const entries = (Array.isArray(s[name]) ? s[name] : []) as readonly Settings[];
-        const items: MenuItem[] = entries.flatMap((e) => {
+        const items: MenuItem[] = entries(s[name]).flatMap((e) => {
           const to = (e.link as LinkValue | undefined)?.link;
           return to ? [{ label: words(e.aria) || words(e.text), link: to }] : [];
         });
         if (items.length > 0) add({ type: "links", items }, [name]);
         return;
       }
+      case "icon":
+        link(s.link, words(s.label), ["link"]);
+        return;
+      case "icon-box":
+      case "image-box": {
+        const image = s.image as PictureValue | undefined;
+        if (element.widgetType === "image-box" && image)
+          add(pictureBlock(image, words(s.alt) || words(image.alt)), ["image"]);
+        title(s.title, s.title_tag, "h3", ["title"]);
+        link(s.link, words(s.title) || words(s.description), ["link"]);
+        return;
+      }
+      case "blockquote":
+        link(s.source_url, words(s.author), ["source_url"]);
+        return;
+      case "testimonial":
+      case "team-member": {
+        // The name beside the photo says who it is.
+        const image = s.image as PictureValue | undefined;
+        if (image) add(pictureBlock(image, ""), ["image"], true);
+        if (element.widgetType === "team-member") title(s.name, s.name_tag, "h3", ["name"]);
+        link(s.link, words(s.name), ["link"]);
+        entries(s.social).forEach((e, i) => {
+          link(e.url, words(e.label) || words(e.icon), ["social", i, "url"]);
+        });
+        return;
+      }
+      case "process-steps":
+        entries(s.steps).forEach((e, i) => {
+          title(e.title, s.title_tag, "h3", ["steps", i, "title"]);
+          link(e.link, words(e.title), ["steps", i, "link"]);
+        });
+        return;
+      case "price-list":
+        entries(s.items).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, ""), ["items", i, "image"], true);
+          title(e.title, s.title_tag, "span", ["items", i, "title"]);
+          link(e.link, words(e.title), ["items", i, "link"]);
+        });
+        return;
       case "search-form":
         add({ type: "search" }, ["label"]);
         return;

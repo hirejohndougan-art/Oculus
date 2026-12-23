@@ -28,24 +28,30 @@ export function cssRules(css: string): string[] {
 
 /** Markup with each tag's attributes and classes in alphabetical order, less what only one side writes. */
 export function tidyHtml(html: string): string {
-  return html
-    .replace(/<br \/>\n?/g, "<br>")
-    .replace(/&#039;/g, "&#39;")
-    .replace(/&amp;/g, "&")
-    .replace(
-      /<([a-z0-9]+)((?:\s+[a-zA-Z:-]+(?:="[^"]*")?)+)\s*(\/?)>/g,
-      (_all, tag: string, list: string, end: string) => {
-        const attributes = [...list.matchAll(/\s+([a-zA-Z:-]+)(?:="([^"]*)")?/g)]
-          .filter(([, name = ""]) => !/^data-(id|type|widget|inner)$/.test(name))
-          .map(([, name = "", value]) =>
-            value === undefined
-              ? name
-              : `${name}="${name === "class" ? value.split(/\s+/).sort().join(" ") : value}"`,
-          )
-          .sort();
-        return `<${[tag, ...attributes].join(" ")}${end}>`;
-      },
-    )
-    .replace(/>\s+</g, "><")
-    .trim();
+  return (
+    html
+      .replace(/<br \/>\n?/g, "<br>")
+      // A rating's share of its stars is a class here: the public pages take no inline style.
+      .replace(/ (?:style="width: [\d.]+%"|bpb-stars__row--w\d+)/g, "")
+      // Said by a word of the site's own, which the tests leave empty.
+      .replace(/ \(opens in a new tab\)"/g, '"')
+      .replace(/&#039;/g, "&#39;")
+      .replace(/&amp;/g, "&")
+      .replace(
+        /<([a-z0-9]+)((?:\s+[a-zA-Z:-]+(?:="[^"]*")?)+)\s*(\/?)>/g,
+        (_all, tag: string, list: string, end: string) => {
+          const attributes = [...list.matchAll(/\s+([a-zA-Z:-]+)(?:="([^"]*)")?/g)]
+            .filter(([, name = ""]) => !/^data-(id|type|widget|inner)$/.test(name))
+            .map(([, name = "", value]) =>
+              value === undefined
+                ? name
+                : `${name}="${name === "class" ? value.split(/\s+/).sort().join(" ") : value}"`,
+            )
+            .sort();
+          return `<${[tag, ...attributes].join(" ")}${end}>`;
+        },
+      )
+      .replace(/>\s+</g, "><")
+      .trim()
+  );
 }
