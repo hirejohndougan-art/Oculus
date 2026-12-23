@@ -6,7 +6,9 @@
  * wrote out), a transcript beside it from the captions that follows the
  * playback and can be searched, its chapters, and a link to a moment
  * (`#play=<file>&t=<seconds>` on the record's page). People who may change
- * the record add, replace and remove tracks here; the server decides.
+ * the record add, replace and remove tracks here; the server decides, and
+ * holds the change for approval on a public recording while the approval
+ * step is on (S-523; TrackHolds.tsx).
  *
  * Loaded only when a recording is played (its own chunk). Cue text is shown
  * as plain text (core `cueText`), never as markup.
@@ -21,6 +23,7 @@ import type { StoredFileEntry } from "./FilesPanel";
 import { clock } from "./moments";
 import styles from "./Records.module.css";
 import { t as tr } from "../i18n";
+import { RecordingTrackHolds, trackHoldsKey } from "./TrackHolds";
 
 export interface TrackSummary {
   readonly id: string;
@@ -245,8 +248,12 @@ export default function RecordingPlayer(props: Props) {
         fileId={file.id}
         tracks={list}
         canChange={props.canChange}
-        onChanged={() => queries.invalidateQueries({ queryKey: tracksKey })}
+        onChanged={async () => {
+          await queries.invalidateQueries({ queryKey: tracksKey });
+          await queries.invalidateQueries({ queryKey: trackHoldsKey });
+        }}
       />
+      <RecordingTrackHolds fileId={file.id} />
     </section>
   );
 }
@@ -281,11 +288,17 @@ function TrackList(props: {
     setBusy(true);
     setNotice(undefined);
     try {
-      await api(path, {
+      const saved = await api<{ held?: unknown }>(path, {
         body: { track: { kind, language: kind === "chapters" ? "" : language, label, vtt: text } },
       });
       setText("");
-      setNotice({ tone: "green", text: `Added ${label}.` });
+      setNotice({
+        tone: "green",
+        text:
+          saved.held === undefined
+            ? `Added ${label}.`
+            : tr("admin.records.track_holds.held_add", { label }),
+      });
       await props.onChanged();
     } catch (error) {
       setNotice({ tone: "amber", text: `Nothing was added. ${problemText(error)}` });
@@ -298,8 +311,16 @@ function TrackList(props: {
     setBusy(true);
     setNotice(undefined);
     try {
-      await api(`${path}/${track.id}`, { method: "DELETE" });
-      setNotice({ tone: "green", text: `Removed ${track.label}.` });
+      const removed = await api<{ held?: unknown } | undefined>(`${path}/${track.id}`, {
+        method: "DELETE",
+      });
+      setNotice({
+        tone: "green",
+        text:
+          removed?.held === undefined
+            ? `Removed ${track.label}.`
+            : tr("admin.records.track_holds.held_remove", { label: track.label }),
+      });
       await props.onChanged();
     } catch (error) {
       setNotice({ tone: "amber", text: `${track.label} wasn't removed. ${problemText(error)}` });

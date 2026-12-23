@@ -667,15 +667,16 @@ export type AuditEntry =
   | {
       /**
        * A recording's caption, subtitle, description or chapter track added,
-       * replaced or removed, or removed with its file (S-361, D-363), from
-       * the tracks' own log (0404); scoped like file events.
+       * replaced or removed, or removed with its file (S-361, D-363), or a
+       * change held for approval asked for or decided (S-523), from the
+       * tracks' own log (0404); scoped like file events.
        */
       readonly type: "track";
       readonly at: string;
       readonly actor: string;
       readonly actorName: string | null;
       readonly eventId: string;
-      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly kind: TrackStep;
       readonly recordId: string;
       /** The record's title now; null once it has been deleted. */
       readonly title: string | null;
@@ -1174,6 +1175,22 @@ export const DEFINITION_SUBJECTS = Object.freeze([
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
+/** What the tracks' log says happened (0404), and what was asked and decided of a held change (S-523, 0712). */
+export const TRACK_STEPS = Object.freeze([
+  "added",
+  "replaced",
+  "removed",
+  "removed_with_file",
+  "asked_add",
+  "asked_replace",
+  "asked_remove",
+  "approved",
+  "rejected",
+  "withdrawn",
+  "closed",
+] as const);
+export type TrackStep = (typeof TRACK_STEPS)[number];
+
 /** The steps of a held file change the audit trail shows (S-112). */
 export const FILE_HOLD_STEPS = Object.freeze([
   "asked",
@@ -1369,10 +1386,7 @@ function auditEntryOf(
         type: "track" as const,
         ...base,
         eventId: r.event_id ?? "",
-        kind:
-          (["added", "replaced", "removed", "removed_with_file"] as const).find(
-            (k) => k === r.kind,
-          ) ?? ("replaced" as const),
+        kind: TRACK_STEPS.find((k) => k === r.kind) ?? ("replaced" as const),
         recordId: r.record_id ?? "",
         title: r.title,
         fileId: text(detail.fileId) ?? "",

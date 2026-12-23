@@ -6439,3 +6439,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **Address:** `/sitemap.xml` becomes the index and names `/sitemap.xml?part=1` (the home page and the site's pages) and parts 2 on (records). A sitemap may list only addresses under its own folder, so the parts stay beside it; a number past the last is 404, so only real parts can be kept on disk. `/sitemap.txt` has no index format and redirects to it.
 - **Cut** by the first three characters of record IDs, about 20,000 to a part, so a copy stays under the 4 MB the web server keeps, and every record is in exactly one part. Smaller sites answer as before.
+
+## D-701 — A public recording's caption changes wait for approval in a table of their own (S-523; 2026-12-23, chat L4; answers D-363's and D-523's "not yet")
+
+- **Held:** while the approval step is on, a track added, replaced or removed on a file the public can see becomes a row of `recording_track_holds` (0712); `recording_tracks`, the only table the public pages read, changes when someone with the publish permission approves. The database refuses a public track written without an approval in the same transaction, as 0144 does for files.
+- **Not held:** drafts, and a file whose own upload still waits (its tracks are reviewed with it). With the step off a change is made at once and ends what waited for that track.
+- **Kept:** who asked and decided, in the tracks' own log; the proposed words only while they wait. *Rejected:* a "pending" mark on `recording_tracks`: every public read would have to remember to leave it out.

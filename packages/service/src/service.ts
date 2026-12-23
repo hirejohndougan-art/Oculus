@@ -7850,8 +7850,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
     ...onDemand<RecordingTrackOperations>(
-      async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
-      ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
+      async () =>
+        (await import("./recording-tracks.js")).recordingTrackOperations(
+          run,
+          // Deciding a held track change changes what the public sees (S-523).
+          (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
+        ),
+      [
+        "recordingTracks",
+        "recordingTrack",
+        "saveRecordingTrack",
+        "removeRecordingTrack",
+        "listTrackHolds",
+        "trackHoldText",
+        "approveTrackHold",
+        "rejectTrackHold",
+        "withdrawTrackHold",
+      ],
     ),
     // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
     // D-543), the Fixity report (T-144b2, D-544) and a file's preservation

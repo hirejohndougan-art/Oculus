@@ -706,6 +706,13 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  * - `DELETE /api/records/:id/files/:fileId/tracks/:trackId`: removed (`204`).
  * - `GET /api/records/:id/files/:fileId/tracks/:trackId/vtt`: the track as
  *   `text/vtt`, for a `<track>` (`vttReply`).
+ *
+ * On a public recording while the approval step is on (S-523), a change is
+ * held instead: `202` and `{ held }`. `GET /api/track-holds` (`?after=`,
+ * `?file=`) lists the waiting ones the person may see, `GET
+ * /api/track-holds/:holdId/vtt` gives one's proposed text, and `POST
+ * /api/track-holds/:holdId/approve`, `/reject` (the publish permission) and
+ * `/withdraw` (whoever asked) decide it.
  */
 export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -722,7 +729,52 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
     return { track };
   };
   const base = "/api/records/:id/files/:fileId/tracks";
+  const held = <T>(reply: OculusReply, value: T): T => {
+    reply.status(202);
+    return value;
+  };
+  const queried = (request: OculusRequest, name: string): string | undefined => {
+    const value = request.query[name];
+    if (value !== undefined && typeof value !== "string") throw new Refusal(400, "bad_query");
+    return value;
+  };
   return [
+    {
+      method: "GET",
+      path: "/api/track-holds",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queried(request, "after");
+        const fileId = queried(request, "file");
+        const result = await service.listTrackHolds(context, {
+          ...(after === undefined ? {} : { after }),
+          ...(fileId === undefined ? {} : { fileId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/track-holds/:holdId/vtt",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.trackHoldText(context, request.params.holdId ?? "");
+        return result.ok ? vttReply(result.value.vtt) : refused(result, reply, log);
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      method: "POST",
+      path: `/api/track-holds/:holdId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const id = request.params.holdId ?? "";
+        const result =
+          move === "approve"
+            ? await service.approveTrackHold(context, id)
+            : move === "reject"
+              ? await service.rejectTrackHold(context, id)
+              : await service.withdrawTrackHold(context, id);
+        return result.ok ? { hold: result.value } : refused(result, reply, log);
+      }),
+    })),
     {
       method: "GET",
       path: base,
@@ -744,6 +796,7 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           got.track,
         );
         if (!result.ok) return refused(result, reply, log);
+        if ("held" in result.value) return held(reply, result.value);
         reply.status(201);
         return { track: result.value };
       }),
@@ -760,7 +813,8 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           request.params.trackId ?? "",
           got.track,
         );
-        return result.ok ? { track: result.value } : refused(result, reply, log);
+        if (!result.ok) return refused(result, reply, log);
+        return "held" in result.value ? held(reply, result.value) : { track: result.value };
       }),
     },
     {
@@ -773,6 +827,7 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           request.params.trackId ?? "",
         );
         if (!result.ok) return refused(result, reply, log);
+        if ("held" in result.value) return held(reply, result.value);
         reply.status(204);
         return undefined;
       }),
