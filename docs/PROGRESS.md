@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 05:35 CT · Check run 2026-12-23 3 CT (end note)
+
+- Tested the first 10 held tasks (S-555 to S-472) together: full gate passed, 12,383 tests (ESLint run per package, since the whole tree ran out of memory here). Fixed on their branches: S-472's loanMoves.ts clashing with LoanMoves.tsx, two S-655 lint errors and its 0811 upgrade-test line, S-628's catalog key. John's chats merged those 10 meanwhile; no chat stopped. The next 10 held lines are left to the next check run.
+
 ## 2026-12-23 05:25 CT · Chat L4 (public item pages and statistics, merge held)
 
 - Held: S-618 (0710), S-440c (D-700), S-626 (0711) and S-523 (0712, D-701); S-625 was built here too and John's chat has since merged it. All five merged together in a throwaway branch: 1,513 tests of the parts they touch, types, build, budgets and the first 15 browser tests pass (the browser run was stopped there by its time limit). Merging them clashes only on neighbouring lines and the fingerprint files: run `npm run db:fingerprints` after.
