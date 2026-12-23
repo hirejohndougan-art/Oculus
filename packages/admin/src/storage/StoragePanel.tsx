@@ -23,6 +23,8 @@ interface RecordStorage {
     readonly since: string;
     readonly away: boolean;
   } | null;
+  /** Its moves, oldest first. */
+  readonly history?: readonly { readonly authorisedBy?: string }[];
 }
 
 interface LinkReply {
@@ -202,6 +204,8 @@ export function StoragePanel(props: { readonly recordId: string }) {
   const [busy, setBusy] = useState(false);
   if (where.data === undefined) return null;
   const w = where.data.whereabouts;
+  // Who authorised its latest move (S-634).
+  const authorisedBy = where.data.history?.at(-1)?.authorisedBy;
 
   async function calculate() {
     setBusy(true);
@@ -227,6 +231,9 @@ export function StoragePanel(props: { readonly recordId: string }) {
           <TextLink href={containerPath(w.current.id)}>{w.currentLabel}</TextLink>
           {w.position === null ? "" : `, ${w.position}`} since {w.since}
           {w.away ? t("admin.storage.storage_panel.away_from_its_usual_place") : ""}
+          {authorisedBy === undefined
+            ? ""
+            : t("admin.storage.storage_panel.authorised_by", { name: authorisedBy })}
         </p>
       )}
       <Button variant="secondary" onPress={() => void calculate()} isDisabled={busy}>

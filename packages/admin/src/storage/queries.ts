@@ -25,6 +25,8 @@ export interface StorageLocation {
   readonly barcode?: string;
   readonly profileId?: string;
   readonly agentId?: string;
+  readonly environment?: string;
+  readonly security?: string;
   readonly note?: string;
 }
 

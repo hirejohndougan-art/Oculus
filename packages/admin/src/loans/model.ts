@@ -49,6 +49,16 @@ export interface LoanBody {
   readonly insurance?: string;
   readonly authorisedBy?: string;
   readonly authorisedOn?: string;
+  /** Loan out: where it will be shown, a place record (S-634). */
+  readonly venueId?: string;
+  /** Loan out: what was found out about the request before saying yes (S-634). */
+  readonly assessment?: {
+    readonly assessedBy: string;
+    readonly assessedOn: string;
+    readonly borrower?: string;
+    readonly venue?: string;
+    readonly facilities?: string;
+  };
   readonly note?: string;
   readonly items: readonly LoanItem[];
   /** Present (true) only on the restricted form (D-196). */

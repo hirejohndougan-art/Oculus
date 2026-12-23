@@ -12,6 +12,7 @@ import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, problemText } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
+import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
@@ -249,6 +250,19 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           .
         </Note>
       ) : null}
+      {/* Everything else its objects are booked for (S-634); a day left empty is open. */}
+      {text.status === "closed" ||
+      text.status === "cancelled" ||
+      (text.opensOn.trim() === "" && text.closesOn.trim() === "") ? null : (
+        <BookedNoteLazy
+          recordIds={objects.map((o) => o.recordId).filter((id) => isRecordId(id))}
+          from={text.opensOn.trim() === "" ? text.closesOn : text.opensOn}
+          to={text.closesOn.trim() === "" ? "9999-12-31" : text.closesOn}
+          except={view === undefined ? undefined : { kind: "exhibition", id: view.exhibition.id }}
+          {...(view === undefined ? {} : { without: "exhibition" as const })}
+          nameOf={nameOf}
+        />
+      )}
 
       <div className={styles.grid}>
         <TextInput

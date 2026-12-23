@@ -6368,3 +6368,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **`loanId` on an intake,** only when its reason is `loan_in`: a loan in the person can see, listing every catalogued record the intake names. A reader who can't see the loan isn't told, and saving keeps it (as an exit keeps its intake, D-354).
 - **Values and the policy** are a valuation on each record and a policy naming the loan (D-467 to D-469); without Finances the loan is saved and the person is told.
 - **Rejected:** making the intake inside the loan move (it would need donor permissions to receive a loan).
+
+## D-694 — The smaller Spectrum gaps: two people for a treatment, and one booking check that only warns (S-634; 2026-12-23, chat L3; builds on D-116, D-196, D-466, D-467, D-649, D-690)
+
+- **A treatment is approved by someone other than its proposer,** by the service and by the database (0703), as a deaccession already is. Approvals already given stay. A museum with one person who may publish needs a second to approve.
+- **One booking check** (`GET /api/bookings`) reads uses, planned and installed exhibitions, loans out and open reading-room requests; every screen that books an object shows it. It warns and never refuses. A booking the person may not read is still said, with its kind and days only, so nobody books twice unawares.
+- **Second looks** are a day on the treatment (`recallOn`) or valuation (`revalueOn`); a newer one of the same object answers it. No emails.
+- **New fields are optional and staff only,** in the JSON each thing already is; a loan's venue and assessment are hidden like the rest of what only its managers read.

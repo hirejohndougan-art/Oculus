@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import type { LoanDetail } from "./model";
 
 const Steps = lazy(() => import("./LoanSteps").then((m) => ({ default: m.LoanSteps })));
+const Assess = lazy(() => import("./LoanAssessment").then((m) => ({ default: m.LoanAssessment })));
 const Due = lazy(() => import("./DueLoans").then((m) => ({ default: m.DueLoans })));
 const Agreement = lazy(() => import("./LoanPapers").then((m) => ({ default: m.LoanAgreement })));
 const Receipt = lazy(() => import("./LoanPapers").then((m) => ({ default: m.LoanReceipt })));
@@ -18,6 +19,7 @@ function Loading(props: { readonly children: ReactNode }) {
 export function LoanStepsLazy(props: { readonly detail: LoanDetail }) {
   return (
     <Suspense fallback={null}>
+      {props.detail.loan.direction === "out" ? <Assess detail={props.detail} /> : null}
       <Steps detail={props.detail} />
     </Suspense>
   );

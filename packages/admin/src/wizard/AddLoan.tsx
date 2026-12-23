@@ -14,6 +14,7 @@ import { useNavigate } from "react-router";
 import { t } from "../i18n";
 import { api } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
+import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { useMe } from "../frame/useMe";
@@ -373,6 +374,12 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                     ))}
                   </ul>
                 )}
+                <BookedNoteLazy
+                  recordIds={a.items.map((i) => i.recordId)}
+                  from={a.beginOn}
+                  to={a.endOn}
+                  nameOf={(id) => a.items.find((i) => i.recordId === id)?.title ?? id}
+                />
                 <CatalogPicker
                   label={t("wizard.add_loan.find_item")}
                   want="record"

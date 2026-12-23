@@ -50,10 +50,46 @@ export const REGISTER_COLUMNS = [
   "Materials",
   "Deed of gift",
   "Records",
+  "Deaccessioned",
 ] as const;
 
+/** What the register needs of a deaccession (S-634). */
+export interface RegisterDeaccession {
+  readonly number: string;
+  readonly status: string;
+  readonly recordIds: readonly string[];
+  readonly completedOn?: string;
+}
+
+/**
+ * What of an accession was deaccessioned, in words (S-634): each completed
+ * deaccession naming any of its records, with its day and how many of them;
+ * an approved one not yet carried out says so. Proposed, rejected and
+ * cancelled ones change nothing, so they aren't in the register.
+ */
+export function deaccessionText(
+  accession: Accession,
+  deaccessions: readonly RegisterDeaccession[],
+): string {
+  const ids = new Set(accession.records.map((r) => r.recordId));
+  const total = String(ids.size);
+  return deaccessions
+    .flatMap((d) => {
+      if (d.status !== "completed" && d.status !== "approved") return [];
+      const n = new Set(d.recordIds.filter((id) => ids.has(id))).size;
+      if (n === 0) return [];
+      const what = `${d.number}: ${String(n)} of ${total}`;
+      if (d.status === "approved") return [`${what}, approved, not yet carried out`];
+      return [d.completedOn === undefined ? what : `${what}, ${d.completedOn}`];
+    })
+    .join("; ");
+}
+
 /** One register row as text, in REGISTER_COLUMNS' order. */
-export function registerRow(accession: Accession): string[] {
+export function registerRow(
+  accession: Accession,
+  deaccessions: readonly RegisterDeaccession[] = [],
+): string[] {
   return [
     accession.number.value,
     accession.receivedOn,
@@ -62,6 +98,7 @@ export function registerRow(accession: Accession): string[] {
     accession.materials,
     deedText(accession),
     String(accession.records.length),
+    deaccessionText(accession, deaccessions),
   ];
 }
 
@@ -78,8 +115,11 @@ export function csvCell(value: string): string {
 }
 
 /** The register as CSV, with a header row and CRLF line ends. */
-export function registerCsv(rows: readonly Accession[]): string {
-  const lines = [[...REGISTER_COLUMNS], ...rows.map(registerRow)];
+export function registerCsv(
+  rows: readonly Accession[],
+  deaccessions: readonly RegisterDeaccession[] = [],
+): string {
+  const lines = [[...REGISTER_COLUMNS], ...rows.map((a) => registerRow(a, deaccessions))];
   return lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 

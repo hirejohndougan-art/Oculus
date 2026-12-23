@@ -510,6 +510,41 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
         </Section>
 
+        <Section title={t("admin.accessions.accession_form.authority")}>
+          <TextInput
+            label={t("admin.accessions.accession_form.authorised_by")}
+            help={t("admin.accessions.accession_form.authorised_by_help")}
+            value={draft.authorisedBy}
+            maxLength={200}
+            onChange={(v) => {
+              update({ authorisedBy: v });
+            }}
+            errors={errors.authorisedBy}
+          />
+          <TextInput
+            label={t("admin.accessions.accession_form.authorised_on")}
+            help={`If known. ${DAY_HELP}`}
+            value={draft.authorisedOn}
+            maxLength={10}
+            onChange={(v) => {
+              update({ authorisedOn: v });
+            }}
+            errors={errors.authorisedOn}
+          />
+          <TextInput
+            className={styles.wide}
+            label={t("admin.accessions.accession_form.funding")}
+            help={t("admin.accessions.accession_form.funding_help")}
+            multiline
+            value={draft.funding}
+            maxLength={1000}
+            onChange={(v) => {
+              update({ funding: v });
+            }}
+            errors={errors.funding}
+          />
+        </Section>
+
         <Section title={t("admin.accessions.accession_form.materials")}>
           <TextInput
             className={styles.wide}

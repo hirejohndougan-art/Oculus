@@ -57,6 +57,8 @@ import type { ServiceRefusal, ServiceResult } from "./service.js";
 export interface RecallDue {
   readonly treatmentId: string;
   readonly recordId: string;
+  /** The record's home site, to open it on. */
+  readonly siteId: string | null;
   readonly title: string;
   readonly status: string;
   readonly recallOn: string;
@@ -67,6 +69,7 @@ export interface RecallDue {
 /** One object due a new valuation. Never the amount. */
 export interface RevaluationDue {
   readonly recordId: string;
+  readonly siteId: string | null;
   readonly title: string;
   readonly valuedOn: string;
   readonly revalueOn: string;
@@ -213,9 +216,10 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
         const day = await today(tx, org);
         const by = daysAfter(day, withinDays);
         const recalls = await readTreatmentRecalls(tx, org, by);
-        const seen: (typeof recalls)[number][] = [];
+        const seen: ((typeof recalls)[number] & { siteId: string | null })[] = [];
         for (const r of recalls.slice(0, MAX_CARE_DUE)) {
-          if (isRecordId(r.recordId) && (await sees(checker, r.recordId))) seen.push(r);
+          if (!isRecordId(r.recordId) || !(await sees(checker, r.recordId))) continue;
+          seen.push({ ...r, siteId: (await checker.placeOf(r.recordId))?.siteId ?? null });
         }
         const mayMoney = holdsDonorPermission(access.value, "finances.view");
         const values = mayMoney ? await readRevaluationsDue(tx, org, by) : [];
@@ -236,6 +240,7 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
                 Object.freeze({
                   treatmentId: r.treatmentId,
                   recordId: r.recordId,
+                  siteId: r.siteId,
                   title: titles.get(r.recordId) ?? "",
                   status: r.status,
                   recallOn: r.recallOn,
@@ -248,6 +253,7 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
                   valued.map((v) =>
                     Object.freeze({
                       recordId: v.recordId,
+                      siteId: v.siteId,
                       title: titles.get(v.recordId) ?? "",
                       valuedOn: v.valuedOn,
                       revalueOn: v.revalueOn,

@@ -58,6 +58,8 @@ export interface Treatment {
   readonly afterPhotos?: readonly string[];
   readonly cost?: Money;
   readonly recommendations?: string;
+  /** The day to look at it again (S-634). */
+  readonly recallOn?: string;
   readonly note?: string;
 }
 
@@ -77,6 +79,7 @@ interface ValuationView {
     readonly amount: string;
     readonly currency: string;
     readonly purpose: string;
+    readonly revalueOn?: string;
     readonly note?: string;
   };
   readonly recordedAt: string;
@@ -111,6 +114,7 @@ export interface WorkForm {
   readonly materials: string;
   readonly methods: string;
   readonly recommendations: string;
+  readonly recallOn: string;
   readonly amount: string;
   readonly currency: string;
   readonly note: string;
@@ -127,6 +131,7 @@ export function workForm(tr: Treatment): WorkForm {
     materials: tr.materials ?? "",
     methods: tr.methods ?? "",
     recommendations: tr.recommendations ?? "",
+    recallOn: tr.recallOn ?? "",
     amount: tr.cost?.amount ?? "",
     currency: tr.cost?.currency ?? "USD",
     note: tr.note ?? "",
@@ -167,6 +172,7 @@ export function nextTreatment(
       | "materials"
       | "methods"
       | "recommendations"
+      | "recallOn"
       | "note",
   ) => {
     const v = form[key].trim();
@@ -178,6 +184,7 @@ export function nextTreatment(
   put("materials");
   put("methods");
   put("recommendations");
+  put("recallOn");
   put("note");
   if (extra.withCost && form.amount.trim() !== "") {
     out.cost = { amount: form.amount.trim(), currency: form.currency.trim().toUpperCase() };
@@ -199,6 +206,7 @@ function TreatmentDetails(props: { readonly view: TreatmentView }) {
     line(t("conservation.treatment.materials"), tr.materials),
     line(t("conservation.treatment.methods"), tr.methods),
     line(t("conservation.treatment.recommendations"), tr.recommendations),
+    line(t("conservation.treatment.recall"), tr.recallOn),
     tr.cost === undefined
       ? null
       : line(t("conservation.treatment.cost"), `${tr.cost.amount} ${tr.cost.currency}`),
@@ -308,6 +316,7 @@ function WorkFields(props: {
       | "materials"
       | "methods"
       | "recommendations"
+      | "recallOn"
       | "amount"
       | "currency"
       | "note",
@@ -333,6 +342,7 @@ function WorkFields(props: {
       {text("materials", t("conservation.treatment.materials"), MAX_NOTE, true)}
       {text("methods", t("conservation.treatment.methods"), MAX_NOTE, true)}
       {text("recommendations", t("conservation.treatment.recommendations"), MAX_NOTE, true)}
+      {text("recallOn", t("conservation.treatment.recall_on"), 10)}
       {props.withCost ? (
         <>
           {text("amount", t("conservation.treatment.cost"), 16)}
@@ -417,7 +427,10 @@ function TreatmentActions(props: {
     <div>
       {finished || !props.canEdit ? null : (
         <div className={styles.actions}>
-          {tr.status === "proposed" && props.canPublish && props.userId !== undefined ? (
+          {tr.status === "proposed" &&
+          props.canPublish &&
+          props.userId !== undefined &&
+          props.userId !== tr.proposedBy ? (
             <Button
               variant="secondary"
               isDisabled={busy}
@@ -442,6 +455,10 @@ function TreatmentActions(props: {
           </Button>
         </div>
       )}
+      {/* Two people (S-634): whoever proposed it asks someone else. */}
+      {tr.status === "proposed" && props.canPublish && props.userId === tr.proposedBy ? (
+        <p className={styles.meta}>{t("conservation.treatment.someone_else")}</p>
+      ) : null}
       {open ? (
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>{t("conservation.treatment.record_work")}</legend>
@@ -635,6 +652,7 @@ function AddValuation(props: { readonly recordId: string; readonly onDone: () =>
     amount: "",
     currency: "USD",
     purpose: "insurance",
+    revalueOn: "",
     note: "",
   });
   const [problem, setProblem] = useState<string | null>(null);
@@ -656,6 +674,7 @@ function AddValuation(props: { readonly recordId: string; readonly onDone: () =>
             amount: form.amount.trim(),
             currency: form.currency.trim().toUpperCase(),
             purpose: form.purpose,
+            ...(form.revalueOn.trim() === "" ? {} : { revalueOn: form.revalueOn.trim() }),
             ...(form.note.trim() === "" ? {} : { note: form.note.trim() }),
           },
         },
@@ -721,6 +740,14 @@ function AddValuation(props: { readonly recordId: string; readonly onDone: () =>
         }}
       />
       <TextInput
+        label={t("conservation.valuation.revalue_on")}
+        value={form.revalueOn}
+        onChange={(revalueOn) => {
+          set({ revalueOn });
+        }}
+        maxLength={10}
+      />
+      <TextInput
         label={t("conservation.valuation.note")}
         value={form.note}
         onChange={(note) => {
@@ -777,6 +804,11 @@ export function RecordValuations(props: { readonly recordId: string; readonly ca
                 valuer: v.valuation.valuer,
                 purpose: t(`conservation.purpose.${v.valuation.purpose}`),
               })}
+              {v.valuation.revalueOn === undefined ? null : (
+                <div className={styles.meta}>
+                  {t("conservation.valuation.revalue", { on: v.valuation.revalueOn })}
+                </div>
+              )}
               {v.valuation.note === undefined ? null : <div>{v.valuation.note}</div>}
             </li>
           ))}

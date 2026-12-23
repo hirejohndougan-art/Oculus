@@ -74,6 +74,10 @@ export interface Accession {
   readonly accessRestriction?: AccessRestriction;
   readonly deedStatus: string;
   readonly deedSignedOn?: string;
+  /** Who authorised the acquisition, when, and where its money came from (S-634). */
+  readonly authorisedBy?: string;
+  readonly authorisedOn?: string;
+  readonly funding?: string;
   readonly records: readonly AccessionLink[];
   readonly note?: string;
 }
@@ -163,6 +167,9 @@ export interface AccessionDraft {
   readonly restrictions: string;
   readonly deedStatus: string;
   readonly deedSignedOn: string;
+  readonly authorisedBy: string;
+  readonly authorisedOn: string;
+  readonly funding: string;
   readonly records: readonly AccessionLink[];
   readonly note: string;
 }
@@ -181,6 +188,9 @@ export function emptyDraft(numberType: string): AccessionDraft {
     restrictions: "",
     deedStatus: "missing",
     deedSignedOn: "",
+    authorisedBy: "",
+    authorisedOn: "",
+    funding: "",
     records: [],
     note: "",
   };
@@ -201,6 +211,9 @@ export function draftOf(accession: Accession): AccessionDraft {
     restrictions: accession.restrictions ?? "",
     deedStatus: accession.deedStatus,
     deedSignedOn: accession.deedSignedOn ?? "",
+    authorisedBy: accession.authorisedBy ?? "",
+    authorisedOn: accession.authorisedOn ?? "",
+    funding: accession.funding ?? "",
     records: accession.records,
     note: accession.note ?? "",
   };
@@ -226,6 +239,9 @@ export function accessionInput(draft: AccessionDraft): Record<string, unknown> {
   };
   if (draft.restrictions.trim() !== "") out.restrictions = draft.restrictions;
   if (draft.note.trim() !== "") out.note = draft.note;
+  if (draft.authorisedBy.trim() !== "") out.authorisedBy = draft.authorisedBy.trim();
+  if (draft.authorisedOn.trim() !== "") out.authorisedOn = draft.authorisedOn.trim();
+  if (draft.funding.trim() !== "") out.funding = draft.funding.trim();
   if (draft.deedStatus === "signed" && draft.deedSignedOn.trim() !== "") {
     out.deedSignedOn = draft.deedSignedOn.trim();
   }
@@ -249,6 +265,9 @@ export type FieldKey =
   | "restrictions"
   | "deedStatus"
   | "deedSignedOn"
+  | "authorisedBy"
+  | "authorisedOn"
+  | "funding"
   | "records"
   | "note";
 
@@ -262,6 +281,9 @@ const FIELD_OF_PATH: Readonly<Record<string, FieldKey>> = {
   restrictions: "restrictions",
   deedStatus: "deedStatus",
   deedSignedOn: "deedSignedOn",
+  authorisedBy: "authorisedBy",
+  authorisedOn: "authorisedOn",
+  funding: "funding",
   records: "records",
   note: "note",
 };

@@ -32,7 +32,7 @@ The filters ("Number, donor or materials", "Deed of gift", "How it was acquired"
 1. Choose **Accessions**, then **Log an accession**.
 2. **Donor.** Either pick "Someone who has given before", or type a name under "Find the donor in the catalog" and press **Search** (or Enter; Enter never saves the form), then choose the match. Only people and organizations are offered. "Donor's name" and "Donor's agent record ID" are filled in for you.
 3. **When and how.** "Accession number", "Number type" (your organization's staff-only number types), "Date received" (write it as 2026-11-30), and "How it was acquired" (Gift, Purchase, Bequest, Transfer, Field collection, Found in the collection, Other).
-4. **Materials.** Describe the whole group as it arrived.
+4. **Authority and funding** (optional). "Authorised by" is the person or committee who agreed to take it in, with the day. "Funding" is where the money came from, such as a fund or a grant; leave out amounts. Then **Materials**: describe the whole group as it arrived.
 5. **Restrictions.** "Access restriction" is **None**, **Closed until a date** (then fill in "Closed until") or **Staff and researchers only** (no end date; it holds until someone changes it to None). "Notes about restrictions" is for what the donor asked for, in their words. **The notes hold nothing back**: only the Access restriction setting does.
 6. **Deed of gift.** "Deed status": Deed missing, Sent for signature, Signed or Not needed. If Signed, you may add "Signed on". Oculus refuses to mark a gift "Not needed", because a gift passes ownership by a signed deed.
 7. **Records cataloged from it.** Search for a record and choose **Add <title>**, or **Add a record by its ID**. **Remove record N** takes one off. A record can't be listed twice on one accession.
@@ -97,9 +97,14 @@ On an accession's deed page (**Deeds of gift**, then the accession's number), wh
 These are built or being built, and described in your install's notes, but **not available yet**. Don't promise them to donors.
 
 - **An online deed form** that a donor fills in on a tablet or from a one-time link, signing with a finger, a stylus or a typed name. Oculus keeps the answers, the signature, the time and a fixed PDF, and files the PDF on the accession. Deed wording comes from approved **templates**, and nothing a donor sees goes live until the Society approves the wording (and its attorney has reviewed it). A Spanish version is a draft.
-- A **thank-you letter** and a **printed accession register**.
+- A **thank-you letter** and a **printed accession register**. The register's last column says what was deaccessioned from each accession, and when.
 - A fuller **audit trail** of deed scans.
 - The two sets of accession screens (Accessions, and "Intake" with Donor links and Signed forms) will be joined.
+
+## Treatments and valuations due a second look
+
+- A **conservation treatment** can say when to look at the object again ("Look at it again on"), and a **valuation** can say when to value it again. **Due a second look**, in the sidebar under storage, lists the ones near or past their day. A newer treatment or valuation takes the object off the list. Valuations are listed only for people with the Finances permission, without amounts.
+- **The person who proposes a treatment can't approve it.** Someone else who may publish the record does.
 
 ## Loans
 
@@ -108,6 +113,7 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 **A loan out, start to finish** (each step is on the loan's own page, under **Next steps**):
 
 1. **Lend an item** (Guided wizards) records the request.
+   **Venue and assessment** (optional) is where you say which place it will be shown at, and what you found out about the borrower, the venue and its facilities before saying yes. People who may only view the loan don't see it.
 2. **Print the loan agreement** fills in your own wording. Change that wording at **See the wording**; the starter is a place to begin, not legal advice.
 3. **Record the signed agreement** marks the loan as agreed. Nothing can leave before that.
 4. **Send the items out** records each item's condition, where it goes and the day, then offers the receipt.
@@ -119,4 +125,5 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 
 - **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
 - **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).
+- **Already booked on these days** appears wherever you choose objects for certain days (a loan out, an exhibition, a use of the collection, a reading-room request) when one of them is already booked for something else. It is a warning: you can still save. If you may not open the other booking, you see its kind and days only.
 - A cancelled loan stays cancelled, and a loan in can't become a loan out: record a new loan.

@@ -54,6 +54,8 @@ export interface MoveAnswers {
   /** Where in the new place the items sit ("Folder 3"). */
   readonly position: string;
   readonly note: string;
+  /** Who authorised the move (S-634). */
+  readonly authorisedBy: string;
 }
 
 const EMPTY: MoveAnswers = Object.freeze({
@@ -65,6 +67,7 @@ const EMPTY: MoveAnswers = Object.freeze({
   returnOn: "",
   position: "",
   note: "",
+  authorisedBy: "",
 });
 
 /** The reasons offered, in plain words; the temporary ones may give a return day. */
@@ -129,7 +132,7 @@ export const MOVE_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "note",
     question: "Anything to note about the move?",
-    why: "Who moved it, how it was packed, or why, kept with each item's move.",
+    why: "Who authorised it, who moved it, how it was packed, or why, kept with each item's move.",
     required: false,
     allowNotSure: true,
   },
@@ -196,7 +199,10 @@ export function itemMoves(
     if (!notSure.includes("position") && a.position.trim() !== "") {
       move.position = a.position.trim().slice(0, 200);
     }
-    if (!notSure.includes("note") && a.note.trim() !== "") move.note = a.note.trim().slice(0, 2000);
+    if (!notSure.includes("note")) {
+      if (a.note.trim() !== "") move.note = a.note.trim().slice(0, 2000);
+      if (a.authorisedBy.trim() !== "") move.authorisedBy = a.authorisedBy.trim().slice(0, 200);
+    }
     return [move];
   });
 }
@@ -252,7 +258,12 @@ export function moveAnswerText(step: WizardStep, a: MoveAnswers): string {
     case "position":
       return a.position.trim();
     case "note":
-      return a.note.trim();
+      return [
+        a.note.trim(),
+        a.authorisedBy.trim() === "" ? "" : `authorised by ${a.authorisedBy.trim()}`,
+      ]
+        .filter((x) => x !== "")
+        .join("; ");
     default:
       return "";
   }
@@ -661,15 +672,26 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
             );
           default:
             return (
-              <TextInput
-                label={t("admin.wizard.move.note")}
-                value={a.note}
-                multiline
-                maxLength={2000}
-                onChange={(v) => {
-                  set({ ...a, note: v });
-                }}
-              />
+              <>
+                <TextInput
+                  label={t("admin.wizard.move.authorised_by")}
+                  help={t("admin.wizard.move.authorised_help")}
+                  value={a.authorisedBy}
+                  maxLength={200}
+                  onChange={(v) => {
+                    set({ ...a, authorisedBy: v });
+                  }}
+                />
+                <TextInput
+                  label={t("admin.wizard.move.note")}
+                  value={a.note}
+                  multiline
+                  maxLength={2000}
+                  onChange={(v) => {
+                    set({ ...a, note: v });
+                  }}
+                />
+              </>
             );
         }
       }}

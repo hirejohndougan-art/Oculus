@@ -50,6 +50,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_form.what_the_donor_asked_for":
     "What the donor asked for, in their words. Notes hold nothing back.",
   "admin.accessions.accession_form.deed_of_gift": "Deed of gift",
+  "admin.accessions.accession_form.authority": "Authority and funding",
+  "admin.accessions.accession_form.authorised_by": "Authorised by",
+  "admin.accessions.accession_form.authorised_by_help":
+    "The person or committee who agreed to take it in.",
+  "admin.accessions.accession_form.authorised_on": "Authorised on",
+  "admin.accessions.accession_form.funding": "Funding",
+  "admin.accessions.accession_form.funding_help":
+    "Where the money came from: a fund, a grant, a donor. Leave out amounts.",
   "admin.accessions.accession_form.deed_status": "Deed status",
   "admin.accessions.accession_form.a_missing_or_unsigned_deed":
     "A missing or unsigned deed holds the records back from the public site.",
@@ -373,6 +381,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.printouts.1_accession": "1 accession",
   "admin.accessions.printouts.no_accessions_received_in_these":
     "No accessions received in these days.",
+  "admin.accessions.printouts.no_deaccessions":
+    "Deaccessions couldn't be read, so the last column is empty.",
   "admin.accessions.printouts.accessions_in_the_order_received": "Accessions in the order received",
   "admin.accessions.printouts.staff_only_this_register_names":
     "Staff only: this register names donors. Keep printed copies with the accession files.",
@@ -1044,6 +1054,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, =0 {Send reminders} one {Send a reminder for # loan} other {Send reminders for # loans}}",
   "admin.loans.due.no_mail":
     "Oculus can't send reminders until email is set up in System settings.",
+  "admin.loans.assess.title": "Venue and assessment",
+  "admin.loans.assess.none": "The request hasn't been assessed yet.",
+  "admin.loans.assess.start": "Assess the request",
+  "admin.loans.assess.change": "Change the assessment",
+  "admin.loans.assess.save": "Save the assessment",
+  "admin.loans.assess.venue_place": "Where it will be shown",
+  "admin.loans.assess.find_place": "Find the venue among your places",
+  "admin.loans.assess.take_off": "Take it off",
+  "admin.loans.assess.borrower": "About the borrower",
+  "admin.loans.assess.borrower_help": "Who they are, and how earlier loans to them went.",
+  "admin.loans.assess.venue": "About the venue",
+  "admin.loans.assess.venue_help": "The building, the room and who can reach the item.",
+  "admin.loans.assess.facilities": "Its facilities",
+  "admin.loans.assess.facilities_help":
+    "Temperature and damp, light, cases, locks, alarms and fire protection.",
+  "admin.loans.assess.by": "Assessed by",
+  "admin.loans.assess.on": "Assessed on",
+  "admin.loans.assess.unseen": "A record you can't open",
   "admin.loans.steps.title": "Next steps",
   "admin.loans.steps.stale":
     "Someone saved this loan since you opened it. Reload it and try again.",
@@ -3586,6 +3614,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Letters and digits, with . _ or - between them. No two containers share one.",
   "admin.storage.storage.container_profile": "Container profile",
   "admin.storage.storage.staff_note": "Staff note",
+  "admin.storage.storage.environment": "Environment",
+  "admin.storage.storage.environment_help":
+    "Temperature, damp, light, and how it is watched. What is inside it shares it.",
+  "admin.storage.storage.security": "Security",
+  "admin.storage.storage.security_help": "Locks, alarms and who holds the key. Staff only.",
   "admin.storage.storage.save": "Save",
   "admin.storage.storage.cancel": "Cancel",
   "admin.storage.storage.container_profiles": "Container profiles",
@@ -3623,6 +3656,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.a_record": "A record",
   "admin.storage.storage_panel.storage": "Storage",
   "admin.storage.storage_panel.no_location_recorded_yet": "No location recorded yet.",
+  "admin.storage.storage_panel.authorised_by": ", move authorised by {name}",
   "admin.storage.storage_panel.away_from_its_usual_place": " (away from its usual place)",
   "admin.storage.storage_panel.calculate_extent": "Calculate extent",
   "admin.storage.storage_panel.none_of_this_or_what":
@@ -5293,6 +5327,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.move.moved_on": "Moved on",
   "admin.wizard.move.position": "Folder, drawer or slot",
   "admin.wizard.move.note": "Note on the move",
+  "admin.wizard.move.authorised_by": "Authorised by",
+  "admin.wizard.move.authorised_help":
+    "Who said it may move. Kept with each item's move, not with a box's.",
   "admin.wizard.move.nothing_to_move": "Say what is moving and where it goes first.",
   "admin.wizard.move.some_refused":
     "These weren't moved. Nothing else needs doing for the ones that were: move these on their own once the problem is fixed.",
@@ -6225,4 +6262,31 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.uses.book.already": "This request is already a booked visit.",
   "admin.uses.book.open_uses": "Open Use of collections",
   "admin.uses.book.save": "Book the visit",
+  // What objects are already booked for, and what is due a second look (S-634).
+  "bookings.title": "Already booked on these days",
+  "bookings.lead": "You can still save. Check with whoever made the other booking first.",
+  "bookings.line": "{object}: {what}, {days}",
+  "bookings.kind.use": "a use of the collection",
+  "bookings.kind.exhibition": "in an exhibition",
+  "bookings.kind.loan": "on a loan out",
+  "bookings.kind.reading_room": "asked for in the reading room",
+  "bookings.days": "{from} to {until}",
+  "bookings.open": "from {from}, no end yet",
+  "bookings.unchecked": "Oculus couldn't check whether these are already booked.",
+  "care_due.title": "Due a second look",
+  "care_due.lead":
+    "Objects whose treatment said to look at them again, and objects due a new valuation. A newer treatment or valuation takes an object off the list.",
+  "care_due.within": "Due within",
+  "care_due.object": "Object",
+  "care_due.day": "Due",
+  "care_due.past": "Past its day",
+  "care_due.untitled": "Untitled",
+  "care_due.treatments": "Treatments to look at again",
+  "care_due.treatments_none": "No treatments are due a second look.",
+  "care_due.treatment_status": "Treatment",
+  "care_due.valuations": "Objects to value again",
+  "care_due.valuations_none": "No valuations are due.",
+  "care_due.last_valued": "Last valued",
+  "care_due.more": "More are due than fit on one list; the soonest are shown.",
+  "care_due.not_permitted": "You need to view records on a site to see this.",
 });
