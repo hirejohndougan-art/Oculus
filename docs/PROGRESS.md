@@ -4,6 +4,19 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 11:30 CT · Chat L9: five tasks built and held
+
+- S-495 (screens for sync keys and links), S-497 (a sync copy the other side reviews waits in its queue), T-127 (the stopped update job's email never went on shared hosting: fixed), S-599 (the saved owner's sign-in in the change log), S-540 (a transfer folder of each organization's own for Archivematica, and a question before a bag is sent again; the check against a real one needs John). Migrations 0760 to 0762, D-750 to D-752. Nothing merged.
+- All five together on main 744e8eb46: 12,931 tests passed, 4 failed: one real (S-495's address wasn't reserved, since fixed), three from one timeout under load (54 of 54 pass alone). Filed S-747: the reading room never forgets old names on a real server.
+
+## 2026-12-23 11:00 CT · T-200d3 and T-200e (John's Blueprint chat)
+
+- T-200 is fully built. Held on `autopilot/T-200`: recordings and file downloads; chart, video, text path and back to top. Whole suite 12,926 pass; types, lint of what changed, build and budgets pass; looked at in Chromium at desktop and phone size. Browser (e2e) tests, audit and licenses not run again.
+
+## 2026-12-23 11:00 CT · Check run 2026-12-23 9 CT (end note)
+
+- Tested held lines S-619 to T-127 together (full suite 12,643 passed; lint, types, build, budgets passed; two failures). Meanwhile John's chat merged or took up all of them, so no batch was reported; the two gaps left (S-495's reserved route name, S-525's upload without S-602's hold) are noted in HELD.md for that merge. No chat stopped; L10 and L11 building, L12 and L13 not yet started.
+
 ## 2026-12-23, chat L8: five tasks built and held
 
 S-442 (confirming it's you with the organization's own account, always with Oculus's own code), S-443 (a provider's addresses and keys kept an hour, public addresses only, a limit on starts), S-444 (seeing and untying a person's provider account), S-445 and S-496 (the secret-key change re-seals the sign-in providers' secrets, staff's and visitors', the sync links' keys and Archivematica's). Nothing merged. One stack ending at autopilot/S-496: merging that one brings all five; migrations 0750 to 0752, D-740 to D-743. Types, lint of the changed files, build and budgets pass; the full gate and the browser tests were not run, as the rules leave them to the check run. In the last wider runs on the stack 1,099 of 1,100 tests passed; first-setup's S-055 test ran past its 30-second limit under load and passed alone (it is nearly as slow on main). No real Google or Microsoft account was tried, only a made-up provider, and there is no simulated shared host to time S-443 on: the tests count requests instead. Not built: the same hour's keeping for visitors' Google and Microsoft sign-ins.
