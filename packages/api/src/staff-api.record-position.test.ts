@@ -4,8 +4,11 @@
 // is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
+import { ADMIN_CSP } from "./admin-files.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { mapTileOriginReader } from "./map-tile-origin.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeObject, makeWorld, type World } from "./staff-api.fixtures.js";
@@ -36,11 +39,11 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "PUT", as: string, body?: unknown) {
+async function call(method: "GET" | "PUT", as: string, body?: unknown, more = "") {
   const token = tokens[as] ?? "";
   const res = await app.inject({
     method,
-    url: `/api/records/${item}/position`,
+    url: `/api/records/${item}/position${more}`,
     headers: {
       origin: SAME_ORIGIN.origin,
       [SITE_HEADER]: w.a1,
@@ -72,5 +75,89 @@ describe("a record's position over HTTP (S-493)", () => {
     expect((await call("GET", "stranger")).status).toBe(404);
     const off = await call("PUT", "root", { position: null });
     expect(off.json.position).toBeNull();
+  });
+
+  it("gives the map it is picked on, to someone who may change it (S-493b)", async () => {
+    const map = await call("GET", "root", undefined, "/map");
+    expect(map.status).toBe(200);
+    expect(map.json).toEqual({
+      tiles: {
+        template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        attribution: "© OpenStreetMap contributors",
+        attributionUrl: "https://www.openstreetmap.org/copyright",
+        maxZoom: 19,
+      },
+      linkedPlace: null,
+    });
+    expect((await call("GET", "stranger", undefined, "/map")).status).toBe(404);
+  });
+
+  it("lets the admin's pages show the map provider's pictures, from its one host only (S-493b, D-640)", async () => {
+    const page = { type: "text/html; charset=utf-8", body: Buffer.from("<!doctype html>") };
+    const script = { type: "text/javascript; charset=utf-8", body: Buffer.from("1") };
+    const admin = await buildServer({
+      env: TEST_ENV,
+      admin: {
+        origin: SAME_ORIGIN.origin,
+        files: new Map([
+          ["/index.html", page],
+          ["/assets/x.js", script],
+        ]),
+        imageOrigin: mapTileOriginReader(w.db),
+      },
+    });
+    const policy = async (url = "/") => {
+      const res = await admin.inject({
+        method: "GET",
+        url,
+        headers: { host: new URL(SAME_ORIGIN.origin).host },
+      });
+      expect(res.statusCode, url).toBe(200);
+      return String(res.headers["content-security-policy"]);
+    };
+    const as = { organizationId: w.a, actor: `user:${w.root}` as const, siteId: w.a1 };
+    const current = await w.service.readSystemSettings(as);
+    if (!current.ok) throw new Error("no settings");
+    let version = current.value.version;
+    const change = async (mapTiles?: unknown) => {
+      const settings = {
+        ...current.value.settings,
+        ...(mapTiles === undefined ? {} : { mapTiles }),
+      };
+      const done = await w.service.changeSystemSettings(as, settings, {
+        expectedVersion: version,
+      });
+      if (!done.ok) throw new Error(JSON.stringify(done.issues));
+      version = done.value.version;
+    };
+    const provider = (template: string) => ({
+      template,
+      attribution: "© Invented Maps",
+      maxZoom: 18,
+    });
+    try {
+      expect(await policy()).toContain("img-src 'self' data: https://tile.openstreetmap.org;");
+      await change(provider("https://tiles.example.org:8443/a/{z}/{x}/{y}.png?key=public"));
+      for (const url of ["/", "/items", "/sites/x"]) {
+        const csp = await policy(url);
+        expect(csp).toContain("img-src 'self' data: https://tiles.example.org:8443;");
+        // Nothing else is loosened.
+        expect(csp.replace(" https://tiles.example.org:8443", "")).toBe(ADMIN_CSP);
+      }
+      expect(await policy("/assets/x.js")).toBe(ADMIN_CSP);
+      // No maps, or a stored provider core refuses: no other host at all.
+      await change(null);
+      expect(await policy()).toBe(ADMIN_CSP);
+      const refused = JSON.stringify(provider("https://{x}.example.org/{z}/{y}.png"));
+      await w.db.execute(sql`
+        UPDATE public.system_settings SET version = version + 1, changed_at = now(),
+          settings = jsonb_set(settings, '{mapTiles}', ${refused}::jsonb)`);
+      version += 1;
+      expect(await policy()).toBe(ADMIN_CSP);
+      await change();
+      expect(await policy()).toContain("https://tile.openstreetmap.org;");
+    } finally {
+      await admin.close();
+    }
   });
 });

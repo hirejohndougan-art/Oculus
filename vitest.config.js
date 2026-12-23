@@ -101,6 +101,10 @@ export default defineConfig({
       "@oculus/core/collection-use": fileURLToPath(
         new URL("./packages/core/src/collection-use.ts", import.meta.url),
       ),
+      // The position picker's map (S-493b, D-640): loaded only with the picker.
+      "@oculus/core/map-picker": fileURLToPath(
+        new URL("./packages/core/src/map-picker.ts", import.meta.url),
+      ),
       "@oculus/core/map-points": fileURLToPath(
         new URL("./packages/core/src/map-points.ts", import.meta.url),
       ),

@@ -5408,6 +5408,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The map it is picked on (S-493b, D-640): the tile provider and where to open.
+      method: "GET",
+      path: "/api/records/:id/position/map",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordPositionMap(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/records/:id/position",
       handler: signedIn("write", true, async (request, reply, { context }) => {

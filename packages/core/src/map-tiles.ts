@@ -234,7 +234,7 @@ export interface MapLayout {
 }
 
 /** A point in world pixels at zoom `z` (Web Mercator, 256-pixel tiles). */
-function worldPixel(point: MapPoint, z: number): { x: number; y: number } {
+export function worldPixel(point: MapPoint, z: number): { x: number; y: number } {
   const scale = TILE_SIZE * 2 ** z;
   const lat = (Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, point.lat)) * Math.PI) / 180;
   return {

@@ -11,6 +11,7 @@ import {
   isSiteId,
   isUserId,
   type OrganizationId,
+  type RecordId,
 } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -80,6 +81,57 @@ export async function readRecordPosition(
     setBy: row.set_by,
     setAt: row.set_at,
   });
+}
+
+/** A place a record links to, with its own coordinates. */
+export interface LinkedPlacePoint {
+  readonly placeId: RecordId;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/**
+ * The places the record links to that have coordinates, in stored order as
+ * 0629 reads them, at most 10: where the position picker opens for a record
+ * with no position yet (S-493b, D-640). The caller checks who may see each.
+ */
+export async function readLinkedPlacePoints(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+): Promise<readonly LinkedPlacePoint[]> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return [];
+  const rows = await db.rows<{ id: string; latitude: number; longitude: number }>(sql`
+    SELECT pl.id::text AS id, pl.latitude, pl.longitude
+    FROM (
+      SELECT v.rid, min(v.n) AS n
+      FROM (
+        SELECT CASE WHEN (j.rid #>> '{}')
+                           ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN (j.rid #>> '{}')::uuid END AS rid,
+               j.n
+        FROM public.records r
+        CROSS JOIN LATERAL jsonb_path_query(r.fields,
+               'strict $.** ? (@.recordId.type() == "string").recordId')
+             WITH ORDINALITY AS j(rid, n)
+        WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid) v
+      WHERE v.rid IS NOT NULL
+      GROUP BY v.rid) links
+    JOIN public.records pl
+      ON pl.organization_id = ${organizationId}::uuid AND pl.id = links.rid
+    WHERE pl.kind = 'place' AND pl.latitude IS NOT NULL AND pl.longitude IS NOT NULL
+    ORDER BY links.n
+    LIMIT 10`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        placeId: r.id as RecordId,
+        latitude: r.latitude,
+        longitude: r.longitude,
+      }),
+    ),
+  );
 }
 
 /** Sets or changes the record's position (0628 checks the ranges and the precision). */

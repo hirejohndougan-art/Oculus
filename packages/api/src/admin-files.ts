@@ -18,6 +18,8 @@
  *   `default-src 'none'`: scripts, styles, fonts and images from the admin's
  *   own origin only (no inline script or style, no third party), `data:`
  *   images (the set-up QR code may use one), fetches to the same origin,
+ *   the pages alone also images from the map tile provider's one host in
+ *   the System settings (S-493b, D-640: the position picker's map),
  *   no framing, no forms posted anywhere, no `<base>`. The API's replies
  *   keep their own policy unchanged. `Cache-Control: no-store` stays on
  *   these too (caching is a later decision, D-058).
@@ -41,6 +43,30 @@ export const ADMIN_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.f
   "cache-control": "no-store",
   "cross-origin-opener-policy": "same-origin",
 });
+
+/** An https origin a policy may name (as pages.ts's own check for the public pages). */
+const HTTPS_ORIGIN =
+  /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
+
+/**
+ * The headers an admin page is sent with when the install has a map tile
+ * provider (S-493b, D-640): images from that one origin too, nothing else
+ * loosened. Anything that isn't a bare https origin adds nothing. The
+ * Referrer-Policy stays `no-referrer`: the picker's own images say what
+ * they send (the admin's origin, which tile providers ask for).
+ */
+export function adminPageHeaders(imageOrigin: unknown): Readonly<Record<string, string>> {
+  if (typeof imageOrigin !== "string" || !HTTPS_ORIGIN.test(imageOrigin)) {
+    return ADMIN_SECURITY_HEADERS;
+  }
+  return Object.freeze({
+    ...ADMIN_SECURITY_HEADERS,
+    "content-security-policy": ADMIN_CSP.replace(
+      "img-src 'self' data:;",
+      `img-src 'self' data: ${imageOrigin};`,
+    ),
+  });
+}
 
 /** The file types the admin's build may hold, with what they are served as. */
 export const ADMIN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({

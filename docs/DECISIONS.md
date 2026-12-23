@@ -6296,3 +6296,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - A new page block `recordmap` (`{ heading?, linkedPlaces?: true }`) draws every point `public_record_points` gives (D-637, D-638) through `clustersForMap`: the closest zoom at which at most 50 clusters fit D-179's 768 × 512 SVG. A cluster links to the list; a single pin to its record. More than 5,000 points: no picture, a note to filter.
 - Filters `map-type` and `map-decade`, and the list's `map-page`, are plain links in the page address; every records map on a page shares them. Types and years come from the public search rows (`mapDocumentsOfSite`, written from public output only, D-155); titles are read through the public reader for the 24 records listed only. The list names no places (D-484 left this to S-494): a blurred record's place is never named on the map.
 - Linked-place points need "Use linked places" and a public-output link to the place (D-638), checked for at most 100 records a visit; past that the page says some aren't shown. Loaded with `import()` (start-up module budget).
+
+## D-640 — The admin's pages may show pictures from the map provider's one host, for the position picker (S-493b part 2; John, 2026-12-22: yes; S-493b chat)
+
+- Each page of the admin names the System settings' tile provider's origin (D-179) in `img-src`, read when the page is sent; no other file, directive or host is loosened. No maps, a provider core refuses, or no answer in a second: the policy stays as it was.
+- The whole admin is one page, so the policy can't be loosened for the picker's screen alone; a provider changed in System settings holds from the next page load.
+- The page stays `no-referrer`; only the tile images send the admin's origin, which OpenStreetMap's policy asks for. Nothing is fetched until someone opens the map, and then only the tiles shown.
+- Rejected: proxying tiles through Oculus (D-179); a script map library (a dependency for one panel).

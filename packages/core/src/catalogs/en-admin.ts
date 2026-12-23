@@ -2263,7 +2263,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.map_settings.loading": "Loading…",
   "admin.settings.map_settings.maps": "Maps",
   "admin.settings.map_settings.a_page_s_map_block":
-    "A page's map block shows its places on map tiles from the provider chosen here. The provider's server sees the address of everyone who views a page with a map, so say so in the site's privacy notice. Without a provider, a map block shows only its list of places.",
+    "A page's map block shows its places on map tiles from the provider chosen here. The provider's server sees the address of everyone who views a page with a map, so say so in the site's privacy notice. Staff who pick a record's position on a map are shown the same provider's map. Without a provider, a map block shows only its list of places and positions are typed.",
   "admin.settings.map_settings.map_tiles": "Map tiles",
   "admin.settings.map_settings.tile_address_required": "Tile address (required)",
   "admin.settings.map_settings.an_https_address_with_z":
@@ -5264,6 +5264,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "position.precision.exact": "shown exactly",
   "position.precision.blurred": "blurred to about a kilometre",
   "position.precision.hidden": "not shown",
+  "position.pick": "Pick on a map",
+  "position.pick_close": "Close the map",
+  "position.map.loading": "Opening the map…",
+  "position.map.none":
+    "Maps are turned off in System settings, so type the latitude and longitude instead.",
+  "position.map.label": "Map to pick the position on",
+  "position.map.help":
+    "Click or tap the spot. Drag to move the map; double-click to zoom in. With the keyboard: arrow keys move it, + and − zoom, and Enter picks the spot in the middle.",
+  "position.map.zoom_in": "Zoom in",
+  "position.map.zoom_out": "Zoom out",
+  "position.map.pick_middle": "Pick the middle of the map",
+  "position.map.picked": "Picked {latitude}, {longitude}. Save the position to keep it.",
+  "position.map.no_pictures":
+    "The map's pictures didn't load. Reload the page if the map provider was just changed in System settings; you can still type the latitude and longitude.",
   "position.save": "Save the position",
   "position.saved": "Position saved.",
   "position.clear": "Take the position off",

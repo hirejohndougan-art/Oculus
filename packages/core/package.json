@@ -48,6 +48,10 @@
       "types": "./dist/collection-use.d.ts",
       "import": "./dist/collection-use.js"
     },
+    "./map-picker": {
+      "types": "./dist/map-picker.d.ts",
+      "import": "./dist/map-picker.js"
+    },
     "./map-points": {
       "types": "./dist/map-points.d.ts",
       "import": "./dist/map-points.js"
