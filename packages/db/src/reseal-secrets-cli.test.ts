@@ -2,7 +2,7 @@
 // invented people and fake keys that protect nothing.
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { OrganizationId, SiteId, UserId } from "@oculus/core";
+import type { OrganizationId, UserId } from "@oculus/core";
 import { acceptInvitation, createInvitation, type InvitationMessage } from "./accounts.js";
 import { openDatabase, type Database } from "./client.js";
 import { migrate } from "./migrate.js";
@@ -14,10 +14,10 @@ import {
   giveTestFactor,
   testKeyring,
 } from "./second-factor.fixtures.js";
-import { loadSecretKeyring, sealSecret } from "./secret-key.js";
+import { loadSecretKeyring, openSecret, sealSecret } from "./secret-key.js";
 import { openSignInProvider, writeSignInProvider } from "./sign-in-providers.js";
 import { sql } from "./sql.js";
-import { openVisitorProvider, visitorProviderSecretContext } from "./visitor-providers.js";
+import { visitorProviderSecretContext } from "./visitor-providers.js";
 import { openAssistantApiKey, writeAssistantSettings } from "./assistant.js";
 import { setUpFirstInstall } from "./first-setup.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
@@ -315,9 +315,6 @@ describe("npm run reseal-secrets", () => {
 
     it("reseals the staff's and the visitors', changing nothing else of them", async () => {
       const id = await provider("Workspace", FAKE_TEST_SECRET_KEY);
-      const [site] = await db.rows<{ id: string }>(
-        sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${organization}::uuid`,
-      );
       await db.execute(sql`
         INSERT INTO public.visitor_providers
           (organization_id, provider, client_id, client_secret_sealed, client_secret_hint, changed_by)
@@ -343,15 +340,17 @@ describe("npm run reseal-secrets", () => {
       // Each opens with the new key alone, and no longer with the old one.
       expect(await opens(id, FAKE_TEST_SECRET_KEY_2)).toBe("an-invented-secret-of-Workspace");
       expect(await opens(id, FAKE_TEST_SECRET_KEY)).toBeUndefined();
-      await db.execute(sql`
-        INSERT INTO public.visitor_provider_sites
-          (organization_id, site_id, provider, enabled, changed_by)
-        VALUES (${organization}::uuid, ${site?.id ?? ""}::uuid, 'google', true, ${root}::uuid)`);
-      const visitors = (key: string) =>
-        openVisitorProvider(db, under(key), organization, (site?.id ?? "") as SiteId, "google");
-      expect((await visitors(FAKE_TEST_SECRET_KEY_2))?.clientSecret).toBe(
-        "an-invented-visitor-secret",
-      );
+      const visitors = async (key: string) => {
+        const [row] = await db.rows<{ sealed: Buffer }>(
+          sql`SELECT client_secret_sealed AS sealed FROM public.visitor_providers`,
+        );
+        return openSecret(
+          under(key),
+          row?.sealed ?? Buffer.alloc(0),
+          visitorProviderSecretContext(organization, "google"),
+        )?.toString("utf8");
+      };
+      expect(await visitors(FAKE_TEST_SECRET_KEY_2)).toBe("an-invented-visitor-secret");
       expect(await visitors(FAKE_TEST_SECRET_KEY)).toBeUndefined();
       expect(await rest()).toEqual(before);
       const again = run(rotated);
