@@ -4822,6 +4822,130 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server has no files folder (OCULUS_FILES_DIR), so there is nowhere to keep the fonts.",
   "printed_fonts.reauth": "Downloading a font needs your password again.",
   "printed_fonts.source": "Fonts: Noto Sans CJK, SIL Open Font License 1.1, from {source}",
+  // System settings › Sync links (S-495).
+  "settings.tab.sync_links": "Sync links",
+  "sync.links.title": "Sync links",
+  "sync.links.lead":
+    "A sync keeps a set of records the same here and in another Oculus install. Each install makes a key for its own set and gives it to the other; a link here uses the other install's key, and runs in the background.",
+  "sync.links.load_failed": "This couldn't be loaded. {problem}",
+  "sync.links.reauth": "To change sync keys and links",
+  "sync.links.no_secret_key":
+    "This server has no secret key (OCULUS_SECRET_KEY), so it can't keep the other install's key safely. Set one first.",
+  "sync.links.changed_meanwhile":
+    "The link changed meanwhile (a run, or someone else). It is shown as it is now: try again.",
+  "sync.links.links": "Links to other installs",
+  "sync.links.no_hosts":
+    "No sync can run yet: this server's settings list no other install. Whoever runs the server adds the other install's host to OCULUS_SYNC_HOSTS.",
+  "sync.links.hosts": "This server may sync with: {hosts}.",
+  "sync.links.host_unlisted":
+    "This link can't run: its host isn't listed in the server's OCULUS_SYNC_HOSTS setting.",
+  "sync.links.new_host_unlisted":
+    "This host isn't listed in the server's OCULUS_SYNC_HOSTS setting. You can make the link now, but it won't run until it is listed.",
+  "sync.links.none": "No links yet.",
+  "sync.links.caption": "Links to other installs, by name",
+  "sync.links.column.install": "Other install",
+  "sync.links.column.what": "What it copies",
+  "sync.links.column.last_run": "Last run (UTC)",
+  "sync.links.column.state": "State",
+  "sync.links.column.actions": "Actions",
+  "sync.links.its_key": "Its key ends in …{hint}",
+  "sync.links.through_key": "The set {set}, through the key {key}",
+  "sync.links.direction": "Which way",
+  "sync.links.direction.both": "Both ways",
+  "sync.links.direction.pull": "Only from the other install to here",
+  "sync.links.direction.push": "Only from here to the other install",
+  "sync.links.interval": "How often",
+  "sync.links.every_minutes": "Every {count} minutes",
+  "sync.links.every_hours": "{count, plural, one {Every hour} other {Every # hours}}",
+  "sync.links.every_days": "{count, plural, one {Every day} other {Every # days}}",
+  "sync.links.never_run": "It hasn't run yet.",
+  "sync.links.run_done":
+    "{time}: finished. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
+  "sync.links.run_more":
+    "{time}: did one batch, and goes on at the next run. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
+  "sync.links.run_stopped": "{time}: stopped. {reason}",
+  "sync.links.stopped.format_differs":
+    "The two installs run versions of Oculus that can't sync with each other. Update the older one.",
+  "sync.links.stopped.host_not_allowed":
+    "The other install's host isn't listed in the server's OCULUS_SYNC_HOSTS setting.",
+  "sync.links.stopped.key_unreadable":
+    "The other install's key can't be opened with this server's secret key. Remove the link and make it again.",
+  "sync.links.stopped.local_key_not_permitted":
+    "The person who made the link may no longer sync its set, or the set is gone.",
+  "sync.links.stopped.local_key_revoked":
+    "The key it uses here is revoked. Remove the link and make it again with another key.",
+  "sync.links.stopped.no_secret_key": "This server has no secret key (OCULUS_SECRET_KEY).",
+  "sync.links.stopped.not_public": "The other install's address isn't a public one.",
+  "sync.links.stopped.remote_key_refused":
+    "The other install refused its key. It may be revoked there: ask for a new one.",
+  "sync.links.stopped.timeout": "The other install took too long to answer.",
+  "sync.links.stopped.too_many_records": "The set holds more records than a sync can carry.",
+  "sync.links.stopped.unreachable": "The other install couldn't be reached.",
+  "sync.links.stopped.other": "The reason given: {code}.",
+  "sync.links.see_conflicts":
+    "{count, plural, one {# record needs your choice} other {# records need your choice}}",
+  "sync.links.on": "On. Next run after {time} UTC.",
+  "sync.links.off": "Off",
+  "sync.links.turn_on": "Turn on {name}",
+  "sync.links.turn_off": "Turn off {name}",
+  "sync.links.turned_on": "{name} is on.",
+  "sync.links.turned_off": "{name} is off. Nothing is copied until it is turned on.",
+  "sync.links.run_now": "Run {name} now",
+  "sync.links.run_asked":
+    "{name} runs next time the server's background job does, usually within a few minutes.",
+  "sync.links.change": "Change {name}",
+  "sync.links.save_change": "Save the change",
+  "sync.links.changed": "{name} is changed.",
+  "sync.links.remove": "Remove {name}",
+  "sync.links.removed": "{name} is removed.",
+  "sync.links.new_link": "Make a link",
+  "sync.links.key_first":
+    "Make a sync key of your own below first: a link copies the records of that key's set.",
+  "sync.links.name": "Name of the other install",
+  "sync.links.url": "Its address",
+  "sync.links.url_help": "Where Oculus is there, starting https://",
+  "sync.links.remote_key": "The key it gave you",
+  "sync.links.remote_key_help":
+    "Made on the other install, on this same screen. It starts os_ and is kept sealed here: nobody can read it again.",
+  "sync.links.local_key": "Your key and set here",
+  "sync.links.local_key_help": "Only the records in this set are copied.",
+  "sync.links.key_option": "{key} ({set})",
+  "sync.links.set_gone": "a set that isn't listed for you",
+  "sync.links.choose": "Choose one",
+  "sync.links.as_you":
+    "The link copies the set's records to and from the other install as you, for as long as you are a system manager here.",
+  "sync.links.make_link": "Make the link",
+  "sync.links.made": "The link to {name} is made and on.",
+  "sync.links.keys": "Keys for other installs",
+  "sync.links.keys_lead":
+    "A key lets one other install read and change the records of one of your saved sets, as you. Give it only to the person who runs that install.",
+  "sync.links.no_keys": "No keys yet.",
+  "sync.links.keys_caption": "Sync keys, newest first",
+  "sync.links.column.key_for": "For",
+  "sync.links.column.set": "Set of records",
+  "sync.links.column.ends_in": "Ends in",
+  "sync.links.column.made": "Made",
+  "sync.links.revoke": "Revoke the key for {name}",
+  "sync.links.revoked_on": "Revoked {date}",
+  "sync.links.key_revoked": "The key for {name} is revoked.",
+  "sync.links.new_key": "Make a key",
+  "sync.links.set_first":
+    "Save a set of records on the Sets page first: a key is for one of your own sets.",
+  "sync.links.key_name": "Which install it is for",
+  "sync.links.key_set": "Your set of records",
+  "sync.links.key_set_help": "The other install can read and change only these records.",
+  "sync.links.make_key": "Make the key",
+  "sync.links.secret": "The new key, shown this once. Copy it now and send it safely:",
+  "sync.links.secret_done": "I have copied it",
+  "sync.links.confirm.revoke_title": "Revoke this key?",
+  "sync.links.confirm.revoke":
+    "The install that uses the key for {name} can no longer read or change the set here. This can't be undone; you can make another key.",
+  "sync.links.confirm.revoke_used": "These links here use it too, and will stop: {links}.",
+  "sync.links.confirm.revoke_yes": "Revoke it",
+  "sync.links.confirm.remove_title": "Remove this link?",
+  "sync.links.confirm.remove":
+    "Nothing more is copied to or from {name}, and the other install's key is forgotten here. Records already copied stay on both installs.",
+  "sync.links.confirm.remove_yes": "Remove it",
   "sync.conflicts.title": "Sync conflicts",
   "sync.conflicts.lead":
     "When a record in a synced set was changed both here and on the other install since they last agreed, the sync copies neither over the other and holds it here. Compare the two versions and choose which to keep: the link's next run copies it over the other one, as long as neither has changed again since you compared them.",
