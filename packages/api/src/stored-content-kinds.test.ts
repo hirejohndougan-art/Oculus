@@ -109,6 +109,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "created first_saved_at first_saved_by last_saved_at organization_id sha256 site_id times",
   },
+  pastperfect_imports: {
+    why: "the hash of a set of PastPerfect files brought in, so an import can go on after a pause and be undone (S-554, D-720); the files themselves are never kept",
+    columns: "id made_by organization_id sha256 site_id started_at undone_at",
+  },
   packs: {
     why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
     columns: "installed_at installed_by key name pack revision sha256 version",
