@@ -9,6 +9,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-555 · recurring care schedules · autopilot/S-555 · 136d39fa5 · built on main 30aba3e1b (migration 0680, D-670) · tests passed 639
 - S-632 · condition checks with schedules and requirements (holds T-076b4, the record page's condition checks and fit-to-move answer) · autopilot/S-632 · 0baa3fe9c · built on autopilot/S-555 (migration 0681, D-671) · tests passed 585
 - S-627 · emergency planning for collections · autopilot/S-627 · 1fd87874c · built on autopilot/S-632 (migration 0682, D-672) · tests passed 577
+- S-658 · signed-in group members see community records under their own protocol · autopilot/S-658 · ddda77ed6 · built on main 8e8d3a57c (migration 0810, D-800) · tests passed 343
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
