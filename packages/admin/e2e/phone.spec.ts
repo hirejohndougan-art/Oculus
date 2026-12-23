@@ -33,9 +33,6 @@ const SITE_ROUTES = [
   "import-books",
   "capture",
   "move-by-scanning",
-  "care",
-  "emergency",
-  "incidents",
   "data-cleaning",
   "link-names",
   "wizards",
@@ -62,6 +59,9 @@ const SITE_ROUTES = [
   "submissions",
   "item-messages",
   "transcriptions",
+  "care",
+  "emergency",
+  "incidents",
 ];
 
 /** The organization's screens. */
