@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 17:42 CT · Merge of 17 held tasks (chat with John)
+
+- On main: S-421b, S-465, S-466, S-467, S-468, S-469, S-595, S-596, S-597, S-667, S-677, S-717, S-727, S-747, S-757, S-817, S-837. The whole suite ran once on the first 15: 13,297 passed and 4 failed. One was a test's stand-in mailer, fixed; three were one 30-second time limit in service.test.ts, which main had outgrown too, so that test is now in parts with every check kept (58 of 58). With S-468 and S-469 in, the core, admin, public page, email and touched tests ran again. Types, lint, build, budgets, 24 browser tests, audit and licenses passed. Fixed in the merge: about 300 words of the newer screens got Spanish drafts, and the damaged-file email goes out in the reader's language. No review yet.
+
 ## 2026-12-23 5 PM CT · Chat L20 (follow-ups): four tasks held
 
 - Held, not merged: S-667 (shared report PDFs copy a picture's bytes; the fix was there, now tested), S-717 (delete a record with its ID numbers once confirmed, and restore it with them), S-727 (a pack's questions, tabs, galleries, icon lists and banners as the builder's own widgets; T-200 and S-520 were on main by then), S-757 (the one-file server without spacing: 17.3 to 13.4 MB, load about a tenth faster, measured on a 2-processor cloud container as a stand-in for the shared host; no budget changed). No migrations, decisions or follow-ups used.
