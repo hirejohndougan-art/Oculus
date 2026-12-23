@@ -101,11 +101,10 @@ async function embedded(
   picture: SharedReportPicture,
 ): Promise<PDFImage | undefined> {
   try {
-    return picture.format === "png"
-      ? await doc.embedPng(picture.bytes)
-      : // A copy: pdf-lib reads a JPEG from the start of its buffer, and a
-        // small Buffer is often a slice of a shared one.
-        await doc.embedJpg(new Uint8Array(picture.bytes));
+    // A copy (S-667): pdf-lib reads a JPEG from the start of its whole
+    // buffer, and a small file read by Node is a slice of a shared one.
+    const bytes = Uint8Array.from(picture.bytes);
+    return picture.format === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   } catch {
     // Not a picture pdf-lib reads: listed by its title alone.
     return undefined;
