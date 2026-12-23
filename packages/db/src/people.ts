@@ -1028,6 +1028,36 @@ export type AuditEntry =
     }
   | {
       /**
+       * A community record beside a record, or an invitation to write one,
+       * made, changed, reviewed or removed (T-174, D-661; 0665's log),
+       * with who it is credited to and the record's title now (null once
+       * deleted). Never its words. Scoped as record events are.
+       */
+      readonly type: "community_record";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "made"
+        | "received"
+        | "changed"
+        | "submitted"
+        | "published"
+        | "returned"
+        | "withdrawn"
+        | "protocol_set"
+        | "protocol_cleared"
+        | "removed"
+        | "restored"
+        | "invited"
+        | "invitation_withdrawn";
+      readonly credit: string;
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A site's rights choices changed: which rights statements and
        * licenses its editors are offered (T-112, D-223). For
        * whole-organization viewers only.
@@ -1226,6 +1256,22 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "record_cleared",
 ] as const;
 
+const COMMUNITY_RECORD_EVENTS = [
+  "made",
+  "received",
+  "changed",
+  "submitted",
+  "published",
+  "returned",
+  "withdrawn",
+  "protocol_set",
+  "protocol_cleared",
+  "removed",
+  "restored",
+  "invited",
+  "invitation_withdrawn",
+] as const;
+
 interface AuditRow {
   type:
     | "track"
@@ -1256,6 +1302,7 @@ interface AuditRow {
     | "site_rights_choices"
     | "cultural_protocol"
     | "record_labels"
+    | "community_record"
     | "custom_role";
   at: string;
   position: string;
@@ -1382,6 +1429,18 @@ function auditEntryOf(
         recordId: r.record_id ?? "",
         title: r.role,
         count: Math.max(0, Math.min(20, Number(r.kind ?? "0") || 0)),
+      });
+    case "community_record":
+      return Object.freeze({
+        type: "community_record" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: (COMMUNITY_RECORD_EVENTS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as (typeof COMMUNITY_RECORD_EVENTS)[number])
+          : "changed",
+        credit: r.title ?? "",
+        recordId: r.record_id ?? "",
+        title: r.role,
       });
     case "site_rights_choices":
       return Object.freeze({
@@ -2265,6 +2324,27 @@ export async function readAuditTrail(
              e.id::text, jsonb_array_length(e.labels)::text, NULL, r.title, NULL, NULL, NULL,
              NULL, NULL, NULL, NULL, NULL
       FROM public.record_label_events e
+      LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
+      WHERE ${wantRecords}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${filter.recordId ?? null}::uuid IS NULL
+             OR e.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Community records and their invitations (T-174, D-661; 0665), scoped
+      -- like file events: who it is credited to travels in title, the
+      -- record's title now in role.
+      SELECT 'community_record', e.occurred_at, 'cr' || e.id::text,
+             coalesce('user:' || e.actor_id::text, 'system:community-record'),
+             e.record_id::text, NULL, NULL, e.credit, NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, r.title, NULL, NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL
+      FROM public.community_record_events e
       LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
       WHERE ${wantRecords}::boolean
         AND e.organization_id = ${organizationId}::uuid

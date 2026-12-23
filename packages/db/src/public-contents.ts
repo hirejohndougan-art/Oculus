@@ -13,6 +13,7 @@ import {
   type RecordId,
   type SiteId,
 } from "@oculus/core";
+import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { Database } from "./client.js";
 import { sql } from "./sql.js";
 import { MAX_PUBLIC_READ_TIME_LIMIT_MS, PUBLIC_READ_TIME_LIMIT_MS } from "./workflow.js";
@@ -255,6 +256,66 @@ export async function readPublicPhotoTags(
       out.push(Object.freeze(t as unknown as PublicPhotoTag));
     }
     return Object.freeze(out);
+  });
+}
+
+/**
+ * The community records the public may read beside `recordId` on a site
+ * (T-174, D-661), through the public reader only (0665's
+ * `public_community_records`: a public record's published descriptions,
+ * each under no protocol or an open one in season), in the order they were
+ * made. Never part of the record's own public output. Rows of an unexpected
+ * shape are left out.
+ */
+export async function readPublicCommunityRecords(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly PublicCommunityRecord[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return Object.freeze([]);
+  }
+  const timeLimitMs = timeLimitOf(options.timeLimitMs);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const [row] = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_community_records(${organizationId}::uuid, ${siteId}::uuid,
+        ${recordId}::uuid) AS found`);
+    const text = (x: unknown): string => (typeof x === "string" ? x : "");
+    return Object.freeze(
+      (Array.isArray(row?.found) ? (row.found as unknown[]) : []).flatMap((raw) => {
+        if (typeof raw !== "object" || raw === null) return [];
+        const c = raw as Record<string, unknown>;
+        const voice = c.voice;
+        if (
+          !isRecordId(c.id) ||
+          (voice !== "community" && voice !== "family" && voice !== "person") ||
+          text(c.credit) === "" ||
+          text(c.title) === ""
+        ) {
+          return [];
+        }
+        const names = text(c.names);
+        return [
+          Object.freeze({
+            id: c.id,
+            voice,
+            credit: text(c.credit),
+            author: text(c.author),
+            title: text(c.title),
+            description: text(c.description),
+            dates: text(c.dates),
+            names: Object.freeze(names === "" ? [] : names.split("\n")),
+            language: typeof c.language === "string" ? c.language : null,
+          }),
+        ];
+      }),
+    );
   });
 }
 

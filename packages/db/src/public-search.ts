@@ -599,6 +599,23 @@ const PART_COLUMNS: Readonly<Record<SearchPart, Sql>> = Object.freeze({
 });
 
 /**
+ * Or a community record beside it has the words (T-174, D-661): asked of
+ * the table itself at every search, by the same rule the item page shows it
+ * (0665's `community_record_shown`), never copied to the search documents,
+ * so one withdrawn or hidden is out of the search at once. The record found
+ * is the main one, which the site must itself have shown at the last pass.
+ * A search leaving words out ("not") looks in the main record only, or a
+ * description without the word would bring back a record that has it.
+ */
+function besideIt(organizationId: string, words: Sql): Sql {
+  return sql` OR d.record_id = ANY (ARRAY(
+      SELECT c.record_id FROM public.community_records c
+      WHERE c.organization_id = ${organizationId}::uuid AND c.state = 'published'
+        AND c.words @@ ${words} AND pg_catalog.strpos((${words})::text, '!') = 0
+        AND public.community_record_shown(c)))`;
+}
+
+/**
  * The hits' condition: the site, the words (when any were typed; in one
  * part only when `part` is given, S-203) and each facet chosen.
  */
@@ -620,7 +637,7 @@ function hitsWhere(
     ${range.max === undefined ? sql`` : sql`AND ${key} <= ${String(range.max)}::bigint`}`;
   }
   return sql`d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-    ${words === undefined ? sql`` : sql`AND d.document @@ ${words}`}
+    ${words === undefined ? sql`` : sql`AND (d.document @@ ${words}${part === undefined ? besideIt(organizationId, words) : sql``})`}
     ${words === undefined || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
     ${type === undefined ? sql`` : sql`AND d.types @> ARRAY[${type}::text]`}
     ${subject === undefined ? sql`` : sql`AND d.subjects @> ARRAY[${subject}::text]`}

@@ -1033,6 +1033,7 @@ export {
   MAX_CONTENTS_PAGE,
   MAX_PUBLIC_PHOTO_TAGS,
   MAX_PUBLIC_RELATION_KEYS,
+  readPublicCommunityRecords,
   readPublicPhotoTags,
   readPublicRelationLabels,
   readPublicPhotosOfPerson,

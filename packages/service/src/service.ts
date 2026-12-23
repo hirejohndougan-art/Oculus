@@ -220,6 +220,7 @@ import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
+import type { CommunityRecordOperations } from "./community-records.js";
 import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
@@ -1062,6 +1063,7 @@ export interface RecordService
     SignInProviderOperations,
     CulturalProtocolOperations,
     CulturalLabelOperations,
+    CommunityRecordOperations,
     NagpraOperations,
     NagpraDocumentOperations,
     TranscriptionOperations,
@@ -7369,6 +7371,34 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ),
         ),
       ["recordLabels", "setRecordLabels", "recordLabelHistory"],
+    ),
+    // Community records and their invitations (T-174, D-661).
+    ...onDemand<CommunityRecordOperations>(
+      async () =>
+        (await import("./community-records.js")).communityRecordOperations(
+          run,
+          // Through publicChangeRefused: the deployment's answer read as untrusted.
+          (tx, request) =>
+            publicChangeRefused(
+              tx,
+              { organizationId: request.organizationId, actor: request.actor },
+              request.recordId,
+              request.change,
+            ),
+        ),
+      [
+        "communityRecords",
+        "saveCommunityRecord",
+        "moveCommunityRecord",
+        "setCommunityRecordProtocol",
+        "removeCommunityRecord",
+        "communityRecordHistory",
+        "waitingCommunityRecords",
+        "inviteCommunityRecord",
+        "withdrawCommunityInvitation",
+        "communityInvitationForLink",
+        "receiveCommunityRecord",
+      ],
     ),
     // The NAGPRA switch and mark (T-171b1, D-602).
     ...onDemand<NagpraOperations>(

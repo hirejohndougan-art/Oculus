@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0629_record_points_place_fallback.sql";
+export const CATALOG_DETAIL_MIGRATION = "0665_community_records.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -38,6 +38,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_settings: "69a6d4a18e86f548",
     collection_assessments: "bc8f33bd77f39fd6",
     collection_events: "d01cbb569e67a5bc",
+    community_invitations: "2dbf9ef1df181b9c",
+    community_record_events: "8696df92a5986331",
+    community_records: "8e3be14c8158a03e",
     condition_checks: "39230d24af15afea",
     connector_clients: "d14fb0c73f7fc1d7",
     connector_grants: "10db1e1d4487f4bb",
@@ -329,6 +332,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_settings: "ea0b7488673b2319",
     collection_assessments: "5d0afe1b1db76b0d",
     collection_events: "37ad8827be2eb769",
+    community_invitations: "55f5df2ac0257428",
+    community_record_events: "1558cd3f9c56ee44",
+    community_records: "02d9a9be248485d2",
     condition_checks: "bbd9e16cede1e3fd",
     connector_clients: "4d639664aa734161",
     connector_grants: "2f6c26d6809db623",
@@ -614,6 +620,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_settings: "a8cd596b065f9de7",
     collection_assessments: "cbe8154a2c19772c",
     collection_events: "694025beb24ad87f",
+    community_invitations: "7d4132ca277d06ab",
+    community_record_events: "8ccf920e08328d84",
+    community_records: "f24d52bf9542641e",
     condition_checks: "087d1d9df350391b",
     connector_clients: "40dd6a15f8c87d34",
     connector_grants: "12308e2a2d5e55c2",
@@ -896,6 +905,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_settings: "d05a1abfbc421b85",
     collection_assessments: "f66f6c390b1c78ec",
     collection_events: "cca7861ae4da0099",
+    community_invitations: "cfa34c8fe7388864",
+    community_record_events: "c55f81491e3bf5fe",
+    community_records: "44217e4ef76fc500",
     condition_checks: "cee4ad2c16789d5c",
     connector_clients: "086efed1c911b085",
     connector_grants: "57e6336c2b081e68",
@@ -1168,6 +1180,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     catalog_keep_identity: "ec9e712a9aed5ff7",
     collection_assessments_guard: "f94504a372873cf6",
     collection_events_guard: "e47fa6db305eae05",
+    community_invitations_check: "020ebcfc66aad26a",
+    community_record_events_append_only: "56ff3ad1ede4b5d0",
+    community_record_events_check_new: "f0e790060295d876",
+    community_record_shown: "711ecd59c889a705",
+    community_records_check: "6ac5c9008faf045a",
     condition_checks_guard: "cac13267c6a24df7",
     conservation_treatments_guard: "1e412b3bf90f1f59",
     cultural_protocol_events_append_only: "df1d0212c73b3eaf",
@@ -1288,6 +1305,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges_guard: "3ab2e5b449daaf64",
     policy_reminders_stamp: "46250cf9313dc101",
     preservation_copies_check: "cad1a4c77db17a8a",
+    public_community_records: "ea129545655920c3",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
@@ -1543,6 +1561,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_export_events: "9103650e877f6898",
     collection_assessments: "efd7680f66e47454",
     collection_events: "6a2055b46f30bdca",
+    community_invitations: "9bf1a70b1ad0afb0",
+    community_record_events: "03cef5e70837e90e",
+    community_records: "cdf04c47137148dc",
     condition_checks: "159d5c73c4061135",
     conservation_treatments: "3a553ab3c1181b61",
     cultural_protocol_events: "3e86d03b1d05c651",

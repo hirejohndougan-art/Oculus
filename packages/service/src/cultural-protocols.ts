@@ -19,6 +19,10 @@
  *   publishing does. The protocol must be of the record's home site.
  * - *Reading* a record's protocol takes being able to see the record.
  *
+ * A community record (T-174) under a protocol counts as a record under it:
+ * the same permission to hide less, and it keeps the protocol in use. Its
+ * own protocol is set by `community-records.ts`.
+ *
  * A group a protocol names, or a protocol a record is under, can't be
  * removed (`in_use`). Every change is logged with who and when.
  */
@@ -48,6 +52,7 @@ import {
   deleteCulturalProtocol,
   deleteVisitorGroup,
   listCulturalProtocols,
+  recordsWithCommunityProtocol,
   listProtocolRecords,
   listVisitorGroups,
   lockCulturalProtocol,
@@ -378,7 +383,15 @@ export function culturalProtocolOperations(
             (p) => p.id === protocolId,
           );
           if (before === undefined) return UNKNOWN_PROTOCOL();
-          if (before.recordCount > 0 && hidesLess(before, checked.value) && !site.publishes) {
+          // Community records under it (T-174) are shown again with it too.
+          const shows = hidesLess(before, checked.value);
+          const under = shows
+            ? new Set([
+                ...(await listProtocolRecords(tx, who.organizationId, protocolId)),
+                ...(await recordsWithCommunityProtocol(tx, who.organizationId, protocolId)),
+              ])
+            : new Set<RecordId>();
+          if (under.size > 0 && !site.publishes) {
             return refusal(
               ["access"],
               "not_permitted",
@@ -387,16 +400,14 @@ export function culturalProtocolOperations(
           }
           // It puts every record under it back before the public: asked
           // for each, as publishing it would be (wherever it now is).
-          if (before.recordCount > 0 && hidesLess(before, checked.value)) {
-            for (const recordId of await listProtocolRecords(tx, who.organizationId, protocolId)) {
-              const hook = await mayChangePublicOutput?.(tx, {
-                organizationId: who.organizationId,
-                actor: who.actor,
-                recordId,
-                change: "publish",
-              });
-              if (hook) return hook;
-            }
+          for (const recordId of under) {
+            const hook = await mayChangePublicOutput?.(tx, {
+              organizationId: who.organizationId,
+              actor: who.actor,
+              recordId,
+              change: "publish",
+            });
+            if (hook) return hook;
           }
         }
         try {

@@ -39,6 +39,7 @@
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/local-contexts-hub": ["../core/src/local-contexts-hub.ts"],
       "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
+      "@oculus/core/community-records": ["../core/src/community-records.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],

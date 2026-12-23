@@ -88,6 +88,10 @@
       "types": "./dist/cultural-labels.d.ts",
       "import": "./dist/cultural-labels.js"
     },
+    "./community-records": {
+      "types": "./dist/community-records.d.ts",
+      "import": "./dist/community-records.js"
+    },
     "./nagpra": {
       "types": "./dist/nagpra.d.ts",
       "import": "./dist/nagpra.js"

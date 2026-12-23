@@ -581,6 +581,32 @@ export {
   type StoredLabelChange,
   type StoredRecordLabels,
 } from "./cultural-labels.js";
+// Community records and their invitations (T-174, D-661; migration 0665).
+export {
+  COMMUNITY_PROTOCOL_OTHER_SITE,
+  COMMUNITY_RECORD_TABLE_PRIVILEGES,
+  MAX_COMMUNITY_HISTORY,
+  MAX_COMMUNITY_WAITING,
+  deleteCommunityRecord,
+  insertCommunityInvitation,
+  insertCommunityRecord,
+  listCommunityInvitations,
+  listCommunityRecords,
+  listWaitingCommunityRecords,
+  openCommunityInvitation,
+  readCommunityHistory,
+  readCommunityRecord,
+  recordsWithCommunityProtocol,
+  revokeCommunityInvitation,
+  useCommunityInvitation,
+  writeCommunityProtocol,
+  writeCommunityState,
+  writeCommunityWords,
+  type StoredCommunityEvent,
+  type StoredCommunityInvitation,
+  type StoredCommunityRecord,
+  type WaitingCommunityRecord,
+} from "./community-records.js";
 // The NAGPRA switch and mark (T-171b1, D-602; migration 0595).
 export {
   MAX_NAGPRA_HISTORY,
