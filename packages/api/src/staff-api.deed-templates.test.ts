@@ -115,6 +115,7 @@ describe("deed template routes: the usual gates", () => {
     for (const [method, url] of [
       ["GET", "/api/deed-templates"],
       ["GET", "/api/deed-templates/starters"],
+      ["GET", "/api/deed-templates/starters/standard-deed"],
       ["POST", "/api/deed-templates"],
       ["GET", `/api/deed-templates/${id}`],
       ["PUT", `/api/deed-templates/${id}`],
@@ -170,6 +171,20 @@ describe("deed templates over HTTP", () => {
     expect((starters.json.starters as { key: string }[]).map((s) => s.key)).toContain(
       "oral-history-narrator",
     );
+    // One starter with its wording (S-475); an unknown one is 404, a cataloger 403.
+    const one = await call("GET", "/api/deed-templates/starters/donor-keeps-copyright", {
+      as: "manager",
+    });
+    expect(one.status).toBe(200);
+    expect((one.json.starter as { key: string; template: { sections: unknown[] } }).key).toBe(
+      "donor-keeps-copyright",
+    );
+    expect(
+      (await call("GET", "/api/deed-templates/starters/no-such", { as: "manager" })).status,
+    ).toBe(404);
+    expect(
+      (await call("GET", "/api/deed-templates/starters/standard-deed", { as: "cataloger" })).status,
+    ).toBe(403);
     expect((await call("GET", "/api/deed-templates", { as: "cataloger" })).status).toBe(403);
     const made = await copyStarter("oral-history-narrator", "manager");
     expect(made).toMatchObject({

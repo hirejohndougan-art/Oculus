@@ -262,6 +262,7 @@ export type {
   DeedTemplateSummary,
   DeedTemplateView,
   StarterSummary,
+  StarterWithTemplate,
 } from "./deed-templates.js";
 export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
 export type { PaperDeedForm, PaperDeedOperations } from "./paper-deed.js";

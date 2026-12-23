@@ -8,11 +8,18 @@
  * (`POST /api/deed-templates` with `copyOf`, then `PUT` with `If-Match`), so
  * the server's checks apply and nothing here approves anything: a copy is
  * always a new draft, and its wording needs its own approval before a donor
- * sees it. The copyright choice is the starter's (the starter's own
- * description says which it is); other languages are added as translations
- * on the template's page (T-069f).
+ * sees it. Other languages are added as translations on the template's page
+ * (T-069f).
+ *
+ * S-475 added what T-188 left: the copyright route as a question (starting
+ * from the standard deed, who keeps the copyright picks between the starter
+ * that transfers it and the one where the donor keeps it and gives a
+ * license), and the preview step shows the form as it will be saved, on a
+ * phone and as the printed page (DeedPreview), read through
+ * `GET /api/deed-templates/starters/:key` or the template's own route.
  */
 import { t } from "../i18n";
+import { DeedPreview } from "./DeedPreview";
 import { ApiError, api, problemText } from "../api";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -52,11 +59,31 @@ const EMPTY: DeedFormAnswers = Object.freeze({
   disposal: "keep",
 });
 
+/** The two starters the copyright question chooses between. */
+export const COPYRIGHT_ROUTES: Readonly<Record<"transfer" | "keep", string>> = Object.freeze({
+  transfer: "starter:standard-deed",
+  keep: "starter:donor-keeps-copyright",
+});
+
+/** Which copyright route a source is, or undefined when the question doesn't apply. */
+export function copyrightRoute(source: string): "transfer" | "keep" | undefined {
+  if (source === COPYRIGHT_ROUTES.transfer) return "transfer";
+  if (source === COPYRIGHT_ROUTES.keep) return "keep";
+  return undefined;
+}
+
 export const DEED_FORM_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "start",
     question: "Which form do you want to start from?",
     why: "A starter has wording the attorney approved; a copy of one of your own keeps what you already settled. Either way it starts as a draft.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "copyright",
+    question: "Who keeps the copyright?",
+    why: "The donor can give you the copyright with the gift, or keep it and give you a license to copy, publish and share. The two starters have attorney-approved wording for each.",
     required: true,
     allowNotSure: false,
   },
@@ -90,12 +117,19 @@ export const DEED_FORM_STEPS: readonly WizardStep[] = Object.freeze([
   },
   {
     key: "preview",
-    question: "Ready to save it for approval?",
-    why: "It is saved as a draft. Its page shows the donor's view on a phone and the printed PDF, and the person allowed to approve deed wording approves it there.",
+    question: "Does it look right?",
+    why: "This is the form as it will be saved, on a donor's phone and as the printed page. It is saved as a draft, and the person allowed to approve deed wording approves it on its page.",
     required: false,
     allowNotSure: false,
   },
 ]);
+
+/** The steps for the answers so far: the copyright question only for the two starters it chooses between. */
+export function deedFormSteps(a: Pick<DeedFormAnswers, "source">): readonly WizardStep[] {
+  return copyrightRoute(a.source) === undefined
+    ? DEED_FORM_STEPS.filter((s) => s.key !== "copyright")
+    : DEED_FORM_STEPS;
+}
 
 /** Blocks the donor's restriction choice is made of, by id. */
 export const RESTRICTION_BLOCKS: ReadonlySet<string> = new Set([
@@ -156,6 +190,53 @@ export function copyBody(source: string): { copyOf: Record<string, string> } | u
   return undefined;
 }
 
+/** The wording a source starts from: a starter's, or the organization's own template's. */
+async function sourceTemplate(source: string): Promise<DeedTemplate | undefined> {
+  if (source.startsWith("starter:") && source.length > 8) {
+    const reply = await api<{ starter: { template: DeedTemplate } }>(
+      `/api/deed-templates/starters/${encodeURIComponent(source.slice(8))}`,
+    );
+    return reply.starter.template;
+  }
+  if (source.startsWith("template:") && source.length > 9) {
+    const reply = await api<{ template: DeedTemplateView }>(
+      `/api/deed-templates/${encodeURIComponent(source.slice(9))}`,
+    );
+    return reply.template.template;
+  }
+  return undefined;
+}
+
+function Preview(props: { readonly answers: DeedFormAnswers; readonly organization: string }) {
+  const { answers: a } = props;
+  const source = useQuery({
+    queryKey: ["deed-templates", "preview", a.source],
+    queryFn: () => sourceTemplate(a.source),
+    enabled: copyBody(a.source) !== undefined,
+    staleTime: 60_000,
+  });
+  if (copyBody(a.source) === undefined) return <p>{t("admin.wizard.deed_form.ready")}</p>;
+  if (source.isPending) return <p role="status">{t("common.loading")}</p>;
+  if (source.isError || source.data === undefined) {
+    return (
+      <Note tone="amber">
+        {t("admin.wizard.deed_form.preview_failed", { problem: problemText(source.error) })}
+      </Note>
+    );
+  }
+  return (
+    <>
+      <DeedPreview template={shapeDeedTemplate(source.data, a)} organization={props.organization} />
+      <p>{t("admin.wizard.deed_form.ready")}</p>
+    </>
+  );
+}
+
+const COPYRIGHT_CHOICES = [
+  { id: "transfer", label: "The donor gives us the copyright with the gift" },
+  { id: "keep", label: "The donor keeps it and gives us a license" },
+];
+
 const CHOICES = [
   { id: "keep", label: "Yes, include it" },
   { id: "leave out", label: "No, leave it out" },
@@ -202,6 +283,7 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
       title={t("admin.wizard.deed_form.title")}
       lead={t("admin.wizard.deed_form.lead")}
       steps={DEED_FORM_STEPS}
+      stepsFor={deedFormSteps}
       initial={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeDeedForm}
@@ -219,6 +301,21 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
                 onChange={(v) => {
                   const label = options.find((o) => o.id === v)?.label ?? "";
                   set({ ...a, source: v, sourceLabel: label, title: a.title || label });
+                }}
+              />
+            );
+          case "copyright":
+            return (
+              <Choice
+                label={t("admin.wizard.deed_form.copyright")}
+                value={copyrightRoute(a.source) ?? ""}
+                options={COPYRIGHT_CHOICES}
+                onChange={(v) => {
+                  const source = v === "keep" ? COPYRIGHT_ROUTES.keep : COPYRIGHT_ROUTES.transfer;
+                  const label = options.find((o) => o.id === source)?.label ?? "";
+                  // A name that was only the old starter's follows the new one.
+                  const title = a.title === "" || a.title === a.sourceLabel ? label : a.title;
+                  set({ ...a, source, sourceLabel: label, title });
                 }}
               />
             );
@@ -265,13 +362,15 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
               />
             );
           default:
-            return <p>{t("admin.wizard.deed_form.ready")}</p>;
+            return <Preview answers={a} organization={organization} />;
         }
       }}
       answerText={(step, a) => {
         switch (step.key) {
           case "start":
             return copyBody(a.source) === undefined ? "" : a.sourceLabel || a.source;
+          case "copyright":
+            return COPYRIGHT_CHOICES.find((c) => c.id === copyrightRoute(a.source))?.label ?? "";
           case "name":
             return a.title.trim();
           case "organization":

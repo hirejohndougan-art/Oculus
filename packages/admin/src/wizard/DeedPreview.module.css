@@ -1,0 +1,60 @@
+/* The deed form wizard's preview (S-475): the donor's view on a phone, and the printed page. */
+.switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.phone {
+  max-width: 375px;
+  max-height: 640px;
+  overflow-y: auto;
+  padding: 16px;
+  border: 10px solid var(--text);
+  border-radius: 28px;
+  background: var(--surface);
+  color: var(--text);
+}
+.paper {
+  max-width: 640px;
+  max-height: 720px;
+  overflow-y: auto;
+  padding: 40px 48px;
+  border: 1px solid var(--border-input);
+  background: #fff;
+  color: #000;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.section {
+  margin-bottom: 16px;
+}
+.sectionTitle {
+  margin: 0 0 8px;
+  font-size: 1.1em;
+}
+.blank {
+  display: block;
+  min-height: 28px;
+  margin-top: 4px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+}
+.paper .blank {
+  border: 0;
+  border-bottom: 1px solid #000;
+  border-radius: 0;
+}
+.signature {
+  display: block;
+  min-height: 48px;
+  margin-top: 4px;
+  border-bottom: 1px solid currentColor;
+}
+.conditional {
+  font-size: var(--size-small);
+  color: var(--text-label);
+}
+.pageBreak {
+  border: 0;
+  border-top: 1px dashed var(--border-input);
+  margin: 20px 0;
+}

@@ -4708,8 +4708,26 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_form.organization_is": "The form will say it is given to {name}.",
   "admin.wizard.deed_form.restrictions": "Include the restrictions question",
   "admin.wizard.deed_form.disposal": "Include the question on items you don't keep",
+  "admin.wizard.deed_form.copyright": "Who keeps the copyright?",
+  "admin.wizard.deed_form.preview_as": "Show the form",
+  "admin.wizard.deed_form.preview_phone": "On a phone",
+  "admin.wizard.deed_form.preview_paper": "Printed",
+  "admin.wizard.deed_form.preview_phone_label": "The form on a donor's phone",
+  "admin.wizard.deed_form.preview_paper_label": "The form as the printed page",
+  "admin.wizard.deed_form.preview_conditional": "(shown only for some answers)",
+  "admin.wizard.deed_form.preview_pdf_note":
+    "The PDF itself is made from approved wording only, so it is on the form's page once the wording is approved.",
+  "admin.wizard.deed_form.preview_failed": "The preview couldn't be shown: {problem}",
   "admin.wizard.deed_form.ready":
     "Choose Next to check your answers, then save the form as a draft.",
+  "admin.wizard.donation.take_photo": "Take a photo",
+  "admin.wizard.donation.choose_photos": "Choose photos",
+  "admin.wizard.donation.photos": "Photos to attach",
+  "admin.wizard.donation.photos_lost":
+    "{count, plural, one {A photo was chosen before ({names}), but photos aren't kept with an unfinished wizard: take or choose it again.} other {# photos were chosen before ({names}), but photos aren't kept with an unfinished wizard: take or choose them again.}}",
+  "admin.wizard.donation.photos_failed":
+    "{count, plural, one {A photo wasn't attached ({names}): add it on the accession's page.} other {# photos weren't attached ({names}): add them on the accession's page.}}",
+  "admin.wizard.donation.deed_now": "Get the deed of gift signed now",
   "admin.wizard.donation.title": "Log a donation",
   "admin.wizard.donation.no_rights": "Your role on this site doesn't include logging donations.",
   "admin.wizard.donation.lead":
@@ -4817,6 +4835,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.movement.remove_line": "Remove line {n}",
   "admin.wizard.movement.add_line": "Add another line",
   "admin.wizard.movement.find_item": "Find a catalogued item to add",
+  "admin.wizard.movement.check_none":
+    "Nothing on the list is catalogued yet, so no check is recorded on an item: write the condition on each line instead, or say Not sure.",
+  "admin.wizard.movement.check_count":
+    "{count, plural, one {The check is recorded on the # catalogued item.} other {The check is recorded on each of the # catalogued items.}}",
+  "admin.wizard.movement.check_found": "Condition found",
+  "admin.wizard.movement.check_by": "Checked by",
+  "admin.wizard.movement.check_note": "What was seen (optional)",
+  "admin.wizard.movement.print_receipt": "Print the receipt",
   "admin.wizard.entry.title": "Object entry",
   "admin.wizard.entry.lead":
     "Something has come in before it is accessioned, or may never be: whose it is, why, when, what it is and how it looked. It is saved as an open intake, with a receipt for the owner on its page.",
@@ -4839,6 +4865,81 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.exit.authorised_on": "Authorised on",
   "admin.wizard.exit.notes": "Packing and notes",
   "admin.wizard.exit.number": "Exit number",
+  "admin.wizard.move.title": "Move objects",
+  "admin.wizard.move.lead":
+    "Scan or pick what is moving and where it goes, say why, and confirm. Each item's move is written down, and a box takes everything in it along.",
+  "admin.wizard.move.no_rights": "You can't see storage: you need to view records on a site.",
+  "admin.wizard.move.scan_form": "Scan or type what is moving",
+  "admin.wizard.move.scan_what": "Barcode of a box, or an item's number",
+  "admin.wizard.move.add_code": "Add it",
+  "admin.wizard.move.choices": "More than one item matches: choose one",
+  "admin.wizard.move.nothing_found": "Nothing has the barcode or number “{code}”.",
+  "admin.wizard.move.find_item": "Or find an item in the catalog",
+  "admin.wizard.move.moving": "Moving:",
+  "admin.wizard.move.box_line": "{name} (a box, with everything in it)",
+  "admin.wizard.move.remove": "Remove {name}",
+  "admin.wizard.move.going_to": "Going to:",
+  "admin.wizard.move.scan_where_form": "Scan or type where it goes",
+  "admin.wizard.move.scan_where": "Barcode of the box, shelf or room it goes to",
+  "admin.wizard.move.use_code": "Use this place",
+  "admin.wizard.move.no_such_place": "No storage place has the barcode “{code}”.",
+  "admin.wizard.move.find_place": "Or find the place by name",
+  "admin.wizard.move.no_places": "No storage place has that name.",
+  "admin.wizard.move.places": "Storage places",
+  "admin.wizard.move.into_itself": "A box can't go inside itself: {names}. Choose another place.",
+  "admin.wizard.move.box_into_itself": "A box can't go inside itself.",
+  "admin.wizard.move.box_gone": "That box is no longer in storage.",
+  "admin.wizard.move.reason": "Why is it moving?",
+  "admin.wizard.move.back_by": "Back by (optional)",
+  "admin.wizard.move.moved_on": "Moved on",
+  "admin.wizard.move.position": "Folder, drawer or slot",
+  "admin.wizard.move.note": "Note on the move",
+  "admin.wizard.move.nothing_to_move": "Say what is moving and where it goes first.",
+  "admin.wizard.move.some_refused":
+    "These weren't moved. Nothing else needs doing for the ones that were: move these on their own once the problem is fixed.",
+  "admin.wizard.move.refused_list": "Not moved",
+  "admin.wizard.deaccession.title": "Deaccession an item",
+  "admin.wizard.deaccession.lead":
+    "Take items out of the collection the way museum standards expect: what, why, the donor, the approval, how it leaves and when it is done. Nothing is deleted, and every step is kept.",
+  "admin.wizard.deaccession.chosen": "Leaving the collection",
+  "admin.wizard.deaccession.find": "Find an item in the catalog",
+  "admin.wizard.deaccession.reason": "Why is it leaving?",
+  "admin.wizard.deaccession.case": "The case for it",
+  "admin.wizard.deaccession.notice": "Should the donor be told?",
+  "admin.wizard.deaccession.notified_on": "Told on",
+  "admin.wizard.deaccession.approved": "Has it been approved?",
+  "admin.wizard.deaccession.decided_on": "The day the board decided",
+  "admin.wizard.deaccession.minute": "Minute or resolution",
+  "admin.wizard.deaccession.minute_help":
+    "Where the decision is written down, like “Minutes 2026-11, item 4”.",
+  "admin.wizard.deaccession.reviewed":
+    "I have read the deed of gift's restrictions for these items (or there are none)",
+  "admin.wizard.deaccession.disposal_later":
+    "This is kept with the answers and recorded on its page once someone approves it; the wizard records it now only with the board's decision.",
+  "admin.wizard.deaccession.method": "How will it leave?",
+  "admin.wizard.deaccession.recipient": "Who receives it",
+  "admin.wizard.deaccession.disposed_on": "The day it left",
+  "admin.wizard.deaccession.disposal_note": "Note on the disposal",
+  "admin.wizard.deaccession.finished": "Is it finished?",
+  "admin.wizard.deaccession.number": "Deaccession number",
+  "admin.wizard.deaccession.check_loan": "{title} is on an agreed loan: close the loan first.",
+  "admin.wizard.deaccession.check_exhibition":
+    "{title} is in a planned or installed exhibition: take it off first.",
+  "admin.wizard.deaccession.check_deed":
+    "{title}'s deed of gift has restrictions: someone who may read deeds reads them before approving.",
+  "admin.wizard.deaccession.check_published":
+    "{title} is published: withdraw it from the public sites before completing.",
+  "admin.wizard.deaccession.check_parts":
+    "Records filed under these, or scans of them, are published or waiting for review: name, withdraw or move them first.",
+  "admin.wizard.deaccession.checks": "What approval and completion will look at",
+  "admin.wizard.deaccession.checks_found": "Before it can go further:",
+  "admin.wizard.deaccession.checks_clear":
+    "Nothing stands in the way: no agreed loan, open exhibition, deed restriction or published record.",
+  "admin.wizard.deaccession.step_refused":
+    "It was saved, but the next step wasn't taken: {problem} Finish it on its page.",
+  "admin.wizard.deaccession.done_approved": "The board's approval is recorded.",
+  "admin.wizard.deaccession.done_disposal": "The disposal is recorded.",
+  "admin.wizard.deaccession.done_completed": "It is completed.",
   "admin.settings.profiles.tab": "Collection profiles",
   "admin.settings.profiles.title": "Collection profiles",
   "admin.settings.profiles.intro":

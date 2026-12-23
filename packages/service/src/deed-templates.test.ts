@@ -173,6 +173,19 @@ describe("deed templates: who may do what", () => {
     ]);
     const starters = ok(await service.listStarterDeedTemplates(as_(w, w.manager)));
     expect(starters.map((x) => x.key)).toContain("standard-deed");
+    // One starter with its wording, for the wizard's preview (S-475): the same people.
+    expect(
+      codes(await service.readStarterDeedTemplate(as_(w, w.cataloger), "standard-deed")),
+    ).toEqual(["not_permitted"]);
+    const one = ok(await service.readStarterDeedTemplate(as_(w, w.manager), "standard-deed"));
+    expect(one).toMatchObject({ key: "standard-deed", title: "Deed of gift (gift and copyright)" });
+    expect(one.template.sections.length).toBeGreaterThan(0);
+    expect(codes(await service.readStarterDeedTemplate(as_(w, w.manager), "no-such"))).toEqual([
+      "unknown_starter",
+    ]);
+    expect(codes(await service.readStarterDeedTemplate(as_(w, w.manager), 3))).toEqual([
+      "unknown_starter",
+    ]);
     const copy = ok(
       await service.createDeedTemplate(as_(w, w.manager), { copyOf: { starter: "standard-deed" } }),
     );
