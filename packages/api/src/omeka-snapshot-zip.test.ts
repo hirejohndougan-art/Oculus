@@ -46,6 +46,7 @@ const PAGES: ZipPart[] = [
   { name: "items/page-0002.json", data: json([{ "o:id": 2 }]) },
   { name: "media/page-0001.json", data: json([{ "o:id": 31 }]), deflate: true },
 ];
+const FIRST: ZipPart = { name: "items/page-0001.json" };
 const FILE: ZipPart = { name: "files/31", data: ORIGINAL, deflate: true };
 const MANIFEST: ZipPart = { name: "snapshot.json", data: json(manifestOf()), deflate: true };
 const GOOD = [MANIFEST, ...PAGES, FILE];
@@ -64,7 +65,7 @@ async function unpack(
   shape: ZipShape = {},
 ): Promise<string> {
   const zip = join(dir, "upload.zip");
-  writeFileSync(zip, Buffer.isBuffer(parts) ? parts : makeZip(parts as readonly ZipPart[], shape));
+  writeFileSync(zip, Buffer.isBuffer(parts) ? parts : makeZip(parts, shape));
   try {
     await unpackSnapshotZip(zip, join(dir, "incoming"), options);
     return "ok";
@@ -236,9 +237,9 @@ describe("a snapshot's ZIP", () => {
     expect(await unpack([MANIFEST, ...PAGES, { ...FILE, data: other }])).toBe(
       "incomplete_snapshot",
     );
-    expect(
-      await unpack([MANIFEST, { ...PAGES[0]!, data: json({}) }, ...PAGES.slice(1), FILE]),
-    ).toBe("incomplete_snapshot");
+    expect(await unpack([MANIFEST, { ...FIRST, data: json({}) }, ...PAGES.slice(1), FILE])).toBe(
+      "incomplete_snapshot",
+    );
   });
 
   it("is refused when it isn't a ZIP, is damaged, encrypted or packed another way", async () => {
