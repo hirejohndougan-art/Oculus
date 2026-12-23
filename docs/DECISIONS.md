@@ -6354,3 +6354,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
+## D-692 — A donor's deed link is tied to its accession in the table (S-617; 2026-12-23, chat L3; builds on D-160)
+
+- **Kept** (0701): `accession_id` and the `donor_id` the accession named when the link was made, both fixed (a donor's record deleted later leaves NULL), and `opened_at`, stamped the first time an open link shows its form. Links made before have none of them.
+- **Used for:** the accession's links whatever the note says or the number becomes, and the accession a signed form is reviewed with, unless staff choose another.
+- **"Opened" says the page was opened,** not that the donor read it: a mail scanner may open it too.
+- **Rejected:** a separate table (one row a link either way), and an address or browser with the opening (nothing more about donors than is needed).

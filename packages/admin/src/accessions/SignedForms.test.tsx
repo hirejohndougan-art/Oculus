@@ -244,6 +244,28 @@ describe("signed forms (T-067f3)", () => {
     ]);
   });
 
+  it("start with the accession the donor's link was made for (S-617)", async () => {
+    const sent = server({
+      [`GET /api/deed-submissions/${FORM_1}`]: [
+        200,
+        { submission: view(FORM_1, { linkAccessionId: ACC_1 }) },
+      ],
+      [`POST /api/deed-submissions/${FORM_1}/review`]: [
+        200,
+        { submission: view(FORM_1, { state: "reviewed", accessionId: ACC_1 }) },
+      ],
+    });
+    renderAt(`/signed-forms/${FORM_1}`);
+    expect(await screen.findByText(/the donor's link was made for it/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "POST")?.body).toEqual({
+        state: "reviewed",
+        accessionId: ACC_1,
+      });
+    });
+  });
+
   it("are rejected, and a review someone else made first is explained", async () => {
     server({
       [`POST /api/deed-submissions/${FORM_1}/review`]: [409, { error: "already_reviewed" }],

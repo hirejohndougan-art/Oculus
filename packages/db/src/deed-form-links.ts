@@ -22,6 +22,11 @@ export interface DeedFormLink {
   readonly submissionId: string | null;
   readonly revokedAt: string | null;
   readonly revokedBy: string | null;
+  /** The accession the deed is for (S-617), and the donor it named when the link was made. */
+  readonly accessionId: string | null;
+  readonly donorId: string | null;
+  /** When the link first showed its form: opened, not by whom. */
+  readonly openedAt: string | null;
 }
 
 /** The writer's privileges (roles.ts): links made, then used or revoked once. */
@@ -46,6 +51,9 @@ interface Row {
   submission_id: string | null;
   revoked_at: string | null;
   revoked_by: string | null;
+  accession_id: string | null;
+  donor_id: string | null;
+  opened_at: string | null;
 }
 
 const COLUMNS = sql`
@@ -56,7 +64,9 @@ const COLUMNS = sql`
   to_char(l.used_at AT TIME ZONE 'UTC', ${STAMP}) AS used_at,
   l.submission_id::text AS submission_id,
   to_char(l.revoked_at AT TIME ZONE 'UTC', ${STAMP}) AS revoked_at,
-  l.revoked_by::text AS revoked_by`;
+  l.revoked_by::text AS revoked_by,
+  l.accession_id::text AS accession_id, l.donor_id::text AS donor_id,
+  to_char(l.opened_at AT TIME ZONE 'UTC', ${STAMP}) AS opened_at`;
 
 function fromRow(row: Row): DeedFormLink {
   return Object.freeze({
@@ -71,6 +81,9 @@ function fromRow(row: Row): DeedFormLink {
     submissionId: row.submission_id,
     revokedAt: row.revoked_at,
     revokedBy: row.revoked_by,
+    accessionId: row.accession_id,
+    donorId: row.donor_id,
+    openedAt: row.opened_at,
   });
 }
 
@@ -90,6 +103,8 @@ export async function insertDeedFormLink(
     readonly note: string | null;
     readonly createdBy: string;
     readonly lifetimeDays: number;
+    /** The accession the deed is for, when it was made for one (S-617). */
+    readonly accessionId?: string | null;
   },
 ): Promise<DeedFormLink> {
   checkOrganization(link.organizationId);
@@ -101,11 +116,16 @@ export async function insertDeedFormLink(
   if (!Number.isInteger(link.lifetimeDays) || link.lifetimeDays < 1 || link.lifetimeDays > 30) {
     throw new TypeError("Not a lifetime.");
   }
+  const accessionId = link.accessionId ?? null;
+  if (accessionId !== null && !isRecordId(accessionId)) throw new TypeError("Not an ID.");
   const rows = await tx.rows<Row>(sql`
     INSERT INTO public.deed_form_links AS l (organization_id, id, site_id, template_id,
-      token_hash, note, created_by, created_at, expires_at)
+      token_hash, note, created_by, accession_id, donor_id, created_at, expires_at)
     VALUES (${link.organizationId}::uuid, ${link.id}::uuid, ${link.siteId}::uuid,
       ${link.templateId}::uuid, ${link.tokenHash}, ${link.note}, ${link.createdBy}::uuid,
+      ${accessionId}::uuid,
+      (SELECT a.source_agent_id FROM public.accessions a
+       WHERE a.organization_id = ${link.organizationId}::uuid AND a.id = ${accessionId}::uuid),
       date_trunc('milliseconds', clock_timestamp()),
       date_trunc('milliseconds', clock_timestamp()) + make_interval(days => ${link.lifetimeDays}::integer))
     RETURNING ${COLUMNS}`);
@@ -114,15 +134,17 @@ export async function insertDeedFormLink(
   return fromRow(row);
 }
 
-/** STAFF ONLY: the organization's links, newest first. */
+/** STAFF ONLY: the organization's links, newest first; with `accessionId`, only that one's (S-617). */
 export async function listDeedFormLinks(
   db: Queryable,
   organizationId: OrganizationId,
+  accessionId?: string,
 ): Promise<readonly DeedFormLink[]> {
   checkOrganization(organizationId);
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS} FROM public.deed_form_links l
     WHERE l.organization_id = ${organizationId}::uuid
+      ${accessionId === undefined ? sql`` : sql`AND l.accession_id = ${accessionId}::uuid`}
     ORDER BY l.created_at DESC, l.id
     LIMIT ${MAX_LISTED_DEED_FORM_LINKS}::integer`);
   return Object.freeze(rows.map(fromRow));
@@ -213,6 +235,35 @@ export async function readLinkedDeedFormSource(
     organizationName: row.organization_name,
     siteName: row.site_name,
   });
+}
+
+/** Stamps an open link's first opening (S-617); later ones change nothing. */
+export async function markDeedFormLinkOpened(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+): Promise<void> {
+  checkOrganization(organizationId);
+  if (!isRecordId(linkId)) return;
+  await tx.execute(sql`
+    UPDATE public.deed_form_links
+    SET opened_at = date_trunc('milliseconds', clock_timestamp())
+    WHERE organization_id = ${organizationId}::uuid AND id = ${linkId}::uuid
+      AND opened_at IS NULL AND used_at IS NULL AND revoked_at IS NULL`);
+}
+
+/** STAFF ONLY: the accession a signed form's link was made for (S-617), or null. */
+export async function accessionOfLinkedSubmission(
+  db: Queryable,
+  organizationId: OrganizationId,
+  submissionId: string,
+): Promise<string | null> {
+  checkOrganization(organizationId);
+  if (!isRecordId(submissionId)) return null;
+  const [row] = await db.rows<{ accession_id: string | null }>(sql`
+    SELECT accession_id::text AS accession_id FROM public.deed_form_links
+    WHERE organization_id = ${organizationId}::uuid AND submission_id = ${submissionId}::uuid`);
+  return row?.accession_id ?? null;
 }
 
 /** Marks an open link used by the signed form it became: `true` if it was open. */

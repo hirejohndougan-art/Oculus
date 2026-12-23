@@ -1185,6 +1185,8 @@ export {
   readLinkedDeedFormSource,
   revokeDeedFormLink,
   useDeedFormLink,
+  accessionOfLinkedSubmission,
+  markDeedFormLinkOpened,
 } from "./deed-form-links.js";
 export type { DeedFormLink, LinkedDeedFormSource } from "./deed-form-links.js";
 export {

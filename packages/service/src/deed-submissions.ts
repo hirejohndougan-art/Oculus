@@ -24,6 +24,7 @@ import {
   deedSubmissionDigest,
   grantPermissions,
   issue,
+  isRecordId,
   newRecordId,
   validateDeedAnswers,
   validateDeedTemplate,
@@ -37,7 +38,9 @@ import {
 import {
   accessionOfOrganization,
   deedSigningTime,
+  accessionOfLinkedSubmission,
   insertDeedFormLink,
+  markDeedFormLinkOpened,
   listDeedFormLinks as listStoredDeedFormLinks,
   readDeedFormLink as readDeedFormLinkRow,
   readDeedTemplateRow,
@@ -95,6 +98,8 @@ export interface DeedSubmissionView extends DeedSubmissionSummary {
   readonly digestMatches: boolean;
   /** Answers linked to accession and donor fields (D-139), for staff to apply after review. */
   readonly linked: Readonly<Record<string, unknown>>;
+  /** The accession the donor's link was made for (S-617): what staff review it with, unless they choose another. */
+  readonly linkAccessionId: string | null;
 }
 
 /** What the public form page shows (T-067c1): the approved wording, and the names it fills in. */
@@ -159,15 +164,23 @@ export interface DeedSubmissionOperations {
   /**
    * A link that opens the form for one donor (`donors.edit`): an approved,
    * online template of the organization, served on one of its sites,
-   * `{ siteId, templateId, note?, days? }` (1 to 30 days, 14 by default).
+   * `{ siteId, templateId, note?, days?, accessionId? }` (1 to 30 days, 14
+   * by default); `accessionId` ties it to the accession the deed is for
+   * (S-617).
    * The secret comes back once, here; only its hash is kept.
    */
   createDeedFormLink(
     context: unknown,
     input: unknown,
   ): Promise<ServiceResult<{ readonly link: DeedFormLink; readonly token: string }>>;
-  /** The organization's links, newest first, never their secrets (`donors.view`). */
-  listDeedFormLinks(context: unknown): Promise<ServiceResult<readonly DeedFormLink[]>>;
+  /**
+   * The organization's links, newest first, never their secrets
+   * (`donors.view`); with `accessionId`, only those made for it (S-617).
+   */
+  listDeedFormLinks(
+    context: unknown,
+    accessionId?: unknown,
+  ): Promise<ServiceResult<readonly DeedFormLink[]>>;
   /** Withdraws an open link (`donors.edit`); a used or revoked one is `link_closed`. */
   revokeDeedFormLink(context: unknown, linkId: unknown): Promise<ServiceResult<DeedFormLink>>;
   /** The public form's submit (as `system:deed-form`). */
@@ -373,6 +386,7 @@ export function deedSubmissionOperations(
         digest: row.digest,
         digestMatches,
         linked: template === null ? {} : linkedAnswers(template, answers),
+        linkAccessionId: await accessionOfLinkedSubmission(tx, org, row.id),
       }),
     };
   }
@@ -453,6 +467,8 @@ export function deedSubmissionOperations(
         if (source === undefined) return NOT_OFFERED();
         const template = validateDeedTemplate(source.definition);
         if (!template.ok || template.value.paperOnly === true) return NOT_OFFERED();
+        // Opened: staff see so beside the accession it is for (S-617).
+        await markDeedFormLinkOpened(tx, who.organizationId, source.linkId);
         return {
           ok: true,
           value: Object.freeze({
@@ -472,8 +488,12 @@ export function deedSubmissionOperations(
       return run("createDeedFormLink", context, async (tx, who) => {
         const may = await staff(tx, who, "donors.edit");
         if (!may.ok) return may;
-        if (!hasOnly(input, ["siteId", "templateId", "note", "days"])) {
-          return refusal([], "invalid_request", "A link is { siteId, templateId, note?, days? }.");
+        if (!hasOnly(input, ["siteId", "templateId", "note", "days", "accessionId"])) {
+          return refusal(
+            [],
+            "invalid_request",
+            "A link is { siteId, templateId, note?, days?, accessionId? }.",
+          );
         }
         const siteId = own(input, "siteId");
         const templateId = own(input, "templateId");
@@ -525,6 +545,18 @@ export function deedSubmissionOperations(
         if (template.value.paperOnly === true) {
           return refusal(["templateId"], "paper_only", "This form is for signing on paper.");
         }
+        const accessionId = own(input, "accessionId");
+        if (
+          accessionId !== undefined &&
+          (typeof accessionId !== "string" ||
+            !(await accessionOfOrganization(tx, who.organizationId, accessionId)))
+        ) {
+          return refusal(
+            ["link", "accessionId"],
+            "unknown_accession",
+            "Choose one of the organization's accessions.",
+          );
+        }
         const token = randomBytes(32).toString("base64url");
         const link = await insertDeedFormLink(tx, {
           organizationId: who.organizationId,
@@ -535,16 +567,25 @@ export function deedSubmissionOperations(
           note: kept,
           createdBy: may.userId,
           lifetimeDays: days,
+          accessionId: accessionId ?? null,
         });
         return { ok: true, value: Object.freeze({ link, token }) };
       });
     },
 
-    listDeedFormLinks(context) {
+    listDeedFormLinks(context, accessionId) {
       return run("listDeedFormLinks", context, async (tx, who) => {
         const may = await staff(tx, who, "donors.view");
         if (!may.ok) return may;
-        return { ok: true, value: await listStoredDeedFormLinks(tx, who.organizationId) };
+        if (accessionId === undefined) {
+          return { ok: true, value: await listStoredDeedFormLinks(tx, who.organizationId) };
+        }
+        return {
+          ok: true,
+          value: isRecordId(accessionId)
+            ? await listStoredDeedFormLinks(tx, who.organizationId, accessionId)
+            : Object.freeze([]),
+        };
       });
     },
 

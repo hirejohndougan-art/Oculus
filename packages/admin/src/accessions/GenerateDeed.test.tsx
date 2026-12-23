@@ -157,6 +157,7 @@ describe("Generate a deed (T-073c3b)", () => {
       templateId: APPROVED,
       days: 14,
       note: "2026.014",
+      accessionId: ACC,
     });
     expect(screen.getByRole("link", { name: "Open on this tablet" }).getAttribute("href")).toBe(
       "https://archive.invented.example/deed-of-gift/link?t=secret&tablet=1",

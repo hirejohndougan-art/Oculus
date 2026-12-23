@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0701_deed_form_link_accessions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -365,7 +365,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deaccessions: "f3c5b652bb2632cf",
     deed_form_file_events: "85e2b2633e6a6ea0",
     deed_form_files: "b75a235b589d6ac3",
-    deed_form_links: "fc76d8bed27122b1",
+    deed_form_links: "d0d0588d2d0720ab",
     deed_submissions: "2b313f82498ae721",
     deed_template_events: "ad68a7a139a26a3d",
     deed_template_sites: "e879088edb6f9e6c",
@@ -666,7 +666,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deaccessions: "cfaf1d6212cf7e53",
     deed_form_file_events: "5a716e9644a9b9be",
     deed_form_files: "6a043757ee52b5ab",
-    deed_form_links: "f633bb489524360e",
+    deed_form_links: "e986bc2e35d29cdd",
     deed_submissions: "ef86aed4ce9ad648",
     deed_template_events: "6c904051a55ba4f4",
     deed_template_sites: "a8aa423ff6160e36",
@@ -964,7 +964,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deaccessions: "85b71588dbf6861c",
     deed_form_file_events: "356bf09aa73b751b",
     deed_form_files: "7c3c602f1ae8307d",
-    deed_form_links: "ad7d2c6e5c23a8f6",
+    deed_form_links: "fd76fa5cc0d2e3d9",
     deed_submissions: "f3c237027e178e81",
     deed_template_events: "5135ad7c200fe5cc",
     deed_template_sites: "39c95417cc5156a9",
@@ -1253,7 +1253,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deaccessions_guard: "7a1520861610fa20",
     deaccessions_parts_withdrawn: "b9cdf9209c9b9e98",
     deed_form_files_check: "37f9bf76b691256b",
-    deed_form_links_check: "94ae7fa54ab9c5b5",
+    deed_form_links_check: "d08d6ea8e1835ca6",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",
     deed_templates_check_change: "eea442084faac877",
     definition_events_append_only: "67cef76c294e44ad",
