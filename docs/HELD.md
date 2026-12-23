@@ -8,6 +8,8 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 **Being merged now (chat with John, 2026-12-23 09:50 CT: "merge what you can and continue"):** S-519, S-520, S-521, T-076b3, S-129, S-122, S-525, S-442, S-443, S-444, S-445, S-496, S-495, S-497, S-599, S-540, S-550, T-127. Another chat needn't test or merge these.
 
+**For that merge (check run 2026-12-23 9 CT, full suite on 13 of them with S-602 to S-501, from main cf46e8943: 12,643 passed, lint, types, build and budgets passed):** two gaps left. S-495's admin route `sync-links` isn't in `RESERVED_PATH_SITE_NAMES` (site-path-names.test.ts fails). S-525's upload starts its job without S-602's cross-server hold: in `startUpload`, take `await take(org)` after the size check and pass `turn.held` to `start`, as the read and the import do.
+
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508 · **clashes with main (needs John):** its 0703 rule (a treatment's proposer never approves it) refuses the finished treatment a care task writes (S-555, on main), so care-api.test.ts fails
 - S-519 · removing an installed pack, pages keeping what they copied from it · autopilot/S-519 · d95a139e7 · built on main deedbb80c (migration 0741, no decision; run npm run db:fingerprints after merging) · tests passed 332
