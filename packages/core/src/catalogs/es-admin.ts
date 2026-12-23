@@ -12089,14 +12089,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "preservation.formats.col.size": "Tamaño",
   "preservation.formats.col.file": "Archivo",
   "preservation.formats.no_puid": "ninguno",
-  "preservation.formats.held_by": "{count, plural, one {en # archivo} other {en # archivos}}",
   "preservation.formats.risk.preferred": "Preferido",
   "preservation.formats.risk.acceptable": "Aceptable",
   "preservation.formats.risk.at_risk": "En riesgo",
   "preservation.formats.risk.unidentified": "Formato no identificado",
   "preservation.formats.at_risk_title": "Archivos en riesgo o sin identificar",
-  "preservation.formats.at_risk_none": "Ningún archivo está en riesgo ni sin identificar.",
-  "preservation.formats.at_risk_more": "Solo se muestran los primeros {count, number}.",
   "preservation.formats.again": "Identificar todo de nuevo",
   "preservation.formats.again_help":
     "Después de instalar en el servidor un identificador de formatos como Siegfried, la tarea en segundo plano puede volver a leer todos los archivos.",
@@ -13521,4 +13518,384 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "insurance.policy.version": "Versión {version}, guardada {when}: vence {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# versión anterior nombra} other {# versiones anteriores nombran}} registros para los que usted no tiene Finanzas.",
+  "admin.records.record_editor.delete_with_numbers_title":
+    "¿Eliminarlo con sus números de identificación?",
+  "admin.records.record_editor.delete_with_numbers_confirm": "Eliminarlo con sus números",
+  "admin.records.record_editor.delete_with_numbers_lead":
+    "Este registro tiene números de identificación. Se eliminan con él y, mientras tanto, quedan libres para otros registros. Al restaurarlo desde la lista de eliminados los recupera, si ningún otro registro ha tomado uno.",
+  "preservation.fixity.new": "Nuevo:",
+  "preservation.fixity.unseen":
+    "{count, plural, one {# archivo no pasó su comprobación y nadie lo ha revisado todavía.} other {# archivos no pasaron su comprobación y nadie los ha revisado todavía.}} Un mensaje permanece en la parte superior de todas las pantallas hasta que alguien lo haga.",
+  "preservation.fixity.emailed":
+    "Se envía un solo correo sobre cada uno a los administradores del sistema.",
+  "preservation.fixity.no_email":
+    "El correo electrónico no está configurado en este servidor, así que no se avisó a nadie por correo. Quien administra el servidor puede activarlo.",
+  "preservation.fixity.seen_button": "Ya los he revisado",
+  "preservation.fixity.seen_done":
+    "Gracias. Los archivos siguen en esta lista hasta que su comprobación salga bien.",
+  "pages.block.recordfiles": "Grabación o archivos",
+  "pages.recordfiles.record": "El identificador del registro",
+  "pages.recordfiles.record_help":
+    "La grabación, el documento o el objeto. Sus archivos se muestran aquí solo mientras sea público.",
+  "pages.recordfiles.show": "Qué mostrar",
+  "pages.recordfiles.play": "Sus grabaciones, para reproducir aquí",
+  "pages.recordfiles.download": "Todos sus archivos, para descargar",
+  "settings.category.preservation": "Preservación",
+  "printed_fonts.installed_bold": "Instalada, con negrita",
+  "printed_fonts.download_bold": "Descargar la negrita para {language} ({size} MB)",
+  "printed_fonts.done_bold":
+    "La fuente negrita para {language} está instalada. Desde ahora los títulos en {language} se imprimen en negrita.",
+  "preservation_settings.tab": "Configuración de preservación",
+  "preservation_settings.title": "Configuración de preservación",
+  "preservation_settings.lead":
+    "Cómo cuida Oculus sus archivos guardados, en una sola página. El calendario es para todo el servidor: todas las organizaciones que hay en él comparten la tarea en segundo plano.",
+  "preservation_settings.not_permitted":
+    "Solo los administradores del sistema pueden ver la configuración de preservación.",
+  "preservation_settings.unreadable": "No se pudo leer la configuración de preservación: {problem}",
+  "preservation_settings.schedule_title": "Calendario",
+  "preservation_settings.days": "Comprobar de nuevo cada archivo guardado en este número de días",
+  "preservation_settings.days_help":
+    "De 30 a 365; lo habitual es 90. Menos días significa leer más cada día. Si los archivos se atrasan en su comprobación, elija más días.",
+  "preservation_settings.days_wrong": "Escriba un número entero de días, de 30 a 365.",
+  "preservation_settings.backfill":
+    "Procesar los archivos pendientes: sus formatos, detalles técnicos y copias de preservación",
+  "preservation_settings.copies":
+    "Enviar copias a la segunda ubicación de almacenamiento y al almacenamiento externo",
+  "preservation_settings.pace.slow": "Lento: lo más ligero para el servidor",
+  "preservation_settings.pace.normal": "Normal",
+  "preservation_settings.pace.fast": "Rápido: alrededor del doble de tiempo en cada ejecución",
+  "preservation_settings.pace_help":
+    "La tarea en segundo plano trabaja unos segundos cada cinco minutos. Elija lento si el sitio se nota lento mientras se ejecuta, y rápido mientras incorpora muchos archivos.",
+  "preservation_settings.saved":
+    "Guardado. La próxima ejecución de la tarea en segundo plano lo aplica.",
+  "preservation_settings.conflict":
+    "Otra persona guardó esta configuración mientras tanto. Esto es lo que está guardado ahora; cámbielo de nuevo si lo necesita.",
+  "preservation_settings.jobs_title": "La tarea en segundo plano",
+  "preservation_settings.jobs_running":
+    "Este servidor permanece en marcha y hace este trabajo por sí solo. Su proveedor de alojamiento no necesita líneas de cron.",
+  "preservation_settings.jobs_lead":
+    "Nada de lo que hay en esta página ocurre si su proveedor de alojamiento no ejecuta estas líneas. En SiteGround, añada cada una en Site Tools › Devs › Cron Jobs, exactamente como está escrita.",
+  "preservation_settings.job.jobs": "La tarea en segundo plano de Oculus",
+  "preservation_settings.job.updates": "Actualizaciones desde GitHub",
+  "preservation_settings.job_state":
+    "{state, select, ok {En marcha. Se inició por última vez {when}.} late {{known, select, yes {Se ha detenido: se inició por última vez {when}. Compruebe que la línea sigue ahí.} other {Se ha detenido. Compruebe que la línea sigue ahí.}}} failed {Se ejecuta, pero la última vez falló ({when}). Consulte Problemas.} never {Nunca se ha ejecutado. Añada la línea de abajo.} other {Oculus no pudo saber cuándo se ejecutó por última vez.}}",
+  "preservation_settings.every":
+    "{count, plural, one {Ejecútela cada minuto:} other {Ejecútela cada # minutos:}}",
+  "preservation_settings.copy": "Copiar",
+  "preservation_settings.copy_label": "Copiar la línea: {name}",
+  "preservation_settings.copied": "Copiada.",
+  "preservation_settings.copy_failed": "No se pudo copiar. Seleccione la línea y cópiela.",
+  "preservation_settings.places_title": "Dónde se guardan las copias",
+  "preservation_settings.second":
+    "{set, select, yes {El servidor tiene una segunda ubicación de almacenamiento.} other {El servidor no tiene una segunda ubicación de almacenamiento. La configura quien administra el servidor.}}",
+  "preservation_settings.see_second": "Ver sus copias",
+  "preservation_settings.offsite":
+    "{state, select, on {Las copias externas están activadas.} problem {Las copias externas están activadas, pero no se están enviando.} other {Las copias externas están desactivadas.}}",
+  "preservation_settings.see_offsite": "Copias externas",
+  "storage_health.tab": "Estado del almacenamiento",
+  "storage_health.title": "Estado del almacenamiento",
+  "storage_health.lead":
+    "Qué tan bien cuidados están sus archivos guardados: cuántas copias buenas tiene cada uno, cuándo se comprobó por última vez y qué necesita atención. Elija un número para ver los archivos que hay detrás.",
+  "storage_health.not_permitted":
+    "Solo los administradores del sistema pueden ver el estado del almacenamiento.",
+  "storage_health.unreadable": "No se pudo leer el estado del almacenamiento: {problem}",
+  "storage_health.none": "Todavía no hay archivos guardados.",
+  "storage_health.good":
+    "Todos los archivos tienen una copia buena, y ninguno falla su comprobación ni la tiene atrasada.",
+  "storage_health.attention":
+    "{count, plural, one {# archivo falla su comprobación.} other {# archivos fallan su comprobación.}} Revise esto primero.",
+  "storage_health.late":
+    "{count, plural, one {# archivo lleva {days} días sin comprobarse.} other {# archivos llevan {days} días sin comprobarse.}} Puede que la tarea en segundo plano no se ejecute con suficiente frecuencia.",
+  "storage_health.last": "Última comprobación: {when, date, medium}.",
+  "storage_health.never":
+    "La tarea en segundo plano todavía no ha vuelto a comprobar ningún archivo.",
+  "storage_health.copies_title": "Copias buenas de cada archivo",
+  "storage_health.copies_caption": "Archivos según cuántas copias buenas tienen",
+  "storage_health.copies_col": "Copias buenas",
+  "storage_health.copies": "{count, plural, =0 {Ninguna} one {# copia} other {# copias}}",
+  "storage_health.copies_help":
+    "Lo que suele aconsejarse son tres, una de ellas en otro lugar. {places}",
+  "storage_health.places":
+    "{second, select, yes {Este servidor guarda una segunda copia} other {Este servidor no tiene una segunda ubicación de almacenamiento}}{offsite, select, on {, y las copias externas están activadas.} problem {, y las copias externas están activadas pero no se están enviando.} other {, y las copias externas están desactivadas.}}",
+  "storage_health.checks_title": "Qué necesita atención",
+  "storage_health.checks_caption": "Archivos según lo que necesita atención",
+  "storage_health.col_what": "Qué",
+  "storage_health.col_files": "Archivos",
+  "storage_health.col_size": "Tamaño",
+  "storage_health.see": "{count}: ver los archivos. {what}",
+  "storage_health.list.all": "Todos los archivos guardados",
+  "storage_health.list.no_good_copy": "Sin ninguna copia buena conocida",
+  "storage_health.list.one_copy": "Con una sola copia buena",
+  "storage_health.list.failing": "Fallan su comprobación: cambiados, desaparecidos o ilegibles",
+  "storage_health.list.never_checked": "Sin comprobar de nuevo desde que se subieron",
+  "storage_health.list.overdue": "Con la comprobación atrasada",
+  "storage_health.list.at_risk": "En un formato en riesgo",
+  "storage_health.list.no_offsite": "Sin copia externa",
+  "storage_health.list.never_scanned": "Nunca analizados en busca de virus",
+  "storage_health.list_none": "No hay archivos.",
+  "storage_health.col_file": "Archivo",
+  "storage_health.col_copies": "Copias buenas",
+  "storage_health.col_check": "Última comprobación",
+  "storage_health.col_offsite": "Copia externa",
+  "storage_health.col_format": "Formato",
+  "storage_health.col_scan": "Análisis de virus",
+  "storage_health.other_kind":
+    "No es un archivo de un registro (un documento de ingreso o de donación, un logotipo u otra copia)",
+  "storage_health.record": "en {title}",
+  "storage_health.check":
+    "{outcome, select, ok {Sin cambios, {when, date, medium}} mismatch {Cambiado, {when, date, medium}} missing {Desaparecido, {when, date, medium}} unreadable {Ilegible, {when, date, medium}} other {No desde que se subió}}",
+  "storage_health.last_good": "correcto por última vez {when, date, medium}",
+  "storage_health.second_failing":
+    "{outcome, select, mismatch {la segunda copia ha cambiado} missing {falta la segunda copia} other {la segunda copia es ilegible}}",
+  "storage_health.offsite_yes": "Sí, {when, date, medium}",
+  "storage_health.no": "No",
+  "storage_health.format_unknown": "Todavía sin identificar",
+  "storage_health.risk": "{format} (en riesgo)",
+  "storage_health.scanned": "Limpio, {when, date, medium}",
+  "storage_health.infected": "Infectado",
+  "storage_health.not_scanned": "Nunca",
+  "storage_health.more": "Mostrar más",
+  "storage_health.close": "Cerrar la lista",
+  "offsite.tab": "Copias externas",
+  "offsite.title": "Copias externas",
+  "offsite.lead":
+    "Copias de sus archivos en el almacenamiento de su propia organización en otro lugar, para que un incendio, una inundación o la pérdida de un servidor no se lleve las únicas que hay. Funciona con cualquier servicio compatible con S3, como Backblaze B2, Wasabi o Amazon S3. Usted abre la cuenta y la paga.",
+  "offsite.not_permitted":
+    "Solo los administradores del sistema pueden configurar las copias externas.",
+  "offsite.unreadable": "No se pudieron leer las copias externas: {problem}",
+  "offsite.reauth": "Para cambiar las copias externas",
+  "offsite.off": "Las copias externas están desactivadas. No se envía nada a ningún sitio.",
+  "offsite.not_reached": "Activadas. La tarea en segundo plano empieza en unos minutos.",
+  "offsite.reached": "Activadas. El almacenamiento respondió por última vez {when, date, medium}.",
+  "offsite.problem_since": "No se envían copias desde {when, date, medium}: {problem}",
+  "offsite.problem":
+    "{problem, select, bad_address {la dirección no es la de un bucket.} not_https {la dirección debe empezar por https://.} bad_region {la región no corresponde a ese bucket.} bad_keys {la clave de acceso no tiene la forma que da un servicio de almacenamiento.} secret_unreadable {la clave secreta del servidor ha cambiado. Escriba de nuevo el secreto del almacenamiento.} private_address {la dirección está en una red privada, y este servidor no lo permite.} unreachable {no se pudo llegar al almacenamiento.} stalled {el almacenamiento dejó de responder.} refused {el almacenamiento rechazó la clave de acceso. Compruebe que puede leer, escribir, listar y eliminar en ese bucket.} missing {no hay ningún bucket en esa dirección.} other_organization {el almacenamiento pertenece a otra organización de Oculus.} other_install {el almacenamiento lo llenó otra copia de Oculus.} not_empty {esa carpeta contiene otros archivos. Oculus solo llena una vacía.} mark_lost {el almacenamiento ya no contiene el archivo que lo marca como suyo. Puede que lo hayan vaciado.} other {el almacenamiento respondió de una forma que Oculus no entiende.}}",
+  "offsite.now_title": "Qué hay allí",
+  "offsite.copied":
+    "{count, plural, =0 {Todavía no se ha copiado ningún archivo} one {# archivo copiado, {size}} other {# archivos copiados, {size}}}",
+  "offsite.waiting":
+    "{count, plural, one {# archivo en espera de enviarse, {size}} other {# archivos en espera de enviarse, {size}}}",
+  "offsite.none_waiting": "Ningún archivo en espera",
+  "offsite.held_back":
+    "{count, plural, one {# archivo retenido: su copia aquí no pasó su comprobación, o el análisis de virus lo encontró infectado} other {# archivos retenidos: sus copias aquí no pasaron su comprobación, o el análisis de virus los encontró infectados}}",
+  "offsite.failing_title": "No se pudieron enviar",
+  "offsite.failing_line": "{name}: {why}",
+  "offsite.failure":
+    "{failure, select, source_gone {no está en este servidor.} source_changed {la copia de este servidor no es lo que se subió. Consulte las comprobaciones de integridad.} occupied {ya hay un archivo distinto en su lugar en el almacenamiento externo. Oculus no lo toca.} not_right {no llegó tal como se envió. Se vuelve a intentar.} too_large {tarda demasiado en enviarse de una vez. Se vuelve a intentar.} missing {ha desaparecido del almacenamiento. Se envía de nuevo.} changed {la copia del almacenamiento no es lo que se envió.} other {el almacenamiento no lo aceptó. Se vuelve a intentar.}}",
+  "offsite.no_name": "un archivo cuyo nombre no se conserva",
+  "offsite.settings_title": "Su almacenamiento",
+  "offsite.enabled": "Copiar todos los archivos a este almacenamiento",
+  "offsite.what_is_sent":
+    "Se envían todos los originales: los archivos de registros públicos y privados, los documentos de ingreso y de donación, y los logotipos. Quien pueda abrir el almacenamiento puede leerlos, así que mantenga el bucket privado.",
+  "offsite.address": "Dirección",
+  "offsite.address_help":
+    "La dirección del servicio, luego el nombre de su bucket y, si quiere, una carpeta: https://s3.us-west-002.backblazeb2.com/my-bucket/oculus. La carpeta debe estar vacía.",
+  "offsite.region": "Región",
+  "offsite.region_help": "Como la llama el servicio, por ejemplo us-west-002.",
+  "offsite.key_id": "Identificador de la clave de acceso",
+  "offsite.key_id_help":
+    "Una clave que pueda leer, escribir, listar y eliminar solo en ese bucket.",
+  "offsite.secret": "Secreto de la clave de acceso",
+  "offsite.secret_help":
+    "Se guarda cifrado y no se vuelve a mostrar. Escríbalo de nuevo cuando cambie la dirección o la clave.",
+  "offsite.secret_saved": "Guardado, termina en {hint}; déjelo vacío para conservarlo",
+  "offsite.bags": "Copiar también las bolsas terminadas",
+  "offsite.take_over":
+    "Este Oculus se restauró o se trasladó, y el almacenamiento ahora es suyo. Marque esto solo si la otra copia de Oculus ya no se usa.",
+  "offsite.save": "Guardar",
+  "offsite.saved_on": "Guardado. La copia empieza en unos minutos.",
+  "offsite.saved_off":
+    "Guardado. Las copias externas están desactivadas; lo que se envió permanece allí.",
+  "offsite.check": "Comprobar el almacenamiento",
+  "offsite.check_ok": "El almacenamiento respondió, y puede usarlo.",
+  "offsite.check_problem": "No se puede usar el almacenamiento: {problem}",
+  "offsite.conflict":
+    "Otra persona guardó esta configuración mientras tanto. Revísela de nuevo y luego guarde.",
+  "offsite.two_step":
+    "Esta configuración decide a dónde se envían todos los archivos, así que su cuenta necesita el inicio de sesión en dos pasos. Configúrelo primero.",
+  "offsite.only_title": "Conservados solo en el almacenamiento externo",
+  "offsite.only_lead":
+    "Cuando se retira un registro o se quita un archivo aquí, su copia externa permanece hasta que alguien la elimine desde aquí.",
+  "offsite.only_none": "No hay nada conservado solo en el almacenamiento externo.",
+  "offsite.only_count":
+    "{count, plural, one {# archivo, {size}, ya no está en Oculus.} other {# archivos, {size}, ya no están en Oculus.}}",
+  "offsite.copy_line": "{name}, {size}, copiado {when, date, medium}.",
+  "offsite.listed": "Se muestran los {count} más recientes.",
+  "offsite.bags_title": "Bolsas en el almacenamiento externo",
+  "offsite.remove_one": "Eliminar",
+  "offsite.remove_one_label": "Eliminar {name} del almacenamiento externo",
+  "offsite.remove_all": "Eliminarlos todos",
+  "offsite.removal_waiting": "Se eliminará en unos minutos.",
+  "offsite.removal_asked":
+    "{count, plural, =0 {No se eliminó nada: se está usando de nuevo, o ya se había pedido.} one {# copia se eliminará en unos minutos.} other {# copias se eliminarán en unos minutos.}}",
+  "offsite.confirm_title": "¿Eliminar del almacenamiento externo?",
+  "offsite.confirm_label": "Eliminar definitivamente",
+  "offsite.confirm_all":
+    "{count, plural, one {El # archivo conservado solo en el almacenamiento externo se elimina definitivamente. Puede ser la última copia.} other {Los # archivos conservados solo en el almacenamiento externo se eliminan definitivamente. Pueden ser las últimas copias.}}",
+  "offsite.confirm_one": "{name} se elimina definitivamente. Puede ser la última copia.",
+  "notifications.kind.copy_requests":
+    "{count, plural, one {# solicitud de copias espera} other {# solicitudes de copias esperan}} respuesta",
+  "notifications.kind.report_replies":
+    "{count, plural, one {# respuesta} other {# respuestas}} a un informe compartido {count, plural, one {está} other {están}} en espera{named, select, yes { en «{name}»} other {}}",
+  "notifications.kind.loan_due_soon":
+    "{detail, select, in {El préstamo {name} debe volver a su prestador a más tardar el {on}} other {El prestatario debe devolver el préstamo {name} a más tardar el {on}}}",
+  "notifications.kind.rights_ending":
+    "{count, plural, one {# derecho o permiso} other {# derechos y permisos}} {detail, select, late {a punto de terminar o ya terminados} other {a punto de terminar}}",
+  "notifications.kind.incidents_open":
+    "{count, plural, one {# incidente de daño o pérdida sigue abierto} other {# incidentes de daño o pérdida siguen abiertos}}",
+  "notifications.kind.files_newly_failed":
+    "{count, plural, one {Un archivo guardado ha cambiado, ha desaparecido o no se puede leer} other {# archivos guardados han cambiado, han desaparecido o no se pueden leer}}, y nadie lo ha revisado todavía{detail, select, no_email {. El correo electrónico no está configurado, así que no se avisó a nadie por correo} other {}}",
+  "preservation.jhove.checked":
+    "JHOVE, un programa aparte que conoce el estándar TIFF, comprobó {count, plural, one {# TIFF} other {# TIFF}} y encontró {bad, plural, =0 {todo correcto} one {# no válido: consulte la lista de problemas} other {# no válidos: consulte la lista de problemas}}.",
+  "preservation.bag_check.ask": "Comprobar esta bolsa",
+  "preservation.bag_check.ask_for": "Comprobar esta bolsa: {what}",
+  "preservation.bag_check.asked": "La tarea en segundo plano comprueba la bolsa en unos minutos.",
+  "preservation.bag_check.waiting": "Comprobándose: {percent, number}% hecho.",
+  "preservation.bag_check.passed":
+    "Comprobada {when, date, medium}: todos los archivos están y no han cambiado, y sus archivos METS y PREMIS cumplen sus estándares.",
+  "preservation.bag_check.problems":
+    "Comprobada {when, date, medium}: {count, plural, one {se encontró # problema} other {se encontraron # problemas}}. Cree una bolsa nueva y no confíe en esta.",
+  "preservation.bag_check.failed":
+    "{failure, select, bag_gone {El archivo de la bolsa ya no está, así que no se pudo comprobar.} broken_archive {El archivo de la bolsa está cortado o dañado. Cree una bolsa nueva.} not_a_bag {El archivo no es una bolsa. Cree una nueva.} too_many_files {La bolsa contiene más archivos de los que se pueden comprobar aquí.} other {No se pudo terminar la comprobación. Pídala de nuevo.}}",
+  "preservation.bag_check.more": "Y {count, number} más.",
+  "preservation.bag_check.too_large":
+    "{count, plural, one {# archivo METS o PREMIS es demasiado grande} other {# archivos METS o PREMIS son demasiado grandes}} para comprobarse con el estándar.",
+  "preservation.bag_check.problem.unreadable": "No se pudo leer este archivo",
+  "preservation.bag_check.problem.unsafe_path": "Una ruta que una bolsa no puede contener",
+  "preservation.bag_check.problem.listed_twice": "La bolsa contiene este archivo dos veces",
+  "preservation.bag_check.problem.bad_bagit_txt": "La bolsa no dice que es una bolsa BagIt 1.0",
+  "preservation.bag_check.problem.no_manifest": "La bolsa no tiene una lista de sus archivos",
+  "preservation.bag_check.problem.bad_manifest":
+    "No se puede leer una línea de la lista de archivos",
+  "preservation.bag_check.problem.missing_file":
+    "Este archivo está en la lista pero no en la bolsa",
+  "preservation.bag_check.problem.not_in_manifest":
+    "Este archivo está en la bolsa pero no en la lista",
+  "preservation.bag_check.problem.manifest_not_in_tag_manifest":
+    "La lista de archivos no figura en la lista de listas de la bolsa",
+  "preservation.bag_check.problem.wrong_checksum": "Este archivo cambió desde que se creó la bolsa",
+  "preservation.bag_check.problem.wrong_total":
+    "El total de archivos y bytes que declara la bolsa no es lo que contiene",
+  "preservation.bag_check.problem.fetch_not_supported":
+    "Una parte de la bolsa solo se indica por su dirección web",
+  "preservation.bag_check.problem.bad_xml": "Este archivo no cumple su estándar",
+  "preservation.bag_check.problem.mets_wrong_file":
+    "El archivo METS nombra un archivo que no está, o que es otro",
+  "preservation.rules.col": "Copias que se crean",
+  "preservation.rules.none": "Ninguna",
+  "preservation.rules.tiff": "TIFF para conservar",
+  "preservation.rules.pdfa": "PDF/A para conservar",
+  "preservation.rules.jpeg": "JPEG para consultar",
+  "preservation.rules.webp": "WebP para consultar",
+  "preservation.rules.choose": "Copias",
+  "preservation.rules.choose_of": "Elegir las copias de {name}",
+  "preservation.rules.form": "Copias que se crean de {name}",
+  "preservation.rules.master": "Copia para conservar (copia de preservación)",
+  "preservation.rules.access": "Copia más pequeña para consultar (copia de acceso)",
+  "preservation.rules.back": "Volver a lo que Oculus hace por sí solo",
+  "preservation.rules.saved":
+    "Se cambiaron las copias que se crean de {name}. La tarea en segundo plano las crea poco a poco; los originales quedan como están.",
+  "preservation.rules.no_tool":
+    "Esto necesita {tool} en el servidor, y no está configurado. Los archivos esperan hasta que lo esté.",
+  "preservation.rules.made":
+    "{none, select, yes {} other {También se crearon: {documents, plural, one {# copia PDF/A} other {# copias PDF/A}} y {access, plural, one {# copia de acceso} other {# copias de acceso}} ({size}). }}{tool, plural, =0 {} one {# espera un programa que el servidor no tiene. } other {# esperan un programa que el servidor no tiene. }}{failed, plural, =0 {} one {# falló en su programa y se vuelve a intentar más tarde.} other {# fallaron en su programa y se vuelven a intentar más tarde.}}",
+  "preservation.rules.document_copy":
+    "Copia de preservación: un PDF/A, {size}, creado {when, date, medium}.",
+  "preservation.rules.access_copy":
+    "Copia de acceso: {width, number} × {height, number} píxeles, {size}, creada {when, date, medium}.",
+  "preservation.rules.download": "Descargarla",
+  "preservation.formats.technical":
+    "Detalles técnicos (tamaño, color, páginas, duración y lo que está escrito dentro de un archivo): {read, plural, one {# archivo leído} other {# archivos leídos}}, {waiting, number} en espera, {incomplete, number} con una parte que Oculus no pudo leer.",
+  "technical.heading": "Detalles técnicos",
+  "technical.waiting":
+    "Todavía sin leer: la tarea en segundo plano lee los archivos nuevos en unos minutos.",
+  "technical.none": "Este tipo de archivo no tiene detalles técnicos que leer.",
+  "technical.read_by": "Leído {when, date, medium} por {readers}.",
+  "technical.written": "Escrito dentro del archivo ({count, number})",
+  "technical.pixels": "{width, number} × {height, number} píxeles",
+  "technical.ppi": "{n, number} píxeles por pulgada",
+  "technical.hertz": "{n, number} Hz",
+  "technical.size": "Tamaño",
+  "technical.color": "Color",
+  "technical.profile": "Perfil de color",
+  "technical.depth": "Bits por color",
+  "technical.compression": "Compresión",
+  "technical.resolution": "Resolución",
+  "technical.images": "Imágenes en el archivo",
+  "technical.pages": "Páginas",
+  "technical.version": "Versión de PDF",
+  "technical.title": "Título en el archivo",
+  "technical.author": "Autor en el archivo",
+  "technical.made_with": "Creado con",
+  "technical.encrypted": "Protegido (cifrado)",
+  "technical.length": "Duración",
+  "technical.container": "Contenedor",
+  "technical.frame": "Tamaño del fotograma",
+  "technical.frame_rate": "Fotogramas por segundo",
+  "technical.video": "Codificación de la imagen",
+  "technical.audio": "Codificación del sonido",
+  "technical.sample_rate": "Frecuencia de muestreo",
+  "technical.channels": "Canales",
+  "technical.sound_depth": "Bits por muestra",
+  "technical.unread.damaged": "No se pudo leer una parte: el archivo está cortado o dañado.",
+  "technical.unread.too_large": "Una parte es demasiado grande para leerla aquí.",
+  "technical.unread.unsupported": "Oculus todavía no puede leer los detalles de este formato.",
+  "technical.unread.tool_failed": "Un programa configurado para leerlo falló con este archivo.",
+  "preservation.risk_files.which": "Qué archivos",
+  "preservation.risk_files.record": "Registro",
+  "preservation.risk_files.record_id": "Identificador del registro",
+  "preservation.risk_files.bytes": "Tamaño en bytes",
+  "preservation.risk_files.none": "Ningún archivo guardado está en un formato en riesgo.",
+  "preservation.risk_files.none_unidentified":
+    "Todos los archivos examinados hasta ahora se identificaron.",
+  "preservation.risk_files.caption": "Archivos en formatos en riesgo, con sus registros",
+  "preservation.risk_files.caption_unidentified": "Archivos sin identificar, con sus registros",
+  "preservation.risk_files.more": "Mostrar más archivos",
+  "preservation.risk_files.csv": "Guardar la lista completa (CSV)",
+  "preservation.registry.title": "Cómo se clasifica cada formato",
+  "preservation.registry.lead":
+    "Oculus empieza con su propia lista, guiada por los formatos recomendados de la Biblioteca del Congreso de Estados Unidos. Es una ayuda para planificar, no un veredicto sobre ningún archivo. Cambie la clase de un formato cuando su archivo lo vea de otra manera. Las imágenes en formatos en riesgo reciben una copia de preservación cuando Oculus puede crearla.",
+  "preservation.registry.show": "Formatos que se muestran",
+  "preservation.registry.show_held": "Los formatos que tienen sus archivos",
+  "preservation.registry.show_all": "Todos los formatos de la lista",
+  "preservation.registry.none_held": "Todavía no se ha identificado ningún archivo guardado.",
+  "preservation.registry.caption": "Formatos y cómo se clasifican",
+  "preservation.registry.class": "Clase",
+  "preservation.registry.why": "Por qué",
+  "preservation.registry.change_col": "Cambiar",
+  "preservation.registry.change": "Cambiar",
+  "preservation.registry.change_of": "Cambiar {name}",
+  "preservation.registry.form": "Cómo se clasifica {name}",
+  "preservation.registry.back": "Volver a la clase de Oculus: {risk}",
+  "preservation.registry.by": "({name}, {when, date, medium}; la de Oculus: {risk})",
+  "preservation.registry.someone": "alguien que ya no está aquí",
+  "preservation.registry.marked": "Se cambió {name}.",
+  "preservation.registry.unmarked": "{name} vuelve a clasificarse como dice la lista de Oculus.",
+  "preservation.registry.reason.open_standard":
+    "Abierto, documentado y de lectura muy extendida: un formato que los archivos eligen conservar.",
+  "preservation.registry.reason.lossless_sound":
+    "Sonido conservado íntegro, en un formato documentado y de lectura muy extendida.",
+  "preservation.registry.reason.plain_text": "Texto sin formato, legible sin programas especiales.",
+  "preservation.registry.reason.pdf_a":
+    "PDF/A: hecho para conservarse mucho tiempo, con todo lo que necesita dentro.",
+  "preservation.registry.reason.loses_detail":
+    "Común y documentado, pero omite algo de detalle para ahorrar espacio.",
+  "preservation.registry.reason.documented": "Común y documentado; vigílelo con los años.",
+  "preservation.registry.reason.pdf":
+    "Común y documentado, pero un PDF que no es PDF/A puede necesitar fuentes o archivos que no contiene.",
+  "preservation.registry.reason.office":
+    "Común y documentado, pero su aspecto depende del programa que lo abra.",
+  "preservation.registry.reason.codecs":
+    "Un contenedor común; qué puede reproducirlo depende de cómo estén codificados el sonido o la imagen que lleva dentro.",
+  "preservation.registry.reason.web":
+    "Documentado, pero su aspecto depende del navegador y de archivos externos.",
+  "preservation.registry.reason.one_company":
+    "El formato de una sola empresa, que pocos programas más leen por completo.",
+  "preservation.registry.reason.old": "Un formato antiguo que cada vez abren menos programas.",
+  "preservation.registry.reason.few_readers": "Pocos programas lo leen.",
+  "preservation.registry.reason.package":
+    "Un paquete de otros archivos, cuyos formatos no se conocen hasta que se abre.",
+  "preservation.registry.reason.same_kind": "Clasificado como los demás archivos de su tipo.",
+  "preservation.registry.reason.not_listed":
+    "No está en la lista de Oculus, así que se considera en riesgo hasta que alguien lo examine.",
 });

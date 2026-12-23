@@ -128,4 +128,13 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.pick.use_record": "Usar la imagen de este registro",
   "builder.bp.pick.no_picture": "Ese registro no tiene imagen que mostrar.",
   "builder.bp.pick.cancel": "Cancelar",
+  "builder.bp.chart": "Gráfico: {what}",
+  "builder.bp.figures": "Los datos en una tabla",
+  "builder.bp.other": "Otros",
+  "builder.bp.back_to_top": "Volver arriba",
+  "builder.bp.no_figures": "Añada etiquetas y al menos una serie de datos.",
+  "builder.bp.preset_records":
+    "{count, plural, one {Elija su registro} other {Elija sus # registros}} después de insertarlo.",
+  "builder.bp.preset_videos":
+    "{count, plural, one {Elija su vídeo} other {Elija sus # vídeos}} después de insertarlo.",
 });

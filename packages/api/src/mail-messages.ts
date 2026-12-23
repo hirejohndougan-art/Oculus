@@ -994,11 +994,11 @@ export function renderFixityFailed(
     if (!FIXITY_OUTCOMES.has(f.outcome)) throw new MailContentError("bad_value");
     const what = say(`mail.fixity.outcome.${f.outcome}`);
     const name =
-      f.fileName === null ? say("mail.fixity.unnamed") : `"${titleInMail(f.fileName, language)}"`;
+      f.fileName === null ? say("mail.fixity.unnamed") : `"${titleInMail(f.fileName, say)}"`;
     const record =
       f.recordTitle === null
         ? ""
-        : say("mail.fixity.in_record", { title: titleInMail(f.recordTitle, language) });
+        : say("mail.fixity.in_record", { title: titleInMail(f.recordTitle, say) });
     const where = f.location === "second" ? say("mail.fixity.second_copy") : "";
     const good =
       f.goodAt === null ? "" : say("mail.fixity.good_at", { when: when(checkExpiry(f.goodAt)) });
